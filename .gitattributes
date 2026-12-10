@@ -1,1 +1,5 @@
 .githooks/* text eol=lf
+
+# These generated artifacts previously appeared in the repository.
+/debug/** binary linguist-generated
+/text.json -diff linguist-generated
