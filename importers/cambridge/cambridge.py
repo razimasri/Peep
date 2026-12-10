@@ -119,7 +119,6 @@ def combined_bbox(drawing):
 	x1 = max(d[2] for d in drawing)
 	y1 = max(d[3] for d in drawing)
 
-	print(x0, y0, x1, y1)
 
 	return [x0, y0, x1, y1]
 
@@ -179,7 +178,7 @@ def get_text_direction(span, xml):
         if abs(x0 - left) < 0.1 and abs(x1 - right) < 0.1:
 
             direction = line.split('dir="')[1].split('"')[0]
-            return tuple(map(int, direction.split()))
+            return tuple(map(float, direction.split()))
 
     return (1, 0)
 def parse_text(text, page):
@@ -264,11 +263,17 @@ def parse_text(text, page):
 
 	return output, boilerplate
 
+def question_markers(items):
+	return sorted(
+		(item for item in items if 48 < item["bbox"][0] < 51
+		 and item["flags"] & 16 and re.fullmatch(r"[1-9]\d*", item["text"].strip())),
+		key=lambda item: item["bbox"][1],
+	)
+
 def find_question_bbox(input):
 	question_tops = []
-	for block in input:
-		if 48 < block["bbox"][0] < 51 and block["flags"] == 20:
-			question_tops.append(block["bbox"][1])
+	for block in question_markers(input):
+		question_tops.append(block["bbox"][1])
 			
 	bbox = []
 	for c, coord in enumerate(question_tops):
@@ -320,7 +325,8 @@ def position_tables(tables,bbox):
 		tables_list.append([])
 		for table in tables:
 			if rect.contains(table.bbox):
-				tbl = {"bbox": table.bbox,"cells": table.extract()}
+				tbl = {"bbox": table.bbox, "cells": table.extract(),
+				       "cell_boxes": [row.cells for row in table.rows]}
 				tables_list[i].append(tbl)
 	return tables_list
 
@@ -374,9 +380,19 @@ def get_elements(pymu_page,plumber_page):
 	tables = plumber_page.find_tables()
 
 	for image in images:
-		image_data = pymu_page.parent.extract_image(image["xref"])
+		image_data = pymu_page.parent.extract_image(image["xref"]) if image["xref"] else next(
+			(block for block in text["blocks"] if block["type"] == 1 and
+			 max(abs(a - b) for a, b in zip(block["bbox"], image["bbox"])) < 1),
+			None,
+		)
+		if not image_data:
+			continue
+		if not image["xref"]:
+			image["bbox"] = image_data["bbox"]
 		image["image"] = image_data["image"]
 		image["ext"] = image_data["ext"]
+		image["mask"] = image_data.get("mask")
+		image["smask"] = image_data.get("smask", 0)
 		image["rect"] = pymupdf.Rect(image["bbox"])
 
 	parsed_text,boilerplate = parse_text(text,pymu_page)
@@ -387,7 +403,7 @@ def get_elements(pymu_page,plumber_page):
 	q_bbox = find_question_bbox(parsed_text)
 
 	q_drawings = position_drawings(drawings,q_bbox)
-	q_images = position_images(images,q_bbox)
+	q_images = position_images([image for image in images if "image" in image],q_bbox)
 	q_tables = position_tables(tables,q_bbox)
 
 	return q_bbox, q_drawings, q_images, q_tables, parsed_text
@@ -507,11 +523,12 @@ def process_question_paper(pymu_doc,plumber_doc,meta_data):
 	for p, pymu_page in enumerate(pymu_doc):
 
 		bbox, drawings, images, tables, text = get_elements(pymu_page,plumber_doc.pages[p])
+		markers = question_markers(text)
 			
 		for b, box in enumerate(bbox):
 
 			#question = create_question(box,q_drawings[b],)
-			question = peep_objects.Question(exam,box,p+1,len(questions)+1)
+			question = peep_objects.Question(exam,box,p+1,int(markers[b]["text"]))
 			
 			questions.append(question)
 			

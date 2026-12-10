@@ -1,4 +1,7 @@
 import os
+from functools import lru_cache
+from io import BytesIO
+from math import atan2, degrees
 import pymupdf
 from pathlib import Path
 
@@ -37,7 +40,7 @@ def get_fonts(doc):
     return fonts
 
 
-def draw_bbox(shape, bbox, colour, width=1):
+def draw_bbox(shape, bbox, colour, width=1, *, layer=0, stroke_opacity=1):
 
     if bbox:
 
@@ -46,10 +49,13 @@ def draw_bbox(shape, bbox, colour, width=1):
         shape.finish(
             color=colour,
             width=width,
+            oc=layer,
+            stroke_opacity=stroke_opacity,
         )
 
 
-def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False):
+def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False, *,
+                   overlay_font=None, layer=0, horizontal_scale=1):
 
     text = item.text
 
@@ -58,6 +64,16 @@ def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False):
 
     if x is None or y is None:
         x, y = item.origin
+
+    if overlay_font is not None:
+        # The benchmark has exact glyph origins and supplies a full local font.
+        page.insert_font(fontname=item.font, fontbuffer=overlay_font.buffer)
+        position = pymupdf.Point(x, y)
+        angle = -degrees(atan2(item.direction[1], item.direction[0]))
+        transform = pymupdf.Matrix(horizontal_scale, 1).prerotate(angle)
+        page.insert_text(position, text, fontname=item.font, fontsize=item.size, color=colour,
+                         morph=(position, transform), overlay=True, oc=layer)
+        return
 
     fontfile = font_paths.get(item.font)
     use_maths = any(ord(c) > 127 for c in text)
@@ -176,6 +192,75 @@ def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False):
     )
 
 
+@lru_cache(maxsize=128)
+def _latex_pdf(latex, colour, font_family, size):
+    from matplotlib import rc_context
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.mathtext import math_to_image
+    from PIL import Image
+
+    output = BytesIO()
+    with rc_context({
+        "pdf.fonttype": 42,
+        "savefig.transparent": True,
+        "mathtext.fontset": "custom",
+        "mathtext.rm": font_family,
+        "mathtext.it": f"{font_family}:style=italic",
+        "mathtext.bf": f"{font_family}:weight=bold",
+        "mathtext.sf": font_family,
+        "mathtext.cal": font_family,
+        "mathtext.fallback": "stixsans",
+    }):
+        math_to_image(
+            f"${latex}$", output, format="pdf", color=colour,
+            prop=FontProperties(size=size, math_fontfamily="custom"),
+        )
+    data = output.getvalue()
+    scale = 5
+    with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        page = pdf[0]
+        image = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=True)
+        mask = Image.frombytes("RGBA", (image.width, image.height), image.samples).getchannel("A")
+        mask = mask.point([255 if level >= 90 else 0 for level in range(256)])
+        box = mask.getbbox()
+        if box is None:
+            raise ValueError("LaTeX rendered without visible ink.")
+        ink = pymupdf.Rect(*(value / scale for value in box))
+        clip = (ink + (-.16, -.16, .16, .16)) & page.rect
+    return data, tuple(ink), tuple(clip)
+
+
+def draw_latex(page, latex, bbox, colour, *, font_family="Arial", size=11, layer=0):
+    """Place vector typesetting on the printed source ink bounds."""
+    data, native_ink, crop = _latex_pdf(latex, tuple(colour), font_family, size)
+    clip, ink, target = pymupdf.Rect(crop), pymupdf.Rect(native_ink), pymupdf.Rect(bbox)
+    sx, sy = target.width / ink.width, target.height / ink.height
+    placement = pymupdf.Rect(
+        target.x0 - (ink.x0 - clip.x0) * sx, target.y0 - (ink.y0 - clip.y0) * sy,
+        target.x1 + (clip.x1 - ink.x1) * sx, target.y1 + (clip.y1 - ink.y1) * sy,
+    )
+    with pymupdf.open(stream=data, filetype="pdf") as equation:
+        page.show_pdf_page(placement, equation, 0, clip=clip, keep_proportion=False, overlay=True, oc=layer)
+
+
+def draw_svg_region(page, svg, bbox, *, layer=0):
+    """Place an already clipped native vector region on the debugger layer."""
+    with pymupdf.open(stream=svg, filetype="svg") as drawing:
+        data = drawing.convert_to_pdf()
+    with pymupdf.open(stream=data, filetype="pdf") as vector:
+        page.show_pdf_page(pymupdf.Rect(bbox), vector, 0, keep_proportion=False,
+                           overlay=True, oc=layer)
+
+
+def draw_tonal_figure(page, artwork, bbox, *, layer=0):
+    """Place one transparent render of the stored figure, with a supplemental bounds marker."""
+    rect = pymupdf.Rect(bbox)
+    page.insert_image(rect, stream=artwork, keep_proportion=False, overlay=True, oc=layer)
+    shape = page.new_shape()
+    draw_bbox(shape, rect, DRAWING_COLOUR, width=.55, layer=layer)
+    shape.commit(overlay=True)
+
+
 def debug_text(page, text_items, colour, font_paths):
 
     for item in text_items:
@@ -219,7 +304,7 @@ def debug_question_text(page, question, colour, font_paths):
             )
 
 
-def draw_drawing(shape, drawing, colour):
+def draw_drawing(shape, drawing, colour, *, native=False, layer=0):
 
     for path in drawing.paths:
 
@@ -253,17 +338,23 @@ def draw_drawing(shape, drawing, colour):
                     item[4]
                 )
 
-        line_join = path["lineJoin"] or 0
-        line_cap = max(path["lineCap"]) if path["lineCap"] else 0
-
+        stroke, fill = colour, None
+        if native:
+            stroke = (colour or path.get("color")) if "s" in path["type"] else None
+            fill = (colour or path.get("fill")) if "f" in path["type"] else None
+        caps = path.get("lineCap") or (0,)
         shape.finish(
-            color=colour,
-            dashes=path["dashes"],
+            color=stroke,
+            fill=fill,
+            dashes=path.get("dashes"),
             even_odd=path.get("even_odd", True),
-            closePath=path["closePath"],
-            lineJoin=line_join,
-            lineCap=line_cap,
-            width=path["width"] or 1,
+            closePath=path.get("closePath", False),
+            lineJoin=path.get("lineJoin") or 0,
+            lineCap=max(caps),
+            width=path.get("width") or 1,
+            stroke_opacity=path.get("stroke_opacity") if native and path.get("stroke_opacity") is not None else 1,
+            fill_opacity=path.get("fill_opacity") if native and path.get("fill_opacity") is not None else 1,
+            oc=layer,
         )
 
 
