@@ -1,0 +1,11 @@
+# Shared by Git's pre-commit and pre-push hooks.
+check_content() {
+    protected_paths='^(data|database|import|repository|debug|generated|\.venv)(/|$)|^(text\.json|unicode_symbol_catalogue\.csv)$|\.(pdf|ttf|otf|ttc|sqlite3?|db)$|\.(sqlite3?|db)-[^/]+$'
+    if blocked_paths=$(printf '%s\n' "$1" | grep -Ei "$protected_paths"); then
+        printf 'Peep keeps these paths local:\n%s\n' "$blocked_paths" >&2
+        return 1
+    else
+        grep_status=$?
+        [ "$grep_status" -eq 1 ]
+    fi
+}

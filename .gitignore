@@ -1,2 +1,27 @@
-/data
-/import
+# Local library, imports, and generated output
+/data/
+/database/
+/import/
+/repository/
+/debug/
+/generated/
+/text.json
+/unicode_symbol_catalogue.csv
+
+# PDFs, extracted fonts, and standalone local database files
+*.[pP][dD][fF]
+*.[tT][tT][fF]
+*.[oO][tT][fF]
+*.[tT][tT][cC]
+*.[sS][qQ][lL][iI][tT][eE]
+*.[sS][qQ][lL][iI][tT][eE]3
+*.[sS][qQ][lL][iI][tT][eE]-*
+*.[sS][qQ][lL][iI][tT][eE]3-*
+*.[dD][bB]
+*.[dD][bB]-*
+
+# Local Python environment and machine files
+/.venv/
+__pycache__/
+*.py[cod]
+desktop.ini

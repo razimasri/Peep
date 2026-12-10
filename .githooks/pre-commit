@@ -1,0 +1,6 @@
+#!/bin/sh
+
+. "$(dirname "$0")/check-content" || exit 1
+
+paths=$(git -c core.quotePath=false ls-files --cached) || exit 1
+check_content "$paths"
