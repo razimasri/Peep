@@ -1,0 +1,1172 @@
+{
+  "0452": {
+    "qualification": "IGCSE",
+    "subject": "Accounting",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0400": {
+    "qualification": "IGCSE",
+    "subject": "Art & Design",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0450": {
+    "qualification": "IGCSE",
+    "subject": "Business Studies",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0478": {
+    "qualification": "IGCSE",
+    "subject": "Computer Science",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0445": {
+    "qualification": "IGCSE",
+    "subject": "Design & Technology",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0411": {
+    "qualification": "IGCSE",
+    "subject": "Drama",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0454": {
+    "qualification": "IGCSE",
+    "subject": "Enterprise",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0648": {
+    "qualification": "IGCSE",
+    "subject": "Food and Nutrition",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0417": {
+    "qualification": "IGCSE",
+    "subject": "Information & Communication Technology",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0410": {
+    "qualification": "IGCSE",
+    "subject": "Music",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0413": {
+    "qualification": "IGCSE",
+    "subject": "Physical Education",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "0471": {
+    "qualification": "IGCSE",
+    "subject": "Travel & Tourism",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+
+  "0500": {
+    "qualification": "IGCSE",
+    "subject": "English – First Language",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "0511": {
+    "qualification": "IGCSE",
+    "subject": "English – Second Language (Count-in Speaking)",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "0510": {
+    "qualification": "IGCSE",
+    "subject": "English – Second Language (Speaking Endorsement)",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "0475": {
+    "qualification": "IGCSE",
+    "subject": "Literature in English",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "0408": {
+    "qualification": "IGCSE",
+    "subject": "World Literature",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+
+  "0453": {
+    "qualification": "IGCSE",
+    "subject": "Development Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "0455": {
+    "qualification": "IGCSE",
+    "subject": "Economics",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "0460": {
+    "qualification": "IGCSE",
+    "subject": "Geography",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "0457": {
+    "qualification": "IGCSE",
+    "subject": "Global Perspectives",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "0470": {
+    "qualification": "IGCSE",
+    "subject": "History",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "0493": {
+    "qualification": "IGCSE",
+    "subject": "Islamiyat",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "0480": {
+    "qualification": "IGCSE",
+    "subject": "Latin",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "0448": {
+    "qualification": "IGCSE",
+    "subject": "Pakistan Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "0490": {
+    "qualification": "IGCSE",
+    "subject": "Religious Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "0499": {
+    "qualification": "IGCSE",
+    "subject": "Sanskrit",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "0495": {
+    "qualification": "IGCSE",
+    "subject": "Sociology",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+
+  "0548": {
+    "qualification": "IGCSE",
+    "subject": "Afrikaans – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0508": {
+    "qualification": "IGCSE",
+    "subject": "Arabic – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0544": {
+    "qualification": "IGCSE",
+    "subject": "Arabic – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0538": {
+    "qualification": "IGCSE",
+    "subject": "Bahasa Indonesia",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0509": {
+    "qualification": "IGCSE",
+    "subject": "Chinese – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0523": {
+    "qualification": "IGCSE",
+    "subject": "Chinese – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0501": {
+    "qualification": "IGCSE",
+    "subject": "French – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0520": {
+    "qualification": "IGCSE",
+    "subject": "French – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0505": {
+    "qualification": "IGCSE",
+    "subject": "German – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0525": {
+    "qualification": "IGCSE",
+    "subject": "German – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0549": {
+    "qualification": "IGCSE",
+    "subject": "Hindi – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0531": {
+    "qualification": "IGCSE",
+    "subject": "IsiZulu – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0535": {
+    "qualification": "IGCSE",
+    "subject": "Italian – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0546": {
+    "qualification": "IGCSE",
+    "subject": "Malay – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0547": {
+    "qualification": "IGCSE",
+    "subject": "Mandarin Chinese – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0504": {
+    "qualification": "IGCSE",
+    "subject": "Portuguese – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0502": {
+    "qualification": "IGCSE",
+    "subject": "Spanish – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0530": {
+    "qualification": "IGCSE",
+    "subject": "Spanish – Foreign Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0488": {
+    "qualification": "IGCSE",
+    "subject": "Spanish – Literature",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "0262": {
+    "qualification": "IGCSE",
+    "subject": "Swahili",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0518": {
+    "qualification": "IGCSE",
+    "subject": "Thai – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0513": {
+    "qualification": "IGCSE",
+    "subject": "Turkish – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "0539": {
+    "qualification": "IGCSE",
+    "subject": "Urdu – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+
+  "0606": {
+    "qualification": "IGCSE",
+    "subject": "Additional Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "0607": {
+    "qualification": "IGCSE",
+    "subject": "International Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "0580": {
+    "qualification": "IGCSE",
+    "subject": "Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+
+  "0600": {
+    "qualification": "IGCSE",
+    "subject": "Agriculture",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "0610": {
+    "qualification": "IGCSE",
+    "subject": "Biology",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "0620": {
+    "qualification": "IGCSE",
+    "subject": "Chemistry",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "0653": {
+    "qualification": "IGCSE",
+    "subject": "Combined Science",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "0654": {
+    "qualification": "IGCSE",
+    "subject": "Co-ordinated Sciences (Double Award)",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "0680": {
+    "qualification": "IGCSE",
+    "subject": "Environmental Management",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "0652": {
+    "qualification": "IGCSE",
+    "subject": "Physical Science",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "0625": {
+    "qualification": "IGCSE",
+    "subject": "Physics",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+
+  "7707": {
+    "qualification": "O_LEVEL",
+    "subject": "Accounting",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "6090": {
+    "qualification": "O_LEVEL",
+    "subject": "Art & Design",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "7115": {
+    "qualification": "O_LEVEL",
+    "subject": "Business Studies",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "7048": {
+    "qualification": "O_LEVEL",
+    "subject": "CDT: Design & Communication",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "7100": {
+    "qualification": "O_LEVEL",
+    "subject": "Commerce",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "2210": {
+    "qualification": "O_LEVEL",
+    "subject": "Computer Science",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "6043": {
+    "qualification": "O_LEVEL",
+    "subject": "Design & Technology",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "6130": {
+    "qualification": "O_LEVEL",
+    "subject": "Fashion & Textiles",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "6065": {
+    "qualification": "O_LEVEL",
+    "subject": "Food & Nutrition",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "4040": {
+    "qualification": "O_LEVEL",
+    "subject": "Statistics",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "7096": {
+    "qualification": "O_LEVEL",
+    "subject": "Travel & Tourism",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "1123": {
+    "qualification": "O_LEVEL",
+    "subject": "English Language",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "2010": {
+    "qualification": "O_LEVEL",
+    "subject": "Literature in English",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "7094": {
+    "qualification": "O_LEVEL",
+    "subject": "Bangladesh Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "2281": {
+    "qualification": "O_LEVEL",
+    "subject": "Economics",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2217": {
+    "qualification": "O_LEVEL",
+    "subject": "Geography",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "2069": {
+    "qualification": "O_LEVEL",
+    "subject": "Global Perspectives",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2055": {
+    "qualification": "O_LEVEL",
+    "subject": "Hinduism",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "2147": {
+    "qualification": "O_LEVEL",
+    "subject": "History",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2068": {
+    "qualification": "O_LEVEL",
+    "subject": "Islamic Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "2058": {
+    "qualification": "O_LEVEL",
+    "subject": "Islamiyat",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2059": {
+    "qualification": "O_LEVEL",
+    "subject": "Pakistan Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2048": {
+    "qualification": "O_LEVEL",
+    "subject": "Religious Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "2251": {
+    "qualification": "O_LEVEL",
+    "subject": "Sociology",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "3180": {
+    "qualification": "O_LEVEL",
+    "subject": "Arabic",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "3204": {
+    "qualification": "O_LEVEL",
+    "subject": "Bengali",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "3015": {
+    "qualification": "O_LEVEL",
+    "subject": "French",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "3205": {
+    "qualification": "O_LEVEL",
+    "subject": "Sinhala",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "3226": {
+    "qualification": "O_LEVEL",
+    "subject": "Tamil",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "3247": {
+    "qualification": "O_LEVEL",
+    "subject": "Urdu – First Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "3248": {
+    "qualification": "O_LEVEL",
+    "subject": "Urdu – Second Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "4037": {
+    "qualification": "O_LEVEL",
+    "subject": "Additional Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "4024": {
+    "qualification": "O_LEVEL",
+    "subject": "Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "5038": {
+    "qualification": "O_LEVEL",
+    "subject": "Agriculture",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "5090": {
+    "qualification": "O_LEVEL",
+    "subject": "Biology",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "5070": {
+    "qualification": "O_LEVEL",
+    "subject": "Chemistry",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "5129": {
+    "qualification": "O_LEVEL",
+    "subject": "Combined Science",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "5014": {
+    "qualification": "O_LEVEL",
+    "subject": "Environmental Management",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "5180": {
+    "qualification": "O_LEVEL",
+    "subject": "Marine Science",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "5016": {
+    "qualification": "O_LEVEL",
+    "subject": "Physical Education",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "5054": {
+    "qualification": "O_LEVEL",
+    "subject": "Physics",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+
+  "9479": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Art & Design",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9609": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Business",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9608": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Computer Science",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9705": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Design & Technology",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "9631": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Design & Textiles",
+    "category": "Creative and professional",
+    "june": true,
+    "november": false
+  },
+  "9481": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Digital Media & Design",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9482": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Drama",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9626": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Information Technology",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9607": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Media Studies",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9483": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Music",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9396": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Physical Education",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9694": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Thinking Skills",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9395": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Travel & Tourism",
+    "category": "Creative and professional",
+    "june": true,
+    "november": true
+  },
+  "9093": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "English – Language",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "8695": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "English – Language and Literature AS Level only",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "9695": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "English – Literature",
+    "category": "English language and literature",
+    "june": true,
+    "november": true
+  },
+  "9274": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Classical Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "8041": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Divinity AS Level only",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "9011": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Divinity",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "9708": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Economics",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "8021": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "English General Paper AS Level only",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9696": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Geography",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9239": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Global Perspectives & Research",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "8675": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Hindi Literature AS Level only",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "9487": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Hinduism",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "9489": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "History",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9488": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Islamic Studies",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": false
+  },
+  "9084": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Law",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9990": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Psychology",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9699": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Sociology",
+    "category": "Humanities and social sciences",
+    "june": true,
+    "november": true
+  },
+  "9679": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Afrikaans",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8679": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Afrikaans – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9680": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Arabic",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8680": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Arabic – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "9715": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Chinese",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8681": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Chinese – Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9716": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "French",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8682": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "French – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "9717": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "German",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8683": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "German – Language",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "9687": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Hindi",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8687": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Hindi – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8281": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Japanese – Language A Level only",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9718": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Portuguese",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8684": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Portuguese – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9719": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Spanish",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8665": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Spanish – First Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8685": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Spanish – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8673": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Spanish – Literature AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "9689": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Tamil",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8689": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Tamil – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9690": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Telugu",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "8690": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Telugu – Language",
+    "category": "Languages",
+    "june": true,
+    "november": false
+  },
+  "9676": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Urdu",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "8686": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Urdu – Language AS Level only",
+    "category": "Languages",
+    "june": true,
+    "november": true
+  },
+  "9231": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Further Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "9709": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Mathematics",
+    "category": "Mathematics",
+    "june": true,
+    "november": true
+  },
+  "9700": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Biology",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "9701": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Chemistry",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "8291": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Environmental Management AS Level only",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+  "9693": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Marine Science",
+    "category": "Sciences",
+    "june": true,
+    "november": false
+  },
+  "9702": {
+    "qualification": "AS_A_LEVEL",
+    "subject": "Physics",
+    "category": "Sciences",
+    "june": true,
+    "november": true
+  },
+
+  "9980": {
+    "qualification": "IPQ",
+    "subject": "Cambridge International Project Qualification (IPQ)",
+    "category": null,
+    "june": true,
+    "november": true
+  }
+}
