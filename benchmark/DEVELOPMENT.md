@@ -34,7 +34,10 @@ lay out the stored content independently. [Presentation architecture](../schema/
 7. Return the latest overlay for inspection. Only explicit human approval
    changes the status to approved and opens the next selection. Record the
    reviewed revision and output, reviewer, and approval date. Approved papers
-   remain in the regression corpus.
+   remain in the regression corpus. Approval applies to the reviewed snapshot.
+   Human inspection can miss issues, and shared algorithm changes can affect
+   earlier papers. Return any earlier paper with a newly found issue or
+   regression to review, retain its approval history, and rerun it after the fix.
 
 ## Local register
 
