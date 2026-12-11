@@ -12,7 +12,7 @@ import tempfile
 import time
 
 import pymupdf
-from pdf_symbols import SYMBOL_FONT, decoded_spans
+from pdf_symbols import DOT_FONT, SYMBOL_FONT, decoded_spans
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,6 +134,10 @@ def page_evidence(page):
         span["font"] == SYMBOL_FONT
         for block in blocks for line in block.get("lines", ()) for span in line["spans"]
     ) else {}
+    dots = decoded_spans(page, DOT_FONT) if any(
+        span["font"] == DOT_FONT and "\xab" in span["text"]
+        for block in blocks for line in block.get("lines", ()) for span in line["spans"]
+    ) else {}
     lines = []
     for block in blocks:
         for line in block.get("lines", []):
@@ -146,6 +150,8 @@ def page_evidence(page):
             for span in spans:
                 if span["font"] == SYMBOL_FONT and span["origin"] in symbols:
                     span["decoded_text"] = symbols[span["origin"]]
+                if span["font"] == DOT_FONT and "\xab" in span["text"] and span["origin"] in dots:
+                    span["decoded_text"] = dots[span["origin"]]
             if not any(span["text"].strip() for span in spans):
                 continue
             lines.append({
