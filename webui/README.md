@@ -12,7 +12,7 @@ My Bank/
 
 The database starts empty and uses Peep's question bank schema. Creation requires writable folder access on the standalone page, available in supported browsers such as desktop Chrome and Edge. The served `question_bank.sql` is a copy of `schema/question_bank.sql` so GitHub Pages can initialise the database. Update the served copy when the canonical schema changes.
 
-**Open folder** selects an existing bank folder. Peep looks for its populated SQLite database and PDFs, including in subfolders. With multiple database files, Peep selects a unique `bank.sqlite`. The Source PDFs screen matches them by the SHA-256 recorded in the database and lets users add missing PDFs.
+**Open folder** selects an existing bank folder. Peep looks for its populated SQLite database and PDFs, including in subfolders. With multiple database files, Peep selects a unique `bank.sqlite`. The Source PDFs screen counts PDFs in `import/` and matches files by the SHA-256 recorded in the database. **Load PDFs from import** checks `import/` again. On browsers that use a folder snapshot, select the same folder again to refresh it. **Choose PDFs** lets you locate missing sources elsewhere.
 
 On browsers that support directory handles, Peep remembers the last folder in browser storage and offers **Reopen last folder**. Other browsers can select the folder again. Peep reads the database and hashes PDFs locally. The database reader is sql.js 1.14.1, served from `vendor/sql.js/` with its upstream licence.
 

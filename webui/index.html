@@ -10,7 +10,7 @@
   <meta property="og:image:alt" content="Peep logo">
   <link rel="stylesheet" href="./peep-home.css">
   <script defer src="./vendor/sql.js/sql-wasm.js"></script>
-  <script type="module" src="./peep-folders.js"></script>
+  <script type="module" src="./peep-folders.js?v=import-folder"></script>
 </head>
 <body>
   <header class="site-header">
@@ -49,10 +49,12 @@
     <section class="practice" id="bank-sources" aria-labelledby="sources-title" hidden>
       <h2 id="sources-title" tabindex="-1">Source PDFs</h2>
       <p id="bank-name"></p>
+      <p id="import-count"></p>
       <p id="source-count" role="status"></p>
       <ul id="source-list"></ul>
       <div class="actions">
-        <button id="add-pdfs" type="button">Load PDFs</button>
+        <button id="load-import" type="button">Load PDFs from import</button>
+        <button id="add-pdfs" class="secondary" type="button">Choose PDFs</button>
         <button id="back" class="secondary" type="button">Back to home</button>
       </div>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
