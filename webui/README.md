@@ -22,6 +22,16 @@ Pages serves every file in this directory publicly. Keep source PDFs, extraction
 
 From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory webui`. Use a supported Cloud preview when available. No frontend package install or build is required.
 
+## Local extraction
+
+Install the Python dependencies using the repository's root README. Then start the local extractor from the repository root. For example, on Windows with a 2025–2027 syllabus edition:
+
+```powershell
+.\.venv\Scripts\python.exe benchmark/import_peep_folder.py "C:\Users\you\Documents\Cambridge 0654" --edition 2025 2027
+```
+
+Use the start and end years of the syllabus edition for the papers you want to import. From Peep's **Source PDFs → Extract exam papers**, choose **Open local extractor**. Review the Cambridge multiple-choice paper and mark-scheme pairs found in `import/`, then click **Run extractor**. The local tool creates `database/bank.sqlite` if needed and adds new pairs to an existing Peep database. It keeps existing records when it finds a duplicate or conflicting paper. Unsupported papers and unmatched PDFs appear in the report. Open the folder again in Peep to refresh the source list after extraction.
+
 ## GitHub Pages
 
 In **Settings → Pages**, set the source to **GitHub Actions**. On the **Actions** tab, open **Deploy Peep Web UI**, choose **Run workflow** from `main`, and wait for the deployment to succeed. The workflow publishes `webui/`. The default Pages address is https://razimasri.github.io/Peep/. Use the standalone Pages address to test reopening a saved folder.

@@ -57,6 +57,11 @@
         <button id="add-pdfs" class="secondary" type="button">Choose PDFs</button>
         <button id="back" class="secondary" type="button">Back to home</button>
       </div>
+      <details class="actions">
+        <summary>Extract exam papers</summary>
+        <p>Start the local Peep extractor for this folder, then review the pairs and run the import. The extractor reads from <code>import/</code> and writes to your local SQLite database.</p>
+        <p><a href="https://github.com/razimasri/Peep/tree/main/webui#local-extraction">Local extractor setup</a> · <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener">Open local extractor</a></p>
+      </details>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
     </section>
     <p id="bank-status" role="status"></p>
