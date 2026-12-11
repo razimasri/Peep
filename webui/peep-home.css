@@ -86,3 +86,11 @@ label[for="folder-name"] { display: block; margin-bottom: .35rem; font-weight: 7
 #bank-status { margin-top: 1rem; border-left: 3px solid var(--accent); padding: .55rem .8rem; }
 #bank-name, #source-list { overflow-wrap: anywhere; }
 #source-list { padding-inline-start: 1.4rem; }
+
+#question-pagination { align-items: center; }
+
+#question-list article { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+#question-list article:last-child { border-bottom: 0; padding-bottom: 0; }
+#question-list h3 { margin: 0 0 .5rem; }
+#question-list p { white-space: pre-line; overflow-wrap: anywhere; }
+#question-list summary { cursor: pointer; font-weight: 700; }
