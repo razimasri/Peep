@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 import hashlib
 from html import escape
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -21,6 +22,8 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from debug import DRAWING_COLOUR, IMAGE_COLOUR, TABLE_COLOUR, draw_bbox, draw_latex, draw_svg_region, draw_text_item, draw_tonal_figure
 from peep_objects import TextItem
+from question_content import QUESTION_BLOCKS
+from importers.cambridge.written_layout import DOTS
 
 from continuations_0654_m25 import record_continuations
 from extract_0654_m25 import DATABASE, LIBRARY, REVIEW, WORK
@@ -111,16 +114,11 @@ def rows_for_document(conn, document_id):
         ):
             expressions[math["block_id"], math["page_index"]].append(math)
     for row in conn.execute(
-        """SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1,
-                  cb.kind, cb.plain_text, cb.payload_json, lf.relative_path, ch.label,
-                  q.printed_label AS question, cb.id AS block_id
-           FROM extraction_run er JOIN question_revision qr ON qr.extraction_run_id=er.id
-           JOIN question q ON q.id=qr.question_id JOIN question_part qp ON qp.revision_id=qr.id
-           JOIN content_block cb ON cb.part_id=qp.id
-           JOIN block_source bs ON bs.block_id=cb.id JOIN source_region sr ON sr.id=bs.region_id
-           LEFT JOIN local_file lf ON lf.id=cb.asset_file_id
-           LEFT JOIN question_choice ch ON ch.id=cb.choice_id
-           WHERE er.document_id=? ORDER BY sr.page_index, sr.y0, sr.x0, cb.position""", (document_id,),
+        f"""WITH blocks AS ({QUESTION_BLOCKS})
+            SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1, b.*
+            FROM blocks b JOIN extraction_run er ON er.id=b.extraction_run_id
+            JOIN block_source bs ON bs.block_id=b.block_id JOIN source_region sr ON sr.id=bs.region_id
+            WHERE er.document_id=? ORDER BY sr.page_index, sr.y0, sr.x0, b.position""", (document_id,),
     ):
         payload = json.loads(row["payload_json"])
         color = "choice" if row["label"] else "visual" if row["kind"] in VISUALS else "question"
@@ -266,9 +264,10 @@ class TextAnchor:
     size: float
     flags: int
     runs: tuple = ()
+    native: tuple = ()
 
 
-def text_anchor(characters, runs=()):
+def text_anchor(characters, runs=(), native=()):
     first, first_span = characters[0]
     last, _ = characters[-1]
     return TextAnchor(
@@ -278,21 +277,103 @@ def text_anchor(characters, runs=()):
         first_span["size"],
         first_span["flags"],
         runs,
+        native,
     )
 
 
-def word_from_characters(characters):
+def word_from_characters(characters, native):
     groups = []
     for char, span in characters:
         style = span["font"], span["size"], span["flags"], round(char["origin"][1], 2)
         if not groups or groups[-1][0] != style:
             groups.append((style, []))
         groups[-1][1].append((char, span))
-    return text_anchor(characters, tuple(text_anchor(group) for _, group in groups))
+    runs = []
+    for _, group in groups:
+        outlines = tuple(
+            native.get((span["font"], char["c"], round(char["origin"][0], 2), round(char["origin"][1], 2)))
+            for char, span in group
+        )
+        runs.append(text_anchor(group, native=outlines if all(outlines) else ()))
+    return text_anchor(characters, tuple(runs))
+
+
+def mixed_font_glyphs(page):
+    """Find glyph outlines where a source font uses multiple designs for one letter."""
+    from matplotlib.ft2font import FT2Font
+    from matplotlib.path import Path as GlyphPath
+
+    traces = [span for span in page.get_texttrace() if span["dir"] == (1, 0)]
+    variants = defaultdict(set)
+    for span in traces:
+        for code, glyph, _, _ in span["chars"]:
+            if glyph > 0 and 0 <= code <= 0x10FFFF and chr(code).isalpha():
+                variants[span["font"], code].add(glyph)
+    mixed = {font for (font, _), glyphs in variants.items() if len(glyphs) > 1}
+    if not mixed:
+        return {}
+    resources = defaultdict(set)
+    for xref, _, _, name, *_ in page.get_fonts(full=True):
+        resources[name.split("+", 1)[-1]].add(xref)
+    faces = {}
+    for name in mixed:
+        if len(resources[name]) == 1:
+            data = page.parent.extract_font(next(iter(resources[name])))[3]
+            if data:
+                try:
+                    faces[name] = FT2Font(BytesIO(data))
+                except RuntimeError:
+                    continue
+    outlines = {}
+    paths = {}
+    for span in traces:
+        name, size = span["font"], span["size"]
+        if name not in faces or size <= 0:
+            continue
+        face = faces[name]
+        face.set_size(size, 72)
+        for code, glyph, origin, _ in span["chars"]:
+            if not (0 < glyph < face.num_glyphs and 0 <= code <= 0x10FFFF) or chr(code).isspace():
+                continue
+            key = name, size, glyph
+            if key not in paths:
+                face.load_glyph(glyph)
+                vertices, codes = face.get_path()
+                paths[key] = tuple(GlyphPath(vertices, codes).iter_segments(curves=True)) if len(codes) else ()
+            if paths[key]:
+                x, y = origin
+                outlines[name, chr(code), round(x, 2), round(y, 2)] = (origin, paths[key])
+    return outlines
+
+
+def paint_native_run(page, outlines, color, oc):
+    from matplotlib.path import Path as GlyphPath
+
+    shape = page.new_shape()
+    for (x, y), outline in outlines:
+        for coordinates, command in outline:
+            points = [pymupdf.Point(x + dx, y - dy) for dx, dy in zip(coordinates[::2], coordinates[1::2])]
+            if command == GlyphPath.MOVETO:
+                start = previous = points[0]
+            elif command == GlyphPath.CLOSEPOLY:
+                shape.draw_line(previous, start)
+            else:
+                if command == GlyphPath.CURVE4:
+                    shape.draw_bezier(previous, *points)
+                elif command == GlyphPath.CURVE3:
+                    control, end = points
+                    shape.draw_bezier(previous, previous + (control - previous) * (2 / 3),
+                                      end + (control - end) * (2 / 3), end)
+                else:
+                    shape.draw_line(previous, points[0])
+                previous = points[-1]
+    shape.finish(width=0, color=None, fill=color, closePath=False, oc=oc)
+    shape.commit(overlay=True)
 
 
 def original_typography(page):
     flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    native = mixed_font_glyphs(page)
     typography = {}
     for block in page.get_text("rawdict", flags=flags)["blocks"]:
         for line in block.get("lines", []):
@@ -304,13 +385,16 @@ def original_typography(page):
                 for char in span["chars"]:
                     last = characters[-1][0] if characters else None
                     separated = last and char["bbox"][0] - last["bbox"][2] > span["size"] * .37
-                    if (char["c"].isspace() or separated) and characters:
-                        words.append(word_from_characters(characters))
+                    # An answer line can run straight into its printed unit.
+                    after_dots = (char["c"].isalpha() and len(characters) >= 5
+                                  and all(glyph["c"] in ".\u2026" for glyph, _ in characters[-5:]))
+                    if (char["c"].isspace() or separated or after_dots) and characters:
+                        words.append(word_from_characters(characters, native))
                         characters.clear()
                     if not char["c"].isspace():
                         characters.append((char, span))
             if characters:
-                words.append(word_from_characters(characters))
+                words.append(word_from_characters(characters, native))
             typography[key] = line["spans"][0], line["dir"], words
     return typography
 
@@ -378,8 +462,11 @@ def paint_words(page, text, source_words, fonts, color, oc):
                 remaining = target
                 for run in word.runs if len(target) == len(word.text) else (word,):
                     length = len(run.text) if len(target) == len(word.text) else len(target)
-                    fonts.paint(page, run.position, remaining[:length], color, run.size, oc, source=run.text,
-                                source_width=run.width, bold=bool(run.flags & 16), italic=bool(run.flags & 2))
+                    if run.native and remaining[:length] == run.text:
+                        paint_native_run(page, run.native, color, oc)
+                    else:
+                        fonts.paint(page, run.position, remaining[:length], color, run.size, oc, source=run.text,
+                                    source_width=run.width, bold=bool(run.flags & 16), italic=bool(run.flags & 2))
                     remaining = remaining[length:]
             continue
         anchor = source_words[min(left, len(source_words) - 1)]
@@ -491,6 +578,15 @@ def paint_text(page, item, sources, typography, fonts, oc, drawn, *, masked=(), 
         drawn.add(key)
         span, direction, words = typography.get(bbox, (None, line.get("direction", (1, 0)), []))
         if words and direction[0] > .99 and abs(direction[1]) < .02:
+            if item.kind == "text" and DOTS.search(line["text"]):
+                # Several stored blocks can share this source line. Match this
+                # fragment against the glyphs in its own stored source box.
+                local_words = [
+                    word for word in words
+                    if item.box[0] <= word.position[0] + word.width / 2 <= item.box[2]
+                ]
+                if local_words:
+                    words = local_words
             paint_words(page, text, words, fonts, color, oc)
             count += 1
             continue
