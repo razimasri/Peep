@@ -1,6 +1,5 @@
 const start = document.querySelector("#bank-start");
 const sources = document.querySelector("#bank-sources");
-const sample = document.querySelector("#sample-practice");
 const create = document.querySelector("#bank-create");
 const createForm = document.querySelector("#create-form");
 const folderName = document.querySelector("#folder-name");
@@ -97,7 +96,7 @@ function renderSources() {
   document.querySelector("#bank-name").textContent = `${bank.name} · ${bank.filename}`;
   document.querySelector("#source-count").textContent = bank.expected.length
     ? `${bank.matches.size} of ${bank.expected.length} source PDFs matched.`
-    : "This bank has no registered source PDFs.";
+    : "No source PDFs are linked to this folder yet.";
   document.querySelector("#source-list").replaceChildren(...bank.expected.map(({ hash, name }) => {
     const item = document.createElement("li");
     item.textContent = `${name} — ${bank.matches.has(hash) ? "Found" : "Missing"}`;
@@ -123,7 +122,7 @@ async function loadBank(name, files, handle) {
   try {
     expected = await readSources(file);
   } catch {
-    throw new Error(`Could not open ${file.name} as a Peep question bank.`);
+    throw new Error(`Could not open ${file.name} as a Peep database.`);
   }
   const next = { name, filename: file.name, expected, matches: new Map() };
   await matchPdfs(next, pdfs);
@@ -139,13 +138,13 @@ async function loadBank(name, files, handle) {
       lastHandle = handle;
       lastBank.hidden = false;
     } catch {
-      status.textContent = "Bank opened. This browser could not remember the folder.";
+      status.textContent = "Folder opened. This browser couldn't remember it for next time.";
     }
   }
 }
 
 async function run(message, operation) {
-  const controls = [load, newBank, lastBank, createBank, cancelCreate, addPdfs, back, document.querySelector("#sample")];
+  const controls = [load, newBank, lastBank, createBank, cancelCreate, addPdfs, back];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -189,7 +188,7 @@ async function createFolder(parent, name) {
   // Check both files and directories before creating anything.
   for await (const entry of parent.values()) {
     if (entry.name.toLowerCase() === name.toLowerCase()) {
-      throw new Error("That name already exists in this location. Choose another bank name or location.");
+      throw new Error("That name already exists in this location. Choose a different folder name or location.");
     }
   }
 
@@ -212,14 +211,14 @@ async function createFolder(parent, name) {
       throw error;
     }
   } catch (error) {
-    throw new Error(`Bank creation could not finish. Check the new folder “${name}” before trying again. ${error.message}`);
+    throw new Error(`Peep couldn't finish setting up this folder. Check the new folder “${name}” before trying again. ${error.message}`);
   }
   return folder;
 }
 
 newBank.addEventListener("click", () => {
   if (!canRememberFolder) {
-    status.textContent = "Creating a bank requires the standalone Peep page in a browser with writable folder access, such as desktop Chrome or Edge.";
+    status.textContent = "To create a folder, open Peep directly in a browser with writable folder access, such as desktop Chrome or Edge.";
     return;
   }
   start.hidden = true;
@@ -243,7 +242,7 @@ createForm.addEventListener("submit", (event) => {
     status.textContent = "Enter a valid folder name, such as Science Bank.";
     return;
   }
-  void run("Creating bank…", async () => {
+  void run("Setting up folder…", async () => {
     const parent = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
     const makeBank = () => createFolder(parent, name);
     const folder = navigator.locks
@@ -255,9 +254,9 @@ createForm.addEventListener("submit", (event) => {
 });
 
 lastBank.addEventListener("click", () => {
-  void run("Opening last bank…", async () => {
+  void run("Reopening folder…", async () => {
     if (await lastHandle.requestPermission({ mode: "read" }) !== "granted") {
-      throw new Error("Folder access was declined. Use New bank to choose a folder.");
+      throw new Error("Folder access was declined. Choose Open folder to try another folder.");
     }
     await loadBank(lastHandle.name, folderFiles(lastHandle));
   });
@@ -289,19 +288,6 @@ back.addEventListener("click", () => {
   start.hidden = false;
   status.textContent = "";
   (lastHandle ? lastBank : load).focus();
-});
-
-document.querySelector("#sample").addEventListener("click", () => {
-  start.hidden = true;
-  sample.hidden = false;
-  status.textContent = "";
-  document.querySelector("#sample-title").focus();
-});
-
-document.querySelector("#exit-sample").addEventListener("click", () => {
-  sample.hidden = true;
-  start.hidden = false;
-  document.querySelector("#sample").focus();
 });
 
 start.hidden = false;
