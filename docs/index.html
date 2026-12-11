@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Peep · Question banks</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./vendor/sql.js/sql-wasm.js"></script>
+  <script type="module" src="./bank.js"></script>
+  <script type="module" src="./practice.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <span class="wordmark">Peep</span>
+      <span class="header-label">Question bank workspace</span>
+    </div>
+  </header>
+  <main>
+    <noscript><p>Enable JavaScript to use the practice set.</p></noscript>
+    <section class="practice" id="bank-start" aria-labelledby="bank-title" hidden>
+      <div class="bank-intro">
+        <h1 id="bank-title">Question<br>banks<span>.</span></h1>
+        <p>Open a bank folder or create a new one. Your database and source PDFs stay on this device.</p>
+        <div class="bank-actions">
+          <button id="last-bank" type="button" hidden>Load last question bank</button>
+          <button id="load-bank" type="button">Load bank</button>
+          <button id="new-bank" class="secondary" type="button">New bank</button>
+        </div>
+        <button id="sample" class="text-button" type="button">Try sample questions <span aria-hidden="true">↗</span></button>
+      </div>
+      <aside class="folder-layout" aria-labelledby="folder-layout-title">
+        <h2 id="folder-layout-title">Bank folder layout</h2>
+        <div class="folder-outline" aria-hidden="true"></div>
+        <ul class="folder-tree">
+          <li>database/<ul><li>bank.sqlite</li></ul></li>
+          <li>import/</li>
+          <li>repository/</li>
+        </ul>
+      </aside>
+      <input id="bank-folder" type="file" webkitdirectory multiple hidden>
+    </section>
+    <section class="practice" id="bank-create" aria-labelledby="create-title" hidden>
+      <h2 id="create-title">New bank</h2>
+      <p>Enter a bank name, then choose where Peep should create the folder.</p>
+      <form id="create-form">
+        <label for="folder-name">Bank name</label>
+        <input id="folder-name" type="text" required maxlength="100">
+        <div class="actions">
+          <button id="create-bank" type="submit">Choose location and create</button>
+          <button id="cancel-create" class="secondary" type="button">Back to banks</button>
+        </div>
+      </form>
+    </section>
+    <section class="practice" id="bank-sources" aria-labelledby="sources-title" hidden>
+      <h2 id="sources-title" tabindex="-1">Source PDFs</h2>
+      <p id="bank-name"></p>
+      <p id="source-count" role="status"></p>
+      <ul id="source-list"></ul>
+      <div class="actions">
+        <button id="add-pdfs" type="button">Load PDFs</button>
+        <button id="back" class="secondary" type="button">Back to banks</button>
+      </div>
+      <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
+    </section>
+    <p id="bank-status" role="status"></p>
+    <section class="practice" id="sample-practice" aria-label="Sample practice session" hidden>
+      <div class="actions"><button id="exit-sample" class="secondary" type="button">Back to banks</button></div>
+      <h2 id="sample-title" tabindex="-1">Sample practice</h2>
+      <div class="progress-line">
+        <span id="progress-label"></span>
+        <progress id="progress" aria-labelledby="progress-label"></progress>
+      </div>
+      <form id="question">
+        <p class="topic" id="topic"></p>
+        <fieldset>
+          <legend id="prompt" tabindex="-1"></legend>
+          <div id="choices"></div>
+        </fieldset>
+        <p id="feedback" role="status"></p>
+        <div class="actions">
+          <button id="check" type="submit" disabled>Check answer</button>
+          <button id="next" type="button" hidden>Next question <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+      <div id="summary" hidden>
+        <h2 tabindex="-1">Practice complete</h2>
+        <p id="score"></p>
+        <button id="restart" type="button">Try again</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
