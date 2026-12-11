@@ -7,7 +7,7 @@ This cycle used Cambridge 0654 March 2025 Paper 12 and its mark scheme. The late
 - The active Cambridge importer already parsed cover and filename metadata, found printed question numbers, decoded legacy symbol fonts, and assigned PDF elements to questions. The original objects keep text, diagrams and tables in separate lists. The SQLite adapter writes ordered blocks, choice ownership, source regions, figure components, math spans and marking links using the established schema.
 - The SQLite adapter calls the active importer directly with two PDFs. It uses the same content-addressed asset writer as the AI assembler. The comparison is a separate read-only command that checks source hashes before matching by question and part path, choice label, text and geometry.
 - The existing debugger reads stored blocks, label relationships and figure replays from either extraction. Source PDFs supply the faded reference and typography anchors. Stored replays supply the coloured figure overlay.
-- The older standalone `MCQcambridge.py` prototype has a pre-existing incomplete import. The active flow uses `cambridge.py`.
+- The active Cambridge flow uses `cambridge.py` and the profiles in `importers/routing.py`. The superseded standalone prototype can be recovered from Git history.
 
 ## Changes made during the cycle
 

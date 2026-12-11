@@ -1,8 +1,6 @@
 import pymupdf
 from pathlib import Path
-import easygui
 import pdfplumber
-import peep_objects
 from importers.cambridge import cambridge
 
 # One-liner to open dialogue and return file path. now
@@ -12,11 +10,10 @@ def crawl_diectory():
 	folder = Path("import")
 	files_paths = []
 	for file_path in folder.rglob("*.pdf"):
-		files_paths.append(files_paths)
+		files_paths.append(file_path)
 	return files_paths	
 
 def single_file():
-	#file_path = easygui.fileopenbox()
 	file_path = r"import\0654\Sciences - Co-ordinated (Double) (0654)\2025\2025 Oct-Nov\0654_w25_qp_21.pdf"
 	return [file_path]
 
@@ -34,7 +31,8 @@ def file_import(file_paths):
 			if "cambridge" in text.lower():
 				valid, meta_data = cambridge.meta_data_check(file_path,text)
 				if not valid: 
-					meta_data = cambridge.manual_data(pymu_doc, meta_data)
+					cambridge.manual_data()
+					continue
 				if meta_data is None:
 					continue
 				questions = cambridge.process(pymu_doc,plumber_doc,meta_data)
@@ -51,7 +49,8 @@ def file_import(file_paths):
 # I guess eventually make this more of an if, then run function based on what is found
 
 
-file_import(single_file())
+if __name__ == "__main__":
+	file_import(single_file())
 
 
 

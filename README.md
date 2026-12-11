@@ -1,10 +1,12 @@
 # Peep
 
-Peep imports Cambridge question papers from local PDFs.
+Peep imports Cambridge question papers from local PDFs. It has a Python importer
+and a static browser interface for browsing and importing local exam banks.
 
 ## Windows setup
 
-Run these commands in PowerShell from the repository root.
+Run these commands in PowerShell from the repository root. The local importer
+and pinned dependencies were verified with Python 3.14.
 
 ```powershell
 python -m venv .venv
@@ -47,3 +49,34 @@ component format. Use separate mark-scheme profiles based on verified layout
 periods, which may cover one year or several. The automatic import command
 currently takes question papers. The direct Cambridge MCQ command continues to
 accept a question paper and an optional associated mark scheme.
+
+## Repository layout and checks
+
+| Path | Purpose |
+| --- | --- |
+| `importers/`, `peep_objects.py` | Source metadata, routing and layout rules |
+| `schema/` | Canonical SQLite schema |
+| `benchmark/`, `debug.py` | Python import entry points, reference comparisons and review overlays |
+| `webui/` | Static browser UI, published schema copy and licensed vendor assets |
+| `tests/` | Baseline regression checks |
+| `import/`, `database/`, `repository/`, `generated/` | Ignored PDFs, database snapshots, local assets and review outputs |
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests
+.\.venv\Scripts\python.exe -m pip check
+python -m http.server 8000 --bind 127.0.0.1 --directory webui
+```
+
+The browser UI has no build step. The manually triggered GitHub Pages workflow
+checks the public schema copy and publishes `webui/` from `main`.
+See the [browser workflow and deployment guide](webui/README.md) and the
+[heuristic benchmark record](benchmark/HEURISTIC_MCQ.md).
+
+The optional loopback tool runs with
+`python benchmark/import_peep_folder.py <bank-folder> --edition 2025 2027`.
+It opens at `http://127.0.0.1:8765/` and imports matching Cambridge MCQ PDF
+pairs into the chosen local bank. The browser also has its own MCQ import flow.
+
+Keep generated reviews that are referenced by benchmark reports or manual
+reviews. The original Git history contains early debug PDFs and font files.
+Removing those historical objects is a separate repository history operation.
