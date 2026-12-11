@@ -24,7 +24,7 @@ From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --direct
 
 ## Browse saved questions
 
-Opening a Peep folder shows its saved questions first, along with choices and available answers. The source filename appears with each question when available. Draft revisions are labelled. Choose **Extract papers** on the same screen to add material from your import folder. Expand **Source PDFs** to check or locate originals.
+Opening a Peep folder shows the question browser mockup with sample content. **Open folder’s saved questions** opens its actual SQLite data with choices and available answers. The source filename appears with each question when available. Draft revisions are labelled. Choose **Extract papers** on the same screen to add material from your import folder. Expand **Source PDFs** to check or locate originals.
 
 ## Extract exam papers
 

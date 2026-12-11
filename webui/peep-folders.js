@@ -1,5 +1,9 @@
+import { showQuestionMockup } from "./question-mockup.js";
 import { countQuestions, questionsPerPage, readQuestions, renderQuestions } from "./browse-questions.js";
 
+const mock = document.querySelector("#question-mockup");
+const mockHome = document.querySelector("#mock-home");
+const mockSaved = document.querySelector("#mock-open-saved");
 const start = document.querySelector("#bank-start");
 const questions = document.querySelector("#question-browser");
 const questionsTitle = document.querySelector("#questions-title");
@@ -29,6 +33,7 @@ const extractionResults = document.querySelector("#extraction-results");
 const status = document.querySelector("#bank-status");
 
 let lastHandle;
+let folderSelection;
 let bank;
 let sqlite;
 let busy = false;
@@ -181,6 +186,14 @@ async function loadBank(name, files, handle) {
   sourceDetails.open = false;
   renderSources();
   await showQuestions();
+  mock.hidden = true;
+}
+
+async function previewFolder(name, getFiles, handle) {
+  folderSelection = { name, getFiles, handle };
+  start.hidden = true;
+  create.hidden = true;
+  showQuestionMockup(name);
   if (handle) {
     try {
       await lastFolder(handle);
@@ -192,10 +205,24 @@ async function loadBank(name, files, handle) {
   }
 }
 
+mockSaved.addEventListener("click", () => {
+  const { name, getFiles, handle } = folderSelection;
+  void run("Opening saved questions…", () => loadBank(name, getFiles(), handle));
+});
+
+mockHome.addEventListener("click", () => {
+  if (busy) return;
+  folderSelection = undefined;
+  mock.hidden = true;
+  start.hidden = false;
+  status.textContent = "";
+  (lastHandle ? lastBank : load).focus();
+});
+
 async function run(message, operation) {
   if (busy) return;
   busy = true;
-  const controls = [load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsHome];
+  const controls = [mockHome, mockSaved, load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsHome];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -224,7 +251,7 @@ load.addEventListener("click", () => {
       openSnapshot.hidden = false;
       throw new Error("This browser blocked direct folder access. Choose the folder without write access to continue.");
     }
-    await loadBank(handle.name, folderFiles(handle), handle);
+    await previewFolder(handle.name, () => folderFiles(handle), handle);
   });
 });
 
@@ -302,7 +329,7 @@ createForm.addEventListener("submit", (event) => {
     const folder = navigator.locks
       ? await navigator.locks.request("peep-create-bank", makeBank)
       : await makeBank();
-    await loadBank(folder.name, folderFiles(folder), folder);
+    await previewFolder(folder.name, () => folderFiles(folder), folder);
     createForm.reset();
   });
 });
@@ -312,7 +339,8 @@ lastBank.addEventListener("click", () => {
     if (await lastHandle.requestPermission({ mode: "read" }) !== "granted") {
       throw new Error("Folder access was declined. Choose Open folder to try another folder.");
     }
-    await loadBank(lastHandle.name, folderFiles(lastHandle), lastHandle);
+    const handle = lastHandle;
+    await previewFolder(handle.name, () => folderFiles(handle), handle);
   });
 });
 
@@ -324,7 +352,7 @@ folderInput.addEventListener("change", () => {
   if (files.length) {
     const [name] = files[0].webkitRelativePath.split("/");
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
-    void run("Opening folder…", () => loadBank(name, entries));
+    void run("Opening folder…", () => bank ? loadBank(name, entries) : previewFolder(name, () => entries));
   }
 });
 
@@ -496,6 +524,7 @@ questionsHome.addEventListener("click", () => {
   if (bank.pendingFile && !window.confirm("Go back to Welcome? Download the updated database first if you want to keep these papers.")) return;
   window.removeEventListener("beforeunload", keepCurrentPage);
   bank = undefined;
+  folderSelection = undefined;
   clearDownload();
   questionList.replaceChildren();
   questions.hidden = true;
