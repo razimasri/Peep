@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import pymupdf
+from pdf_symbols import SYMBOL_FONT, decoded_spans
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,8 +129,13 @@ def source_paths():
 
 def page_evidence(page):
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    blocks = page.get_text("dict", flags=flags, sort=False)["blocks"]
+    symbols = decoded_spans(page) if any(
+        span["font"] == SYMBOL_FONT
+        for block in blocks for line in block.get("lines", ()) for span in line["spans"]
+    ) else {}
     lines = []
-    for block in page.get_text("dict", flags=flags, sort=False)["blocks"]:
+    for block in blocks:
         for line in block.get("lines", []):
             spans = [
                 {"text": span["text"], "font": span["font"], "flags": span["flags"],
@@ -137,6 +143,9 @@ def page_evidence(page):
                  "bbox": tuple(round(value, 2) for value in span["bbox"])}
                 for span in line["spans"]
             ]
+            for span in spans:
+                if span["font"] == SYMBOL_FONT and span["origin"] in symbols:
+                    span["decoded_text"] = symbols[span["origin"]]
             if not any(span["text"].strip() for span in spans):
                 continue
             lines.append({

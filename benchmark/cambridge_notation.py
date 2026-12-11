@@ -19,15 +19,15 @@ SCRIPT = {
 def script_fragments(line):
     normal = max(line["spans"], key=lambda span: span["size"])
     for span in line["spans"]:
+        source = span.get("decoded_text", span["text"])
         text = normalize({"spans": [span]})
         shift = normal["origin"][1] - span["origin"][1]
         if span["size"] < normal["size"] * .85 and abs(shift) >= 1.1 and re.fullmatch(r"[\d+-]+", text):
             text = text.translate(SCRIPT[1 if shift > 0 else -1])
-            raw = span["text"]
-            text = raw.replace(raw.strip(), text)
+            text = source.replace(source.strip(), text)
         else:
             mapping = UNICODE_REPLACEMENTS.get(span["font"], {})
-            text = "".join(mapping.get(char, char) for char in span["text"])
+            text = "".join(mapping.get(char, char) for char in source)
         yield text, span["flags"]
 
 
