@@ -22,6 +22,10 @@ Pages serves every file in this directory publicly. Keep source PDFs, extraction
 
 From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory webui`. Use a supported Cloud preview when available. No frontend package install or build is required.
 
+## Browse saved questions
+
+Opening a Peep folder shows its saved questions first, along with choices and available answers. The source filename appears with each question when available. Draft revisions are labelled. Choose **Extract papers** on the same screen to add material from your import folder. Expand **Source PDFs** to check or locate originals.
+
 ## Extract exam papers
 
 Open Peep on the website and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.

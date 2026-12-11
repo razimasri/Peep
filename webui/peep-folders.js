@@ -1,5 +1,13 @@
+import { countQuestions, questionsPerPage, readQuestions, renderQuestions } from "./browse-questions.js";
+
 const start = document.querySelector("#bank-start");
-const sources = document.querySelector("#bank-sources");
+const questions = document.querySelector("#question-browser");
+const questionsTitle = document.querySelector("#questions-title");
+const questionsHome = document.querySelector("#questions-home");
+const previousQuestions = document.querySelector("#previous-questions");
+const nextQuestions = document.querySelector("#next-questions");
+const questionList = document.querySelector("#question-list");
+const sourceDetails = document.querySelector("#source-details");
 const create = document.querySelector("#bank-create");
 const createForm = document.querySelector("#create-form");
 const folderName = document.querySelector("#folder-name");
@@ -18,12 +26,18 @@ const extractionSummary = document.querySelector("#extraction-summary");
 const downloadPanel = document.querySelector("#download-extraction");
 const downloadLink = document.querySelector("#download-database");
 const extractionResults = document.querySelector("#extraction-results");
-const back = document.querySelector("#back");
 const status = document.querySelector("#bank-status");
 
 let lastHandle;
 let bank;
 let sqlite;
+let busy = false;
+
+function keepCurrentPage(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+
 
 function clearDownload() {
   const url = downloadLink.getAttribute("href");
@@ -76,23 +90,30 @@ function openSqlite() {
   return sqlite;
 }
 
-async function readSources(file) {
+async function readDatabase(file, read) {
   const SQL = await openSqlite();
   const database = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
   try {
     database.run("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;");
     database.exec("SELECT id FROM question LIMIT 0");
-    const result = database.exec(`
-      SELECT DISTINCT f.sha256, f.byte_count, d.original_filename
-      FROM document AS d
-      JOIN local_file AS f ON f.id = d.file_id
-      WHERE f.media_type = 'application/pdf'
-      ORDER BY d.original_filename
-    `);
-    return (result[0]?.values ?? []).map(([hash, size, name]) => ({ hash, size, name }));
+    return read(database);
   } finally {
     database.close();
   }
+}
+
+function readBank(database) {
+  const result = database.exec(`
+    SELECT DISTINCT f.sha256, f.byte_count, d.original_filename
+    FROM document AS d
+    JOIN local_file AS f ON f.id = d.file_id
+    WHERE f.media_type = 'application/pdf'
+    ORDER BY d.original_filename
+  `);
+  return {
+    expected: (result[0]?.values ?? []).map(([hash, size, name]) => ({ hash, size, name })),
+    questionCount: countQuestions(database),
+  };
 }
 
 async function matchPdfs(current, files) {
@@ -107,7 +128,6 @@ async function matchPdfs(current, files) {
 }
 
 function renderSources() {
-  document.querySelector("#bank-name").textContent = bank.filename ? `${bank.name} · ${bank.filename}` : bank.name;
   const intakeCount = bank.importPdfs.length;
   document.querySelector("#import-count").textContent = intakeCount === 1
     ? "1 PDF in import/."
@@ -141,26 +161,26 @@ async function loadBank(name, files, handle) {
     throw new Error("This folder contains multiple databases. Choose a folder with one database or one named bank.sqlite.");
   }
 
-  let expected;
+  let contents;
   try {
-    expected = selected ? await readSources(selected.file) : [];
+    contents = selected ? await readDatabase(selected.file, readBank) : { expected: [], questionCount: 0 };
   } catch {
     throw new Error(`Could not open ${selected.file.name} as a Peep database.`);
   }
   const next = {
     name, filename: selected?.file.name, sourceFile: selected?.file, path: selected?.path ?? "database/bank.sqlite",
-    handle, importPdfs, expected, matches: new Map(),
+    handle, importPdfs, pdfs, ...contents, matches: new Map(),
   };
-  await matchPdfs(next, [...importPdfs, ...pdfs]);
+  window.removeEventListener("beforeunload", keepCurrentPage);
   bank = next;
   clearDownload();
   extractionSummary.textContent = "";
   extractionResults.hidden = true;
-  renderSources();
   start.hidden = true;
   create.hidden = true;
-  sources.hidden = false;
-  document.querySelector("#sources-title").focus();
+  sourceDetails.open = false;
+  renderSources();
+  await showQuestions();
   if (handle) {
     try {
       await lastFolder(handle);
@@ -173,7 +193,9 @@ async function loadBank(name, files, handle) {
 }
 
 async function run(message, operation) {
-  const controls = [load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, back];
+  if (busy) return;
+  busy = true;
+  const controls = [load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsHome];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -182,6 +204,7 @@ async function run(message, operation) {
   } catch (error) {
     status.textContent = error.name === "AbortError" ? "" : error.message;
   } finally {
+    busy = false;
     for (const button of controls) button.disabled = false;
   }
 }
@@ -328,67 +351,86 @@ async function readSchema() {
 
 extract.addEventListener("click", () => {
   void run("Preparing to extract…", async () => {
-    let writableFolder;
+    window.addEventListener("beforeunload", keepCurrentPage);
     try {
-      if (await bank.handle?.requestPermission?.({ mode: "readwrite" }) === "granted") {
-        writableFolder = bank.handle;
-      }
-    } catch {
-      // Managed browsers may disable folder writes. A download still works.
+      await extractCurrentFolder();
+    } finally {
+      if (!bank.pendingFile) window.removeEventListener("beforeunload", keepCurrentPage);
     }
-    clearDownload();
-    extractionSummary.textContent = "";
-    extractionResults.hidden = true;
-    const files = bank.handle ? await readImport(bank.handle) : bank.importPdfs;
-    bank.importPdfs = files;
-    renderSources();
-    if (!files.length) {
-      status.textContent = "No PDFs found in import/. Add your exam papers there and try again.";
-      return;
-    }
-    const [{ scanPapers }, { savePapers }, SQL] = await Promise.all([
-      import("./extract-papers.js"), import("./save-extraction.js"), openSqlite(),
-    ]);
-    const { pairs, notes } = await scanPapers(files, (index, total) => {
-      status.textContent = `Checking PDF ${index} of ${total}…`;
-    });
-    const save = () => savePapers({
-      SQL, folder: writableFolder, path: bank.path, sourceFile: bank.sourceFile, pairs, schema: readSchema,
-      progress: (index, total) => { status.textContent = `Extracting paper ${index} of ${total}…`; },
-    });
-    const { imported, results, download } = pairs.length
-      ? await (navigator.locks ? navigator.locks.request("peep-save-extraction", save) : save())
-      : { imported: 0, results: [] };
-
-    if (download) {
-      downloadLink.href = URL.createObjectURL(new Blob([download], { type: "application/vnd.sqlite3" }));
-      downloadLink.download = bank.filename ?? "bank.sqlite";
-      document.querySelector("#download-path").textContent = bank.path;
-      downloadPanel.hidden = false;
-    } else if (imported) {
-      let databaseFolder = bank.handle;
-      const parts = bank.path.split("/");
-      const filename = parts.pop();
-      for (const part of parts) databaseFolder = await databaseFolder.getDirectoryHandle(part);
-      const dbHandle = await databaseFolder.getFileHandle(filename);
-      bank.sourceFile = await dbHandle.getFile();
-      bank.expected = await readSources(bank.sourceFile);
-      bank.filename = filename;
-      await matchPdfs(bank, files);
-      renderSources();
-    }
-    status.textContent = "";
-    extractionSummary.textContent = imported
-      ? `Extracted ${imported} ${imported === 1 ? "paper" : "papers"} for review.`
-      : "No new papers were added.";
-    extractionResults.replaceChildren(...[...results, ...notes].map((text) => {
-      const item = document.createElement("li");
-      item.textContent = text;
-      return item;
-    }));
-    extractionResults.hidden = !results.length && !notes.length;
   });
 });
+
+async function extractCurrentFolder() {
+  let writableFolder;
+  try {
+    if (!bank.pendingFile && await bank.handle?.requestPermission?.({ mode: "readwrite" }) === "granted") {
+      writableFolder = bank.handle;
+    }
+  } catch {
+    // Managed browsers may disable folder writes. A download still works.
+  }
+  extractionSummary.textContent = "";
+  extractionResults.hidden = true;
+  const files = bank.handle ? await readImport(bank.handle) : bank.importPdfs;
+  bank.importPdfs = files;
+  renderSources();
+  if (!files.length) {
+    status.textContent = "No PDFs found in import/. Add your exam papers there and try again.";
+    return;
+  }
+  const [{ scanPapers }, { savePapers }, SQL] = await Promise.all([
+    import("./extract-papers.js"), import("./save-extraction.js"), openSqlite(),
+  ]);
+  const { pairs, notes } = await scanPapers(files, (index, total) => {
+    status.textContent = `Checking PDF ${index} of ${total}…`;
+  });
+  const save = () => savePapers({
+    SQL, folder: writableFolder, path: bank.path, sourceFile: bank.pendingFile ?? bank.sourceFile, pairs, schema: readSchema,
+    progress: (index, total) => { status.textContent = `Extracting paper ${index} of ${total}…`; },
+  });
+  const { imported, results, download } = pairs.length
+    ? await (navigator.locks ? navigator.locks.request("peep-save-extraction", save) : save())
+    : { imported: 0, results: [] };
+
+  if (download) {
+    const filename = bank.path.split("/").at(-1);
+    const updated = new File([download], filename, { type: "application/vnd.sqlite3" });
+    Object.assign(bank, await readDatabase(updated, readBank));
+    bank.pendingFile = updated;
+    bank.filename = filename;
+    clearDownload();
+    downloadLink.href = URL.createObjectURL(updated);
+    downloadLink.download = filename;
+    document.querySelector("#download-path").textContent = bank.path;
+    downloadPanel.hidden = false;
+  } else if (imported) {
+    let databaseFolder = bank.handle;
+    const parts = bank.path.split("/");
+    const filename = parts.pop();
+    for (const part of parts) databaseFolder = await databaseFolder.getDirectoryHandle(part);
+    const dbHandle = await databaseFolder.getFileHandle(filename);
+    bank.sourceFile = await dbHandle.getFile();
+    Object.assign(bank, await readDatabase(bank.sourceFile, readBank));
+    bank.filename = filename;
+  }
+  if (imported) {
+    await matchPdfs(bank, files);
+    renderSources();
+    await showQuestions();
+  }
+  status.textContent = "";
+  extractionSummary.textContent = imported
+    ? download
+      ? `Extracted ${imported} ${imported === 1 ? "paper" : "papers"} for review. Save the download to keep the changes.`
+      : `Saved ${imported} ${imported === 1 ? "paper" : "papers"} to ${bank.path}.`
+    : "No new papers were added. See the results below.";
+  extractionResults.replaceChildren(...[...results, ...notes].map((text) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }));
+  extractionResults.hidden = !results.length && !notes.length;
+}
 
 loadImport.addEventListener("click", () => {
   if (!bank.handle) {
@@ -416,10 +458,47 @@ pdfInput.addEventListener("change", () => {
   }
 });
 
-back.addEventListener("click", () => {
+async function showQuestions(offset = 0) {
+  const { questionCount, pendingFile, sourceFile } = bank;
+  const page = questionCount
+    ? await readDatabase(pendingFile ?? sourceFile, (database) => readQuestions(database, offset))
+    : [];
+  bank.questionOffset = offset;
+  questions.hidden = false;
+  document.querySelector("#questions-folder").textContent = bank.name;
+  document.querySelector("#question-empty").hidden = questionCount > 0;
+  questionList.replaceChildren(...renderQuestions(page, offset));
+  document.querySelector("#question-pagination").hidden = questionCount <= questionsPerPage;
+  document.querySelector("#question-range").textContent = `${offset + 1}–${offset + page.length} of ${questionCount}`;
+  previousQuestions.disabled = offset === 0;
+  nextQuestions.disabled = offset + page.length >= questionCount;
+  questionsTitle.focus();
+}
+
+previousQuestions.addEventListener("click", () => {
+  void run("Opening questions…", () => showQuestions(bank.questionOffset - questionsPerPage));
+});
+
+nextQuestions.addEventListener("click", () => {
+  void run("Opening questions…", () => showQuestions(bank.questionOffset + questionsPerPage));
+});
+
+sourceDetails.addEventListener("toggle", () => {
+  if (!sourceDetails.open || !bank || extract.disabled) return;
+  void run("Checking source PDFs…", async () => {
+    await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
+    renderSources();
+  });
+});
+
+questionsHome.addEventListener("click", () => {
+  if (busy) return;
+  if (bank.pendingFile && !window.confirm("Go back to Welcome? Download the updated database first if you want to keep these papers.")) return;
+  window.removeEventListener("beforeunload", keepCurrentPage);
   bank = undefined;
   clearDownload();
-  sources.hidden = true;
+  questionList.replaceChildren();
+  questions.hidden = true;
   start.hidden = false;
   status.textContent = "";
   (lastHandle ? lastBank : load).focus();
