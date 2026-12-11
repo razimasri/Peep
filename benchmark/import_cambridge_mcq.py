@@ -66,22 +66,35 @@ class Importer(LocalStore):
                           ("needs_review" if self.issues else "succeeded", json.dumps(self.issues), run))
         self.issues.clear()
 
+    def lookup_or_insert(self, table, key, **details):
+        predicate = " AND ".join(f"{column} = ?" for column in key)
+        existing = self.conn.execute(
+            f"SELECT id FROM {table} WHERE {predicate}", tuple(key.values()),
+        ).fetchone()
+        return existing[0] if existing else self.insert(table, **key, **details)
+
     def paper(self, metadata, cover, edition):
         exam = set_exam_data(metadata)
         if len(exam.syllabus) != 1 or "MULTIPLE CHOICE" not in cover.upper():
             raise ValueError("This importer requires a single-syllabus Cambridge multiple-choice cover.")
-        syllabus = self.insert("syllabus", awarding_body=exam.exam_board, code=exam.syllabus[0],
-                               qualification=exam.qualification[0], title=exam.subject[0])
+        syllabus = self.lookup_or_insert(
+            "syllabus", {"awarding_body": exam.exam_board, "code": exam.syllabus[0]},
+            qualification=exam.qualification[0], title=exam.subject[0],
+        )
         first, last = edition
         year = 2000 + int(exam.year)
         if not first <= year <= last:
             raise ValueError("Exam year must fall within the supplied syllabus edition.")
-        edition_id = self.insert("syllabus_edition", syllabus_id=syllabus, first_exam_year=first,
-                                 last_exam_year=last, publication_version="1")
+        edition_id = self.lookup_or_insert("syllabus_edition", {
+            "syllabus_id": syllabus, "first_exam_year": first, "last_exam_year": last,
+            "publication_version": "1",
+        })
         tier = next((tier for tier in ("core", "extended") if
                      re.search(rf"Multiple Choice\s+{tier}\b", cover, re.I)), None)
-        format_id = self.insert("assessment_format", format_key="cambridge-mcq",
-                                format_revision="1", description="Cambridge multiple choice")
+        format_id = self.lookup_or_insert(
+            "assessment_format", {"format_key": "cambridge-mcq", "format_revision": "1"},
+            description="Cambridge multiple choice",
+        )
         maximum = re.search(r"Maximum Mark:\s*(\d+)", cover, re.I)
         paper = self.insert("paper", exam_year=year, series_code=exam.session,
                             maximum_marks=int(maximum[1]) if maximum else None)
@@ -208,57 +221,63 @@ class Importer(LocalStore):
             self.issues.append({"reason": "mark total differs from cover", "printed": maximum, "extracted": scored})
 
 
+def extract_pair(conn, question_path, scheme_path, library, edition):
+    """Extract one pair using the caller's database transaction."""
+    with (
+        pymupdf.open(question_path) as qp, pymupdf.open(scheme_path) as ms,
+        pdfplumber.open(question_path) as plumber,
+    ):
+        qp_ok, qp_meta = meta_data_check(question_path, qp[0].get_text())
+        ms_ok, ms_meta = meta_data_check(scheme_path, ms[0].get_text())
+        if not (qp_ok and ms_ok and qp_meta["type"] == "qp" and ms_meta["type"] == "ms" and
+                {**qp_meta, "type": "ms"} == ms_meta):
+            raise ValueError("Question and mark-scheme cover and filename identities do not match.")
+        if any(page.rotation for doc in (qp, ms) for page in doc):
+            raise ValueError("Rotated pages are outside the current Cambridge MCQ profile.")
+        store = Importer(conn, library)
+        paper, maximum = store.paper(qp_meta, qp[0].get_text() + "\n" + ms[0].get_text(), edition)
+        qp_evidence, ms_evidence = ([page_evidence(page) for page in doc] for doc in (qp, ms))
+        document, run = store.register(question_path, "question_paper", paper, qp_meta, qp_evidence)
+        for page in qp:
+            if page.number == 0:
+                continue
+            boxes, drawings, images, tables, spans = get_elements(page, plumber.pages[page.number])
+            printed = question_markers(spans)
+            if not printed:
+                continue
+            native = vector_page(page, include_rasters=True) if any(drawings) or any(images) else None
+            glyphs = glyphs_for(page)
+            for box, marker, paths, rasters, grids in zip(boxes, printed, drawings, images, tables, strict=True):
+                number_box = marker["bbox"]
+                bounds = (box[0], number_box[1] - 2, box[2], box[3])
+                lines = question_lines(qp_evidence[page.number]["lines"], bounds, marker)
+                layout, markers = question_layout(bounds, lines, paths, rasters, grids)
+                layout, math = expressions(layout, lines, glyphs, page)
+                store.question(paper, document, run, page.number, native, marker, lines, layout, markers, math)
+        if maximum is not None and len(store.parts) != maximum:
+            store.issues.append({"reason": "question count differs from one-mark cover total",
+                                 "printed_marks": maximum, "questions": len(store.parts)})
+        if not store.parts:
+            raise ValueError("No Cambridge multiple-choice questions were detected.")
+        store.finish(run)
+        document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence)
+        store.scheme(document, run, ms_evidence, maximum)
+        store.finish(run)
+        return len(store.parts), len(store.choices)
+
+
 def import_pair(question_path, scheme_path, database, library, edition):
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="mcq-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
-        with (
-            closing(sqlite3.connect(draft)) as conn, conn,
-            pymupdf.open(question_path) as qp, pymupdf.open(scheme_path) as ms,
-            pdfplumber.open(question_path) as plumber,
-        ):
+        with closing(sqlite3.connect(draft)) as conn, conn:
             conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-            qp_ok, qp_meta = meta_data_check(question_path, qp[0].get_text())
-            ms_ok, ms_meta = meta_data_check(scheme_path, ms[0].get_text())
-            if not (qp_ok and ms_ok and qp_meta["type"] == "qp" and ms_meta["type"] == "ms" and
-                    {**qp_meta, "type": "ms"} == ms_meta):
-                raise ValueError("Question and mark-scheme cover and filename identities do not match.")
-            if any(page.rotation for doc in (qp, ms) for page in doc):
-                raise ValueError("Rotated pages are outside the current Cambridge MCQ profile.")
-            store = Importer(conn, library)
-            paper, maximum = store.paper(qp_meta, qp[0].get_text() + "\n" + ms[0].get_text(), edition)
-            qp_evidence, ms_evidence = ([page_evidence(page) for page in doc] for doc in (qp, ms))
-            document, run = store.register(question_path, "question_paper", paper, qp_meta, qp_evidence)
-            for page in qp:
-                if page.number == 0:
-                    continue
-                boxes, drawings, images, tables, spans = get_elements(page, plumber.pages[page.number])
-                printed = question_markers(spans)
-                if not printed:
-                    continue
-                native = vector_page(page, include_rasters=True) if any(drawings) or any(images) else None
-                glyphs = glyphs_for(page)
-                for box, marker, paths, rasters, grids in zip(boxes, printed, drawings, images, tables, strict=True):
-                    number_box = marker["bbox"]
-                    bounds = (box[0], number_box[1] - 2, box[2], box[3])
-                    lines = question_lines(qp_evidence[page.number]["lines"], bounds, marker)
-                    layout, markers = question_layout(bounds, lines, paths, rasters, grids)
-                    layout, math = expressions(layout, lines, glyphs, page)
-                    store.question(paper, document, run, page.number, native, marker, lines, layout, markers, math)
-            if maximum is not None and len(store.parts) != maximum:
-                store.issues.append({"reason": "question count differs from one-mark cover total",
-                                     "printed_marks": maximum, "questions": len(store.parts)})
-            if not store.parts:
-                raise ValueError("No Cambridge multiple-choice questions were detected.")
-            store.finish(run)
-            document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence)
-            store.scheme(document, run, ms_evidence, maximum)
-            store.finish(run)
+            questions, choices = extract_pair(conn, question_path, scheme_path, library, edition)
             if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
                 "PRAGMA foreign_key_check",
             ).fetchone():
                 raise ValueError("The heuristic database failed integrity checks.")
-            print(f"{len(store.parts)} questions, {len(store.choices)} choices")
+            print(f"{questions} questions, {choices} choices")
         draft.replace(database)
 
 
