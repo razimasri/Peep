@@ -9,6 +9,7 @@ const load = document.querySelector("#load-bank");
 const newBank = document.querySelector("#new-bank");
 const lastBank = document.querySelector("#last-bank");
 const folderInput = document.querySelector("#bank-folder");
+const loadImport = document.querySelector("#load-import");
 const addPdfs = document.querySelector("#add-pdfs");
 const pdfInput = document.querySelector("#pdf-files");
 const back = document.querySelector("#back");
@@ -42,12 +43,12 @@ async function lastFolder(handle) {
   }
 }
 
-async function* folderFiles(handle) {
+async function* folderFiles(handle, prefix = "") {
   for await (const entry of handle.values()) {
     if (entry.kind === "directory") {
-      yield* folderFiles(entry);
+      yield* folderFiles(entry, `${prefix}${entry.name}/`);
     } else if (/\.(?:sqlite3?|db|pdf)$/i.test(entry.name)) {
-      yield await entry.getFile();
+      yield { file: await entry.getFile(), path: `${prefix}${entry.name}` };
     }
   }
 }
@@ -94,6 +95,10 @@ async function matchPdfs(current, files) {
 
 function renderSources() {
   document.querySelector("#bank-name").textContent = `${bank.name} · ${bank.filename}`;
+  const intakeCount = bank.importPdfs.length;
+  document.querySelector("#import-count").textContent = intakeCount === 1
+    ? "1 PDF in import/."
+    : `${intakeCount} PDFs in import/.`;
   document.querySelector("#source-count").textContent = bank.expected.length
     ? `${bank.matches.size} of ${bank.expected.length} source PDFs matched.`
     : "No source PDFs are linked to this folder yet.";
@@ -107,9 +112,13 @@ function renderSources() {
 async function loadBank(name, files, handle) {
   const candidates = [];
   const pdfs = [];
-  for await (const file of files) {
+  const importPdfs = [];
+  for await (const { file, path } of files) {
     if (/\.(?:sqlite3?|db)$/i.test(file.name)) candidates.push(file);
-    if (/\.pdf$/i.test(file.name)) pdfs.push(file);
+    if (/\.pdf$/i.test(file.name)) {
+      const destination = path.startsWith("import/") ? importPdfs : pdfs;
+      destination.push(file);
+    }
   }
   const preferred = candidates.filter((file) => file.name.toLowerCase() === "bank.sqlite");
   const [file] = preferred.length === 1 ? preferred : candidates;
@@ -124,8 +133,8 @@ async function loadBank(name, files, handle) {
   } catch {
     throw new Error(`Could not open ${file.name} as a Peep database.`);
   }
-  const next = { name, filename: file.name, expected, matches: new Map() };
-  await matchPdfs(next, pdfs);
+  const next = { name, filename: file.name, handle, importPdfs, expected, matches: new Map() };
+  await matchPdfs(next, [...importPdfs, ...pdfs]);
   bank = next;
   renderSources();
   start.hidden = true;
@@ -144,7 +153,7 @@ async function loadBank(name, files, handle) {
 }
 
 async function run(message, operation) {
-  const controls = [load, newBank, lastBank, createBank, cancelCreate, addPdfs, back];
+  const controls = [load, newBank, lastBank, createBank, cancelCreate, loadImport, addPdfs, back];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -258,7 +267,7 @@ lastBank.addEventListener("click", () => {
     if (await lastHandle.requestPermission({ mode: "read" }) !== "granted") {
       throw new Error("Folder access was declined. Choose Open folder to try another folder.");
     }
-    await loadBank(lastHandle.name, folderFiles(lastHandle));
+    await loadBank(lastHandle.name, folderFiles(lastHandle), lastHandle);
   });
 });
 
@@ -266,8 +275,35 @@ folderInput.addEventListener("change", () => {
   const files = Array.from(folderInput.files);
   folderInput.value = "";
   if (files.length) {
-    void run("Opening folder…", () => loadBank(files[0].webkitRelativePath.split("/")[0], files));
+    const [name] = files[0].webkitRelativePath.split("/");
+    const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
+    void run("Opening folder…", () => loadBank(name, entries));
   }
+});
+
+loadImport.addEventListener("click", () => {
+  if (!bank.handle) {
+    // A standard folder input gives a snapshot. Re-select the folder to refresh it.
+    folderInput.click();
+    return;
+  }
+  void run("Checking import folder…", async () => {
+    let importFolder;
+    try {
+      importFolder = await bank.handle.getDirectoryHandle("import");
+    } catch (error) {
+      if (error.name !== "NotFoundError") throw error;
+    }
+    const files = [];
+    if (importFolder) {
+      for await (const { file } of folderFiles(importFolder)) {
+        if (/\.pdf$/i.test(file.name)) files.push(file);
+      }
+    }
+    bank.importPdfs = files;
+    await matchPdfs(bank, files);
+    renderSources();
+  });
 });
 
 addPdfs.addEventListener("click", () => pdfInput.click());
