@@ -24,44 +24,10 @@ from store_paper12_math import glyphs_for
 VERSION = "10"
 
 
-class Importer(LocalStore):
-    def __init__(self, conn, library):
-        super().__init__(conn, library)
-        self.parts = {}
-        self.choices = {}
-        self.issues = []
-
-    def region(self, document, page, box):
-        rounded = [round(value, 3) for value in box]
-        return self.insert("source_region", document_id=document, page_index=page,
-                           **dict(zip(("x0", "y0", "x1", "y1"), rounded)))
-
-    def asset(self, prefix, blob, extension, media_type):
-        digest = hashlib.sha256(blob).hexdigest()
-        return self.file_bytes(f"assets/{prefix}/{digest}.{extension}", blob, media_type)
-
-    def register(self, path, kind, paper, metadata, evidence):
-        file_id = self.file_bytes(f"sources/{path.name}", path.read_bytes(), "application/pdf")
-        document = self.insert("document", file_id=file_id, kind=kind, original_filename=path.name,
-                               metadata_json=json.dumps(metadata))
-        self.insert("paper_document", paper_id=paper, document_id=document)
-        for page, data in enumerate(evidence):
-            self.insert("document_page", document_id=document, page_index=page, printed_label=data["printed_label"],
-                        width_pt=data["width"], height_pt=data["height"], rotation=data["rotation"])
-        cover = evidence[0]["lines"]
-        for code in {match for line in cover.values() for match in re.findall(r"\b\d{4}/\d{2}\b", line["text"])}:
-            box = next(line["bbox"] for line in cover.values() if code in line["text"])
-            self.insert("document_cover_code", document_id=document, printed_code=code,
-                        source_region_id=self.region(document, 0, box))
-        return document, self.insert(
-            "extraction_run", document_id=document, importer_name="cambridge-heuristic-mcq", importer_version=VERSION,
-            profile_key="cambridge-bold-numbered-mcq", profile_version=VERSION, state="started",
-        )
-
-    def finish(self, run):
-        self.conn.execute("UPDATE extraction_run SET state=?, diagnostics_json=? WHERE id=?",
-                          ("needs_review" if self.issues else "succeeded", json.dumps(self.issues), run))
-        self.issues.clear()
+class Importer(CambridgeStore):
+    importer_name = "cambridge-heuristic-mcq"
+    profile_key = "cambridge-bold-numbered-mcq"
+    version = VERSION
 
     def lookup_or_insert(self, table, key, **details):
         predicate = " AND ".join(f"{column} = ?" for column in key)
@@ -86,13 +52,13 @@ class Importer(LocalStore):
             "syllabus_id": syllabus, "first_exam_year": first, "last_exam_year": last,
             "publication_version": "1",
         })
-        tier = next((tier for tier in ("core", "extended") if
-                     re.search(rf"Multiple Choice\s+{tier}\b", cover, re.I)), None)
+        tier_match = re.search(r"Multiple Choice\s*\(?(Core|Extended)\b", cover, re.I)
+        tier = tier_match[1].lower() if tier_match else None
         format_id = self.lookup_or_insert(
             "assessment_format", {"format_key": "cambridge-mcq", "format_revision": "1"},
             description="Cambridge multiple choice",
         )
-        maximum = re.search(r"Maximum Mark:\s*(\d+)", cover, re.I)
+        maximum = re.search(r"(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)", cover, re.I)
         paper = self.insert("paper", exam_year=year, series_code=exam.session,
                             maximum_marks=int(maximum[1]) if maximum else None)
         self.insert("paper_entry", paper_id=paper, edition_id=edition_id, exam_year=year, series_code=exam.session,
@@ -148,22 +114,28 @@ class Importer(LocalStore):
             self.issues.append({"reason": "mark total differs from cover", "printed": maximum, "extracted": scored})
 
 
-def extract_pair(conn, question_path, scheme_path, library, edition):
-    """Extract one pair using the caller's database transaction."""
+def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, profile_key=None):
+    """Extract into the caller's database transaction."""
     with (
-        pymupdf.open(question_path) as qp, pymupdf.open(scheme_path) as ms,
+        pymupdf.open(question_path) as qp,
+        (pymupdf.open(scheme_path) if scheme_path is not None else nullcontext()) as ms,
         pdfplumber.open(question_path) as plumber,
     ):
-        qp_ok, qp_meta = meta_data_check(question_path, qp[0].get_text())
-        ms_ok, ms_meta = meta_data_check(scheme_path, ms[0].get_text())
-        if not (qp_ok and ms_ok and qp_meta["type"] == "qp" and ms_meta["type"] == "ms" and
-                {**qp_meta, "type": "ms"} == ms_meta):
-            raise ValueError("Question and mark-scheme cover and filename identities do not match.")
-        if any(page.rotation for doc in (qp, ms) for page in doc):
+        cover = qp[0].get_text()
+        qp_ok, qp_meta = meta_data_check(question_path, cover)
+        if not qp_ok or qp_meta["type"] != "qp":
+            raise ValueError("The question-paper filename and cover do not match.")
+        if ms is not None:
+            scheme_cover = ms[0].get_text()
+            ms_ok, ms_meta = meta_data_check(scheme_path, scheme_cover)
+            if not ms_ok or {**qp_meta, "type": "ms"} != ms_meta:
+                raise ValueError("Question and mark-scheme cover and filename identities do not match.")
+            cover += "\n" + scheme_cover
+        if any(page.rotation for doc in (qp, ms) if doc is not None for page in doc):
             raise ValueError("Rotated pages are outside the current Cambridge MCQ profile.")
-        store = Importer(conn, library)
-        paper, maximum = store.paper(qp_meta, qp[0].get_text() + "\n" + ms[0].get_text(), edition)
-        qp_evidence, ms_evidence = ([page_evidence(page) for page in doc] for doc in (qp, ms))
+        store = Importer(conn, library, profile_key=profile_key)
+        paper, maximum = store.paper(qp_meta, cover, edition)
+        qp_evidence = [page_evidence(page) for page in qp]
         document, run = store.register(question_path, "question_paper", paper, qp_meta, qp_evidence)
         for page in qp:
             if page.number == 0:
@@ -187,19 +159,26 @@ def extract_pair(conn, question_path, scheme_path, library, edition):
         if not store.parts:
             raise ValueError("No Cambridge multiple-choice questions were detected.")
         store.finish(run)
-        document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence)
-        store.scheme(document, run, ms_evidence, maximum)
-        store.finish(run)
+        if ms is not None:
+            ms_evidence = [page_evidence(page) for page in ms]
+            document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence)
+            store.scheme(document, run, ms_evidence, maximum)
+            store.finish(run)
         return len(store.parts), len(store.choices)
 
 
-def import_pair(question_path, scheme_path, database, library, edition):
+def extract_pair(conn, question_path, scheme_path, library, edition):
+    return extract_mcq(conn, question_path, library, edition, scheme_path=scheme_path)
+
+
+def import_mcq(question_path, database, library, edition, *, scheme_path=None, profile_key=None):
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="mcq-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
         with closing(sqlite3.connect(draft)) as conn, conn:
             conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-            questions, choices = extract_pair(conn, question_path, scheme_path, library, edition)
+            questions, choices = extract_mcq(conn, question_path, library, edition,
+                                             scheme_path=scheme_path, profile_key=profile_key)
             if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
                 "PRAGMA foreign_key_check",
             ).fetchone():
