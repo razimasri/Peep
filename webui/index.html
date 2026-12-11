@@ -10,7 +10,7 @@
   <meta property="og:image:alt" content="Peep logo">
   <link rel="stylesheet" href="./peep-home.css">
   <script defer src="./vendor/sql.js/sql-wasm.js"></script>
-  <script type="module" src="./peep-folders.js?v=import-folder"></script>
+  <script type="module" src="./peep-folders.js?v=browser-extraction"></script>
 </head>
 <body>
   <header class="site-header">
@@ -32,6 +32,7 @@
         </div>
         <p class="privacy-note">Your files stay on this device.</p>
       </div>
+      <button id="open-folder-snapshot" class="secondary" type="button" hidden>Choose folder without write access</button>
       <input id="bank-folder" type="file" webkitdirectory multiple hidden>
     </section>
     <section class="practice" id="bank-create" aria-labelledby="create-title" hidden>
@@ -57,11 +58,12 @@
         <button id="add-pdfs" class="secondary" type="button">Choose PDFs</button>
         <button id="back" class="secondary" type="button">Back to home</button>
       </div>
-      <details class="actions">
-        <summary>Extract exam papers</summary>
-        <p>Start the local Peep extractor for this folder, then review the pairs and run the import. The extractor reads from <code>import/</code> and writes to your local SQLite database.</p>
-        <p><a href="https://github.com/razimasri/Peep/tree/main/webui#local-extraction">Local extractor setup</a> · <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener">Open local extractor</a></p>
-      </details>
+      <div class="actions">
+        <button id="extract-papers" type="button">Extract papers</button>
+      </div>
+      <p id="extraction-summary" role="status"></p>
+      <p id="download-extraction" hidden><a id="download-database" download>Download updated database</a>. Keep the original PDFs in <code>import/</code> and save the database as <code id="download-path"></code> inside your Peep folder.</p>
+      <ul id="extraction-results" hidden></ul>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
     </section>
     <p id="bank-status" role="status"></p>
