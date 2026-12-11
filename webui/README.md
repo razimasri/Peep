@@ -20,8 +20,8 @@ Pages serves every file in this directory publicly. Keep source PDFs, extraction
 
 ## Cloud development
 
-From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory docs`. Use a supported Cloud preview when available. No frontend package install or build is required.
+From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory webui`. Use a supported Cloud preview when available. No frontend package install or build is required.
 
 ## GitHub Pages
 
-In **Settings → Pages**, choose **Deploy from a branch**, then select `main` and `/docs`. The default Pages address is https://razimasri.github.io/Peep/. Use the standalone Pages address to test reopening a saved folder.
+In **Settings → Pages**, set the source to **GitHub Actions**. On the **Actions** tab, open **Deploy Peep Web UI**, choose **Run workflow** from `main`, and wait for the deployment to succeed. The workflow publishes `webui/`. The default Pages address is https://razimasri.github.io/Peep/. Use the standalone Pages address to test reopening a saved folder.
