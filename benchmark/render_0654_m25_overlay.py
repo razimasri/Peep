@@ -21,6 +21,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from debug import DRAWING_COLOUR, IMAGE_COLOUR, TABLE_COLOUR, draw_bbox, draw_latex, draw_svg_region, draw_text_item, draw_tonal_figure
 from peep_objects import TextItem
+from question_content import QUESTION_BLOCKS
 
 from continuations_0654_m25 import record_continuations
 from extract_0654_m25 import DATABASE, LIBRARY, REVIEW, WORK
@@ -111,16 +112,11 @@ def rows_for_document(conn, document_id):
         ):
             expressions[math["block_id"], math["page_index"]].append(math)
     for row in conn.execute(
-        """SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1,
-                  cb.kind, cb.plain_text, cb.payload_json, lf.relative_path, ch.label,
-                  q.printed_label AS question, cb.id AS block_id
-           FROM extraction_run er JOIN question_revision qr ON qr.extraction_run_id=er.id
-           JOIN question q ON q.id=qr.question_id JOIN question_part qp ON qp.revision_id=qr.id
-           JOIN content_block cb ON cb.part_id=qp.id
-           JOIN block_source bs ON bs.block_id=cb.id JOIN source_region sr ON sr.id=bs.region_id
-           LEFT JOIN local_file lf ON lf.id=cb.asset_file_id
-           LEFT JOIN question_choice ch ON ch.id=cb.choice_id
-           WHERE er.document_id=? ORDER BY sr.page_index, sr.y0, sr.x0, cb.position""", (document_id,),
+        f"""WITH blocks AS ({QUESTION_BLOCKS})
+            SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1, b.*
+            FROM blocks b JOIN extraction_run er ON er.id=b.extraction_run_id
+            JOIN block_source bs ON bs.block_id=b.block_id JOIN source_region sr ON sr.id=bs.region_id
+            WHERE er.document_id=? ORDER BY sr.page_index, sr.y0, sr.x0, b.position""", (document_id,),
     ):
         payload = json.loads(row["payload_json"])
         color = "choice" if row["label"] else "visual" if row["kind"] in VISUALS else "question"
