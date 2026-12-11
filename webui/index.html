@@ -8,112 +8,43 @@
   <meta property="og:title" content="Peep Exam Extractor and Preparer">
   <meta property="og:image" content="https://razimasri.github.io/Peep/assets/Peep.svg">
   <meta property="og:image:alt" content="Peep logo">
-  <link rel="stylesheet" href="./peep-home.css?v=question-mockup">
-  <script defer src="./vendor/sql.js/sql-wasm.js"></script>
-  <script type="module" src="./peep-folders.js?v=back-to-questions"></script>
+  <link rel="stylesheet" href="./desk.css?v=paper-workspace">
+  <script type="module" src="./desk.js?v=paper-workspace"></script>
 </head>
 <body>
-  <header class="site-header">
-    <div class="header-inner">
-      <img class="wordmark" src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
-      <span class="header-label">Exam Extractor and Preparer</span>
-    </div>
-  </header>
-  <main>
-    <noscript><p>Enable JavaScript to open exam folders in Peep.</p></noscript>
-    <section class="practice" id="bank-start" aria-labelledby="bank-title" hidden>
-      <div class="bank-intro">
-        <h1 id="bank-title">Welcome to Peep</h1>
-        <p>Set up a folder for your exam papers, or pick up where you left off.</p>
-        <div class="bank-actions">
-          <button id="last-bank" type="button" hidden>Reopen last folder</button>
-          <button id="load-bank" type="button">Open folder</button>
-          <button id="new-bank" class="secondary" type="button">Create folder</button>
-        </div>
-        <p class="privacy-note">Your files stay on this device.</p>
-      </div>
-      <button id="open-folder-snapshot" class="secondary" type="button" hidden>Choose folder without write access</button>
-      <input id="bank-folder" type="file" webkitdirectory multiple hidden>
-    </section>
-    <section class="practice" id="bank-create" aria-labelledby="create-title" hidden>
-      <h2 id="create-title">Create folder</h2>
-      <p>Give your folder a name, then choose where to put it.</p>
-      <form id="create-form">
-        <label for="folder-name">Folder name</label>
-        <input id="folder-name" type="text" required maxlength="100">
-        <div class="actions">
-          <button id="create-bank" type="submit">Choose location and create</button>
-          <button id="cancel-create" class="secondary" type="button">Back to home</button>
-        </div>
-      </form>
-    </section>
-    <section id="question-mockup" aria-labelledby="mock-title" hidden>
-      <div class="mock-heading">
-        <div>
-          <p id="mock-folder" class="mock-folder"></p>
-          <h2 id="mock-title" tabindex="-1">Browse questions</h2>
-          <p class="mock-note">Sample questions for trying out the browser.</p>
-        </div>
-        <button id="mock-home" class="secondary" type="button">Back to home</button>
-      </div>
-      <div class="mock-layout">
-        <aside class="mock-index" aria-label="Find questions">
-          <div class="mock-filters">
-            <label for="mock-search">Find a question</label>
-            <input id="mock-search" type="search" placeholder="Search topics or keywords">
-            <label for="mock-subject">Subject</label>
-            <select id="mock-subject">
-              <option value="">All subjects</option>
-              <option>Biology</option>
-              <option>Chemistry</option>
-              <option>Physics</option>
-            </select>
-          </div>
-          <p id="mock-count" role="status"></p>
-          <ul id="mock-list"></ul>
-        </aside>
-        <article class="mock-question" aria-labelledby="mock-question-title">
-          <p id="mock-topic" class="mock-topic"></p>
-          <h3 id="mock-question-title" tabindex="-1"></h3>
-          <ol id="mock-choices" type="A"></ol>
-          <details id="mock-answer">
-            <summary>Show answer</summary>
-            <p id="mock-explanation"></p>
-          </details>
-        </article>
-      </div>
-      <button id="mock-open-saved" class="secondary mock-saved" type="button">Open folder’s saved questions</button>
-    </section>
-    <section class="practice" id="question-browser" aria-labelledby="questions-title" hidden>
-      <h2 id="questions-title" tabindex="-1">Questions</h2>
-      <p id="questions-folder"></p>
-      <p id="question-empty" hidden>No questions are saved in this folder yet.</p>
-      <div class="actions">
-        <button id="extract-papers" type="button">Extract papers</button>
-        <button id="questions-back" class="secondary" type="button">Back to question browser</button>
-      </div>
-      <p id="extraction-summary" role="status"></p>
-      <p id="download-extraction" hidden>Your extracted papers are ready to browse. <a id="download-database" download>Download updated database</a> and replace <code id="download-path"></code> in your Peep folder to keep them.</p>
-      <ul id="extraction-results" hidden></ul>
-      <details id="source-details">
-        <summary>Source PDFs</summary>
-        <p id="import-count"></p>
-        <p id="source-count" role="status"></p>
-        <ul id="source-list"></ul>
-        <div class="actions">
-          <button id="load-import" class="secondary" type="button">Refresh import folder</button>
-          <button id="add-pdfs" class="secondary" type="button">Find missing originals</button>
-        </div>
-        <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
-      </details>
-      <div id="question-list"></div>
-      <nav class="actions" id="question-pagination" aria-label="Question pages" hidden>
-        <button id="previous-questions" class="secondary" type="button">Previous</button>
-        <span id="question-range" role="status"></span>
-        <button id="next-questions" class="secondary" type="button">Next</button>
+  <div class="workspace">
+    <aside class="sidebar">
+      <button class="brand" type="button" data-view="desk"><img src="./assets/Peep-transparent.svg" alt="Peep" width="114" height="54"></button>
+      <nav aria-label="Workspace">
+        <button type="button" data-view="desk"><span data-icon="desk"></span>Desk</button>
+        <button type="button" data-view="papers"><span data-icon="paper"></span>Papers</button>
+        <button type="button" data-view="questions"><span data-icon="question"></span>Questions</button>
+        <button type="button" data-view="sets"><span data-icon="set"></span>Sets</button>
+        <button type="button" data-view="notes"><span data-icon="note"></span>Notes</button>
       </nav>
-    </section>
-    <p id="bank-status" role="status"></p>
-  </main>
+      <div class="folder-card">
+        <span data-icon="folder"></span>
+        <div><strong id="folder-label">Sample workspace</strong><button type="button" data-action="folder">Open folder</button></div>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="toolbar">
+        <span class="workspace-title">Exam workspace</span>
+        <div class="toolbar-actions">
+          <form id="global-search" role="search">
+            <label class="visually-hidden" for="desk-search">Search papers</label>
+            <span data-icon="search"></span><input id="desk-search" type="search" placeholder="Search papers">
+          </form>
+          <button type="button" class="primary" data-action="add-papers"><span data-icon="plus"></span>Add papers</button>
+        </div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+      <footer class="workspace-footer"><span>Mock workflow · Sample material</span><a href="./folder-tools.html">Existing folder tools</a></footer>
+      <p class="visually-hidden" id="announce" role="status"></p>
+    </div>
+  </div>
+  <input type="file" id="mock-folder-picker" webkitdirectory multiple hidden>
+  <dialog id="workflow-dialog" aria-labelledby="dialog-title"></dialog>
+  <noscript>Enable JavaScript to try the Peep workspace.</noscript>
 </body>
 </html>
