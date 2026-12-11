@@ -1,6 +1,6 @@
-# Peep practice UI
+# Peep Exam Extractor and Preparer
 
-**New bank** asks for a name and a parent folder, then creates this layout:
+**Create folder** asks for a name and a parent folder, then creates this layout:
 
 ```text
 My Bank/
@@ -12,9 +12,9 @@ My Bank/
 
 The database starts empty and uses Peep's question bank schema. Creation requires writable folder access on the standalone page, available in supported browsers such as desktop Chrome and Edge. The served `question_bank.sql` is a copy of `schema/question_bank.sql` so GitHub Pages can initialise the database. Update the served copy when the canonical schema changes.
 
-**Load bank** selects an existing bank folder. Peep looks for its populated SQLite database and PDFs, including in subfolders. With multiple database files, Peep selects a unique `bank.sqlite`. The Source PDFs screen matches them by the SHA-256 recorded in the database and lets users add missing PDFs. **Try sample questions** opens the original demo set.
+**Open folder** selects an existing bank folder. Peep looks for its populated SQLite database and PDFs, including in subfolders. With multiple database files, Peep selects a unique `bank.sqlite`. The Source PDFs screen matches them by the SHA-256 recorded in the database and lets users add missing PDFs.
 
-On browsers that support directory handles, Peep remembers the last folder in browser storage and offers **Load last question bank**. Other browsers can select the folder again. Peep reads the database and hashes PDFs locally. The database reader is sql.js 1.14.1, served from `vendor/sql.js/` with its upstream licence.
+On browsers that support directory handles, Peep remembers the last folder in browser storage and offers **Reopen last folder**. Other browsers can select the folder again. Peep reads the database and hashes PDFs locally. The database reader is sql.js 1.14.1, served from `vendor/sql.js/` with its upstream licence.
 
 Pages serves every file in this directory publicly. Keep source PDFs, extraction outputs, local databases, and credentials outside this directory.
 
