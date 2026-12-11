@@ -71,6 +71,8 @@ The browser UI has no build step. The manually triggered GitHub Pages workflow
 checks the public schema copy and publishes `webui/` from `main`.
 See the [browser workflow and deployment guide](webui/README.md) and the
 [heuristic benchmark record](benchmark/HEURISTIC_MCQ.md).
+See the [extraction review cycle and roadmap](benchmark/DEVELOPMENT.md) for the
+local review register, human approval, and regression process.
 
 The optional loopback tool runs with
 `python benchmark/import_peep_folder.py <bank-folder> --edition 2025 2027`.
