@@ -1,0 +1,229 @@
+"""Source-anchored choices and mathematical notation for written papers."""
+from collections import defaultdict
+import re
+
+from cambridge_notation import (
+    block_glyphs, is_outline_arrow, math_bounds, nuclides, reaction_latex, script_fragments, script_text,
+)
+from importers.cambridge.layout_common import Block, centre, normalize, union
+from importers.cambridge.written_layout import DOTS, owned_at
+from store_paper12_math import OPERATORS, SUBSCRIPTS, SUPERSCRIPTS, glyph_box, scripts
+
+
+def record_math(part, page, box, ids, text, latex, font="Arial", size=11, choice=None, layout=()):
+    block = Block("equation", tuple(box), tuple(dict.fromkeys(ids)), choice, math_layout=layout)
+    part.blocks[page].append(block)
+    part.text_overrides[id(block)] = text
+    part.formulas[id(block)] = [(0, len(text), latex, tuple(box), font, size)]
+    return block
+
+
+def checkbox_rows(paths, boundaries, page):
+    groups = defaultdict(list)
+    for path in paths:
+        box = path["rect"]
+        if (path["type"] == "s" and len(path["items"]) == 1 and path["items"][0][0] == "re"
+                and 8 < box.width < 30 and abs(box.width - box.height) < 1):
+            owner = owned_at(boundaries, centre(box)[1])
+            if owner is not None:
+                groups[id(owner)].append(path)
+    for part in {id(part): part for _, part in boundaries if part is not None}.values():
+        blocks = part.blocks[page]
+        prompt = " ".join(part.text_overrides.get(id(block), "") for block in blocks)
+        if not re.search(r"\bTick\b", prompt, re.I):
+            continue
+        squares = sorted(groups[id(part)], key=lambda path: path["rect"].y0)
+        if len(squares) < 2 or max(s["rect"].x0 for s in squares) - min(s["rect"].x0 for s in squares) > 3:
+            continue
+        yield part, squares
+
+
+def tick_options(page, boundaries, paths, arrows):
+    excluded = set()
+    for part, squares in checkbox_rows(paths, boundaries, page):
+        rows = []
+        for square in squares:
+            box = square["rect"]
+            _, y = centre(box)
+            labels = [block for block in part.blocks[page] if block.kind == "text"
+                      and abs(centre(block.box)[1] - y) < box.height / 2 and block.box[2] < box.x0]
+            row_arrows = [path for path in arrows if abs(centre(path["rect"])[1] - y) < box.height / 2
+                          and path["rect"].x1 < box.x0]
+            rows.append((square, labels, row_arrows))
+        if not all(labels for _, labels, _ in rows):
+            continue
+        # Printed arrow chains are distinct structured alternatives, with no
+        # printed labels. Ordinary ticks keep their response box on the stem.
+        is_chain = all(len(links) == len(labels) - 1 > 0 for _, labels, links in rows)
+        if is_chain:
+            part.choices = tuple(chr(ord("A") + index) for index in range(len(rows)))
+        for i, (square, labels, links) in enumerate(rows):
+            choice = part.choices[i] if is_chain else None
+            if choice:
+                for label in labels:
+                    label.choice = choice
+                for path in links:
+                    record_math(part, page, path["rect"], (), "→", r"\rightarrow", choice=choice)
+                    excluded.add(path["seqno"])
+            part.blocks[page].append(Block("response_space", tuple(square["rect"]), choice=choice, response_shape="box"))
+            excluded.add(square["seqno"])
+    return excluded
+
+
+def chemical_piece(text):
+    return bool(re.search(r"[A-Z]", text)) and not re.search(r"[a-z]{3,}", text) and not re.search(
+        r"[^A-Za-z\d\u2080-\u2089()+\s−\-]", text,
+    )
+
+
+def arrow_equations(page, lines, glyphs, boundaries, arrows, excluded):
+    for arrow in arrows:
+        if arrow["seqno"] in excluded:
+            continue
+        box = arrow["rect"]
+        part = owned_at(boundaries, centre(box)[1])
+        if part is None:
+            continue
+        blocks = part.blocks[page.number]
+        near = [block for block in blocks if block.kind in {"text", "response_space"} and block.lines
+                and abs(centre(block.box)[1] - centre(box)[1]) <= 7]
+        left = [block for block in near if block.box[2] <= box.x0 + .35]
+        right = [block for block in near if block.box[0] >= box.x1 - .35]
+        if not left or not right:
+            continue
+
+        def group_text(group):
+            ids = sorted({n for block in group for n in block.lines}, key=lambda n: lines[n]["bbox"][0])
+            return ids, " ".join(script_text(lines[n]) for n in ids)
+
+        a_ids, a = group_text(left)
+        b_ids, b = group_text(right)
+        if chemical_piece(a) and chemical_piece(b):
+            anchors = [glyph for block in left + right for glyph in block_glyphs(block, lines, glyphs)]
+            if not anchors:
+                continue
+            latex = "".join(reaction_latex(lines[n]) for n in a_ids) + r" \rightarrow " + "".join(
+                reaction_latex(lines[n]) for n in b_ids
+            )
+            record_math(part, page.number, math_bounds(page, anchors, (tuple(box),)), a_ids + b_ids,
+                        a + " → " + b, latex, size=max(g[4] for g in anchors))
+            blocks[:] = [block for block in blocks if block not in left and block not in right]
+        elif DOTS.search(a) or DOTS.search(b):
+            # Keep both the blank regions and the printed operation that joins them.
+            record_math(part, page.number, box, (), "→", r"\rightarrow")
+        else:
+            continue
+        excluded.add(arrow["seqno"])
+
+
+def symbolic_latex(line):
+    output = []
+    for text, flags in script_fragments(line):
+        fragment = scripts(scripts(text, SUBSCRIPTS, "_"), SUPERSCRIPTS, "^").translate(OPERATORS)
+        fragment = fragment.replace("ρ", r"\rho ")
+        if not flags & 2:
+            fragment = re.sub(r"(?<!\\)\b(?:cm|kg|mm)\b", lambda word: r"\mathrm{" + word[0] + "}", fragment)
+        output.append(fragment)
+    return "".join(output).strip()
+
+
+def displayed_notation(page, lines, glyphs, parts, paths):
+    for part in parts.values():
+        blocks = part.blocks[page.number]
+        found = []
+        for block in blocks:
+            if block.kind != "text" or block.owner is not None or len(block.lines) != 1:
+                continue
+            line = lines[block.lines[0]]
+            text = script_text(line)
+            # A displayed symbolic equation has a variable to the left of = and
+            # a short expression to the right, with no prose or answer dots.
+            if not re.fullmatch(r"[A-Za-zρ][₀-₉a-z]?\s*=\s*[A-Za-zρ₀-₉\d\s×*/+−–\-]+", text):
+                continue
+            anchors = block_glyphs(block, lines, glyphs)
+            if not anchors:
+                continue
+            latex = symbolic_latex(line)
+            numerator = next((g for g in reversed(anchors) if g[0].isalpha()), None)
+            denominator = next((other for other in blocks if other is not block and other.kind == "text"
+                                and len(other.lines) == 1 and 0 < centre(other.box)[1] - centre(block.box)[1] < 18
+                                and abs(other.box[0] - numerator[2][0]) < 8
+                                and re.fullmatch(r"[A-Za-zρ][₀-₉]?", script_text(lines[other.lines[0]]))), None) if numerator else None
+            consumed = [block]
+            extra_boxes = ()
+            ids = list(block.lines)
+            if denominator is not None:
+                rule = next((path["rect"] for path in paths if path["type"] == "s"
+                             and path["rect"].height < .2 and 5 <= path["rect"].width <= 22
+                             and path["rect"].x0 <= numerator[2][0] <= path["rect"].x1
+                             and numerator[2][1] < path["rect"].y0 < centre(denominator.box)[1]), None)
+                if rule is not None:
+                    tail = lines[denominator.lines[0]]
+                    latex = latex.rsplit("=", 1)[0] + rf"= \frac{{{numerator[0]}}}{{{symbolic_latex(tail)}}}"
+                    text += " / " + script_text(tail)
+                    anchors += block_glyphs(denominator, lines, glyphs)
+                    ids.extend(denominator.lines)
+                    extra_boxes = (tuple(rule),)
+                    consumed.append(denominator)
+            found.append((consumed, math_bounds(page, anchors, extra_boxes), ids, text, latex, max(g[4] for g in anchors)))
+        for consumed, box, ids, text, latex, size in found:
+            blocks[:] = [block for block in blocks if block not in consumed]
+            record_math(part, page.number, box, ids, text, latex, size=size)
+
+
+def embedded_nuclides(page, lines, glyphs, parts):
+    """Reattach raised and lowered indices to their symbol across source lines and parts."""
+    by_question = defaultdict(list)
+    for part in parts.values():
+        for block in part.blocks[page.number]:
+            if block.kind != "text" or block.choice or len(block.lines) != 1:
+                continue
+            anchors = [glyph for glyph in block_glyphs(block, lines, glyphs, spaces=True)
+                       if block.box[0] - .12 <= glyph[2][0] < block.box[2] - .05]
+            if anchors:
+                by_question[part.question].append((part, block, anchors))
+    for entries in by_question.values():
+        anchors = {glyph: part for part, _, group in entries for glyph in group if not glyph[0].isspace()}
+        used = set()
+        for group, text, latex in nuclides(anchors):
+            if group & used:
+                continue
+            base = max(group, key=lambda glyph: (glyph[4], glyph[0].isascii() and glyph[0].isalpha()))
+            ids = [number for _, block, glyphs_in_block in entries if group.intersection(glyphs_in_block)
+                   for number in block.lines]
+            family = base[3].split(",")[0].removesuffix("MT")
+            part = anchors[base]
+            record_math(part, page.number, math_bounds(page, group), ids, text, latex, family, base[4])
+            used.update(group)
+        for part, block, original in entries:
+            if not used.intersection(original):
+                continue
+            part.blocks[page.number].remove(block)
+            fragment = []
+            for glyph in [*original, None]:
+                if glyph is not None and glyph not in used:
+                    fragment.append(glyph)
+                    continue
+                text = "".join(item[0] for item in fragment).strip()
+                if text:
+                    box = tuple(glyph_box([item for item in fragment if not item[0].isspace()]))
+                    free = Block("text", box, block.lines)
+                    part.blocks[page.number].append(free)
+                    part.text_overrides[id(free)] = text
+                fragment.clear()
+
+
+def page_notation(page, lines, glyphs, boundaries, paths):
+    arrows = [path for path in paths if is_outline_arrow(path)]
+    excluded = tick_options(page.number, boundaries, paths, arrows)
+    arrow_equations(page, lines, glyphs, boundaries, arrows, excluded)
+    parts = {id(part): part for _, part in boundaries if part is not None}
+    displayed_notation(page, lines, glyphs, parts, paths)
+    embedded_nuclides(page, lines, glyphs, parts)
+    for part in parts.values():
+        for block in part.blocks[page.number]:
+            if block.kind == "text" and len(block.lines) == 1:
+                line = lines[block.lines[0]]
+                if part.text_overrides[id(block)] == normalize(line):
+                    part.text_overrides[id(block)] = script_text(line)
+    return excluded

@@ -30,7 +30,8 @@ def blocks_for(conn, part, choice, library, review):
     return "".join(fragments)
 
 
-def question_details(conn, paper_id, component, library, review, *, qp_pdf=None, ms_pdf=None, method="AI"):
+def question_details(conn, paper_id, component, library, review, *, qp_pdf=None, ms_pdf=None, method="AI",
+                     question_only=False):
     qp_pdf = qp_pdf or f"0654_m25_qp_{component}-review.pdf"
     ms_pdf = ms_pdf or f"0654_m25_ms_{component}-review.pdf"
     sections = []
@@ -65,7 +66,7 @@ def question_details(conn, paper_id, component, library, review, *, qp_pdf=None,
                 content += f"<div class='option'><b>{escape(option)}</b>{blocks_for(conn, part_id, choice_id, library, review)}</div>"
 
             answers = []
-            entries = conn.execute(
+            entries = () if question_only else conn.execute(
                 """SELECT me.id, me.maximum_marks, me.answer_text, me.guidance_text, me.rules_json
                    FROM part_mark_entry pme JOIN mark_entry me ON me.id=pme.entry_id
                    WHERE pme.part_id=? ORDER BY me.position""", (part_id,),
@@ -88,6 +89,7 @@ def question_details(conn, paper_id, component, library, review, *, qp_pdf=None,
             f'<details id="q{escape(label)}"><summary>Question {escape(label)}</summary>'
             + "".join(review_part(top) for top in children[None]) + "</details>"
         )
+    scheme_link = "" if question_only else f' · <a href="{ms_pdf}">Mark scheme overlay</a>'
     page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <title>Peep · Paper {component} extracted questions</title>
 <style>
@@ -99,7 +101,7 @@ img{{max-width:100%;max-height:30rem;object-fit:contain;display:block;margin:.5r
 .option{{display:flex;gap:1rem;align-items:baseline}}.mark{{background:#edf6ef;padding:.5rem .9rem;margin:.7rem 0}}
 a{{color:#124b92}}
 </style>
-<p><a href="index.html">Review index</a> · <a href="{qp_pdf}">Question paper overlay</a> · <a href="{ms_pdf}">Mark scheme overlay</a></p>
+<p><a href="index.html">Review index</a> · <a href="{qp_pdf}">Question paper overlay</a>{scheme_link}</p>
 <h1>Paper {component} · Extracted questions</h1>
 <p>{escape(method)} draft. Use the source-page links to check wording, visual regions, choices and proposed mark alignment.</p>
 {"".join(sections)}</html>"""

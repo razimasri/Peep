@@ -30,8 +30,8 @@ def render(database, library, review, source_name=None):
                ORDER BY d.kind DESC""", (source_name, source_name),
         ).fetchall()
         qp_docs = [doc for doc in documents if doc["kind"] == "question_paper"]
-        if len(qp_docs) != 1 or len(documents) != 2:
-            raise ValueError("Select a paper with one question PDF and one associated mark scheme.")
+        if len(qp_docs) != 1 or len(documents) > 2:
+            raise ValueError("Select a paper with one question PDF and at most one associated mark scheme.")
         if source_name is None and conn.execute("SELECT count(*) FROM document WHERE kind='question_paper'").fetchone()[0] > 1:
             raise ValueError("Specify --paper when the database contains more than one question paper.")
         fonts = OverlayFonts()
@@ -45,7 +45,7 @@ def render(database, library, review, source_name=None):
             destination = review / f"{Path(row['original_filename']).stem}-review.pdf"
             stats = render_document(
                 source, destination, evidence, rows_for_document(conn, document), part_labels(conn, document),
-                mcq_numbers(conn, document), [], fonts, library=library,
+                mcq_numbers(conn, document, include_written=len(documents) == 1), [], fonts, library=library,
                 stored_replays=load_replays(conn, document, library, review),
                 label_owners=stored_label_owners(conn, document),
             )
@@ -61,9 +61,11 @@ def render(database, library, review, source_name=None):
         method = "Heuristic" if "heuristic" in importer else "Reference"
         names = {kind: filename for kind, filename, _ in outputs}
         question_details(conn, paper, component, library, review, qp_pdf=names["question_paper"],
-                         ms_pdf=names["mark_scheme"], method=method)
-    links = {names["question_paper"]: "Question paper overlay", names["mark_scheme"]: "Mark scheme overlay",
-             f"paper-{component}.html": "Stored questions and linked marks", "retained-svg/": "Stored figure SVGs"}
+                         ms_pdf=names.get("mark_scheme"), method=method, question_only="mark_scheme" not in names)
+    links = {names["question_paper"]: "Question paper overlay", f"paper-{component}.html": "Stored questions",
+             "retained-svg/": "Stored figure SVGs"}
+    if "mark_scheme" in names:
+        links[names["mark_scheme"]] = "Mark scheme overlay"
     for stage in ("initial", "final"):
         filename = f"{stage}-comparison.json"
         if (review / filename).is_file():

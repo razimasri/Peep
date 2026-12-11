@@ -1,42 +1,8 @@
 """Deterministic Cambridge MCQ question, layout and answer-key rules."""
 from collections import defaultdict
-from dataclasses import dataclass
 import re
 
-from .unicode_map import UNICODE_REPLACEMENTS
-
-
-def union(boxes):
-    boxes = list(boxes)
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
-            max(b[2] for b in boxes), max(b[3] for b in boxes))
-
-
-def centre(box):
-    return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-
-
-def within(outer, inner, padding=0):
-    x, y = centre(inner)
-    return outer[0] - padding <= x <= outer[2] + padding and outer[1] - padding <= y <= outer[3] + padding
-
-
-def normalize(line):
-    return "".join(
-        "".join(UNICODE_REPLACEMENTS.get(span["font"], {}).get(char, char) for char in span["text"])
-        for span in line["spans"]
-    ).strip()
-
-
-@dataclass
-class Block:
-    kind: str
-    box: tuple
-    lines: tuple = ()
-    choice: str | None = None
-    owner: object = None
-    cells: list | None = None
-    rasters: tuple = ()
+from .layout_common import Block, centre, normalize, union, within
 
 
 def choice_markers(lines):
@@ -97,6 +63,31 @@ def boilerplate(text):
     return bool(re.match(r"(?:©|\*\d|\[Turn over|BLANK PAGE|\d{4}/\d{2}/[A-Z]/)", text.strip(), re.I))
 
 
+def table_headers(cell_boxes, columns, body_top, lines):
+    """Read each physical header cell against the finer grid of body columns."""
+    boxes = sorted({tuple(cell) for row in cell_boxes for cell in row if cell and cell[1] < body_top - .5},
+                   key=lambda cell: (cell[1], cell[0]))
+    row_tops = sorted({cell[1] for cell in boxes})
+    rows = {y: [] for y in row_tops}
+    leaf = [""] * len(columns)
+    anchors = []
+    for cell in boxes:
+        covered = [i for i, (x0, x1) in enumerate(columns) if cell[0] - .5 <= (x0 + x1) / 2 <= cell[2] + .5]
+        if not covered:
+            continue
+        ids = [number for number, line in lines.items() if within(cell, line["bbox"])]
+        text = "\n".join(normalize(lines[number]) for number in ids)
+        column = covered[0]
+        rowspan = sum(cell[1] <= top < min(cell[3] - .5, body_top) for top in row_tops)
+        rows[cell[1]].append({"column": column, "colspan": len(covered), "rowspan": rowspan, "text": text})
+        anchors.extend(ids)
+        if text:
+            leaf[column] = text
+    headers = list(rows.values())
+    has_spans = any(cell["colspan"] > 1 or cell["rowspan"] > 1 for row in headers for cell in row)
+    return tuple(dict.fromkeys(anchors)), leaf, headers if len(headers) > 1 or has_spans else None
+
+
 def choice_table(table, markers, lines):
     box = table["bbox"]
     if len(markers) != 4 or not all(within(box, anchor) for _, anchor in markers.values()):
@@ -104,27 +95,34 @@ def choice_table(table, markers, lines):
     anchors = [(key, centre(anchor)[1]) for key, (_, anchor) in sorted(markers.items())]
     if any(y >= yy for (_, y), (_, yy) in zip(anchors, anchors[1:])):
         return None
-    columns = sorted({(cell[0], cell[2]) for row in table["cell_boxes"] for cell in row if cell})
-    if not columns or any(a[1] > b[0] + 1 for a, b in zip(columns, columns[1:])):
+    marker_y = [y for _, y in anchors]
+    body_rows = [[cell for cell in row if cell and any(cell[1] <= y <= cell[3] for y in marker_y)]
+                 for row in table["cell_boxes"]]
+    widest_row = max(body_rows, key=len, default=[])
+    columns = sorted({(cell[0], cell[2]) for cell in widest_row})
+    if len(columns) < 2 or any(a[1] > b[0] + 1 for a, b in zip(columns, columns[1:])):
         return None
     first_anchor = anchors[0][1]
-    second_anchor = anchors[1][1]
-    header_limit = first_anchor - (second_anchor - first_anchor) / 2
+    body_top = min((cell[1] for row in body_rows for cell in row if cell[1] <= first_anchor <= cell[3]), default=None)
+    if body_top is None:
+        return None
     markers_only = {number for number, _ in markers.values()}
     cells = defaultdict(list)
     for number, line in lines.items():
         if number in markers_only or not within(box, line["bbox"]):
             continue
         x, y = centre(line["bbox"])
+        if y < body_top:
+            continue
         column = next((index for index, (left, right) in enumerate(columns) if left <= x <= right), None)
         if column is None:
             continue
-        row = "" if y < header_limit else min(anchors, key=lambda anchor: abs(anchor[1] - y))[0]
+        row = min(anchors, key=lambda anchor: abs(anchor[1] - y))[0]
         cells[row, column].append(number)
     if not all(any((key, index) in cells for index in range(1, len(columns))) for key in markers):
         return None
-    headers = tuple(number for index in range(len(columns)) for number in cells["", index])
-    matrix = [["\n".join(normalize(lines[n]) for n in cells["", index]) for index in range(len(columns))]]
+    headers, leaf, header_rows = table_headers(table["cell_boxes"], columns, body_top, lines)
+    matrix = [leaf]
     owned = []
     for key, _ in anchors:
         matrix.append([key] + ["\n".join(normalize(lines[n]) for n in cells[key, index])
@@ -133,7 +131,7 @@ def choice_table(table, markers, lines):
             ids = tuple(cells[key, index])
             if ids:
                 owned.append(Block("text", union(lines[n]["bbox"] for n in ids), ids, key))
-    return Block("table", tuple(box), headers, cells=matrix), owned
+    return Block("table", tuple(box), headers, cells=matrix, header_rows=header_rows), owned
 
 
 def artwork_slots(bounds, markers):
@@ -169,6 +167,22 @@ def horizontal_clusters(boxes, gap):
     return groups
 
 
+def option_stroke_boxes(path):
+    """Measure disconnected straight strokes before assigning a compound path to choices."""
+    items = path["items"]
+    if path["type"] != "s" or not items or any(item[0] != "l" for item in items):
+        return [path["bbox"]]
+    subpaths = []
+    for _, start, end in items:
+        if not subpaths or start != subpaths[-1][-1]:
+            subpaths.append([start])
+        subpaths[-1].append(end)
+    pad = (path.get("width") or 0) / 2
+    return [(min(p.x for p in points) - pad, min(p.y for p in points) - pad,
+             max(p.x for p in points) + pad, max(p.y for p in points) + pad)
+            for points in subpaths]
+
+
 def graphic_blocks(bounds, paths, images, markers, regular):
     slots = artwork_slots(bounds, markers) if regular else []
     top = min((slot[1] for _, slot in slots), default=bounds[3])
@@ -176,8 +190,8 @@ def graphic_blocks(bounds, paths, images, markers, regular):
     figures = []
     for choice, slot in slots:
         local_images = tuple(image for image in images if within(slot, image["bbox"]))
-        boxes = [path["bbox"] for path in paths if intersection(slot, path["bbox"]) and
-                 max(path["bbox"][2] - path["bbox"][0], path["bbox"][3] - path["bbox"][1]) > 3]
+        boxes = [box for path in paths for box in (option_stroke_boxes(path) if choice else [path["bbox"]])
+                 if intersection(slot, box) and max(box[2] - box[0], box[3] - box[1]) > 3]
         if choice is None:
             boxes = [box for box in boxes if centre(box)[1] <= slot[3]]
         boxes.extend(tuple(image["bbox"]) for image in local_images)
@@ -194,6 +208,64 @@ def graphic_blocks(bounds, paths, images, markers, regular):
             matched_images = tuple(image for image in local_images if within(box, image["bbox"]))
             figures.append(Block("figure", box, choice=choice, rasters=matched_images))
     return figures
+
+
+def link_left_axis_caption(graph, layout, lines, labels):
+    """Associate a detached axis title and its units with the graph's left ticks."""
+    left_ticks = [block for block in labels if block.box[2] <= graph.box[0]
+                  and normalize(lines[block.lines[0]]).isdigit()]
+    if not left_ticks:
+        return
+    tick_left = min(tick.box[0] for tick in left_ticks)
+    candidates = [
+        block for block in layout
+        if block.kind == "text" and block.owner is None and block.choice == graph.choice
+        and len(block.lines) == 1 and block.box[2] <= tick_left
+        and graph.box[1] <= centre(block.box)[1] <= graph.box[3]
+        and graph.box[0] - centre(block.box)[0] <= 5 * (block.box[3] - block.box[1])
+    ]
+    for units in candidates:
+        if not re.fullmatch(r"[\w°%]+\s*/\s*[\w°%]+", normalize(lines[units.lines[0]])):
+            continue
+        x, y = centre(units.box)
+        height = units.box[3] - units.box[1]
+        titles = [
+            block for block in candidates
+            if block.owner is None and 0 < y - centre(block.box)[1] <= 1.6 * height
+            and abs(x - centre(block.box)[0]) <= .5 * height
+            and re.fullmatch(r"[^\W\d_]+(?:\s+[^\W\d_]+){0,3}", normalize(lines[block.lines[0]]))
+        ]
+        if len(titles) == 1:
+            titles[0].owner = units.owner = graph
+
+
+def link_figure_key(figure, layout, lines, labels):
+    """Attach aligned legend entries beside the symbols beneath a key heading."""
+    for heading in labels:
+        if normalize(lines[heading.lines[0]]).casefold().rstrip(":") not in {"key", "legend"}:
+            continue
+        height = heading.box[3] - heading.box[1]
+        edge = figure.box[2]
+        if abs(centre(heading.box)[0] - edge) > 2 * height:
+            continue
+        entries = sorted((block for block in layout
+                          if block.kind == "text" and block.owner is None and block.choice == figure.choice
+                          and len(block.lines) == 1 and edge <= block.box[0] <= edge + height
+                          and heading.box[3] <= block.box[1] <= figure.box[3]
+                          and len(normalize(lines[block.lines[0]])) <= 45
+                          and not normalize(lines[block.lines[0]]).endswith(("?", "."))),
+                         key=lambda block: block.box[1])
+        aligned = []
+        for entry in entries:
+            previous = aligned[-1] if aligned else heading
+            if entry.box[1] - previous.box[3] > 2 * height:
+                break
+            if aligned and abs(entry.box[0] - aligned[0].box[0]) > 2:
+                break
+            aligned.append(entry)
+        if len(aligned) >= 2:
+            for entry in aligned:
+                entry.owner = figure
 
 
 def question_layout(bounds, lines, drawings, images, tables):
@@ -220,6 +292,7 @@ def question_layout(bounds, lines, drawings, images, tables):
     figures = graphic_blocks(bounds, available, images, markers, regular)
     layout.extend(figures)
 
+    previous_stem = None
     for number, line in lines.items():
         if number in assigned:
             continue
@@ -227,22 +300,36 @@ def question_layout(bounds, lines, drawings, images, tables):
         key = marker_lines.get(number)
         if key is None and regular:
             key = choice_for(box, markers)
+        text = normalize(line)
+        height = box[3] - box[1]
+        wrapped_stem = (
+            key is None and previous_stem is not None and text[:1].islower()
+            and previous_stem.box[0] - 2 <= box[0] <= previous_stem.box[0] + height
+            and previous_stem.box[1] < box[1] <= previous_stem.box[3] + height * .5
+            and not normalize(lines[previous_stem.lines[0]]).endswith((".", "?", "!", ":"))
+        )
         label_candidates = [figure for figure in figures
-                            if (figure.choice == key or (not regular and number in marker_lines))
+                            if not wrapped_stem
+                            and (figure.choice == key or (not regular and number in marker_lines))
                             and within(figure.box, box, 32)
-                            and len(normalize(line)) <= 45 and not normalize(line).endswith("?")]
+                            and len(text) <= 45 and not text.endswith("?")]
         owner = min(label_candidates, key=lambda figure: abs(centre(figure.box)[0] - centre(box)[0]), default=None)
         if owner is not None and number in marker_lines and regular:
             owner = None
-        layout.append(Block("text", box, (number,), key, owner))
+        block = Block("text", box, (number,), key, owner)
+        layout.append(block)
+        if key is None and owner is None:
+            previous_stem = block
     for figure in figures:
         labels = [block for block in layout if block.owner is figure]
+        link_figure_key(figure, layout, lines, labels)
         # Axis labels frequently use a combined unit and slash or a rotated baseline.
         axis_labels = [n for block in labels for n in block.lines
                        if "/" in normalize(lines[n]) or abs(lines[n]["direction"][1]) > .8]
         tick_labels = [n for block in labels for n in block.lines if normalize(lines[n]).isdigit()]
         if axis_labels and len(tick_labels) >= 2:
             figure.kind = "graph"
+            link_left_axis_caption(figure, layout, lines, labels)
 
     return sorted(layout, key=lambda block: (round(block.box[1] / 2), block.box[0])), markers
 

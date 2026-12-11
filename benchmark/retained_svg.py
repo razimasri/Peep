@@ -102,6 +102,7 @@ def capture_region(root, region, rasters):
             box = bounds(node, transform)
             if box is None:
                 return None
+            source_box = pymupdf.Rect(box)
             if active_clip is not None:
                 box &= active_clip
             if box.is_empty or box.is_infinite:
@@ -109,12 +110,15 @@ def capture_region(root, region, rasters):
             result = deepcopy(node)
             if name == "image":
                 # Match the source painting operation to a raster already assigned to this Figure.
-                matches = [raster for raster in rasters if max(abs(a - b) for a, b in zip(raster.box, box)) < 2]
-                if len(matches) != 1:
+                matches = [raster for raster in rasters if max(abs(a - b) for a, b in zip(raster.box, source_box)) < 2]
+                if not matches:
+                    matches = [raster for raster in rasters if max(abs(a - b) for a, b in zip(raster.box, box)) < 2]
+                if not matches or any(raster != matches[0] for raster in matches[1:]):
                     return None
                 href = "href" if "href" in result.attrib else XLINK
                 result.set(href, matches[0].uri())
-                manifest.append({"order": order, "kind": "raster", "bounds": list(box)})
+                manifest.append({"order": order, "kind": "raster", "bounds": list(box),
+                                 "source_bounds": list(source_box)})
                 return result
             if allowed.contains(box):
                 manifest.append({"order": order, "kind": "vector", "bounds": list(box)})

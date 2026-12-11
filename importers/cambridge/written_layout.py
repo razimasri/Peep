@@ -1,0 +1,310 @@
+"""Read printed question hierarchy and page content in Cambridge written papers."""
+from collections import defaultdict
+from dataclasses import dataclass, field
+import re
+
+import pymupdf
+
+from .layout_common import Block, centre, normalize, union, within
+
+QUESTION = re.compile(r"^([1-9]\d?)(?=\s|\(|$)")
+PART = re.compile(r"^\s*\(([a-z]{1,4}|\d{1,2})\)\s*")
+ROMAN = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"}
+MARK = re.compile(r"\[\s*(?:(Total)\s*:\s*)?(\d{1,2})\s*\]\s*$", re.I)
+DOTS = re.compile(r"(?:[.\u2026]\s*){5,}")
+FIGURE_CAPTION = re.compile(r"^Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$", re.I)
+MATCH_REQUEST = re.compile(r"\b(?:draw (?:one )?lines? from each|match each)\b", re.I)
+PAGE_LIMIT = 788
+
+
+@dataclass
+class Part:
+    question: str
+    path: str
+    marks: int | None = None
+    printed_at: list = field(default_factory=list)
+    blocks: dict = field(default_factory=lambda: defaultdict(list))
+    text_overrides: dict = field(default_factory=dict)
+    formulas: dict = field(default_factory=dict)
+    choices: tuple = ()
+
+
+def reference_page(data):
+    lines = [line["text"] for line in data["lines"].values()]
+    for line in lines:
+        title = line.strip()
+        if re.search(r"^(?:the )?periodic table(?: of (?:the )?elements)?$", title, re.I) and len(lines) > 100:
+            return "periodic_table", title
+        if re.match(r"^notes for use in qualitative analysis\b", title, re.I):
+            return "qualitative_analysis", title
+    return None
+
+
+def body_line(line):
+    text = line["text"].strip()
+    box = line["bbox"]
+    return (bool(text) and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text)
+            and 48 <= box[1] < PAGE_LIMIT and box[2] > 44 and box[0] < 553
+            and not re.match(r"^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|"
+                             r"\d{4}/\d{2}/[A-Z]/|[#*]\s*\d{4,})", text, re.I))
+
+
+def row_order(entry):
+    _, line = entry
+    return round(line["bbox"][1] / 3), line["bbox"][0]
+
+
+def glyph_fragment(line, raw, text):
+    """Trim printed markers and marks without changing the physical text anchor."""
+    characters = raw.get(tuple(line["bbox"]), ())
+    token = "".join(text.split())
+    if not characters or not token:
+        return tuple(line["bbox"])
+    candidates = [glyph for glyph in characters if not glyph[0].isspace()]
+    value = "".join(glyph[0] for glyph in candidates)
+    # A rewritten or Unicode-normalised fragment may still use the original line extent.
+    at = value.find(token)
+    if at < 0:
+        return tuple(line["bbox"])
+    return union(glyph[1] for glyph in candidates[at:at + len(token)])
+
+
+def line_blocks(number, line, text, raw, dots_source):
+    if not dots_source:
+        return [(Block("text", glyph_fragment(line, raw, text), (number,)), text)] if text else []
+    content = []
+    cursor = 0
+    for dots in DOTS.finditer(text):
+        before = text[cursor:dots.start()].strip()
+        if before:
+            content.append((Block("text", glyph_fragment(line, raw, before), (number,)), before))
+        span = dots.group().strip()
+        box = glyph_fragment(line, raw, span)
+        content.append((Block("response_space", box, (number,)), ""))
+        cursor = dots.end()
+    remainder = text[cursor:].strip()
+    if remainder:
+        content.append((Block("text", glyph_fragment(line, raw, remainder), (number,)), remainder))
+    return content
+
+
+class WrittenLayout:
+    def __init__(self):
+        self.parts = {}
+        self.question = None
+        self.path = ""
+        self.last_question = 0
+        self.issues = []
+
+    def part(self, path):
+        key = self.question, path
+        if key not in self.parts:
+            self.parts[key] = Part(*key)
+        return self.parts[key]
+
+    def current(self):
+        return self.parts.get((self.question, self.path))
+
+    def page(self, number, data, raw):
+        boundaries = [(48, self.current())]
+        lines = {key: line for key, line in data["lines"].items() if body_line(line)}
+        for key, line in sorted(lines.items(), key=row_order):
+            raw_text = line["text"]
+            text = normalize(line)
+            box = tuple(line["bbox"])
+            left, top = box[:2]
+            root = QUESTION.match(text) if 48 <= left <= 53 else None
+            if root and int(root[1]) == self.last_question + 1:
+                self.last_question += 1
+                self.question = root[1]
+                self.path = ""
+                text = text[root.end():].lstrip()
+                self.part("").printed_at.append((number, glyph_fragment(line, raw, root[1])))
+                boundaries.append((top, self.current()))
+            elif root and self.question is None:
+                continue
+            if self.question is None:
+                continue
+            if left < 105:
+                while (part_label := PART.match(text)):
+                    label = part_label[1]
+                    parent = self.path.split("/")[0]
+                    # Roman numerals are indented beneath a lettered part. Inline markers
+                    # inherit their parent from the preceding marker on the same line.
+                    if label in ROMAN and (label != "i" or left >= 85 or parent == "a" or len(text) < len(normalize(line))):
+                        self.path = f"{parent}/{label}" if parent else label
+                    elif label.isdigit() and self.path:
+                        self.path = self.path.rsplit("/", 1)[0] + "/" + label if self.path.count("/") >= 2 else self.path + "/" + label
+                    else:
+                        self.path = label
+                    self.part(self.path).printed_at.append((number, glyph_fragment(line, raw, f"({label})")))
+                    boundaries.append((top, self.current()))
+                    text = text[part_label.end():].lstrip()
+            mark = MARK.search(text)
+            if mark and box[2] >= data["width"] * .86:
+                if mark[1]:
+                    self.part("").marks = int(mark[2])
+                    self.part("").printed_at.append((number, glyph_fragment(line, raw, mark[0])))
+                    boundaries.append((top, None))
+                    self.question = None
+                    self.path = ""
+                    continue
+                self.current().marks = int(mark[2])
+                self.current().printed_at.append((number, glyph_fragment(line, raw, mark[0])))
+                text = text[:mark.start()].rstrip()
+            for block, value in line_blocks(key, line, text, raw, bool(DOTS.search(raw_text))):
+                self.current().blocks[number].append(block)
+                self.current().text_overrides[id(block)] = value
+        return boundaries, lines
+
+
+def gaps(a, b):
+    return max(a[0] - b[2], b[0] - a[2], 0), max(a[1] - b[3], b[1] - a[3], 0)
+
+
+def visual_groups(items):
+    groups = []
+    for box, payload in sorted(items, key=lambda item: item[0][1]):
+        keep = []
+        contents = [payload]
+        for old, old_contents in groups:
+            dx, dy = gaps(box, old)
+            if dx <= 20 and dy <= 13:
+                box = union((box, old))
+                contents.extend(old_contents)
+            else:
+                keep.append((old, old_contents))
+        groups = keep + [(box, contents)]
+    return groups
+
+
+def owned_at(boundaries, y):
+    return next((owner for top, owner in reversed(boundaries) if top <= y + 1.5), None)
+
+
+def figure_windows(part, page_index):
+    """A caption below artwork binds multiple panels in the same illustrated area."""
+    lower = 48
+    preceding = ""
+    windows = []
+    for block in sorted(part.blocks[page_index], key=lambda item: item.box[1]):
+        value = part.text_overrides.get(id(block), "")
+        if FIGURE_CAPTION.fullmatch(value):
+            kind = "graph" if re.search(r"\b(?:graph|reaction pathway diagram)\b", preceding, re.I) else "figure"
+            windows.append((lower, block.box[1], kind))
+            lower = block.box[3]
+            preceding = ""
+        elif block.kind == "text" and (value.endswith((".", ":")) or len(value) > 75):
+            lower = max(lower, block.box[3])
+            preceding = value
+    return windows
+
+
+def store_group(part, page_index, box, members, kind):
+    owner = Block(kind, box, rasters=tuple(image for image in members if image is not None))
+    blocks = part.blocks[page_index]
+    for block in blocks:
+        value = part.text_overrides.get(id(block), "")
+        if (block.kind == "text" and len(value) <= 62 and not value.endswith(("?", ":"))
+                and within(box, block.box, 4) and not FIGURE_CAPTION.fullmatch(value)):
+            block.owner = owner
+    blocks.append(owner)
+
+
+def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=()):
+    parts = {id(part): part for _, part in boundaries if part is not None}
+    windows = {key: figure_windows(part, page.number) for key, part in parts.items()}
+    tables = []
+    for table in plumber_page.find_tables():
+        box = tuple(table.bbox)
+        if box[1] < 48 or box[3] > PAGE_LIMIT or box[2] - box[0] < 30 or box[3] - box[1] < 16:
+            continue
+        part = owned_at(boundaries, centre(box)[1])
+        if part is None:
+            continue
+        rows = table.extract()
+        graph = len(rows) >= 12 and len(rows[0]) >= 12
+        if any(top <= centre(box)[1] <= bottom for top, bottom, _ in windows[id(part)]):
+            continue
+        tables.append((part, box))
+        ids = tuple(n for n, line in lines.items() if within(box, line["bbox"]))
+        block = Block("graph" if graph else "table", box, ids, cells=None if graph else rows)
+        previous = part.blocks[page.number]
+        part.blocks[page.number] = [
+            item for item in previous if item.kind == "response_space" or not set(item.lines).intersection(ids)
+        ] + [block]
+        part.text_overrides[id(block)] = "\n".join(normalize(lines[n]) for n in ids)
+
+    graphics = defaultdict(list)
+    for path in paths:
+        if path["seqno"] in excluded:
+            continue
+        box = tuple(path["rect"])
+        # Filter page furniture and isolated dots. A short stroke inside a diagram
+        # is retained by the native replay once the diagram's larger region is found.
+        if not (43 <= box[0] <= box[2] <= 554 and 48 <= box[1] <= box[3] <= PAGE_LIMIT):
+            continue
+        if max(box[2] - box[0], box[3] - box[1]) < 3:
+            continue
+        if any(within(table_box, box, 1) for _, table_box in tables):
+            continue
+        part = owned_at(boundaries, centre(box)[1])
+        if part is not None:
+            graphics[id(part)].append((box, None))
+    if page.get_image_info():
+        for image in (block for block in page.get_text("dict")["blocks"] if block["type"] == 1):
+            box = tuple(image["bbox"])
+            part = owned_at(boundaries, centre(box)[1])
+            if part is not None and box[1] >= 48 and box[3] <= PAGE_LIMIT:
+                graphics[id(part)].append((box, image))
+    for key, part in parts.items():
+        items = graphics[key]
+        text = " ".join(part.text_overrides.get(id(block), "") for block in part.blocks[page.number])
+        if items and MATCH_REQUEST.search(text):
+            store_group(part, page.number, union(box for box, _ in items), [member for _, member in items], "matching")
+            continue
+        for top, bottom, kind in windows[key]:
+            panels = [(box, member) for box, member in items if top <= centre(box)[1] <= bottom]
+            items = [(box, member) for box, member in items if not top <= centre(box)[1] <= bottom]
+            within_window = [block for block in part.blocks[page.number] if block.kind == "text"
+                            and top <= centre(block.box)[1] < bottom
+                            and len(part.text_overrides.get(id(block), "")) < 50]
+            if panels or any(re.fullmatch(r"[A-Z][a-z]?(?:\s+[-–=]\s+[A-Z][a-z]?)+",
+                                         part.text_overrides.get(id(block), "")) for block in within_window):
+                boxes = [box for box, _ in panels] + [block.box for block in within_window]
+                store_group(part, page.number, union(boxes), [member for _, member in panels], kind)
+        for box, members in visual_groups(items):
+            if box[2] - box[0] < 12 or box[3] - box[1] < 8:
+                continue
+            store_group(part, page.number, box, members, "figure")
+
+
+def response_kind(part, descendants):
+    if descendants:
+        return None
+    blocks = [block for group in part.blocks.values() for block in group]
+    text = " ".join(part.text_overrides.get(id(block), "") for block in blocks)
+    if MATCH_REQUEST.search(text):
+        return "matching"
+    if re.search(r"\b(?:circle|tick)\s+(?:two|three|all)\b", text, re.I):
+        return "multiple_choice"
+    if re.search(r"\b(?:circle|tick|choose your answer from)\b", text, re.I):
+        return "single_choice"
+    if re.search(r"\bshow your working on the graph\b", text, re.I):
+        return "mixed"
+    if re.search(r"\b(?:write|mark|draw|label)\b.{0,55}\bon (?:a part of )?the graph\b", text, re.I):
+        return "graph"
+    if any(block.kind == "graph" for block in blocks) and re.search(r"\b(?:plot|draw|complete|on the graph)\b", text, re.I):
+        return "graph"
+    if any(block.kind == "table" for block in blocks) and re.search(r"\b(?:complete|record in)\b", text, re.I):
+        return "table"
+    if re.search(r"\b(?:draw|sketch)\b|\bcomplete (?:the )?(?:(?:dot-and-cross|circuit) )?(?:diagrams?|fig)\b",
+                 text, re.I):
+        return "drawing"
+    if (re.search(r"\b(?:calculate|estimate|read and record|record .*? to the nearest|measure .*? and record|"
+                  r"state the (?:approximate )?(?:number|range)|state which student)\b",
+                  text, re.I)
+            or any(block.kind == "text" and part.text_overrides.get(id(block), "").endswith("=")
+                   for block in blocks)):
+        return "numeric"
+    return "written" if part.marks is not None or any(block.kind == "response_space" for block in blocks) else None

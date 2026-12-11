@@ -56,6 +56,9 @@ class Paint:
     choice: str | None = None
     block_id: int | None = None
     math: tuple = ()
+    choice_marker: bool = False
+    math_layout: tuple = ()
+    response_shape: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,9 @@ def rows_for_document(conn, document_id):
             tuple(payload.get("line_ids", ())), row["relative_path"],
             question=row["question"], choice=row["label"], block_id=row["block_id"],
             math=tuple(expressions[row["block_id"], row["page_index"]]),
+            choice_marker=payload.get("choice_marker", False),
+            math_layout=tuple(payload.get("math_layout", ())),
+            response_shape=payload.get("response_shape"),
         ))
     for row in conn.execute(
         """SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1,
@@ -184,15 +190,16 @@ def part_labels(conn, document_id):
     return labels
 
 
-def mcq_numbers(conn, document_id):
+def mcq_numbers(conn, document_id, *, include_written=False):
     labels = defaultdict(list)
     for row in conn.execute(
         """SELECT sr.page_index, sr.y0, q.printed_label
            FROM extraction_run er JOIN question_revision qr ON qr.extraction_run_id=er.id
            JOIN question q ON q.id=qr.question_id JOIN question_part qp ON qp.revision_id=qr.id
            JOIN part_source ps ON ps.part_id=qp.id JOIN source_region sr ON sr.id=ps.region_id
-           WHERE er.document_id=? AND qp.part_path=''
-             AND EXISTS (SELECT 1 FROM question_choice ch WHERE ch.part_id=qp.id)""", (document_id,),
+           WHERE er.document_id=? AND qp.part_path='' AND ps.position=0
+             AND (? OR EXISTS (SELECT 1 FROM question_choice ch WHERE ch.part_id=qp.id))""",
+        (document_id, include_written),
     ):
         labels[row["page_index"]].append((row["y0"], row["printed_label"]))
     return labels
@@ -251,16 +258,37 @@ def align_lines(text, source):
     return [(line, " ".join(assigned[index])) for index, line in enumerate(source) if assigned[index]]
 
 
-def word_from_characters(characters):
+@dataclass(frozen=True)
+class TextAnchor:
+    text: str
+    position: tuple
+    width: float
+    size: float
+    flags: int
+    runs: tuple = ()
+
+
+def text_anchor(characters, runs=()):
     first, first_span = characters[0]
     last, _ = characters[-1]
-    return (
+    return TextAnchor(
         "".join(char["c"] for char, _ in characters),
         tuple(first["origin"]),
         max(.1, last["bbox"][2] - first["bbox"][0]),
         first_span["size"],
-        bool(first_span["flags"] & 16),
+        first_span["flags"],
+        runs,
     )
+
+
+def word_from_characters(characters):
+    groups = []
+    for char, span in characters:
+        style = span["font"], span["size"], span["flags"], round(char["origin"][1], 2)
+        if not groups or groups[-1][0] != style:
+            groups.append((style, []))
+        groups[-1][1].append((char, span))
+    return text_anchor(characters, tuple(text_anchor(group) for _, group in groups))
 
 
 def original_typography(page):
@@ -292,6 +320,8 @@ class OverlayFonts:
         windows_fonts = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "Fonts"
         self.regular = self.load_font(windows_fonts / "arial.ttf", "helv")
         self.bold = self.load_font(windows_fonts / "arialbd.ttf", "hebo")
+        self.italic = self.load_font(windows_fonts / "ariali.ttf", "heit")
+        self.bold_italic = self.load_font(windows_fonts / "arialbi.ttf", "hebi")
         self.symbol = self.load_font(windows_fonts / "seguisym.ttf", "cjk")
         self.unavailable = 0
 
@@ -299,11 +329,14 @@ class OverlayFonts:
     def load_font(path, builtin):
         return pymupdf.Font(fontfile=str(path)) if path.exists() else pymupdf.Font(builtin)
 
-    def paint(self, page, position, text, color, size, oc, *, source=None, source_width=None, bold=False, direction=(1, 0)):
+    def paint(self, page, position, text, color, size, oc, *, source=None, source_width=None,
+              bold=False, italic=False, direction=(1, 0)):
         if not text:
             return
-        font = self.bold if bold else self.regular
-        name = "PeepBold" if bold else "PeepRegular"
+        if italic:
+            font, name = (self.bold_italic, "PeepBoldItalic") if bold else (self.italic, "PeepItalic")
+        else:
+            font, name = (self.bold, "PeepBold") if bold else (self.regular, "PeepRegular")
         if not all(char.isspace() or font.has_glyph(ord(char)) for char in text):
             if all(char.isspace() or self.symbol.has_glyph(ord(char)) for char in text):
                 font, name = self.symbol, "PeepSymbol"
@@ -326,38 +359,44 @@ class OverlayFonts:
         x, y = position
         item = TextItem({
             "text": text, "origin": position, "font": name, "size": size, "dir": direction,
-            "flags": 16 if bold else 0, "bbox": (x, y - size, x + font.text_length(text, fontsize=size), y),
+            "flags": (16 if bold else 0) | (2 if italic else 0),
+            "bbox": (x, y - size, x + font.text_length(text, fontsize=size), y),
         })
         draw_text_item(page, item, color, {}, overlay_font=font, layer=oc, horizontal_scale=ratio)
 
 
 def paint_words(page, text, source_words, fonts, color, oc):
     output = TOKEN_PATTERN.findall(text)
-    original = [word[0] for word in source_words]
+    original = [word.text for word in source_words]
     matcher = SequenceMatcher(None, [word.casefold() for word in original],
                               [word.casefold() for word in output], autojunk=False)
     for action, left, right, first, last in matcher.get_opcodes():
         if action == "delete":
             continue
         if action == "equal":
-            for item, target in zip(source_words[left:right], output[first:last]):
-                word, position, width, size, bold = item
-                fonts.paint(page, position, target, color, size, oc, source=word, source_width=width, bold=bold)
+            for word, target in zip(source_words[left:right], output[first:last]):
+                remaining = target
+                for run in word.runs if len(target) == len(word.text) else (word,):
+                    length = len(run.text) if len(target) == len(word.text) else len(target)
+                    fonts.paint(page, run.position, remaining[:length], color, run.size, oc, source=run.text,
+                                source_width=run.width, bold=bool(run.flags & 16), italic=bool(run.flags & 2))
+                    remaining = remaining[length:]
             continue
         anchor = source_words[min(left, len(source_words) - 1)]
-        _, position, width, size, bold = anchor
+        position, width, size = anchor.position, anchor.width, anchor.size
         if left >= len(source_words):
             position = position[0] + width + size * .25, position[1]
         elif action == "insert" and left > 0:
             previous = source_words[left - 1]
-            position = previous[1][0] + previous[2] + size * .25, position[1]
+            position = previous.position[0] + previous.width + size * .25, position[1]
         original_text = " ".join(original[left:right])
         source_width = None
         if right > left:
             final = source_words[right - 1]
-            source_width = final[1][0] + final[2] - position[0]
+            source_width = final.position[0] + final.width - position[0]
         fonts.paint(page, position, " ".join(output[first:last]), color, size, oc,
-                    source=original_text, source_width=source_width, bold=bold)
+                    source=original_text, source_width=source_width,
+                    bold=bool(anchor.flags & 16), italic=bool(anchor.flags & 2))
 
 
 def column_layout(text, sources):
@@ -375,10 +414,20 @@ def column_layout(text, sources):
 
 def choice_layout(item, sources, table_choice):
     """An option marker and its cells have separate source anchors."""
+    prefix = rf"^\s*{re.escape(item.choice)}[.)]?(?:\s|$)"
+
+    def starts_marker(line):
+        lead = next((span for span in line.get("spans", ()) if span["text"].strip()), None)
+        # The same letter can occur in the option body, for instance a carbon atom.
+        identified = item.choice_marker or (
+            lead is not None and bool(lead["flags"] & 16) and re.match(prefix, lead["text"])
+        )
+        return identified and re.match(prefix, line["text"])
+
     label, body = None, []
     for line in sources:
         if (label is None and line["text"].strip().rstrip(".)") == item.choice
-                and line["bbox"][0] <= item.box[0] + 4):
+                and line["bbox"][0] <= item.box[0] + 4 and starts_marker(line)):
             label = line
         else:
             body.append(line)
@@ -388,9 +437,7 @@ def choice_layout(item, sources, table_choice):
     if table_choice and re.search(r"\s+\|\s+", text):
         plan = column_layout(text, body)
     else:
-        if label is None and body and re.match(
-            rf"^\s*{re.escape(item.choice)}[.)]?(?:\s|$)", body[0]["text"],
-        ) and not re.match(rf"^\s*{re.escape(item.choice)}[.)]?(?:\s|$)", text):
+        if label is None and body and starts_marker(body[0]) and not re.match(prefix, text):
             text = f"{item.choice} {text}".strip()
         plan = align_lines(text, body)
     if label is not None:
@@ -408,10 +455,11 @@ def paint_mcq_number(page, label, y, evidence, typography, fonts, oc):
         line = min(candidates, key=lambda entry: abs(entry["bbox"][1] - y))
         bbox = tuple(line["bbox"])
         _, _, words = typography.get(bbox, (None, None, []))
-        if words and words[0][0].rstrip(".)") == label:
-            text, position, width, size, bold = words[0]
-            fonts.paint(page, position, label, COLORS["question"], size, oc,
-                        source=text, source_width=width, bold=bold)
+        if words and words[0].text.rstrip(".)") == label:
+            word = words[0]
+            fonts.paint(page, word.position, label, COLORS["question"], word.size, oc,
+                        source=word.text, source_width=word.width, bold=bool(word.flags & 16),
+                        italic=bool(word.flags & 2))
             return True
     return False
 
@@ -449,13 +497,14 @@ def paint_text(page, item, sources, typography, fonts, oc, drawn, *, masked=(), 
         if span:
             position = tuple(span["origin"])
             size = span["size"]
-            bold = bool(span["flags"] & 16)
+            flags = span["flags"]
         else:
             size = min(16, max(5.5, (bbox[3] - bbox[1]) * .80))
             position = bbox[0], bbox[3] - size * .18
-            bold = False
+            flags = 0
         fonts.paint(page, position, text, color, size, oc, source=line["text"],
-                    source_width=bbox[2] - bbox[0], bold=bold, direction=direction)
+                    source_width=bbox[2] - bbox[0], bold=bool(flags & 16), italic=bool(flags & 2),
+                    direction=direction)
         count += 1
     return count
 
@@ -607,9 +656,15 @@ def render_document(source, destination, evidence, painted, labels, numbers, con
                         masked=masked, table_choice=item.question in table_questions,
                     )
                     for math in item.math:
-                        draw_latex(page, math["latex"], region(math), COLORS[item.color],
-                                   font_family=math["font_family"], size=math["font_size"], layer=layer)
+                        pieces = item.math_layout if len(item.math) == 1 and item.math_layout else (
+                            {"latex": math["latex"], "bbox": region(math)},
+                        )
+                        for piece in pieces:
+                            draw_latex(page, piece["latex"], piece["bbox"], COLORS[item.color],
+                                       font_family=math["font_family"], size=math["font_size"], layer=layer)
                         actual["latex_expressions"] += 1
+                elif item.response_shape == "box":
+                    page.draw_rect(item.box, color=COLORS["reference"], width=.45, overlay=True, oc=layer)
                 else:
                     page.draw_line(
                         (item.box[0], item.box[3]), (item.box[2], item.box[3]),

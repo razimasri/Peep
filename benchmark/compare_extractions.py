@@ -12,6 +12,11 @@ from local_store import read_database
 FIGURES = {"figure", "graph", "matching"}
 VISUALS = FIGURES | {"table"}
 TOLERANCE = 4.0
+PRINTED_MARK = re.compile(r"\[\s*(?:Total\s*:\s*)?\d{1,2}\s*\]", re.I)
+RESPONSE_DOTS = re.compile(r"(?:[.\u2026]\s*){5,}")
+PART_PREFIX = re.compile(r"^\s*(?:\([a-z\d]{1,3}\)\s*)+", re.I)
+VISUAL_CAPTION = re.compile(r"^(?:Fig\.?|Figure|Table)\s+\d+(?:\.\d+)+\.?$", re.I)
+NUCLIDE_LATEX = re.compile(r"\\\(\{\}\^\{(\d+)\}_\{(\d+)\}\\mathrm\{([A-Za-z]+)\}\\\)")
 
 
 def tokens(value):
@@ -43,7 +48,8 @@ def coordinates(rows):
     return [(r["page_index"] + 1, bbox(r)) for r in rows]
 
 
-def load(conn, paper_name=None):
+def load(conn, paper_name=None, *, question_paper_only=False):
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     pair = conn.execute(
         """SELECT pd.paper_id,d.original_filename,lf.sha256 FROM paper_document pd
            JOIN document d ON d.id=pd.document_id JOIN local_file lf ON lf.id=d.file_id
@@ -53,11 +59,6 @@ def load(conn, paper_name=None):
     if len(pair) != 1:
         raise ValueError("Select exactly one question paper by its original PDF filename.")
     paper, name, digest = pair[0]
-    schemes = {r["original_filename"]: r["sha256"] for r in conn.execute(
-        """SELECT d.original_filename,lf.sha256 FROM paper_document pd
-           JOIN document d ON d.id=pd.document_id JOIN local_file lf ON lf.id=d.file_id
-           WHERE pd.paper_id=? AND d.kind='mark_scheme'""", (paper,),
-    )}
     parts = {}
     for row in conn.execute(
         """SELECT qp.*,q.source_key FROM question q JOIN question_part qp ON qp.revision_id=coalesce(
@@ -80,24 +81,27 @@ def load(conn, paper_name=None):
             record = dict(block)
             block_id = record["id"]
             record["payload"] = json.loads(record["payload_json"])
+            record["graphic_label"] = "figure_component" in tables and bool(conn.execute(
+                "SELECT 1 FROM figure_component WHERE label_block_id=? LIMIT 1", (block["id"],),
+            ).fetchone())
             record["areas"] = coordinates(conn.execute(
                 """SELECT sr.* FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id
                    WHERE bs.block_id=? ORDER BY bs.position""", (block_id,),
             ))
             record["math"] = [formula(r[0]) for r in conn.execute(
                 "SELECT latex FROM content_math WHERE block_id=? ORDER BY char_start", (block_id,),
-            )]
+            )] if "content_math" in tables else []
             record["labels"] = {tuple(tokens(r[0])) for r in conn.execute(
                 """SELECT cb.plain_text FROM figure_component fc JOIN content_block cb ON cb.id=fc.label_block_id
                    WHERE fc.figure_block_id=?""", (block_id,),
-            ) if r[0]}
+            ) if r[0]} if "figure_component" in tables else None
             record["components"] = [r[0] for r in conn.execute(
                 """SELECT kind FROM figure_component WHERE figure_block_id=? AND kind<>'label' ORDER BY position""",
                 (block_id,),
-            )]
+            )] if "figure_component" in tables else None
             record["paint"] = [paint["kind"] for r in conn.execute(
                 "SELECT paint_manifest_json FROM figure_replay WHERE figure_block_id=?", (block_id,),
-            ) for paint in json.loads(r[0])]
+            ) for paint in json.loads(r[0])] if "figure_replay" in tables else []
             blocks[block["label"] or ""].append(record)
         text_anchors = {(page, str(line)) for group in blocks.values() for block in group
                         if block["kind"] in {"text", "equation"} and block["plain_text"]
@@ -111,6 +115,14 @@ def load(conn, paper_name=None):
                 block["duplicate_figure_text"] = bool(ids and ids <= text_anchors)
         parts[row["source_key"], row["part_path"]] = (row, areas, choices, blocks)
 
+    data = {"name": name, "hash": digest, "schemes": {}, "parts": parts, "marks": {}}
+    if question_paper_only:
+        return data
+    data["schemes"] = {r["original_filename"]: r["sha256"] for r in conn.execute(
+        """SELECT d.original_filename,lf.sha256 FROM paper_document pd
+           JOIN document d ON d.id=pd.document_id JOIN local_file lf ON lf.id=d.file_id
+           WHERE pd.paper_id=? AND d.kind='mark_scheme'""", (paper,),
+    )}
     marks = defaultdict(list)
     for row in conn.execute(
         """SELECT me.*,d.original_filename FROM mark_entry me JOIN mark_scheme ms ON ms.id=me.scheme_id
@@ -133,18 +145,43 @@ def load(conn, paper_name=None):
         answer = key if key and tokens(row["answer_text"]) in ([], tokens(key)) else row["answer_text"]
         marks[row["original_filename"], row["printed_label"]].append(
             (row["maximum_marks"], tokens(answer), tokens(row["guidance_text"]), links, areas))
-    return {"name": name, "hash": digest, "schemes": schemes, "parts": parts, "marks": marks}
+    data["marks"] = marks
+    return data
 
 
-def stream(blocks, choice):
+def written_words(block, key):
+    text = block["plain_text"] or ""
+    if block["graphic_label"] or block["kind"] in VISUALS or VISUAL_CAPTION.fullmatch(text.strip()):
+        return []
+    if not key[1]:
+        text = re.sub(rf"^\s*{re.escape(key[0])}(?:\s+|$)", "", text)
+    text = PART_PREFIX.sub("", text)
+    text = NUCLIDE_LATEX.sub(lambda m: "".join(m.groups()), text)
+    text = PRINTED_MARK.sub("", RESPONSE_DOTS.sub("", text)).replace("•", "")
+    if not text.strip(". "):
+        return []
+    return tokens(text)
+
+
+def stream(blocks, choice, written_key=None, child_groups=()):
     """Compare the delivered wording after removing display markers and duplicated figure text."""
     result = []
     seen = set()
     for block in blocks:
         if block.get("duplicate_figure_text"):
             continue
-        value = tokens(block["plain_text"])
+        value = written_words(block, written_key) if written_key else tokens(block["plain_text"])
         if not value:
+            continue
+        if written_key and block["kind"] in {"response_space", *VISUALS}:
+            # A transcribed blank can repeat its prompt; figures can repeat a separately stored caption.
+            joined = " ".join(value)
+            if any(joined in " ".join(written_words(other, written_key))
+                   for other in blocks if other["kind"] in {"text", "equation"}):
+                continue
+        if written_key and PART_PREFIX.match(block["plain_text"] or "") and any(
+            " ".join(child_words).startswith(" ".join(value)) for child_words in child_groups
+        ):
             continue
         if choice and value[0] == choice.casefold() and block["kind"] == "text":
             payload = block["payload"]
@@ -159,15 +196,27 @@ def stream(blocks, choice):
 
 
 def cell_rows(block, blocks):
-    cells = block["payload"].get("cells")
-    if cells is not None:
+    payload = block["payload"]
+    cells = payload.get("cells")
+    if cells is None and (detail := payload.get("model_detail")) and isinstance(detail, str):
+        if detail.lstrip().startswith("{"):
+            try:
+                detail = json.loads(detail)
+            except ValueError:
+                detail = {}
+            if isinstance(detail, dict) and isinstance(detail.get("rows"), list):
+                header = detail.get("headers", detail.get("columns"))
+                cells = ([header] if isinstance(header, list) else []) + detail["rows"]
+        elif detail.startswith("Columns:") and "|" in detail:
+            cells = [row.split("|") for row in detail.removeprefix("Columns:").splitlines()]
+    if cells:
         header, *body = cells
         if body and header and not tokens(header[0]) and all(
             row and re.fullmatch("[A-D]", row[0] or "") for row in body
         ):
             return {"header": [tokens(cell) for cell in header[1:]],
                     "choices": {row[0]: [tokens(cell) for cell in row[1:]] for row in body}}
-        return {"rows": [[tokens(cell) for cell in row] for row in cells]}
+        return {"rows": [[tokens(RESPONSE_DOTS.sub("", str(cell) if cell is not None else "")) for cell in row] for row in cells]}
     text = block["plain_text"] or ""
     if " | " in text:
         header = [tokens(cell) for cell in text.split(" | ")]
@@ -195,6 +244,7 @@ def compare(reference, candidate):
         raise ValueError("The databases must refer to the same original question and mark scheme PDFs.")
     differences = []
     metrics = Counter()
+    written = any(path for _, path in reference["parts"].keys() | candidate["parts"].keys())
 
     def finding(category, reference_value=None, candidate_value=None, *, severity="semantic", **context):
         differences.append({"category": category, "severity": severity, **context,
@@ -218,7 +268,7 @@ def compare(reference, candidate):
                 for block in group:
                     metrics[side + ":blocks:" + block["kind"]] += 1
                     metrics[side + ":math"] += len(block["math"])
-                    metrics[side + ":labels"] += len(block["labels"])
+                    metrics[side + ":labels"] += len(block["labels"] or ())
                     metrics[side + ":paint:vector"] += block["paint"].count("vector")
                     metrics[side + ":paint:raster"] += block["paint"].count("raster")
 
@@ -246,7 +296,15 @@ def compare(reference, candidate):
         for choice in sorted(rblocks.keys() | hblocks.keys()):
             ctx = {**context, "choice": choice or None}
             expected, actual = rblocks[choice], hblocks[choice]
-            a, b = stream(expected, choice), stream(actual, choice)
+            def child_groups(data):
+                return [
+                    [value for block in group for value in written_words(block, (label, path))]
+                    for (label, path), (_, _, _, children) in data["parts"].items()
+                    if label == key[0] and path != key[1] and (not key[1] or path.startswith(key[1] + "/"))
+                    for group in children.values()
+                ] if written else []
+            a = stream(expected, choice, key if written else None, child_groups(reference))
+            b = stream(actual, choice, key if written else None, child_groups(candidate))
             refs, candidates = [describe(x) for x in expected], [describe(x) for x in actual]
             if a != b:
                 removed, added = Counter(a) - Counter(b), Counter(b) - Counter(a)
@@ -260,7 +318,8 @@ def compare(reference, candidate):
             am = [math for block in expected for math in block["math"]]
             bm = [math for block in actual for math in block["math"]]
             if am != bm:
-                finding("mathematics", am, bm, reference_blocks=refs, heuristic_blocks=candidates, **ctx)
+                severity = "representation" if written and not am else "semantic"
+                finding("mathematics", am, bm, severity=severity, reference_blocks=refs, heuristic_blocks=candidates, **ctx)
             metrics["matched:math"] += sum((Counter(am) & Counter(bm)).values())
 
             aval = [block for block in expected if block["kind"] in VISUALS]
@@ -278,14 +337,14 @@ def compare(reference, candidate):
                 if block["kind"] != other["kind"]:
                     finding("classification", block["kind"], other["kind"], **pair)
                 regions(block["areas"], other["areas"], pair, "visual_region")
-                if label_words(block["labels"]) != label_words(other["labels"]):
+                if block["labels"] is not None and other["labels"] is not None and label_words(block["labels"]) != label_words(other["labels"]):
                     finding("figure_labels", sorted(block["labels"] - other["labels"]),
                             sorted(other["labels"] - block["labels"]), **pair)
-                if Counter(block["paint"]) != Counter(other["paint"]):
+                if block["paint"] and Counter(block["paint"]) != Counter(other["paint"]):
                     finding("graphic_components", dict(Counter(block["paint"])), dict(Counter(other["paint"])), **pair)
-                elif block["paint"] != other["paint"]:
+                elif block["paint"] and block["paint"] != other["paint"]:
                     finding("graphic_order", block["paint"], other["paint"], severity="layout", **pair)
-                elif set(block["components"]) != set(other["components"]):
+                elif block["components"] is not None and other["components"] is not None and set(block["components"]) != set(other["components"]):
                     finding("component_storage", sorted(set(block["components"])),
                             sorted(set(other["components"])), severity="representation", **pair)
                 if block["kind"] == other["kind"] == "table":
@@ -293,7 +352,7 @@ def compare(reference, candidate):
                     if av == bv and av is not None:
                         metrics["matched:tables"] += 1
                     elif av != bv:
-                        significance = "representation" if av is None or bv is None or "rows" in av or "rows" in bv else "semantic"
+                        significance = "representation" if av is None or bv is None or av.keys() != bv.keys() else "semantic"
                         finding("table_cells", av, bv, severity=significance, **pair)
             for other in bval:
                 finding("extra_visual", candidate_value=describe(other), **ctx)
@@ -332,11 +391,12 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("heuristic", type=Path)
     parser.add_argument("--paper", help="Original question-paper filename when the reference contains several papers")
+    parser.add_argument("--question-paper-only", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     with closing(read_database(args.reference)) as ref, closing(read_database(args.heuristic)) as local:
-        reference = load(ref, args.paper)
-        report = compare(reference, load(local, reference["name"]))
+        reference = load(ref, args.paper, question_paper_only=args.question_paper_only)
+        report = compare(reference, load(local, reference["name"], question_paper_only=args.question_paper_only))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report["metrics"], sort_keys=True))

@@ -195,10 +195,15 @@ def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False, 
 @lru_cache(maxsize=128)
 def _latex_pdf(latex, colour, font_family, size):
     from matplotlib import rc_context
-    from matplotlib.font_manager import FontProperties
+    from matplotlib.font_manager import FontProperties, findfont
     from matplotlib.mathtext import math_to_image
     from PIL import Image
 
+    try:
+        findfont(FontProperties(family=[font_family]), fallback_to_default=False)
+    except ValueError:
+        # Embedded textbook subsets often have no installed family with the same name.
+        font_family = "DejaVu Sans"
     output = BytesIO()
     with rc_context({
         "pdf.fonttype": 42,
