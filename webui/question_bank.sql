@@ -1,0 +1,431 @@
+-- Draft schema. Run with foreign key enforcement enabled on every connection.
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE local_file (
+    id INTEGER PRIMARY KEY,
+    sha256 TEXT NOT NULL UNIQUE CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+    relative_path TEXT NOT NULL UNIQUE CHECK (
+        length(relative_path) > 0 AND substr(relative_path, 1, 1) <> '/' AND
+        instr(relative_path, char(92)) = 0 AND instr(relative_path, ':') = 0 AND
+        instr('/' || relative_path || '/', '/../') = 0 AND
+        instr('/' || relative_path || '/', '/./') = 0
+    ),
+    media_type TEXT NOT NULL,
+    byte_count INTEGER NOT NULL CHECK (byte_count >= 0)
+) STRICT;
+
+CREATE TABLE document (
+    id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL UNIQUE REFERENCES local_file(id),
+    kind TEXT NOT NULL CHECK (kind IN (
+        'question_paper', 'mark_scheme', 'examiner_report', 'grade_threshold',
+        'confidential_instructions', 'erratum', 'syllabus', 'other'
+    )),
+    original_filename TEXT NOT NULL,
+    metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json))
+) STRICT;
+
+CREATE TABLE document_page (
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    page_index INTEGER NOT NULL CHECK (page_index >= 0),
+    printed_label TEXT,
+    width_pt REAL NOT NULL CHECK (width_pt > 0),
+    height_pt REAL NOT NULL CHECK (height_pt > 0),
+    rotation INTEGER NOT NULL DEFAULT 0 CHECK (rotation IN (0, 90, 180, 270)),
+    PRIMARY KEY (document_id, page_index)
+) STRICT;
+
+CREATE TABLE source_region (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL,
+    page_index INTEGER NOT NULL,
+    x0 REAL NOT NULL,
+    y0 REAL NOT NULL,
+    x1 REAL NOT NULL,
+    y1 REAL NOT NULL,
+    CHECK (x0 >= 0 AND y0 >= 0 AND x1 > x0 AND y1 > y0),
+    FOREIGN KEY (document_id, page_index) REFERENCES document_page(document_id, page_index)
+) STRICT;
+
+CREATE TABLE document_cover_code (
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    printed_code TEXT NOT NULL,
+    source_region_id INTEGER REFERENCES source_region(id),
+    PRIMARY KEY (document_id, printed_code)
+) STRICT;
+
+CREATE TABLE syllabus (
+    id INTEGER PRIMARY KEY,
+    awarding_body TEXT NOT NULL,
+    code TEXT NOT NULL,
+    qualification TEXT NOT NULL,
+    title TEXT NOT NULL,
+    UNIQUE (awarding_body, code)
+) STRICT;
+
+CREATE TABLE syllabus_edition (
+    id INTEGER PRIMARY KEY,
+    syllabus_id INTEGER NOT NULL REFERENCES syllabus(id),
+    first_exam_year INTEGER NOT NULL,
+    last_exam_year INTEGER NOT NULL CHECK (last_exam_year >= first_exam_year),
+    publication_version TEXT NOT NULL,
+    document_id INTEGER REFERENCES document(id),
+    source_url TEXT,
+    UNIQUE (syllabus_id, first_exam_year, last_exam_year, publication_version)
+) STRICT;
+
+CREATE TABLE syllabus_node (
+    id INTEGER PRIMARY KEY,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    parent_id INTEGER,
+    node_key TEXT NOT NULL,
+    printed_label TEXT,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    kind TEXT NOT NULL CHECK (kind IN (
+        'discipline', 'topic', 'outcome', 'assessment_objective', 'skill'
+    )),
+    tier TEXT CHECK (tier IN ('core', 'supplement', 'shared')),
+    title TEXT NOT NULL,
+    outcome_text TEXT,
+    source_region_id INTEGER REFERENCES source_region(id),
+    UNIQUE (edition_id, node_key),
+    UNIQUE (edition_id, id),
+    CHECK (parent_id IS NULL OR parent_id <> id),
+    FOREIGN KEY (edition_id, parent_id) REFERENCES syllabus_node(edition_id, id)
+) STRICT;
+
+CREATE TABLE concept (
+    id INTEGER PRIMARY KEY,
+    concept_key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('knowledge', 'skill')),
+    title TEXT NOT NULL,
+    definition TEXT
+) STRICT;
+
+CREATE TABLE syllabus_node_concept (
+    node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    concept_id INTEGER NOT NULL REFERENCES concept(id),
+    relation TEXT NOT NULL CHECK (relation IN ('assesses', 'supports')),
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected')),
+    rationale TEXT,
+    PRIMARY KEY (node_id, concept_id)
+) STRICT;
+
+CREATE TABLE syllabus_crosswalk (
+    id INTEGER PRIMARY KEY,
+    source_node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    target_node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    relation TEXT NOT NULL CHECK (relation IN ('equivalent', 'broader', 'narrower', 'overlaps')),
+    rationale TEXT NOT NULL,
+    limitations TEXT,
+    evidence_region_id INTEGER REFERENCES source_region(id),
+    derivation_run_id INTEGER REFERENCES derivation_run(id),
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected', 'superseded')),
+    reviewed_by TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (source_node_id <> target_node_id)
+) STRICT;
+
+CREATE UNIQUE INDEX syllabus_crosswalk_one_approved_pair
+    ON syllabus_crosswalk (
+        min(source_node_id, target_node_id), max(source_node_id, target_node_id)
+    ) WHERE review_state = 'approved';
+
+CREATE VIEW approved_syllabus_crosswalk AS
+    SELECT id, source_node_id, target_node_id, relation, rationale, limitations
+    FROM syllabus_crosswalk WHERE review_state = 'approved'
+    UNION ALL
+    SELECT id, target_node_id, source_node_id,
+           CASE relation WHEN 'broader' THEN 'narrower' WHEN 'narrower' THEN 'broader'
+                         ELSE relation END,
+           rationale, limitations
+    FROM syllabus_crosswalk WHERE review_state = 'approved';
+
+CREATE TABLE assessment_format (
+    id INTEGER PRIMARY KEY,
+    format_key TEXT NOT NULL,
+    format_revision TEXT NOT NULL,
+    description TEXT NOT NULL,
+    UNIQUE (format_key, format_revision)
+) STRICT;
+
+CREATE TABLE paper (
+    id INTEGER PRIMARY KEY,
+    exam_year INTEGER NOT NULL,
+    series_code TEXT NOT NULL,
+    maximum_marks INTEGER CHECK (maximum_marks > 0),
+    UNIQUE (id, exam_year, series_code)
+) STRICT;
+
+CREATE TABLE paper_entry (
+    paper_id INTEGER NOT NULL,
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    exam_year INTEGER NOT NULL,
+    series_code TEXT NOT NULL,
+    component_code TEXT NOT NULL,
+    variant_code TEXT NOT NULL DEFAULT '',
+    assessment_format_id INTEGER NOT NULL REFERENCES assessment_format(id),
+    tier TEXT,
+    PRIMARY KEY (edition_id, exam_year, series_code, component_code, variant_code),
+    FOREIGN KEY (paper_id, exam_year, series_code) REFERENCES paper(id, exam_year, series_code)
+) STRICT;
+
+CREATE TABLE paper_document (
+    paper_id INTEGER NOT NULL REFERENCES paper(id),
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    PRIMARY KEY (paper_id, document_id)
+) STRICT;
+
+CREATE TABLE series_document (
+    edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
+    exam_year INTEGER NOT NULL,
+    series_code TEXT NOT NULL,
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    PRIMARY KEY (edition_id, exam_year, series_code, document_id)
+) STRICT;
+
+CREATE TABLE extraction_run (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    importer_name TEXT NOT NULL,
+    importer_version TEXT NOT NULL,
+    profile_key TEXT NOT NULL,
+    profile_version TEXT NOT NULL,
+    configuration_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(configuration_json)),
+    state TEXT NOT NULL CHECK (state IN ('started', 'succeeded', 'needs_review', 'failed')),
+    diagnostics_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(diagnostics_json)),
+    raw_snapshot_file_id INTEGER REFERENCES local_file(id),
+    started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+) STRICT;
+
+CREATE TABLE derivation_run (
+    id INTEGER PRIMARY KEY,
+    purpose TEXT NOT NULL,
+    producer_kind TEXT NOT NULL CHECK (producer_kind IN ('human', 'ai')),
+    producer_ref TEXT NOT NULL,
+    model_ref TEXT,
+    prompt_template_ref TEXT,
+    prompt_sha256 TEXT,
+    configuration_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(configuration_json)),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (producer_kind <> 'ai' OR (model_ref IS NOT NULL AND prompt_sha256 IS NOT NULL))
+) STRICT;
+
+CREATE TABLE question (
+    id INTEGER PRIMARY KEY,
+    origin TEXT NOT NULL CHECK (origin IN ('paper', 'authored')),
+    paper_id INTEGER REFERENCES paper(id),
+    source_key TEXT,
+    printed_label TEXT,
+    active_revision_id INTEGER,
+    CHECK (
+        (origin = 'paper' AND paper_id IS NOT NULL AND source_key IS NOT NULL AND printed_label IS NOT NULL) OR
+        (origin = 'authored' AND paper_id IS NULL AND source_key IS NULL AND printed_label IS NULL)
+    ),
+    UNIQUE (paper_id, source_key),
+    FOREIGN KEY (id, active_revision_id) REFERENCES question_revision(question_id, id)
+) STRICT;
+
+CREATE TABLE question_revision (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id),
+    revision_number INTEGER NOT NULL CHECK (revision_number > 0),
+    extraction_run_id INTEGER REFERENCES extraction_run(id),
+    derivation_run_id INTEGER REFERENCES derivation_run(id),
+    review_state TEXT NOT NULL DEFAULT 'draft' CHECK (
+        review_state IN ('draft', 'approved', 'rejected', 'superseded')
+    ),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (question_id, revision_number),
+    UNIQUE (question_id, id)
+) STRICT;
+
+CREATE TABLE question_part (
+    id INTEGER PRIMARY KEY,
+    revision_id INTEGER NOT NULL REFERENCES question_revision(id),
+    parent_id INTEGER,
+    part_path TEXT NOT NULL,
+    printed_label TEXT,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    response_kind TEXT CHECK (response_kind IN (
+        'single_choice', 'multiple_choice', 'written', 'numeric', 'table',
+        'graph', 'drawing', 'matching', 'practical', 'mixed'
+    )),
+    maximum_marks INTEGER CHECK (maximum_marks >= 0),
+    CHECK ((parent_id IS NULL AND part_path = '') OR
+           (parent_id IS NOT NULL AND parent_id <> id AND part_path <> '')),
+    UNIQUE (revision_id, part_path),
+    UNIQUE (revision_id, id),
+    UNIQUE (revision_id, parent_id, position),
+    FOREIGN KEY (revision_id, parent_id) REFERENCES question_part(revision_id, id)
+) STRICT;
+
+CREATE TABLE part_source (
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (part_id, position)
+) STRICT;
+
+CREATE TABLE question_choice (
+    id INTEGER PRIMARY KEY,
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    label TEXT NOT NULL,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    UNIQUE (part_id, label),
+    UNIQUE (part_id, position),
+    UNIQUE (part_id, id)
+) STRICT;
+
+CREATE TABLE content_block (
+    id INTEGER PRIMARY KEY,
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    choice_id INTEGER,
+    position INTEGER NOT NULL CHECK (position >= 0),
+    kind TEXT NOT NULL CHECK (kind IN (
+        'text', 'equation', 'figure', 'graph', 'table', 'response_space',
+        'matching', 'reference'
+    )),
+    plain_text TEXT,
+    payload_version INTEGER NOT NULL DEFAULT 1 CHECK (payload_version > 0),
+    payload_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json)),
+    asset_file_id INTEGER REFERENCES local_file(id),
+    FOREIGN KEY (part_id, choice_id) REFERENCES question_choice(part_id, id)
+) STRICT;
+
+CREATE UNIQUE INDEX part_block_order ON content_block(part_id, position) WHERE choice_id IS NULL;
+CREATE UNIQUE INDEX choice_block_order ON content_block(choice_id, position) WHERE choice_id IS NOT NULL;
+
+CREATE TABLE block_source (
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (block_id, position)
+) STRICT;
+
+CREATE TABLE content_math (
+    id INTEGER PRIMARY KEY,
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    char_start INTEGER NOT NULL CHECK (char_start >= 0),
+    char_end INTEGER NOT NULL CHECK (char_end > char_start),
+    source_region_id INTEGER NOT NULL REFERENCES source_region(id),
+    latex TEXT NOT NULL CHECK (length(trim(latex)) > 0),
+    font_family TEXT NOT NULL,
+    font_size REAL NOT NULL CHECK (font_size > 0),
+    UNIQUE (block_id, char_start, char_end)
+) STRICT;
+
+CREATE TABLE figure_component (
+    figure_block_id INTEGER NOT NULL REFERENCES content_block(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    kind TEXT NOT NULL CHECK (kind IN ('vector', 'raster', 'label')),
+    source_region_id INTEGER NOT NULL REFERENCES source_region(id),
+    asset_file_id INTEGER REFERENCES local_file(id),
+    label_block_id INTEGER REFERENCES content_block(id),
+    CHECK (
+        (kind = 'label' AND label_block_id IS NOT NULL AND asset_file_id IS NULL) OR
+        (kind IN ('vector', 'raster') AND asset_file_id IS NOT NULL AND label_block_id IS NULL)
+    ),
+    PRIMARY KEY (figure_block_id, position)
+) STRICT;
+
+CREATE TABLE figure_replay (
+    figure_block_id INTEGER NOT NULL REFERENCES content_block(id),
+    source_region_id INTEGER NOT NULL REFERENCES source_region(id),
+    asset_file_id INTEGER NOT NULL REFERENCES local_file(id),
+    paint_manifest_json TEXT NOT NULL CHECK (json_valid(paint_manifest_json)),
+    PRIMARY KEY (figure_block_id, source_region_id)
+) STRICT;
+
+CREATE TABLE paper_resource (
+    id INTEGER PRIMARY KEY,
+    paper_id INTEGER NOT NULL REFERENCES paper(id),
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    plain_text TEXT
+) STRICT;
+
+CREATE TABLE resource_source (
+    resource_id INTEGER NOT NULL REFERENCES paper_resource(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (resource_id, position)
+) STRICT;
+
+CREATE TABLE part_resource (
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    resource_id INTEGER NOT NULL REFERENCES paper_resource(id),
+    PRIMARY KEY (part_id, resource_id)
+) STRICT;
+
+CREATE TABLE mark_scheme (
+    id INTEGER PRIMARY KEY,
+    extraction_run_id INTEGER REFERENCES extraction_run(id),
+    authored_revision_id INTEGER REFERENCES question_revision(id),
+    general_guidance TEXT,
+    CHECK ((extraction_run_id IS NULL) <> (authored_revision_id IS NULL))
+) STRICT;
+
+CREATE TABLE mark_entry (
+    id INTEGER PRIMARY KEY,
+    scheme_id INTEGER NOT NULL REFERENCES mark_scheme(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    printed_label TEXT,
+    maximum_marks INTEGER CHECK (maximum_marks >= 0),
+    answer_text TEXT,
+    guidance_text TEXT,
+    rules_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(rules_json)),
+    UNIQUE (scheme_id, position)
+) STRICT;
+
+CREATE TABLE mark_entry_source (
+    entry_id INTEGER NOT NULL REFERENCES mark_entry(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (entry_id, position)
+) STRICT;
+
+CREATE TABLE part_mark_entry (
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    entry_id INTEGER NOT NULL REFERENCES mark_entry(id),
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected')),
+    PRIMARY KEY (part_id, entry_id)
+) STRICT;
+
+CREATE TABLE derivation_input (
+    run_id INTEGER NOT NULL REFERENCES derivation_run(id),
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    input_role TEXT NOT NULL,
+    PRIMARY KEY (run_id, part_id, input_role)
+) STRICT;
+
+CREATE TABLE part_syllabus_tag (
+    id INTEGER PRIMARY KEY,
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    relation TEXT NOT NULL CHECK (relation IN ('primary', 'supporting')),
+    origin TEXT NOT NULL CHECK (origin IN ('manual', 'import', 'ai', 'crosswalk')),
+    derivation_run_id INTEGER REFERENCES derivation_run(id),
+    crosswalk_id INTEGER REFERENCES syllabus_crosswalk(id),
+    review_state TEXT NOT NULL CHECK (review_state IN ('proposed', 'approved', 'rejected', 'superseded')),
+    rationale TEXT,
+    reviewed_by TEXT,
+    confidence REAL CHECK (confidence BETWEEN 0 AND 1),
+    CHECK (origin <> 'ai' OR derivation_run_id IS NOT NULL),
+    CHECK (origin <> 'crosswalk' OR crosswalk_id IS NOT NULL)
+) STRICT;
+
+CREATE UNIQUE INDEX part_syllabus_one_approved
+    ON part_syllabus_tag(part_id, node_id) WHERE review_state = 'approved';
+CREATE INDEX part_syllabus_search ON part_syllabus_tag(node_id, review_state, part_id);
+
+CREATE TABLE exemplar_target (
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    concept_id INTEGER NOT NULL REFERENCES concept(id),
+    reference_node_id INTEGER REFERENCES syllabus_node(id),
+    selection_kind TEXT NOT NULL CHECK (selection_kind IN ('selected', 'author_created')),
+    expected_reasoning TEXT NOT NULL,
+    minimality_rationale TEXT NOT NULL,
+    review_state TEXT NOT NULL CHECK (review_state IN ('draft', 'approved', 'rejected')),
+    PRIMARY KEY (part_id, concept_id)
+) STRICT;

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Peep Exam Extractor and Preparer</title>
+  <meta property="og:title" content="Peep Exam Extractor and Preparer">
+  <meta property="og:image" content="https://razimasri.github.io/Peep/assets/Peep.svg">
+  <meta property="og:image:alt" content="Peep logo">
+  <link rel="stylesheet" href="./desk.css?v=paper-workspace">
+  <script type="module" src="./desk.js?v=paper-workspace"></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="sidebar">
+      <button class="brand" type="button" data-view="desk"><img src="./assets/Peep-transparent.svg" alt="Peep" width="114" height="54"></button>
+      <nav aria-label="Workspace">
+        <button type="button" data-view="desk"><span data-icon="desk"></span>Desk</button>
+        <button type="button" data-view="papers"><span data-icon="paper"></span>Papers</button>
+        <button type="button" data-view="questions"><span data-icon="question"></span>Questions</button>
+        <button type="button" data-view="sets"><span data-icon="set"></span>Sets</button>
+        <button type="button" data-view="notes"><span data-icon="note"></span>Notes</button>
+      </nav>
+      <div class="folder-card">
+        <span data-icon="folder"></span>
+        <div><strong id="folder-label">Sample workspace</strong><button type="button" data-action="folder">Open folder</button></div>
+      </div>
+    </aside>
+    <div class="main-shell">
+      <header class="toolbar">
+        <span class="workspace-title">Exam workspace</span>
+        <div class="toolbar-actions">
+          <form id="global-search" role="search">
+            <label class="visually-hidden" for="desk-search">Search papers</label>
+            <span data-icon="search"></span><input id="desk-search" type="search" placeholder="Search papers">
+          </form>
+          <button type="button" class="primary" data-action="add-papers"><span data-icon="plus"></span>Add papers</button>
+        </div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+      <footer class="workspace-footer"><span>Mock workflow · Sample material</span><a href="./folder-tools.html">Existing folder tools</a></footer>
+      <p class="visually-hidden" id="announce" role="status"></p>
+    </div>
+  </div>
+  <input type="file" id="mock-folder-picker" webkitdirectory multiple hidden>
+  <dialog id="workflow-dialog" aria-labelledby="dialog-title"></dialog>
+  <noscript>Enable JavaScript to try the Peep workspace.</noscript>
+</body>
+</html>
