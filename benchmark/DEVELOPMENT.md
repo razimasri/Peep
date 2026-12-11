@@ -1,0 +1,81 @@
+# Extraction review and roadmap
+
+Peep's current priority is faithful, deterministic capture of examination
+content. Source PDFs provide the evidence. The question bank stores the
+extracted semantics and links them to source geometry. The debugger shows
+what the importer captured at the printed positions. Presentation consumers
+lay out the stored content independently. [Presentation architecture](../schema/presentation.md)
+
+## Paper review cycle
+
+1. Start with contemporary papers. Choose a target component and use the local
+   register to exclude papers already tested. Randomly select from the
+   remaining candidates in that component and record the eligible set and
+   selection. Within a selected paper, stay with it until the reviewer approves.
+2. Route the paper into a fresh local snapshot. Generate the debugger overlay
+   and the stored-question review. Give the reviewer the local links.
+3. Record each reported issue as an extraction, classification, semantic
+   reconstruction, or diagnostic rendering failure. Check the original PDF,
+   the stored records, and the overlay to locate the failure. A correct-looking
+   overlay alone can conceal missing or duplicated stored content.
+4. Search local examples of the same pattern when the failure suggests a wider
+   rule. Inspect glyph origins, font metrics, baselines, bounding boxes, paths,
+   PDF structure, and relationships between items. Record the evidence that
+   justifies the change.
+5. Improve the shared rule and add a synthetic regression test. Prefer
+   relationships relative to font size, spacing, or document scale where
+   practical. Keep printed values and wording, including deliberately
+   incorrect distractors. Use AI to investigate and test the rules. Routine
+   import uses deterministic algorithms. OCR and machine vision are future work.
+6. Reprocess the current paper and the approved regression corpus. Check
+   stored content, section and choice counts, marks, labels, and math spans
+   where relevant. Compare diagnostic geometry and output for rendering
+   changes. Record expected differences and investigate unexpected ones.
+7. Return the latest overlay for inspection. Only explicit human approval
+   changes the status to approved and opens the next selection. Record the
+   reviewed revision and output, reviewer, and approval date. Approved papers
+   remain in the regression corpus.
+
+## Local register
+
+Keep the live register at `generated/extraction-review/register.md`. Record each
+paper's local identifier and source SHA-256, component, session, import profile,
+code revision, review links, reported issues, fix and regression references,
+and approval status. Use the states `in review` and `approved` for tested papers.
+A paper can be rerun as a regression candidate while its review status is
+still pending. Source files, snapshots, extracted content, and diagnostic
+artifacts stay in ignored local paths. Commit reusable code, synthetic fixtures,
+and technical documentation.
+
+## Progression
+
+- Exercise contemporary MCQ, theory, and alternative-to-practical components
+  first. Include practical papers and other contemporary components as
+  separate coverage targets. Treat profile recognition and extraction
+  fidelity as independent checks.
+- Progress backwards through sessions when contemporary coverage is accepted.
+  Compare filename and printed cover designations, question numbering,
+  document structure, typography, layout, mathematical notation, tables,
+  diagrams, and PDF construction. Examine sessions around 2016 on both sides
+  of each observed change. Record the actual transition for each component
+  before introducing a separate format handler.
+- Extend the same human review cycle to mark schemes, syllabuses, examiner
+  reports, grade thresholds, and other documents after question-paper
+  extraction reaches satisfactory fidelity. Give each document type its own
+  semantic checks and diagnostic views.
+- Keep LaTeX canonical. PDF, HTML, MathML, SVG, and OMML serve output or
+  derivation roles. Develop substantial presentation features after the
+  extraction review reaches human-approved fidelity.
+
+## Reprocessing
+
+From the repository root with the project virtual environment:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests
+.\.venv\Scripts\python.exe -B benchmark/import_paper.py extract $source --database $db --library $library
+.\.venv\Scripts\python.exe -B benchmark/render_sqlite_review.py $db --library $library --review $review
+```
+
+Select local paths for the source, database, library, and review folders.
+Use a fresh database path for each run so review snapshots remain comparable.

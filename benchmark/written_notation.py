@@ -182,15 +182,26 @@ def embedded_nuclides(page, lines, glyphs, parts):
                        if block.box[0] - .12 <= glyph[2][0] < block.box[2] - .05]
             if anchors:
                 by_question[part.question].append((part, block, anchors))
+    owned_lines = {number for entries in by_question.values() for _, block, _ in entries for number in block.lines}
+    # A leading mass number can sit above the question marker and have no
+    # text block. Let the nuclide geometry check pair that isolated digit run.
+    detached = {
+        glyph: number
+        for number, line in lines.items()
+        if number not in owned_lines and re.fullmatch(r"\d+", line["text"].strip())
+        for glyph in glyphs.get(tuple(line["bbox"]), ())
+        if glyph[0].isdigit()
+    }
     for entries in by_question.values():
         anchors = {glyph: part for part, _, group in entries for glyph in group if not glyph[0].isspace()}
         used = set()
-        for group, text, latex in nuclides(anchors):
+        for group, text, latex in nuclides((*anchors, *detached)):
             if group & used:
                 continue
             base = max(group, key=lambda glyph: (glyph[4], glyph[0].isascii() and glyph[0].isalpha()))
             ids = [number for _, block, glyphs_in_block in entries if group.intersection(glyphs_in_block)
                    for number in block.lines]
+            ids.extend(number for glyph, number in detached.items() if glyph in group)
             family = base[3].split(",")[0].removesuffix("MT")
             part = anchors[base]
             record_math(part, page.number, math_bounds(page, group), ids, text, latex, family, base[4])

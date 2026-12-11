@@ -13,6 +13,7 @@ ROMAN = {"i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"}
 MARK = re.compile(r"\[\s*(?:(Total)\s*:\s*)?(\d{1,2})\s*\]\s*$", re.I)
 DOTS = re.compile(r"(?:[.\u2026]\s*){5,}")
 FIGURE_CAPTION = re.compile(r"^Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$", re.I)
+SUPPLY_LABEL = re.compile(r"\d+(?:\.\d+)?\s*[kmuµ]?V\s+(?:a\.c\.|d\.c\.)", re.I)
 MATCH_REQUEST = re.compile(r"\b(?:draw (?:one )?lines? from each|match each)\b", re.I)
 PAGE_LIMIT = 788
 
@@ -72,19 +73,32 @@ def glyph_fragment(line, raw, text):
 def line_blocks(number, line, text, raw, dots_source):
     if not dots_source:
         return [(Block("text", glyph_fragment(line, raw, text), (number,)), text)] if text else []
+    candidates = [glyph for glyph in raw.get(tuple(line["bbox"]), ()) if not glyph[0].isspace()]
+    glyph_text = "".join(glyph[0] for glyph in candidates)
+    glyph_cursor = 0
+
+    def fragment_box(fragment):
+        nonlocal glyph_cursor
+        token = "".join(fragment.split())
+        start = glyph_text.find(token, glyph_cursor)
+        if start < 0:
+            return tuple(line["bbox"])
+        glyph_cursor = start + len(token)
+        return union(glyph[1] for glyph in candidates[start:glyph_cursor])
+
     content = []
     cursor = 0
     for dots in DOTS.finditer(text):
         before = text[cursor:dots.start()].strip()
         if before:
-            content.append((Block("text", glyph_fragment(line, raw, before), (number,)), before))
+            content.append((Block("text", fragment_box(before), (number,)), before))
         span = dots.group().strip()
-        box = glyph_fragment(line, raw, span)
+        box = fragment_box(span)
         content.append((Block("response_space", box, (number,)), ""))
         cursor = dots.end()
     remainder = text[cursor:].strip()
     if remainder:
-        content.append((Block("text", glyph_fragment(line, raw, remainder), (number,)), remainder))
+        content.append((Block("text", fragment_box(remainder), (number,)), remainder))
     return content
 
 
@@ -194,7 +208,8 @@ def figure_windows(part, page_index):
             windows.append((lower, block.box[1], kind))
             lower = block.box[3]
             preceding = ""
-        elif block.kind == "text" and (value.endswith((".", ":")) or len(value) > 75):
+        elif (block.kind == "text" and (value.endswith((".", ":")) or len(value) > 75)
+              and not SUPPLY_LABEL.fullmatch(value)):
             lower = max(lower, block.box[3])
             preceding = value
     return windows
