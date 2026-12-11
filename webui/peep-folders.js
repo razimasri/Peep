@@ -7,7 +7,7 @@ const mockSaved = document.querySelector("#mock-open-saved");
 const start = document.querySelector("#bank-start");
 const questions = document.querySelector("#question-browser");
 const questionsTitle = document.querySelector("#questions-title");
-const questionsHome = document.querySelector("#questions-home");
+const questionsBack = document.querySelector("#questions-back");
 const previousQuestions = document.querySelector("#previous-questions");
 const nextQuestions = document.querySelector("#next-questions");
 const questionList = document.querySelector("#question-list");
@@ -207,12 +207,24 @@ async function previewFolder(name, getFiles, handle) {
 
 mockSaved.addEventListener("click", () => {
   const { name, getFiles, handle } = folderSelection;
-  void run("Opening saved questions…", () => loadBank(name, getFiles(), handle));
+  void run("Opening saved questions…", async () => {
+    if (bank) {
+      await showQuestions(bank.questionOffset);
+      mock.hidden = true;
+    } else {
+      await loadBank(name, getFiles(), handle);
+    }
+  });
 });
 
 mockHome.addEventListener("click", () => {
   if (busy) return;
+  if (bank?.pendingFile && !window.confirm("Go back to Welcome? Download the updated database first if you want to keep these questions.")) return;
+  window.removeEventListener("beforeunload", keepCurrentPage);
+  bank = undefined;
   folderSelection = undefined;
+  clearDownload();
+  questionList.replaceChildren();
   mock.hidden = true;
   start.hidden = false;
   status.textContent = "";
@@ -222,7 +234,7 @@ mockHome.addEventListener("click", () => {
 async function run(message, operation) {
   if (busy) return;
   busy = true;
-  const controls = [mockHome, mockSaved, load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsHome];
+  const controls = [mockHome, mockSaved, load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -519,18 +531,12 @@ sourceDetails.addEventListener("toggle", () => {
   });
 });
 
-questionsHome.addEventListener("click", () => {
+questionsBack.addEventListener("click", () => {
   if (busy) return;
-  if (bank.pendingFile && !window.confirm("Go back to Welcome? Download the updated database first if you want to keep these papers.")) return;
-  window.removeEventListener("beforeunload", keepCurrentPage);
-  bank = undefined;
-  folderSelection = undefined;
-  clearDownload();
-  questionList.replaceChildren();
   questions.hidden = true;
-  start.hidden = false;
+  mock.hidden = false;
   status.textContent = "";
-  (lastHandle ? lastBank : load).focus();
+  document.querySelector("#mock-title").focus();
 });
 
 start.hidden = false;
