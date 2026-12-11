@@ -24,7 +24,7 @@ The database starts empty and uses Peep's question bank schema. Creation require
 
 On browsers that support directory handles, Peep remembers the last folder in browser storage and offers **Reopen last folder**. Other browsers can select the folder again. Peep reads the database and hashes PDFs locally. The database reader is sql.js 1.14.1, served from `vendor/sql.js/` with its upstream licence.
 
-Pages serves every file in this directory publicly. Keep source PDFs, extraction outputs, local databases, and credentials outside this directory.
+Pages serves every file in this directory publicly. Keep source PDFs, extraction outputs, local databases, and credentials outside this directory. The deployment checks that the served schema matches the canonical schema.
 
 ## Cloud development
 

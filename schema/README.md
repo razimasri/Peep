@@ -1,6 +1,6 @@
 # Peep question bank schema
 
-[SQLite schema draft](question_bank.sql). The draft describes the storage model and leaves importer integration for the next implementation step.
+[SQLite question bank schema](question_bank.sql). The Python importers and browser bank use this storage model. The published browser copy is checked against it before deployment.
 
 ## Corpus reviewed
 
@@ -20,7 +20,7 @@ The automated audit opened 107 distinct PDFs and matched all 48 question papers 
 - **Marking.** The source schemes have nested identifiers, scheme-wide instructions and individual marking rules, including alternatives, units, significant figures and error carried forward. A structured answer entry may need its own evidence region and review. [Official 0654 Paper 4 specimen mark scheme](https://www.cambridgeinternational.org/Images/671244-2025-specimen-paper-4-mark-scheme.pdf#page=3)
 - **Historical formats.** I sampled local 0654 papers and available schemes from 2003, 2010, 2017, 2019 and 2024. The 2010 Paper 21 is Core and has a structured scheme. The 2017 Paper 21 is Extended MCQ. The 2003 Paper 6 cover prints both 0653/06 and 0654/06. A paper number, filename or containing folder is insufficient to determine an assessment format or all of its syllabus affiliations.
 
-## Current importer and proposed records
+## Legacy importer and storage records
 
 The current [question objects](../peep_objects.py) store one page and bounding box, then keep text, tables, diagrams, choices and response space in separate lists. The [Cambridge parser](../importers/cambridge/cambridge.py) looks for a bold left-margin number, creates a new question for each detected box, and generates sequential numbers across those boxes. It classifies spans and visuals but leaves the question tree, choice parsing, mark-scheme alignment and syllabus tags unpopulated. Its current geometry rule returned 40 candidates on the 14 live MCQ papers and zero on both specimen MCQ papers and the 32 theory/practical papers. The text pass also encountered non-integer PDF direction components on three pages.
 
