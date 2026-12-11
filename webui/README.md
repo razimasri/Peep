@@ -1,5 +1,13 @@
 # Peep Exam Extractor and Preparer
 
+## Desk mock workflow
+
+The homepage opens an interactive desk with original sample material. Browse a sample paper, select a question on the page, and try **Extract sample questions** to see the simulated progress and results in **Questions**. Add questions to a set or save a note from a sample paper. Mock changes last for the current page session. Choosing a folder only sets the displayed name.
+
+Use **Existing folder tools** to open the separate working folder and SQLite interface. The desk uses unmodified Lisnoti 2.011 webfonts from the [official release](https://github.com/Lisnoti/Lisnoti/releases/tag/lisnoti-v2.011), distributed with the SIL Open Font License in `vendor/lisnoti/`.
+
+## Existing folder tools
+
 **Create folder** asks for a name and a parent folder, then creates this layout:
 
 ```text
@@ -28,7 +36,7 @@ Opening a Peep folder shows the question browser mockup with sample content. **O
 
 ## Extract exam papers
 
-Open Peep on the website and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
+Open **Existing folder tools** and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
 
 PDF.js 6.5.438 is served from `vendor/pdfjs-6.5.438/` with its upstream licence. No extraction service or API key is required.
 
