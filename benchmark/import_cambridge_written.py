@@ -31,7 +31,10 @@ class WrittenImporter(CambridgeStore):
         exam = set_exam_data(metadata)
         if len(exam.syllabus) != 1:
             raise ValueError("This layout requires a single-syllabus cover.")
-        format_match = re.search(r"\bPaper \d\s+(Theory\s*\((Core|Extended)\)|Alternative to Practical)",
+        headings = r"Theory\s*\((Core|Extended)\)|Alternative to Practical"
+        if exam.syllabus == ["0478"]:
+            headings += r"|Computer Systems|Algorithms,\s*Programming and Logic"
+        format_match = re.search(rf"\bPaper \d\s+({headings})",
                                  cover, re.I)
         maximum = re.search(r"\btotal mark for this paper is\s+(\d+)", cover, re.I)
         if format_match is None or maximum is None:

@@ -4,7 +4,7 @@
 
 The homepage opens an interactive desk with original sample material. Browse a sample paper, select a question on the page, and try **Extract sample questions** to see the simulated progress and results in **Questions**. Add questions to a set or save a note from a sample paper. Mock changes last for the current page session. Choosing a folder only sets the displayed name.
 
-Use **Existing folder tools** to open the separate working folder and SQLite interface. The desk uses unmodified Lisnoti 2.011 webfonts from the [official release](https://github.com/Lisnoti/Lisnoti/releases/tag/lisnoti-v2.011), distributed with the SIL Open Font License in `vendor/lisnoti/`.
+Use **Existing folder tools** to open the separate working folder and SQLite interface. Both pages use Peep Exam Sans, derived from Lisnoti 2.011 with dotless zeros. Regular, Bold, Italic and Bold Italic webfonts and their SIL Open Font License are distributed in `vendor/peep-exam-sans/`. See the [font build instructions](../fonts/peep-exam-sans/README.md).
 
 ## Existing folder tools
 

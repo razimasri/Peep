@@ -788,7 +788,7 @@ def render_document(source, destination, evidence, painted, labels, numbers, con
                             {"latex": math["latex"], "bbox": region(math)},
                         )
                         for piece in pieces:
-                            draw_latex(page, piece["latex"], piece["bbox"], COLORS[item.color],
+                            draw_latex(page, piece["latex"], piece["bbox"], COLORS[text_item.color],
                                        font_family=math["font_family"], size=math["font_size"], layer=layer)
                         actual["latex_expressions"] += 1
                 elif item.response_shape == "box":

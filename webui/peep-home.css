@@ -1,6 +1,8 @@
+@import url("./fonts.css");
+
 :root {
   color-scheme: light;
-  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: "Peep Exam Sans", "Helvetica Neue", Arial, sans-serif;
   color: #242a2b;
   background: #faf8f3;
   line-height: 1.55;
