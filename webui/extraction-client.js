@@ -33,6 +33,7 @@ export class ExtractionClient {
 
   initialize() { return this.request("initialize"); }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
+  expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) { return this.sendFile("extract", file, scheme, options); }
   async sendFile(type, file, scheme, options) {
     const generation = this.generation;

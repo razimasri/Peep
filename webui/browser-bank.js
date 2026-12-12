@@ -39,7 +39,7 @@ export async function loadBrowserBank(bankId) {
   });
 }
 
-export async function saveImport(bankId, document, paper = null, scheme = null) {
+export async function saveImport(bankId, document, paper = null, scheme = null, containers = []) {
   const database = await openStorage(bankId);
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(["papers", "documents"], "readwrite");
@@ -48,14 +48,25 @@ export async function saveImport(bankId, document, paper = null, scheme = null) 
       transaction.objectStore("papers").add(paper);
       // A source kept for reference can be identified later, for example after
       // correcting its filename. Keep one document record for those bytes.
-      documents.put(document);
-    } else {
-      documents.add(document);
     }
-    if (scheme) {
-      const prior = documents.get(scheme.sha256);
+    // Digest identity is independent of names, paths and ZIP membership. Merge
+    // source occurrences inside the publication transaction, including on a
+    // later loose-file import, without rewriting earlier identification evidence.
+    const incoming = new Map();
+    for (const source of [document, scheme, ...containers].filter(Boolean)) {
+      const previous = incoming.get(source.sha256);
+      incoming.set(source.sha256, previous ? { ...source, origins: [...(previous.origins ?? []), ...(source.origins ?? [])] } : source);
+    }
+    for (const source of incoming.values()) {
+      const prior = documents.get(source.sha256);
       prior.onsuccess = () => {
-        if (!prior.result) documents.add(scheme);
+        const old = prior.result;
+        const origins = new Map([...(source.origins ?? []), ...(old?.origins ?? [])].map((origin) => [
+          JSON.stringify([origin.source_path, origin.container_sha256, origin.member_path, origin.original_filename]), origin]));
+        documents.put({ ...source, ...old,
+          ...(paper && source.sha256 === document.sha256 ? source : {}),
+          papers: [...new Set([...(old?.papers ?? []), ...(source.papers ?? [])])],
+          series: [...new Set([...(old?.series ?? []), ...(source.series ?? [])])], origins: [...origins.values()] });
       };
     }
     transaction.oncomplete = resolve;

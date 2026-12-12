@@ -1,5 +1,6 @@
 ﻿import { ExtractionClient } from "./extraction-client.js";
 import { saveImport } from "./browser-bank.js";
+import { archiveImport } from "./repository.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
@@ -17,15 +18,20 @@ const stateLabels = {
   catalogued: "Added to catalogue", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped",
 };
 
-function catalogueRecord({ file, classification, sha256 }) {
+const originKey = (origin) => JSON.stringify([origin.source_path, origin.container_sha256, origin.member_path, origin.original_filename]);
+
+function catalogueRecord({ file, classification, sha256, path, origins = [], containers = [] }) {
   return {
     file, sha256, name: file.name, kind: classification.kind,
+    intake_path: containers.length ? undefined : path, repository_path: classification.repository_path,
+    media_type: classification.media_type, identification: classification, origins,
     papers: classification.paper ? [paperKey(classification.paper)] : [],
     series: classification.series ? [seriesKey(classification.series)] : [],
   };
 }
 
 function alreadyHasSource(item, bank) {
+  if (item.provenanceOnly) return false;
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
@@ -71,16 +77,16 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
   }
 
   function openImport() {
-    $("import-location").textContent = `Move your source folders or PDFs into ${getBank().name}/import. Peep checks all PDFs in that folder and its subfolders.`;
+    $("import-location").textContent = `Move your source folders, PDFs, ZIP archives or resources into ${getBank().name}/import. Peep checks files in that folder and its subfolders.`;
     if (!dialog.open) dialog.showModal();
   }
 
   function updateStart() {
     const selected = review.filter((item) => item.include);
-    const keys = selected.filter((item) => item.classification.route).map((item) => paperKey(item.classification.paper));
+    const keys = selected.filter((item) => item.classification.route && !item.provenanceOnly).map((item) => paperKey(item.classification.paper));
     const conflict = new Set(keys).size < keys.length;
     const attachments = new Map(selected.filter((item) => item.scheme).map((item) => [item.scheme.sha256, item]));
-    const count = review.filter((item) => item.include || attachments.has(item.sha256)).length;
+    const count = new Set([...selected.map((item) => item.sha256), ...attachments.keys()]).size;
     for (const item of review) {
       if (!item.checkbox) continue;
       const attachedTo = attachments.get(item.sha256);
@@ -97,7 +103,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     $("start-import").disabled = Boolean(working) || !selected.length || conflict;
     if (!working && review.length) {
       $("import-status").textContent = conflict ? "Select one source per paper identity."
-        : count ? `${count} selected for import.` : "No documents selected for import.";
+        : `${review.length} listed · ${count} selected for import · ${review.filter((item) => item.blocked).length} duplicates or blocked · ${review.filter((item) => item.classification?.issue || !item.classification).length} need review.`;
     }
   }
 
@@ -177,14 +183,8 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       $("import-status").textContent = "The import folder is empty.";
       return;
     }
-    const submissions = entries.map(({ file, path }) => ({ file, path }));
-    const eligible = submissions.filter(({ file }) => /\.pdf$/i.test(file.name) || file.type === "application/pdf");
-    if (!eligible.length) {
-      review = submissions.map((item) => ({ ...item, message: "Unsupported file type. Add a PDF to the import folder." }));
-      renderReview();
-      $("import-status").textContent = "No PDFs selected.";
-      return;
-    }
+    const submissions = entries.map((item) => ({ ...item }));
+    const eligible = submissions;
     options = { router_path: $("router-path").value };
     interrupted = false;
     setWorking("review");
@@ -197,6 +197,25 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
         try {
           item.classification = await client.inspect(item.file, options);
           item.sha256 = item.classification.sha256;
+          item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
+          if (item.classification.kind === "archive" && !item.containers?.length) {
+            try {
+              // Keep the container bytes available even after successful intake
+              // publication removes the original filesystem entry.
+              item.file = new File([await item.file.arrayBuffer()], item.file.name, { type: "application/zip" });
+              const expanded = await client.expand(item.file, options);
+              item.classification.archive_state = "expanded";
+              for (const member of expanded.members) {
+                const data = Uint8Array.from(atob(member.data_base64), (char) => char.charCodeAt(0));
+                submissions.push({ file: new File([data], member.filename, { type: member.classification.media_type }),
+                  path: `${item.path}!/${member.member_path}`, classification: member.classification,
+                  containers: [item], origins: [{ ...member.origin, source_path: item.path, identification: member.classification }] });
+              }
+            } catch (error) {
+              item.classification.archive_state = "rejected";
+              item.classification.issue = `Archive expansion rejected. ${error.message} The original can be kept for reference.`;
+            }
+          }
         } catch (error) {
           item.message = `Could not identify the PDF. ${error.message}`;
         }
@@ -208,30 +227,40 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       for (const item of eligible) {
         if (!item.classification) continue;
         const prior = preferredOriginals.get(item.sha256);
-        if (!prior || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
+        if (!prior || (prior.classification.issue && !item.classification.issue)
+            || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
+      }
+      for (const item of eligible) {
+        if (!item.classification) continue;
+        const preferred = preferredOriginals.get(item.sha256);
+        if (preferred === item) continue;
+        preferred.origins = [...new Map([...preferred.origins, ...item.origins].map((origin) => [originKey(origin), origin])).values()];
+        preferred.containers = [...new Set([...(preferred.containers ?? []), ...(item.containers ?? [])])];
       }
       for (const item of eligible) {
         if (!item.classification) continue;
         const { route, kind, issue, paper } = item.classification;
+        const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
+        item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
         const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
-        item.blocked = duplicate || (route && bank.keys.has(paperKey(paper)));
+        item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && bank.keys.has(paperKey(paper)));
         item.include = !item.blocked && kind !== "other" && !issue;
         const prior = previous.get(item.path);
         if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
         item.message = duplicate ? "Already in the bank or this selection"
           : item.blocked ? "This paper identity already exists with a different original"
-          : issue ?? (route ? (bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
+          : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
+            : route ? (bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
       }
       const groups = new Map();
       for (const item of submissions) {
-        if (!eligible.includes(item)) item.message = "Unsupported file type. Choose a PDF.";
-        if (!item.classification?.route || item.blocked) continue;
+        if (!item.classification?.route || item.blocked || item.provenanceOnly) continue;
         const key = paperKey(item.classification.paper);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(item);
       }
       const availableSchemes = [
-        ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && !item.blocked),
+        ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
         ...bank.schemes,
       ];
       for (const [key, papers] of groups) {
@@ -327,14 +356,14 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     const source = catalogueRecord(document);
     const bank = existing();
     const key = paperKey(document.classification.paper);
-    if (alreadyHasSource(document, bank) || (document.classification.route && bank.keys.has(key))) {
+    if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.route && bank.keys.has(key))) {
       job.state = "skipped";
       job.message = "This source or paper is already in the bank.";
       return;
     }
 
     let paper;
-    if (document.classification.route) {
+    if (document.classification.route && !document.provenanceOnly) {
       const result = await client.extract(document.file, scheme?.file, job.options);
       job.result = result;
       if (interrupted) return;
@@ -349,11 +378,21 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       paper = { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
     }
 
-    job.message = "Saving to the browser bank";
+    job.message = "Saving originals and extraction to the repository";
     renderActivity();
-    await saveImport(getBank().id, source, paper, scheme ? catalogueRecord(scheme) : null);
+    const schemeSource = scheme ? catalogueRecord(scheme) : null;
+    const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
+    const publish = async () => {
+      const cleanup = await archiveImport(getBank(), [source, ...(schemeSource ? [schemeSource] : []), ...containers], paper);
+      await saveImport(getBank().id, source, paper, schemeSource, containers);
+      try { await cleanup(); }
+      catch (error) { return " Intake cleanup pending: " + error.message; }
+      return "";
+    };
+    const warning = navigator.locks
+      ? await navigator.locks.request("peep-repository:" + getBank().id, publish) : await publish();
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
-    job.message = !paper ? "Original PDF saved." : `${paper.result.questions.length} questions saved.`;
+    job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
     await refresh();
   }
 

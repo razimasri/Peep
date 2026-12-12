@@ -98,7 +98,7 @@ export async function matchOriginals(bank, files, sources = bank.documents) {
   const candidates = new Map(sources.filter((source) => !bank.matches.has(source.sha256)).map((source) => [source.sha256, source]));
   const sizes = new Set([...candidates.values()].map((source) => source.size));
   for await (const file of files) {
-    if (!isPdf(file) || !sizes.has(file.size)) continue;
+    if (!sizes.has(file.size)) continue;
     const hash = await digest(file);
     if (candidates.delete(hash)) bank.matches.set(hash, file);
     if (!candidates.size) break;

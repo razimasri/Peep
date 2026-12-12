@@ -197,6 +197,7 @@ function existing() {
   ]);
   return {
     hashes: new Set(documents.map((source) => source.sha256)),
+    origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
     reusable: new Set(browser.documents.filter((source) => !protectedOriginals.has(source.sha256)).map((source) => source.sha256)),
     keys: new Set([...(saved?.identities ?? []), ...browser.papers.map((paper) => paper.key)]),
     schemes: browser.documents.filter((source) => source.kind === "mark_scheme" && source.papers.length).map((source) => ({
@@ -293,7 +294,7 @@ function showSources(name) {
 
 function pdfLink(file, label, page = null) {
   if (!sourceURLs.has(file)) {
-    sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: "application/pdf" })));
+    sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: file.type || "application/pdf" })));
   }
   const link = element("a", label);
   link.href = sourceURLs.get(file) + (page ? `#page=${page}` : "");
@@ -303,13 +304,18 @@ function pdfLink(file, label, page = null) {
 }
 
 function sourceControl(source, page = null) {
-  const label = page ? `Open PDF · page ${page}` : "Open PDF";
+  const isPdf = !source.media_type || source.media_type === "application/pdf";
+  const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
   const file = source.file ?? saved?.matches.get(source.sha256);
-  if (file) return pdfLink(file, label, page);
+  if (file) {
+    const link = pdfLink(file, label, page);
+    if (!isPdf) link.download = source.name;
+    return link;
+  }
   if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
   const bank = saved;
   const wrap = element("div", "", "source-link");
-  const check = button("Locate PDF", async () => {
+  const check = button(isPdf ? "Locate PDF" : "Locate original", async () => {
     check.disabled = true;
     state.textContent = "Matching original…";
     try {

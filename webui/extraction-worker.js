@@ -34,7 +34,7 @@ async function initialize(id) {
     python.unpackArchive(archive, "zip", { extractDir: "/peep" });
     python.runPython("import sys; sys.path.insert(0, '/peep')");
     // Import/API probes fail visibly; no substitute extractor is used.
-    python.runPython("from importers.browser_api import extract_document, inspect_document, versions");
+    python.runPython("from importers.browser_api import extract_document, inspect_document, expand_archive, versions");
     progress(id, "ready");
     return python;
   })().catch((error) => { runtime = null; throw error; });
@@ -52,16 +52,16 @@ self.onmessage = ({ data: request }) => {
       let result;
       if (request.type === "initialize" || request.type === "versions") {
         result = JSON.parse(python.runPython("__import__('json').dumps(versions())"));
-      } else if (request.type === "inspect" || request.type === "extract") {
+      } else if (["inspect", "expand", "extract"].includes(request.type)) {
         python.globals.set("_pdf", new Uint8Array(request.data));
         python.globals.set("_filename", request.filename);
         python.globals.set("_options", JSON.stringify(request.options ?? {}));
         try {
-          if (request.type === "inspect") {
+          if (request.type === "inspect" || request.type === "expand") {
             progress(id, "classifying");
             result = JSON.parse(python.runPython(`
 import json
-json.dumps(inspect_document(bytes(_pdf), _filename, **json.loads(_options)))
+json.dumps(${request.type === "expand" ? "expand_archive" : "inspect_document"}(bytes(_pdf), _filename, **json.loads(_options)))
 `));
           } else {
             python.globals.set("_scheme", new Uint8Array(request.schemeData ?? 0));

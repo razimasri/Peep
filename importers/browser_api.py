@@ -35,37 +35,8 @@ def _read_cover(data, *, require_pdf=False):
         return pdf[0].get_text()
 
 
-def inspect_document(data, filename, *, router_path="auto"):
-    """Read source identity for import review using the canonical cover checks."""
-    from importers.cambridge.cambridge import meta_data_check
-    from importers.kernel import resolve_route
-
-    _check_basename(filename)
-    cover = _read_cover(data, require_pdf=True)
-    result = {"sha256": hashlib.sha256(bytes(data)).hexdigest(), "kind": "other"}
-    matches, metadata = meta_data_check(filename, cover)
-    if not matches:
-        result["issue"] = ("The printed cover and filename do not establish a matching document identity. "
-                           "You can keep the PDF in the catalogue for reference.")
-        return result
-
-    result["kind"] = {"qp": "question_paper", "ms": "mark_scheme", "er": "examiner_report",
-                      "gt": "grade_threshold", "ci": "confidential_instructions", "eq": "erratum"}[metadata["type"]]
-    if metadata["year"] and len(metadata["syllabus"]) == 1:
-        result["series"] = ["Cambridge", metadata["syllabus"][0], 2000 + int(metadata["year"]), metadata["session"]]
-        if metadata["paper"]:
-            result["paper"] = [*result["series"], metadata["paper"], metadata["timezone"] or ""]
-    if result["kind"] == "question_paper":
-        if "paper" not in result:
-            result["issue"] = "Could not establish this question paper's component and series."
-        else:
-            try:
-                route = resolve_route(filename, cover, router_path=router_path)
-            except ValueError as error:
-                result["issue"] = str(error)
-            else:
-                result["route"] = route.path
-    return result
+# Both platform adapters use the same source inspection and ZIP expansion.
+from importers.catalogue import inspect_document, expand_archive
 
 
 def versions():
