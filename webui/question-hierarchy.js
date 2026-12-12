@@ -114,7 +114,7 @@ export function createQuestionIndex(questions) {
     const order = hierarchies[hierarchy].order;
     const ordered = path[0].dimension === "unclassified" ? path
       : order.slice(0, path.length).map((dimension) => path.find((field) => field.dimension === dimension));
-    if (ordered.includes(undefined)) return [];
+    if (ordered.length !== path.length || ordered.includes(undefined)) return [];
     const ancestors = [root(hierarchy)];
     for (const { dimension, value } of ordered) {
       const child = children(ancestors.at(-1), hierarchy).find((node) => {

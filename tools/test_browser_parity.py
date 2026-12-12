@@ -253,6 +253,21 @@ def check_question_explorer(page, output):
     active = tree.get_attribute("aria-activedescendant")
     assert active and tree.locator(f"#{active}").count() == 1
 
+    # A future shorter preset can retain a detailed scope without incorrectly
+    # treating the nearest broader branch as an equivalent selection.
+    assert page.evaluate("""async () => {
+      const {createQuestionIndex, hierarchies, paperScope} = await import('./question-hierarchy.js');
+      const paper = {paper: ['North Board', 'N102', 2022, 'Winter', 'Theory', 'A']};
+      const index = createQuestionIndex([{entries: [paper]}]);
+      const scope = paperScope(paper, 'syllabus');
+      hierarchies.testShort = {name: 'Short test preset', order: ['board', 'syllabus']};
+      try {
+        return index.findPath(scope, 'testShort').length === 0 && index.members(scope, 'testShort').length === 1;
+      } finally {
+        delete hierarchies.testShort;
+      }
+    }""")
+
 
 def check_workspace(page, output, data, written, scheme):
     from playwright.sync_api import expect
