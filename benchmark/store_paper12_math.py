@@ -14,7 +14,12 @@ import unicodedata
 import pymupdf
 from PIL import Image
 
-from extract_0654_m25 import DATABASE, LIBRARY, ROOT, WORK
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DATABASE = ROOT / "database" / "0654-m25-benchmark.sqlite"
+LIBRARY = ROOT / "repository" / "benchmark" / "0654-m25"
+WORK = ROOT / "generated" / "0654-m25-work"
 
 
 STEM = "0654_m25_qp_12"

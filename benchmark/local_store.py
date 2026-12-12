@@ -2,6 +2,7 @@
 import hashlib
 import sqlite3
 import os
+import sys
 from contextlib import closing
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -99,7 +100,12 @@ class LocalStore:
                     temporary.flush()
                     os.fsync(temporary.fileno())
                 try:
-                    if os.name == "nt":
+                    if sys.platform == "emscripten":
+                        # Private worker MEMFS has no hard links. Publish only to
+                        # this job's temporary workspace, never a live user bank.
+                        with path.open("xb") as output:
+                            output.write(data)
+                    elif os.name == "nt":
                         os.rename(temporary_path, path)
                     else:
                         os.link(temporary_path, path)

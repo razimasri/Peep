@@ -17,7 +17,7 @@ from importers.cambridge.cambridge import get_elements, meta_data_check, questio
 from importers.cambridge.mcq_layout import boilerplate, question_layout, question_lines, scheme_rows, union
 from cambridge_mcq_math import expressions
 from cambridge_store import CambridgeStore, SCHEMA
-from extract_0654_m25 import page_evidence
+from importers.cambridge.evidence import page_evidence
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
 

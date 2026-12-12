@@ -21,6 +21,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/cache@v4
+        with:
+          path: webui/runtime
+          key: browser-runtime-${{ hashFiles('tools/browser-dependencies.json') }}
+      - name: Build canonical Python browser distribution
+        run: python tools/build_browser.py --dependencies
       - name: Verify published schema
         run: cmp schema/question_bank.sql webui/question_bank.sql
       - uses: actions/configure-pages@v6

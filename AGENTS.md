@@ -11,8 +11,14 @@ and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
 - Persist component versions and input versions on every new deterministic extraction
   run. Preserve provenance during copying, exports, migration and reconciliation.
   Missing provenance is unknown; never stamp legacy content with current versions.
-- The browser uses Python extraction through the local tool. Do not add parallel
-  browser heuristics. Rendering changes do not invalidate semantic extraction.
+- Python is the canonical extraction engine for both native and browser use.
+  `importers/browser_api.py` is the versioned UI boundary; platform operations
+  belong in adapters, never independent JavaScript extraction heuristics.
+  Generate browser Python from canonical sources with `tools/build_browser.py`;
+  never edit generated distribution copies. Evaluate new dependencies for Wasm
+  compatibility and run `tools/test_browser_parity.py` for engine changes.
+  Follow [the browser architecture](schema/browser-extraction.md). Rendering
+  changes do not invalidate semantic extraction.
 - Maintenance is a future worker. Do not start background extraction, sweep the
   catalogue, or replace existing content as part of ordinary versioning changes.
 - Keep local PDFs, banks, generated reviews and user work out of commits.

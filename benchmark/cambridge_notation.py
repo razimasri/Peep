@@ -3,7 +3,12 @@ from functools import lru_cache
 from io import BytesIO
 import re
 
-from matplotlib.ft2font import FT2Font, LoadFlags
+from matplotlib.ft2font import FT2Font
+try:
+    from matplotlib.ft2font import LoadFlags
+    NO_HINTING = LoadFlags.NO_HINTING
+except ImportError:  # Pyodide's pinned matplotlib exposes FreeType flags as constants.
+    from matplotlib.ft2font import LOAD_NO_HINTING as NO_HINTING
 import pymupdf
 
 from importers.cambridge.layout_common import centre, normalize, union
@@ -86,7 +91,7 @@ def source_ink(page):
             original = chr(codepoint)
             if original.isspace() or not 0 <= glyph_id < font.num_glyphs:
                 continue
-            glyph = font.load_glyph(glyph_id, flags=LoadFlags.NO_HINTING)
+            glyph = font.load_glyph(glyph_id, flags=NO_HINTING)
             left, bottom, right, top = (coordinate / 64 for coordinate in glyph.bbox)
             if left < right and bottom < top:
                 boxes[glyph_key(mapping.get(original, original), (x, y))] = (x + left, y - top, x + right, y - bottom)

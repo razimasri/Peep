@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peep · Python extraction</title>
+<link rel="stylesheet" href="./peep-home.css">
+<script type="module" src="./python-extraction.js"></script>
+<main class="practice">
+  <h1>Extract a paper</h1>
+  <p>PDFs stay on this device. Review extracted content against the original.</p>
+  <form id="python-extraction">
+    <p><label>Question paper <input id="paper" type="file" accept=".pdf,application/pdf" required></label></p>
+    <p><label>Optional MCQ mark scheme <input id="scheme" type="file" accept=".pdf,application/pdf"></label></p>
+    <button id="run" type="submit">Extract paper</button>
+    <button id="cancel" type="button" disabled>Cancel</button>
+  </form>
+  <p id="progress" role="status">Choose a supported Cambridge MCQ paper.</p>
+  <div id="results"></div>
+  <details><summary>Extraction provenance and structured results</summary><pre id="provenance"></pre></details>
+  <p><a href="./folder-tools.html">Back to folder tools</a></p>
+</main>
+</html>

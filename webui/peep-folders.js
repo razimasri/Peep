@@ -462,23 +462,7 @@ extract.addEventListener("click", () => {
 });
 
 async function extractCurrentFolder() {
-  extractionSummary.textContent = "Extraction uses the local Peep Python tool.";
-  const item = document.createElement("li");
-  item.textContent = "Start the local tool for this bank as described in the extraction guide, then open it below. Reopen your bank here after importing.";
-  const link = document.createElement("a");
-  link.href = "http://127.0.0.1:8765/";
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  link.textContent = "Open local extraction tool";
-  const guide = document.createElement("a");
-  guide.href = "https://github.com/razimasri/Peep#extract-from-the-browser";
-  guide.target = "_blank";
-  guide.rel = "noopener noreferrer";
-  guide.textContent = "Setup and extraction guide";
-  const action = document.createElement("li");
-  action.append(link, " | ", guide);
-  extractionResults.replaceChildren(item, action);
-  extractionResults.hidden = false;
+  window.location.href = new URL("./python-extraction.html", import.meta.url).href;
 }
 
 loadImport.addEventListener("click", () => {

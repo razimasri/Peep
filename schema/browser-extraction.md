@@ -1,0 +1,181 @@
+# Canonical Python extraction in the browser
+
+## Architecture and supported path
+
+Native imports use PyMuPDF page evidence and glyphs, pdfplumber tables, Cambridge
+metadata/layout rules, notation reconstruction and retained SVG/raster capture.
+`CambridgeStore` writes SQLite revisions, sources, assets and component snapshots.
+`presentation.read_question_revision` already supplies ordered UI-facing content.
+
+The earlier browser path used PDF.js text and independent JavaScript filename,
+question/choice and answer-key heuristics in `extract-papers.js`, then wrote
+SQLite through `save-extraction.js`. Those files were removed in the preceding
+versioning commit; this task started with a link to the native loopback importer.
+They are not restored. Folder selection, local bank browsing, sql.js, source
+matching, licensed assets and existing UI remain. There are no production
+JavaScript extraction heuristics. The desk's sample simulation remains a mock.
+
+The new path is `python-extraction.html` → `ExtractionClient` → dedicated classic
+Web Worker → Pyodide → **the same `extract_mcq` function used natively** → SQLite
+snapshot and canonical question structures. The folder tool's Extract action
+opens this page. Users select a local question paper and optional MCQ mark scheme.
+No PDF is uploaded. All runtime dependencies are served as static assets from
+the same origin; neither a local Python process nor an extraction server is needed.
+
+`tools/build_browser.py` builds a deterministic source ZIP from an explicit
+allowlist of canonical repository files. No manually maintained Python copy,
+source PDFs, banks or generated reviews enter the distribution. Page evidence
+was moved unchanged into `importers/cambridge/evidence.py` to avoid importing
+historical vision benchmark orchestration into the worker. The legacy benchmark
+module re-exports it for existing native callers. No extraction revision bump
+was needed for these platform/import changes.
+
+The initial browser API supports registered Cambridge MCQ papers and their MCQ
+mark schemes. Written extraction remains available natively and receives an
+explicit `unsupported_profile` response in API v1. Extending the adapter to the
+existing written importer is future work, not a separate browser algorithm.
+
+## Interface version 1
+
+`importers.browser_api.extract_document(data, filename, scheme_data=None,
+scheme_filename=None, progress=None)` accepts PDF bytes and basenames. It returns
+a JSON-safe envelope with `api_version`, overall `status`, `features`, `errors`,
+`profile`, `questions`, `records`, `assets`, `runs`, `source_sha256` and `provenance`.
+On failure, success-only fields can be absent. Consumers must check `status`.
+
+- Overall states: `succeeded`, `needs_review`, `failed`. Importer diagnostics
+  remain in `runs`; extraction success does not imply human approval.
+- Each feature has `present`, `absent`, `not_extracted` or `failed`. Unsupported
+  reports/thresholds/syllabus interpretation and an unsubmitted scheme explicitly
+  remain `not_extracted`. Supported but undetected math/tables/diagrams are absent.
+- `questions` uses the canonical presentation reader: recursive parts, ordered
+  blocks/choices, text/LaTeX runs, table cells and retained asset references.
+  The demo displays LaTeX as text, without introducing a math-renderer dependency.
+- `records` carries canonical relational rows, including source regions and
+  metadata. Volatile timestamps are excluded. It is an inspection/parity snapshot,
+  not a replacement schema for independent UI heuristics.
+- `assets` carries non-PDF bytes as base64 with media types and repository paths;
+  source PDFs are deliberately excluded. SVG previews use image elements rather
+  than injecting document content into the UI as HTML.
+- `runs.components` preserves exact component/input versions. `provenance`
+  also reports API, component and dependency versions for the actual environment.
+  Component revisions remain independent from this UI API version.
+
+Add compatible optional fields without changing version 1. Breaking envelope,
+state or canonical question-shape changes require an interface revision. New
+document types should extend explicit feature states and share native algorithms.
+
+The worker accepts `{api_version:1,id,type}` requests: `initialize`, `versions`,
+and `extract` (PDF ArrayBuffers, filenames and optional scheme). It emits correlated
+`progress`, `result` or `error` messages. Requests are serialized and the runtime
+is reused. Progress phases are runtime loading, dependency loading, ready,
+classification, extraction and serialization. Progress within a single page is
+not yet reported. `ExtractionClient.cancel()` terminates the worker and rejects
+all queued requests; the next request starts a fresh VM. No shared-memory
+interrupt or cross-origin-isolation headers are required. Runtime/dependency
+failures are visible; there is no fallback extractor. This worker does not
+monitor user activity or schedule background maintenance.
+
+## Runtime pins and compatibility
+
+The committed `tools/browser-dependencies.json` locks URLs and SHA-256 hashes,
+including transitive dependencies. Current key versions:
+
+| Package | Browser version |
+| --- | --- |
+| Pyodide / CPython | 0.29.3 / 3.13.2 (2025_0 Wasm ABI) |
+| PyMuPDF | 1.26.3, upstream Pyodide wheel |
+| pdfplumber / pdfminer.six | 0.11.7 / 20250506 |
+| matplotlib / Pillow | 3.8.4 / 11.3.0 |
+| fontTools / svgelements | 4.56.0 / 1.9.6 |
+
+Native requirements remain unchanged (including PyMuPDF 1.28.2, pdfplumber
+0.11.10 and matplotlib 3.11.2). Parity compares actual output across these pinned
+environments and reports dependency versions separately. This is tested coverage,
+not a claim that every document or newer native dependency behaves identically.
+
+The real MCQ tests exercise dictionary/raw character extraction through glyphs,
+text traces, font metadata, bounding boxes, path extraction, pdfplumber table
+detection, images, SVG reconstruction, geometry, semantic math and an original
+embedded TrueType font with check/cross Unicode outlines. Rendering is
+not used for the demo: native PyMuPDF raster rendering, embedded subset-symbol
+fingerprints, encrypted PDFs and more complex font/path constructions need a
+wider browser corpus before claiming full coverage.
+
+pdfplumber's optional `Page.to_image()` uses native PDFium, unavailable in this
+distribution. The pure wheels are installed with dependency resolution disabled
+after their required extraction dependencies are explicitly loaded; table
+extraction remains the original pdfplumber implementation. Diagnostic tonal SVG
+rendering uses `resvg_py`, which has no wheel in this lock, so its import is now
+lazy and that diagnostic operation is not offered in the browser. Retained SVG
+capture is tested and supported. matplotlib's older FreeType flag spelling is
+adapted without changing the numerical flag or extraction rule. Worker MEMFS
+lacks hard links, so `LocalStore` publishes exclusively into the job's temporary
+workspace using exclusive creation; native atomic publication remains unchanged.
+
+No custom Wasm binary is needed for this supported path. If a later operation
+requires a custom PyMuPDF build, use the upstream release-tagged cibuildwheel
+Pyodide procedure, pin the PyMuPDF/MuPDF revisions, Pyodide ABI, build tooling
+and build image, then record wheel hashes and pass parity before updating the
+lock. Do not quietly substitute an untested locally compiled binary.
+
+## Build, deploy and verify
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/build_browser.py --dependencies
+.\.venv\Scripts\python.exe -B tools/serve_browser.py
+```
+
+Open `http://127.0.0.1:8000/python-extraction.html`. The server sets JavaScript
+and Wasm MIME types explicitly (Windows MIME registry settings can be incorrect).
+Runtime assets are ignored locally and regenerated for deployment. The default
+build without `--dependencies` refreshes only the Python source bundle offline.
+
+The Pages workflow builds the same assets before publishing `webui/`. All URLs
+resolve relative to module/worker locations, including a `/Peep/` subpath. Wheel
+filenames are versioned; deployments and CI cache downloads by dependency-lock
+hash. Every cached file is checked against its committed digest on rebuild.
+The source manifest is revalidated on initialization and its digest identifies
+and verifies the source ZIP, avoiding stale cached source after a code update.
+
+For browser testing, install `playwright==1.58.0` and its Chromium, then run:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests
+.\.venv\Scripts\python.exe -B tools/test_browser_parity.py --chrome "C:\Program Files\Google\Chrome\Application\chrome.exe"
+```
+
+Omit `--chrome` for Playwright-managed Chromium. CI installs it explicitly.
+Original fixtures are generated from source in `tests/synthetic_paper.py`; no
+Cambridge/IB PDFs are committed or deployed. Parity checks the complete returned
+semantic/relational snapshot and assets, with absolute tolerance **0.002 points**
+for numeric geometry and exact strings, counts, paths, SVG bytes, classification
+and component versions. Only environment version reporting is excluded from
+semantic comparison; API-generated volatile timestamps are absent on both sides.
+Tests also select a file through the visible UI, reuse a VM, cancel/recover and
+reject unexpected remote requests or non-GET submissions. Results and a
+screenshot are written to `generated/browser-parity/` and uploaded by CI.
+
+## Redistribution and remaining work
+
+Pyodide's runtime license ships as `runtime/LICENSE.pyodide.txt`; wheel archives
+retain upstream metadata and license notices. The lock records exact download
+origins and versions. PyMuPDF/MuPDF are AGPL-3.0 or commercially licensed;
+redistribution must follow the selected license, including corresponding-source
+availability. The served Python ZIP makes Peep's shipped extraction source
+available. PyMuPDF 1.26.3 and its bundled MuPDF corresponding sources are linked
+from the upstream [release](https://github.com/pymupdf/PyMuPDF/tree/1.26.3) and
+[source distributions](https://pypi.org/project/PyMuPDF/1.26.3/#files).
+Other package notices include MIT (pdfplumber/pdfminer.six/svgelements/fontTools),
+Pillow's HPND and matplotlib's license; consult their distributed wheel notices
+and transitive dependency notices for the complete terms. Existing UI vendor
+licenses are retained. Runtime dependencies are static downloads, not a remote
+document-processing service.
+
+Next work: expose the written pathway through the same adapter; expand embedded
+font and rendering parity; evaluate aligning native/browser dependency versions;
+add reviewed bank persistence and asset reconciliation; improve per-page progress
+and memory limits for large PDFs. The demo intentionally does not mutate banks,
+activate revisions, overwrite annotations or start maintenance. Before full
+maintenance, implement the existing atomic validation/activation, stable IDs,
+annotation preservation, retry, deduplication and viewer-pinning contract.

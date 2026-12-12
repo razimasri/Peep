@@ -49,14 +49,20 @@ Opening a Peep folder shows the question browser mockup with sample content. **O
 
 ## Extract exam papers
 
-Extraction runs in the shared Python pipeline. The browser's **Extract papers**
-action links to the local tool at `http://127.0.0.1:8765/`; it does not contain
-separate extraction heuristics or save extracted records itself. Follow the
-[setup and extraction instructions](../README.md#extract-from-the-browser),
-start the tool for your bank, and confirm the bank name before importing.
-Reopen the bank here afterward to refresh saved questions. The loopback tool
-supports MCQ pairs; written papers use the Python router. Source organisation,
-verification and intake cleanup are handled by the same Python persistence code.
+The **Extract papers** action opens `python-extraction.html`. It runs the
+canonical Python MCQ pipeline in a Pyodide Web Worker, using local PDFs without
+uploading them. Choose a supported question paper and optional MCQ mark scheme;
+inspect questions, math, tables, diagrams and provenance. This initial demo
+returns results without changing an existing bank. Written extraction remains
+native. There are no independent JavaScript extraction heuristics.
+
+Before local use, run `python tools/build_browser.py --dependencies`, then
+`python tools/serve_browser.py` from the repository root. Open
+`http://127.0.0.1:8000/python-extraction.html`. The Pages deployment generates and
+publishes the same runtime assets. See the [browser architecture and parity
+guide](../schema/browser-extraction.md) for exact dependency pins, unsupported
+operations, licensing and tests. The native loopback folder tool remains an
+optional way to import MCQ pairs into a bank.
 
 ## GitHub Pages
 
