@@ -104,12 +104,12 @@ server is required. Build the generated assets and start the local static server
 .\.venv\Scripts\python.exe -B tools/serve_browser.py
 ```
 
-Open `http://127.0.0.1:8000/` to enter the Question bank. Choose **Import documents**,
-review the PDFs and their proposed actions, then start the import. Use **Activity**
-to follow progress while browsing. Imported questions, sources and provenance
-are saved in the browser bank. **Open saved bank** brings an existing SQLite
-snapshot into the same workspace with read access. The loopback folder tool
-can publish imports into a local SQLite bank.
+Open `http://127.0.0.1:8000/` and choose an existing bank folder or initialize an
+empty one. Move source folders or PDFs into the bank's `import/` directory and
+choose **Import folder** to review and process them. Use **Activity** to follow
+progress while browsing. Imported questions, sources and provenance are saved
+in this browser profile for the open bank. The loopback folder tool can publish
+imports into a local SQLite bank.
 
 See [browser architecture, pinned dependencies and parity tests](schema/browser-extraction.md)
 and [extraction versioning and the future maintenance contract](schema/extraction-versioning.md).

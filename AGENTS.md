@@ -9,7 +9,9 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
 - Reuse the typography, colours, layout and control styles in `webui/desk.css`
   and `webui/fonts.css`. Use links for navigation and buttons for actions. Keep
   search, filters, question selection and jobs intact across workspace navigation.
-- Route document intake through the shared import review. Show progress and errors
+- Open or initialize a bank folder before showing the workspace. Route document
+  intake through that bank's `import/` directory and the shared import review.
+  A single-file picker can stage a copy in `import/`. Show progress and errors
   from real operations, and report a saved result only after publication succeeds.
   Keep unfinished features out of action menus until they can do useful work.
 - Exercise affected workflows in a browser. Run `tools/test_browser_parity.py`

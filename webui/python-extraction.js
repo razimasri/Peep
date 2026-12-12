@@ -1,5 +1,6 @@
 ﻿import { ExtractionClient } from "./extraction-client.js";
 import { saveImport } from "./browser-bank.js";
+import { copyToImport, importEntries } from "./peep-folders.js";
 import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,7 +29,7 @@ function alreadyHasSource(item, bank) {
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
-export function installImport({ existing, refresh, openActivity, showPaper, showSources }) {
+export function installImport({ bank: getBank, existing, refresh, openActivity, showPaper, showSources, blocked }) {
   const dialog = $("import-dialog");
   const jobs = [];
   let entries = [];
@@ -38,6 +39,9 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
   let interrupted = false;
   let active;
   let preferredScheme;
+  let priorityPath;
+  let stagedPath;
+  let pendingCopy;
 
   const client = new ExtractionClient(({ phase }) => {
     const message = phases[phase];
@@ -55,7 +59,7 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     working = kind;
     $("cancel-review").hidden = kind !== "review";
     $("cancel-review").disabled = false;
-    for (const id of ["choose-files", "choose-folder"]) {
+    for (const id of ["refresh-import", "add-import-pdf", "allow-import-write"]) {
       $(id).disabled = Boolean(kind);
     }
     document.querySelectorAll("[data-import]").forEach((control) => {
@@ -67,6 +71,7 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
   }
 
   function openImport() {
+    $("import-location").textContent = `Move your source folders or PDFs into ${getBank().name}/import. Peep checks all PDFs in that folder and its subfolders.`;
     if (!dialog.open) dialog.showModal();
   }
 
@@ -82,6 +87,12 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
       item.checkbox.checked = Boolean(attachedTo) || item.include;
       item.checkbox.disabled = Boolean(working || attachedTo);
       item.status.textContent = attachedTo ? `Included with ${attachedTo.file.name}` : item.summary;
+      if (item.priority) {
+        const first = priorityPath === item.path;
+        item.priority.textContent = first ? "First in queue" : "Process first";
+        item.priority.setAttribute("aria-pressed", first);
+        item.priority.disabled = Boolean(working);
+      }
     }
     $("start-import").disabled = Boolean(working) || !selected.length || conflict;
     if (!working && review.length) {
@@ -107,12 +118,26 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
         const check = element("input");
         check.type = "checkbox";
         check.setAttribute("aria-describedby", item.status.id);
-        check.onchange = () => { item.include = check.checked; updateStart(); };
+        check.onchange = () => {
+          item.include = check.checked;
+          if (!item.include && priorityPath === item.path) priorityPath = undefined;
+          updateStart();
+        };
         title.append(check);
         item.checkbox = check;
       }
       title.append(element("strong", item.path ?? item.file.name));
       row.append(title, item.status);
+      if (selectable && item.path === stagedPath) {
+        item.priority = button("Process first", () => {
+          priorityPath = priorityPath === item.path ? undefined : item.path;
+          if (priorityPath) item.include = true;
+          updateStart();
+        });
+        item.priority.setAttribute("aria-label", `Process ${item.file.name} first`);
+        item.priority.className = "import-priority";
+        row.append(item.priority);
+      }
 
       if (item.schemes?.length) {
         const picker = element("div", "", "scheme-picker");
@@ -136,25 +161,26 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     updateStart();
   }
 
-  async function checkDocuments(next, defaultScheme = null) {
+  async function checkDocuments(next, defaultScheme = null, rememberChoices = false) {
     openImport();
     if (working) {
       $("import-status").textContent = "Wait for the current operation to finish.";
       return;
     }
+    const previous = rememberChoices ? new Map(review.map((item) => [item.path, item])) : new Map();
     entries = next;
     preferredScheme = defaultScheme;
     review = [];
     renderReview();
     $("retry-review").hidden = true;
     if (!entries.length) {
-      $("import-status").textContent = "This folder has no documents to import.";
+      $("import-status").textContent = "The import folder is empty.";
       return;
     }
     const submissions = entries.map(({ file, path }) => ({ file, path }));
     const eligible = submissions.filter(({ file }) => /\.pdf$/i.test(file.name) || file.type === "application/pdf");
     if (!eligible.length) {
-      review = submissions.map((item) => ({ ...item, message: "Unsupported file type. Choose a PDF." }));
+      review = submissions.map((item) => ({ ...item, message: "Unsupported file type. Add a PDF to the import folder." }));
       renderReview();
       $("import-status").textContent = "No PDFs selected.";
       return;
@@ -190,6 +216,8 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
         const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
         item.blocked = duplicate || (route && bank.keys.has(paperKey(paper)));
         item.include = !item.blocked && kind !== "other" && !issue;
+        const prior = previous.get(item.path);
+        if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
         item.message = duplicate ? "Already in the bank or this selection"
           : item.blocked ? "This paper identity already exists with a different original"
           : issue ?? (route ? (bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
@@ -214,7 +242,12 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
           }
           if (item.classification.route !== "cambridge/mcq") continue;
           item.schemes = availableSchemes.filter((scheme) => paperKey(scheme.classification.paper) === key);
-          if (defaultScheme === null && item.schemes.length === 1) item.scheme = item.schemes[0];
+          const prior = previous.get(item.path);
+          if (prior?.sha256 === item.sha256 && prior.schemes?.length) {
+            item.scheme = item.schemes.find((scheme) => scheme.sha256 === prior.scheme?.sha256);
+          } else if (defaultScheme === null && item.schemes.length === 1) {
+            item.scheme = item.schemes[0];
+          }
           if (defaultScheme) item.scheme = item.schemes.find((scheme) => scheme.sha256 === defaultScheme);
         }
       }
@@ -318,19 +351,23 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
 
     job.message = "Saving to the browser bank";
     renderActivity();
-    await saveImport(source, paper, scheme ? catalogueRecord(scheme) : null);
+    await saveImport(getBank().id, source, paper, scheme ? catalogueRecord(scheme) : null);
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = !paper ? "Original PDF saved." : `${paper.result.questions.length} questions saved.`;
     await refresh();
   }
 
   async function startImport() {
-    if ($("start-import").disabled) return;
+    if ($("start-import").disabled || blocked()) return;
     const selected = review.filter((item) => item.include);
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
     const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).map((document) => ({
       document, scheme: document.scheme, options, state: "queued", message: "Waiting to start",
     }));
+    if (priorityPath) {
+      const first = batch.findIndex(({ document, scheme }) => document.path === priorityPath || scheme?.path === priorityPath);
+      if (first > 0) batch.unshift(...batch.splice(first, 1));
+    }
     $("job-list").prepend(...batch.map((job) => {
       job.row = element("li", "", "activity-row");
       job.status = element("span", "", "job-state");
@@ -342,6 +379,8 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     jobs.unshift(...batch);
     review = [];
     entries = [];
+    priorityPath = undefined;
+    stagedPath = undefined;
     renderReview();
     $("import-status").textContent = "";
     dialog.close();
@@ -378,16 +417,75 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     setWorking(undefined);
   }
 
-  $("choose-files").onclick = () => $("import-files").click();
-  $("choose-folder").onclick = () => $("import-folder").click();
-  for (const id of ["import-files", "import-folder"]) {
-    $(id).onchange = (event) => {
-      const selected = [...event.target.files].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
-      event.target.value = "";
-      if (selected.length) void checkDocuments(selected);
-    };
+  async function scanImport() {
+    openImport();
+    if (working || blocked()) return;
+    setWorking("scan");
+    $("import-status").textContent = "Reading the import folder…";
+    try {
+      const found = [];
+      for await (const entry of importEntries(getBank())) found.push(entry);
+      found.sort((a, b) => a.path.localeCompare(b.path));
+      setWorking(undefined);
+      await checkDocuments(found, null, true);
+    } catch (error) {
+      entries = [];
+      review = [];
+      setWorking(undefined);
+      renderReview();
+      $("import-status").textContent = `Could not read the import folder. ${error.message}`;
+    }
   }
-  document.querySelectorAll("[data-import]").forEach((trigger) => { trigger.onclick = openImport; });
+
+  async function stagePdf(file, requestAccess = false) {
+    if (!file || working || blocked()) return;
+    const bank = getBank();
+    setWorking("copy");
+    $("intake-status").textContent = `Adding ${file.name} to the import folder…`;
+    let copied = false;
+    try {
+      const permission = requestAccess ? await bank.handle.requestPermission({ mode: "readwrite" })
+        : await bank.handle.queryPermission({ mode: "readwrite" });
+      if (permission !== "granted") {
+        pendingCopy = file;
+        $("allow-import-write").hidden = false;
+        $("intake-status").textContent = `Allow write access to copy ${file.name} into the import folder.`;
+        return;
+      }
+      const { path, added } = await copyToImport(bank, file);
+      if (stagedPath !== path) priorityPath = undefined;
+      stagedPath = path;
+      $("intake-status").textContent = added ? `Added ${path}.`
+        : `${path} is already in the folder.`;
+      pendingCopy = undefined;
+      $("allow-import-write").hidden = true;
+      copied = true;
+    } catch (error) {
+      $("intake-status").textContent = `Could not add ${file.name}. ${error.message}`;
+    } finally {
+      setWorking(undefined);
+    }
+    if (copied) await scanImport();
+  }
+
+  $("refresh-import").onclick = () => void scanImport();
+  $("add-import-pdf").onclick = () => $("import-pdf").click();
+  $("allow-import-write").onclick = () => void stagePdf(pendingCopy, true);
+  $("import-pdf").onchange = (event) => {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (!file) return;
+    pendingCopy = undefined;
+    $("allow-import-write").hidden = true;
+    void stagePdf(file);
+  };
+  document.querySelectorAll("[data-import]").forEach((trigger) => {
+    trigger.onclick = () => {
+      openImport();
+      if (blocked()) { $("import-status").textContent = "Wait for earlier imports to finish copying."; return; }
+      if (!entries.length && !working) void scanImport();
+    };
+  });
   $("retry-review").onclick = () => void checkDocuments(entries, preferredScheme);
   $("cancel-review").onclick = () => {
     interrupted = true;
@@ -417,5 +515,22 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
       setWorking(undefined);
     }
   };
-  return (files) => void checkDocuments(files);
+  return {
+    isBusy: () => Boolean(working),
+    reset() {
+      entries = [];
+      review = [];
+      jobs.length = 0;
+      priorityPath = undefined;
+      stagedPath = undefined;
+      pendingCopy = undefined;
+      $("job-list").replaceChildren();
+      $("intake-status").textContent = "";
+      $("import-status").textContent = "";
+      $("retry-review").hidden = true;
+      $("allow-import-write").hidden = true;
+      renderReview();
+      renderActivity();
+    },
+  };
 }

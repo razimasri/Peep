@@ -7,8 +7,9 @@ metadata/layout rules, notation reconstruction and retained SVG/raster capture.
 `CambridgeStore` writes SQLite revisions, sources, assets and component snapshots.
 `presentation.read_question_revision` already supplies ordered UI-facing content.
 
-The Question bank opens in `index.html`. **Import documents** sends the selected
-local files through `ExtractionClient` → dedicated Web Worker → Pyodide → the
+The Question bank opens in `index.html` after a bank folder has been opened or
+initialized. **Import folder** sends files from the open bank's `import/`
+directory through `ExtractionClient` → dedicated Web Worker → Pyodide → the
 versioned Python adapter. The review calls `inspect_document` for source identity.
 The import calls `extract_document`, which invokes the same kernel and MCQ/written
 stages used natively. The adapter hands the canonical question structures and
@@ -40,7 +41,7 @@ Classification behaviour is revision 2; the underlying layout/notation versions
 are unchanged. Configuration and resolved route are preserved on new runs.
 Written mark schemes can be kept as original source PDFs. Their answer
 extraction remains unsupported. `browser-bank.js` publishes each successful or
-reviewable paper to IndexedDB in one transaction with its original PDFs and
+reviewable paper to a folder-specific IndexedDB library in one transaction with its original PDFs and
 canonical API envelope, including runs, exact component snapshots and retained
 assets. The documents store deduplicates by SHA-256. The papers store has a
 unique identity consisting of awarding body, syllabus code, exam year, series,
@@ -50,7 +51,8 @@ in the current tab's activity. Jobs run serially while the application stays
 usable. Closing the tab ends unfinished jobs.
 
 The saved SQLite reader uses sql.js with query-only mode. The Question bank and
-Source catalogue show those rows alongside browser imports. Writing browser
+Source catalogue show those rows alongside browser imports for the open folder.
+The single-PDF action copies bytes to `import/` before review. Writing browser
 imports into a saved folder's SQLite file would require a publication and
 reconciliation adapter. The [web workflow and UI audit](../webui/README.md)
 describes the current controls and storage boundaries.
