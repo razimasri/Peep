@@ -11,7 +11,7 @@ import sqlite3
 import pymupdf
 
 from import_cambridge_mcq import SCHEMA, extract_pair, meta_data_check, set_exam_data
-from importers.cambridge.cambridge import parse_file_name
+from importers.catalogue import inspect_document
 from local_store import finish_sources
 
 
@@ -23,16 +23,16 @@ def scan(folder, edition):
         if not path.is_file() or path.suffix.lower() != ".pdf":
             continue
         label = path.relative_to(intake).as_posix()
-        name = parse_file_name(path)
-        if not name or name["type"] not in ("qp", "ms") or not name["paper"]:
-            notes.append(f"{label}: no supported Cambridge paper identifier.")
-            continue
         try:
+            classification = inspect_document(path.read_bytes(), path.name)
+            if classification.get('validation', {}).get('state') != 'verified':
+                raise ValueError(classification.get('issue', 'unverified document identity'))
+            metadata = classification['metadata']
+            name = metadata
+            if name['type'] not in ('qp', 'ms') or not name['paper'] or name['session'] == 'y':
+                raise ValueError('identified resource is outside the MCQ import scope')
             with pymupdf.open(path) as pdf:
                 cover = pdf[0].get_text()
-            valid, metadata = meta_data_check(path, cover)
-            if not valid:
-                raise ValueError("the cover does not match the filename")
             if name["type"] == "qp" and "MULTIPLE CHOICE" not in cover.upper():
                 raise ValueError("this paper is outside the multiple-choice extractor's scope")
             if not edition[0] <= 2000 + int(name["year"]) <= edition[1]:
@@ -111,7 +111,7 @@ def import_folder(folder, database, edition, pairs):
                             reports.append(f"{label}: a source is already linked. Existing records were kept.")
                         continue
                     # The extractor validates the cover again inside the transaction.
-                    exam = set_exam_data(parse_file_name(question))
+                    exam = set_exam_data(inspect_document(question.read_bytes(), question.name)['metadata'])
                     exists = conn.execute(
                         """SELECT 1 FROM paper_entry AS p
                            JOIN syllabus_edition AS e ON e.id = p.edition_id

@@ -89,7 +89,7 @@ has no classification evidence.
    database. **Create a bank** initializes an empty folder. Select it or make a
    new folder in the system picker. Peep adds `database/bank.sqlite`, `import/`, and
    `repository/` and opens the Question bank.
-2. Move folders of exam PDFs or individual PDFs into the bank's `import/` folder in
+2. Move exam PDFs, ZIP archives or other resources into the bank's `import/` folder in
    your file manager. Choose **Import folder** to scan it, including subfolders.
    In the same view, **Add a PDF to the folder** copies one file into `import/`.
    Peep preserves the original file and any different file already at that path.
@@ -108,7 +108,13 @@ has no classification evidence.
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
 
-Exact PDF duplicates are recognised by SHA-256. A second original for an
+Exact source duplicates are recognised by SHA-256, including ZIP members later
+imported as loose files. Safe ZIPs are expanded for individual review; the original
+container, member paths and filenames remain in source provenance. Nested archives
+are retained without recursive expansion. Non-PDF resources can be catalogued
+without extraction. Pre-release material, notices and specimens are recognised
+as sources. See [identification and ingestion](../schema/cambridge-identification.md).
+A second original for an
 existing paper identity is skipped. If selected files present two new originals
 for one identity, select one in the review. Valid PDFs with unverified identity
 can be kept by explicitly selecting them during review. If Peep later identifies
@@ -212,3 +218,34 @@ served directory.
 In repository **Settings → Pages**, set the source to **GitHub Actions**. In
 **Actions**, run **Deploy Peep Web UI** from `main`. The default standalone site
 is [Peep on GitHub Pages](https://razimasri.github.io/Peep/).
+
+
+## Processed originals
+
+Successful imports copy PDFs into the connected bank's repository, verify hashes,
+save assets and a portable extraction manifest, and commit browser-bank records.
+Only then are matching originals removed from import/. Failed extraction or
+publication keeps intake files. Failed cleanup is reported as pending. Files
+outside import/ are never deleted.
+
+Canonical Python paths organise identified documents, for example:
+
+```text
+repository/
+  Cambridge/IGCSE/0654/2025/
+    0654_m25_qp_12.pdf
+    0654_m25_ms_12.pdf
+  assets/...
+  extractions/<source-sha256>/<manifest-sha256>.json
+  unclassified/<source-sha256>/<original-filename>.pdf
+```
+
+Filenames retain series, document role, component and variant. Different bytes at
+an occupied PDF path receive numeric suffixes. Unidentified files use the hash
+fallback rather than an invented identity. Manifests preserve source paths,
+hashes and complete extraction results/provenance. Browser records retain stable
+PDF bytes after intake deletion.
+
+The browser working catalogue remains in IndexedDB. Portable repository manifests
+do not yet populate database/bank.sqlite; that SQLite persistence adapter remains
+separate work.

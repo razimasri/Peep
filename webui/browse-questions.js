@@ -17,10 +17,11 @@ export function readBank(database) {
   }
 
   const documents = new Map(rows(database, `
-    SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path
-    FROM document d JOIN local_file f ON f.id = d.file_id WHERE f.media_type = 'application/pdf'
-  `).map(([id, kind, name, sha256, size, path]) => [id, {
-    id, kind, name, sha256, size, path, papers: [], series: [], saved: true,
+    SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path, f.media_type, d.metadata_json
+    FROM document d JOIN local_file f ON f.id = d.file_id
+  `).map(([id, kind, name, sha256, size, path, media_type, metadata]) => [id, {
+    id, kind, name, sha256, size, path, media_type, identification: JSON.parse(metadata),
+    origins: [], papers: [], series: [], saved: true,
   }]));
   const paperOriginals = new Map();
   for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document ORDER BY document_id")) {
@@ -33,6 +34,22 @@ export function readBank(database) {
     JOIN syllabus_edition se ON se.id = sd.edition_id JOIN syllabus s ON s.id = se.syllabus_id
   `)) {
     documents.get(document)?.series.push(seriesKey([board, code, year, series]));
+  }
+  const tables = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name));
+  if (tables.has("document_identity")) {
+    for (const [id, board, code, year, series, component, variant] of rows(database, "SELECT * FROM document_identity")) {
+      const source = documents.get(id);
+      if (!source) continue;
+      source.series.push(seriesKey([board, code, year, series]));
+      if (component) source.papers.push(paperKey([board, code, year, series, component, variant]));
+    }
+  }
+  if (tables.has("document_occurrence")) {
+    for (const [id, original_filename, source_path, container, member_path, identification] of rows(database,
+      "SELECT document_id,original_filename,source_path,container_document_id,member_path,identification_json FROM document_occurrence ORDER BY id")) {
+      documents.get(id)?.origins.push({ original_filename, source_path, member_path,
+        container_sha256: documents.get(container)?.sha256, identification: JSON.parse(identification) });
+    }
   }
   const runStates = new Map(rows(database, `
     SELECT document_id, state FROM extraction_run ORDER BY id
