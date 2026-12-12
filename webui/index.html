@@ -1,65 +1,167 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Peep Exam Extractor and Preparer</title>
-  <link rel="stylesheet" href="./desk.css?v=peep-exam-sans">
-  <link rel="stylesheet" href="./extraction-review.css?v=workspace">
-  <script type="module" src="./python-extraction.js?v=workspace"></script>
+  <title>Peep · Question bank</title>
+  <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./desk.css">
+  <script defer src="./vendor/sql.js/sql-wasm.js"></script>
+  <script type="module" src="./app.js"></script>
 </head>
-<body class="extraction-workspace">
+<body>
+  <a class="skip-link" href="#view">Skip to workspace</a>
   <div class="workspace">
     <aside class="sidebar">
-      <button class="brand" type="button" data-view="desk"><img src="./assets/Peep-transparent.svg" alt="Peep" width="114" height="54"></button>
-      <nav aria-label="Workspace"><button type="button" data-view="desk" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></svg>Desk</button><button type="button" data-view="papers"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6m-6 4h5"/></svg>Papers</button><button type="button" data-view="questions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 4h.01"/></svg>Questions</button></nav>
-      <div class="folder-card"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><div><strong>Local workspace</strong><a href="./folder-tools.html">Open saved folder</a></div></div>
+      <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"></a>
+      <nav aria-label="Workspaces">
+        <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h5"/></svg>Question bank</a>
+        <a href="#sources" data-view="sources"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Source catalogue</a>
+        <a href="#assessments" data-view="assessments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="13" height="16" rx="2"/><path d="M9 3h7v4H9zM9 12h7m-7 4h5"/></svg>Assessments</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16m-11-2v4m6-9v4m-5-9v4"/></svg>Settings</a></nav>
+        <div class="bank-indicator"><span class="bank-dot"></span><span id="bank-name">Browser bank</span></div>
+      </div>
     </aside>
+
     <div class="main-shell">
       <header class="toolbar">
-        <span class="workspace-title">Exam workspace</span>
-        <div class="toolbar-actions">
-          <form id="global-search" role="search"><label class="visually-hidden" for="desk-search">Search extracted questions</label><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="desk-search" type="search" placeholder="Search extracted questions"></form>
-          <button type="button" class="primary" id="add-papers"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add papers</button>
+        <button type="button" data-open-bank>Open saved bank</button>
+        <div class="actions">
+          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" hidden></span></button>
+          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Import documents</button>
         </div>
       </header>
+      <p id="bank-status" class="notice" role="status" hidden></p>
       <main id="view" tabindex="-1">
-        <section data-workspace-view="desk">
-          <header class="page-heading"><div><h1>Your desk</h1><p>Load your papers, run extraction, and review the output.</p></div></header>
-          <section class="stats" aria-label="Workspace totals">
-            <button class="panel stat" type="button" data-view="papers"><span><strong id="paper-total">0</strong>Selected papers</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="extracted-total">0</strong>Extracted papers</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="question-total">0</strong>Extracted questions</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="review-total">0</strong>Papers needing review</span></button>
-          </section>
-          <section class="panel"><header class="panel-heading"><h2>Papers in this session</h2><button class="quiet" type="button" data-view="papers">Open papers</button></header><ul id="session-papers" class="session-papers"><li class="empty">No papers selected. Add your PDFs to get started.</li></ul></section>
-        </section>
-        <section data-workspace-view="papers" hidden>
-          <header class="page-heading"><div><h1>Papers</h1><p>Run your PDFs through the shared Python extraction kernel.</p></div></header>
-          <form id="python-extraction" class="panel">
-            <header class="panel-heading"><h2>Select local PDFs</h2><span class="meta">Files stay on this device</span></header>
-            <div class="paper-inputs">
-              <label>Question papers<input id="paper" type="file" accept=".pdf,application/pdf" multiple required></label>
-              <label>Optional MCQ mark schemes<input id="scheme" type="file" accept=".pdf,application/pdf" multiple></label>
+        <section id="questions" class="work-view" data-workspace-view="questions" aria-labelledby="questions-title">
+          <header class="view-heading">
+            <h1 id="questions-title" tabindex="-1">Question bank</h1>
+            <span id="question-count" class="muted" role="status"></span>
+          </header>
+          <div class="filters" id="question-filters" hidden>
+            <label class="search-field">Search questions<input id="question-search" type="search" placeholder="Search text, paper or question"></label>
+            <label>Syllabus<select id="syllabus-filter"><option value="">All syllabuses</option></select></label>
+            <label>Paper<select id="paper-filter"><option value="">All papers</option></select></label>
+          </div>
+          <p class="empty-state" id="bank-loading">Opening your question bank…</p>
+          <div class="empty-state" id="bank-empty" hidden>
+            <svg class="empty-icon icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zm0 15a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/></svg>
+            <h2 id="empty-title">Your question bank is empty</h2>
+            <p id="empty-copy">Import exam PDFs to start building your bank, or open a saved Peep bank.</p>
+            <div class="actions"><button type="button" class="primary" data-import>Import documents</button></div>
+          </div>
+          <p class="empty-state" id="no-matches" hidden>No questions match these filters.</p>
+          <div class="question-workbench" id="question-workbench" hidden>
+            <div class="question-index">
+              <h2>Questions</h2>
+              <ul id="question-list" class="item-list"></ul>
+              <nav id="question-pagination" class="pagination" aria-label="Question pages" hidden>
+                <button type="button" id="previous-questions" aria-label="Previous questions">Previous</button>
+                <span id="question-range"></span>
+                <button type="button" id="next-questions" aria-label="Next questions">Next</button>
+              </nav>
             </div>
-            <p class="form-note">Choose matching mark schemes with your papers. Written mark schemes are not extracted yet.</p>
-            <details class="route-options"><summary>Router path (optional)</summary><label>Path <select id="router-path"><option value="auto">Auto</option><option value="cambridge/mcq">cambridge/mcq</option><option value="cambridge/written">cambridge/written</option></select></label></details>
-            <div class="panel-heading form-actions"><button id="run" type="submit" class="primary">Extract papers</button><span class="meta" id="selection-summary">No papers selected</span></div>
-          </form>
+            <article id="question-preview" class="question-preview" aria-labelledby="question-title">
+              <header><p id="question-paper" class="muted"></p><h2 id="question-title" tabindex="-1"></h2><p id="question-meta" class="muted"></p></header>
+              <div id="question-content" class="question-content"></div>
+            </article>
+            <aside class="materials" aria-labelledby="materials-title">
+              <h2 id="materials-title">Related material</h2>
+              <div class="tabs" role="group" aria-label="Materials">
+                <button type="button" data-material="mark_scheme" aria-pressed="true">Mark scheme</button>
+                <button type="button" data-material="examiner_report" aria-pressed="false">Examiner report</button>
+                <button type="button" data-material="source" aria-pressed="false">Source</button>
+              </div>
+              <div id="material-content"></div>
+            </aside>
+          </div>
         </section>
-        <section data-workspace-view="questions" hidden>
-          <header class="page-heading"><div><h1>Questions</h1><p>Review the extracted content against its original PDF.</p></div><div class="page-actions"><a class="button" id="download-results" download="peep-extraction.json" hidden>Download results</a><button id="clear-results" type="button">Clear results</button></div></header>
-          <p id="empty-results" class="panel empty">No extraction results yet. Add papers and run extraction first.</p>
-          <div id="results"></div>
-          <p id="search-empty" class="empty" hidden>No extracted questions match your search.</p>
-          <details class="panel provenance"><summary>Extraction provenance and structured results</summary><pre id="provenance"></pre></details>
+
+        <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
+          <header class="view-heading"><h1 id="sources-title" tabindex="-1">Source catalogue</h1><span id="catalogue-count" class="muted" role="status"></span></header>
+          <div class="filters">
+            <label class="search-field">Search sources<input id="source-search" type="search" placeholder="Search filenames"></label>
+            <label>Document type<select id="source-filter"><option value="">All document types</option></select></label>
+          </div>
+          <div id="source-tools" class="source-tools actions" hidden>
+            <button type="button" id="load-import">Import from bank folder</button>
+            <button type="button" id="add-pdfs">Find missing originals</button>
+            <button type="button" id="connect-bank-folder" hidden>Connect source folder</button>
+          </div>
+          <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
+          <div class="table-scroll" id="catalogue-table" hidden>
+            <table aria-label="Source documents"><thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Content</th><th scope="col">Original PDF</th></tr></thead><tbody id="source-list"></tbody></table>
+          </div>
         </section>
-        <div class="workspace-progress"><p id="progress" role="status">No papers extracted yet.</p><button id="cancel" type="button" disabled>Cancel extraction</button></div>
-        <noscript>Enable JavaScript to use Peep.</noscript>
+
+        <section id="assessments" class="work-view" data-workspace-view="assessments" aria-labelledby="assessments-title" hidden>
+          <header class="view-heading"><h1 id="assessments-title" tabindex="-1">Assessments</h1></header>
+          <div class="empty-state"><h2>Worksheets and examinations</h2><p>Assessment construction is planned for this workspace.</p><a href="#questions">Browse the question bank</a></div>
+        </section>
+
+        <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>
+          <header class="view-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
+          <div class="settings-list">
+            <section class="settings-row"><div><h2>Bank storage</h2><p>Imports are saved in the browser bank on this device. Opening a saved SQLite bank makes its questions and sources available alongside browser imports. The saved folder opens with read access.</p></div><button type="button" data-open-bank>Manage saved bank</button></section>
+            <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect the installed Python runtime and extraction component versions.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
+            <section class="settings-row"><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
+          </div>
+        </section>
+        <noscript><p>Enable JavaScript to use Peep.</p></noscript>
       </main>
-      <footer class="workspace-footer"><span>Results remain in this tab. Download them to keep a copy.</span><a href="./folder-tools.html">Open saved bank</a></footer>
     </div>
   </div>
+
+  <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
+    <header class="panel-header"><h2 id="activity-title" tabindex="-1">Import activity</h2><button type="button" id="close-activity">Close</button></header>
+    <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="cancel-import">Cancel remaining</button></div>
+    <p id="activity-empty" class="muted">No import activity in this tab.</p>
+    <ul id="job-list" class="item-list"></ul>
+  </aside>
+  <p id="job-announcement" class="visually-hidden" role="status"></p>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <header class="panel-header"><h2 id="import-title">Import documents</h2><button type="button" data-close-dialog>Close</button></header>
+    <div class="dialog-body">
+      <p>Choose exam PDFs to add to your browser bank. Peep can extract Cambridge question papers and matching multiple-choice mark schemes. You can keep other PDFs as sources.</p>
+      <div class="actions"><button type="button" id="choose-files">Choose files</button><button type="button" id="choose-folder">Choose folder</button></div>
+      <input id="import-files" type="file" accept=".pdf,application/pdf" multiple hidden>
+      <input id="import-folder" type="file" webkitdirectory multiple hidden>
+      <p id="import-status" class="muted" role="status"></p>
+      <ul id="import-review" class="item-list"></ul>
+      <div class="actions">
+        <button type="button" id="cancel-review" hidden>Cancel check</button>
+        <button type="button" id="retry-review" hidden>Try check again</button>
+        <button type="button" id="start-import" class="primary" disabled>Start import</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="bank-dialog" aria-labelledby="open-bank-title">
+    <header class="panel-header"><h2 id="open-bank-title">Saved bank</h2><button type="button" data-close-dialog>Close</button></header>
+    <div class="dialog-body">
+      <p id="saved-bank-description">Open a Peep folder or SQLite database to browse its questions and sources.</p>
+      <div class="actions" id="bank-start">
+        <button type="button" id="last-bank" hidden>Reopen last folder</button>
+        <button type="button" id="load-bank">Open folder</button>
+        <button type="button" id="open-database">Open database</button>
+        <button type="button" id="new-bank">Create SQLite bank folder</button>
+        <button type="button" id="close-bank" hidden>Close saved bank</button>
+      </div>
+      <button id="open-folder-snapshot" type="button" hidden>Choose folder without direct access</button>
+      <input id="bank-folder" type="file" webkitdirectory multiple hidden>
+      <input id="database-file" type="file" accept=".sqlite,.sqlite3,.db" hidden>
+      <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
+      <form id="create-form" hidden>
+        <p>Create a folder with a Peep SQLite database for use with local tools.</p>
+        <label>Folder name<input id="folder-name" type="text" required maxlength="100"></label>
+        <div class="actions"><button id="create-bank" type="submit" class="primary">Choose location and create</button><button id="cancel-create" type="button">Back</button></div>
+      </form>
+      <p id="folder-status" class="muted" role="status"></p>
+    </div>
+  </dialog>
 </body>
 </html>

@@ -1,98 +1,11 @@
-import { countQuestions, questionsPerPage, readQuestions, renderQuestions } from "./browse-questions.js";
+﻿import { readBank, readQuestion } from "./browse-questions.js";
 import { bankFiles } from "./bank-files.js";
+import { digest } from "./ui.js";
 
-const start = document.querySelector("#bank-start");
-const questions = document.querySelector("#question-browser");
-const questionsTitle = document.querySelector("#questions-title");
-const questionsBack = document.querySelector("#questions-back");
-const previousQuestions = document.querySelector("#previous-questions");
-const nextQuestions = document.querySelector("#next-questions");
-const questionList = document.querySelector("#question-list");
-const sourceDetails = document.querySelector("#source-details");
-const create = document.querySelector("#bank-create");
-const createForm = document.querySelector("#create-form");
-const folderName = document.querySelector("#folder-name");
-const createBank = document.querySelector("#create-bank");
-const cancelCreate = document.querySelector("#cancel-create");
-const load = document.querySelector("#load-bank");
-const openDatabase = document.querySelector("#open-database");
-const databaseInput = document.querySelector("#database-file");
-const connectFolder = document.querySelector("#connect-bank-folder");
-const newBank = document.querySelector("#new-bank");
-const lastBank = document.querySelector("#last-bank");
-const openSnapshot = document.querySelector("#open-folder-snapshot");
-const folderInput = document.querySelector("#bank-folder");
-const loadImport = document.querySelector("#load-import");
-const addPdfs = document.querySelector("#add-pdfs");
-const pdfInput = document.querySelector("#pdf-files");
-const extract = document.querySelector("#extract-papers");
-const extractionSummary = document.querySelector("#extraction-summary");
-const downloadPanel = document.querySelector("#download-extraction");
-const downloadLink = document.querySelector("#download-database");
-const extractionResults = document.querySelector("#extraction-results");
-const status = document.querySelector("#bank-status");
-
-let lastHandle;
-let bank;
+const $ = (id) => document.getElementById(id);
 let sqlite;
-let busy = false;
 
-function keepCurrentPage(event) {
-  event.preventDefault();
-  event.returnValue = true;
-}
-
-
-function clearDownload() {
-  const url = downloadLink.getAttribute("href");
-  if (url) URL.revokeObjectURL(url);
-  downloadLink.removeAttribute("href");
-  downloadPanel.hidden = true;
-}
-
-function openStorage() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("peep", 1);
-    let blocked = false;
-    request.onupgradeneeded = () => request.result.createObjectStore("settings");
-    request.onsuccess = () => {
-      if (blocked) request.result.close();
-      else resolve(request.result);
-    };
-    request.onerror = () => reject(request.error);
-    request.onblocked = () => {
-      blocked = true;
-      reject(new Error("Folder memory is blocked by another Peep tab."));
-    };
-  });
-}
-
-async function lastFolder(handle) {
-  const storage = await openStorage();
-  try {
-    return await new Promise((resolve, reject) => {
-      const transaction = storage.transaction("settings", handle ? "readwrite" : "readonly");
-      const settings = transaction.objectStore("settings");
-      const request = handle ? settings.put(handle, "last-bank") : settings.get("last-bank");
-      transaction.oncomplete = () => resolve(request.result);
-      transaction.onabort = () => reject(transaction.error);
-    });
-  } finally {
-    storage.close();
-  }
-}
-
-async function* folderFiles(handle, prefix = "") {
-  for await (const entry of handle.values()) {
-    if (entry.kind === "directory") {
-      yield* folderFiles(entry, `${prefix}${entry.name}/`);
-    } else {
-      yield { file: await entry.getFile(), path: `${prefix}${entry.name}` };
-    }
-  }
-}
-
-function openSqlite() {
+async function openSqlite() {
   sqlite ??= window.initSqlJs({
     locateFile: (name) => new URL(`./vendor/sql.js/${name}`, import.meta.url).href,
   }).catch((error) => {
@@ -102,438 +15,331 @@ function openSqlite() {
   return sqlite;
 }
 
-async function readDatabase(file, read) {
+function folderMemory(handle) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("peep", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("settings");
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Folder memory is busy."));
+    request.onsuccess = () => {
+      const storage = request.result;
+      const transaction = storage.transaction("settings", handle === undefined ? "readonly" : "readwrite");
+      const settings = transaction.objectStore("settings");
+      const setting = handle === undefined ? settings.get("last-bank")
+        : handle === null ? settings.delete("last-bank") : settings.put(handle, "last-bank");
+      transaction.oncomplete = () => { storage.close(); resolve(setting.result); };
+      transaction.onabort = () => { storage.close(); reject(transaction.error); };
+    };
+  });
+}
+
+async function* folderFiles(handle, prefix = "") {
+  for await (const entry of handle.values()) {
+    if (entry.kind === "directory") yield* folderFiles(entry, `${prefix}${entry.name}/`);
+    else yield { file: await entry.getFile(), path: `${prefix}${entry.name}` };
+  }
+}
+
+const isPdf = (file) => /\.pdf$/i.test(file.name) || file.type === "application/pdf";
+const isDatabase = ({ file }) => /\.(?:sqlite3?|db)$/i.test(file.name);
+
+async function chooseDatabase(entries, expected) {
+  const databases = entries.filter(isDatabase);
+  if (expected) {
+    const hash = await digest(expected);
+    for (const entry of databases) {
+      if (entry.file.size === expected.size && await digest(entry.file) === hash) return entry.file;
+    }
+    throw new Error("Choose the bank folder containing the database you opened.");
+  }
+  if (databases.length === 1) return databases[0].file;
+  const preferred = databases.filter(({ file }) => file.name.toLowerCase() === "bank.sqlite");
+  if (preferred.length === 1) return preferred[0].file;
+  throw new Error(databases.length
+    ? "Several databases were found. Open the SQLite file directly or choose a folder with one bank.sqlite."
+    : "No Peep database was found in this folder.");
+}
+
+async function prepareBank(name, entries, handle, file, detached) {
   const SQL = await openSqlite();
   const database = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
   try {
     database.run("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;");
-    database.exec("SELECT id FROM question LIMIT 0");
-    return read(database);
-  } finally {
-    database.close();
-  }
-}
-
-async function fileDigest(file) {
-  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function readBank(database) {
-  const result = database.exec(`
-    SELECT DISTINCT f.sha256, f.byte_count, d.original_filename, f.relative_path
-    FROM document AS d
-    JOIN local_file AS f ON f.id = d.file_id
-    WHERE f.media_type = 'application/pdf'
-    ORDER BY d.original_filename
-  `);
-  return {
-    expected: (result[0]?.values ?? []).map(([hash, size, name, path]) => ({ hash, size, name, path })),
-    questionCount: countQuestions(database),
-  };
-}
-
-async function matchPdfs(current, files) {
-  const direct = [];
-  for (const expected of current.expected) {
-    if (current.matches.has(expected.hash)) continue;
-    const file = await current.files.repositoryFile(expected.path);
-    if (file) direct.push(file);
-  }
-  const sizes = new Set(current.expected.filter(({ hash }) => !current.matches.has(hash)).map(({ size }) => size));
-  const expectedHashes = new Set(current.expected.map(({ hash }) => hash));
-  for await (const file of [...direct, ...files]) {
-    if (!/\.pdf$/i.test(file.name) || !sizes.has(file.size)) continue;
-    const hash = await fileDigest(file);
-    if (expectedHashes.has(hash)) current.matches.set(hash, file);
-  }
-}
-
-function renderSources() {
-  const intakeCount = bank.importPdfs.length;
-  document.querySelector("#import-count").textContent = intakeCount === 1
-    ? "1 PDF in import/."
-    : `${intakeCount} PDFs in import/.`;
-  document.querySelector("#source-count").textContent = bank.expected.length
-    ? `${bank.matches.size} of ${bank.expected.length} source PDFs matched.`
-    : bank.filename ? "No source PDFs are linked to this folder yet."
-      : "Peep will create a database when it extracts the first paper.";
-  document.querySelector("#source-list").replaceChildren(...bank.expected.map(({ hash, name }) => {
-    const item = document.createElement("li");
-    item.textContent = `${name} — ${bank.matches.has(hash) ? "Found" : "Missing"}`;
-    return item;
-  }));
-}
-
-async function loadBank(name, files, handle, selectedDatabase = null) {
-  const candidates = [];
-  const entries = [];
-  const pdfs = [];
-  const importPdfs = [];
-  for await (const { file, path } of files) {
-    entries.push({ file, path });
-    if (/\.(?:sqlite3?|db)$/i.test(file.name)) candidates.push({ file, path });
-    if (/\.pdf$/i.test(file.name)) {
-      const destination = path.startsWith("import/") ? importPdfs : pdfs;
-      destination.push(file);
-    }
-  }
-  const preferred = candidates.filter(({ file }) => file.name.toLowerCase() === "bank.sqlite");
-  let [selected] = preferred.length === 1 ? preferred : candidates;
-  if (selectedDatabase) {
-    const digest = await fileDigest(selectedDatabase);
-    selected = undefined;
-    for (const candidate of candidates) {
-      if (candidate.file.size === selectedDatabase.size && await fileDigest(candidate.file) === digest) {
-        selected = candidate;
-        break;
-      }
-    }
-    if (!selected) throw new Error("Choose the bank folder containing the database you opened.");
-  }
-  if (!selected && !importPdfs.length) throw new Error("Choose a folder with a Peep database or PDFs in import/.");
-  if (!selectedDatabase && preferred.length !== 1 && candidates.length > 1) {
-    throw new Error("This folder contains multiple databases. Choose a folder with one database or one named bank.sqlite.");
-  }
-
-  let contents;
-  try {
-    contents = selected ? await readDatabase(selected.file, readBank) : { expected: [], questionCount: 0 };
-  } catch {
-    throw new Error(`Could not open ${selected.file.name} as a Peep database.`);
-  }
-  const next = {
-    name, filename: selected?.file.name, sourceFile: selected?.file, path: selected?.path ?? "database/bank.sqlite",
-    handle, importPdfs, pdfs, files: bankFiles(handle, entries), ...contents, matches: new Map(),
-  };
-  window.removeEventListener("beforeunload", keepCurrentPage);
-  bank = next;
-  clearDownload();
-  extractionSummary.textContent = "";
-  extractionResults.hidden = true;
-  start.hidden = true;
-  create.hidden = true;
-  sourceDetails.open = false;
-  renderSources();
-  connectFolder.hidden = false;
-  await showQuestions();
-}
-
-async function previewFolder(name, getFiles, handle) {
-  await loadBank(name, getFiles(), handle);
-  rememberFolder(handle);
-}
-
-function rememberFolder(handle) {
-  if (handle) {
-    // Browser storage is optional. It must never keep a usable bank busy.
-    lastHandle = handle;
-    lastBank.hidden = false;
-    void lastFolder(handle).catch(() => {});
-  }
-}
-
-async function run(message, operation) {
-  if (busy) return;
-  busy = true;
-  const controls = [load, openDatabase, connectFolder, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
-  for (const button of controls) button.disabled = true;
-  status.textContent = message;
-  try {
-    await operation();
-    if (status.textContent === message) status.textContent = "";
+    return {
+      name, file, handle, detached, ...readBank(database), files: bankFiles(handle, entries),
+      pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
+      importPdfs: entries.filter((entry) => entry.path.startsWith("import/") && isPdf(entry.file)).map((entry) => entry.file),
+      readQuestion: (revision) => readQuestion(database, revision),
+      close: () => database.close(),
+    };
   } catch (error) {
-    status.textContent = error.name === "AbortError" ? "" : error.message;
-  } finally {
-    busy = false;
-    for (const button of controls) button.disabled = false;
+    database.close();
+    throw new Error(`Could not open ${file.name} as a Peep database. ${error.message}`);
   }
 }
 
-const canRememberFolder = window.self === window.top && typeof window.showDirectoryPicker === "function";
-load.addEventListener("click", () => {
-  if (!canRememberFolder) {
-    folderInput.click();
-    return;
+export async function matchOriginals(bank, files, sources = bank.documents) {
+  const candidates = new Map(sources.filter((source) => !bank.matches.has(source.sha256)).map((source) => [source.sha256, source]));
+  const sizes = new Set([...candidates.values()].map((source) => source.size));
+  for (const file of files) {
+    if (!isPdf(file) || !sizes.has(file.size)) continue;
+    const hash = await digest(file);
+    if (candidates.delete(hash)) bank.matches.set(hash, file);
+    if (!candidates.size) break;
   }
-  void run("Opening folder…", async () => {
-    let handle;
-    try {
-      handle = await window.showDirectoryPicker({ id: "peep-bank", mode: "read" });
-    } catch (error) {
-      if (!["SecurityError", "NotAllowedError"].includes(error.name)) throw error;
-      openSnapshot.hidden = false;
-      throw new Error("This browser blocked direct folder access. Choose the folder without write access to continue.");
-    }
-    await previewFolder(handle.name, () => folderFiles(handle), handle);
-  });
-});
+}
+
+export async function findOriginal(bank, source) {
+  const direct = await bank.files.repositoryFile(source.path);
+  await matchOriginals(bank, direct ? [direct] : bank.pdfs, [source]);
+  if (!bank.matches.has(source.sha256) && direct && bank.pdfs.length) {
+    await matchOriginals(bank, bank.pdfs, [source]);
+  }
+  return bank.matches.get(source.sha256);
+}
 
 async function createFolder(parent, name, report) {
-  report("Preparing the empty database…");
-  const [SQL, schema] = await Promise.all([openSqlite(), readSchema()]);
+  const [SQL, response] = await Promise.all([openSqlite(), fetch(new URL("./question_bank.sql", import.meta.url))]);
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
   const database = new SQL.Database();
   let contents;
   try {
-    database.run(schema);
+    database.run(await response.text());
     contents = database.export();
   } finally {
     database.close();
   }
-
-  // Direct lookups avoid enumerating a large or cloud-backed parent folder.
-  report("Checking the folder name…");
   for (const method of ["getDirectoryHandle", "getFileHandle"]) {
-    try {
-      await parent[method](name);
-    } catch (error) {
+    try { await parent[method](name); }
+    catch (error) {
       if (error.name === "NotFoundError") continue;
       if (error.name !== "TypeMismatchError") throw error;
     }
-    throw new Error("That name already exists in this location. Choose a different folder name or location.");
+    throw new Error("That folder name already exists in this location.");
   }
-
-  report("Creating the bank folders…");
+  report("Creating the bank folder…");
   const folder = await parent.getDirectoryHandle(name, { create: true });
   try {
     await folder.getDirectoryHandle("import", { create: true });
     await folder.getDirectoryHandle("repository", { create: true });
-    const databaseFolder = await folder.getDirectoryHandle("database", { create: true });
-    const databaseFile = await databaseFolder.getFileHandle("bank.sqlite", { create: true });
-    report("Saving bank.sqlite…");
-    const writable = await databaseFile.createWritable({ mode: "exclusive" });
+    const directory = await folder.getDirectoryHandle("database", { create: true });
+    const file = await directory.getFileHandle("bank.sqlite", { create: true });
+    const writable = await file.createWritable({ mode: "exclusive" });
     try {
-      // Recheck after acquiring the write handle to preserve an existing bank.
-      if ((await databaseFile.getFile()).size) {
-        throw new Error("A database already exists in this folder.");
-      }
+      if ((await file.getFile()).size) throw new Error("A database already exists in this folder.");
       await writable.write(contents);
       await writable.close();
     } catch (error) {
       await writable.abort().catch(() => {});
       throw error;
     }
+    return [folder, await file.getFile()];
   } catch (error) {
-    throw new Error(`Peep couldn't finish setting up this folder. Check the new folder “${name}” before trying again. ${error.message}`);
+    throw new Error(`Setup did not finish. Check the new folder “${name}” before retrying. ${error.message}`);
   }
-  return folder;
 }
 
-newBank.addEventListener("click", () => {
-  if (!canRememberFolder) {
-    status.textContent = "To create a folder, open Peep directly in a browser with writable folder access, such as desktop Chrome or Edge.";
-    return;
+export function manageSavedBank({ changed, importFiles, notify }) {
+  const dialog = $("bank-dialog");
+  const controls = [...dialog.querySelectorAll("button:not([data-close-dialog])"), $("connect-bank-folder"), $("load-import"), $("add-pdfs")];
+  const canPick = window.self === window.top && typeof window.showDirectoryPicker === "function";
+  let current;
+  let remembered;
+  let mode;
+  let busy = false;
+  let interacted = false;
+
+  function report(message) {
+    if (dialog.open) $("folder-status").textContent = message;
+    else notify(message);
   }
-  start.hidden = true;
-  create.hidden = false;
-  status.textContent = "";
-  folderName.focus();
-});
 
-cancelCreate.addEventListener("click", () => {
-  create.hidden = true;
-  start.hidden = false;
-  status.textContent = "";
-  newBank.focus();
-});
-
-createForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  const name = folderName.value.trim();
-  if (!name || /[<>:"/\\|?*.]$|[<>:"/\\|?*]/.test(name) ||
-      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) {
-    status.textContent = "Enter a valid folder name, such as Science Bank.";
-    return;
-  }
-  void run("Choose where to create the folder…", async () => {
-    const parent = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
-    const report = (message) => { status.textContent = message; };
-    const makeBank = (lock) => {
-      if (lock === null) throw new Error("Another Peep tab is creating a bank. Finish or close that tab, then try again.");
-      return createFolder(parent, name, report);
-    };
-    const folder = navigator.locks
-      ? await navigator.locks.request("peep-create-bank", { ifAvailable: true }, makeBank)
-      : await makeBank();
-    report("Opening the new bank…");
-    // We just created this database; no recursive filesystem scan is needed.
-    const databaseFolder = await folder.getDirectoryHandle("database");
-    const file = await (await databaseFolder.getFileHandle("bank.sqlite")).getFile();
-    await loadBank(folder.name, [{ file, path: "database/bank.sqlite" }], folder);
-    rememberFolder(folder);
-    status.textContent = "Folder ready.";
-    createForm.reset();
-  });
-});
-
-lastBank.addEventListener("click", () => {
-  void run("Reopening folder…", async () => {
-    if (await lastHandle.requestPermission({ mode: "read" }) !== "granted") {
-      throw new Error("Folder access was declined. Choose Open folder to try another folder.");
-    }
-    const handle = lastHandle;
-    await previewFolder(handle.name, () => folderFiles(handle), handle);
-  });
-});
-
-openSnapshot.addEventListener("click", () => folderInput.click());
-
-openDatabase.addEventListener("click", () => databaseInput.click());
-databaseInput.addEventListener("change", () => {
-  const [file] = databaseInput.files;
-  databaseInput.value = "";
-  if (!file) return;
-  void run("Opening database…", async () => {
-    await loadBank(file.name, [{ file, path: file.name }]);
-    bank.detached = true;
-    status.textContent = "Database opened. Connect its bank folder to load source PDFs and other stored files.";
-  });
-});
-
-connectFolder.addEventListener("click", () => {
-  if (!canRememberFolder) {
-    folderInput.click();
-    return;
-  }
-  void run("Connecting bank folder…", async () => {
-    const handle = await window.showDirectoryPicker({ id: "peep-bank", mode: "read" });
-    await loadBank(handle.name, folderFiles(handle), handle, bank?.pendingFile ?? bank?.sourceFile);
-    await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
-    renderSources();
-  });
-});
-
-folderInput.addEventListener("change", () => {
-  const files = Array.from(folderInput.files);
-  folderInput.value = "";
-  if (files.length) {
-    const [name] = files[0].webkitRelativePath.split("/");
-    const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
-    void run("Opening folder…", async () => {
-      if (bank) {
-        await loadBank(name, entries, undefined, bank.pendingFile ?? bank.sourceFile);
-        await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
-        renderSources();
-      } else {
-        await previewFolder(name, () => entries);
-      }
-    });
-  }
-});
-
-async function readImport(handle) {
-  let folder;
-  try {
-    folder = await handle.getDirectoryHandle("import");
-  } catch (error) {
-    if (error.name === "NotFoundError") return [];
-    throw error;
-  }
-  const files = [];
-  for await (const { file } of folderFiles(folder)) {
-    if (/\.pdf$/i.test(file.name)) files.push(file);
-  }
-  return files;
-}
-
-async function readSchema() {
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Peep could not load the database schema.");
-  return response.text();
-}
-
-extract.addEventListener("click", () => {
-  void run("Preparing to extract…", async () => {
-    window.addEventListener("beforeunload", keepCurrentPage);
+  async function run(message, operation) {
+    if (busy) return;
+    busy = true;
+    controls.forEach((control) => { control.disabled = true; });
+    report(message);
     try {
-      await extractCurrentFolder();
+      report((await operation()) ?? "");
+    } catch (error) {
+      report(error.name === "AbortError" ? "" : error.message);
     } finally {
-      if (!bank.pendingFile) window.removeEventListener("beforeunload", keepCurrentPage);
+      busy = false;
+      controls.forEach((control) => { control.disabled = false; });
     }
-  });
-});
-
-async function extractCurrentFolder() {
-  window.location.href = new URL("./python-extraction.html", import.meta.url).href;
-}
-
-loadImport.addEventListener("click", () => {
-  if (!bank.handle) {
-    // A standard folder input gives a snapshot. Re-select the folder to refresh it.
-    folderInput.click();
-    return;
   }
-  void run("Checking import folder…", async () => {
-    const files = await readImport(bank.handle);
-    bank.importPdfs = files;
-    await matchPdfs(bank, files);
-    renderSources();
-  });
-});
 
-addPdfs.addEventListener("click", () => pdfInput.click());
-pdfInput.addEventListener("change", () => {
-  const files = Array.from(pdfInput.files);
-  pdfInput.value = "";
-  if (files.length) {
-    void run("Matching PDFs…", async () => {
-      await matchPdfs(bank, files);
-      renderSources();
+  function show(bank) {
+    const previous = current;
+    current = bank;
+    $("close-bank").hidden = !bank;
+    $("source-tools").hidden = !bank;
+    $("load-import").hidden = !bank || bank.detached;
+    $("connect-bank-folder").hidden = !bank?.detached;
+    $("saved-bank-description").textContent = bank
+      ? `${bank.name} is open alongside the browser bank.`
+      : "Open a Peep folder or SQLite database to browse its questions and sources.";
+    changed(bank, bank?.file === previous?.file);
+    previous?.close();
+  }
+
+  async function activateFolder(name, entries, handle, expected) {
+    const file = await chooseDatabase(entries, expected);
+    show(await prepareBank(name, entries, handle, file, false));
+    if (handle) remember(handle);
+    else if (remembered) remember(null);
+    if (dialog.open) dialog.close();
+  }
+
+  function remember(handle) {
+    remembered = handle;
+    $("last-bank").hidden = !handle;
+    void folderMemory(handle).catch(() => {});
+  }
+
+  async function openHandle(handle, expected) {
+    const entries = [];
+    for await (const entry of folderFiles(handle)) entries.push(entry);
+    await activateFolder(handle.name, entries, handle, expected);
+  }
+
+  function pickFolder(action) {
+    if (busy) return;
+    interacted = true;
+    mode = action;
+    const expected = action === "connect" ? current?.file : undefined;
+    if (!canPick) { $("bank-folder").click(); return; }
+    void run("Opening folder…", async () => {
+      let handle;
+      try {
+        handle = await window.showDirectoryPicker({ id: "peep-bank", mode: "read" });
+      } catch (error) {
+        if (!["SecurityError", "NotAllowedError"].includes(error.name)) throw error;
+        if (dialog.open) $("open-folder-snapshot").hidden = false;
+        else { $("bank-folder").click(); return; }
+        throw new Error("Direct folder access was blocked. Use the folder picker without direct access.");
+      }
+      await openHandle(handle, expected);
     });
   }
-});
 
-async function showQuestions(offset = 0) {
-  const { questionCount, pendingFile, sourceFile } = bank;
-  const page = questionCount
-    ? await readDatabase(pendingFile ?? sourceFile, (database) => readQuestions(database, offset))
-    : [];
-  bank.questionOffset = offset;
-  questions.hidden = false;
-  document.querySelector("#questions-folder").textContent = bank.name;
-  document.querySelector("#question-empty").hidden = questionCount > 0;
-  questionList.replaceChildren(...renderQuestions(page, offset));
-  document.querySelector("#question-pagination").hidden = questionCount <= questionsPerPage;
-  document.querySelector("#question-range").textContent = `${offset + 1}–${offset + page.length} of ${questionCount}`;
-  previousQuestions.disabled = offset === 0;
-  nextQuestions.disabled = offset + page.length >= questionCount;
-  questionsTitle.focus();
-}
-
-previousQuestions.addEventListener("click", () => {
-  void run("Opening questions…", () => showQuestions(bank.questionOffset - questionsPerPage));
-});
-
-nextQuestions.addEventListener("click", () => {
-  void run("Opening questions…", () => showQuestions(bank.questionOffset + questionsPerPage));
-});
-
-sourceDetails.addEventListener("toggle", () => {
-  if (!sourceDetails.open || !bank || extract.disabled) return;
-  void run("Checking source PDFs…", async () => {
-    await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
-    renderSources();
+  document.querySelectorAll("[data-open-bank]").forEach((control) => {
+    control.onclick = () => {
+      interacted = true;
+      $("folder-status").textContent = "";
+      dialog.showModal();
+    };
   });
-});
+  $("load-bank").onclick = () => pickFolder("open");
+  $("connect-bank-folder").onclick = () => pickFolder("connect");
+  $("open-folder-snapshot").onclick = () => $("bank-folder").click();
+  $("bank-folder").onchange = (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (!files.length) return;
+    const name = files[0].webkitRelativePath.split("/")[0];
+    const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
+    if (mode === "import") {
+      importFiles(entries.filter(({ path }) => path.startsWith("import/")));
+    } else {
+      const expected = mode === "connect" ? current?.file : undefined;
+      void run("Opening folder…", () => activateFolder(name, entries, undefined, expected));
+    }
+  };
+  $("open-database").onclick = () => $("database-file").click();
+  $("database-file").onchange = (event) => {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (!file) return;
+    void run("Opening database…", async () => {
+      show(await prepareBank(file.name, [], undefined, file, true));
+      dialog.close();
+    });
+  };
+  $("close-bank").onclick = () => {
+    show(undefined);
+    remember(null);
+    dialog.close();
+  };
 
-questionsBack.addEventListener("click", () => {
-  if (busy) return;
-  window.removeEventListener("beforeunload", keepCurrentPage);
-  questions.hidden = true;
-  start.hidden = false;
-  bank = undefined;
-  clearDownload();
-  questionList.replaceChildren();
-  status.textContent = "";
-  load.focus();
-});
+  const showCreate = (enabled) => {
+    $("create-form").hidden = !enabled;
+    $("bank-start").hidden = enabled;
+    $("folder-status").textContent = "";
+  };
+  $("new-bank").onclick = () => {
+    if (!canPick) { report("Creating folders requires writable folder access in a standalone browser tab."); return; }
+    showCreate(true);
+    $("folder-name").focus();
+  };
+  $("cancel-create").onclick = () => { showCreate(false); $("new-bank").focus(); };
+  dialog.addEventListener("close", () => showCreate(false));
+  $("create-form").onsubmit = (event) => {
+    event.preventDefault();
+    const name = $("folder-name").value.trim();
+    if (!name || /[<>:"/\\|?*.]$|[<>:"/\\|?*]/.test(name)
+      || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) {
+      report("Enter a valid folder name, such as Science Bank.");
+      return;
+    }
+    void run("Choose where to create the folder…", async () => {
+      const parent = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
+      const makeBank = () => createFolder(parent, name, report);
+      const [folder, file] = navigator.locks
+        ? await navigator.locks.request("peep-create-bank", makeBank) : await makeBank();
+      show(await prepareBank(folder.name, [{ file, path: "database/bank.sqlite" }], folder, file, false));
+      remember(folder);
+      $("create-form").reset();
+      dialog.close();
+    });
+  };
 
-start.hidden = false;
-if (canRememberFolder) {
-  lastFolder().then((handle) => {
-    lastHandle = handle;
-    lastBank.hidden = !handle;
-  }).catch(() => {
-    // Folder selection remains available when browser storage is blocked.
-  });
+  $("load-import").onclick = () => {
+    const bank = current;
+    if (!bank.handle) { mode = "import"; $("bank-folder").click(); return; }
+    void run("Reading the bank's import folder…", async () => {
+      const entries = [];
+      try {
+        const directory = await bank.handle.getDirectoryHandle("import");
+        for await (const entry of folderFiles(directory)) entries.push(entry);
+      } catch (error) {
+        if (error.name !== "NotFoundError") throw error;
+      }
+      importFiles(entries);
+    });
+  };
+  $("add-pdfs").onclick = () => $("pdf-files").click();
+  $("pdf-files").onchange = (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (!files.length || !current) return;
+    const bank = current;
+    void run("Matching originals by checksum…", async () => {
+      const before = bank.matches.size;
+      await matchOriginals(bank, files);
+      changed(bank, true);
+      const count = bank.matches.size - before;
+      return count ? `Matched ${count} ${count === 1 ? "original PDF" : "original PDFs"}.` : "No additional originals matched the selected files.";
+    });
+  };
+
+  $("last-bank").onclick = () => {
+    const handle = remembered;
+    void run("Reopening folder…", async () => {
+      if (await handle.requestPermission({ mode: "read" }) !== "granted") {
+        throw new Error("Folder access was declined. Choose Open folder to try again.");
+      }
+      await openHandle(handle);
+    });
+  };
+  if (canPick) {
+    void folderMemory().then(async (handle) => {
+      if (!handle || interacted) return;
+      remembered = handle;
+      $("last-bank").hidden = false;
+      if (await handle.queryPermission({ mode: "read" }) === "granted" && !interacted) {
+        await run("Reopening your saved bank…", () => openHandle(handle));
+      }
+    }).catch(() => {});
+  }
 }

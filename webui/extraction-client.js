@@ -3,6 +3,7 @@ export class ExtractionClient {
   constructor(onProgress = () => {}) {
     this.onProgress = onProgress;
     this.sequence = 0;
+    this.generation = 0;
     this.pending = new Map();
   }
 
@@ -25,18 +26,24 @@ export class ExtractionClient {
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.worker.postMessage({ api_version: 1, id, type, ...fields }, transfers);
+      try { this.worker.postMessage({ api_version: 1, id, type, ...fields }, transfers); }
+      catch (error) { this.pending.delete(id); reject(error); }
     });
   }
 
   initialize() { return this.request("initialize"); }
-  async extract(file, scheme = null, options = {}) {
+  inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
+  extract(file, scheme = null, options = {}) { return this.sendFile("extract", file, scheme, options); }
+  async sendFile(type, file, scheme, options) {
+    const generation = this.generation;
     const data = await file.arrayBuffer();
     const schemeData = scheme ? await scheme.arrayBuffer() : null;
-    return this.request("extract", { filename: file.name, data, schemeFilename: scheme?.name, schemeData, options },
+    if (generation !== this.generation) throw new Error("Operation cancelled.");
+    return this.request(type, { filename: file.name, data, schemeFilename: scheme?.name, schemeData, options },
       schemeData ? [data, schemeData] : [data]);
   }
   cancel(message = "Extraction cancelled. The next request will start a fresh Python worker.") {
+    this.generation++;
     this.worker?.terminate();
     this.worker = null;
     for (const { reject } of this.pending.values()) reject(new Error(message));

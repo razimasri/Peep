@@ -19,6 +19,55 @@ sys.path.insert(0, str(ROOT / "benchmark"))
 API_VERSION = 1
 
 
+def _check_basename(filename):
+    if not filename or Path(filename).name != filename or any(c in filename for c in "/\\"):
+        raise ValueError("Submit a PDF basename, not a filesystem path.")
+
+
+def _read_cover(data, *, require_pdf=False):
+    import pymupdf
+
+    with pymupdf.open(stream=bytes(data), filetype="pdf") as pdf:
+        if require_pdf and not pdf.is_pdf:
+            raise ValueError("The selected file is not a PDF.")
+        if not pdf.page_count or pdf.needs_pass:
+            raise ValueError("PDF is empty or requires a password.")
+        return pdf[0].get_text()
+
+
+def inspect_document(data, filename, *, router_path="auto"):
+    """Read source identity for import review using the canonical cover checks."""
+    from importers.cambridge.cambridge import meta_data_check
+    from importers.kernel import resolve_route
+
+    _check_basename(filename)
+    cover = _read_cover(data, require_pdf=True)
+    result = {"sha256": hashlib.sha256(bytes(data)).hexdigest(), "kind": "other"}
+    matches, metadata = meta_data_check(filename, cover)
+    if not matches:
+        result["issue"] = ("The printed cover and filename do not establish a matching document identity. "
+                           "You can keep the PDF in the catalogue for reference.")
+        return result
+
+    result["kind"] = {"qp": "question_paper", "ms": "mark_scheme", "er": "examiner_report",
+                      "gt": "grade_threshold", "ci": "confidential_instructions", "eq": "erratum"}[metadata["type"]]
+    if metadata["year"] and len(metadata["syllabus"]) == 1:
+        result["series"] = ["Cambridge", metadata["syllabus"][0], 2000 + int(metadata["year"]), metadata["session"]]
+        if metadata["paper"]:
+            result["paper"] = [*result["series"], metadata["paper"], metadata["timezone"] or ""]
+    if result["kind"] == "question_paper":
+        if "paper" not in result:
+            result["issue"] = "Could not establish this question paper's component and series."
+        else:
+            try:
+                route = resolve_route(filename, cover, router_path=router_path)
+            except ValueError as error:
+                result["issue"] = str(error)
+            else:
+                result["route"] = route.path
+    return result
+
+
 def versions():
     from importers.extraction_versions import COMPONENTS
     dependencies = {}
@@ -41,17 +90,12 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
                     "examiner_report", "grade_threshold", "syllabus"):
         result["features"][feature] = {"state": "not_extracted"}
     try:
-        if Path(filename).name != filename or "/" in filename or "\\" in filename:
-            raise ValueError("Submit a PDF basename, not a filesystem path.")
-        import pymupdf
+        _check_basename(filename)
         from importers.kernel import resolve_route, extract_into
         from cambridge_store import SCHEMA
         from presentation import read_question_revision
         progress("classifying")
-        with pymupdf.open(stream=bytes(data), filetype="pdf") as pdf:
-            if not pdf.page_count or pdf.needs_pass:
-                raise ValueError("PDF is empty or requires a password.")
-            route = resolve_route(filename, pdf[0].get_text(), router_path=router_path, edition=edition)
+        route = resolve_route(filename, _read_cover(data), router_path=router_path, edition=edition)
         with TemporaryDirectory(prefix="peep-extract-") as directory, closing(sqlite3.connect(":memory:")) as conn:
             root = Path(directory)
             source = root / filename

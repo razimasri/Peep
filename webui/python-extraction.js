@@ -1,196 +1,395 @@
-import { ExtractionClient } from "./extraction-client.js";
-const status = document.querySelector("#progress");
-let activeName = "";
-const phases = { loading_runtime: "Starting Python", loading_dependencies: "Loading dependencies", ready: "Ready", classifying: "Reading paper identity", extracting: "Extracting", serializing: "Preparing results" };
-const client = new ExtractionClient(({ phase }) => {
-  status.textContent = `${activeName}: ${phases[phase] ?? phase}`;
-});
-const run = document.querySelector("#run");
-const cancel = document.querySelector("#cancel");
-const clear = document.querySelector("#clear-results");
-const download = document.querySelector("#download-results");
-const output = document.querySelector("#results");
-let cancelled = false;
-let completed = [];
-let urls = [];
-let downloadURL;
+﻿import { ExtractionClient } from "./extraction-client.js";
+import { saveImport } from "./browser-bank.js";
+import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
-function showView(name) {
-  for (const section of document.querySelectorAll("[data-workspace-view]")) {
-    section.hidden = section.dataset.workspaceView !== name;
-  }
-  for (const button of document.querySelectorAll(".sidebar nav [data-view]")) {
-    if (button.dataset.view === name) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
-}
-for (const button of document.querySelectorAll("[data-view]")) {
-  button.onclick = () => showView(button.dataset.view);
-}
-document.querySelector("#add-papers").onclick = () => {
-  showView("papers");
-  document.querySelector("#paper").click();
+const $ = (id) => document.getElementById(id);
+const phases = {
+  loading_runtime: "Starting Python runtime",
+  loading_dependencies: "Waiting for extraction dependencies",
+  ready: "Python runtime ready",
+  classifying: "Reading document identity",
+  extracting: "Extracting questions",
+  serializing: "Preparing structured results",
+};
+const stateLabels = {
+  queued: "Queued", active: "In progress", saved: "Imported", partial: "Partial · Review required",
+  catalogued: "Added to catalogue", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped",
 };
 
-function searchResults() {
-  const term = document.querySelector("#desk-search").value.trim().toLowerCase();
-  let visible = 0;
-  for (const panel of output.children) {
-    panel.hidden = Boolean(term) && !panel.textContent.toLowerCase().includes(term);
-    if (!panel.hidden) visible++;
-  }
-  document.querySelector("#search-empty").hidden = !completed.length || !term || visible > 0;
+function catalogueRecord({ file, classification, sha256 }) {
+  return {
+    file, sha256, name: file.name, kind: classification.kind,
+    papers: classification.paper ? [paperKey(classification.paper)] : [],
+    series: classification.series ? [seriesKey(classification.series)] : [],
+  };
 }
-document.querySelector("#global-search").onsubmit = (event) => { event.preventDefault(); showView("questions"); searchResults(); };
-document.querySelector("#desk-search").oninput = () => { showView("questions"); searchResults(); };
 
-function refreshWorkspace() {
-  const files = [...document.querySelector("#paper").files];
-  document.querySelector("#paper-total").textContent = files.length;
-  document.querySelector("#extracted-total").textContent = completed.filter((item) => item.status !== "failed").length;
-  document.querySelector("#question-total").textContent = completed.reduce((sum, item) => sum + (item.questions?.length ?? 0), 0);
-  document.querySelector("#review-total").textContent = completed.filter((item) => item.status !== "succeeded").length;
-  document.querySelector("#selection-summary").textContent = files.length ? `${files.length} ${files.length === 1 ? "paper" : "papers"} selected` : "No papers selected";
-  document.querySelector("#empty-results").hidden = Boolean(completed.length);
-  const list = document.querySelector("#session-papers");
-  list.replaceChildren();
-  if (!files.length) {
-    const empty = document.createElement("li"); empty.className = "empty";
-    empty.textContent = "No papers selected. Add your PDFs to get started.";
-    list.append(empty);
-  }
-  for (const file of files) {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    const result = completed.findLast((entry) => entry.filename === file.name);
-    button.textContent = `${file.name} | ${result ? result.status : "Ready to extract"}`;
-    button.onclick = () => showView(result ? "questions" : "papers");
-    item.append(button); list.append(item);
-  }
-  searchResults();
+function alreadyHasSource(item, bank) {
+  return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
-document.querySelector("#paper").onchange = refreshWorkspace;
 
-function refreshDownload() {
-  if (downloadURL) URL.revokeObjectURL(downloadURL);
-  download.hidden = !completed.length;
-  if (!completed.length) return;
-  downloadURL = URL.createObjectURL(new Blob([JSON.stringify(completed, null, 2)], { type: "application/json" }));
-  download.href = downloadURL;
-  document.querySelector("#provenance").textContent = JSON.stringify(completed, null, 2);
-}
-cancel.onclick = () => { cancelled = true; client.cancel(); };
-clear.onclick = () => {
-  for (const url of urls) URL.revokeObjectURL(url);
-  urls = [];
-  completed = [];
-  output.replaceChildren();
-  document.querySelector("#provenance").textContent = "";
-  refreshDownload();
-  refreshWorkspace();
-  status.textContent = "No papers extracted yet.";
-};
+export function installImport({ existing, refresh, openActivity, showPaper, showSources }) {
+  const dialog = $("import-dialog");
+  const jobs = [];
+  let entries = [];
+  let review = [];
+  let options;
+  let working;
+  let interrupted = false;
+  let active;
+  let preferredScheme;
 
-function showResult(file, result) {
-  const panel = document.createElement("section");
-  panel.className = "practice paper-result";
-  panel.dataset.status = result.status;
-  const title = document.createElement("h2"); title.textContent = file.name;
-  const source = document.createElement("a");
-  const url = URL.createObjectURL(file); urls.push(url);
-  source.href = url; source.target = "_blank"; source.rel = "noopener"; source.textContent = "Open original PDF";
-  const summary = document.createElement("p");
-  summary.textContent = result.status === "failed" ? result.errors.map((error) => error.message).join(" ") : `${result.questions.length} ${result.questions.length === 1 ? "question" : "questions"} extracted | ${result.status}`;
-  panel.append(title, source, summary);
-  const diagnostics = result.runs?.flatMap((item) => item.diagnostics) ?? [];
-  if (diagnostics.length) {
-    const details = document.createElement("details");
-    const label = document.createElement("summary"); label.textContent = "Extraction diagnostics";
-    const text = document.createElement("pre"); text.textContent = JSON.stringify(diagnostics, null, 2);
-    details.append(label, text); panel.append(details);
+  const client = new ExtractionClient(({ phase }) => {
+    const message = phases[phase];
+    if (working === "review") $("import-status").textContent = message;
+    if (working === "diagnostics") $("runtime-status").textContent = message;
+    if (working === "import" && active) {
+      active.message = message;
+      $("batch-status").textContent = `${active.document.file.name} · ${message}`;
+      $("job-announcement").textContent = $("batch-status").textContent;
+      renderActivity();
+    }
+  });
+
+  function setWorking(kind) {
+    working = kind;
+    $("cancel-review").hidden = kind !== "review";
+    for (const id of ["choose-files", "choose-folder"]) {
+      $(id).disabled = Boolean(kind);
+    }
+    document.querySelectorAll("[data-import]").forEach((control) => {
+      control.disabled = kind === "import" || kind === "diagnostics";
+    });
+    $("check-runtime").disabled = Boolean(kind);
+    updateStart();
+    renderActivity();
   }
-    function blocks(items, parent) {
-      for (const block of items) {
-        const text = document.createElement("p");
-        text.textContent = block.runs.map((run) => run.text ?? run.latex ?? "").join("");
-        parent.append(text);
-        if (block.table) {
-          const table = document.createElement("table");
-          for (const row of block.table.cells) {
-            const tr = document.createElement("tr");
-            for (const value of row) { const td = document.createElement("td"); td.textContent = value ?? ""; tr.append(td); }
-            table.append(tr);
-          }
-          parent.append(table);
-        }
-        if (block.asset) {
-          const asset = result.assets.find((item) => item.path === block.asset.path);
-          if (asset?.media_type === "image/svg+xml") {
-            const image = document.createElement("img");
-            image.src = `data:image/svg+xml;base64,${asset.base64}`;
-            image.alt = "Extracted diagram";
-            parent.append(image);
-          }
+
+  function openImport() {
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function updateStart() {
+    const selected = review.filter((item) => item.include);
+    const keys = selected.filter((item) => item.classification.route).map((item) => paperKey(item.classification.paper));
+    const conflict = new Set(keys).size < keys.length;
+    $("start-import").disabled = Boolean(working) || !selected.length || conflict;
+    if (!working && review.length) {
+      $("import-status").textContent = conflict ? "Select one source per paper identity."
+        : selected.length ? `${selected.length} selected for import.` : "No documents selected for import.";
+    }
+  }
+
+  function renderReview() {
+    const list = $("import-review");
+    list.replaceChildren();
+    for (const item of review) {
+      const row = element("li", "", "import-row");
+      const title = element("label", "", "review-file");
+      if (item.classification && !item.blocked) {
+        const check = element("input");
+        check.type = "checkbox";
+        check.checked = item.include;
+        check.disabled = Boolean(working);
+        check.onchange = () => { item.include = check.checked; updateStart(); };
+        title.append(check);
+      }
+      title.append(element("strong", item.path ?? item.file.name));
+      const identity = item.classification?.paper;
+      const type = documentTypes[item.classification?.kind];
+      const summary = [type, paperLabel(identity), item.message].filter(Boolean).join(" · ");
+      row.append(title, element("p", summary, "muted"));
+
+      if (item.schemes?.length) {
+        const label = element("label", "Mark scheme", "scheme-picker");
+        const select = element("select");
+        select.disabled = Boolean(working);
+        select.append(new Option("Extract paper alone", ""));
+        for (const scheme of item.schemes) select.append(new Option(scheme.file.name, scheme.sha256));
+        select.value = item.scheme?.sha256 ?? "";
+        select.onchange = () => { item.scheme = item.schemes.find((scheme) => scheme.sha256 === select.value); };
+        label.append(select);
+        row.append(label);
+      }
+      list.append(row);
+    }
+  }
+
+  async function checkDocuments(next, defaultScheme = null) {
+    openImport();
+    if (working) {
+      $("import-status").textContent = "Wait for the current operation to finish.";
+      return;
+    }
+    entries = next;
+    preferredScheme = defaultScheme;
+    review = [];
+    renderReview();
+    $("retry-review").hidden = true;
+    if (!entries.length) {
+      $("import-status").textContent = "This folder has no documents to import.";
+      return;
+    }
+    const submissions = entries.map(({ file, path }) => ({ file, path }));
+    const eligible = submissions.filter(({ file }) => /\.pdf$/i.test(file.name) || file.type === "application/pdf");
+    if (!eligible.length) {
+      review = submissions.map((item) => ({ ...item, message: "Unsupported file type. Choose a PDF." }));
+      renderReview();
+      $("import-status").textContent = "No PDFs selected.";
+      return;
+    }
+    options = { router_path: $("router-path").value };
+    interrupted = false;
+    setWorking("review");
+    $("import-status").textContent = "Checking extraction runtime…";
+    try {
+      await client.initialize();
+      for (const [index, item] of eligible.entries()) {
+        if (interrupted) return;
+        $("import-status").textContent = `Checking ${index + 1} of ${eligible.length} · ${item.file.name}`;
+        try {
+          item.classification = await client.inspect(item.file, options);
+          item.sha256 = item.classification.sha256;
+        } catch (error) {
+          item.message = `Could not identify the PDF. ${error.message}`;
         }
       }
+      if (interrupted) return;
+
+      const bank = existing();
+      const preferredOriginals = new Map();
+      for (const item of eligible) {
+        if (!item.classification) continue;
+        const prior = preferredOriginals.get(item.sha256);
+        if (!prior || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
+      }
+      for (const item of eligible) {
+        if (!item.classification) continue;
+        const { route, kind, issue, paper } = item.classification;
+        const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
+        item.blocked = duplicate || (route && bank.keys.has(paperKey(paper)));
+        item.include = !item.blocked && kind !== "other" && !issue;
+        item.message = duplicate ? "Already in the bank or this selection"
+          : item.blocked ? "This paper identity already exists with a different original"
+          : issue ?? (route ? (bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
+      }
+      const groups = new Map();
+      for (const item of submissions) {
+        if (!eligible.includes(item)) item.message = "Unsupported file type. Choose a PDF.";
+        if (!item.classification?.route || item.blocked) continue;
+        const key = paperKey(item.classification.paper);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(item);
+      }
+      const availableSchemes = [
+        ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && !item.blocked),
+        ...bank.schemes,
+      ];
+      for (const [key, papers] of groups) {
+        for (const item of papers) {
+          if (papers.length > 1) {
+            item.include = false;
+            item.message = "Multiple originals match this paper. Choose one.";
+          }
+          if (item.classification.route !== "cambridge/mcq") continue;
+          item.schemes = availableSchemes.filter((scheme) => paperKey(scheme.classification.paper) === key);
+          if (defaultScheme === null && item.schemes.length === 1) item.scheme = item.schemes[0];
+          if (defaultScheme) item.scheme = item.schemes.find((scheme) => scheme.sha256 === defaultScheme);
+        }
+      }
+      review = submissions;
+    } catch (error) {
+      if (!interrupted) $("import-status").textContent = error.message;
+      $("retry-review").hidden = false;
+    } finally {
+      if (interrupted) {
+        $("import-status").textContent = "Document check cancelled.";
+        $("retry-review").hidden = false;
+      }
+      setWorking(undefined);
+      renderReview();
     }
-    function parts(items, parent) {
-      for (const part of items) {
-        if (part.path) {
-          const heading = document.createElement("h3");
-          heading.textContent = part.path;
-          parent.append(heading);
+  }
+
+  function retry(job) {
+    const selected = [job.document, job.scheme].filter(Boolean);
+    void checkDocuments(selected, job.scheme?.sha256 ?? "");
+  }
+
+  function renderActivity() {
+    $("activity-empty").hidden = Boolean(jobs.length);
+    const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length;
+    $("active-count").hidden = !inProgress;
+    $("active-count").textContent = inProgress;
+    $("activity-controls").hidden = working !== "import";
+    $("cancel-import").disabled = interrupted;
+    for (const job of jobs) {
+      job.row.dataset.status = job.state;
+      job.status.textContent = stateLabels[job.state];
+      job.note.textContent = job.message;
+      if (job.retryButton) job.retryButton.disabled = Boolean(working);
+      if (job.renderedState === job.state) continue;
+      job.renderedState = job.state;
+      const actions = job.actions;
+      actions.replaceChildren();
+      if (job.result?.questions?.length && ["saved", "partial"].includes(job.state)) {
+        const link = element("a", "Browse questions");
+        link.href = "#questions";
+        link.onclick = (event) => {
+          event.preventDefault();
+          openActivity(false);
+          showPaper(paperKey(job.document.classification.paper));
+        };
+        actions.append(link);
+      }
+      if (job.state === "catalogued") {
+        const link = element("a", "View source");
+        link.href = "#sources";
+        link.onclick = (event) => {
+          event.preventDefault();
+          openActivity(false);
+          showSources(job.document.file.name);
+        };
+        actions.append(link);
+      }
+      if (job.state === "failed" || job.state === "cancelled") {
+        job.retryButton = button("Review and retry", () => retry(job));
+        job.retryButton.disabled = Boolean(working);
+        actions.append(job.retryButton);
+      }
+      if (job.result) {
+        const diagnostics = element("details");
+        diagnostics.append(element("summary", "Extraction diagnostics"));
+        const data = job.result.runs ?? job.result.errors;
+        diagnostics.append(element("pre", JSON.stringify(data, null, 2)));
+        actions.append(diagnostics, button("Download extraction JSON", () => downloadResult(job.document.file.name, job.result)));
+      }
+      actions.hidden = !actions.childElementCount;
+    }
+  }
+
+  async function runJob(job) {
+    const { document, scheme } = job;
+    const source = catalogueRecord(document);
+    const bank = existing();
+    const key = paperKey(document.classification.paper);
+    if (alreadyHasSource(document, bank) || (document.classification.route && bank.keys.has(key))) {
+      job.state = "skipped";
+      job.message = "This source or paper is already in the bank.";
+      return;
+    }
+
+    let paper;
+    if (document.classification.route) {
+      const result = await client.extract(document.file, scheme?.file, job.options);
+      job.result = result;
+      if (interrupted) return;
+      if (result.status === "failed" || !result.questions?.length) {
+        const message = result.errors?.map(({ message }) => message).join(" ");
+        throw new Error(message || "No questions were extracted. Check the source and its paper identity.");
+      }
+      if (result.source_sha256 !== source.sha256) throw new Error("The paper changed after import review. Choose it again.");
+      if (scheme && !result.records.local_file.some((file) => file.sha256 === scheme.sha256)) {
+        throw new Error("The mark scheme changed after import review. Choose it again.");
+      }
+      paper = { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
+    }
+
+    job.message = "Saving to the browser bank";
+    renderActivity();
+    await saveImport(source, paper, scheme ? catalogueRecord(scheme) : null);
+    job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
+    job.message = !paper ? "Original PDF saved." : `${paper.result.questions.length} questions saved.`;
+    await refresh();
+  }
+
+  async function startImport() {
+    if ($("start-import").disabled) return;
+    const selected = review.filter((item) => item.include);
+    const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
+    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).map((document) => ({
+      document, scheme: document.scheme, options, state: "queued", message: "Waiting to start",
+    }));
+    $("job-list").prepend(...batch.map((job) => {
+      job.row = element("li", "", "activity-row");
+      job.status = element("span", "", "job-state");
+      job.note = element("p", "", "muted");
+      job.actions = element("div", "", "actions");
+      job.row.append(element("strong", job.document.path ?? job.document.file.name), job.status, job.note, job.actions);
+      return job.row;
+    }));
+    jobs.unshift(...batch);
+    review = [];
+    entries = [];
+    renderReview();
+    $("import-status").textContent = "";
+    dialog.close();
+    interrupted = false;
+    setWorking("import");
+    openActivity(true);
+    for (const job of batch) {
+      if (interrupted) break;
+      active = job;
+      job.state = "active";
+      job.message = job.document.classification.route ? "Preparing document" : "Catalogue only";
+      $("batch-status").textContent = `${job.document.file.name} · ${job.message}`;
+      renderActivity();
+      try {
+        await runJob(job);
+      } catch (error) {
+        if (!interrupted) {
+          job.state = error.name === "ConstraintError" ? "skipped" : "failed";
+          job.message = error.name === "ConstraintError" ? "Already imported in another tab."
+            : error.name === "QuotaExceededError" ? "Browser storage is full. Free some space and retry." : error.message;
+          if (job.scheme && job.state === "failed") job.message += " You can retry with the paper alone.";
         }
-        blocks(part.blocks, parent);
-        for (const choice of part.choices) {
-          const section = document.createElement("section");
-          const label = document.createElement("strong"); label.textContent = choice.label;
-          section.append(label); blocks(choice.blocks, section); parent.append(section);
-        }
-        parts(part.parts, parent);
+      }
+      if (!interrupted) $("job-announcement").textContent = `${job.document.file.name} · ${stateLabels[job.state]}`;
+    }
+    for (const job of batch) {
+      if (["active", "queued"].includes(job.state)) {
+        job.state = "cancelled";
+        job.message = "Stopped before publication.";
       }
     }
-
-  const answers = new Map((result.records?.mark_entry ?? []).map((entry) => [entry.printed_label, entry.answer_text]));
-  for (const question of result.questions ?? []) {
-    const article = document.createElement("article");
-    const heading = document.createElement("h2"); heading.textContent = `Question ${question.label}`;
-    article.append(heading); parts(question.parts, article);
-    if (answers.has(question.label)) {
-      const answer = document.createElement("p"); answer.textContent = `Mark scheme answer: ${answers.get(question.label)}`;
-      article.append(answer);
-    }
-    panel.append(article);
+    if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the bank.";
+    active = undefined;
+    setWorking(undefined);
   }
-  output.append(panel);
-  completed.push({ filename: file.name, ...result });
-  refreshDownload();
-  refreshWorkspace();
-}
 
-document.querySelector("#python-extraction").onsubmit = async (event) => {
-  event.preventDefault();
-  const files = [...document.querySelector("#paper").files];
-  const schemes = [...document.querySelector("#scheme").files];
-  const router_path = document.querySelector("#router-path").value;
-  if (!files.length) return;
-  showView("questions");
-  run.disabled = true; clear.disabled = true; cancel.disabled = false;
-  cancelled = false;
-  let successful = 0;
-  try {
-    for (const [index, file] of files.entries()) {
-      if (cancelled) break;
-      activeName = `${index + 1}/${files.length} ${file.name}`;
-      status.textContent = `${activeName}: Preparing`;
-      // File association only; Python validates identities and runs all extraction.
-      const expected = file.name.replace("_qp_", "_ms_").toLowerCase();
-      const scheme = schemes.find((item) => item.name.toLowerCase() === expected) ?? null;
-      const result = await client.extract(file, scheme, { router_path });
-      showResult(file, result);
-      if (result.status !== "failed") successful++;
+  $("choose-files").onclick = () => $("import-files").click();
+  $("choose-folder").onclick = () => $("import-folder").click();
+  for (const id of ["import-files", "import-folder"]) {
+    $(id).onchange = (event) => {
+      const selected = [...event.target.files].map((file) => ({ file, path: file.webkitRelativePath || file.name }));
+      event.target.value = "";
+      if (selected.length) void checkDocuments(selected);
+    };
+  }
+  document.querySelectorAll("[data-import]").forEach((trigger) => { trigger.onclick = openImport; });
+  $("retry-review").onclick = () => void checkDocuments(entries, preferredScheme);
+  $("cancel-review").onclick = () => { interrupted = true; client.cancel(); };
+  $("start-import").onclick = () => void startImport();
+  $("cancel-import").onclick = () => {
+    interrupted = true;
+    $("cancel-import").disabled = true;
+    $("batch-status").textContent = "Cancelling unfinished work…";
+    client.cancel();
+  };
+  $("check-runtime").onclick = async () => {
+    setWorking("diagnostics");
+    $("runtime-status").textContent = "Checking browser runtime…";
+    $("runtime-versions").hidden = true;
+    try {
+      const versions = await client.initialize();
+      $("runtime-status").textContent = "Python runtime ready.";
+      $("runtime-versions").textContent = JSON.stringify(versions, null, 2);
+      $("runtime-versions").hidden = false;
+    } catch (error) {
+      $("runtime-status").textContent = error.message;
+    } finally {
+      setWorking(undefined);
     }
-    status.textContent = `${successful} of ${files.length} papers extracted. Review the results below.`;
-  } catch (error) { status.textContent = error.message; }
-  finally { run.disabled = false; clear.disabled = false; cancel.disabled = true; }
-};
+  };
+  return (files) => void checkDocuments(files);
+}

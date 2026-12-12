@@ -104,17 +104,16 @@ contract has been implemented and verified.
 
 ## Browser integration status
 
-Browser integration is now an active foundation for UI development. The static
-MCQ demonstration executes the canonical Python importer in a reusable Web Worker,
-returns API v1 structured results/provenance, and supports cancellation by worker
-termination. Native/browser synthetic parity covers text/Unicode, math, table
+The browser Question bank runs the canonical Python importers in a reusable Web
+Worker, stores API v1 results and provenance in IndexedDB, and supports
+cancellation by worker termination. Native/browser synthetic parity covers text/Unicode, math, table
 cells, source geometry, vectors, raster assets, MCQ answers and component versions.
 The build generates Python sources and pins runtime assets; Pages deploys them.
 See [the browser architecture](../schema/browser-extraction.md).
 
-Next: expose written extraction through this interface, expand embedded-font and
-rendering coverage, align dependency versions where practical, and add reviewed
-bank persistence. Automatic maintenance remains a separate future milestone.
+Future work includes expanding embedded-font and rendering coverage, aligning
+dependency versions where practical, and publishing to saved SQLite banks.
+Automatic maintenance remains a separate future milestone.
 
 ## AI-assisted documents and syllabus storage
 
@@ -129,9 +128,9 @@ the generic profile; a dedicated syllabus PDF parser is not a prerequisite.
 
 ## Alpha test workspace
 
-The fictional desk papers/questions/sets/notes and simulated progress are removed.
-The homepage starts empty and accepts real local PDFs, showing per-paper results,
-source links, real diagnostics and downloadable JSON. Desktop and web adapters
+The Question bank opens with saved browser imports and can connect to a SQLite
+bank. Import review identifies local PDFs and queues the selected papers.
+Activity shows per-paper states, diagnostics and downloadable JSON. Desktop and web adapters
 share `importers/kernel.py`; routing is automatic with an optional path override.
 MCQ and written pathways run in both modes. Fixed-registry coverage is informative,
 not an alpha gate. Unknown syllabus editions retain unverified provenance.

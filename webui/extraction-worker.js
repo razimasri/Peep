@@ -6,7 +6,8 @@ const progress = (id, phase) => postMessage({ api_version: 1, id, type: "progres
 async function initialize(id) {
   if (!runtime) runtime = (async () => {
     progress(id, "loading_runtime");
-    importScripts(new URL("pyodide.js", base).href);
+    try { importScripts(new URL("pyodide.js", base).href); }
+    catch { throw new Error("Browser Python runtime is missing or blocked. For a local copy, run tools/build_browser.py --dependencies."); }
     const python = await loadPyodide({ indexURL: base.href });
     const response = await fetch(new URL("dependencies.json", base));
     if (!response.ok) throw new Error("Missing browser dependencies. Run tools/build_browser.py --dependencies.");
@@ -33,7 +34,7 @@ async function initialize(id) {
     python.unpackArchive(archive, "zip", { extractDir: "/peep" });
     python.runPython("import sys; sys.path.insert(0, '/peep')");
     // Import/API probes fail visibly; no substitute extractor is used.
-    python.runPython("from importers.browser_api import extract_document, versions");
+    python.runPython("from importers.browser_api import extract_document, inspect_document, versions");
     progress(id, "ready");
     return python;
   })().catch((error) => { runtime = null; throw error; });
@@ -51,24 +52,36 @@ self.onmessage = ({ data: request }) => {
       let result;
       if (request.type === "initialize" || request.type === "versions") {
         result = JSON.parse(python.runPython("__import__('json').dumps(versions())"));
-      } else if (request.type === "extract") {
+      } else if (request.type === "inspect" || request.type === "extract") {
         python.globals.set("_pdf", new Uint8Array(request.data));
         python.globals.set("_filename", request.filename);
-        python.globals.set("_scheme", new Uint8Array(request.schemeData ?? 0));
-        python.globals.set("_has_scheme", Boolean(request.schemeData));
-        python.globals.set("_scheme_filename", request.schemeFilename ?? null);
-        python.globals.set("_report", (phase) => progress(id, phase));
         python.globals.set("_options", JSON.stringify(request.options ?? {}));
         try {
-          result = JSON.parse(python.runPython(`
+          if (request.type === "inspect") {
+            progress(id, "classifying");
+            result = JSON.parse(python.runPython(`
+import json
+json.dumps(inspect_document(bytes(_pdf), _filename, **json.loads(_options)))
+`));
+          } else {
+            python.globals.set("_scheme", new Uint8Array(request.schemeData ?? 0));
+            python.globals.set("_has_scheme", Boolean(request.schemeData));
+            python.globals.set("_scheme_filename", request.schemeFilename ?? null);
+            python.globals.set("_report", (phase) => progress(id, phase));
+            try {
+              result = JSON.parse(python.runPython(`
 import json
 json.dumps(extract_document(bytes(_pdf), _filename,
     scheme_data=bytes(_scheme) if _has_scheme else None,
     scheme_filename=_scheme_filename if _has_scheme else None, progress=_report,
     **json.loads(_options)))
 `));
+            } finally {
+              for (const name of ["_scheme", "_has_scheme", "_scheme_filename", "_report"]) python.globals.delete(name);
+            }
+          }
         } finally {
-          for (const name of ["_pdf", "_filename", "_scheme", "_has_scheme", "_scheme_filename", "_report", "_options"]) python.globals.delete(name);
+          for (const name of ["_pdf", "_filename", "_options"]) python.globals.delete(name);
         }
       } else throw new Error("Unknown extraction request.");
       postMessage({ api_version: 1, id, type: "result", result });

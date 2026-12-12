@@ -1,65 +1,9 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Peep Exam Extractor and Preparer</title>
-  <link rel="stylesheet" href="./desk.css?v=peep-exam-sans">
-  <link rel="stylesheet" href="./extraction-review.css?v=workspace">
-  <script type="module" src="./python-extraction.js?v=workspace"></script>
+  <title>Peep</title>
+  <meta http-equiv="refresh" content="0; url=./#questions">
 </head>
-<body class="extraction-workspace">
-  <div class="workspace">
-    <aside class="sidebar">
-      <button class="brand" type="button" data-view="desk"><img src="./assets/Peep-transparent.svg" alt="Peep" width="114" height="54"></button>
-      <nav aria-label="Workspace"><button type="button" data-view="desk" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3z"/><path d="M9 20v-6h6v6"/></svg>Desk</button><button type="button" data-view="papers"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4M9 12h6m-6 4h5"/></svg>Papers</button><button type="button" data-view="questions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4m0 4h.01"/></svg>Questions</button></nav>
-      <div class="folder-card"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><div><strong>Local workspace</strong><a href="./folder-tools.html">Open saved folder</a></div></div>
-    </aside>
-    <div class="main-shell">
-      <header class="toolbar">
-        <span class="workspace-title">Exam workspace</span>
-        <div class="toolbar-actions">
-          <form id="global-search" role="search"><label class="visually-hidden" for="desk-search">Search extracted questions</label><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg><input id="desk-search" type="search" placeholder="Search extracted questions"></form>
-          <button type="button" class="primary" id="add-papers"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add papers</button>
-        </div>
-      </header>
-      <main id="view" tabindex="-1">
-        <section data-workspace-view="desk">
-          <header class="page-heading"><div><h1>Your desk</h1><p>Load your papers, run extraction, and review the output.</p></div></header>
-          <section class="stats" aria-label="Workspace totals">
-            <button class="panel stat" type="button" data-view="papers"><span><strong id="paper-total">0</strong>Selected papers</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="extracted-total">0</strong>Extracted papers</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="question-total">0</strong>Extracted questions</span></button>
-            <button class="panel stat" type="button" data-view="questions"><span><strong id="review-total">0</strong>Papers needing review</span></button>
-          </section>
-          <section class="panel"><header class="panel-heading"><h2>Papers in this session</h2><button class="quiet" type="button" data-view="papers">Open papers</button></header><ul id="session-papers" class="session-papers"><li class="empty">No papers selected. Add your PDFs to get started.</li></ul></section>
-        </section>
-        <section data-workspace-view="papers" hidden>
-          <header class="page-heading"><div><h1>Papers</h1><p>Run your PDFs through the shared Python extraction kernel.</p></div></header>
-          <form id="python-extraction" class="panel">
-            <header class="panel-heading"><h2>Select local PDFs</h2><span class="meta">Files stay on this device</span></header>
-            <div class="paper-inputs">
-              <label>Question papers<input id="paper" type="file" accept=".pdf,application/pdf" multiple required></label>
-              <label>Optional MCQ mark schemes<input id="scheme" type="file" accept=".pdf,application/pdf" multiple></label>
-            </div>
-            <p class="form-note">Choose matching mark schemes with your papers. Written mark schemes are not extracted yet.</p>
-            <details class="route-options"><summary>Router path (optional)</summary><label>Path <select id="router-path"><option value="auto">Auto</option><option value="cambridge/mcq">cambridge/mcq</option><option value="cambridge/written">cambridge/written</option></select></label></details>
-            <div class="panel-heading form-actions"><button id="run" type="submit" class="primary">Extract papers</button><span class="meta" id="selection-summary">No papers selected</span></div>
-          </form>
-        </section>
-        <section data-workspace-view="questions" hidden>
-          <header class="page-heading"><div><h1>Questions</h1><p>Review the extracted content against its original PDF.</p></div><div class="page-actions"><a class="button" id="download-results" download="peep-extraction.json" hidden>Download results</a><button id="clear-results" type="button">Clear results</button></div></header>
-          <p id="empty-results" class="panel empty">No extraction results yet. Add papers and run extraction first.</p>
-          <div id="results"></div>
-          <p id="search-empty" class="empty" hidden>No extracted questions match your search.</p>
-          <details class="panel provenance"><summary>Extraction provenance and structured results</summary><pre id="provenance"></pre></details>
-        </section>
-        <div class="workspace-progress"><p id="progress" role="status">No papers extracted yet.</p><button id="cancel" type="button" disabled>Cancel extraction</button></div>
-        <noscript>Enable JavaScript to use Peep.</noscript>
-      </main>
-      <footer class="workspace-footer"><span>Results remain in this tab. Download them to keep a copy.</span><a href="./folder-tools.html">Open saved bank</a></footer>
-    </div>
-  </div>
-</body>
+<body><a href="./#questions">Open the Peep question bank</a></body>
 </html>

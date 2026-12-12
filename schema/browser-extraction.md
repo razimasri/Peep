@@ -7,20 +7,13 @@ metadata/layout rules, notation reconstruction and retained SVG/raster capture.
 `CambridgeStore` writes SQLite revisions, sources, assets and component snapshots.
 `presentation.read_question_revision` already supplies ordered UI-facing content.
 
-The earlier browser path used PDF.js text and independent JavaScript filename,
-question/choice and answer-key heuristics in `extract-papers.js`, then wrote
-SQLite through `save-extraction.js`. Those files were removed in the preceding
-versioning commit; this task started with a link to the native loopback importer.
-They are not restored. Folder selection, local bank browsing, sql.js, source
-matching, licensed assets and existing UI remain. There are no production
-JavaScript extraction heuristics. The old desk/sample simulation has been removed. The homepage starts empty.
-
-The new path is `python-extraction.html` → `ExtractionClient` → dedicated classic
-Web Worker → Pyodide → **the same kernel and MCQ/written functions used natively** → SQLite
-snapshot and canonical question structures. The folder tool's Extract action
-opens this page. Users select a local question paper and optional MCQ mark scheme.
-No PDF is uploaded. All runtime dependencies are served as static assets from
-the same origin; neither a local Python process nor an extraction server is needed.
+The Question bank opens in `index.html`. **Import documents** sends the selected
+local files through `ExtractionClient` → dedicated Web Worker → Pyodide → the
+versioned Python adapter. The review calls `inspect_document` for source identity.
+The import calls `extract_document`, which invokes the same kernel and MCQ/written
+stages used natively. The adapter hands the canonical question structures and
+relational snapshot back to the browser. Local PDFs stay on the device. Runtime
+dependencies are served as static assets from the same origin.
 
 `tools/build_browser.py` builds a deterministic source ZIP from an explicit
 allowlist of canonical repository files. No manually maintained Python copy,
@@ -36,19 +29,31 @@ Desktop and web mode now share `importers/kernel.py`: `resolve_route` and
 browser adapter uses temporary Wasm filesystem/SQLite storage and serializes
 results. There is no independent browser kernel.
 
-The alpha homepage accepts multiple papers, starts empty, and runs MCQ or written
-papers through this shared kernel. `router_path` defaults to `auto`; an optional
-`cambridge/mcq` or `cambridge/written` path is available for investigation. Papers
-outside the fixed registry are no longer blocked: the kernel uses the cover and
-the existing native stage validation. No alternative extraction rules are used.
+The import handles multiple papers through this shared kernel. `router_path`
+defaults to `auto`. Settings exposes `cambridge/mcq` and `cambridge/written`
+overrides for investigation. For papers outside the fixed registry the kernel
+uses the cover and the existing native stage validation.
 Known registry entries still supply their syllabus edition; otherwise only the
 exam year is recorded, with publication version `unverified`, until an edition is
 identified/supplied. This does not invent a syllabus edition from a filename.
 Classification behaviour is revision 2; the underlying layout/notation versions
 are unchanged. Configuration and resolved route are preserved on new runs.
-Written mark schemes remain unsupported. Results, real diagnostics and source
-links are shown per paper, with a combined JSON download. They are held in the
-tab until cleared/closed and do not automatically replace a saved bank.
+Written mark schemes can be kept as original source PDFs. Their answer
+extraction remains unsupported. `browser-bank.js` publishes each successful or
+reviewable paper to IndexedDB in one transaction with its original PDFs and
+canonical API envelope, including runs, exact component snapshots and retained
+assets. The documents store deduplicates by SHA-256. The papers store has a
+unique identity consisting of awarding body, syllabus code, exam year, series,
+component and variant. The browser bank also accepts PDFs kept for reference.
+Those source-only entries have no extraction run. Failed results are available
+in the current tab's activity. Jobs run serially while the application stays
+usable. Closing the tab ends unfinished jobs.
+
+The saved SQLite reader uses sql.js with query-only mode. The Question bank and
+Source catalogue show those rows alongside browser imports. Writing browser
+imports into a saved folder's SQLite file would require a publication and
+reconciliation adapter. The [web workflow and UI audit](../webui/README.md)
+describes the current controls and storage boundaries.
 
 ## Interface version 1
 
@@ -65,7 +70,7 @@ On failure, success-only fields can be absent. Consumers must check `status`.
   remain `not_extracted`. Supported but undetected math/tables/diagrams are absent.
 - `questions` uses the canonical presentation reader: recursive parts, ordered
   blocks/choices, text/LaTeX runs, table cells and retained asset references.
-  The demo displays LaTeX as text, without introducing a math-renderer dependency.
+  The question preview displays LaTeX as text.
 - `records` carries canonical relational rows, including source regions and
   metadata. Volatile timestamps are excluded. It is an inspection/parity snapshot,
   not a replacement schema for independent UI heuristics.
@@ -80,8 +85,13 @@ Add compatible optional fields without changing version 1. Breaking envelope,
 state or canonical question-shape changes require an interface revision. New
 document types should extend explicit feature states and share native algorithms.
 
-The worker accepts `{api_version:1,id,type}` requests: `initialize`, `versions`,
-and `extract` (PDF ArrayBuffers, filenames, optional scheme and optional `options.router_path` / `options.edition`). It emits correlated
+The worker accepts `{api_version:1,id,type}` requests for `initialize`, `versions`,
+`inspect` and `extract`. `inspect` accepts PDF bytes, a basename, and optional
+`options.router_path`. It returns the content digest, document kind and, when
+verified by the canonical metadata rules, paper or series identity and routing.
+An unverified but readable source carries an issue and can be reviewed for
+catalogue-only import. `extract` accepts PDF ArrayBuffers, filenames, optional
+scheme and optional `options.router_path` / `options.edition`. The worker emits correlated
 `progress`, `result` or `error` messages. Requests are serialized and the runtime
 is reused. Progress phases are runtime loading, dependency loading, ready,
 classification, extraction and serialization. Progress within a single page is
@@ -167,7 +177,8 @@ semantic/relational snapshot and assets, with absolute tolerance **0.002 points*
 for numeric geometry and exact strings, counts, paths, SVG bytes, classification
 and component versions. Only environment version reporting is excluded from
 semantic comparison; API-generated volatile timestamps are absent on both sides.
-Tests also select a file through the visible UI, reuse a VM, cancel/recover and
+Tests also review and import files through the visible UI, browse a saved SQLite
+bank during import, check persistence after reload, reuse a VM, cancel/recover and
 reject unexpected remote requests or non-GET submissions. Results and a
 screenshot are written to `generated/browser-parity/` and uploaded by CI.
 
@@ -187,10 +198,9 @@ and transitive dependency notices for the complete terms. Existing UI vendor
 licenses are retained. Runtime dependencies are static downloads, not a remote
 document-processing service.
 
-Next work: expand embedded
-font and rendering parity; evaluate aligning native/browser dependency versions;
-add reviewed bank persistence and asset reconciliation; improve per-page progress
-and memory limits for large PDFs. The demo intentionally does not mutate banks,
-activate revisions, overwrite annotations or start maintenance. Before full
-maintenance, implement the existing atomic validation/activation, stable IDs,
-annotation preservation, retry, deduplication and viewer-pinning contract.
+Future work includes expanding embedded font and rendering parity, aligning
+native and browser dependencies, improving per-page progress, and managing
+memory for large PDFs. Publishing browser imports to folder banks needs asset
+reconciliation. The future maintenance worker is still subject to the atomic
+validation and activation, stable ID, annotation preservation, retry,
+deduplication and viewer-pinning contract.

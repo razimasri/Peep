@@ -1,107 +1,138 @@
+﻿import { paperKey, seriesKey } from "./ui.js";
+
 function rows(database, sql, params = []) {
   return database.exec(sql, params)[0]?.values ?? [];
 }
 
-export const questionsPerPage = 20;
+export function readBank(database) {
+  const identities = new Map();
+  for (const [id, board, code, title, year, series, component, variant] of rows(database, `
+    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code
+    FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+    ORDER BY pe.paper_id, s.code
+  `)) {
+    if (!identities.has(id)) identities.set(id, []);
+    identities.get(id).push({ paper: [board, code, year, series, component, variant], title });
+  }
 
-export function countQuestions(database) {
-  return rows(database, "SELECT count(*) FROM question")[0][0];
-}
+  const documents = new Map(rows(database, `
+    SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path
+    FROM document d JOIN local_file f ON f.id = d.file_id WHERE f.media_type = 'application/pdf'
+  `).map(([id, kind, name, sha256, size, path]) => [id, {
+    id, kind, name, sha256, size, path, papers: [], series: [], saved: true,
+  }]));
+  for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document")) {
+    const source = documents.get(document);
+    if (source) source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
+  }
+  for (const [document, board, code, year, series] of rows(database, `
+    SELECT sd.document_id, s.awarding_body, s.code, sd.exam_year, sd.series_code FROM series_document sd
+    JOIN syllabus_edition se ON se.id = sd.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+  `)) {
+    documents.get(document)?.series.push(seriesKey([board, code, year, series]));
+  }
+  const runStates = new Map(rows(database, `
+    SELECT document_id, state FROM extraction_run ORDER BY id
+  `));
+  for (const [id, source] of documents) source.state = runStates.get(id);
 
-const selectedParts = `
-  WITH question_window AS (
-    SELECT * FROM question ORDER BY id LIMIT ${questionsPerPage} OFFSET ?
-  ), selected AS (
-    SELECT q.id AS question_id, q.printed_label AS question_label, r.id AS revision_id, r.review_state,
-      (SELECT d.original_filename FROM paper_document pd JOIN document d ON d.id = pd.document_id
-       WHERE pd.paper_id = q.paper_id AND d.kind = 'question_paper' ORDER BY d.id LIMIT 1) AS source_name
-    FROM question_window q LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
+  const questions = new Map(rows(database, `
+    SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state
+    FROM question q
+    LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
       SELECT candidate.id FROM question_revision candidate
       WHERE candidate.question_id = q.id AND candidate.review_state IN ('approved', 'draft')
       ORDER BY candidate.review_state = 'approved' DESC, candidate.revision_number DESC LIMIT 1
-    ))
-  ), parts AS (
-    SELECT selected.*, p.id AS part_id, p.parent_id, p.printed_label AS part_label, p.position
-    FROM selected LEFT JOIN question_part p ON p.revision_id = selected.revision_id
-  )
-`;
+    )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
+    ORDER BY q.id
+  `).map(([id, label, paper, revision, reviewState, document, runState]) => [id, {
+    key: `saved:${id}`, label: label ?? id, revision, reviewState, runState,
+    entries: identities.get(paper) ?? [], origin: "saved", original: documents.get(document)?.sha256, text: "",
+  }]));
+  const textByRevision = new Map(rows(database, `
+    SELECT p.revision_id, group_concat(b.plain_text, ' ') FROM content_block b
+    JOIN question_part p ON p.id = b.part_id WHERE b.plain_text IS NOT NULL GROUP BY p.revision_id
+  `));
+  for (const question of questions.values()) question.text = textByRevision.get(question.revision) ?? "";
+  return {
+    documents: [...documents.values()], questions: [...questions.values()],
+    identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
+  };
+}
 
-export function readQuestions(database, offset) {
-  const questions = new Map();
+// Project saved rows onto the same question presentation used by browser runs.
+export function readQuestion(database, revision) {
+  const question = { parts: [], answers: [], page: null };
+  if (revision == null) return question;
   const parts = new Map();
-  for (const [questionId, questionLabel, state, partId, parentId, partLabel, source] of rows(database, selectedParts + `
-    SELECT question_id, question_label, review_state, part_id, parent_id, part_label, source_name
-    FROM parts ORDER BY question_id, position, part_id`, [offset])) {
-    if (!questions.has(questionId)) questions.set(questionId, { label: questionLabel, state, source, parts: [] });
-    if (partId == null) continue;
-    parts.set(partId, { questionId, parentId, label: partLabel, text: [], choices: new Map(), answers: [], children: [] });
+  const choices = new Map();
+  for (const [id, parentId, path, label, marks] of rows(database, `
+    SELECT id, parent_id, part_path, printed_label, maximum_marks FROM question_part
+    WHERE revision_id = ? ORDER BY position, id
+  `, [revision])) {
+    parts.set(id, { id, parentId, path, label, marks, blocks: [], choices: [], parts: [] });
   }
-  for (const [partId, id, label] of rows(database, selectedParts + `
-    SELECT c.part_id, c.id, c.label FROM question_choice c JOIN parts p ON p.part_id = c.part_id
-    ORDER BY c.part_id, c.position`, [offset])) {
-    parts.get(partId).choices.set(id, { label, text: [] });
-  }
-  for (const [partId, choiceId, kind, text] of rows(database, selectedParts + `
-    SELECT b.part_id, b.choice_id, b.kind, b.plain_text FROM content_block b JOIN parts p ON p.part_id = b.part_id
-    ORDER BY b.part_id, b.position`, [offset])) {
-    const part = parts.get(partId);
-    const destination = choiceId == null ? part : part.choices.get(choiceId);
-    destination.text.push(text || (["figure", "table", "graph", "equation"].includes(kind) ? "See the original PDF for this item." : ""));
-  }
-  for (const [partId, text] of rows(database, selectedParts + `
-    SELECT l.part_id, m.answer_text FROM part_mark_entry l JOIN parts p ON p.part_id = l.part_id
-    JOIN mark_entry m ON m.id = l.entry_id
-    WHERE l.review_state <> 'rejected' AND m.answer_text IS NOT NULL ORDER BY m.position`, [offset])) {
-    const answers = parts.get(partId).answers;
-    if (!answers.includes(text)) answers.push(text);
-  }
-  for (const part of parts.values()) {
-    const parent = parts.get(part.parentId);
-    (parent ? parent.children : questions.get(part.questionId).parts).push(part);
-  }
-  return [...questions.values()];
-}
+  for (const part of parts.values()) (parts.get(part.parentId) ?? question).parts.push(part);
 
-function element(tag, text) {
-  const item = document.createElement(tag);
-  if (text) item.textContent = text;
-  return item;
-}
+  for (const [part, id, label] of rows(database, `
+    SELECT c.part_id, c.id, c.label FROM question_choice c JOIN question_part p ON p.id = c.part_id
+    WHERE p.revision_id = ? ORDER BY c.position, c.id
+  `, [revision])) {
+    const choice = { label, blocks: [] };
+    choices.set(id, choice);
+    parts.get(part).choices.push(choice);
+  }
 
-function renderPart(part, seen) {
-  const section = element("div");
-  if (seen.has(part)) return section;
-  seen.add(part);
-  if (part.parentId != null && part.label) section.append(element("h4", part.label));
-  for (const text of part.text.filter(Boolean)) section.append(element("p", text));
-  if (part.choices.size) {
-    const choices = element("ul");
-    for (const { label, text } of part.choices.values()) {
-      choices.append(element("li", `${label}. ${text.filter(Boolean).join(" ")}`));
+  const blockRows = rows(database, `
+    SELECT b.id, b.part_id, b.choice_id, b.kind, b.plain_text, b.payload_json, f.relative_path, f.media_type
+    FROM content_block b JOIN question_part p ON p.id = b.part_id LEFT JOIN local_file f ON f.id = b.asset_file_id
+    WHERE p.revision_id = ? ORDER BY b.position, b.id
+  `, [revision]);
+  const math = new Map();
+  if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name = 'content_math'").length) {
+    for (const [block, start, end, latex] of rows(database, `
+      SELECT m.block_id, m.char_start, m.char_end, m.latex FROM content_math m
+      JOIN content_block b ON b.id = m.block_id JOIN question_part p ON p.id = b.part_id
+      WHERE p.revision_id = ? ORDER BY m.char_start
+    `, [revision])) {
+      if (!math.has(block)) math.set(block, []);
+      math.get(block).push([start, end, latex]);
     }
-    section.append(choices);
   }
-  if (part.answers.length) {
-    const answer = element("details");
-    answer.append(element("summary", "Show answer"), ...part.answers.map((text) => element("p", text)));
-    section.append(answer);
+  for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
+    const block = { kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
+    if (kind === "table") {
+      const parsed = JSON.parse(payload);
+      if (Array.isArray(parsed?.cells) && parsed.cells.every(Array.isArray)) block.table = parsed;
+    }
+    if (path) block.asset = { path, media_type };
+    (choices.get(choice) ?? parts.get(part)).blocks.push(block);
   }
-  for (const child of part.children) section.append(renderPart(child, seen));
-  return section;
+
+  question.answers = rows(database, `
+    SELECT DISTINCT p.part_path, m.answer_text, m.guidance_text, m.maximum_marks, l.review_state
+    FROM part_mark_entry l JOIN question_part p ON p.id = l.part_id JOIN mark_entry m ON m.id = l.entry_id
+    WHERE p.revision_id = ? AND l.review_state IN ('approved', 'proposed') ORDER BY p.part_path, m.position
+  `, [revision]).map(([part, text, guidance, marks, review]) => ({ part, text, guidance, marks, review }));
+  question.page = rows(database, `
+    SELECT sr.page_index + 1 FROM part_source ps JOIN source_region sr ON sr.id = ps.region_id
+    JOIN question_part p ON p.id = ps.part_id JOIN document d ON d.id = sr.document_id
+    WHERE p.revision_id = ? AND d.kind = 'question_paper' ORDER BY sr.page_index LIMIT 1
+  `, [revision])[0]?.[0] ?? null;
+  return question;
 }
 
-export function renderQuestions(questions, offset) {
-  return questions.map(({ label, state, parts, source }, index) => {
-    const question = element("article");
-    const heading = `Question ${label || offset + index + 1}`;
-    question.append(element("h3", state === "draft" ? `${heading} · Draft` : heading));
-    if (source) question.append(element("p", source));
-    if (parts.length) {
-      const seen = new Set();
-      question.append(...parts.map((part) => renderPart(part, seen)));
-    } else {
-      question.append(element("p", "No question text is available."));
-    }
-    return question;
-  });
+function textRuns(text, spans) {
+  if (!spans.length) return text ? [{ text }] : [];
+  const characters = Array.from(text);
+  const runs = [];
+  let offset = 0;
+  for (const [start, end, latex] of spans) {
+    if (start < offset || end > characters.length || end <= start) return [{ text }];
+    if (start > offset) runs.push({ text: characters.slice(offset, start).join("") });
+    runs.push({ latex });
+    offset = end;
+  }
+  if (offset < characters.length) runs.push({ text: characters.slice(offset).join("") });
+  return runs;
 }

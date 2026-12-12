@@ -78,11 +78,12 @@ future reconciliation must account for both QP and scheme inputs when updating
 these associations. Configuration, edition inputs, source hashes and dependency
 library changes also need job identity/compatibility policies before maintenance.
 
-The browser runs the canonical Python MCQ importer in a dedicated Pyodide
-worker, through the versioned `importers/browser_api.py` interface. Its generated
-source bundle comes from this repository. The demo returns structured results
-without mutating an existing bank. The native loopback importer remains available
-for bank imports. The execution worker is separate from the unimplemented
+The browser runs the canonical Python MCQ and written importers in a dedicated
+Pyodide worker, through the versioned `importers/browser_api.py` interface. Its
+generated source bundle comes from this repository. The browser bank stores the
+structured result with exact component snapshots. Existing SQLite banks open
+with read access. The native loopback importer can publish to the folder bank.
+The execution worker is separate from the unimplemented
 maintenance scheduler; future maintenance may submit jobs through the same
 request interface. See [browser extraction](browser-extraction.md).
 
