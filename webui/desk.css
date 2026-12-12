@@ -60,6 +60,12 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .item-list { padding: 0; list-style: none; }
 .notice { padding: .5rem 1.2rem; background: var(--accent-wash); color: var(--orange-dark); overflow-wrap: anywhere; }
+.bank-start { width: min(36rem, calc(100% - 2rem)); margin: clamp(2rem, 12vh, 7rem) auto 2rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.bank-start img { display: block; width: 5.35rem; height: auto; margin-bottom: 1rem; }
+.bank-start p { margin-block: .5rem 1rem; color: var(--muted); }
+.bank-start #folder-status { margin-bottom: 0; }
+#bank-name { overflow-wrap: anywhere; }
+#intake-status:empty { display: none; }
 
 .workspace { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100dvh; }
 .sidebar {
@@ -90,8 +96,6 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .sidebar nav a:hover { background: var(--warm); }
 .sidebar nav a[aria-current] { color: var(--orange-dark); background: var(--accent-wash); border-color: #edd1b4; }
 .sidebar-bottom { margin-top: auto; }
-.bank-indicator { display: flex; align-items: baseline; gap: .44rem; color: var(--muted); border-top: 1px solid var(--line); margin-top: .65rem; padding: .62rem .45rem 0; font-size: .87rem; overflow-wrap: anywhere; }
-.bank-dot { display: inline-block; flex: 0 0 .45rem; height: .45rem; border-radius: 50%; background: #52805a; }
 
 .main-shell { min-width: 0; }
 .toolbar {
@@ -234,6 +238,8 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 #import-review:empty, #import-status:empty, #folder-status:empty { display: none; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
 .import-row p { margin-left: 1.55rem; overflow-wrap: anywhere; font-size: .9rem; }
+.import-priority { margin: .24rem 0 .1rem 1.55rem; min-height: 1.85rem; font-size: .87rem; }
+.import-priority[aria-pressed="true"] { color: var(--orange-dark); background: var(--accent-wash); }
 .review-file { display: flex; align-items: center; gap: .42rem; overflow-wrap: anywhere; }
 .scheme-picker { display: flex; flex-wrap: wrap; align-items: baseline; gap: .46rem; padding-left: 1.55rem; margin-top: .32rem; font-size: .89rem; }
 .activity-drawer {
@@ -269,7 +275,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .sidebar nav { display: flex; flex-wrap: wrap; }
   .sidebar nav a { padding: .32rem .4rem; }
   .sidebar-bottom { margin-top: 0; }
-  .bank-indicator { display: none; }
   .toolbar, .work-view { padding-inline: .55rem; }
   .toolbar .actions { justify-content: flex-end; }
   .toolbar button { font-size: .86rem; padding-inline: .35rem; }

@@ -1,6 +1,7 @@
 ﻿# Peep Web UI
 
-Peep opens the Question bank. Browse questions with syllabus and paper filters, search
+Open an existing Peep bank folder or create a bank in an empty folder. Peep opens the
+Question bank for that folder. Browse questions with syllabus and paper filters, search
 stored text and paper names, and select a question to see its preview, mark scheme,
 examiner report and original PDF. The Source catalogue lists original documents and
 their extraction state. The Assessments workspace reserves a place for worksheet and
@@ -18,7 +19,8 @@ document.
 `python-extraction.js` owns the import dialog and Activity. Through
 `extraction-client.js`, the worker runs the versioned Python browser API for
 classification and extraction. `browser-bank.js` commits each paper and its
-originals together in IndexedDB. The bank view refreshes after publication.
+originals together in IndexedDB for the open bank folder. The bank view refreshes
+after publication.
 `peep-folders.js` opens saved SQLite banks with read access and `browse-questions.js`
 reads their stored questions for the same view. The application does not schedule
 maintenance jobs. See the [browser extraction architecture](../schema/browser-extraction.md).
@@ -38,22 +40,28 @@ maintenance jobs. See the [browser extraction architecture](../schema/browser-ex
   unavailable, and failed states distinct labels. Hide an action when the current
   item or environment cannot use it, or explain the condition in its workspace.
 
-## Import documents
+## Open a bank and import sources
 
-1. Choose **Import documents** in the toolbar. Select PDFs or a folder. If you have a
-   saved bank folder open, **Import from bank folder** in the catalogue selects files
-   from its `import/` directory and opens the same review.
-2. Review the identifications, duplicate checks and proposed actions. Peep checks the
+1. Use **Open existing bank** for a folder that already contains a Peep SQLite
+   database. **Create a bank** initializes an empty folder. Select it or make a
+   new folder in the system picker. Peep adds `database/bank.sqlite`, `import/`, and
+   `repository/` and opens the Question bank.
+2. Move folders of exam PDFs or individual PDFs into the bank's `import/` folder in
+   your file manager. Choose **Import folder** to scan it, including subfolders.
+   In the same view, **Add a PDF to the folder** copies one file into `import/`.
+   Peep preserves the original file and any different file already at that path.
+   **Process first** puts the added PDF at the front of the next batch.
+3. Review the identifications, duplicate checks and proposed actions. Peep checks the
    printed cover against the filename using the canonical Python rules. Cambridge MCQ
    and written question papers can be extracted. A uniquely matching MCQ scheme is
    offered with its paper. Change the scheme selection to extract the paper alone
    or resolve an ambiguous match. An attached scheme is included with its selected
    paper. An unattached scheme can be saved independently as a source.
-3. Choose **Start import**. The Activity drawer shows each queued document and reports
+4. Choose **Start import**. The Activity drawer shows each queued document and reports
    runtime startup, dependency loading, extraction, publication and the final
    state. Close the drawer to browse elsewhere while processing continues. Reopen it
    from the toolbar to retry or cancel unfinished work.
-4. Imported questions appear in the Question bank after the browser bank commits the
+5. Imported questions appear in the Question bank after the browser bank commits the
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
 
@@ -69,30 +77,24 @@ paper or series link.
 
 ## Browser and saved banks
 
-Browser imports are saved in IndexedDB on this device for the current site origin
-and browser profile. The bank keeps canonical API envelopes, original PDFs and
+Browser imports are saved in IndexedDB on this device for the selected bank folder,
+site origin, and browser profile. The bank keeps canonical API envelopes, original PDFs and
 linked schemes. Clearing site data removes the browser bank. An import continues
 while navigating inside Peep. Reloading or closing the tab ends unfinished work,
 and previously committed documents remain in the bank.
 
-**Open saved bank** opens a folder or SQLite file and brings its questions and
-catalogue into the same workspace. Peep reads the selected SQLite snapshot with
-sql.js. Imports from the web interface go to the browser bank. The native folder
-tool can publish to a folder bank.
+Peep prefers `database/bank.sqlite` and can also open a folder with a single SQLite
+database or a uniquely named `bank.sqlite`. It reads that database with sql.js.
+With directory handles, Peep remembers the last bank and reopens it when permission
+has already been granted. Without direct folder access, opening a folder snapshot
+still supports SQLite browsing. Creating a bank and adding a PDF require write
+access from a supported standalone browser. **Locate PDF** and **Find missing
+originals** match related PDFs by checksum.
 
-- **Open folder** selects the only database in a folder, or a uniquely named
-  `bank.sqlite` if there are several. The wordmark and workspace links keep the same
-  shell open. In browsers with directory handles, Peep remembers the selected
-  folder and reopens it when access is already granted. **Reopen last folder**
-  requests access again when required. A browser folder snapshot is also supported.
-- **Open database** opens a single file. Use **Connect source folder** in the
-  catalogue to grant access to the folder containing its matching database and
-  repository. **Locate PDF** checks the recorded repository path and compares
-  checksums. **Find missing originals** matches additional selected PDFs by checksum.
-- **Create SQLite bank folder** uses writable folder access in a supported standalone
-  browser to make `database/bank.sqlite`, `import/` and `repository/`. Stored paths
-  are relative to `repository/`. Keep the served schema copy and canonical
-  `schema/question_bank.sql` in sync.
+Web extraction results are stored for the open folder in the browser. The native
+folder tool can publish into the bank's SQLite database. If this profile has imports
+from before folder-specific storage, Settings offers to copy them into the open bank.
+Keep the served schema copy and canonical `schema/question_bank.sql` in sync.
 
 The toolbar, split question view, table, dialogs and activity drawer use the
 same [stylesheet](desk.css), Peep logo and licensed Peep Exam Sans font. Navigation
@@ -105,7 +107,7 @@ between workspaces keeps filters and question selection in the tab.
 | `index.html` and `python-extraction.html` | Identical Desk, Papers and Questions layouts. The Desk showed session totals. Add papers opened a picker, and its Papers form submitted real PDFs to the worker. The extraction run switched views and displayed temporary results. Search matched entire paper panels. | Question bank opens directly. Import review leads to a background job, with filtering at the individual question level. |
 | `folder-tools.html` | Separate saved-bank launcher, folder creation, SQLite question pagination and source matching. It had its own styles and reset browsing state on navigation. | The same folder tools are in the shell's saved-bank dialog and Source catalogue. The old URLs open the shell. |
 | **Extract papers** in the saved bank | Installed a leave-page cancellation handler, then assigned `window.location.href` to the separate extraction page. Dismissing the prompt could leave the user on the same page. The handler passed neither the open bank nor its PDFs to extraction. | Import begins in a dialog. The catalogue can send files from the open bank's import folder to the dialog. |
-| **Extract local papers** link | Opened the home copy of the same extraction screen. It was a second path into the worker, with another independent session. | The toolbar exposes **Import documents**. |
+| **Extract local papers** link | Opened the home copy of the same extraction screen. It was a second path into the worker, with another independent session. | The toolbar exposes **Import folder**. |
 | Saved-bank extraction summary, result list and database download | Hidden remnants of previous browser persistence with no producer on the active path. | Activity shows live states and IndexedDB publication. |
 | Router override, diagnostics, cancel and result export | The router override and worker cancellation were real. The original batch summary was temporary and the UI exported structured JSON. | Settings owns the override and live runtime diagnostics. Activity owns cancellation, retries and per-job diagnostics and export. |
 | Native loopback service | Separate, optional developer tool. It imports matched Cambridge MCQ pairs into a local SQLite bank. | The native command remains available from the repository. |
@@ -119,23 +121,21 @@ materials and activity.
 | Surface | Control | Behaviour and feedback |
 | --- | --- | --- |
 | Shell | Skip to workspace, Peep wordmark, Question bank, Source catalogue, Assessments, Settings | Links focus the main area or switch workspaces in place. Workspace changes update the current link and focus the heading. Assessments explains its planned status and links back to the bank. |
-| Toolbar and empty bank | Open saved bank, Import documents, Activity | The toolbar opens the saved-bank dialog, the shared import dialog or the Activity drawer. The empty-bank import button opens the same dialog. Activity counts unfinished documents. |
+| Startup and toolbar | Open existing bank, Create a bank, Change bank, Import folder, Activity | Open or initialize a bank through the folder picker. Change bank returns to startup. Import folder checks the open bank's intake directory and Activity counts unfinished documents. |
 | Question bank | Search questions, Syllabus, Paper | Filter individual questions. The count and empty state reflect the filtered results. |
 | Question bank | Question entries, Previous and Next | Select a preview or page through the matching questions. The current selection and page range are visible. Pagination appears when needed. |
 | Related material | Mark scheme, Examiner report, Source | Switch the panel for the selected question. It displays linked content and originals, or describes what is missing, unextracted or failed. |
 | Related material and catalogue | Open PDF, Locate PDF | Open a known original, at the source page when available. Locate PDF checks the saved bank's files by checksum and reports a match or how to find a missing original. |
 | Related material and Activity | Extraction record, Extraction diagnostics, Download extraction JSON | Expand the relevant record or diagnostics. Download exports the corresponding canonical result to a JSON file. |
 | Source catalogue | Search sources, Document type, Browse questions | Filter the source table by filename and type. Question-paper rows with available questions link to the bank with the paper selected. |
-| Saved-bank sources | Import from bank folder, Find missing originals, Connect source folder | Submit the opened folder's `import/` files for review, match additional originals by checksum, or connect the selected SQLite file to its folder. These actions appear where the current bank can use them. |
-| Import dialog | Choose files, Choose folder | Open browser pickers and classify the selection. Review lists supported actions, duplicate sources, identity issues and invalid documents. |
-| Import review | Document checkboxes and Mark scheme selector | Include a reviewed document or choose its matching scheme. The review shows when a scheme is included with a paper and blocks conflicting paper selections. |
+| Saved-bank sources | Find missing originals | Match additional originals by checksum for SQLite records with source links. |
+| Import dialog | Check for new PDFs, Add a PDF to the folder | Scan the bank's intake directory again or copy one PDF there. Review lists supported actions, duplicates, identity issues, and invalid documents. |
+| Import review | Document checkboxes, Mark scheme selector, Process first | Include a reviewed document, choose its matching scheme, or move the last PDF added through the picker to the front of the next batch. |
 | Import review | Cancel check, Try check again, Start import | Stop a running check, retry a cancelled or failed check, or queue the reviewed selection. Start import becomes available when the selection can proceed. |
-| Import and saved-bank dialogs | Close or Escape | Dismiss the dialog and return to the application. An import review can be reopened from the toolbar. |
+| Import dialog | Close or Escape | Dismiss the dialog and return to the application. An import review can be reopened from the toolbar. |
 | Activity | Close or Escape, Cancel remaining | Close the drawer without interrupting jobs, or stop unfinished work explicitly. The drawer keeps completed outcomes visible when reopened. |
 | Activity | Browse questions, View source, Review and retry | Open the completed paper or catalogue entry, or return a failed or cancelled item to import review. |
-| Saved-bank dialog | Open folder, Open database, Reopen last folder, Choose folder without direct access | Request a folder or file through the browser. Reopen and snapshot fallback appear when applicable. Status reports access or database errors. |
-| Saved-bank dialog | Create SQLite bank folder, Folder name, Choose location and create, Back | Open folder setup, validate the name and create the SQLite bank in the selected location. Back returns to the saved-bank options. Creating a folder requires writable directory access. |
-| Saved-bank dialog | Close saved bank | Disconnect the saved snapshot and return to the browser bank. |
+| Startup | Reopen, Choose another folder, Return to open bank | Reopen the remembered folder, choose a different folder, or return to the current workspace. When direct access fails, a read-only folder snapshot is available. |
 | Settings | Check runtime, Router path | Check real runtime availability and versions, or set a route override for future reviews in the current tab. |
 
 ## Remaining work

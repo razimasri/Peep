@@ -56,6 +56,24 @@ def semantic(result):
     return {key: value for key, value in result.items() if key != "provenance"}
 
 
+BANK_NAME = "Science bank"
+SAVED_BANK_NAME = "Existing bank"
+
+
+def write_bank_file(page, path, data, bank=BANK_NAME):
+    page.evaluate("""async ({bank, path, data}) => {
+      const root = await navigator.storage.getDirectory();
+      let folder = await root.getDirectoryHandle(bank, {create: true});
+      const parts = path.split('/');
+      const filename = parts.pop();
+      for (const part of parts) folder = await folder.getDirectoryHandle(part, {create: true});
+      const file = await folder.getFileHandle(filename, {create: true});
+      const stream = await file.createWritable();
+      await stream.write(new Uint8Array(data));
+      await stream.close();
+    }""", {"bank": bank, "path": path, "data": list(data)})
+
+
 def check_workspace(page, output, data, written, scheme):
     from playwright.sync_api import expect
 
@@ -65,17 +83,9 @@ def check_workspace(page, output, data, written, scheme):
     def navigate(name):
         page.get_by_role("link", name=name, exact=True).click()
 
-    def open_database(path):
-        page.get_by_role("button", name="Open saved bank", exact=True).click()
-        with page.expect_file_chooser() as chooser:
-            page.get_by_role("button", name="Open database", exact=True).click()
-        chooser.value.set_files(path)
-
-    empty_bank = output / "empty-bank.sqlite"
     saved_bank = output / "saved-bank.sqlite"
     with closing(sqlite3.connect(":memory:")) as database:
         database.executescript((ROOT / "schema/question_bank.sql").read_text(encoding="utf-8"))
-        empty_bank.write_bytes(database.serialize())
         database.executescript("""
             INSERT INTO question (id, origin) VALUES (100, 'authored');
             INSERT INTO question_revision (id, question_id, revision_number) VALUES (100, 100, 1);
@@ -84,26 +94,43 @@ def check_workspace(page, output, data, written, scheme):
             VALUES (100, 0, 'text', 'A question from the saved bank.');
         """)
         saved_bank.write_bytes(database.serialize())
+    write_bank_file(page, "database/bank.sqlite", saved_bank.read_bytes(), SAVED_BANK_NAME)
 
-    expect(page.locator("#bank-empty")).to_be_visible()
-    open_database(empty_bank)
-    expect(page.locator("#bank-name")).to_contain_text(empty_bank.name)
+    expect(page.get_by_role("heading", name="Open your question bank")).to_be_visible()
+    expect(page.locator("#bank-workspace")).to_be_hidden()
+    page.get_by_role("button", name="Open existing bank", exact=True).click()
+    expect(page.locator("#folder-status")).to_contain_text("does not contain a Peep database")
+    page.get_by_role("button", name="Create a bank", exact=True).click()
+    expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
     expect(page.locator("#question-count")).to_have_text("0 questions")
-    expect(page.locator("#bank-empty")).to_be_visible()
-    open_database(saved_bank)
-    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
-    page.locator(".toolbar").get_by_role("button", name="Import documents").click()
-    paper = pdf("0654_m25_qp_12.pdf", data)
-    with page.expect_file_chooser() as chooser:
-        page.get_by_role("button", name="Choose files", exact=True).click()
-    chooser.value.set_files([
-        paper, pdf("0654_s25_qp_32.pdf", written), pdf("0654_m25_ms_12.pdf", scheme),
-        pdf("corrupt.pdf", b"Not a PDF"),
-    ])
+    expect(page.locator("#bank-empty")).to_contain_text("Move your source folders or PDFs into Science bank/import")
+    write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
+    write_bank_file(page, "import/0 Sources/0654_m25_ms_12.pdf", scheme)
+    write_bank_file(page, "import/0 Sources/corrupt.pdf", b"Not a PDF")
+    page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
+    chooser.value.set_files(pdf("0654_s25_qp_32.pdf", written))
+    expect(page.locator("#intake-status")).to_contain_text("Added import/0654_s25_qp_32.pdf")
+    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
+    chooser.value.set_files(pdf("0654_s25_qp_32.pdf", b"Different contents"))
+    expect(page.locator("#intake-status")).to_contain_text("already exists. Rename the PDF")
+    copied = page.evaluate("""async () => {
+      const root = await navigator.storage.getDirectory();
+      const bank = await root.getDirectoryHandle('Science bank');
+      const intake = await bank.getDirectoryHandle('import');
+      const handle = await intake.getFileHandle('0654_s25_qp_32.pdf');
+      return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
+    }""")
+    compare(list(written), copied, "staged PDF")
+    page.get_by_role("button", name="Process 0654_s25_qp_32.pdf first").click()
+    expect(page.get_by_role("button", name="Process 0654_s25_qp_32.pdf first")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#import-review")).to_contain_text("Could not identify the PDF")
     scheme_picker = page.get_by_label("Mark scheme", exact=True)
-    scheme_checkbox = page.get_by_role("checkbox", name="0654_m25_ms_12.pdf", exact=True)
+    scheme_checkbox = page.get_by_role("checkbox", name="import/0 Sources/0654_m25_ms_12.pdf", exact=True)
     expect(scheme_picker).not_to_have_value("")
     expect(scheme_checkbox).to_be_disabled()
     expect(page.locator("#import-review")).to_contain_text("Included with 0654_m25_qp_12.pdf")
@@ -120,10 +147,10 @@ def check_workspace(page, output, data, written, scheme):
     }""")
     page.locator("#start-import").click()
     expect(page.locator("#activity")).to_be_visible()
+    expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
     page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting questions'))")
     page.locator("#close-activity").click()
-    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
-    expect(page.locator("#question-count")).to_have_text("3 questions", timeout=120000)
+    expect(page.locator("#question-count")).to_have_text("2 questions", timeout=120000)
 
     page.get_by_role("button", name="Activity", exact=True).click()
     expect(page.locator("#job-list li.activity-row[data-status='saved'], #job-list li.activity-row[data-status='partial']")).to_have_count(2)
@@ -146,12 +173,25 @@ def check_workspace(page, output, data, written, scheme):
     # A reload creates a new app and worker. The browser bank still opens and
     # original PDFs, results and source links survive independently of the tab.
     page.reload()
+    expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
     expect(page.locator("#question-count")).to_have_text("2 questions")
-    page.locator(".toolbar").get_by_role("button", name="Import documents").click()
-    page.locator("#import-files").set_input_files(paper)
+    page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#import-review")).to_contain_text("Already in the bank", timeout=120000)
     expect(page.locator("#start-import")).to_be_disabled()
     page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
+
+    # Opening another bank preserves the SQLite question and excludes imports
+    # from the previous folder. The first bank still owns its original results.
+    page.get_by_role("button", name="Change bank", exact=True).click()
+    page.evaluate("name => { window.bankToOpen = name; }", SAVED_BANK_NAME)
+    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    expect(page.locator("#bank-name")).to_have_text(SAVED_BANK_NAME)
+    expect(page.locator("#question-count")).to_have_text("1 question")
+    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
+    page.get_by_role("button", name="Change bank", exact=True).click()
+    page.evaluate("name => { window.bankToOpen = name; }", BANK_NAME)
+    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    expect(page.locator("#question-count")).to_have_text("2 questions")
 
 
 def check_import_recovery(page):
@@ -165,13 +205,16 @@ def check_import_recovery(page):
 
     broken = cover_pdf("0654_s25_qp_42.pdf", "Cambridge IGCSE\n0654/42\nPaper 4 Theory (Extended)\nMay/June 2025\nQuestion Paper")
     reference = cover_pdf("reference.pdf", "Original reference material for the browser test.")
-    button = page.locator(".toolbar").get_by_role("button", name="Import documents")
+    write_bank_file(page, "import/" + broken["name"], broken["buffer"])
+    write_bank_file(page, "import/" + reference["name"], reference["buffer"])
+    button = page.locator(".toolbar").get_by_role("button", name="Import folder")
 
     def review():
         button.click()
-        page.locator("#import-files").set_input_files([broken, reference])
+        if not page.get_by_role("checkbox", name="import/reference.pdf", exact=True).count():
+            page.get_by_role("button", name="Check for new PDFs", exact=True).click()
         expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
-        page.get_by_role("checkbox", name="reference.pdf", exact=True).check()
+        page.get_by_role("checkbox", name="import/reference.pdf", exact=True).check()
 
     review()
     # Hold the active file read long enough to click Cancel. The worker and the
@@ -227,6 +270,16 @@ def main():
             browser = playwright.chromium.launch(executable_path=args.chrome, headless=True)
             context = browser.new_context()
             page = context.new_page()
+            # Give the native picker a deterministic selection. Chromium's
+            # private filesystem supplies real directory and writable handles.
+            page.add_init_script("""(() => {
+              window.showDirectoryPicker = async () => {
+                const root = await navigator.storage.getDirectory();
+                return root.getDirectoryHandle(window.bankToOpen || 'Science bank', {create: true});
+              };
+              FileSystemHandle.prototype.queryPermission = async () => 'granted';
+              FileSystemHandle.prototype.requestPermission = async () => 'granted';
+            })()""")
             # Any network submission or dependency fallback is a test failure.
             unexpected = []
             def restrict(route):

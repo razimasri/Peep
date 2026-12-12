@@ -1,4 +1,4 @@
-﻿import { loadBrowserBank } from "./browser-bank.js";
+﻿import { loadBrowserBank, saveImport } from "./browser-bank.js";
 import { manageSavedBank, findOriginal } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
@@ -20,6 +20,8 @@ let loaded = false;
 let storageError = "";
 let refreshSequence = 0;
 let renderSequence = 0;
+let earlierImports;
+let copyingEarlierImports = false;
 const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("peep-question-bank") : null;
 
 function navigate(view) {
@@ -157,7 +159,7 @@ function rebuildBank() {
     question.search = [question.name, question.label, `Question ${question.label}`, question.text,
       ...question.entries.map((entry) => `${entry.title ?? ""} ${paperLabel(entry.paper)}`)].join(" ").toLocaleLowerCase();
   }
-  $("bank-name").textContent = saved ? `Browser bank + ${saved.name}` : "Browser bank";
+  $("bank-name").textContent = saved?.name ?? "";
   const syllabuses = new Map();
   for (const question of questions) {
     for (const { paper, title } of question.entries) {
@@ -172,11 +174,13 @@ function rebuildBank() {
 
 async function refreshBrowserBank() {
   const sequence = ++refreshSequence;
+  const id = saved?.id;
   try {
-    const data = await loadBrowserBank();
+    const data = id ? await loadBrowserBank(id) : { papers: [], documents: [] };
     if (sequence !== refreshSequence) return;
     browser = data;
-    storageError = "";
+    storageError = saved?.storageIssue ?? "";
+    if (storageError) notify(storageError);
   } catch (error) {
     if (sequence !== refreshSequence) return;
     storageError = `Could not access the browser bank. ${error.message}`;
@@ -217,9 +221,9 @@ function refreshQuestions(resetPage = false) {
   $("bank-loading").hidden = loaded || questions.length > 0;
   $("bank-empty").hidden = !loaded || questions.length > 0;
   $("empty-title").textContent = storageError ? "Browser bank unavailable" : "Your question bank is empty";
-  $("empty-copy").textContent = storageError ? "Open a saved bank to browse existing questions."
-    : documents.length ? "Your catalogue has sources. Import a supported question paper to add questions."
-    : "Import exam PDFs to start building your bank, or open a saved Peep bank.";
+  $("empty-copy").textContent = storageError ? "Existing SQLite questions can still be browsed."
+    : saved?.id ? `Move your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
+    : "This bank is open for browsing. Open it with direct folder access to import questions.";
   $("no-matches").hidden = !questions.length || filtered.length > 0;
   $("question-filters").hidden = !questions.length;
   $("question-count").textContent = loaded || questions.length ? `${filtered.length} ${filtered.length === 1 ? "question" : "questions"}` : "";
@@ -315,8 +319,7 @@ function sourceControl(source, page = null) {
         wrap.replaceChildren(link);
         link.focus();
       } else {
-        state.textContent = bank.detached ? "Connect the saved bank folder or find missing originals in the catalogue."
-          : "Original unavailable. Use Find missing originals.";
+        state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
       }
     } catch (error) {
       state.textContent = error.message;
@@ -550,18 +553,80 @@ document.querySelectorAll("[data-material]").forEach((control) => {
   };
 });
 
-const openImport = installImport({
-  existing, openActivity: setActivity, showPaper, showSources,
-  refresh: async () => { changes?.postMessage("changed"); await refreshBrowserBank(); },
-});
+async function publishChange() {
+  if (saved?.id) changes?.postMessage(saved.id);
+  await refreshBrowserBank();
+}
+
+const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
+  bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports });
 manageSavedBank({
-  notify, importFiles: openImport,
+  notify,
+  canSwitch: () => !intake.isBusy() && !copyingEarlierImports,
+  returnToBank: () => navigate("questions"),
   changed: (bank, keepSelection) => {
-    if (!keepSelection && selected?.startsWith("saved:")) selected = undefined;
+    if (!keepSelection) {
+      intake.reset();
+      if (!$("activity").hidden) setActivity(false);
+      selected = undefined;
+      offset = 0;
+      $("question-search").value = "";
+      $("source-search").value = "";
+      $("syllabus-filter").value = "";
+      $("paper-filter").value = "";
+      $("source-filter").value = "";
+      notify("");
+      browser = { papers: [], documents: [] };
+      loaded = false;
+      storageError = "";
+    }
     saved = bank;
+    document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
+    $("source-tools").hidden = !saved.documents.length;
+    $("earlier-imports").hidden = !saved.id || !earlierImports?.documents.length;
+    $("earlier-import-status").textContent = "";
     rebuildBank();
+    if (!keepSelection) void refreshBrowserBank();
   },
 });
-if (changes) changes.onmessage = refreshBrowserBank;
-window.addEventListener("pageshow", ({ persisted }) => { if (persisted) void refreshBrowserBank(); });
-void refreshBrowserBank();
+if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshBrowserBank(); };
+window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshBrowserBank(); });
+
+void loadBrowserBank().then((legacy) => {
+  earlierImports = legacy;
+  $("earlier-imports").hidden = !saved?.id || !legacy.documents.length;
+}).catch(() => {});
+
+$("copy-earlier-imports").onclick = async () => {
+  if (!saved?.id || !earlierImports || copyingEarlierImports) return;
+  const status = $("earlier-import-status");
+  if (intake.isBusy()) { status.textContent = "Finish the current import before copying earlier imports."; return; }
+  copyingEarlierImports = true;
+  $("copy-earlier-imports").disabled = true;
+  status.textContent = `Copying earlier imports to ${saved.name}…`;
+  const { hashes, keys } = existing();
+  const originals = new Map(earlierImports.documents.map((source) => [source.sha256, source]));
+  const paperHashes = new Set(earlierImports.papers.map((paper) => paper.sha256));
+  try {
+    let count = 0;
+    for (const paper of earlierImports.papers) {
+      if (keys.has(paper.key) || hashes.has(paper.sha256)) continue;
+      await saveImport(saved.id, originals.get(paper.sha256), paper, originals.get(paper.scheme));
+      hashes.add(paper.sha256);
+      if (paper.scheme) hashes.add(paper.scheme);
+      count++;
+    }
+    for (const source of earlierImports.documents) {
+      if (hashes.has(source.sha256) || paperHashes.has(source.sha256)) continue;
+      await saveImport(saved.id, source);
+      count++;
+    }
+    status.textContent = count ? `Earlier imports copied to ${saved.name}.` : "This bank already has the available earlier imports.";
+  } catch (error) {
+    status.textContent = `Could not copy all earlier imports. ${error.message}`;
+  } finally {
+    await publishChange();
+    copyingEarlierImports = false;
+    $("copy-earlier-imports").disabled = false;
+  }
+};

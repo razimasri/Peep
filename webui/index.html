@@ -11,8 +11,21 @@
   <script type="module" src="./app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#view">Skip to workspace</a>
-  <div class="workspace">
+  <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
+    <img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
+    <h1 id="bank-start-title" tabindex="-1">Open your question bank</h1>
+    <p>Select an existing Peep bank folder, or set up an empty folder for a new bank.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="load-bank">Open existing bank</button>
+      <button type="button" id="new-bank">Create a bank</button>
+      <button type="button" id="choose-another-bank" hidden>Choose another folder</button>
+      <button type="button" id="return-to-bank" hidden>Return to open bank</button>
+    </div>
+    <p id="folder-status" role="status" hidden></p>
+    <noscript><p>Enable JavaScript to use Peep.</p></noscript>
+  </main>
+  <div class="workspace" id="bank-workspace" hidden>
+    <a class="skip-link" href="#view">Skip to workspace</a>
     <aside class="sidebar">
       <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"></a>
       <nav aria-label="Workspaces">
@@ -22,16 +35,15 @@
       </nav>
       <div class="sidebar-bottom">
         <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16m-11-2v4m6-9v4m-5-9v4"/></svg>Settings</a></nav>
-        <div class="bank-indicator"><span class="bank-dot"></span><span id="bank-name">Browser bank</span></div>
       </div>
     </aside>
 
     <div class="main-shell">
       <header class="toolbar">
-        <button type="button" data-open-bank>Open saved bank</button>
+        <div class="actions"><strong id="bank-name"></strong><button type="button" id="change-bank">Change bank</button></div>
         <div class="actions">
           <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
-          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Import documents</button>
+          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import folder</button>
         </div>
       </header>
       <p id="bank-status" class="notice" role="status" hidden></p>
@@ -50,8 +62,7 @@
           <div class="empty-state" id="bank-empty" hidden>
             <svg class="empty-icon icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zm0 15a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/></svg>
             <h2 id="empty-title">Your question bank is empty</h2>
-            <p id="empty-copy">Import exam PDFs to start building your bank, or open a saved Peep bank.</p>
-            <div class="actions"><button type="button" class="primary" data-import>Import documents</button></div>
+            <p id="empty-copy"></p>
           </div>
           <p class="empty-state" id="no-matches" hidden>No questions match these filters.</p>
           <div class="question-workbench" id="question-workbench" hidden>
@@ -87,9 +98,7 @@
             <label>Document type<select id="source-filter"><option value="">All document types</option></select></label>
           </div>
           <div id="source-tools" class="source-tools actions" hidden>
-            <button type="button" id="load-import">Import from bank folder</button>
             <button type="button" id="add-pdfs">Find missing originals</button>
-            <button type="button" id="connect-bank-folder" hidden>Connect source folder</button>
           </div>
           <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
           <div class="table-scroll" id="catalogue-table" hidden>
@@ -105,12 +114,12 @@
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>
           <header class="view-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
           <div class="settings-list">
-            <section class="settings-row"><div><h2>Bank storage</h2><p>Imports are saved in the browser bank on this device. Use Open saved bank in the toolbar to browse SQLite questions and sources alongside browser imports. The saved folder opens with read access.</p></div></section>
+            <section class="settings-row"><div><h2>Bank storage</h2><p>Source files go in this bank’s import folder. Extracted questions are saved in this browser profile for this bank. Peep reads the bank’s SQLite file for existing questions.</p></div></section>
+            <section class="settings-row" id="earlier-imports" hidden><div><h2>Earlier browser imports</h2><p>Imports from the previous version of Peep are available to copy into the open bank.</p></div><button type="button" id="copy-earlier-imports">Copy earlier imports to this bank</button><p id="earlier-import-status" role="status"></p></section>
             <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect the installed Python runtime and extraction component versions.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
             <section class="settings-row"><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
         </section>
-        <noscript><p>Enable JavaScript to use Peep.</p></noscript>
       </main>
     </div>
   </div>
@@ -124,12 +133,12 @@
   <p id="job-announcement" class="visually-hidden" role="status"></p>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
-    <header class="panel-header"><h2 id="import-title">Import documents</h2><button type="button" data-close-dialog>Close</button></header>
+    <header class="panel-header"><h2 id="import-title">Import folder</h2><button type="button" data-close-dialog>Close</button></header>
     <div class="dialog-body">
-      <p>Choose exam PDFs to add to your browser bank. Peep can extract Cambridge question papers and matching multiple-choice mark schemes. You can keep other PDFs as sources.</p>
-      <div class="actions"><button type="button" id="choose-files">Choose files</button><button type="button" id="choose-folder">Choose folder</button></div>
-      <input id="import-files" type="file" accept=".pdf,application/pdf" multiple hidden>
-      <input id="import-folder" type="file" webkitdirectory multiple hidden>
+      <p id="import-location"></p>
+      <div class="actions"><button type="button" id="refresh-import">Check for new PDFs</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
+      <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
+      <p id="intake-status" class="muted" role="status"></p>
       <p id="import-status" class="muted" role="status"></p>
       <ul id="import-review" class="item-list"></ul>
       <div class="actions">
@@ -140,28 +149,7 @@
     </div>
   </dialog>
 
-  <dialog id="bank-dialog" aria-labelledby="open-bank-title">
-    <header class="panel-header"><h2 id="open-bank-title">Saved bank</h2><button type="button" data-close-dialog>Close</button></header>
-    <div class="dialog-body">
-      <p id="saved-bank-description">Open a Peep folder or SQLite database to browse its questions and sources.</p>
-      <div class="actions" id="bank-start">
-        <button type="button" id="last-bank" hidden>Reopen last folder</button>
-        <button type="button" id="load-bank">Open folder</button>
-        <button type="button" id="open-database">Open database</button>
-        <button type="button" id="new-bank">Create SQLite bank folder</button>
-        <button type="button" id="close-bank" hidden>Close saved bank</button>
-        <button id="open-folder-snapshot" type="button" hidden>Choose folder without direct access</button>
-      </div>
-      <input id="bank-folder" type="file" webkitdirectory multiple hidden>
-      <input id="database-file" type="file" accept=".sqlite,.sqlite3,.db" hidden>
-      <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
-      <form id="create-form" hidden>
-        <p>Create a folder with a Peep SQLite database for use with local tools.</p>
-        <label>Folder name<input id="folder-name" type="text" required maxlength="100"></label>
-        <div class="actions"><button id="create-bank" type="submit" class="primary">Choose location and create</button><button id="cancel-create" type="button">Back</button></div>
-      </form>
-      <p id="folder-status" class="muted" role="status"></p>
-    </div>
-  </dialog>
+  <input id="bank-folder" type="file" webkitdirectory multiple hidden>
+  <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
 </body>
 </html>
