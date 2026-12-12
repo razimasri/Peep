@@ -1,0 +1,107 @@
+"""Platform-neutral, versioned adapter around the canonical SQLite importer.
+
+No browser imports or alternate extraction heuristics belong here. PDFs and
+assets live only in a temporary workspace; callers decide how to persist results.
+"""
+import base64
+from contextlib import closing
+import hashlib
+import importlib.metadata
+import json
+from pathlib import Path
+import sqlite3
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "benchmark"))
+
+API_VERSION = 1
+
+
+def versions():
+    from importers.extraction_versions import COMPONENTS
+    dependencies = {}
+    for name in ("PyMuPDF", "pdfplumber", "pdfminer.six", "Pillow", "matplotlib", "fonttools", "svgelements"):
+        dependencies[name] = importlib.metadata.version(name)
+    return {"api_version": API_VERSION, "components": {key: value.version for key, value in COMPONENTS.items()},
+            "dependencies": dependencies}
+
+
+def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, progress=None):
+    """Extract a registered MCQ paper, optionally with its MCQ mark scheme.
+
+    JSON-safe result; absent means supported but not found, not_extracted means
+    unsupported/not submitted. Failures have explicit error codes, never a fallback.
+    """
+    progress = progress or (lambda phase: None)
+    result = {"api_version": API_VERSION, "status": "failed", "features": {}, "errors": []}
+    for feature in ("paper", "questions", "math", "tables", "diagrams", "mark_scheme",
+                    "examiner_report", "grade_threshold", "syllabus"):
+        result["features"][feature] = {"state": "not_extracted"}
+    try:
+        if Path(filename).name != filename or "/" in filename or "\\" in filename:
+            raise ValueError("Submit a PDF basename, not a filesystem path.")
+        import pymupdf
+        from importers.routing import identify
+        from import_cambridge_mcq import SCHEMA, extract_mcq
+        from presentation import read_question_revision
+        progress("classifying")
+        with pymupdf.open(stream=bytes(data), filetype="pdf") as pdf:
+            if not pdf.page_count or pdf.needs_pass:
+                raise ValueError("PDF is empty or requires a password.")
+            profile = identify(filename, pdf[0].get_text())
+        if profile.extractor != "mcq":
+            result["errors"].append({"code": "unsupported_profile", "message": "Browser API v1 supports MCQ papers; use the native written importer for this profile."})
+            return result
+        with TemporaryDirectory(prefix="peep-extract-") as directory, closing(sqlite3.connect(":memory:")) as conn:
+            root = Path(directory)
+            source = root / filename
+            source.write_bytes(bytes(data))
+            scheme = None
+            if scheme_data is not None:
+                if not scheme_filename or Path(scheme_filename).name != scheme_filename or any(c in scheme_filename for c in "/\\"):
+                    raise ValueError("The mark scheme requires a PDF basename.")
+                if scheme_filename == filename:
+                    raise ValueError("Question paper and mark scheme must have distinct filenames.")
+                scheme = root / scheme_filename
+                scheme.write_bytes(bytes(scheme_data))
+            conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+            progress("extracting")
+            with conn:
+                extract_mcq(conn, source, root / "repository", profile.edition, scheme_path=scheme, profile_key=profile.key)
+            if conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Extraction failed database validation.")
+            progress("serializing")
+            records = {}
+            # Relational snapshot is useful for parity and future persistence adapters.
+            # Volatile run/revision timestamps are deliberately omitted from API v1.
+            for (table,) in conn.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name"):
+                cursor = conn.execute(f'SELECT * FROM "{table}" ORDER BY rowid' if table not in {"paper_entry"} else f'SELECT * FROM "{table}"')
+                columns = [column[0] for column in cursor.description]
+                records[table] = [{key: value for key, value in zip(columns, row) if key not in {"created_at", "started_at"}}
+                                  for row in cursor]
+            result["questions"] = [read_question_revision(conn, row[0]) for row in conn.execute("SELECT id FROM question_revision ORDER BY id")]
+            result["profile"] = profile.key
+            result["records"] = records
+            result["source_sha256"] = hashlib.sha256(bytes(data)).hexdigest()
+            result["provenance"] = versions()
+            result["runs"] = [{"id": row[0], "state": row[1], "components": json.loads(row[2]), "diagnostics": json.loads(row[3])}
+                              for row in conn.execute("SELECT id,state,components_json,diagnostics_json FROM extraction_run ORDER BY id")]
+            result["assets"] = [{"path": row[0], "media_type": row[1], "base64": base64.b64encode((root / "repository" / row[0]).read_bytes()).decode("ascii")}
+                                for row in conn.execute("SELECT relative_path,media_type FROM local_file WHERE media_type <> 'application/pdf' ORDER BY id")]
+            for feature, table in (("paper", "paper"), ("questions", "question"), ("math", "content_math"),
+                                   ("mark_scheme", "mark_scheme")):
+                if feature == "mark_scheme" and scheme is None:
+                    continue
+                result["features"][feature] = {"state": "present" if records[table] else "absent"}
+            for feature, kinds in (("tables", {"table"}), ("diagrams", {"figure", "graph", "matching"})):
+                result["features"][feature] = {"state": "present" if any(row["kind"] in kinds for row in records["content_block"]) else "absent"}
+            result["status"] = "needs_review" if any(run["state"] == "needs_review" for run in result["runs"]) else "succeeded"
+    except Exception as error:
+        result["errors"].append({"code": "extraction_failed", "message": str(error), "type": type(error).__name__})
+        for feature in ("paper", "questions", "math", "tables", "diagrams"):
+            result["features"][feature] = {"state": "failed"}
+        if scheme_data is not None:
+            result["features"]["mark_scheme"] = {"state": "failed"}
+    return result

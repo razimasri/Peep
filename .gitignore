@@ -22,6 +22,7 @@
 
 # Local Python environment and machine files
 /.venv/
+/webui/runtime/
 __pycache__/
 *.py[cod]
 desktop.ini

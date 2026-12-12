@@ -10,7 +10,6 @@ from xml.etree import ElementTree as ET
 
 import pymupdf
 from PIL import Image
-import resvg_py
 from svgelements import Circle, Ellipse, Line, Matrix, Path, Polygon, Polyline, Rect
 
 from pdf_vectors import clipped_svg
@@ -236,6 +235,7 @@ def tonal_svg(native):
 
 
 def render_tonal_svg(svg, width):
+    import resvg_py
     # Render the selected SVG as a transparent overlay. The stored original stays available as SVG.
     return resvg_py.svg_to_bytes(svg_string=tonal_svg(svg).decode("utf-8"), width=max(1, round(width * 4)),
                                 dpi=72.0, skip_system_fonts=True)

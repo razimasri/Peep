@@ -82,3 +82,36 @@ From the repository root with the project virtual environment:
 
 Select local paths for the source, database, library, and review folders.
 Use a fresh database path for each run so review snapshots remain comparable.
+
+## Versioning and maintenance status
+
+Independent extraction component versioning is operational for deterministic
+MCQ, written and MCQ mark-scheme imports, including the loopback folder tool.
+All components begin at revision 1. Meaningful behaviour changes require bumps
+in `importers/extraction_versions.py`; refactoring alone does not. New stages
+must register dependencies and persist provenance. Preserve snapshots during
+all database operations; existing unversioned records remain unknown.
+See [architecture, dependencies and limitations](../schema/extraction-versioning.md).
+The browser runs the canonical Python code in a Pyodide worker and contains no separate extraction heuristics.
+
+Automatic background maintenance remains future work. The interface and read-only
+planning helper exist, but operational work still includes job persistence,
+whole-bank scans and access priorities, selective/document rerun adapters,
+validation, atomic activation, stable identifier and annotation reconciliation,
+viewer revision pinning, bounded retries, deduplication, resource budgets and
+interruption recovery. Do not enable maintenance until the documented safety
+contract has been implemented and verified.
+
+## Browser integration status
+
+Browser integration is now an active foundation for UI development. The static
+MCQ demonstration executes the canonical Python importer in a reusable Web Worker,
+returns API v1 structured results/provenance, and supports cancellation by worker
+termination. Native/browser synthetic parity covers text/Unicode, math, table
+cells, source geometry, vectors, raster assets, MCQ answers and component versions.
+The build generates Python sources and pins runtime assets; Pages deploys them.
+See [the browser architecture](../schema/browser-extraction.md).
+
+Next: expose written extraction through this interface, expand embedded-font and
+rendering coverage, align dependency versions where practical, and add reviewed
+bank persistence. Automatic maintenance remains a separate future milestone.

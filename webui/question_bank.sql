@@ -189,6 +189,7 @@ CREATE TABLE extraction_run (
     document_id INTEGER NOT NULL REFERENCES document(id),
     importer_name TEXT NOT NULL,
     importer_version TEXT NOT NULL,
+    components_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(components_json)),
     profile_key TEXT NOT NULL,
     profile_version TEXT NOT NULL,
     configuration_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(configuration_json)),

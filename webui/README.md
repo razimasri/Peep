@@ -49,17 +49,20 @@ Opening a Peep folder shows the question browser mockup with sample content. **O
 
 ## Extract exam papers
 
-Open **Existing folder tools** and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
+The **Extract papers** action opens `python-extraction.html`. It runs the
+canonical Python MCQ pipeline in a Pyodide Web Worker, using local PDFs without
+uploading them. Choose a supported question paper and optional MCQ mark scheme;
+inspect questions, math, tables, diagrams and provenance. This initial demo
+returns results without changing an existing bank. Written extraction remains
+native. There are no independent JavaScript extraction heuristics.
 
-PDF.js 6.5.438 is served from `vendor/pdfjs-6.5.438/` with its upstream licence. No extraction service or API key is required.
-
-With writable folder access, successful imports organise PDFs beneath
-`repository/Cambridge/IGCSE/<syllabus>/<year>/` using standard paper filenames.
-Different source versions receive numeric suffixes. The database records each
-repository path and source hash. After verifying the saved database and repository
-copies, Peep deletes matching PDFs from `import/`. A cleanup failure is reported
-and can be retried by extracting again. Download-only sessions retain the intake
-files for the next folder opening.
+Before local use, run `python tools/build_browser.py --dependencies`, then
+`python tools/serve_browser.py` from the repository root. Open
+`http://127.0.0.1:8000/python-extraction.html`. The Pages deployment generates and
+publishes the same runtime assets. See the [browser architecture and parity
+guide](../schema/browser-extraction.md) for exact dependency pins, unsupported
+operations, licensing and tests. The native loopback folder tool remains an
+optional way to import MCQ pairs into a bank.
 
 ## GitHub Pages
 
