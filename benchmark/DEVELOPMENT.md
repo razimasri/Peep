@@ -115,3 +115,14 @@ See [the browser architecture](../schema/browser-extraction.md).
 Next: expose written extraction through this interface, expand embedded-font and
 rendering coverage, align dependency versions where practical, and add reviewed
 bank persistence. Automatic maintenance remains a separate future milestone.
+
+## AI-assisted documents and syllabus storage
+
+The proposed [AI document contract](../schema/ai-document/README.md) supports
+external-AI interpretation now and a future API provider through the same format.
+Schema design prioritises local 0654 2028–2029, with historical editions and
+0500/0478/0580 comparisons. JSON schema, prompt, synthetic example and draft
+validation tooling exist. Database staging SQL is a tested proposal, not a live
+migration or importer. Source-manifest export, review UI, normalized rich syllabus
+storage and transactional projection remain future work. Any document can use
+the generic profile; a dedicated syllabus PDF parser is not a prerequisite.

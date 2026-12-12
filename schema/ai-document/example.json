@@ -1,0 +1,155 @@
+{
+  "contract": "peep.ai-document",
+  "contract_version": 1,
+  "profile": {
+    "name": "syllabus",
+    "version": 1
+  },
+  "sources": [
+    {
+      "id": "doc1",
+      "filename": "original-demo.pdf",
+      "sha256": null,
+      "page_count": 1,
+      "document_kind": "syllabus"
+    }
+  ],
+  "producer": {
+    "mode": "external_ai",
+    "provider": null,
+    "model": null,
+    "prompt_template": "peep-ai-document-v1",
+    "prompt_sha256": null,
+    "produced_at": null,
+    "component_versions": {}
+  },
+  "coverage": [
+    {
+      "scope": "subject_content",
+      "source_id": "doc1",
+      "page_indexes": [
+        0
+      ],
+      "state": "partial",
+      "node_ids": [
+        "unit1",
+        "outcome1"
+      ],
+      "reason": "Synthetic example covers one unit only."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "unit1",
+      "kind": "topic",
+      "parent_id": null,
+      "position": 0,
+      "printed_label": "1",
+      "title": "Measurement",
+      "content_sets": [
+        "core"
+      ],
+      "blocks": [],
+      "attributes": {},
+      "evidence": [
+        {
+          "source_id": "doc1",
+          "page_index": 0,
+          "printed_page": "1",
+          "bbox": null
+        }
+      ]
+    },
+    {
+      "id": "outcome1",
+      "kind": "outcome",
+      "parent_id": "unit1",
+      "position": 0,
+      "printed_label": "1",
+      "title": "Compare lengths",
+      "content_sets": [
+        "core"
+      ],
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "Compare two lengths using the same unit.",
+          "latex": null,
+          "data": {},
+          "evidence": [
+            {
+              "source_id": "doc1",
+              "page_index": 0,
+              "printed_page": "1",
+              "bbox": null
+            }
+          ]
+        }
+      ],
+      "attributes": {},
+      "evidence": [
+        {
+          "source_id": "doc1",
+          "page_index": 0,
+          "printed_page": "1",
+          "bbox": null
+        }
+      ]
+    }
+  ],
+  "relations": [],
+  "issues": [],
+  "syllabus": {
+    "identity": {
+      "awarding_body": "Example Board",
+      "qualification": "Example Certificate",
+      "code": "DEMO",
+      "title": "Example subject",
+      "exam_years": [
+        2028,
+        2029
+      ],
+      "publication_version": "1",
+      "published_date_text": null,
+      "evidence": [
+        {
+          "source_id": "doc1",
+          "page_index": 0,
+          "printed_page": "1",
+          "bbox": null
+        }
+      ]
+    },
+    "content_sets": [
+      {
+        "id": "core",
+        "label": "Core",
+        "evidence": [
+          {
+            "source_id": "doc1",
+            "page_index": 0,
+            "printed_page": "1",
+            "bbox": null
+          }
+        ]
+      }
+    ],
+    "tracks": [
+      {
+        "id": "core_route",
+        "label": "Core route",
+        "includes_content_sets": [
+          "core"
+        ],
+        "evidence": [
+          {
+            "source_id": "doc1",
+            "page_index": 0,
+            "printed_page": "1",
+            "bbox": null
+          }
+        ]
+      }
+    ]
+  }
+}

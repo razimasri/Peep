@@ -2,6 +2,10 @@
 
 [SQLite question bank schema](question_bank.sql). The Python importers and browser bank use this storage model. The published browser copy is checked against it before deployment.
 
+See [AI-assisted document and syllabus storage](ai-document/README.md) for the
+newer cross-subject design, external-AI interchange contract and proposed staging
+tables. These proposals do not change the live bank schema yet.
+
 ## Corpus reviewed
 
 | Local 2025 folder | Question papers | Mark schemes | Other PDFs |

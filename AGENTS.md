@@ -22,3 +22,8 @@ and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
 - Maintenance is a future worker. Do not start background extraction, sweep the
   catalogue, or replace existing content as part of ordinary versioning changes.
 - Keep local PDFs, banks, generated reviews and user work out of commits.
+- AI-assisted document interpretation is an optional route for any document,
+  including external-AI responses. Follow `schema/ai-document/README.md` and its
+  versioned contract; preserve source evidence, coverage and unknown provenance.
+  Validate and review drafts before projection into the bank. Do not invent a
+  deterministic syllabus component or copy current heuristic versions onto AI work.
