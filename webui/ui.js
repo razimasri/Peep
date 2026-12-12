@@ -18,10 +18,13 @@ export const seriesKey = (identity) => identity ? JSON.stringify(identity.slice(
 
 const names = { s: "May/June", m: "February/March", w: "October/November" };
 
+export const sessionLabel = (board, code) => board === "Cambridge" && Object.hasOwn(names, code) ? names[code] : code;
+
 export function paperLabel(identity) {
   if (!identity) return "";
-  const [, syllabus, year, series, component, variant] = identity;
-  return [`${syllabus}/${component}${variant}`, names[series] ?? series, year].filter(Boolean).join(" · ");
+  const [board, syllabus, year, series, component, variant] = identity;
+  const code = [syllabus, [component, variant].filter(Boolean).join("")].filter(Boolean).join("/");
+  return [code, sessionLabel(board, series), year].filter(Boolean).join(" · ");
 }
 
 export function element(tag, text = "", className = "") {
