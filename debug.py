@@ -55,7 +55,7 @@ def draw_bbox(shape, bbox, colour, width=1, *, layer=0, stroke_opacity=1):
 
 
 def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False, *,
-                   overlay_font=None, layer=0, horizontal_scale=1):
+                   overlay_font=None, layer=0, horizontal_scale=1, vertical_scale=1):
 
     text = item.text
 
@@ -70,7 +70,7 @@ def draw_text_item(page, item, colour, font_paths, x=None, y=None, strip=False, 
         page.insert_font(fontname=item.font, fontbuffer=overlay_font.buffer)
         position = pymupdf.Point(x, y)
         angle = -degrees(atan2(item.direction[1], item.direction[0]))
-        transform = pymupdf.Matrix(horizontal_scale, 1).prerotate(angle)
+        transform = pymupdf.Matrix(horizontal_scale, vertical_scale).prerotate(angle)
         page.insert_text(position, text, fontname=item.font, fontsize=item.size, color=colour,
                          morph=(position, transform), overlay=True, oc=layer)
         return

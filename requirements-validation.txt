@@ -1,0 +1,2 @@
+# Development/import-contract validation only; not a browser engine dependency.
+jsonschema==4.25.1

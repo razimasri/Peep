@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 import re
 
 import pymupdf
+from svgelements import CubicBezier
 
 from .layout_common import Block, centre, normalize, union, within
 
@@ -16,6 +17,8 @@ FIGURE_CAPTION = re.compile(r"^Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$", re.I)
 SUPPLY_LABEL = re.compile(r"\d+(?:\.\d+)?\s*[kmuµ]?V\s+(?:a\.c\.|d\.c\.)", re.I)
 MATCH_REQUEST = re.compile(r"\b(?:draw (?:one )?lines? from each|match each)\b", re.I)
 PAGE_LIMIT = 788
+EXAMINER_HEADING = re.compile(r"\bFor\s+Examiner['’]s\s+Use\b\s*:?", re.I)
+COPYRIGHT_FOOTER = re.compile(r"^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b)", re.I)
 
 
 @dataclass
@@ -46,13 +49,42 @@ def body_line(line):
     box = line["bbox"]
     return (bool(text) and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text)
             and 48 <= box[1] < PAGE_LIMIT and box[2] > 44 and box[0] < 553
+            and not EXAMINER_HEADING.fullmatch(text)
             and not re.match(r"^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|"
+                             r"Please turn over for Question \d+\.?$|"
                              r"\d{4}/\d{2}/[A-Z]/|[#*]\s*\d{4,})", text, re.I))
+
+
+def examiner_margin(data, paths):
+    for path in paths:
+        left, top, right, bottom = path["rect"]
+        if left < data["width"] * .8 or right - left > 1 or bottom - top < data["height"] * .7:
+            continue
+        heading = " ".join(line["text"].strip() for line in data["lines"].values()
+                           if line["bbox"][0] > right and top - 2 <= line["bbox"][1] <= top + 45)
+        if EXAMINER_HEADING.search(heading):
+            return left
+    return None
 
 
 def row_order(entry):
     _, line = entry
     return round(line["bbox"][1] / 3), line["bbox"][0]
+
+
+def split_examiner_heading(data):
+    corner = sorted(
+        ((key, line) for key, line in data["lines"].items()
+         if line["bbox"][0] >= data["width"] * .8 and line["bbox"][1] <= data["height"] * .2),
+        key=row_order,
+    )
+    for start in range(len(corner)):
+        for length in (2, 3):
+            group = corner[start:start + length]
+            if len(group) == length and group[-1][1]["bbox"][1] - group[0][1]["bbox"][1] <= 45:
+                if EXAMINER_HEADING.fullmatch(" ".join(line["text"].strip() for _, line in group)):
+                    return {key for key, _ in group}
+    return set()
 
 
 def glyph_fragment(line, raw, text):
@@ -119,9 +151,15 @@ class WrittenLayout:
     def current(self):
         return self.parts.get((self.question, self.path))
 
-    def page(self, number, data, raw):
+    def page(self, number, data, raw, margin=None):
         boundaries = [(48, self.current())]
-        lines = {key: line for key, line in data["lines"].items() if body_line(line)}
+        heading = split_examiner_heading(data) if margin is None else set()
+        footer_top = min((line["bbox"][1] for line in data["lines"].values()
+                          if line["bbox"][1] >= data["height"] * .65
+                          and COPYRIGHT_FOOTER.match(line["text"].strip())), default=PAGE_LIMIT)
+        lines = {key: line for key, line in data["lines"].items()
+                 if key not in heading and line["bbox"][1] < footer_top
+                 and (margin is None or line["bbox"][0] < margin) and body_line(line)}
         for key, line in sorted(lines.items(), key=row_order):
             raw_text = line["text"]
             text = normalize(line)
@@ -215,24 +253,100 @@ def figure_windows(part, page_index):
     return windows
 
 
-def store_group(part, page_index, box, members, kind):
+def leader_labels(blocks, box, leaders):
+    labels = []
+    for block in blocks:
+        left, top, right, bottom = block.box
+        height = bottom - top
+        for start, end in leaders:
+            if not within(box, union(((start.x, start.y, start.x, start.y),
+                                      (end.x, end.y, end.x, end.y))), 1):
+                continue
+            if any(top <= near.y <= bottom and min(abs(near.x - left), abs(near.x - right)) <= height / 2
+                   and not left <= far.x <= right for near, far in ((start, end), (end, start))):
+                labels.append(block)
+                break
+    return labels + [block for block in blocks if any(
+        abs(block.box[0] - label.box[0]) <= 2
+        and 0 <= block.box[1] - label.box[3] <= (label.box[3] - label.box[1]) / 2
+        and block.box[2] <= label.box[2] + 2 for label in labels
+    )]
+
+
+def store_group(part, page_index, box, members, kind, leaders=()):
     owner = Block(kind, box, rasters=tuple(image for image in members if image is not None))
     blocks = part.blocks[page_index]
+    candidates = []
     for block in blocks:
         value = part.text_overrides.get(id(block), "")
-        if (block.kind == "text" and len(value) <= 62 and not value.endswith(("?", ":"))
-                and within(box, block.box, 4) and not FIGURE_CAPTION.fullmatch(value)):
-            block.owner = owner
+        decision_value = bool(re.fullmatch(r"[\d\s.+*/<>=!()−–-]+\?", value))
+        if (block.kind == "text" and len(value) <= 62
+                and (not value.endswith(("?", ":")) or decision_value)
+                and not FIGURE_CAPTION.fullmatch(value)):
+            if within(box, block.box, 4):
+                block.owner = owner
+            elif block.owner is None and not value.endswith("."):
+                candidates.append(block)
+    for block in leader_labels(candidates, box, leaders):
+        block.owner = owner
     blocks.append(owner)
 
 
-def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=()):
+def path_bounds(path):
+    if not any(item[0] == "c" for item in path["items"]):
+        return tuple(path["rect"])
+    # PDF drawing rectangles include Bézier control points beyond the painted curve.
+    boxes = []
+    for operator, *points in path["items"]:
+        if operator == "c":
+            boxes.append(CubicBezier(*(tuple(point) for point in points)).bbox())
+        elif operator == "l":
+            boxes.append(union([(point.x, point.y, point.x, point.y) for point in points]))
+        else:
+            return tuple(path["rect"])
+    return union(boxes)
+
+
+def inline_artwork(box, blocks):
+    left, _, right, _ = box
+    y = centre(box)[1]
+    row = [block for block in blocks if block.kind == "text" and block.box[1] <= y <= block.box[3]]
+    return (any(0 <= left - block.box[2] <= 5 for block in row)
+            and any(0 <= block.box[0] - right <= 5 for block in row))
+
+
+def raster_answer_lines(images):
+    """Join rows of small raster tiles used to print dotted response lines."""
+    rows = defaultdict(list)
+    for index, image in enumerate(images):
+        left, top, right, bottom = image["bbox"]
+        if 0 < right - left <= 4 and 0 < bottom - top <= 2.5:
+            rows[round(top + bottom)].append((index, image["bbox"]))
+
+    for row in rows.values():
+        run = []
+        for index, box in sorted(row, key=lambda item: item[1][0]):
+            if run:
+                previous = run[-1][1]
+                width = previous[2] - previous[0]
+                if not width * .5 <= box[0] - previous[0] <= width + 1:
+                    if len(run) >= 8:
+                        yield run
+                    run = []
+            run.append((index, box))
+        if len(run) >= 8:
+            yield run
+
+
+def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), margin=None):
     parts = {id(part): part for _, part in boundaries if part is not None}
     windows = {key: figure_windows(part, page.number) for key, part in parts.items()}
     tables = []
     for table in plumber_page.find_tables():
         box = tuple(table.bbox)
         if box[1] < 48 or box[3] > PAGE_LIMIT or box[2] - box[0] < 30 or box[3] - box[1] < 16:
+            continue
+        if margin is not None and box[2] >= margin:
             continue
         part = owned_at(boundaries, centre(box)[1])
         if part is None:
@@ -251,10 +365,11 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=()):
         part.text_overrides[id(block)] = "\n".join(normalize(lines[n]) for n in ids)
 
     graphics = defaultdict(list)
+    leaders = defaultdict(list)
     for path in paths:
         if path["seqno"] in excluded:
             continue
-        box = tuple(path["rect"])
+        box = path_bounds(path)
         # Filter page furniture and isolated dots. A short stroke inside a diagram
         # is retained by the native replay once the diagram's larger region is found.
         if not (43 <= box[0] <= box[2] <= 554 and 48 <= box[1] <= box[3] <= PAGE_LIMIT):
@@ -266,11 +381,24 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=()):
         part = owned_at(boundaries, centre(box)[1])
         if part is not None:
             graphics[id(part)].append((box, None))
+            if path["type"] == "s" and len(path["items"]) == 1 and path["items"][0][0] == "l":
+                leaders[id(part)].append(path["items"][0][1:])
     if page.get_image_info():
-        for image in (block for block in page.get_text("dict")["blocks"] if block["type"] == 1):
+        images = [block for block in page.get_text("dict")["blocks"] if block["type"] == 1]
+        answer_tiles = set()
+        for run in raster_answer_lines(images):
+            box = union(box for _, box in run)
+            part = owned_at(boundaries, centre(box)[1])
+            if part is not None and box[1] >= 48 and box[3] <= PAGE_LIMIT and (margin is None or box[2] < margin):
+                part.blocks[page.number].append(Block("response_space", box, response_shape="dotted"))
+                answer_tiles.update(index for index, _ in run)
+        for index, image in enumerate(images):
+            if index in answer_tiles:
+                continue
             box = tuple(image["bbox"])
             part = owned_at(boundaries, centre(box)[1])
-            if part is not None and box[1] >= 48 and box[3] <= PAGE_LIMIT:
+            if (part is not None and box[1] >= 48 and box[3] <= PAGE_LIMIT
+                    and (margin is None or box[2] < margin)):
                 graphics[id(part)].append((box, image))
     for key, part in parts.items():
         items = graphics[key]
@@ -289,9 +417,9 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=()):
                 boxes = [box for box, _ in panels] + [block.box for block in within_window]
                 store_group(part, page.number, union(boxes), [member for _, member in panels], kind)
         for box, members in visual_groups(items):
-            if box[2] - box[0] < 12 or box[3] - box[1] < 8:
+            if box[2] - box[0] < 12 or (box[3] - box[1] < 8 and not inline_artwork(box, part.blocks[page.number])):
                 continue
-            store_group(part, page.number, box, members, "figure")
+            store_group(part, page.number, box, members, "figure", leaders[key])
 
 
 def response_kind(part, descendants):

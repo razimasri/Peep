@@ -17,7 +17,7 @@ from importers.cambridge.cambridge import get_elements, meta_data_check, questio
 from importers.cambridge.mcq_layout import boilerplate, question_layout, question_lines, scheme_rows, union
 from cambridge_mcq_math import expressions
 from cambridge_store import CambridgeStore, SCHEMA
-from extract_0654_m25 import page_evidence
+from importers.cambridge.evidence import page_evidence
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
 
@@ -172,6 +172,7 @@ def extract_pair(conn, question_path, scheme_path, library, edition):
 
 
 def import_mcq(question_path, database, library, edition, *, scheme_path=None, profile_key=None):
+    from local_store import finish_sources
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="mcq-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
@@ -185,6 +186,7 @@ def import_mcq(question_path, database, library, edition, *, scheme_path=None, p
                 raise ValueError("The heuristic database failed integrity checks.")
             print(f"{questions} questions, {choices} choices")
         draft.replace(database)
+    finish_sources(database, library, [question_path] + ([scheme_path] if scheme_path is not None else []))
 
 
 def import_pair(question_path, scheme_path, database, library, edition):

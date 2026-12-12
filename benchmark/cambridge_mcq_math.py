@@ -74,6 +74,68 @@ def fraction_choices(page, layout, sources, rules):
         )
 
 
+def fenced_fraction_choices(page, layout, sources, rules):
+    """Assemble a numeric fraction enclosed by a matching pair of Symbol delimiters."""
+    pieces = ("\uf8eb\uf8ec\uf8ed", "\uf8f6\uf8f7\uf8f8")
+    candidates = [
+        (block, visible) for block in layout
+        if (visible := [g for g in sources.get(id(block), ()) if not g[0].isspace()])
+    ]
+    used = set()
+    for seed, anchors in candidates:
+        if not seed.choice or len(anchors) != 1 or anchors[0][0] != pieces[0][0] or anchors[0][3] != "Symbol":
+            continue
+        height = anchors[0][4]
+        top = seed.box[1]
+        same_choice = [(block, glyphs) for block, glyphs in candidates if block.choice == seed.choice
+                       and top - height / 4 <= block.box[1] <= top + 2 * height]
+        fences = []
+        for spec in pieces:
+            fence = [(block, glyphs) for block, glyphs in same_choice
+                     if len(glyphs) == 1 and glyphs[0][3] == "Symbol" and glyphs[0][0] in spec]
+            fence.sort(key=lambda entry: entry[0].box[1])
+            if ("".join(glyphs[0][0] for _, glyphs in fence) != spec
+                    or max(block.box[0] for block, _ in fence) - min(block.box[0] for block, _ in fence) > height / 4):
+                break
+            fences.append(fence)
+        if len(fences) != 2:
+            continue
+        left, right = fences
+        x0, x1 = left[0][0].box[2], right[0][0].box[0]
+        fractions = [(block, glyphs) for block, glyphs in same_choice
+                     if x0 <= centre(block.box)[0] <= x1 and all(g[0].isdigit() for g in glyphs)]
+        fractions.sort(key=lambda entry: entry[0].box[1])
+        if len(fractions) != 2:
+            continue
+        (upper, numer), (lower, denom) = fractions
+        bars = [rule for rule in rules if rule.height <= height / 10 and x0 - 1 <= rule.x0 < rule.x1 <= x1 + 1
+                and numer[0][2][1] < rule.y0 < denom[0][2][1]
+                and rule.x0 <= centre(upper.box)[0] <= rule.x1 and rule.x0 <= centre(lower.box)[0] <= rule.x1]
+        if len(bars) != 1:
+            continue
+        unit = [(block, glyphs) for block, glyphs in candidates if id(block) not in used
+                and right[0][0].box[2] <= block.box[0] <= right[0][0].box[2] + height / 2
+                and abs(glyphs[0][2][1] - bars[0].y0) <= height / 2
+                and re.fullmatch(r"[A-Za-z]{1,3}", "".join(g[0] for g in glyphs))]
+        if len(unit) > 1:
+            continue
+        a, b = ("".join(g[0] for g in number) for number in (numer, denom))
+        text = f"({a}/{b})"
+        latex = rf"\left(\frac{{{a}}}{{{b}}}\right)"
+        if unit:
+            value = "".join(g[0] for g in unit[0][1])
+            text += f" {value}"
+            latex += rf"\,\mathrm{{{value}}}"
+        items = [*left, *right, *fractions, *unit]
+        if any(id(block) in used for block, _ in items):
+            continue
+        used.update(id(block) for block, _ in items)
+        yield [block for block, _ in items], formula_block(
+            page, seed.choice, (n for block, _ in items for n in block.lines),
+            [g for _, glyphs in items for g in glyphs], text, latex, (tuple(bars[0]),),
+        )
+
+
 def decay_equations(page, layout, lines, glyphs, arrows):
     for arrow in layout:
         if arrow.kind != "figure" or arrow.rasters or not any(
@@ -128,6 +190,12 @@ def merge_composite_math(layout, lines, glyphs, page):
     rendered = {}
     arrows = [path for path in paths if is_outline_arrow(path)]
     for inputs, (block, record) in decay_equations(page, layout, lines, glyphs, arrows):
+        consumed.update(map(id, inputs))
+        replacements.append(block)
+        rendered[id(block)] = record
+
+    available = [block for block in layout if id(block) not in consumed]
+    for inputs, (block, record) in fenced_fraction_choices(page, available, sources, rules):
         consumed.update(map(id, inputs))
         replacements.append(block)
         rendered[id(block)] = record

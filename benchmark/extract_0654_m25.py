@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -15,6 +16,8 @@ import pymupdf
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from importers.cambridge.evidence import page_evidence
 WORK = ROOT / "generated" / "0654-m25-work"
 LIBRARY = ROOT / "repository" / "benchmark" / "0654-m25"
 REVIEW = ROOT / "generated" / "0654-m25-review"
@@ -124,33 +127,6 @@ def source_paths():
     if not expected <= paths.keys():
         raise ValueError("Missing source files: " + ", ".join(sorted(expected - paths.keys())))
     return [paths[name] for name in sorted(expected)]
-
-
-def page_evidence(page):
-    flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
-    lines = []
-    for block in page.get_text("dict", flags=flags, sort=False)["blocks"]:
-        for line in block.get("lines", []):
-            spans = [
-                {"text": span["text"], "font": span["font"], "flags": span["flags"],
-                 "origin": span["origin"], "size": span["size"],
-                 "bbox": tuple(round(value, 2) for value in span["bbox"])}
-                for span in line["spans"]
-            ]
-            if not any(span["text"].strip() for span in spans):
-                continue
-            lines.append({
-                "text": "".join(span["text"] for span in line["spans"]).strip(),
-                "bbox": tuple(round(value, 2) for value in line["bbox"]),
-                "direction": line["dir"],
-                "spans": spans,
-            })
-    lines.sort(key=lambda line: (round(line["bbox"][1] / 3), line["bbox"][0]))
-    return {
-        "width": page.rect.width, "height": page.rect.height, "rotation": page.rotation,
-        "printed_label": page.get_label() or None,
-        "lines": {str(index): line for index, line in enumerate(lines, 1)},
-    }
 
 
 def make_manifest():

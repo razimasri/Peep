@@ -11,6 +11,21 @@ from render_0654_m25_overlay import Paint, mixed_font_glyphs, original_typograph
 
 
 class OverlayTests(unittest.TestCase):
+    def test_mirrored_text_and_upside_down_text_keep_distinct_transforms(self):
+        with pymupdf.open() as pdf:
+            page = pdf.new_page()
+            mirrored = pymupdf.Point(80, 60)
+            rotated = pymupdf.Point(120, 60)
+            page.insert_text(mirrored, "+", morph=(mirrored, pymupdf.Matrix(-1, 1)))
+            page.insert_text(rotated, "-", morph=(rotated, pymupdf.Matrix(-1, -1)))
+            typography = original_typography(page)
+            for line in page_evidence(page)["lines"].values():
+                item = Paint(line["bbox"], line["text"], line["text"], "text", "figure_label")
+                fonts = Mock()
+                paint_text(page, item, [line], typography, fonts, 0, set())
+                self.assertEqual(fonts.paint.call_args.kwargs["direction"], (-1, 0))
+                self.assertEqual(fonts.paint.call_args.kwargs["reflected"], line["text"] == "+")
+
     def test_mixed_font_keeps_original_glyph_per_position(self):
         # Model a PDF mapping two glyph IDs to the same Unicode letter.
         page = Mock()

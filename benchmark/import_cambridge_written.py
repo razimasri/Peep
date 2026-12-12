@@ -13,10 +13,10 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cambridge_store import CambridgeStore, SCHEMA
-from extract_0654_m25 import page_evidence
+from importers.cambridge.evidence import page_evidence
 from importers.cambridge.cambridge import meta_data_check, set_exam_data
 from importers.cambridge.layout_common import centre, union
-from importers.cambridge.written_layout import WrittenLayout, page_artwork, reference_page, response_kind
+from importers.cambridge.written_layout import WrittenLayout, examiner_margin, page_artwork, reference_page, response_kind
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
 from written_notation import page_notation
@@ -25,13 +25,16 @@ from written_notation import page_notation
 class WrittenImporter(CambridgeStore):
     importer_name = "cambridge-heuristic-written"
     profile_key = "cambridge-numbered-written"
-    version = "5"
+    version = "8"
 
     def paper(self, metadata, cover, edition):
         exam = set_exam_data(metadata)
         if len(exam.syllabus) != 1:
             raise ValueError("This layout requires a single-syllabus cover.")
-        format_match = re.search(r"\bPaper \d\s+(Theory\s*\((Core|Extended)\)|Alternative to Practical)",
+        headings = r"Theory\s*\((Core|Extended)\)|Alternative to Practical"
+        if exam.syllabus == ["0478"]:
+            headings += r"|Computer Systems|Algorithms,\s*Programming and Logic"
+        format_match = re.search(rf"\bPaper \d\s+({headings})",
                                  cover, re.I)
         maximum = re.search(r"\btotal mark for this paper is\s+(\d+)", cover, re.I)
         if format_match is None or maximum is None:
@@ -65,11 +68,14 @@ class WrittenImporter(CambridgeStore):
                 self.insert("resource_source", resource_id=resource, position=0, region_id=region)
                 continue
             glyphs = glyphs_for(page)
-            boundaries, lines = model.page(page.number, source, glyphs)
+            paths = page.get_drawings()
+            margin = examiner_margin(source, paths)
+            boundaries, lines = model.page(page.number, source, glyphs, margin)
             if any(owner is not None for _, owner in boundaries):
-                paths = page.get_drawings()
+                if margin is not None:
+                    paths = [path for path in paths if path["rect"].x1 < margin]
                 excluded = page_notation(page, lines, glyphs, boundaries, paths)
-                page_artwork(page, plumber.pages[page.number], boundaries, lines, paths, excluded)
+                page_artwork(page, plumber.pages[page.number], boundaries, lines, paths, excluded, margin)
         self.issues.extend(model.issues)
         return model.parts
 
@@ -124,40 +130,48 @@ class WrittenImporter(CambridgeStore):
         return roots
 
 
+def extract_written(conn, source, library, edition, *, profile_key=None):
+    """Extract into the caller's transaction; shared by native and browser adapters."""
+    with pymupdf.open(source) as pdf, pdfplumber.open(source) as plumber:
+        cover = pdf[0].get_text()
+        matches, metadata = meta_data_check(source, cover)
+        if not matches or metadata["type"] != "qp":
+            raise ValueError("The question-paper filename and cover do not match.")
+        if any(page.rotation for page in pdf):
+            raise ValueError("Rotated pages are outside the current written profile.")
+        store = WrittenImporter(conn, library, profile_key=profile_key)
+        paper, maximum = store.paper(metadata, cover, edition)
+        evidence = [page_evidence(page) for page in pdf]
+        document, run = store.register(source, "question_paper", paper, metadata, evidence)
+        parts = store.layout(pdf, plumber, evidence, paper, document)
+        roots = store.write_questions(pdf, evidence, paper, document, run, parts)
+        if not roots:
+            raise ValueError("No written questions found.")
+        leaf_marks = sum(part.marks or 0 for (question, path), part in parts.items()
+                         if not any(q == question and other != path and (not path or other.startswith(path + "/"))
+                                    for q, other in parts))
+        if leaf_marks != maximum:
+            store.issues.append({"reason": "part marks differ from cover total",
+                                 "printed": maximum, "extracted": leaf_marks})
+        store.finish(run)
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
+            "PRAGMA foreign_key_check",
+        ).fetchone():
+            raise ValueError("The written extraction failed SQLite integrity checks.")
+        print(f"{source.stem}: {len(roots)} questions, {len(parts)} parts, {leaf_marks}/{maximum} marks")
+        return len(roots), len(parts)
+
+
 def import_written(source, database, library, edition, *, profile_key=None):
+    from local_store import finish_sources
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="written-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
-        with closing(sqlite3.connect(draft)) as conn, conn, pymupdf.open(source) as pdf, pdfplumber.open(source) as plumber:
+        with closing(sqlite3.connect(draft)) as conn, conn:
             conn.executescript(SCHEMA.read_text(encoding="utf-8"))
-            cover = pdf[0].get_text()
-            matches, metadata = meta_data_check(source, cover)
-            if not matches or metadata["type"] != "qp":
-                raise ValueError("The question-paper filename and cover do not match.")
-            if any(page.rotation for page in pdf):
-                raise ValueError("Rotated pages are outside the current written profile.")
-            store = WrittenImporter(conn, library, profile_key=profile_key)
-            paper, maximum = store.paper(metadata, cover, edition)
-            evidence = [page_evidence(page) for page in pdf]
-            document, run = store.register(source, "question_paper", paper, metadata, evidence)
-            parts = store.layout(pdf, plumber, evidence, paper, document)
-            roots = store.write_questions(pdf, evidence, paper, document, run, parts)
-            if not roots:
-                raise ValueError("No written questions found.")
-            leaf_marks = sum(part.marks or 0 for (question, path), part in parts.items()
-                             if not any(q == question and other != path and (not path or other.startswith(path + "/"))
-                                        for q, other in parts))
-            if leaf_marks != maximum:
-                store.issues.append({"reason": "part marks differ from cover total",
-                                     "printed": maximum, "extracted": leaf_marks})
-            store.finish(run)
-            if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
-                "PRAGMA foreign_key_check",
-            ).fetchone():
-                raise ValueError("The written extraction failed SQLite integrity checks.")
-            print(f"{source.stem}: {len(roots)} questions, {len(parts)} parts, {leaf_marks}/{maximum} marks")
+            extract_written(conn, source, library, edition, profile_key=profile_key)
         draft.replace(database)
-
+    finish_sources(database, library, [source])
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

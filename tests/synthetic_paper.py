@@ -1,0 +1,84 @@
+"""Original, redistributable PDF fixtures generated in memory, never exam papers."""
+import io
+import pymupdf
+from PIL import Image
+
+
+def original_font():
+    """Tiny font with original outlines for embedded Unicode/font parity."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    builder = FontBuilder(1000, isTTF=True)
+    names = [".notdef", "space", "check", "cross"]
+    builder.setupGlyphOrder(names)
+    glyphs = {}
+    for name in names:
+        pen = TTGlyphPen(None)
+        if name in {"check", "cross"}:
+            points = [(60, 200), (220, 40), (540, 540), (460, 600), (210, 220)] if name == "check" else [(60, 80), (140, 20), (540, 580), (460, 640)]
+            pen.moveTo(points[0])
+            for point in points[1:]:
+                pen.lineTo(point)
+            pen.closePath()
+        glyphs[name] = pen.glyph()
+    builder.setupGlyf(glyphs)
+    builder.setupHorizontalMetrics({name: (650, 0) for name in names})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupCharacterMap({32: "space", 0x2713: "check", 0x2717: "cross"})
+    builder.setupNameTable({"familyName": "Peep Fixture", "styleName": "Regular", "uniqueFontIdentifier": "PeepFixture1", "fullName": "Peep Fixture Regular", "psName": "PeepFixture"})
+    builder.setupOS2(sTypoAscender=800, sTypoDescender=-200, usWinAscent=800, usWinDescent=200)
+    builder.setupPost()
+    output = io.BytesIO()
+    builder.save(output)
+    return output.getvalue()
+
+
+def question_pdf(*, artwork=False):
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 70), "Cambridge IGCSE\n0654/12\nPaper 1 Multiple Choice (Core)\nFebruary/March 2025\nQuestion Paper\nThe total mark for this paper is 1.")
+        page = pdf.new_page()
+        page.insert_text((49, 70), "1", fontname="hebo")
+        page.insert_text((75, 70), "Which temperature is 20 degrees C? The mass is 3 g.")
+        page.insert_font(fontname="PeepFixture", fontbuffer=original_font())
+        page.insert_text((75, 240), "\u2713 \u2717", fontname="PeepFixture")
+        for index, choice in enumerate("ABCD"):
+            page.insert_text((75, 110 + index * 30), choice, fontname="hebo")
+            page.insert_text((100, 110 + index * 30), f"{index + 1} cm\xb3 at 20\xb0C")
+        if artwork:
+            for x in (70, 95, 260):
+                page.draw_line((x, 90), (x, 215))
+            for y in (90, 125, 155, 185, 215):
+                page.draw_line((70, y), (260, y))
+            page.draw_rect((100, 260, 200, 310))
+            page.draw_line((100, 285), (200, 285))
+            page.draw_line((150, 260), (150, 310))
+            page.insert_text((105, 277), "x")
+            page.insert_text((155, 277), "y")
+            page.insert_text((105, 302), "2")
+            page.insert_text((155, 302), "3")
+            page.draw_circle((300, 370), 30)
+            blob = io.BytesIO()
+            Image.new("RGB", (8, 8), (40, 100, 160)).save(blob, format="PNG")
+            page.insert_image((350, 340, 390, 380), stream=blob.getvalue())
+        return pdf.tobytes()
+
+
+def scheme_pdf():
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 70), "Cambridge IGCSE\n0654/12\nPaper 1 Multiple Choice (Core)\nFebruary/March 2025\nMark Scheme\nMaximum Mark: 1")
+        for x, text in ((100, "Question"), (220, "Answer"), (340, "Marks")):
+            page.insert_text((x, 200), text)
+        for x, text in ((100, "1"), (220, "B"), (340, "1")):
+            page.insert_text((x, 230), text)
+        return pdf.tobytes()
+
+
+def written_pdf():
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 70), "Cambridge IGCSE\n0654/32\nPaper 3 Theory (Core)\nMay/June 2025\nQuestion Paper\nThe total mark for this paper is 1.")
+        page = pdf.new_page()
+        page.insert_text((50, 70), "1 State a reason. [1]")
+        return pdf.tobytes()

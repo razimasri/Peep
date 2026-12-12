@@ -34,7 +34,10 @@ lay out the stored content independently. [Presentation architecture](../schema/
 7. Return the latest overlay for inspection. Only explicit human approval
    changes the status to approved and opens the next selection. Record the
    reviewed revision and output, reviewer, and approval date. Approved papers
-   remain in the regression corpus.
+   remain in the regression corpus. Approval applies to the reviewed snapshot.
+   Human inspection can miss issues, and shared algorithm changes can affect
+   earlier papers. Return any earlier paper with a newly found issue or
+   regression to review, retain its approval history, and rerun it after the fix.
 
 ## Local register
 
@@ -79,3 +82,57 @@ From the repository root with the project virtual environment:
 
 Select local paths for the source, database, library, and review folders.
 Use a fresh database path for each run so review snapshots remain comparable.
+
+## Versioning and maintenance status
+
+Independent extraction component versioning is operational for deterministic
+MCQ, written and MCQ mark-scheme imports, including the loopback folder tool.
+All components begin at revision 1. Meaningful behaviour changes require bumps
+in `importers/extraction_versions.py`; refactoring alone does not. New stages
+must register dependencies and persist provenance. Preserve snapshots during
+all database operations; existing unversioned records remain unknown.
+See [architecture, dependencies and limitations](../schema/extraction-versioning.md).
+The browser runs the canonical Python code in a Pyodide worker and contains no separate extraction heuristics.
+
+Automatic background maintenance remains future work. The interface and read-only
+planning helper exist, but operational work still includes job persistence,
+whole-bank scans and access priorities, selective/document rerun adapters,
+validation, atomic activation, stable identifier and annotation reconciliation,
+viewer revision pinning, bounded retries, deduplication, resource budgets and
+interruption recovery. Do not enable maintenance until the documented safety
+contract has been implemented and verified.
+
+## Browser integration status
+
+The browser Question bank runs the canonical Python importers in a reusable Web
+Worker, stores API v1 results and provenance in IndexedDB, and supports
+cancellation by worker termination. Native/browser synthetic parity covers text/Unicode, math, table
+cells, source geometry, vectors, raster assets, MCQ answers and component versions.
+The build generates Python sources and pins runtime assets; Pages deploys them.
+See [the browser architecture](../schema/browser-extraction.md).
+
+Future work includes expanding embedded-font and rendering coverage, aligning
+dependency versions where practical, and publishing to saved SQLite banks.
+Automatic maintenance remains a separate future milestone.
+
+## AI-assisted documents and syllabus storage
+
+The proposed [AI document contract](../schema/ai-document/README.md) supports
+external-AI interpretation now and a future API provider through the same format.
+Schema design prioritises local 0654 2028–2029, with historical editions and
+0500/0478/0580 comparisons. JSON schema, prompt, synthetic example and draft
+validation tooling exist. Database staging SQL is a tested proposal, not a live
+migration or importer. Source-manifest export, review UI, normalized rich syllabus
+storage and transactional projection remain future work. Any document can use
+the generic profile; a dedicated syllabus PDF parser is not a prerequisite.
+
+## Alpha test workspace
+
+The Question bank opens with saved browser imports and can connect to a SQLite
+bank. Import review identifies local PDFs and queues the selected papers.
+Activity shows per-paper states, diagnostics and downloadable JSON. Desktop and web adapters
+share `importers/kernel.py`; routing is automatic with an optional path override.
+MCQ and written pathways run in both modes. Fixed-registry coverage is informative,
+not an alpha gate. Unknown syllabus editions retain unverified provenance.
+Classification revision 2 records this broader routing behaviour. Native/browser
+parity now includes written papers outside the registry and multi-paper UI runs.

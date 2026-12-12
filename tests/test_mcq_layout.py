@@ -1,0 +1,73 @@
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+import pymupdf
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
+from cambridge_mcq_math import fenced_fraction_choices
+from importers.cambridge.layout_common import Block
+from importers.cambridge.mcq_layout import choice_connectors, leader_owner, question_lines
+
+
+class McqLayoutTests(unittest.TestCase):
+    def test_terminal_legal_footer_is_removed_at_its_printed_scale(self):
+        def line(value, top, size):
+            return {"text": value, "bbox": (50, top, 200, top + size),
+                    "spans": [{"text": value, "size": size, "flags": 0, "bbox": (50, top, 200, top + size)}]}
+
+        lines = {
+            "1": line("Permission to reproduce items can be requested.", 100, 11),
+            "2": line("Permission to reproduce items is acknowledged.", 700, 7),
+            "3": line("The publisher provides further details.", 709, 7),
+        }
+        marker = {"text": "12", "size": 11, "bbox": (50, 60, 56, 71)}
+        self.assertEqual(list(question_lines(lines, (40, 55, 300, 780), marker)), ["1"])
+
+    def test_arrow_chain_retains_connectors_across_choice_slots(self):
+        markers = {letter: (letter, (x, 10, x + 8, 20))
+                   for letter, x in zip("ABC", (10, 60, 110))}
+        labels = [Block("text", (x, 25, x + 16, 35), (str(x),), letter)
+                  for letter, x in zip(markers, (10, 60, 110))]
+        paths = []
+        for x in (30, 80):
+            paths.extend([
+                {"type": "s", "bbox": (x, 30, x + 22, 30), "items": [("l",)]},
+                {"type": "f", "bbox": (x + 20, 28, x + 25, 32), "items": [("l",)] * 3},
+            ])
+        self.assertEqual(choice_connectors(labels, paths, markers).box, (10, 25, 126, 35))
+        self.assertIsNone(choice_connectors(labels, paths[:-1], markers))
+
+    def test_outside_label_links_through_one_segment_of_a_compound_path(self):
+        figure = Block("figure", (50, 35, 90, 80))
+        label = (5, 50, 40, 60)
+        paths = [{"type": "s", "items": [
+            ("l", pymupdf.Point(70, 70), pymupdf.Point(62, 74)),
+            ("l", pymupdf.Point(42, 55), pymupdf.Point(54, 57)),
+        ]}]
+        self.assertIs(leader_owner(label, [figure], paths), figure)
+        self.assertIsNone(leader_owner((5, 20, 40, 30), [figure], paths))
+
+    def test_fenced_fraction_owns_the_unit_by_geometry(self):
+        layout = []
+        sources = {}
+
+        def add(text, choice, x, y, width, font="Arial"):
+            box = (x, y - 8, x + width, y + 2)
+            block = Block("text", box, (str(len(layout)),), choice)
+            layout.append(block)
+            sources[id(block)] = [(char, box, (x, y), font, 11) for char in text]
+
+        for x, chars in ((20, "\uf8eb\uf8ec\uf8ed"), (43, "\uf8f6\uf8f7\uf8f8")):
+            for y, char in zip((15, 22, 30), chars):
+                add(char, "A", x, y, 3, "Symbol")
+        add("6", "A", 32, 15, 5)
+        add("330", "A", 26, 30, 15)
+        add("s ", "B", 48, 22, 5)
+        with patch("cambridge_mcq_math.formula_block", return_value=("equation", "record")) as render:
+            result = list(fenced_fraction_choices(None, layout, sources, [pymupdf.Rect(25, 21, 42, 21)]))
+        self.assertEqual(result[0][0][-1].choice, "B")
+        self.assertEqual(render.call_args.args[1], "A")
+        self.assertEqual(render.call_args.args[4], "(6/330) s")
+        self.assertEqual(render.call_args.args[5], r"\left(\frac{6}{330}\right)\,\mathrm{s}")

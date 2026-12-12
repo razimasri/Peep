@@ -1,6 +1,7 @@
 """Source-anchored choices and mathematical notation for written papers."""
 from collections import defaultdict
 import re
+import pymupdf
 
 from cambridge_notation import (
     block_glyphs, is_outline_arrow, math_bounds, nuclides, reaction_latex, script_fragments, script_text,
@@ -127,6 +128,73 @@ def symbolic_latex(line):
     return "".join(output).strip()
 
 
+def is_assignment_arrow(path):
+    box = path["rect"]
+    reflected = {**path, "rect": pymupdf.Rect(-box.x1, box.y0, -box.x0, box.y1),
+                 "items": [(item[0], *(pymupdf.Point(-point.x, point.y)
+                                        if isinstance(point, pymupdf.Point) else point
+                                        for point in item[1:])) for item in path["items"]]}
+    return is_outline_arrow(reflected)
+
+
+def assignment_arrows(page, boundaries, paths):
+    """Recover left-pointing assignment operators between numbered code fragments."""
+    excluded = set()
+    for path in paths:
+        box = path["rect"]
+        if not is_assignment_arrow(path):
+            continue
+        part = owned_at(boundaries, centre(box)[1])
+        if part is None:
+            continue
+        blocks = part.blocks[page.number]
+        nearby = [block for block in blocks if block.kind == "text" and block.lines
+                  and block.box[1] <= centre(box)[1] <= block.box[3]]
+        left = [block for block in nearby if 0 <= box.x0 - block.box[2] <= box.width
+                and re.fullmatch(r"\d{1,3}\s+(?:FOR\s+)?[A-Za-z]\w*",
+                                 part.text_overrides.get(id(block), ""))]
+        right = [block for block in nearby if 0 <= block.box[0] - box.x1 <= box.width]
+        if len(left) != 1 or len(right) != 1:
+            continue
+        prefix, suffix = left[0], right[0]
+        before = part.text_overrides[id(prefix)]
+        after = part.text_overrides[id(suffix)]
+        text = before + " ← " + after
+        statement = Block("text", union((prefix.box, tuple(box), suffix.box)),
+                          tuple(dict.fromkeys((*prefix.lines, *suffix.lines))))
+        blocks.remove(prefix)
+        blocks.remove(suffix)
+        blocks.append(statement)
+        part.text_overrides[id(statement)] = text
+        start = len(before) + 1
+        part.formulas[id(statement)] = [(start, start + 1, r"\leftarrow", tuple(box), "Courier New", 11)]
+        excluded.add(path["seqno"])
+    return excluded
+
+
+def embedded_assignment_arrows(page, lines, glyphs, parts, paths):
+    """Restore assignment arrows drawn in the blank within a text label."""
+    arrows = [path for path in paths if is_assignment_arrow(path)]
+    for part in parts.values():
+        for block in part.blocks[page.number]:
+            if block.kind != "text" or len(block.lines) != 1 or id(block) in part.formulas:
+                continue
+            for arrow in arrows:
+                box = arrow["rect"]
+                if not (block.box[0] < box.x0 < box.x1 < block.box[2]
+                        and block.box[1] <= centre(box)[1] <= block.box[3]):
+                    continue
+                anchors = block_glyphs(block, lines, glyphs, spaces=True)
+                before = "".join(g[0] for g in anchors if g[1][2] <= box.x0 + .2).rstrip()
+                after = "".join(g[0] for g in anchors if g[1][0] >= box.x1 - .2).lstrip()
+                if not re.fullmatch(r"[A-Za-z]\w*", before) or not after:
+                    continue
+                part.text_overrides[id(block)] = before + " ← " + after
+                start = len(before) + 1
+                part.formulas[id(block)] = [(start, start + 1, r"\leftarrow", tuple(box), "Courier New", 11)]
+                break
+
+
 def displayed_notation(page, lines, glyphs, parts, paths):
     for part in parts.values():
         blocks = part.blocks[page.number]
@@ -227,10 +295,12 @@ def embedded_nuclides(page, lines, glyphs, parts):
 def page_notation(page, lines, glyphs, boundaries, paths):
     arrows = [path for path in paths if is_outline_arrow(path)]
     excluded = tick_options(page.number, boundaries, paths, arrows)
+    excluded.update(assignment_arrows(page, boundaries, paths))
     arrow_equations(page, lines, glyphs, boundaries, arrows, excluded)
     parts = {id(part): part for _, part in boundaries if part is not None}
     displayed_notation(page, lines, glyphs, parts, paths)
     embedded_nuclides(page, lines, glyphs, parts)
+    embedded_assignment_arrows(page, lines, glyphs, parts, paths)
     for part in parts.values():
         for block in part.blocks[page.number]:
             if block.kind == "text" and len(block.lines) == 1:

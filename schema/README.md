@@ -2,6 +2,10 @@
 
 [SQLite question bank schema](question_bank.sql). The Python importers and browser bank use this storage model. The published browser copy is checked against it before deployment.
 
+See [AI-assisted document and syllabus storage](ai-document/README.md) for the
+newer cross-subject design, external-AI interchange contract and proposed staging
+tables. These proposals do not change the live bank schema yet.
+
 ## Corpus reviewed
 
 | Local 2025 folder | Question papers | Mark schemes | Other PDFs |
@@ -29,7 +33,7 @@ The current [question objects](../peep_objects.py) store one page and bounding b
 | `local_file`, `document`, `document_cover_code` | One file per exact SHA-256, with document role, original filename, observed codes and cover evidence. Same-looking files with different hashes stay distinct until reviewed. |
 | `paper`, `paper_entry`, `assessment_format` | A paper is the assessment content for a particular series and year. Each entry binds it to a syllabus edition, component, optional variant, tier and versioned assessment format. An empty variant means the paper officially has no variant. Leave unresolved metadata in intake until confirmed. |
 | `paper_document`, `series_document` | Connect confirmed question papers, schemes, errata and practical instructions to papers. Threshold sheets and examiner reports can be held at series scope. A genuinely joint paper gets multiple entries and one question tree. |
-| `extraction_run`, `document_page`, `source_region` | Keep the extractor version, layout profile, rule configuration and optional raw snapshot. Anchor evidence to the exact PDF and zero-based page index with a separate printed label, rotation and bounding box in PDF points. |
+| `extraction_run`, `document_page`, `source_region` | Keep independent component/input version snapshots in `components_json`, importer and layout profile diagnostics, rule configuration and optional raw snapshot. Missing component provenance is unknown. Anchor evidence to the exact PDF and zero-based page index with a separate printed label, rotation and bounding box in PDF points. |
 | `question`, `question_revision`, `question_part` | A stable source question key uses a section plus printed label where needed. A revision contains a tree, with the common stem at the root and answerable parts at any depth. An authored question has its own identity. |
 | `part_source`, `content_block`, `block_source`, `question_choice`, `paper_resource` | Render ordered content across pages. Blocks represent text, equations, figures, graphs, tables and response spaces. Choices own their blocks. Paper resources preserve shared instructions, constants and references. |
 | `mark_scheme`, `mark_entry`, `part_mark_entry` | Keep scheme-wide rules and independently located source entries. Align a scheme entry with one or more exact part revisions and review the link. Authored questions can have their own scoring rubric. |

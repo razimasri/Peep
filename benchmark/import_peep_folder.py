@@ -12,6 +12,7 @@ import pymupdf
 
 from import_cambridge_mcq import SCHEMA, extract_pair, meta_data_check, set_exam_data
 from importers.cambridge.cambridge import parse_file_name
+from local_store import finish_sources
 
 
 def scan(folder, edition):
@@ -103,6 +104,8 @@ def import_folder(folder, database, edition, pairs):
                         files = {(kind, digest) for _, kind, digest in prior}
                         if (len({paper for paper, _, _ in prior}) == 1 and files ==
                                 {("question_paper", question_hash), ("mark_scheme", scheme_hash)}):
+                            conn.commit()
+                            finish_sources(database, library, [question, scheme])
                             reports.append(f"{label}: already imported.")
                         else:
                             reports.append(f"{label}: a source is already linked. Existing records were kept.")
@@ -125,6 +128,7 @@ def import_folder(folder, database, edition, pairs):
                     if conn.execute("PRAGMA foreign_key_check").fetchone():
                         raise ValueError("database foreign-key check failed")
                 reports.append(f"{label}: imported {questions} questions and {choices} choices.")
+                finish_sources(database, library, [question, scheme])
             except (sqlite3.Error, ValueError, RuntimeError, IndexError, KeyError, OSError) as error:
                 reports.append(f"{label}: could not import ({error}).")
     return reports

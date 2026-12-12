@@ -1,0 +1,110 @@
+"""Behaviour revisions and dependency-aware provenance for deterministic extraction.
+
+Increment only components whose output behaviour changes. Revisions are sequential
+positive integers, independent of application, schema and importer release versions.
+"""
+from dataclasses import dataclass
+import json
+
+
+@dataclass(frozen=True)
+class Component:
+    version: int = 1
+    dependencies: tuple[str, ...] = ()
+
+
+# Boundaries follow executable stages, not hypothetical future capabilities.
+COMPONENTS = {
+    "metadata": Component(),  # cambridge.meta_data_check / set_exam_data
+    "classification": Component(2, dependencies=("metadata",)),  # shared alpha kernel routes beyond the fixed registry
+    "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
+    "page_text": Component(dependencies=("glyphs",)),  # page_evidence
+    "mcq_layout": Component(dependencies=("page_text", "classification")),
+    "written_layout": Component(dependencies=("page_text", "classification")),
+    "mcq_notation": Component(dependencies=("mcq_layout", "glyphs")),
+    "written_notation": Component(dependencies=("written_layout", "glyphs")),
+    # Written artwork excludes notation paths; MCQ artwork does not.
+    "mcq_artwork": Component(dependencies=("mcq_layout", "figure_capture")),
+    "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
+    "figure_capture": Component(),  # pdf_vectors / retained_svg
+    "mcq_scheme": Component(dependencies=("page_text", "metadata")),
+}
+
+PIPELINES = {
+    "mcq": ("mcq_notation", "mcq_artwork", "figure_capture"),
+    "written": ("written_artwork", "figure_capture"),
+    "mark_scheme": ("mcq_scheme",),
+}
+
+
+def applicable(pipeline, registry=None):
+    """Topologically ordered dependency closure; reject missing nodes and cycles."""
+    registry = COMPONENTS if registry is None else registry
+    ordered, visiting = [], set()
+
+    def visit(name):
+        if name in visiting:
+            raise ValueError(f"Cyclic extraction dependency: {name}")
+        if name in ordered:
+            return
+        visiting.add(name)
+        for upstream in registry[name].dependencies:
+            visit(upstream)
+        visiting.remove(name)
+        ordered.append(name)
+
+    for name in PIPELINES[pipeline]:
+        visit(name)
+    return ordered
+
+
+def snapshot(pipeline, registry=None):
+    registry = COMPONENTS if registry is None else registry
+    return {name: {"version": registry[name].version,
+                   "inputs": {dep: registry[dep].version for dep in registry[name].dependencies}}
+            for name in applicable(pipeline, registry)}
+
+
+def ensure_provenance_schema(conn):
+    """Additive migration in the caller's transaction; never stamp legacy runs."""
+    if "components_json" not in {row[1] for row in conn.execute("PRAGMA table_info(extraction_run)")}:
+        conn.execute("ALTER TABLE extraction_run ADD COLUMN components_json TEXT "
+                     "NOT NULL DEFAULT '{}' CHECK (json_valid(components_json))")
+
+
+def run_provenance(conn, run_id):
+    """Read even unmigrated banks without changing them. Missing provenance is unknown."""
+    if "components_json" not in {row[1] for row in conn.execute("PRAGMA table_info(extraction_run)")}:
+        return {}
+    row = conn.execute("SELECT components_json FROM extraction_run WHERE id=?", (run_id,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def assess(provenance, pipeline, registry=None):
+    """Report revision distance and upstream invalidation; does not execute anything.
+
+    Future revisions are incompatible, not a negative revision distance. Unknown
+    distances remain None. Changed dependency edges invalidate saved results too.
+    """
+    registry = COMPONENTS if registry is None else registry
+    results = {}
+    for name in applicable(pipeline, registry):
+        component = registry[name]
+        saved = provenance.get(name, {})
+        version = saved.get("version")
+        known = type(version) is int and version > 0
+        inputs = {dep: registry[dep].version for dep in component.dependencies}
+        invalidated = [dep for dep in component.dependencies if results[dep]["stale"]]
+        input_changed = saved.get("inputs") != inputs
+        stale = not known or version != component.version or input_changed or bool(invalidated)
+        results[name] = {
+            "stored_version": version, "current_version": component.version,
+            "revisions_behind": max(0, component.version - version) if known else None,
+            "unknown": not known, "incompatible": known and version > component.version,
+            "invalidated_by": invalidated, "inputs_changed": input_changed, "stale": stale,
+        }
+    return results
+
+
+def required_components(provenance, pipeline, registry=None):
+    return tuple(name for name, state in assess(provenance, pipeline, registry).items() if state["stale"])

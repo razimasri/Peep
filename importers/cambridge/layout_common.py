@@ -21,7 +21,8 @@ def within(outer, inner, padding=0):
 
 def normalize(line):
     return "".join(
-        "".join(UNICODE_REPLACEMENTS.get(span["font"], {}).get(char, char) for char in span["text"])
+        "".join(UNICODE_REPLACEMENTS.get(span["font"], {}).get(char, char)
+                for char in span.get("decoded_text", span["text"]))
         for span in line["spans"]
     ).strip()
 

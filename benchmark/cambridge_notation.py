@@ -3,7 +3,12 @@ from functools import lru_cache
 from io import BytesIO
 import re
 
-from matplotlib.ft2font import FT2Font, LoadFlags
+from matplotlib.ft2font import FT2Font
+try:
+    from matplotlib.ft2font import LoadFlags
+    NO_HINTING = LoadFlags.NO_HINTING
+except ImportError:  # Pyodide's pinned matplotlib exposes FreeType flags as constants.
+    from matplotlib.ft2font import LOAD_NO_HINTING as NO_HINTING
 import pymupdf
 
 from importers.cambridge.layout_common import centre, normalize, union
@@ -19,15 +24,15 @@ SCRIPT = {
 def script_fragments(line):
     normal = max(line["spans"], key=lambda span: span["size"])
     for span in line["spans"]:
+        source = span.get("decoded_text", span["text"])
         text = normalize({"spans": [span]})
         shift = normal["origin"][1] - span["origin"][1]
         if span["size"] < normal["size"] * .85 and abs(shift) >= 1.1 and re.fullmatch(r"[\d+-]+", text):
             text = text.translate(SCRIPT[1 if shift > 0 else -1])
-            raw = span["text"]
-            text = raw.replace(raw.strip(), text)
+            text = source.replace(source.strip(), text)
         else:
             mapping = UNICODE_REPLACEMENTS.get(span["font"], {})
-            text = "".join(mapping.get(char, char) for char in span["text"])
+            text = "".join(mapping.get(char, char) for char in source)
         yield text, span["flags"]
 
 
@@ -86,7 +91,7 @@ def source_ink(page):
             original = chr(codepoint)
             if original.isspace() or not 0 <= glyph_id < font.num_glyphs:
                 continue
-            glyph = font.load_glyph(glyph_id, flags=LoadFlags.NO_HINTING)
+            glyph = font.load_glyph(glyph_id, flags=NO_HINTING)
             left, bottom, right, top = (coordinate / 64 for coordinate in glyph.bbox)
             if left < right and bottom < top:
                 boxes[glyph_key(mapping.get(original, original), (x, y))] = (x + left, y - top, x + right, y - bottom)

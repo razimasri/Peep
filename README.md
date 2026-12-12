@@ -21,6 +21,16 @@ Put source PDFs in `import/`. Keep the database in `database/` and the local fil
 library in `repository/`. Git also ignores working data in `data/` and output in
 `debug/` and `generated/`.
 
+Successful imports organise source PDFs under paths such as
+`repository/Cambridge/IGCSE/0654/2026/0654_m26_qp_12.pdf`. Different file
+versions receive numeric suffixes such as `-2.pdf`. SHA-256 values stay in the
+database for verification and deduplication. `local_file.relative_path` is the
+canonical path relative to the repository, and `document.original_filename`
+retains the intake name. After the database commits, the importer verifies the
+repository copy and deletes the intake file. Reprocessing a source already in
+the repository retains that source. Earlier banks continue to use their recorded
+paths. These imports preserve the source PDF bytes.
+
 Check the import and database exclusions before staging changes.
 
 ```powershell
@@ -77,8 +87,30 @@ local review register, human approval, and regression process.
 The optional loopback tool runs with
 `python benchmark/import_peep_folder.py <bank-folder> --edition 2025 2027`.
 It opens at `http://127.0.0.1:8765/` and imports matching Cambridge MCQ PDF
-pairs into the chosen local bank. The browser also has its own MCQ import flow.
+pairs into the chosen local bank. The browser runs the same canonical Python extraction code through Pyodide.
 
 Keep generated reviews that are referenced by benchmark reports or manual
 reviews. The original Git history contains early debug PDFs and font files.
 Removing those historical objects is a separate repository history operation.
+
+## Extract from the browser
+
+The static Web UI runs the canonical Python extraction kernel inside a Pyodide Web
+Worker. PDFs stay on the device; no local Python service or remote extraction
+server is required. Build the generated assets and start the local static server:
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/build_browser.py --dependencies
+.\.venv\Scripts\python.exe -B tools/serve_browser.py
+```
+
+Open `http://127.0.0.1:8000/` to enter the Question bank. Choose **Import documents**,
+review the PDFs and their proposed actions, then start the import. Use **Activity**
+to follow progress while browsing. Imported questions, sources and provenance
+are saved in the browser bank. **Open saved bank** brings an existing SQLite
+snapshot into the same workspace with read access. The loopback folder tool
+can publish imports into a local SQLite bank.
+
+See [browser architecture, pinned dependencies and parity tests](schema/browser-extraction.md)
+and [extraction versioning and the future maintenance contract](schema/extraction-versioning.md).
+Automatic background maintenance is not enabled.

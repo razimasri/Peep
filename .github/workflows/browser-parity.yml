@@ -1,0 +1,29 @@
+name: Canonical Python browser parity
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  parity:
+    # Keep the runner compatible with the pinned Playwright release.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/cache@v4
+        with:
+          path: webui/runtime
+          key: browser-runtime-${{ hashFiles('tools/browser-dependencies.json') }}
+      - run: python -m pip install -r requirements.txt -r requirements-validation.txt playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python -B tools/build_browser.py --dependencies
+      - run: python -B -m unittest discover -s tests
+      - run: python -B tools/test_browser_parity.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-browser-parity
+          path: generated/browser-parity/

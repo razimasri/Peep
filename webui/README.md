@@ -1,45 +1,170 @@
-# Peep Exam Extractor and Preparer
+﻿# Peep Web UI
 
-## Desk mock workflow
+Peep opens the Question bank. Browse questions with syllabus and paper filters, search
+stored text and paper names, and select a question to see its preview, mark scheme,
+examiner report and original PDF. The Source catalogue lists original documents and
+their extraction state. The Assessments workspace reserves a place for worksheet and
+exam construction.
 
-The homepage opens an interactive desk with original sample material. Browse a sample paper, select a question on the page, and try **Extract sample questions** to see the simulated progress and results in **Questions**. Add questions to a set or save a note from a sample paper. Mock changes last for the current page session. Choosing a folder only sets the displayed name.
+## Application architecture
 
-Use **Existing folder tools** to open the separate working folder and SQLite interface. The desk uses unmodified Lisnoti 2.011 webfonts from the [official release](https://github.com/Lisnoti/Lisnoti/releases/tag/lisnoti-v2.011), distributed with the SIL Open Font License in `vendor/lisnoti/`.
+`index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
+switch between Question bank, Source catalogue, Assessments and Settings. `app.js`
+keeps the shell, searches, filters, selected question and related-material panel in
+the same tab. Workspace navigation keeps those settings and any current jobs.
+Links from a source or a completed import intentionally focus the relevant paper or
+document.
 
-## Existing folder tools
+`python-extraction.js` owns the import dialog and Activity. Through
+`extraction-client.js`, the worker runs the versioned Python browser API for
+classification and extraction. `browser-bank.js` commits each paper and its
+originals together in IndexedDB. The bank view refreshes after publication.
+`peep-folders.js` opens saved SQLite banks with read access and `browse-questions.js`
+reads their stored questions for the same view. The application does not schedule
+maintenance jobs. See the [browser extraction architecture](../schema/browser-extraction.md).
 
-**Create folder** asks for a name and a parent folder, then creates this layout:
+## Design conventions
 
-```text
-My Bank/
-  database/
-    bank.sqlite
-  import/
-  repository/
+- Use the Peep Exam Sans styles from `fonts.css` and the palette, spacing, borders
+  and focus styles from `desk.css`. Keep controls compact and question content
+  readable in the central preview.
+- Use the shared toolbar for global actions, filters adjacent to the list they
+  affect, and the question split view for related materials. Use the catalogue
+  table for document-level information and status.
+- Use links to navigate, buttons to make changes, and labelled inputs for filters
+  and review. Use a dialog for choosing files or opening a bank. Show background
+  work and its outcomes in Activity.
+- Use plain status text and keep durable success tied to publication. Give empty,
+  unavailable, and failed states distinct labels. Hide an action when the current
+  item or environment cannot use it, or explain the condition in its workspace.
+
+## Import documents
+
+1. Choose **Import documents** in the toolbar. Select PDFs or a folder. If you have a
+   saved bank folder open, **Import from bank folder** in the catalogue selects files
+   from its `import/` directory and opens the same review.
+2. Review the identifications, duplicate checks and proposed actions. Peep checks the
+   printed cover against the filename using the canonical Python rules. Cambridge MCQ
+   and written question papers can be extracted. A uniquely matching MCQ scheme is
+   offered with its paper. Change the scheme selection to extract the paper alone
+   or resolve an ambiguous match. An attached scheme is included with its selected
+   paper. An unattached scheme can be saved independently as a source.
+3. Choose **Start import**. The Activity drawer shows each queued document and reports
+   runtime startup, dependency loading, extraction, publication and the final
+   state. Close the drawer to browse elsewhere while processing continues. Reopen it
+   from the toolbar to retry or cancel unfinished work.
+4. Imported questions appear in the Question bank after the browser bank commits the
+   result and original PDFs. Papers with extraction diagnostics remain drafts and show
+   **Partial · Review required**. Originals kept for reference appear in the catalogue.
+
+Exact PDF duplicates are recognised by SHA-256. A second original for an
+existing paper identity is skipped. If selected files present two new originals
+for one identity, select one in the review. Valid PDFs with unverified identity
+can be kept by explicitly selecting them during review. If Peep later identifies
+a catalogue-only PDF as a supported paper, it can add the questions to that same
+source. Unreadable PDFs and non-PDF files are reported in the review. Written schemes, reports, thresholds
+and syllabuses can be kept as sources. Only supported scheme content is
+extracted. Associated PDFs appear next to the question when the bank has a matching
+paper or series link.
+
+## Browser and saved banks
+
+Browser imports are saved in IndexedDB on this device for the current site origin
+and browser profile. The bank keeps canonical API envelopes, original PDFs and
+linked schemes. Clearing site data removes the browser bank. An import continues
+while navigating inside Peep. Reloading or closing the tab ends unfinished work,
+and previously committed documents remain in the bank.
+
+**Open saved bank** opens a folder or SQLite file and brings its questions and
+catalogue into the same workspace. Peep reads the selected SQLite snapshot with
+sql.js. Imports from the web interface go to the browser bank. The native folder
+tool can publish to a folder bank.
+
+- **Open folder** selects the only database in a folder, or a uniquely named
+  `bank.sqlite` if there are several. The wordmark and workspace links keep the same
+  shell open. In browsers with directory handles, Peep remembers the selected
+  folder and reopens it when access is already granted. **Reopen last folder**
+  requests access again when required. A browser folder snapshot is also supported.
+- **Open database** opens a single file. Use **Connect source folder** in the
+  catalogue to grant access to the folder containing its matching database and
+  repository. **Locate PDF** checks the recorded repository path and compares
+  checksums. **Find missing originals** matches additional selected PDFs by checksum.
+- **Create SQLite bank folder** uses writable folder access in a supported standalone
+  browser to make `database/bank.sqlite`, `import/` and `repository/`. Stored paths
+  are relative to `repository/`. Keep the served schema copy and canonical
+  `schema/question_bank.sql` in sync.
+
+The toolbar, split question view, table, dialogs and activity drawer use the
+same [stylesheet](desk.css), Peep logo and licensed Peep Exam Sans font. Navigation
+between workspaces keeps filters and question selection in the tab.
+
+## Audit of the previous interface
+
+| Surface | What it did | Current entry point |
+| --- | --- | --- |
+| `index.html` and `python-extraction.html` | Identical Desk, Papers and Questions layouts. The Desk showed session totals. Add papers opened a picker, and its Papers form submitted real PDFs to the worker. The extraction run switched views and displayed temporary results. Search matched entire paper panels. | Question bank opens directly. Import review leads to a background job, with filtering at the individual question level. |
+| `folder-tools.html` | Separate saved-bank launcher, folder creation, SQLite question pagination and source matching. It had its own styles and reset browsing state on navigation. | The same folder tools are in the shell's saved-bank dialog and Source catalogue. The old URLs open the shell. |
+| **Extract papers** in the saved bank | Installed a leave-page cancellation handler, then assigned `window.location.href` to the separate extraction page. Dismissing the prompt could leave the user on the same page. The handler passed neither the open bank nor its PDFs to extraction. | Import begins in a dialog. The catalogue can send files from the open bank's import folder to the dialog. |
+| **Extract local papers** link | Opened the home copy of the same extraction screen. It was a second path into the worker, with another independent session. | The toolbar exposes **Import documents**. |
+| Saved-bank extraction summary, result list and database download | Hidden remnants of previous browser persistence with no producer on the active path. | Activity shows live states and IndexedDB publication. |
+| Router override, diagnostics, cancel and result export | The router override and worker cancellation were real. The original batch summary was temporary and the UI exported structured JSON. | Settings owns the override and live runtime diagnostics. Activity owns cancellation, retries and per-job diagnostics and export. |
+| Native loopback service | Separate, optional developer tool. It imports matched Cambridge MCQ pairs into a local SQLite bank. | The native command remains available from the repository. |
+
+The earlier desk mockup supplied Peep's warm palette and dense split layouts.
+The shell keeps those conventions and uses actual data for the list, preview,
+materials and activity.
+
+## Current control audit
+
+| Surface | Control | Behaviour and feedback |
+| --- | --- | --- |
+| Shell | Skip to workspace, Peep wordmark, Question bank, Source catalogue, Assessments, Settings | Links focus the main area or switch workspaces in place. Workspace changes update the current link and focus the heading. Assessments explains its planned status and links back to the bank. |
+| Toolbar and empty bank | Open saved bank, Import documents, Activity | The toolbar opens the saved-bank dialog, the shared import dialog or the Activity drawer. The empty-bank import button opens the same dialog. Activity counts unfinished documents. |
+| Question bank | Search questions, Syllabus, Paper | Filter individual questions. The count and empty state reflect the filtered results. |
+| Question bank | Question entries, Previous and Next | Select a preview or page through the matching questions. The current selection and page range are visible. Pagination appears when needed. |
+| Related material | Mark scheme, Examiner report, Source | Switch the panel for the selected question. It displays linked content and originals, or describes what is missing, unextracted or failed. |
+| Related material and catalogue | Open PDF, Locate PDF | Open a known original, at the source page when available. Locate PDF checks the saved bank's files by checksum and reports a match or how to find a missing original. |
+| Related material and Activity | Extraction record, Extraction diagnostics, Download extraction JSON | Expand the relevant record or diagnostics. Download exports the corresponding canonical result to a JSON file. |
+| Source catalogue | Search sources, Document type, Browse questions | Filter the source table by filename and type. Question-paper rows with available questions link to the bank with the paper selected. |
+| Saved-bank sources | Import from bank folder, Find missing originals, Connect source folder | Submit the opened folder's `import/` files for review, match additional originals by checksum, or connect the selected SQLite file to its folder. These actions appear where the current bank can use them. |
+| Import dialog | Choose files, Choose folder | Open browser pickers and classify the selection. Review lists supported actions, duplicate sources, identity issues and invalid documents. |
+| Import review | Document checkboxes and Mark scheme selector | Include a reviewed document or choose its matching scheme. The review shows when a scheme is included with a paper and blocks conflicting paper selections. |
+| Import review | Cancel check, Try check again, Start import | Stop a running check, retry a cancelled or failed check, or queue the reviewed selection. Start import becomes available when the selection can proceed. |
+| Import and saved-bank dialogs | Close or Escape | Dismiss the dialog and return to the application. An import review can be reopened from the toolbar. |
+| Activity | Close or Escape, Cancel remaining | Close the drawer without interrupting jobs, or stop unfinished work explicitly. The drawer keeps completed outcomes visible when reopened. |
+| Activity | Browse questions, View source, Review and retry | Open the completed paper or catalogue entry, or return a failed or cancelled item to import review. |
+| Saved-bank dialog | Open folder, Open database, Reopen last folder, Choose folder without direct access | Request a folder or file through the browser. Reopen and snapshot fallback appear when applicable. Status reports access or database errors. |
+| Saved-bank dialog | Create SQLite bank folder, Folder name, Choose location and create, Back | Open folder setup, validate the name and create the SQLite bank in the selected location. Back returns to the saved-bank options. Creating a folder requires writable directory access. |
+| Saved-bank dialog | Close saved bank | Disconnect the saved snapshot and return to the browser bank. |
+| Settings | Check runtime, Router path | Check real runtime availability and versions, or set a route override for future reviews in the current tab. |
+
+## Remaining work
+
+The initial slice supports browsing saved banks and importing into the browser
+bank. Publishing browser imports into a saved SQLite folder will need a safe
+write and reconciliation path. Written mark schemes and examiner reports can
+be catalogued as source PDFs. Their content extraction, assessment construction,
+and automatic maintenance are future work.
+
+The next priorities are portable browser-bank export and safe publication to
+SQLite, followed by better question and source presentation and broader browser
+parity coverage. Browser extraction depends on the built Pyodide assets and
+available browser storage. Missing assets or an unavailable runtime produce a
+visible error. Saved-bank browsing has its own SQLite reader.
+
+## Run and verify
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/build_browser.py --dependencies
+.\.venv\Scripts\python.exe -B tools/serve_browser.py
 ```
 
-The database starts empty and uses Peep's question bank schema. Creation requires writable folder access on the standalone page, available in supported browsers such as desktop Chrome and Edge. The served `question_bank.sql` is a copy of `schema/question_bank.sql` so GitHub Pages can initialise the database. Update the served copy when the canonical schema changes.
+Open `http://127.0.0.1:8000/`. See the [browser architecture and parity
+guide](../schema/browser-extraction.md) for the execution path, dependency pins,
+known limitations and tests. Pages deployment generates the same runtime assets
+and publishes `webui/`. Keep local PDFs, bank files and credentials out of the
+served directory.
 
-**Open folder** selects an existing bank folder. Peep looks for its populated SQLite database and PDFs, including in subfolders. With multiple database files, Peep selects a unique `bank.sqlite`. The Source PDFs screen counts PDFs in `import/` and matches files by the SHA-256 recorded in the database. **Load PDFs from import** checks `import/` again. On browsers that use a folder snapshot, select the same folder again to refresh it. **Choose PDFs** lets you locate missing sources elsewhere.
-
-On browsers that support directory handles, Peep remembers the last folder in browser storage and offers **Reopen last folder**. Other browsers can select the folder again. Peep reads the database and hashes PDFs locally. The database reader is sql.js 1.14.1, served from `vendor/sql.js/` with its upstream licence.
-
-Pages serves every file in this directory publicly. Keep source PDFs, extraction outputs, local databases, and credentials outside this directory. The deployment checks that the served schema matches the canonical schema.
-
-## Cloud development
-
-From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory webui`. Use a supported Cloud preview when available. No frontend package install or build is required.
-
-## Browse saved questions
-
-Opening a Peep folder shows the question browser mockup with sample content. **Open folder’s saved questions** opens its actual SQLite data with choices and available answers. The source filename appears with each question when available. Draft revisions are labelled. Choose **Extract papers** on the same screen to add material from your import folder. Expand **Source PDFs** to check or locate originals.
-
-## Extract exam papers
-
-Open **Existing folder tools** and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
-
-PDF.js 6.5.438 is served from `vendor/pdfjs-6.5.438/` with its upstream licence. No extraction service or API key is required.
-
-## GitHub Pages
-
-In **Settings → Pages**, set the source to **GitHub Actions**. On the **Actions** tab, open **Deploy Peep Web UI**, choose **Run workflow** from `main`, and wait for the deployment to succeed. The workflow publishes `webui/`. The default Pages address is https://razimasri.github.io/Peep/. Use the standalone Pages address to test reopening a saved folder.
+In repository **Settings → Pages**, set the source to **GitHub Actions**. In
+**Actions**, run **Deploy Peep Web UI** from `main`. The default standalone site
+is [Peep on GitHub Pages](https://razimasri.github.io/Peep/).

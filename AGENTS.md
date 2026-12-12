@@ -1,0 +1,48 @@
+# Web application conventions
+
+Read [the Peep Web UI guide](webui/README.md) before changing the browser interface.
+
+- Extend the persistent shell in `webui/index.html`. The Question bank is the
+  default workspace. Use workspace links for primary navigation, contextual
+  panels for question materials, dialogs for short tasks, and Activity for jobs.
+  A new backend capability alone does not warrant a page or route.
+- Reuse the typography, colours, layout and control styles in `webui/desk.css`
+  and `webui/fonts.css`. Use links for navigation and buttons for actions. Keep
+  search, filters, question selection and jobs intact across workspace navigation.
+- Route document intake through the shared import review. Show progress and errors
+  from real operations, and report a saved result only after publication succeeds.
+  Keep unfinished features out of action menus until they can do useful work.
+- Exercise affected workflows in a browser. Run `tools/test_browser_parity.py`
+  for import and question-bank changes using the repository's synthetic fixtures.
+
+# Extraction development conventions
+
+Read [the extraction architecture and maintenance contract](schema/extraction-versioning.md)
+and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
+
+- Components in `importers/extraction_versions.py` have independent positive integer
+  behaviour revisions. Increment affected components for meaningful output changes;
+  pure refactoring does not require a bump. Follow dependency invalidation.
+- Register new executable components, dependencies and applicable pipelines. Keep
+  detection/reconstruction together where the implementation cannot separate them.
+- Persist component versions and input versions on every new deterministic extraction
+  run. Preserve provenance during copying, exports, migration and reconciliation.
+  Missing provenance is unknown; never stamp legacy content with current versions.
+- Python is the canonical extraction engine for both native and browser use.
+  Both platform adapters call `importers/kernel.py`; do not add platform-specific
+  extraction rules. Router paths may be overridden for alpha testing.
+  `importers/browser_api.py` is the versioned UI boundary; platform operations
+  belong in adapters, never independent JavaScript extraction heuristics.
+  Generate browser Python from canonical sources with `tools/build_browser.py`;
+  never edit generated distribution copies. Evaluate new dependencies for Wasm
+  compatibility and run `tools/test_browser_parity.py` for engine changes.
+  Follow [the browser architecture](schema/browser-extraction.md). Rendering
+  changes do not invalidate semantic extraction.
+- Maintenance is a future worker. Do not start background extraction, sweep the
+  catalogue, or replace existing content as part of ordinary versioning changes.
+- Keep local PDFs, banks, generated reviews and user work out of commits.
+- AI-assisted document interpretation is an optional route for any document,
+  including external-AI responses. Follow `schema/ai-document/README.md` and its
+  versioned contract; preserve source evidence, coverage and unknown provenance.
+  Validate and review drafts before projection into the bank. Do not invent a
+  deterministic syllabus component or copy current heuristic versions onto AI work.

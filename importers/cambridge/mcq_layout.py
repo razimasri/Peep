@@ -46,10 +46,20 @@ def choice_for(box, markers):
 def question_lines(all_lines, bounds, marker):
     """Keep the source line ID while removing an inline printed question number."""
     result = {}
+    legal_footer = None
     for number, line in all_lines.items():
         if not within(bounds, line["bbox"]) or boilerplate(line["text"]):
             continue
         lead, *body = line["spans"]
+        if line["text"].lower().startswith("permission to reproduce items") and lead["size"] < .85 * marker["size"]:
+            legal_footer = lead["size"], line["bbox"][3]
+            continue
+        if legal_footer:
+            size, previous_bottom = legal_footer
+            if abs(lead["size"] - size) <= .1 * size and line["bbox"][1] <= previous_bottom + 2 * size:
+                legal_footer = size, line["bbox"][3]
+                continue
+            legal_footer = None
         if (lead["text"].strip() == marker["text"].strip()
                 and within(marker["bbox"], lead["bbox"], .5) and lead["flags"] & 16):
             if any(span["text"].strip() for span in body):
@@ -210,6 +220,62 @@ def graphic_blocks(bounds, paths, images, markers, regular):
     return figures
 
 
+def choice_connectors(layout, paths, markers):
+    """Retain an inline diagram when arrow shafts connect adjacent option labels."""
+    if len(markers) < 3:
+        return None
+    marker_y = [centre(box)[1] for _, box in markers.values()]
+    labels = [block for block in layout if block.kind == "text" and block.choice
+              and block.lines != (markers[block.choice][0],)]
+    if len(labels) != len(markers) or len({block.choice for block in labels}) != len(markers):
+        return None
+    boxes = sorted(block.box for block in labels)
+    height = min(box[3] - box[1] for box in boxes)
+    if max(marker_y) - min(marker_y) > height / 3 or max(b[1] for b in boxes) - min(b[1] for b in boxes) > height / 3:
+        return None
+    connectors = []
+    for first, second in zip(boxes, boxes[1:]):
+        gap = (first[2] - .15 * height, first[1], second[0] + .15 * height, first[3])
+        local = [path for path in paths if within(gap, path["bbox"])
+                 and path["bbox"][0] >= gap[0] and path["bbox"][2] <= gap[2]]
+        shafts = [p["bbox"] for p in local if p["type"] == "s" and len(p["items"]) == 1
+                  and p["items"][0][0] == "l" and p["bbox"][2] - p["bbox"][0] > height
+                  and p["bbox"][3] - p["bbox"][1] < height / 5]
+        heads = [p["bbox"] for p in local if p["type"] == "f" and len(p["items"]) == 3
+                 and p["bbox"][3] > p["bbox"][1]]
+        linked = [union((shaft, head)) for shaft in shafts for head in heads
+                  if head[0] <= shaft[2] <= head[2] and head[1] <= centre(shaft)[1] <= head[3]]
+        if len(linked) != 1:
+            return None
+        connectors.extend(p["bbox"] for p in local if intersection(linked[0], p["bbox"]))
+    return Block("figure", union([*boxes, *connectors]))
+
+
+def leader_owner(box, figures, paths):
+    """Find a figure whose leader line ends immediately beside this label."""
+    height = box[3] - box[1]
+    matching = []
+    for path in paths:
+        if path["type"] not in {"s", "fs"}:
+            continue
+        for segment in path["items"]:
+            if segment[0] != "l":
+                continue
+            _, a, b = segment
+            if not .5 * height <= a.distance_to(b) <= 6 * height:
+                continue
+            for outside, inside in ((a, b), (b, a)):
+                if not (box[1] <= outside.y <= box[3]
+                        and min(abs(outside.x - box[0]), abs(outside.x - box[2])) <= height / 2):
+                    continue
+                for figure in figures:
+                    if (figure.box[0] <= inside.x <= figure.box[2] and figure.box[1] <= inside.y <= figure.box[3]
+                            and not within(figure.box, box)):
+                        matching.append(figure)
+    owners = {id(figure): figure for figure in matching}
+    return next(iter(owners.values())) if len(owners) == 1 else None
+
+
 def link_left_axis_caption(graph, layout, lines, labels):
     """Associate a detached axis title and its units with the graph's left ticks."""
     left_ticks = [block for block in labels if block.box[2] <= graph.box[0]
@@ -314,6 +380,8 @@ def question_layout(bounds, lines, drawings, images, tables):
                             and within(figure.box, box, 32)
                             and len(text) <= 45 and not text.endswith("?")]
         owner = min(label_candidates, key=lambda figure: abs(centre(figure.box)[0] - centre(box)[0]), default=None)
+        if owner is None and not wrapped_stem and number not in marker_lines and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":")):
+            owner = leader_owner(box, [figure for figure in figures if figure.choice == key], available)
         if owner is not None and number in marker_lines and regular:
             owner = None
         block = Block("text", box, (number,), key, owner)
@@ -331,6 +399,8 @@ def question_layout(bounds, lines, drawings, images, tables):
             figure.kind = "graph"
             link_left_axis_caption(figure, layout, lines, labels)
 
+    if regular and not figures and (connectors := choice_connectors(layout, available, markers)):
+        layout.append(connectors)
     return sorted(layout, key=lambda block: (round(block.box[1] / 2), block.box[0])), markers
 
 

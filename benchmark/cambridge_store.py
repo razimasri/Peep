@@ -8,8 +8,13 @@ import re
 from importers.cambridge.layout_common import normalize, union
 from local_store import LocalStore
 from retained_svg import Raster, capture_region
+from importers.extraction_versions import ensure_provenance_schema, snapshot
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema" / "question_bank.sql"
+PIPELINE_BY_IMPORTER = {
+    "cambridge-heuristic-mcq": "mcq",
+    "cambridge-heuristic-written": "written",
+}
 
 
 class CambridgeStore(LocalStore):
@@ -32,7 +37,10 @@ class CambridgeStore(LocalStore):
         return self.file_bytes(f"assets/{prefix}/{digest}.{extension}", blob, media_type)
 
     def register(self, path, kind, paper, metadata, evidence):
-        file_id = self.file_bytes(f"sources/{path.name}", path.read_bytes(), "application/pdf")
+        pipeline = "mark_scheme" if kind == "mark_scheme" else PIPELINE_BY_IMPORTER[self.importer_name]
+        ensure_provenance_schema(self.conn)
+        blob = path.read_bytes()
+        file_id = self.source_file(metadata, blob)
         document = self.insert("document", file_id=file_id, kind=kind, original_filename=path.name,
                                metadata_json=json.dumps(metadata))
         self.insert("paper_document", paper_id=paper, document_id=document)
@@ -47,6 +55,7 @@ class CambridgeStore(LocalStore):
         return document, self.insert(
             "extraction_run", document_id=document, importer_name=self.importer_name, importer_version=self.version,
             profile_key=self.profile_key, profile_version=self.version, state="started",
+            components_json=json.dumps(snapshot(pipeline)),
         )
 
     def finish(self, run):
