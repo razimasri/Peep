@@ -49,17 +49,14 @@ Opening a Peep folder shows the question browser mockup with sample content. **O
 
 ## Extract exam papers
 
-Open **Existing folder tools** and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
-
-PDF.js 6.5.438 is served from `vendor/pdfjs-6.5.438/` with its upstream licence. No extraction service or API key is required.
-
-With writable folder access, successful imports organise PDFs beneath
-`repository/Cambridge/IGCSE/<syllabus>/<year>/` using standard paper filenames.
-Different source versions receive numeric suffixes. The database records each
-repository path and source hash. After verifying the saved database and repository
-copies, Peep deletes matching PDFs from `import/`. A cleanup failure is reported
-and can be retried by extracting again. Download-only sessions retain the intake
-files for the next folder opening.
+Extraction runs in the shared Python pipeline. The browser's **Extract papers**
+action links to the local tool at `http://127.0.0.1:8765/`; it does not contain
+separate extraction heuristics or save extracted records itself. Follow the
+[setup and extraction instructions](../README.md#extract-from-the-browser),
+start the tool for your bank, and confirm the bank name before importing.
+Reopen the bank here afterward to refresh saved questions. The loopback tool
+supports MCQ pairs; written papers use the Python router. Source organisation,
+verification and intake cleanup are handled by the same Python persistence code.
 
 ## GitHub Pages
 

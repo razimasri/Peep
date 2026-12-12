@@ -82,3 +82,22 @@ From the repository root with the project virtual environment:
 
 Select local paths for the source, database, library, and review folders.
 Use a fresh database path for each run so review snapshots remain comparable.
+
+## Versioning and maintenance status
+
+Independent extraction component versioning is operational for deterministic
+MCQ, written and MCQ mark-scheme imports, including the loopback folder tool.
+All components begin at revision 1. Meaningful behaviour changes require bumps
+in `importers/extraction_versions.py`; refactoring alone does not. New stages
+must register dependencies and persist provenance. Preserve snapshots during
+all database operations; existing unversioned records remain unknown.
+See [architecture, dependencies and limitations](../schema/extraction-versioning.md).
+The browser delegates extraction to Python and contains no separate extractor.
+
+Automatic background maintenance remains future work. The interface and read-only
+planning helper exist, but operational work still includes job persistence,
+whole-bank scans and access priorities, selective/document rerun adapters,
+validation, atomic activation, stable identifier and annotation reconciliation,
+viewer revision pinning, bounded retries, deduplication, resource budgets and
+interruption recovery. Do not enable maintenance until the documented safety
+contract has been implemented and verified.

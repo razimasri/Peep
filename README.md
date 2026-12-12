@@ -87,8 +87,29 @@ local review register, human approval, and regression process.
 The optional loopback tool runs with
 `python benchmark/import_peep_folder.py <bank-folder> --edition 2025 2027`.
 It opens at `http://127.0.0.1:8765/` and imports matching Cambridge MCQ PDF
-pairs into the chosen local bank. The browser also has its own MCQ import flow.
+pairs into the chosen local bank. The browser opens this same Python tool for extraction.
 
 Keep generated reviews that are referenced by benchmark reports or manual
 reviews. The original Git history contains early debug PDFs and font files.
 Removing those historical objects is a separate repository history operation.
+
+## Extract from the browser
+
+Extraction uses the shared Python pipeline. Start the local tool from this
+checkout, pointing it at your bank folder:
+
+```powershell
+.\.venv\Scripts\python.exe -B benchmark/import_peep_folder.py "C:\path\to\My Bank" --edition 2025 2027
+```
+
+In **Existing folder tools**, choose **Extract papers**, then **Open local
+extraction tool**. Verify the bank name and run the extractor there. The local
+tool supports Cambridge MCQ question-paper/mark-scheme pairs in `import/`.
+Reopen the bank in the browser to see the saved results. For written papers,
+use the Python router above with a fresh database path. Static hosting requires
+the local tool to be running; it cannot run Python itself.
+
+New Python imports record independent extraction component versions. Legacy
+records retain unknown provenance. See [extraction versioning and the future
+maintenance contract](schema/extraction-versioning.md). Automatic background
+maintenance is not enabled.

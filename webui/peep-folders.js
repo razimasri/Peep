@@ -462,75 +462,23 @@ extract.addEventListener("click", () => {
 });
 
 async function extractCurrentFolder() {
-  let writableFolder;
-  try {
-    if (!bank.pendingFile && await bank.handle?.requestPermission?.({ mode: "readwrite" }) === "granted") {
-      writableFolder = bank.handle;
-    }
-  } catch {
-    // Managed browsers may disable folder writes. A download still works.
-  }
-  extractionSummary.textContent = "";
-  extractionResults.hidden = true;
-  const files = bank.handle ? await readImport(bank.handle) : bank.importPdfs;
-  bank.importPdfs = files;
-  renderSources();
-  if (!files.length) {
-    status.textContent = "No PDFs found in import/. Add your exam papers there and try again.";
-    return;
-  }
-  const [{ scanPapers }, { savePapers }, SQL] = await Promise.all([
-    import("./extract-papers.js"), import("./save-extraction.js"), openSqlite(),
-  ]);
-  const { pairs, notes } = await scanPapers(files, (index, total) => {
-    status.textContent = `Checking PDF ${index} of ${total}…`;
-  });
-  const save = () => savePapers({
-    SQL, folder: writableFolder, path: bank.path, sourceFile: bank.pendingFile ?? bank.sourceFile, pairs, schema: readSchema,
-    progress: (index, total) => { status.textContent = `Extracting paper ${index} of ${total}…`; },
-  });
-  const { imported, results, download } = pairs.length
-    ? await (navigator.locks ? navigator.locks.request("peep-save-extraction", save) : save())
-    : { imported: 0, results: [] };
-
-  if (download) {
-    const filename = bank.path.split("/").at(-1);
-    const updated = new File([download], filename, { type: "application/vnd.sqlite3" });
-    Object.assign(bank, await readDatabase(updated, readBank));
-    bank.pendingFile = updated;
-    bank.filename = filename;
-    clearDownload();
-    downloadLink.href = URL.createObjectURL(updated);
-    downloadLink.download = filename;
-    document.querySelector("#download-path").textContent = bank.path;
-    downloadPanel.hidden = false;
-  } else if (imported) {
-    let databaseFolder = bank.handle;
-    const parts = bank.path.split("/");
-    const filename = parts.pop();
-    for (const part of parts) databaseFolder = await databaseFolder.getDirectoryHandle(part);
-    const dbHandle = await databaseFolder.getFileHandle(filename);
-    bank.sourceFile = await dbHandle.getFile();
-    Object.assign(bank, await readDatabase(bank.sourceFile, readBank));
-    bank.filename = filename;
-  }
-  if (imported) {
-    await matchPdfs(bank, files);
-    renderSources();
-    await showQuestions();
-  }
-  status.textContent = "";
-  extractionSummary.textContent = imported
-    ? download
-      ? `Extracted ${imported} ${imported === 1 ? "paper" : "papers"} for review. Save the download to keep the changes.`
-      : `Saved ${imported} ${imported === 1 ? "paper" : "papers"} to ${bank.path}.`
-    : "No new papers were added. See the results below.";
-  extractionResults.replaceChildren(...[...results, ...notes].map((text) => {
-    const item = document.createElement("li");
-    item.textContent = text;
-    return item;
-  }));
-  extractionResults.hidden = !results.length && !notes.length;
+  extractionSummary.textContent = "Extraction uses the local Peep Python tool.";
+  const item = document.createElement("li");
+  item.textContent = "Start the local tool for this bank as described in the extraction guide, then open it below. Reopen your bank here after importing.";
+  const link = document.createElement("a");
+  link.href = "http://127.0.0.1:8765/";
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open local extraction tool";
+  const guide = document.createElement("a");
+  guide.href = "https://github.com/razimasri/Peep#extract-from-the-browser";
+  guide.target = "_blank";
+  guide.rel = "noopener noreferrer";
+  guide.textContent = "Setup and extraction guide";
+  const action = document.createElement("li");
+  action.append(link, " | ", guide);
+  extractionResults.replaceChildren(item, action);
+  extractionResults.hidden = false;
 }
 
 loadImport.addEventListener("click", () => {

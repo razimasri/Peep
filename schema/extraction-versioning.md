@@ -1,0 +1,112 @@
+# Extraction provenance and future maintenance
+
+## Current architecture
+
+`importers/extraction_versions.py` declares independent sequential behaviour
+revisions; all start at **1**, the first tracked baseline, regardless of existing
+importer release numbers. No extraction heuristics were changed to create this
+baseline. Dependencies use component names, not file hashes or application versions.
+
+| Component | Implementation and outputs |
+| --- | --- |
+| metadata | `cambridge.py`: filename/cover checks and exam metadata |
+| classification | `routing.py` and importer `paper()`: profiles, paper identity, tier and assessment format |
+| glyphs | `pdf_symbols.py`, `glyphs_for`: Unicode and embedded glyph interpretation |
+| page_text | `page_evidence`: decoded lines, geometry and printed page labels |
+| mcq_layout | `cambridge.py` boundaries and `mcq_layout.py`: question/choice boundaries, blocks, text, tables, diagram regions |
+| written_layout | `written_layout.py`: question/part boundaries, response shapes, text, resources |
+| mcq_notation | `cambridge_mcq_math.py`, shared notation helpers: math detection and reconstruction |
+| written_notation | `written_notation.py`, shared notation helpers: math detection and reconstruction |
+| figure_capture | `pdf_vectors.py`, `retained_svg.py`: retained vector/raster capture |
+| mcq_artwork | MCQ layout ownership plus `CambridgeStore.artwork`: retained figures and components |
+| written_artwork | `page_artwork`, `CambridgeStore.artwork`: tables/diagrams and retained components |
+| mcq_scheme | `scheme_rows`, `Importer.scheme`: MCQ answers, guidance and proposed question links |
+
+Shared notation changes can require bumps to both notation components. Shared
+layout normalization changes can require bumps to both layouts. There are no
+implemented deterministic syllabus, mapping, report, threshold, or written mark
+scheme extractors to version yet. Historical vision benchmark assemblers are
+reference tooling, not the deterministic import pipeline; their runs remain
+unknown unless they explicitly supply truthful provenance. PDF diagnostic and
+presentation rendering are outside the semantic dependency graph.
+
+## Storage and invalidation
+
+`extraction_run.components_json` stores a snapshot such as
+`{"mcq_notation":{"version":1,"inputs":{"mcq_layout":1,"glyphs":1}}}`.
+The snapshot includes the complete applicable dependency closure, even when a
+stage finds no math or artwork. Question revisions and their parts, blocks, math,
+and figures resolve through `question_revision.extraction_run_id`; mark entries
+resolve through `mark_scheme.extraction_run_id`. Document/page/source records
+resolve to their document's run. Paper identity and resource provenance is
+document scoped through `paper_document` and source regions. For multiple runs,
+use the question revision's exact run, never simply the newest run. Reused
+syllabus/format lookup rows are not asserted to have been recreated by a new run.
+
+The additive `ensure_provenance_schema(conn)` migration adds only this column,
+with `{}` as the default. It neither commits nor recreates the bank, and runs in
+the caller's transaction when registering a new extraction. Old rows remain
+unknown. `run_provenance` also reads unmigrated databases without modifying them.
+Exports/backups must retain this column. Existing importer/profile versions
+remain for diagnostics; they cannot establish component provenance.
+
+`snapshot(pipeline)` records own and immediate upstream revisions. `assess`
+reports own revision distance, unknown and future/incompatible revisions,
+changed input edges/versions, and transitively invalidated upstream components.
+`required_components` returns the stale closure in dependency order. Unknown
+revision distances are `None`, never invented. Distances are per component;
+do not sum them blindly, since upstream causes can be shared.
+
+For example, bumping `mcq_layout` invalidates MCQ notation and artwork. Bumping
+only `mcq_notation` leaves MCQ artwork current. Written artwork depends on
+notation because notation paths are excluded from diagram detection. Bumping
+`figure_capture` invalidates artwork but leaves text and math current.
+Adding a dependency invalidates old snapshots even if a developer neglected an
+own-version bump. Registry dependency cycles and missing names are errors.
+
+## Execution limitations
+
+Version boundaries describe provenance and invalidation, not independent job
+implementations. Layout currently combines boundaries, semantic text and tables;
+notation combines detection and reconstruction. Written artwork consumes notation
+path exclusions. The current importers execute an entire document into fresh
+snapshots; the MCQ folder tool can append new papers transactionally but skips
+existing ones. No selective stage rerun or reconciliation is implemented. Plans
+must eventually translate stale components into available document-level jobs.
+Scheme links and maximum marks also touch question parts across document runs;
+future reconciliation must account for both QP and scheme inputs when updating
+these associations. Configuration, edition inputs, source hashes and dependency
+library changes also need job identity/compatibility policies before maintenance.
+
+The browser no longer extracts or writes extracted data. Its action opens the
+existing loopback Python tool; static hosting cannot execute Python or discover
+the user's bank path. Users start that tool for the selected bank, confirm imports
+there, and reopen the bank in the browser. The loopback UI currently supports
+MCQ pairs; written papers use the shared Python CLI router.
+
+## Worker placeholder and future safety contract
+
+`importers/maintenance.py` provides `AccessEvent`, `MaintenanceCandidate`, the
+`MaintenanceWorker` protocol (`observe_access`, `scan_outdated`, `run_next`), and
+read-only `inspect_run`. Nothing instantiates a worker, observes browsing,
+schedules jobs, or runs extraction automatically.
+
+An eventual implementation must prioritise accessed questions, anticipate other
+questions in the same paper, consider relevant revision distances, and sweep the
+entire bank during spare capacity, including content never accessed. It must
+yield resources to foreground operations and never block normal browsing.
+
+Before enabling it, implement and test all of these requirements:
+
+- Keep existing successful content available while generating replacements.
+- Validate replacements before atomic transactional activation; failed extraction
+  must leave the previous content intact.
+- Preserve stable question identifiers wherever possible, reconcile splits/merges,
+  and protect annotations, manual corrections and all user-generated information.
+- Pin a viewer's revision so content does not change beneath the user.
+- Deduplicate jobs, bound retries with backoff and terminal failure states, and
+  recover safely after interrupted or partially completed maintenance.
+- Persist job state/checkpoints, coordinate concurrent writers and cancellation,
+  implement resource budgets, and verify sources/configuration before activation.
+
+These are requirements, not implemented safety guarantees for a background worker.
