@@ -12,6 +12,8 @@ and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
   run. Preserve provenance during copying, exports, migration and reconciliation.
   Missing provenance is unknown; never stamp legacy content with current versions.
 - Python is the canonical extraction engine for both native and browser use.
+  Both platform adapters call `importers/kernel.py`; do not add platform-specific
+  extraction rules. Router paths may be overridden for alpha testing.
   `importers/browser_api.py` is the versioned UI boundary; platform operations
   belong in adapters, never independent JavaScript extraction heuristics.
   Generate browser Python from canonical sources with `tools/build_browser.py`;

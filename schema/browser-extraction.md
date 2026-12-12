@@ -13,10 +13,10 @@ SQLite through `save-extraction.js`. Those files were removed in the preceding
 versioning commit; this task started with a link to the native loopback importer.
 They are not restored. Folder selection, local bank browsing, sql.js, source
 matching, licensed assets and existing UI remain. There are no production
-JavaScript extraction heuristics. The desk's sample simulation remains a mock.
+JavaScript extraction heuristics. The old desk/sample simulation has been removed. The homepage starts empty.
 
 The new path is `python-extraction.html` → `ExtractionClient` → dedicated classic
-Web Worker → Pyodide → **the same `extract_mcq` function used natively** → SQLite
+Web Worker → Pyodide → **the same kernel and MCQ/written functions used natively** → SQLite
 snapshot and canonical question structures. The folder tool's Extract action
 opens this page. Users select a local question paper and optional MCQ mark scheme.
 No PDF is uploaded. All runtime dependencies are served as static assets from
@@ -30,10 +30,25 @@ historical vision benchmark orchestration into the worker. The legacy benchmark
 module re-exports it for existing native callers. No extraction revision bump
 was needed for these platform/import changes.
 
-The initial browser API supports registered Cambridge MCQ papers and their MCQ
-mark schemes. Written extraction remains available natively and receives an
-explicit `unsupported_profile` response in API v1. Extending the adapter to the
-existing written importer is future work, not a separate browser algorithm.
+Desktop and web mode now share `importers/kernel.py`: `resolve_route` and
+`extract_into` select and execute the existing Python stages. Desktop
+`benchmark/import_paper.py` publishes the bank through a native adapter; the
+browser adapter uses temporary Wasm filesystem/SQLite storage and serializes
+results. There is no independent browser kernel.
+
+The alpha homepage accepts multiple papers, starts empty, and runs MCQ or written
+papers through this shared kernel. `router_path` defaults to `auto`; an optional
+`cambridge/mcq` or `cambridge/written` path is available for investigation. Papers
+outside the fixed registry are no longer blocked: the kernel uses the cover and
+the existing native stage validation. No alternative extraction rules are used.
+Known registry entries still supply their syllabus edition; otherwise only the
+exam year is recorded, with publication version `unverified`, until an edition is
+identified/supplied. This does not invent a syllabus edition from a filename.
+Classification behaviour is revision 2; the underlying layout/notation versions
+are unchanged. Configuration and resolved route are preserved on new runs.
+Written mark schemes remain unsupported. Results, real diagnostics and source
+links are shown per paper, with a combined JSON download. They are held in the
+tab until cleared/closed and do not automatically replace a saved bank.
 
 ## Interface version 1
 
@@ -66,7 +81,7 @@ state or canonical question-shape changes require an interface revision. New
 document types should extend explicit feature states and share native algorithms.
 
 The worker accepts `{api_version:1,id,type}` requests: `initialize`, `versions`,
-and `extract` (PDF ArrayBuffers, filenames and optional scheme). It emits correlated
+and `extract` (PDF ArrayBuffers, filenames, optional scheme and optional `options.router_path` / `options.edition`). It emits correlated
 `progress`, `result` or `error` messages. Requests are serialized and the runtime
 is reused. Progress phases are runtime loading, dependency loading, ready,
 classification, extraction and serialization. Progress within a single page is
@@ -94,7 +109,7 @@ Native requirements remain unchanged (including PyMuPDF 1.28.2, pdfplumber
 environments and reports dependency versions separately. This is tested coverage,
 not a claim that every document or newer native dependency behaves identically.
 
-The real MCQ tests exercise dictionary/raw character extraction through glyphs,
+The real extraction tests exercise dictionary/raw character extraction through glyphs,
 text traces, font metadata, bounding boxes, path extraction, pdfplumber table
 detection, images, SVG reconstruction, geometry, semantic math and an original
 embedded TrueType font with check/cross Unicode outlines. Rendering is
@@ -126,7 +141,7 @@ lock. Do not quietly substitute an untested locally compiled binary.
 .\.venv\Scripts\python.exe -B tools/serve_browser.py
 ```
 
-Open `http://127.0.0.1:8000/python-extraction.html`. The server sets JavaScript
+Open `http://127.0.0.1:8000/`. The server sets JavaScript
 and Wasm MIME types explicitly (Windows MIME registry settings can be incorrect).
 Runtime assets are ignored locally and regenerated for deployment. The default
 build without `--dependencies` refreshes only the Python source bundle offline.
@@ -172,7 +187,7 @@ and transitive dependency notices for the complete terms. Existing UI vendor
 licenses are retained. Runtime dependencies are static downloads, not a remote
 document-processing service.
 
-Next work: expose the written pathway through the same adapter; expand embedded
+Next work: expand embedded
 font and rendering parity; evaluate aligning native/browser dependency versions;
 add reviewed bank persistence and asset reconciliation; improve per-page progress
 and memory limits for large PDFs. The demo intentionally does not mutate banks,

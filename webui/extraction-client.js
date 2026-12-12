@@ -30,10 +30,10 @@ export class ExtractionClient {
   }
 
   initialize() { return this.request("initialize"); }
-  async extract(file, scheme = null) {
+  async extract(file, scheme = null, options = {}) {
     const data = await file.arrayBuffer();
     const schemeData = scheme ? await scheme.arrayBuffer() : null;
-    return this.request("extract", { filename: file.name, data, schemeFilename: scheme?.name, schemeData },
+    return this.request("extract", { filename: file.name, data, schemeFilename: scheme?.name, schemeData, options },
       schemeData ? [data, schemeData] : [data]);
   }
   cancel(message = "Extraction cancelled. The next request will start a fresh Python worker.") {

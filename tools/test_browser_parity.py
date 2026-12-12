@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "generated/browser-tools"))
 from importers.browser_api import extract_document
-from synthetic_paper import question_pdf, scheme_pdf
+from synthetic_paper import question_pdf, scheme_pdf, written_pdf
 from serve_browser import BrowserHandler
 
 
@@ -83,7 +83,7 @@ def main():
             page.set_default_timeout(180000)
             page.on("console", lambda message: print("browser:", message.text[:400], flush=True))
             page.on("pageerror", lambda error: print("browser error:", error, flush=True))
-            page.goto(f"http://127.0.0.1:{server.server_port}/Peep/python-extraction.html")
+            page.goto(f"http://127.0.0.1:{server.server_port}/Peep/")
             page.evaluate("""async () => {
               const {ExtractionClient} = await import('./extraction-client.js');
               window.initializations = 0;
@@ -111,11 +111,26 @@ def main():
                 evidence.append({"artwork": artwork, "status": "passed", "dependencies": actual["provenance"]["dependencies"]})
             if page.evaluate("initializations") != 1 or page.evaluate("ticks") < 10:
                 raise AssertionError("Runtime reuse or UI responsiveness check failed")
-            # Exercise the visible file-selection/results flow using the same fixture.
+            # Compare written extraction outside the registry through the same kernel.
+            written = written_pdf()
+            expected = extract_document(written, "0654_s25_qp_32.pdf")
+            written_result = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_s25_qp_32.pdf'))", list(written))
+            if written_result["status"] == "failed":
+                raise AssertionError(written_result["errors"])
+            compare(semantic(expected), semantic(written_result))
+            compare(expected["provenance"]["components"], written_result["provenance"]["components"])
+            evidence.append({"written": True, "status": "passed"})
+            # Exercise the real multi-paper homepage, including optional mark schemes.
+            page.locator('.sidebar nav [data-view="papers"]').click()
             awaitable = {"name": "0654_m25_qp_12.pdf", "mimeType": "application/pdf", "buffer": data}
-            page.locator("#paper").set_input_files(awaitable)
+            page.locator("#paper").set_input_files([awaitable, {"name": "0654_s25_qp_32.pdf", "mimeType": "application/pdf", "buffer": written}])
+            page.locator("#scheme").set_input_files({"name": "0654_m25_ms_12.pdf", "mimeType": "application/pdf", "buffer": scheme})
             page.locator("#run").click()
-            page.wait_for_function("document.querySelector('#results article') !== null")
+            page.wait_for_function("document.querySelectorAll('.paper-result').length === 2 && !document.querySelector('#run').disabled")
+            if page.locator('.paper-result[data-status="failed"]').count():
+                raise AssertionError(page.locator('#results').inner_text())
+            if not page.locator('#download-results').is_visible():
+                raise AssertionError("Results download is missing")
             page.screenshot(path=str(output / "extraction.png"), full_page=True)
             # Cancellation discards the busy VM. Reinitialization must recover.
             cancelled = page.evaluate("""async () => {

@@ -95,7 +95,7 @@ Removing those historical objects is a separate repository history operation.
 
 ## Extract from the browser
 
-The static Web UI runs the canonical Python MCQ extractor inside a Pyodide Web
+The static Web UI runs the canonical Python extraction kernel inside a Pyodide Web
 Worker. PDFs stay on the device; no local Python service or remote extraction
 server is required. Build the generated assets and start the local static server:
 
@@ -104,11 +104,10 @@ server is required. Build the generated assets and start the local static server
 .\.venv\Scripts\python.exe -B tools/serve_browser.py
 ```
 
-Open `http://127.0.0.1:8000/python-extraction.html`, choose a supported Cambridge
-MCQ PDF and optionally its mark scheme, then extract. Results include questions,
+Open `http://127.0.0.1:8000/`, choose your question-paper PDFs and optional matching MCQ mark schemes, then extract. Results include questions,
 LaTeX, tables, retained diagrams and inspectable provenance. The initial demo
-does not save results into an existing bank. Written papers continue to use the
-native importer. The loopback folder tool remains available for native bank imports.
+does not save results into an existing bank. MCQ and written papers use the same kernel in desktop and web modes, with an
+optional router-path override for testing. Written mark schemes remain unfinished. The loopback folder tool remains available for native bank imports.
 
 See [browser architecture, pinned dependencies and parity tests](schema/browser-extraction.md)
 and [extraction versioning and the future maintenance contract](schema/extraction-versioning.md).

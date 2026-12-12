@@ -1,10 +1,6 @@
-import { showQuestionMockup } from "./question-mockup.js";
 import { countQuestions, questionsPerPage, readQuestions, renderQuestions } from "./browse-questions.js";
 import { bankFiles } from "./bank-files.js";
 
-const mock = document.querySelector("#question-mockup");
-const mockHome = document.querySelector("#mock-home");
-const mockSaved = document.querySelector("#mock-open-saved");
 const start = document.querySelector("#bank-start");
 const questions = document.querySelector("#question-browser");
 const questionsTitle = document.querySelector("#questions-title");
@@ -37,7 +33,6 @@ const extractionResults = document.querySelector("#extraction-results");
 const status = document.querySelector("#bank-status");
 
 let lastHandle;
-let folderSelection;
 let bank;
 let sqlite;
 let busy = false;
@@ -58,9 +53,17 @@ function clearDownload() {
 function openStorage() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("peep", 1);
+    let blocked = false;
     request.onupgradeneeded = () => request.result.createObjectStore("settings");
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      if (blocked) request.result.close();
+      else resolve(request.result);
+    };
     request.onerror = () => reject(request.error);
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error("Folder memory is blocked by another Peep tab."));
+    };
   });
 }
 
@@ -214,55 +217,26 @@ async function loadBank(name, files, handle, selectedDatabase = null) {
   renderSources();
   connectFolder.hidden = false;
   await showQuestions();
-  mock.hidden = true;
 }
 
 async function previewFolder(name, getFiles, handle) {
-  folderSelection = { name, getFiles, handle };
-  start.hidden = true;
-  create.hidden = true;
-  showQuestionMockup(name);
-  if (handle) {
-    try {
-      await lastFolder(handle);
-      lastHandle = handle;
-      lastBank.hidden = false;
-    } catch {
-      status.textContent = "Folder opened. This browser couldn't remember it for next time.";
-    }
-  }
+  await loadBank(name, getFiles(), handle);
+  rememberFolder(handle);
 }
 
-mockSaved.addEventListener("click", () => {
-  const { name, getFiles, handle } = folderSelection;
-  void run("Opening saved questions…", async () => {
-    if (bank) {
-      await showQuestions(bank.questionOffset);
-      mock.hidden = true;
-    } else {
-      await loadBank(name, getFiles(), handle);
-    }
-  });
-});
-
-mockHome.addEventListener("click", () => {
-  if (busy) return;
-  if (bank?.pendingFile && !window.confirm("Go back to Welcome? Download the updated database first if you want to keep these questions.")) return;
-  window.removeEventListener("beforeunload", keepCurrentPage);
-  bank = undefined;
-  folderSelection = undefined;
-  clearDownload();
-  questionList.replaceChildren();
-  mock.hidden = true;
-  start.hidden = false;
-  status.textContent = "";
-  (lastHandle ? lastBank : load).focus();
-});
+function rememberFolder(handle) {
+  if (handle) {
+    // Browser storage is optional. It must never keep a usable bank busy.
+    lastHandle = handle;
+    lastBank.hidden = false;
+    void lastFolder(handle).catch(() => {});
+  }
+}
 
 async function run(message, operation) {
   if (busy) return;
   busy = true;
-  const controls = [mockHome, mockSaved, load, openDatabase, connectFolder, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
+  const controls = [load, openDatabase, connectFolder, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -295,7 +269,8 @@ load.addEventListener("click", () => {
   });
 });
 
-async function createFolder(parent, name) {
+async function createFolder(parent, name, report) {
+  report("Preparing the empty database…");
   const [SQL, schema] = await Promise.all([openSqlite(), readSchema()]);
   const database = new SQL.Database();
   let contents;
@@ -306,19 +281,26 @@ async function createFolder(parent, name) {
     database.close();
   }
 
-  // Check both files and directories before creating anything.
-  for await (const entry of parent.values()) {
-    if (entry.name.toLowerCase() === name.toLowerCase()) {
-      throw new Error("That name already exists in this location. Choose a different folder name or location.");
+  // Direct lookups avoid enumerating a large or cloud-backed parent folder.
+  report("Checking the folder name…");
+  for (const method of ["getDirectoryHandle", "getFileHandle"]) {
+    try {
+      await parent[method](name);
+    } catch (error) {
+      if (error.name === "NotFoundError") continue;
+      if (error.name !== "TypeMismatchError") throw error;
     }
+    throw new Error("That name already exists in this location. Choose a different folder name or location.");
   }
 
+  report("Creating the bank folders…");
   const folder = await parent.getDirectoryHandle(name, { create: true });
   try {
     await folder.getDirectoryHandle("import", { create: true });
     await folder.getDirectoryHandle("repository", { create: true });
     const databaseFolder = await folder.getDirectoryHandle("database", { create: true });
     const databaseFile = await databaseFolder.getFileHandle("bank.sqlite", { create: true });
+    report("Saving bank.sqlite…");
     const writable = await databaseFile.createWritable({ mode: "exclusive" });
     try {
       // Recheck after acquiring the write handle to preserve an existing bank.
@@ -363,13 +345,23 @@ createForm.addEventListener("submit", (event) => {
     status.textContent = "Enter a valid folder name, such as Science Bank.";
     return;
   }
-  void run("Setting up folder…", async () => {
+  void run("Choose where to create the folder…", async () => {
     const parent = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
-    const makeBank = () => createFolder(parent, name);
+    const report = (message) => { status.textContent = message; };
+    const makeBank = (lock) => {
+      if (lock === null) throw new Error("Another Peep tab is creating a bank. Finish or close that tab, then try again.");
+      return createFolder(parent, name, report);
+    };
     const folder = navigator.locks
-      ? await navigator.locks.request("peep-create-bank", makeBank)
+      ? await navigator.locks.request("peep-create-bank", { ifAvailable: true }, makeBank)
       : await makeBank();
-    await previewFolder(folder.name, () => folderFiles(folder), folder);
+    report("Opening the new bank…");
+    // We just created this database; no recursive filesystem scan is needed.
+    const databaseFolder = await folder.getDirectoryHandle("database");
+    const file = await (await databaseFolder.getFileHandle("bank.sqlite")).getFile();
+    await loadBank(folder.name, [{ file, path: "database/bank.sqlite" }], folder);
+    rememberFolder(folder);
+    status.textContent = "Folder ready.";
     createForm.reset();
   });
 });
@@ -526,10 +518,14 @@ sourceDetails.addEventListener("toggle", () => {
 
 questionsBack.addEventListener("click", () => {
   if (busy) return;
+  window.removeEventListener("beforeunload", keepCurrentPage);
   questions.hidden = true;
-  mock.hidden = false;
+  start.hidden = false;
+  bank = undefined;
+  clearDownload();
+  questionList.replaceChildren();
   status.textContent = "";
-  document.querySelector("#mock-title").focus();
+  load.focus();
 });
 
 start.hidden = false;

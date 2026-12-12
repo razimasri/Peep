@@ -58,15 +58,17 @@ self.onmessage = ({ data: request }) => {
         python.globals.set("_has_scheme", Boolean(request.schemeData));
         python.globals.set("_scheme_filename", request.schemeFilename ?? null);
         python.globals.set("_report", (phase) => progress(id, phase));
+        python.globals.set("_options", JSON.stringify(request.options ?? {}));
         try {
           result = JSON.parse(python.runPython(`
 import json
 json.dumps(extract_document(bytes(_pdf), _filename,
     scheme_data=bytes(_scheme) if _has_scheme else None,
-    scheme_filename=_scheme_filename if _has_scheme else None, progress=_report))
+    scheme_filename=_scheme_filename if _has_scheme else None, progress=_report,
+    **json.loads(_options)))
 `));
         } finally {
-          for (const name of ["_pdf", "_filename", "_scheme", "_has_scheme", "_scheme_filename", "_report"]) python.globals.delete(name);
+          for (const name of ["_pdf", "_filename", "_scheme", "_has_scheme", "_scheme_filename", "_report", "_options"]) python.globals.delete(name);
         }
       } else throw new Error("Unknown extraction request.");
       postMessage({ api_version: 1, id, type: "result", result });

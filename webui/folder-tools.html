@@ -49,50 +49,13 @@
         </div>
       </form>
     </section>
-    <section id="question-mockup" aria-labelledby="mock-title" hidden>
-      <div class="mock-heading">
-        <div>
-          <p id="mock-folder" class="mock-folder"></p>
-          <h2 id="mock-title" tabindex="-1">Browse questions</h2>
-          <p class="mock-note">Sample questions for trying out the browser.</p>
-        </div>
-        <button id="mock-home" class="secondary" type="button">Back to home</button>
-      </div>
-      <div class="mock-layout">
-        <aside class="mock-index" aria-label="Find questions">
-          <div class="mock-filters">
-            <label for="mock-search">Find a question</label>
-            <input id="mock-search" type="search" placeholder="Search topics or keywords">
-            <label for="mock-subject">Subject</label>
-            <select id="mock-subject">
-              <option value="">All subjects</option>
-              <option>Biology</option>
-              <option>Chemistry</option>
-              <option>Physics</option>
-            </select>
-          </div>
-          <p id="mock-count" role="status"></p>
-          <ul id="mock-list"></ul>
-        </aside>
-        <article class="mock-question" aria-labelledby="mock-question-title">
-          <p id="mock-topic" class="mock-topic"></p>
-          <h3 id="mock-question-title" tabindex="-1"></h3>
-          <ol id="mock-choices" type="A"></ol>
-          <details id="mock-answer">
-            <summary>Show answer</summary>
-            <p id="mock-explanation"></p>
-          </details>
-        </article>
-      </div>
-      <button id="mock-open-saved" class="secondary mock-saved" type="button">Open folder’s saved questions</button>
-    </section>
     <section class="practice" id="question-browser" aria-labelledby="questions-title" hidden>
       <h2 id="questions-title" tabindex="-1">Questions</h2>
       <p id="questions-folder"></p>
       <p id="question-empty" hidden>No questions are saved in this folder yet.</p>
       <div class="actions">
         <button id="extract-papers" type="button">Extract papers</button>
-        <button id="questions-back" class="secondary" type="button">Back to question browser</button>
+        <button id="questions-back" class="secondary" type="button">Back to folders</button>
       </div>
       <p id="extraction-summary" role="status"></p>
       <p id="download-extraction" hidden>Your extracted papers are ready to browse. <a id="download-database" download>Download updated database</a> and replace <code id="download-path"></code> in your Peep folder to keep them.</p>
@@ -116,6 +79,7 @@
         <button id="next-questions" class="secondary" type="button">Next</button>
       </nav>
     </section>
+    <p><a href="./index.html">Extract local papers</a></p>
     <p id="bank-status" role="status"></p>
   </main>
 </body>

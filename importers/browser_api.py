@@ -28,8 +28,9 @@ def versions():
             "dependencies": dependencies}
 
 
-def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, progress=None):
-    """Extract a registered MCQ paper, optionally with its MCQ mark scheme.
+def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, progress=None,
+                     router_path="auto", edition=None):
+    """Run the canonical MCQ/written importer; explicit selection is never a fallback.
 
     JSON-safe result; absent means supported but not found, not_extracted means
     unsupported/not submitted. Failures have explicit error codes, never a fallback.
@@ -43,17 +44,14 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
         if Path(filename).name != filename or "/" in filename or "\\" in filename:
             raise ValueError("Submit a PDF basename, not a filesystem path.")
         import pymupdf
-        from importers.routing import identify
-        from import_cambridge_mcq import SCHEMA, extract_mcq
+        from importers.kernel import resolve_route, extract_into
+        from cambridge_store import SCHEMA
         from presentation import read_question_revision
         progress("classifying")
         with pymupdf.open(stream=bytes(data), filetype="pdf") as pdf:
             if not pdf.page_count or pdf.needs_pass:
                 raise ValueError("PDF is empty or requires a password.")
-            profile = identify(filename, pdf[0].get_text())
-        if profile.extractor != "mcq":
-            result["errors"].append({"code": "unsupported_profile", "message": "Browser API v1 supports MCQ papers; use the native written importer for this profile."})
-            return result
+            route = resolve_route(filename, pdf[0].get_text(), router_path=router_path, edition=edition)
         with TemporaryDirectory(prefix="peep-extract-") as directory, closing(sqlite3.connect(":memory:")) as conn:
             root = Path(directory)
             source = root / filename
@@ -69,7 +67,7 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
             conn.executescript(SCHEMA.read_text(encoding="utf-8"))
             progress("extracting")
             with conn:
-                extract_mcq(conn, source, root / "repository", profile.edition, scheme_path=scheme, profile_key=profile.key)
+                configuration = extract_into(conn, source, root / "repository", route, scheme=scheme, router_path=router_path)
             if conn.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Extraction failed database validation.")
             progress("serializing")
@@ -82,7 +80,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
                 records[table] = [{key: value for key, value in zip(columns, row) if key not in {"created_at", "started_at"}}
                                   for row in cursor]
             result["questions"] = [read_question_revision(conn, row[0]) for row in conn.execute("SELECT id FROM question_revision ORDER BY id")]
-            result["profile"] = profile.key
+            result["profile"] = route.profile_key
+            result["configuration"] = configuration
             result["records"] = records
             result["source_sha256"] = hashlib.sha256(bytes(data)).hexdigest()
             result["provenance"] = versions()

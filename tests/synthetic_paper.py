@@ -73,3 +73,12 @@ def scheme_pdf():
         for x, text in ((100, "1"), (220, "B"), (340, "1")):
             page.insert_text((x, 230), text)
         return pdf.tobytes()
+
+
+def written_pdf():
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 70), "Cambridge IGCSE\n0654/32\nPaper 3 Theory (Core)\nMay/June 2025\nQuestion Paper\nThe total mark for this paper is 1.")
+        page = pdf.new_page()
+        page.insert_text((50, 70), "1 State a reason. [1]")
+        return pdf.tobytes()

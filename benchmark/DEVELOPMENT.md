@@ -126,3 +126,14 @@ validation tooling exist. Database staging SQL is a tested proposal, not a live
 migration or importer. Source-manifest export, review UI, normalized rich syllabus
 storage and transactional projection remain future work. Any document can use
 the generic profile; a dedicated syllabus PDF parser is not a prerequisite.
+
+## Alpha test workspace
+
+The fictional desk papers/questions/sets/notes and simulated progress are removed.
+The homepage starts empty and accepts real local PDFs, showing per-paper results,
+source links, real diagnostics and downloadable JSON. Desktop and web adapters
+share `importers/kernel.py`; routing is automatic with an optional path override.
+MCQ and written pathways run in both modes. Fixed-registry coverage is informative,
+not an alpha gate. Unknown syllabus editions retain unverified provenance.
+Classification revision 2 records this broader routing behaviour. Native/browser
+parity now includes written papers outside the registry and multi-paper UI runs.

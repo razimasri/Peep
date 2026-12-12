@@ -10,6 +10,30 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from importers.routing import identify
 
 
+def import_native(source, database, library, *, router_path="auto", edition=None, scheme=None):
+    """Native filesystem adapter over the same kernel as the browser adapter."""
+    from contextlib import closing
+    import sqlite3
+    from tempfile import TemporaryDirectory
+    from importers.kernel import resolve_route, extract_into
+    from cambridge_store import SCHEMA
+    from local_store import finish_sources
+    if database.exists():
+        raise ValueError("Choose a fresh database path.")
+    with pymupdf.open(source) as pdf:
+        route = resolve_route(source, pdf[0].get_text(), router_path=router_path, edition=edition)
+    database.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="paper-build-", dir=database.parent) as scratch:
+        draft = Path(scratch) / database.name
+        with closing(sqlite3.connect(draft)) as conn, conn:
+            conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+            extract_into(conn, source, library, route, scheme=scheme, router_path=router_path)
+            if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Extraction failed database validation.")
+        draft.replace(database)
+    finish_sources(database, library, [source] + ([scheme] if scheme is not None else []))
+
+
 def profile_for(path):
     if not path.is_file():
         raise FileNotFoundError(f"PDF is missing or unreadable: {path}")
@@ -46,6 +70,9 @@ def main():
     extract.add_argument("question_paper", type=Path)
     extract.add_argument("--database", type=Path, required=True)
     extract.add_argument("--library", type=Path, required=True)
+    extract.add_argument("--router-path", default="auto", choices=["auto", "cambridge/mcq", "cambridge/written"])
+    extract.add_argument("--edition", type=int, nargs=2)
+    extract.add_argument("--mark-scheme", type=Path)
     args = parser.parse_args()
     if args.command == "classify":
         print(json.dumps(classify(args.paths), indent=2))
@@ -53,19 +80,10 @@ def main():
     if args.database.exists():
         parser.error("Choose a fresh database path.")
     try:
-        profile = profile_for(args.question_paper)
+        import_native(args.question_paper, args.database, args.library, router_path=args.router_path,
+                      edition=args.edition, scheme=args.mark_scheme)
     except (OSError, ValueError, pymupdf.FileDataError, pymupdf.FileNotFoundError) as error:
         parser.error(str(error))
-    print(f"Profile: {profile.key}")
-    if profile.extractor == "mcq":
-        from import_cambridge_mcq import import_mcq
-        importer = import_mcq
-    elif profile.extractor == "written":
-        from import_cambridge_written import import_written
-        importer = import_written
-    else:
-        parser.error(f"No importer is available for profile {profile.key}.")
-    importer(args.question_paper, args.database, args.library, profile.edition, profile_key=profile.key)
 
 
 if __name__ == "__main__":

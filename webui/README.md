@@ -1,10 +1,24 @@
 # Peep Exam Extractor and Preparer
 
-## Desk mock workflow
+## Alpha test workflow
 
-The homepage opens an interactive desk with original sample material. Browse a sample paper, select a question on the page, and try **Extract sample questions** to see the simulated progress and results in **Questions**. Add questions to a set or save a note from a sample paper. Mock changes last for the current page session. Choosing a folder only sets the displayed name.
+The newer desk layout is retained without fictional content. **Desk** shows actual
+session totals and selected files, **Papers** selects PDFs and runs extraction,
+and **Questions** shows the real results. **Add papers** opens the paper picker;
+search filters extracted output. Unimplemented sets/notes actions are omitted.
+Select local question PDFs, optionally select matching
+MCQ mark schemes, and choose **Extract papers**. Real results, source links,
+diagnostics and downloadable JSON appear separately for each paper. There are
+no sample questions, papers, sets, notes or simulated extraction progress.
+The optional router-path override is under a collapsed details control.
 
-Use **Existing folder tools** to open the separate working folder and SQLite interface. Both pages use Peep Exam Sans, derived from Lisnoti 2.011 with dotless zeros. Regular, Bold, Italic and Bold Italic webfonts and their SIL Open Font License are distributed in `vendor/peep-exam-sans/`. See the [font build instructions](../fonts/peep-exam-sans/README.md).
+Desktop and web mode use `importers/kernel.py`. The browser executes that Python
+kernel inside a reusable Web Worker; the native CLI uses the same dispatch and
+extraction stages with native filesystem publication. Results are held in the
+tab and can be downloaded; they are not automatically saved into an existing bank.
+
+The interface uses Peep Exam Sans. Its licensed vendor files and build instructions
+remain in the repository.
 
 ## Existing folder tools
 
@@ -45,20 +59,20 @@ From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --direct
 
 ## Browse saved questions
 
-Opening a Peep folder shows the question browser mockup with sample content. **Open folder’s saved questions** opens its actual SQLite data with choices and available answers. The source filename appears with each question when available. Draft revisions are labelled. Choose **Extract papers** on the same screen to add material from your import folder. Expand **Source PDFs** to check or locate originals.
+Opening a Peep folder shows its actual saved questions, or an empty state when
+the bank has no questions. Source files are matched by their recorded hashes.
 
 ## Extract exam papers
 
 The **Extract papers** action opens `python-extraction.html`. It runs the
-canonical Python MCQ pipeline in a Pyodide Web Worker, using local PDFs without
-uploading them. Choose a supported question paper and optional MCQ mark scheme;
+canonical Python kernel for MCQ and written papers in a Pyodide Web Worker, using local PDFs without
+uploading them. Choose question papers and optional matching MCQ mark schemes;
 inspect questions, math, tables, diagrams and provenance. This initial demo
-returns results without changing an existing bank. Written extraction remains
-native. There are no independent JavaScript extraction heuristics.
+returns results without changing an existing bank. Written mark schemes are not implemented. There are no independent JavaScript extraction heuristics.
 
 Before local use, run `python tools/build_browser.py --dependencies`, then
 `python tools/serve_browser.py` from the repository root. Open
-`http://127.0.0.1:8000/python-extraction.html`. The Pages deployment generates and
+`http://127.0.0.1:8000/`. The Pages deployment generates and
 publishes the same runtime assets. See the [browser architecture and parity
 guide](../schema/browser-extraction.md) for exact dependency pins, unsupported
 operations, licensing and tests. The native loopback folder tool remains an
