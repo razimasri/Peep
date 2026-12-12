@@ -1,3 +1,4 @@
+import { compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { questionMarks } from "./question-summary.js";
 import { loadBrowserBank, saveImport } from "./browser-bank.js";
@@ -310,9 +311,11 @@ $("source-filter").onchange = renderSources;
 $("source-search").oninput = renderSources;
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
-function addBlocks(blocks, parent, image, sequence) {
+function addBlocks(blocks, parent, image, sequence, context) {
   for (const block of blocks) {
-    if (block.runs.length) {
+    if (context.hidden.has(block.id)) continue;
+    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
+    if (!block.table && block.runs.length) {
       const paragraph = element("p");
       for (const { text, latex } of block.runs) {
         paragraph.append(latex != null ? element("span", latex, "math") : document.createTextNode(text ?? ""));
@@ -320,20 +323,12 @@ function addBlocks(blocks, parent, image, sequence) {
       parent.append(paragraph);
     }
     if (block.table) {
-      const table = element("table");
-      const body = element("tbody");
-      const headerRows = Array.isArray(block.table.header_rows) ? block.table.header_rows.length : 0;
-      block.table.cells.forEach((cells, index) => {
-        const row = element("tr");
-        for (const value of cells) row.append(element(index < headerRows ? "th" : "td", value ?? ""));
-        body.append(row);
-      });
-      table.append(body);
+      const table = nativeTable(block.table);
       const wrap = element("div", "", "table-scroll question-table");
       wrap.append(table);
       parent.append(wrap);
     }
-    if (block.asset && safeImages.has(block.asset.media_type)) {
+    if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
       const figure = element("figure");
       const fallback = element("figcaption", "Loading figure…");
       figure.append(fallback);
@@ -353,24 +348,39 @@ function addBlocks(blocks, parent, image, sequence) {
   }
 }
 
-function renderParts(parts, parent, image, sequence) {
+function renderParts(parts, parent, image, sequence, context) {
+  if (!context) {
+    const blocks = new Map();
+    const collect = parts => parts.forEach(p => {
+      [...p.blocks, ...p.choices.flatMap(c => c.blocks)].forEach(b => blocks.set(b.id, b));
+      collect(p.parts);
+    });
+    collect(parts);
+    const hidden = new Set();
+    for (const block of blocks.values()) {
+      for (const c of block.components ?? []) {
+        if (c.kind === "label" && (block.table || (block.asset && block.regions?.length === 1 && c.region?.document === block.regions[0].document && c.region?.page === block.regions[0].page))) hidden.add(c.block_id);
+      }
+    }
+    context = { blocks, hidden };
+  }
   for (const part of parts) {
     const section = element("section", "", "question-part");
     if (part.path) section.append(element("h3", part.path));
     if (part.marks != null) section.append(element("p", `${part.marks} ${part.marks === 1 ? "mark" : "marks"}`, "part-marks muted"));
-    addBlocks(part.blocks, section, image, sequence);
+    addBlocks(part.blocks, section, image, sequence, context);
     if (part.choices.length) {
       const choices = element("ul", "", "choice-list");
       for (const choice of part.choices) {
         const item = element("li");
         const content = element("div");
-        addBlocks(choice.blocks, content, image, sequence);
+        addBlocks(choice.blocks, content, image, sequence, context);
         item.append(element("strong", choice.label, "choice-label"), content);
         choices.append(item);
       }
       section.append(choices);
     }
-    renderParts(part.parts, section, image, sequence);
+    renderParts(part.parts, section, image, sequence, context);
     parent.append(section);
   }
 }
@@ -402,7 +412,7 @@ function preview(question) {
   content.replaceChildren();
   try {
     const bank = saved;
-    const detail = question.detail ?? bank.readQuestion(question.revision);
+    const detail = spatialQuestion(question.detail ?? bank.readQuestion(question.revision), question.result?.records);
     questionDetail = { question, detail };
     if (detail.parts.length) {
       const assets = new Map(question.result?.assets?.map((asset) => [asset.path, asset]) ?? []);

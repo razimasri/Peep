@@ -31,6 +31,7 @@ SOURCES = (
     "importers/cambridge/evidence.py", "schema/question_bank.sql",
     "benchmark/import_cambridge_written.py", "benchmark/written_notation.py",
     "importers/cambridge/written_layout.py",
+    "importers/cambridge/mark_scheme.py",
 )
 
 

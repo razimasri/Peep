@@ -1,0 +1,153 @@
+import { element } from "./ui.js";
+
+export function nativeTable(model) {
+  const table = element("table", "", "question-semantic-table");
+  const headers = Array.isArray(model.header_rows) ? model.header_rows : [];
+  if (headers.length) {
+    const head = element("thead");
+    const occupied = [];
+    const columns = Math.max(0, ...model.cells.map(row => row.length),
+      ...headers.flatMap(row => row.map(cell => cell.column + (cell.colspan ?? 1))));
+    headers.forEach((cells, index) => {
+      const row = element("tr");
+      const byColumn = new Map(cells.map(cell => [cell.column, cell]));
+      for (let column = 0; column < columns;) {
+        if ((occupied[column] ?? 0) > index) { column++; continue; }
+        const cell = byColumn.get(column);
+        const th = element("th", cell?.text ?? "");
+        th.colSpan = cell?.colspan ?? 1;
+        th.rowSpan = cell?.rowspan ?? 1;
+        th.scope = th.colSpan > 1 ? "colgroup" : "col";
+        for (let offset = 0; offset < th.colSpan; offset++) occupied[column + offset] = index + th.rowSpan;
+        column += th.colSpan;
+        row.append(th);
+      }
+      head.append(row);
+    });
+    table.append(head);
+  }
+  const body = element("tbody");
+  // Header metadata replaces the first matrix row, including multi-tier headers.
+  for (const cells of model.cells.slice(headers.length ? 1 : 0)) {
+    const row = element("tr");
+    for (const value of cells) row.append(element("td", value ?? ""));
+    body.append(row);
+  }
+  table.append(body);
+  return table;
+}
+
+export function compositeFigure(block, parent, blocks, image, current) {
+  if (!block.asset || block.regions?.length !== 1) return false;
+  const region = block.regions[0];
+  const labels = (block.components ?? []).filter(c => c.kind === "label" &&
+    c.region?.document === region.document && c.region?.page === region.page && blocks.has(c.block_id));
+  if (!labels.length) return false;
+  // Retained SVG already contains the ordered vector/raster paints. Its viewport
+  // is the owner's source region, not the bounds of the vector component.
+  const [x0, y0, x1, y1] = region.box;
+  const bounds = labels.reduce((b, c) => [Math.min(b[0], c.region.box[0]), Math.min(b[1], c.region.box[1]),
+    Math.max(b[2], c.region.box[2]), Math.max(b[3], c.region.box[3])], [...region.box]);
+  const [left, top, right, bottom] = bounds;
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${right-left} ${bottom-top}`);
+  svg.style.cssText = `display:block;width:100%;max-width:${(right-left)*4/3}px;height:auto`;
+  svg.setAttribute("aria-label", "Figure from the question paper");
+  const artwork = document.createElementNS(ns, "image");
+  for (const [key, value] of Object.entries({x:x0-left,y:y0-top,width:x1-x0,height:y1-y0,preserveAspectRatio:"none"})) artwork.setAttribute(key, value);
+  svg.append(artwork);
+  const fittedLabels = [];
+  for (const c of labels) {
+    const label = blocks.get(c.block_id);
+    const runs = label.spatial_runs ?? label.runs ?? [];
+    const [x,y,r,b] = c.region.box;
+    const foreign = document.createElementNS(ns, "foreignObject");
+    for (const [key,value] of Object.entries({x:x-left,y:y-top,width:r-x,height:b-y})) foreign.setAttribute(key,value);
+    const text = element("div");
+    const lines = runs.map(run => run.text ?? run.latex ?? "").join("").split("\n");
+    const lineHeight = (b-y)/Math.max(1, lines.length);
+    const size = Math.min(12, lineHeight/1.25);
+    text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
+    foreign.style.overflow = "visible";
+    fittedLabels.push({text, lines, size, width:r-x});
+    for (const run of runs) text.append(run.latex != null ? element("span",run.latex,"math") : document.createTextNode(run.text ?? ""));
+    foreign.append(text);
+    svg.append(foreign);
+  }
+  const figure = element("figure");
+  const status = element("figcaption", "Loading figure…");
+  artwork.addEventListener("error", () => {
+    if (current()) { status.textContent = "Figure unavailable. See the original PDF."; figure.append(status); }
+  });
+  figure.append(svg,status);
+  parent.append(figure);
+  const fitLabels = () => {
+    if (!current()) return;
+    const canvas = document.createElement("canvas").getContext("2d");
+    for (const {text, lines, size, width} of fittedLabels) {
+      canvas.font = `${size}px ${getComputedStyle(text).fontFamily}`;
+      const measured = Math.max(...lines.map(line => canvas.measureText(line).width), 1);
+      text.style.fontSize = `${size*Math.min(1,width/measured)}px`;
+    }
+  };
+  fitLabels();
+  void document.fonts.ready.then(fitLabels);
+  void image(block.asset).then(url => {
+    if (!current()) return;
+    if (url) { artwork.setAttribute("href",url); status.remove(); }
+    else status.textContent = "Figure unavailable. See the original PDF.";
+  }).catch(() => { if (current()) status.textContent = "Figure unavailable. See the original PDF."; });
+  return true;
+}
+
+// Older browser envelopes already retain these canonical records even though
+// their presentation projection omitted geometry. Enrich in memory only.
+export function spatialQuestion(question, records) {
+  if (!records?.source_region) return question;
+  const regions = new Map(records.source_region.map(r => [r.id, {
+    document: r.document_id, page: r.page_index, box: [r.x0,r.y0,r.x1,r.y1],
+  }]));
+  const files = new Map((records.local_file ?? []).map(f => [f.id, {path:f.relative_path, media_type:f.media_type}]));
+  const blocks = new Map();
+  function copyParts(parts) {
+    return parts.map(p => ({...p, blocks: copyBlocks(p.blocks),
+      choices:p.choices.map(c => ({...c, blocks:copyBlocks(c.blocks)})), parts:copyParts(p.parts)}));
+  }
+  function copyBlocks(items) {
+    return items.map(b => { const copy={...b}; blocks.set(b.id,copy); return copy; });
+  }
+  const result = {...question, parts:copyParts(question.parts)};
+  for (const link of records.block_source ?? []) {
+    const block=blocks.get(link.block_id), region=regions.get(link.region_id);
+    if (!block || !region || block.regions) continue;
+    block.regions=(records.block_source ?? []).filter(r=>r.block_id===link.block_id)
+      .sort((a,b)=>a.position-b.position).map(r=>regions.get(r.region_id)).filter(Boolean);
+  }
+  const grouped = new Map();
+  for (const c of records.figure_component ?? []) {
+    if (!grouped.has(c.figure_block_id)) grouped.set(c.figure_block_id,[]);
+    grouped.get(c.figure_block_id).push(c);
+  }
+  for (const [id, components] of grouped) {
+    const block=blocks.get(id);
+    if (!block) continue;
+    block.components=components.sort((a,b)=>a.position-b.position).map(c=>({kind:c.kind,
+      region:regions.get(c.source_region_id), ...(c.label_block_id!=null ? {block_id:c.label_block_id} : {}),
+      ...(files.has(c.asset_file_id) ? {asset:files.get(c.asset_file_id)} : {})}));
+  }
+  const sourceBlocks = new Map((records.content_block ?? []).map(b=>[b.id,b]));
+  for (const components of grouped.values()) for (const c of components) {
+    const block=blocks.get(c.label_block_id), source=sourceBlocks.get(c.label_block_id);
+    if (!block || !source || block.spatial_runs) continue;
+    const characters=Array.from(source.plain_text ?? ''), runs=[];
+    let position=0;
+    for (const m of (records.content_math ?? []).filter(m=>m.block_id===block.id).sort((a,b)=>a.char_start-b.char_start)) {
+      if (m.char_start>position) runs.push({text:characters.slice(position,m.char_start).join('')});
+      runs.push({latex:m.latex}); position=m.char_end;
+    }
+    if(position<characters.length) runs.push({text:characters.slice(position).join('')});
+    block.spatial_runs=runs;
+  }
+  return result;
+}

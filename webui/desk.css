@@ -356,3 +356,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .settings-row button { justify-self: start; }
   .view-heading { flex-wrap: wrap; }
 }
+
+.question-semantic-table th { overflow-wrap: normal; }
+.question-semantic-table td { white-space: pre-line; }

@@ -86,3 +86,30 @@ A local HTML probe displayed plain matrices, legacy headers and spanning headers
 as native tables in Chrome. Pixel comparisons matched all 28 pages of the
 diagnostic fixture with the default layers and with the overlay visible.
 The source PDFs, snapshots and inspection output are local.
+
+## Browser spatial composition
+
+The presentation reader now exposes ordered block `regions` and component `region`
+(document, zero-based page, PDF-point box), together with label block IDs. Linked
+labels also expose `spatial_runs` retaining source line breaks. This is a projection
+of existing evidence, not a new extraction behaviour or a provenance revision.
+Saved SQLite previews query the same relationships. Older browser envelopes can
+recover these fields from their canonical `records` without re-extracting or writing
+back to the bank.
+
+The HTML preview leaves sequential text and inline math runs in normal flow.
+Structured tables use native cells and spanning headers, replacing the table's
+flattened text and retained grid artwork. Figure label ownership removes linked
+labels from normal flow. A figure with a single known source region uses a local
+SVG viewport containing its retained artwork and HTML label runs. The artwork
+already preserves vector/raster paint order; individual vector components must
+not be stretched to their paint bounds or replayed a second time. Labels share
+the viewport scale and follow their recorded component order above the artwork.
+Page and document identity must match before composition. No geometry is inferred
+from proximity and the question itself is never fixed to a page-sized viewport.
+
+Source glyph metrics are not fully present in the semantic projection. Label font
+size is fitted from recorded bounds and line count; exact font/baseline fidelity
+and general LaTeX typesetting remain separate presentation work. Unknown or
+multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
+`python tools/test_question_layout.py` (Playwright and Chrome required).

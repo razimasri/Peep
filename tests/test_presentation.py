@@ -37,12 +37,16 @@ class PresentationTests(unittest.TestCase):
         """)
 
     def test_ordered_runs_choices_and_assets(self):
+        self.db.execute("INSERT INTO block_source VALUES (2,0,1)")
+        self.db.commit()
         question = read_question_revision(self.db, 1)
         (root,) = question["parts"]
         prose, figure = root["blocks"]
         self.assertEqual(prose["runs"], [{"text": "Find "}, {"latex": r"\alpha^2"}, {"text": ".\n\nExplain."}])
         self.assertEqual(figure["asset"], {"path": "assets/figure.svg", "media_type": "image/svg+xml"})
-        self.assertEqual(figure["components"], [{"kind": "label", "block_id": 4}])
+        self.assertEqual(figure["components"], [{"kind": "label", "block_id": 4, "region": {"document": 1, "page": 0, "box": [10, 20, 30, 40]}}])
+        self.assertEqual(figure["regions"], [figure["components"][0]["region"]])
+        self.assertEqual(root["parts"][0]["blocks"][0]["spatial_runs"], [{"text": "axis label"}])
         self.assertEqual(root["parts"][0]["path"], "a")
         self.assertEqual([choice["label"] for choice in root["choices"]], ["A", "B"])
         self.assertEqual(read_question_revision(self.db, 2)["parts"][0]["blocks"], [])

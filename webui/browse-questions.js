@@ -146,13 +146,37 @@ export function readQuestion(database, revision) {
     }
   }
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
-    const block = { kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
+    const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
     if (kind === "table") {
       const parsed = JSON.parse(payload);
       if (Array.isArray(parsed?.cells) && parsed.cells.every(Array.isArray)) block.table = parsed;
     }
     if (path) block.asset = { path, media_type };
     (choices.get(choice) ?? parts.get(part)).blocks.push(block);
+  }
+
+  const blocks = new Map([...parts.values()].flatMap(p => [...p.blocks, ...p.choices.flatMap(c => c.blocks)]).map(b => [b.id, b]));
+  for (const [id, document, page, ...box] of rows(database, `
+    SELECT bs.block_id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
+    FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id
+    JOIN content_block b ON b.id=bs.block_id JOIN question_part p ON p.id=b.part_id
+    WHERE p.revision_id=? ORDER BY bs.position`, [revision])) {
+    const block = blocks.get(id);
+    (block.regions ??= []).push({ document, page, box });
+  }
+  if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='figure_component'").length) {
+    for (const [id, kind, block_id, path, media_type, document, page, ...box] of rows(database, `
+      SELECT fc.figure_block_id,fc.kind,fc.label_block_id,f.relative_path,f.media_type,
+             sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
+      FROM figure_component fc JOIN source_region sr ON sr.id=fc.source_region_id
+      JOIN content_block b ON b.id=fc.figure_block_id JOIN question_part p ON p.id=b.part_id
+      LEFT JOIN local_file f ON f.id=fc.asset_file_id
+      WHERE p.revision_id=? ORDER BY fc.position`, [revision])) {
+      const component = { kind, region: { document, page, box } };
+      if (block_id != null) { component.block_id = block_id; blocks.get(block_id).spatial_runs = blocks.get(block_id).runs; }
+      if (path) component.asset = { path, media_type };
+      (blocks.get(id).components ??= []).push(component);
+    }
   }
 
   question.answers = rows(database, `
