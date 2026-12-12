@@ -65,9 +65,17 @@ def check_workspace(page, output, data, written, scheme):
     def navigate(name):
         page.get_by_role("link", name=name, exact=True).click()
 
+    def open_database(path):
+        page.get_by_role("button", name="Open saved bank", exact=True).click()
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Open database", exact=True).click()
+        chooser.value.set_files(path)
+
+    empty_bank = output / "empty-bank.sqlite"
     saved_bank = output / "saved-bank.sqlite"
     with closing(sqlite3.connect(":memory:")) as database:
         database.executescript((ROOT / "schema/question_bank.sql").read_text(encoding="utf-8"))
+        empty_bank.write_bytes(database.serialize())
         database.executescript("""
             INSERT INTO question (id, origin) VALUES (100, 'authored');
             INSERT INTO question_revision (id, question_id, revision_number) VALUES (100, 100, 1);
@@ -78,20 +86,41 @@ def check_workspace(page, output, data, written, scheme):
         saved_bank.write_bytes(database.serialize())
 
     expect(page.locator("#bank-empty")).to_be_visible()
-    page.get_by_role("button", name="Open saved bank", exact=True).click()
-    page.locator("#database-file").set_input_files(saved_bank)
+    open_database(empty_bank)
+    expect(page.locator("#bank-name")).to_contain_text(empty_bank.name)
+    expect(page.locator("#question-count")).to_have_text("0 questions")
+    expect(page.locator("#bank-empty")).to_be_visible()
+    open_database(saved_bank)
     expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
     page.locator(".toolbar").get_by_role("button", name="Import documents").click()
     paper = pdf("0654_m25_qp_12.pdf", data)
-    page.locator("#import-files").set_input_files([
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Choose files", exact=True).click()
+    chooser.value.set_files([
         paper, pdf("0654_s25_qp_32.pdf", written), pdf("0654_m25_ms_12.pdf", scheme),
         pdf("corrupt.pdf", b"Not a PDF"),
     ])
     expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
     expect(page.locator("#import-review")).to_contain_text("Could not identify the PDF")
-    expect(page.locator("#import-review select")).not_to_have_value("")
+    scheme_picker = page.get_by_label("Mark scheme", exact=True)
+    scheme_checkbox = page.get_by_role("checkbox", name="0654_m25_ms_12.pdf", exact=True)
+    expect(scheme_picker).not_to_have_value("")
+    expect(scheme_checkbox).to_be_disabled()
+    expect(page.locator("#import-review")).to_contain_text("Included with 0654_m25_qp_12.pdf")
+    scheme_picker.select_option(label="Extract paper alone")
+    expect(scheme_checkbox).to_be_enabled()
+    scheme_picker.select_option(label="0654_m25_ms_12.pdf")
+    expect(scheme_checkbox).to_be_disabled()
+    page.evaluate("""() => {
+      const status = document.querySelector('#batch-status');
+      window.visibleImportPhases = [];
+      new MutationObserver(() => {
+        if (status.getClientRects().length) visibleImportPhases.push(status.textContent);
+      }).observe(status, { childList: true });
+    }""")
     page.locator("#start-import").click()
     expect(page.locator("#activity")).to_be_visible()
+    page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting questions'))")
     page.locator("#close-activity").click()
     expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
     expect(page.locator("#question-count")).to_have_text("3 questions", timeout=120000)
@@ -101,6 +130,8 @@ def check_workspace(page, output, data, written, scheme):
     page.locator("#close-activity").click()
     page.locator("#question-search").fill("temperature")
     expect(page.locator("#question-count")).to_have_text("1 question")
+    expect(page.locator("#question-list [aria-current='true']")).to_have_count(1)
+    selection = page.locator("#question-list [aria-current='true']").get_attribute("data-question-key")
     expect(page.locator("#material-content")).to_contain_text("B")
     page.get_by_role("button", name="Source", exact=True).click()
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF", exact=False)).to_be_visible()
@@ -108,6 +139,8 @@ def check_workspace(page, output, data, written, scheme):
     expect(page.locator("#catalogue-count")).to_have_text("3 documents")
     navigate("Question bank")
     expect(page.locator("#question-search")).to_have_value("temperature")
+    expect(page.locator("#question-list [aria-current='true']")).to_have_attribute("data-question-key", selection)
+    expect(page.get_by_role("button", name="Source", exact=True)).to_have_attribute("aria-pressed", "true")
     page.screenshot(path=str(output / "question-bank.png"), full_page=True)
 
     # A reload creates a new app and worker. The browser bank still opens and
@@ -146,17 +179,27 @@ def check_import_recovery(page):
     page.evaluate("""() => {
       window.originalFileRead = File.prototype.arrayBuffer;
       File.prototype.arrayBuffer = async function () {
-        if (this.name === '0654_s25_qp_42.pdf') await new Promise(resolve => setTimeout(resolve, 2000));
+        if (this.name === '0654_s25_qp_42.pdf') await new Promise(resolve => { window.releaseFileRead = resolve; });
         return originalFileRead.call(this);
       };
     }""")
     page.locator("#start-import").click()
     expect(page.locator("#job-list [data-status='active']")).to_contain_text(broken["name"])
+    expect(page.locator("#job-list [data-status='queued']")).to_contain_text(reference["name"])
+    page.wait_for_function("typeof window.releaseFileRead === 'function'")
+    page.locator("#close-activity").click()
+    page.get_by_role("link", name="Source catalogue", exact=True).click()
+    expect(page.locator("#catalogue-count")).to_have_text("3 documents")
+    page.get_by_role("link", name="Question bank", exact=True).click()
+    expect(page.locator("#question-count")).to_have_text("2 questions")
+    page.get_by_role("button", name="Activity", exact=True).click()
     page.get_by_role("button", name="Cancel remaining").click()
+    page.evaluate("() => { File.prototype.arrayBuffer = originalFileRead; releaseFileRead(); }")
     expect(page.locator("#job-list [data-status='cancelled']")).to_have_count(2)
     expect(page.locator("#question-count")).to_have_text("2 questions")
-    page.evaluate("() => { File.prototype.arrayBuffer = originalFileRead; }")
-
+    page.locator("#job-list [data-status='cancelled']").filter(has_text=broken["name"]).get_by_role("button", name="Review and retry").click()
+    expect(page.locator("#import-review")).to_contain_text(broken["name"], timeout=120000)
+    page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
     page.locator("#close-activity").click()
     review()
     page.locator("#start-import").click()

@@ -54,6 +54,7 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
   function setWorking(kind) {
     working = kind;
     $("cancel-review").hidden = kind !== "review";
+    $("cancel-review").disabled = false;
     for (const id of ["choose-files", "choose-folder"]) {
       $(id).disabled = Boolean(kind);
     }
@@ -73,10 +74,19 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     const selected = review.filter((item) => item.include);
     const keys = selected.filter((item) => item.classification.route).map((item) => paperKey(item.classification.paper));
     const conflict = new Set(keys).size < keys.length;
+    const attachments = new Map(selected.filter((item) => item.scheme).map((item) => [item.scheme.sha256, item]));
+    const count = review.filter((item) => item.include || attachments.has(item.sha256)).length;
+    for (const item of review) {
+      if (!item.checkbox) continue;
+      const attachedTo = attachments.get(item.sha256);
+      item.checkbox.checked = Boolean(attachedTo) || item.include;
+      item.checkbox.disabled = Boolean(working || attachedTo);
+      item.status.textContent = attachedTo ? `Included with ${attachedTo.file.name}` : item.summary;
+    }
     $("start-import").disabled = Boolean(working) || !selected.length || conflict;
     if (!working && review.length) {
       $("import-status").textContent = conflict ? "Select one source per paper identity."
-        : selected.length ? `${selected.length} selected for import.` : "No documents selected for import.";
+        : count ? `${count} selected for import.` : "No documents selected for import.";
     }
   }
 
@@ -85,34 +95,45 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
     list.replaceChildren();
     for (const item of review) {
       const row = element("li", "", "import-row");
-      const title = element("label", "", "review-file");
-      if (item.classification && !item.blocked) {
-        const check = element("input");
-        check.type = "checkbox";
-        check.checked = item.include;
-        check.disabled = Boolean(working);
-        check.onchange = () => { item.include = check.checked; updateStart(); };
-        title.append(check);
-      }
-      title.append(element("strong", item.path ?? item.file.name));
+      const selectable = item.classification && !item.blocked;
+      const title = element(selectable ? "label" : "div", "", "review-file");
       const identity = item.classification?.paper;
       const type = documentTypes[item.classification?.kind];
-      const summary = [type, paperLabel(identity), item.message].filter(Boolean).join(" · ");
-      row.append(title, element("p", summary, "muted"));
+      const description = [type, paperLabel(identity)].filter(Boolean).join(" · ");
+      item.summary = [description, item.message].filter(Boolean).join(" · ");
+      item.status = element("p", item.summary, "muted");
+      item.status.id = `import-document-note-${list.childElementCount + 1}`;
+      if (selectable) {
+        const check = element("input");
+        check.type = "checkbox";
+        check.setAttribute("aria-describedby", item.status.id);
+        check.onchange = () => { item.include = check.checked; updateStart(); };
+        title.append(check);
+        item.checkbox = check;
+      }
+      title.append(element("strong", item.path ?? item.file.name));
+      row.append(title, item.status);
 
       if (item.schemes?.length) {
-        const label = element("label", "Mark scheme", "scheme-picker");
+        const picker = element("div", "", "scheme-picker");
+        const label = element("label", "Mark scheme");
         const select = element("select");
+        select.id = `import-mark-scheme-${list.childElementCount + 1}`;
+        label.htmlFor = select.id;
         select.disabled = Boolean(working);
         select.append(new Option("Extract paper alone", ""));
         for (const scheme of item.schemes) select.append(new Option(scheme.file.name, scheme.sha256));
         select.value = item.scheme?.sha256 ?? "";
-        select.onchange = () => { item.scheme = item.schemes.find((scheme) => scheme.sha256 === select.value); };
-        label.append(select);
-        row.append(label);
+        select.onchange = () => {
+          item.scheme = item.schemes.find((scheme) => scheme.sha256 === select.value);
+          updateStart();
+        };
+        picker.append(label, select);
+        row.append(picker);
       }
       list.append(row);
     }
+    updateStart();
   }
 
   async function checkDocuments(next, defaultScheme = null) {
@@ -368,7 +389,12 @@ export function installImport({ existing, refresh, openActivity, showPaper, show
   }
   document.querySelectorAll("[data-import]").forEach((trigger) => { trigger.onclick = openImport; });
   $("retry-review").onclick = () => void checkDocuments(entries, preferredScheme);
-  $("cancel-review").onclick = () => { interrupted = true; client.cancel(); };
+  $("cancel-review").onclick = () => {
+    interrupted = true;
+    $("cancel-review").disabled = true;
+    $("import-status").textContent = "Cancelling document check…";
+    client.cancel();
+  };
   $("start-import").onclick = () => void startImport();
   $("cancel-import").onclick = () => {
     interrupted = true;

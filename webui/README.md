@@ -6,6 +6,38 @@ examiner report and original PDF. The Source catalogue lists original documents 
 their extraction state. The Assessments workspace reserves a place for worksheet and
 exam construction.
 
+## Application architecture
+
+`index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
+switch between Question bank, Source catalogue, Assessments and Settings. `app.js`
+keeps the shell, searches, filters, selected question and related-material panel in
+the same tab. Workspace navigation keeps those settings and any current jobs.
+Links from a source or a completed import intentionally focus the relevant paper or
+document.
+
+`python-extraction.js` owns the import dialog and Activity. Through
+`extraction-client.js`, the worker runs the versioned Python browser API for
+classification and extraction. `browser-bank.js` commits each paper and its
+originals together in IndexedDB. The bank view refreshes after publication.
+`peep-folders.js` opens saved SQLite banks with read access and `browse-questions.js`
+reads their stored questions for the same view. The application does not schedule
+maintenance jobs. See the [browser extraction architecture](../schema/browser-extraction.md).
+
+## Design conventions
+
+- Use the Peep Exam Sans styles from `fonts.css` and the palette, spacing, borders
+  and focus styles from `desk.css`. Keep controls compact and question content
+  readable in the central preview.
+- Use the shared toolbar for global actions, filters adjacent to the list they
+  affect, and the question split view for related materials. Use the catalogue
+  table for document-level information and status.
+- Use links to navigate, buttons to make changes, and labelled inputs for filters
+  and review. Use a dialog for choosing files or opening a bank. Show background
+  work and its outcomes in Activity.
+- Use plain status text and keep durable success tied to publication. Give empty,
+  unavailable, and failed states distinct labels. Hide an action when the current
+  item or environment cannot use it, or explain the condition in its workspace.
+
 ## Import documents
 
 1. Choose **Import documents** in the toolbar. Select PDFs or a folder. If you have a
@@ -15,7 +47,8 @@ exam construction.
    printed cover against the filename using the canonical Python rules. Cambridge MCQ
    and written question papers can be extracted. A uniquely matching MCQ scheme is
    offered with its paper. Change the scheme selection to extract the paper alone
-   or resolve an ambiguous match.
+   or resolve an ambiguous match. An attached scheme is included with its selected
+   paper. An unattached scheme can be saved independently as a source.
 3. Choose **Start import**. The Activity drawer shows each queued document and reports
    runtime startup, dependency loading, extraction, publication and the final
    state. Close the drawer to browse elsewhere while processing continues. Reopen it
@@ -29,8 +62,7 @@ existing paper identity is skipped. If selected files present two new originals
 for one identity, select one in the review. Valid PDFs with unverified identity
 can be kept by explicitly selecting them during review. If Peep later identifies
 a catalogue-only PDF as a supported paper, it can add the questions to that same
-source. Unreadable PDFs and
-non-PDF files are reported in the review. Written schemes, reports, thresholds
+source. Unreadable PDFs and non-PDF files are reported in the review. Written schemes, reports, thresholds
 and syllabuses can be kept as sources. Only supported scheme content is
 extracted. Associated PDFs appear next to the question when the bank has a matching
 paper or series link.
@@ -81,6 +113,44 @@ between workspaces keeps filters and question selection in the tab.
 The earlier desk mockup supplied Peep's warm palette and dense split layouts.
 The shell keeps those conventions and uses actual data for the list, preview,
 materials and activity.
+
+## Current control audit
+
+| Surface | Control | Behaviour and feedback |
+| --- | --- | --- |
+| Shell | Skip to workspace, Peep wordmark, Question bank, Source catalogue, Assessments, Settings | Links focus the main area or switch workspaces in place. Workspace changes update the current link and focus the heading. Assessments explains its planned status and links back to the bank. |
+| Toolbar and empty bank | Open saved bank, Import documents, Activity | The toolbar opens the saved-bank dialog, the shared import dialog or the Activity drawer. The empty-bank import button opens the same dialog. Activity counts unfinished documents. |
+| Question bank | Search questions, Syllabus, Paper | Filter individual questions. The count and empty state reflect the filtered results. |
+| Question bank | Question entries, Previous and Next | Select a preview or page through the matching questions. The current selection and page range are visible. Pagination appears when needed. |
+| Related material | Mark scheme, Examiner report, Source | Switch the panel for the selected question. It displays linked content and originals, or describes what is missing, unextracted or failed. |
+| Related material and catalogue | Open PDF, Locate PDF | Open a known original, at the source page when available. Locate PDF checks the saved bank's files by checksum and reports a match or how to find a missing original. |
+| Related material and Activity | Extraction record, Extraction diagnostics, Download extraction JSON | Expand the relevant record or diagnostics. Download exports the corresponding canonical result to a JSON file. |
+| Source catalogue | Search sources, Document type, Browse questions | Filter the source table by filename and type. Question-paper rows with available questions link to the bank with the paper selected. |
+| Saved-bank sources | Import from bank folder, Find missing originals, Connect source folder | Submit the opened folder's `import/` files for review, match additional originals by checksum, or connect the selected SQLite file to its folder. These actions appear where the current bank can use them. |
+| Import dialog | Choose files, Choose folder | Open browser pickers and classify the selection. Review lists supported actions, duplicate sources, identity issues and invalid documents. |
+| Import review | Document checkboxes and Mark scheme selector | Include a reviewed document or choose its matching scheme. The review shows when a scheme is included with a paper and blocks conflicting paper selections. |
+| Import review | Cancel check, Try check again, Start import | Stop a running check, retry a cancelled or failed check, or queue the reviewed selection. Start import becomes available when the selection can proceed. |
+| Import and saved-bank dialogs | Close or Escape | Dismiss the dialog and return to the application. An import review can be reopened from the toolbar. |
+| Activity | Close or Escape, Cancel remaining | Close the drawer without interrupting jobs, or stop unfinished work explicitly. The drawer keeps completed outcomes visible when reopened. |
+| Activity | Browse questions, View source, Review and retry | Open the completed paper or catalogue entry, or return a failed or cancelled item to import review. |
+| Saved-bank dialog | Open folder, Open database, Reopen last folder, Choose folder without direct access | Request a folder or file through the browser. Reopen and snapshot fallback appear when applicable. Status reports access or database errors. |
+| Saved-bank dialog | Create SQLite bank folder, Folder name, Choose location and create, Back | Open folder setup, validate the name and create the SQLite bank in the selected location. Back returns to the saved-bank options. Creating a folder requires writable directory access. |
+| Saved-bank dialog | Close saved bank | Disconnect the saved snapshot and return to the browser bank. |
+| Settings | Check runtime, Router path | Check real runtime availability and versions, or set a route override for future reviews in the current tab. |
+
+## Remaining work
+
+The initial slice supports browsing saved banks and importing into the browser
+bank. Publishing browser imports into a saved SQLite folder will need a safe
+write and reconciliation path. Written mark schemes and examiner reports can
+be catalogued as source PDFs. Their content extraction, assessment construction,
+and automatic maintenance are future work.
+
+The next priorities are portable browser-bank export and safe publication to
+SQLite, followed by better question and source presentation and broader browser
+parity coverage. Browser extraction depends on the built Pyodide assets and
+available browser storage. Missing assets or an unavailable runtime produce a
+visible error. Saved-bank browsing has its own SQLite reader.
 
 ## Run and verify
 

@@ -40,8 +40,8 @@ function showView(view, focus = false) {
   if (focus) heading.focus({ preventScroll: true });
 }
 
-function currentRoute() {
-  if (location.hash !== "#view") showView(location.hash.slice(1));
+function currentRoute(event) {
+  if (location.hash !== "#view") showView(location.hash.slice(1), Boolean(event));
 }
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
@@ -436,6 +436,7 @@ function renderParts(parts, parent, image, sequence) {
 
 let imageURLs = [];
 function preview(question) {
+  if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
   for (const control of $("question-list").querySelectorAll("button")) {
     if (control.dataset.questionKey === selected) control.setAttribute("aria-current", "true");

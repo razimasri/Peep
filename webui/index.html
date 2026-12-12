@@ -30,7 +30,7 @@
       <header class="toolbar">
         <button type="button" data-open-bank>Open saved bank</button>
         <div class="actions">
-          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" hidden></span></button>
+          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
           <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Import documents</button>
         </div>
       </header>
@@ -105,7 +105,7 @@
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>
           <header class="view-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
           <div class="settings-list">
-            <section class="settings-row"><div><h2>Bank storage</h2><p>Imports are saved in the browser bank on this device. Opening a saved SQLite bank makes its questions and sources available alongside browser imports. The saved folder opens with read access.</p></div><button type="button" data-open-bank>Manage saved bank</button></section>
+            <section class="settings-row"><div><h2>Bank storage</h2><p>Imports are saved in the browser bank on this device. Use Open saved bank in the toolbar to browse SQLite questions and sources alongside browser imports. The saved folder opens with read access.</p></div></section>
             <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect the installed Python runtime and extraction component versions.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
             <section class="settings-row"><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
@@ -150,8 +150,8 @@
         <button type="button" id="open-database">Open database</button>
         <button type="button" id="new-bank">Create SQLite bank folder</button>
         <button type="button" id="close-bank" hidden>Close saved bank</button>
+        <button id="open-folder-snapshot" type="button" hidden>Choose folder without direct access</button>
       </div>
-      <button id="open-folder-snapshot" type="button" hidden>Choose folder without direct access</button>
       <input id="bank-folder" type="file" webkitdirectory multiple hidden>
       <input id="database-file" type="file" accept=".sqlite,.sqlite3,.db" hidden>
       <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
