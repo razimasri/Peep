@@ -53,33 +53,45 @@
             <h1 id="questions-title" tabindex="-1">Question bank</h1>
             <span id="question-count" class="muted" role="status"></span>
           </header>
-          <div class="filters" id="question-filters" hidden>
-            <label class="search-field">Search questions<input id="question-search" type="search" placeholder="Search text, paper or question"></label>
-            <label>Syllabus<select id="syllabus-filter"><option value="">All syllabuses</option></select></label>
-            <label>Paper<select id="paper-filter"><option value="">All papers</option></select></label>
-          </div>
           <p class="empty-state" id="bank-loading">Opening your question bank…</p>
           <div class="empty-state" id="bank-empty" hidden>
             <svg class="empty-icon icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zm0 15a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/></svg>
             <h2 id="empty-title">Your question bank is empty</h2>
             <p id="empty-copy"></p>
           </div>
-          <p class="empty-state" id="no-matches" hidden>No questions match these filters.</p>
-          <div class="question-workbench" id="question-workbench" hidden>
-            <div class="question-index">
-              <h2>Questions</h2>
-              <ul id="question-list" class="item-list"></ul>
-              <nav id="question-pagination" class="pagination" aria-label="Question pages" hidden>
-                <button type="button" id="previous-questions" aria-label="Previous questions">Previous</button>
-                <span id="question-range"></span>
-                <button type="button" id="next-questions" aria-label="Next questions">Next</button>
-              </nav>
+          <div id="question-navigation" class="question-navigation" hidden>
+            <nav aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
+            <div class="actions">
+              <button id="toggle-explorer" type="button" aria-expanded="true" aria-controls="question-explorer">Hide explorer</button>
+              <button id="toggle-materials" type="button" aria-expanded="true" aria-controls="question-materials">Hide materials</button>
             </div>
-            <article id="question-preview" class="question-preview" aria-labelledby="question-title">
-              <header><p id="question-paper" class="muted"></p><h2 id="question-title" tabindex="-1"></h2><p id="question-meta" class="muted"></p></header>
-              <div id="question-content" class="question-content"></div>
-            </article>
-            <aside class="materials" aria-labelledby="materials-title">
+          </div>
+          <div class="question-workbench" id="question-workbench" hidden>
+            <aside id="question-explorer" class="question-explorer" aria-labelledby="explorer-title">
+              <div class="question-panel-header"><h2 id="explorer-title">Explorer</h2><label class="visually-hidden" for="question-grouping">Group questions</label><select id="question-grouping"></select></div>
+              <p id="scope-carried" class="scope-notice muted" hidden>The selected scope spans branches in this grouping.</p>
+              <div id="question-tree" class="virtual-scroll" role="tree" aria-labelledby="explorer-title" tabindex="0"></div>
+            </aside>
+            <div class="workspace-resizer explorer-resizer" data-resize-panel="explorer" role="separator" aria-label="Resize explorer" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="245" tabindex="0"></div>
+            <section id="question-results" class="question-index" aria-labelledby="results-title">
+              <div class="question-panel-header"><h2 id="results-title">Questions</h2><span id="questions-in-scope" class="muted"></span></div>
+              <div class="question-search-tools">
+                <label class="visually-hidden" for="question-search">Search questions</label>
+                <input id="question-search" type="search" placeholder="Search within this scope">
+                <label><input type="checkbox" id="entire-bank-search"> Search entire bank</label>
+              </div>
+              <p id="no-matches" class="scope-notice muted" hidden></p>
+              <div id="question-list" class="virtual-scroll" role="listbox" aria-labelledby="results-title" tabindex="0"></div>
+            </section>
+            <div class="workspace-resizer results-resizer" data-resize-panel="results" role="separator" aria-label="Resize question results" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="300" tabindex="0"></div>
+            <div id="question-preview" class="question-preview">
+              <article id="question-detail" aria-labelledby="question-title" hidden>
+                <header><p id="question-paper" class="muted"></p><h2 id="question-title" tabindex="-1"></h2><p id="question-meta" class="muted"></p></header>
+                <div id="question-content" class="question-content"></div>
+              </article>
+            </div>
+            <div class="workspace-resizer materials-resizer" data-resize-panel="materials" role="separator" aria-label="Resize related materials" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="230" tabindex="0"></div>
+            <aside id="question-materials" class="materials" aria-labelledby="materials-title">
               <h2 id="materials-title">Related material</h2>
               <div class="tabs" role="group" aria-label="Materials">
                 <button type="button" data-material="mark_scheme" aria-pressed="true">Mark scheme</button>

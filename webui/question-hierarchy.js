@@ -1,0 +1,146 @@
+﻿// Dimensions are projections of stored placements. A question can contribute
+// multiple complete placements (for example, papers listed in two syllabuses).
+import { paperKey, sessionLabel } from "./ui.js";
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const byLabel = (a, b) => collator.compare(a.label, b.label);
+
+const dimensions = {
+  board: { title: "Exam board", value: ({ paper }) => paper[0] },
+  syllabus: {
+    title: "Syllabus", value: ({ paper }) => paper[1],
+    label: (code, placement) => [code, placement.title].filter(Boolean).join(" · "),
+  },
+  year: { title: "Year", value: ({ paper }) => paper[2], sort: (a, b) => byLabel(b, a) },
+  session: { title: "Session", value: ({ paper }) => paper[3], label: (code, { paper }) => sessionLabel(paper[0], code) },
+  component: { title: "Component", value: ({ paper }) => paper[4], label: (code) => `Component ${code}` },
+  variant: { title: "Variant", value: ({ paper }) => paper[5], label: (code) => code === "" ? "No variant" : `Variant ${code}` },
+};
+
+export const hierarchies = {
+  syllabus: { name: "By syllabus", order: ["board", "syllabus", "year", "session", "component", "variant"] },
+  year: { name: "By year", order: ["year", "board", "syllabus", "session", "component", "variant"] },
+  component: { name: "By component", order: ["board", "syllabus", "component", "year", "session", "variant"] },
+};
+
+const unclassified = { dimension: "unclassified", value: null, label: "Unclassified" };
+export const scopeKey = (path) => JSON.stringify(path.map(({ dimension, value }) => [dimension, value]));
+
+function facet(dimension, placement) {
+  const definition = dimensions[dimension];
+  const value = definition.value(placement) ?? null;
+  const label = value == null ? `Unknown ${definition.title.toLowerCase()}`
+    : definition.label?.(value, placement) ?? String(value);
+  return { dimension, value, label };
+}
+
+export function paperScope(placement, hierarchy) {
+  return hierarchies[hierarchy].order.map((dimension) => facet(dimension, placement));
+}
+
+export function createQuestionIndex(questions) {
+  // Keep one placement object per distinct metadata path and compact postings
+  // in question order. Tree branches and their postings are computed on demand.
+  const placements = new Map();
+  const papers = new Map();
+  const descriptors = new WeakMap();
+  const dimensionNames = Object.keys(dimensions);
+  for (const [ordinal, question] of questions.entries()) {
+    for (const entry of question.entries.length ? question.entries : [null]) {
+      let descriptor = entry && descriptors.get(entry);
+      if (entry && !descriptor) {
+        const fields = Object.fromEntries(dimensionNames.map((dimension) => [dimension, facet(dimension, entry)]));
+        descriptor = { fields, key: scopeKey(Object.values(fields)) };
+        descriptors.set(entry, descriptor);
+        const identity = paperKey(entry.paper);
+        if (!papers.has(identity)) papers.set(identity, entry);
+      }
+      const key = descriptor?.key ?? "";
+      let placement = placements.get(key);
+      if (!placement) {
+        placement = { fields: descriptor?.fields, ordinals: [] };
+        placements.set(key, placement);
+      }
+      if (placement.ordinals.at(-1) !== ordinal) placement.ordinals.push(ordinal);
+    }
+  }
+  const all = [...placements.values()];
+  const ordinals = questions.map((_, index) => index);
+  const roots = new Map();
+
+  function makeNode(path, groups, members) {
+    return { key: scopeKey(path), path, groups, members, label: path.at(-1)?.label ?? "All questions" };
+  }
+
+  function membersOf(groups) {
+    if (!groups.length) return [];
+    if (groups.length === 1) return groups[0].ordinals;
+    const members = new Set();
+    for (const group of groups) for (const ordinal of group.ordinals) members.add(ordinal);
+    return [...members].sort((a, b) => a - b);
+  }
+
+  function root(hierarchy) {
+    if (!roots.has(hierarchy)) roots.set(hierarchy, makeNode([], all, ordinals));
+    return roots.get(hierarchy);
+  }
+
+  function children(node, hierarchy) {
+    if (node.children) return node.children;
+    const dimension = hierarchies[hierarchy].order[node.path.length];
+    if (!dimension || node.path[0]?.dimension === "unclassified") return [];
+    const buckets = new Map();
+    for (const group of node.groups) {
+      const field = group.fields?.[dimension] ?? unclassified;
+      const key = scopeKey([field]);
+      if (!buckets.has(key)) buckets.set(key, { field, groups: [] });
+      buckets.get(key).groups.push(group);
+    }
+    const sort = dimensions[dimension].sort ?? byLabel;
+    const classified = [];
+    let other;
+    for (const { field, groups } of buckets.values()) {
+      const child = makeNode([...node.path, field], groups, membersOf(groups));
+      if (field.dimension === "unclassified") other = child;
+      else classified.push(child);
+    }
+    classified.sort(sort);
+    node.children = other ? [...classified, other] : classified;
+    return node.children;
+  }
+
+  function findPath(path, hierarchy) {
+    if (!path.length) return [root(hierarchy)];
+    const order = hierarchies[hierarchy].order;
+    const ordered = path[0].dimension === "unclassified" ? path
+      : order.slice(0, path.length).map((dimension) => path.find((field) => field.dimension === dimension));
+    if (ordered.includes(undefined)) return [];
+    const ancestors = [root(hierarchy)];
+    for (const { dimension, value } of ordered) {
+      const child = children(ancestors.at(-1), hierarchy).find((node) => {
+        const field = node.path.at(-1);
+        return field.dimension === dimension && field.value === value;
+      });
+      if (!child) return [];
+      ancestors.push(child);
+    }
+    return ancestors;
+  }
+
+  function members(path, hierarchy) {
+    const branch = findPath(path, hierarchy).at(-1);
+    if (branch) return branch.members;
+    return membersOf(all.filter(({ fields }) => path.every(({ dimension, value }) => {
+      if (dimension === "unclassified") return !fields;
+      return fields?.[dimension]?.value === value;
+    })));
+  }
+
+  return { questions, root, children, findPath, members,
+    paper: (key) => papers.get(key) };
+}
+
+export function hasChildren(node, hierarchy) {
+  return node.path[0]?.dimension !== "unclassified" && node.path.length < hierarchies[hierarchy].order.length
+    && node.groups.length > 0;
+}
