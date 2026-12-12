@@ -16,6 +16,7 @@ import re
 import sqlite3
 import sys
 import textwrap
+from xml.etree import ElementTree
 
 import pymupdf
 
@@ -371,11 +372,38 @@ def paint_native_run(page, outlines, color, oc):
     shape.commit(overlay=True)
 
 
+def reflected_text_origins(page):
+    # A PDF text direction drops the handedness of its transform. The SVG
+    # export retains it, including glyphs mirrored across just one axis.
+    root = ElementTree.fromstring(page.get_svg_image(text_as_path=False))
+    origins = set()
+    for text in root.iter("{http://www.w3.org/2000/svg}text"):
+        transform = re.fullmatch(r"matrix\(([^)]+)\)", text.get("transform", ""))
+        if not transform:
+            continue
+        matrix = pymupdf.Matrix(*(float(value) for value in re.split(r"[\s,]+", transform[1].strip())))
+        if matrix.a * matrix.d - matrix.b * matrix.c >= 0:
+            continue
+        for span in text:
+            xs = span.get("x", "").split()
+            ys = span.get("y", "").split()
+            if not ys:
+                continue
+            for index, x in enumerate(xs):
+                origin = pymupdf.Point(float(x), float(ys[min(index, len(ys) - 1)])) * matrix
+                origins.add(tuple(round(value, 2) for value in origin))
+    return origins
+
+
 def original_typography(page):
     flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     native = mixed_font_glyphs(page)
+    blocks = page.get_text("rawdict", flags=flags)["blocks"]
+    reflected = reflected_text_origins(page) if any(
+        line["dir"][0] < -.99 for block in blocks for line in block.get("lines", [])
+    ) else set()
     typography = {}
-    for block in page.get_text("rawdict", flags=flags)["blocks"]:
+    for block in blocks:
         for line in block.get("lines", []):
             if not line["spans"]:
                 continue
@@ -395,7 +423,10 @@ def original_typography(page):
                         characters.append((char, span))
             if characters:
                 words.append(word_from_characters(characters, native))
-            typography[key] = line["spans"][0], line["dir"], words
+            span = line["spans"][0]
+            if tuple(round(value, 2) for value in span["origin"]) in reflected:
+                span = {**span, "reflected": True}
+            typography[key] = span, line["dir"], words
     return typography
 
 
@@ -414,7 +445,7 @@ class OverlayFonts:
         return pymupdf.Font(fontfile=str(path)) if path.exists() else pymupdf.Font(builtin)
 
     def paint(self, page, position, text, color, size, oc, *, source=None, source_width=None,
-              bold=False, italic=False, direction=(1, 0)):
+              bold=False, italic=False, direction=(1, 0), reflected=False):
         if not text:
             return
         if italic:
@@ -446,7 +477,8 @@ class OverlayFonts:
             "flags": (16 if bold else 0) | (2 if italic else 0),
             "bbox": (x, y - size, x + font.text_length(text, fontsize=size), y),
         })
-        draw_text_item(page, item, color, {}, overlay_font=font, layer=oc, horizontal_scale=ratio)
+        draw_text_item(page, item, color, {}, overlay_font=font, layer=oc, horizontal_scale=ratio,
+                       vertical_scale=-1 if reflected else 1)
 
 
 def paint_words(page, text, source_words, fonts, color, oc):
@@ -600,7 +632,7 @@ def paint_text(page, item, sources, typography, fonts, oc, drawn, *, masked=(), 
             flags = 0
         fonts.paint(page, position, text, color, size, oc, source=line["text"],
                     source_width=bbox[2] - bbox[0], bold=bool(flags & 16), italic=bool(flags & 2),
-                    direction=direction)
+                    direction=direction, reflected=bool(span and span.get("reflected")))
         count += 1
     return count
 
@@ -762,9 +794,11 @@ def render_document(source, destination, evidence, painted, labels, numbers, con
                 elif item.response_shape == "box":
                     page.draw_rect(item.box, color=COLORS["reference"], width=.45, overlay=True, oc=layer)
                 else:
+                    dotted = item.response_shape == "dotted"
                     page.draw_line(
                         (item.box[0], item.box[3]), (item.box[2], item.box[3]),
-                        color=COLORS["reference"], width=.40, stroke_opacity=.55, overlay=True, oc=layer,
+                        color=COLORS["reference"], width=.8 if dotted else .4,
+                        stroke_opacity=.85 if dotted else .55, overlay=True, oc=layer,
                     )
                 if item.label:
                     fonts.paint(page, (10, max(23, item.box[1] + 7)), item.label,

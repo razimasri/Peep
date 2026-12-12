@@ -28,12 +28,14 @@
         <div class="bank-actions">
           <button id="last-bank" type="button" hidden>Reopen last folder</button>
           <button id="load-bank" type="button">Open folder</button>
+          <button id="open-database" class="secondary" type="button">Open database</button>
           <button id="new-bank" class="secondary" type="button">Create folder</button>
         </div>
         <p class="privacy-note">Your files stay on this device.</p>
       </div>
       <button id="open-folder-snapshot" class="secondary" type="button" hidden>Choose folder without write access</button>
       <input id="bank-folder" type="file" webkitdirectory multiple hidden>
+      <input id="database-file" type="file" accept=".sqlite,.sqlite3,.db" hidden>
     </section>
     <section class="practice" id="bank-create" aria-labelledby="create-title" hidden>
       <h2 id="create-title">Create folder</h2>
@@ -103,6 +105,7 @@
         <div class="actions">
           <button id="load-import" class="secondary" type="button">Refresh import folder</button>
           <button id="add-pdfs" class="secondary" type="button">Find missing originals</button>
+          <button id="connect-bank-folder" class="secondary" type="button" hidden>Connect bank folder</button>
         </div>
         <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
       </details>

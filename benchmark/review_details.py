@@ -11,18 +11,36 @@ def part_label(path):
 
 def blocks_for(conn, part, choice, library, review):
     fragments = []
+    labels = defaultdict(list)
+    linked_blocks = set()
+    for figure_id, label_id, text in conn.execute(
+        """SELECT fc.figure_block_id, label.id, label.plain_text FROM figure_component fc
+           JOIN content_block figure ON figure.id=fc.figure_block_id
+           JOIN content_block label ON label.id=fc.label_block_id
+           WHERE figure.part_id=? AND figure.choice_id IS ? AND figure.asset_file_id IS NOT NULL
+           AND label.part_id=figure.part_id AND label.choice_id IS figure.choice_id
+           ORDER BY fc.position""", (part, choice),
+    ):
+        labels[figure_id].append(text or "")
+        linked_blocks.add(label_id)
     rows = conn.execute(
-        """SELECT cb.kind, cb.plain_text, lf.relative_path, cb.payload_json
+        """SELECT cb.id, cb.kind, cb.plain_text, lf.relative_path, cb.payload_json
            FROM content_block cb LEFT JOIN local_file lf ON lf.id=cb.asset_file_id
            WHERE cb.part_id=? AND cb.choice_id IS ? ORDER BY cb.position""", (part, choice),
     )
-    for kind, text, asset, payload in rows:
+    for block_id, kind, text, asset, payload in rows:
+        if block_id in linked_blocks:
+            continue
         detail = json.loads(payload).get("model_detail")
         if text:
             fragments.append(f"<p>{escape(text)}</p>")
         if asset:
             uri = os.path.relpath(library / asset, review).replace("\\", "/")
-            fragments.append(f'<img loading="lazy" src="{escape(uri, quote=True)}" alt="{escape(kind)} crop">')
+            image = f'<img loading="lazy" src="{escape(uri, quote=True)}" alt="{escape(kind)} crop">'
+            if block_id in labels:
+                label_lines = "<br>".join(escape(label) for label in labels[block_id])
+                image = f"<figure>{image}<figcaption>{label_lines}</figcaption></figure>"
+            fragments.append(image)
         if detail:
             fragments.append(f'<p class="note">{escape(detail)}</p>')
         if not text and not asset and not detail:

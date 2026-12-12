@@ -16,7 +16,7 @@ from cambridge_store import CambridgeStore, SCHEMA
 from extract_0654_m25 import page_evidence
 from importers.cambridge.cambridge import meta_data_check, set_exam_data
 from importers.cambridge.layout_common import centre, union
-from importers.cambridge.written_layout import WrittenLayout, page_artwork, reference_page, response_kind
+from importers.cambridge.written_layout import WrittenLayout, examiner_margin, page_artwork, reference_page, response_kind
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
 from written_notation import page_notation
@@ -25,7 +25,7 @@ from written_notation import page_notation
 class WrittenImporter(CambridgeStore):
     importer_name = "cambridge-heuristic-written"
     profile_key = "cambridge-numbered-written"
-    version = "5"
+    version = "8"
 
     def paper(self, metadata, cover, edition):
         exam = set_exam_data(metadata)
@@ -65,11 +65,14 @@ class WrittenImporter(CambridgeStore):
                 self.insert("resource_source", resource_id=resource, position=0, region_id=region)
                 continue
             glyphs = glyphs_for(page)
-            boundaries, lines = model.page(page.number, source, glyphs)
+            paths = page.get_drawings()
+            margin = examiner_margin(source, paths)
+            boundaries, lines = model.page(page.number, source, glyphs, margin)
             if any(owner is not None for _, owner in boundaries):
-                paths = page.get_drawings()
+                if margin is not None:
+                    paths = [path for path in paths if path["rect"].x1 < margin]
                 excluded = page_notation(page, lines, glyphs, boundaries, paths)
-                page_artwork(page, plumber.pages[page.number], boundaries, lines, paths, excluded)
+                page_artwork(page, plumber.pages[page.number], boundaries, lines, paths, excluded, margin)
         self.issues.extend(model.issues)
         return model.parts
 
@@ -125,6 +128,7 @@ class WrittenImporter(CambridgeStore):
 
 
 def import_written(source, database, library, edition, *, profile_key=None):
+    from local_store import finish_sources
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="written-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
@@ -157,6 +161,7 @@ def import_written(source, database, library, edition, *, profile_key=None):
                 raise ValueError("The written extraction failed SQLite integrity checks.")
             print(f"{source.stem}: {len(roots)} questions, {len(parts)} parts, {leaf_marks}/{maximum} marks")
         draft.replace(database)
+    finish_sources(database, library, [source])
 
 
 def main():

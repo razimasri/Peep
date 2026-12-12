@@ -1,5 +1,6 @@
 import { showQuestionMockup } from "./question-mockup.js";
 import { countQuestions, questionsPerPage, readQuestions, renderQuestions } from "./browse-questions.js";
+import { bankFiles } from "./bank-files.js";
 
 const mock = document.querySelector("#question-mockup");
 const mockHome = document.querySelector("#mock-home");
@@ -18,6 +19,9 @@ const folderName = document.querySelector("#folder-name");
 const createBank = document.querySelector("#create-bank");
 const cancelCreate = document.querySelector("#cancel-create");
 const load = document.querySelector("#load-bank");
+const openDatabase = document.querySelector("#open-database");
+const databaseInput = document.querySelector("#database-file");
+const connectFolder = document.querySelector("#connect-bank-folder");
 const newBank = document.querySelector("#new-bank");
 const lastBank = document.querySelector("#last-bank");
 const openSnapshot = document.querySelector("#open-folder-snapshot");
@@ -79,7 +83,7 @@ async function* folderFiles(handle, prefix = "") {
   for await (const entry of handle.values()) {
     if (entry.kind === "directory") {
       yield* folderFiles(entry, `${prefix}${entry.name}/`);
-    } else if (/\.(?:sqlite3?|db|pdf)$/i.test(entry.name)) {
+    } else {
       yield { file: await entry.getFile(), path: `${prefix}${entry.name}` };
     }
   }
@@ -107,27 +111,37 @@ async function readDatabase(file, read) {
   }
 }
 
+async function fileDigest(file) {
+  const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function readBank(database) {
   const result = database.exec(`
-    SELECT DISTINCT f.sha256, f.byte_count, d.original_filename
+    SELECT DISTINCT f.sha256, f.byte_count, d.original_filename, f.relative_path
     FROM document AS d
     JOIN local_file AS f ON f.id = d.file_id
     WHERE f.media_type = 'application/pdf'
     ORDER BY d.original_filename
   `);
   return {
-    expected: (result[0]?.values ?? []).map(([hash, size, name]) => ({ hash, size, name })),
+    expected: (result[0]?.values ?? []).map(([hash, size, name, path]) => ({ hash, size, name, path })),
     questionCount: countQuestions(database),
   };
 }
 
 async function matchPdfs(current, files) {
+  const direct = [];
+  for (const expected of current.expected) {
+    if (current.matches.has(expected.hash)) continue;
+    const file = await current.files.repositoryFile(expected.path);
+    if (file) direct.push(file);
+  }
   const sizes = new Set(current.expected.filter(({ hash }) => !current.matches.has(hash)).map(({ size }) => size));
   const expectedHashes = new Set(current.expected.map(({ hash }) => hash));
-  for await (const file of files) {
+  for await (const file of [...direct, ...files]) {
     if (!/\.pdf$/i.test(file.name) || !sizes.has(file.size)) continue;
-    const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-    const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const hash = await fileDigest(file);
     if (expectedHashes.has(hash)) current.matches.set(hash, file);
   }
 }
@@ -148,11 +162,13 @@ function renderSources() {
   }));
 }
 
-async function loadBank(name, files, handle) {
+async function loadBank(name, files, handle, selectedDatabase = null) {
   const candidates = [];
+  const entries = [];
   const pdfs = [];
   const importPdfs = [];
   for await (const { file, path } of files) {
+    entries.push({ file, path });
     if (/\.(?:sqlite3?|db)$/i.test(file.name)) candidates.push({ file, path });
     if (/\.pdf$/i.test(file.name)) {
       const destination = path.startsWith("import/") ? importPdfs : pdfs;
@@ -160,9 +176,20 @@ async function loadBank(name, files, handle) {
     }
   }
   const preferred = candidates.filter(({ file }) => file.name.toLowerCase() === "bank.sqlite");
-  const [selected] = preferred.length === 1 ? preferred : candidates;
+  let [selected] = preferred.length === 1 ? preferred : candidates;
+  if (selectedDatabase) {
+    const digest = await fileDigest(selectedDatabase);
+    selected = undefined;
+    for (const candidate of candidates) {
+      if (candidate.file.size === selectedDatabase.size && await fileDigest(candidate.file) === digest) {
+        selected = candidate;
+        break;
+      }
+    }
+    if (!selected) throw new Error("Choose the bank folder containing the database you opened.");
+  }
   if (!selected && !importPdfs.length) throw new Error("Choose a folder with a Peep database or PDFs in import/.");
-  if (preferred.length !== 1 && candidates.length > 1) {
+  if (!selectedDatabase && preferred.length !== 1 && candidates.length > 1) {
     throw new Error("This folder contains multiple databases. Choose a folder with one database or one named bank.sqlite.");
   }
 
@@ -174,7 +201,7 @@ async function loadBank(name, files, handle) {
   }
   const next = {
     name, filename: selected?.file.name, sourceFile: selected?.file, path: selected?.path ?? "database/bank.sqlite",
-    handle, importPdfs, pdfs, ...contents, matches: new Map(),
+    handle, importPdfs, pdfs, files: bankFiles(handle, entries), ...contents, matches: new Map(),
   };
   window.removeEventListener("beforeunload", keepCurrentPage);
   bank = next;
@@ -185,6 +212,7 @@ async function loadBank(name, files, handle) {
   create.hidden = true;
   sourceDetails.open = false;
   renderSources();
+  connectFolder.hidden = false;
   await showQuestions();
   mock.hidden = true;
 }
@@ -234,7 +262,7 @@ mockHome.addEventListener("click", () => {
 async function run(message, operation) {
   if (busy) return;
   busy = true;
-  const controls = [mockHome, mockSaved, load, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
+  const controls = [mockHome, mockSaved, load, openDatabase, connectFolder, newBank, lastBank, openSnapshot, createBank, cancelCreate, loadImport, addPdfs, extract, questionsBack];
   for (const button of controls) button.disabled = true;
   status.textContent = message;
   try {
@@ -358,13 +386,46 @@ lastBank.addEventListener("click", () => {
 
 openSnapshot.addEventListener("click", () => folderInput.click());
 
+openDatabase.addEventListener("click", () => databaseInput.click());
+databaseInput.addEventListener("change", () => {
+  const [file] = databaseInput.files;
+  databaseInput.value = "";
+  if (!file) return;
+  void run("Opening database…", async () => {
+    await loadBank(file.name, [{ file, path: file.name }]);
+    bank.detached = true;
+    status.textContent = "Database opened. Connect its bank folder to load source PDFs and other stored files.";
+  });
+});
+
+connectFolder.addEventListener("click", () => {
+  if (!canRememberFolder) {
+    folderInput.click();
+    return;
+  }
+  void run("Connecting bank folder…", async () => {
+    const handle = await window.showDirectoryPicker({ id: "peep-bank", mode: "read" });
+    await loadBank(handle.name, folderFiles(handle), handle, bank?.pendingFile ?? bank?.sourceFile);
+    await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
+    renderSources();
+  });
+});
+
 folderInput.addEventListener("change", () => {
   const files = Array.from(folderInput.files);
   folderInput.value = "";
   if (files.length) {
     const [name] = files[0].webkitRelativePath.split("/");
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
-    void run("Opening folder…", () => bank ? loadBank(name, entries) : previewFolder(name, () => entries));
+    void run("Opening folder…", async () => {
+      if (bank) {
+        await loadBank(name, entries, undefined, bank.pendingFile ?? bank.sourceFile);
+        await matchPdfs(bank, [...bank.importPdfs, ...bank.pdfs]);
+        renderSources();
+      } else {
+        await previewFolder(name, () => entries);
+      }
+    });
   }
 });
 

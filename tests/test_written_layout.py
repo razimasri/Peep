@@ -1,10 +1,86 @@
 import unittest
 
+from pymupdf import Point
+
 from importers.cambridge.layout_common import Block
-from importers.cambridge.written_layout import Part, figure_windows, line_blocks
+from importers.cambridge.written_layout import (
+    Part, WrittenLayout, body_line, examiner_margin, figure_windows, inline_artwork, line_blocks, path_bounds,
+    raster_answer_lines, store_group,
+)
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_copyright_footer_does_not_extend_the_last_question(self):
+        lines = {}
+        for index, (text, y) in enumerate([
+            ("1 Give one reason.", 65), ("State how you know.", 680),
+            ("Copyright Acknowledgements:", 710), ("Question 2 Photograph", 725),
+            ("Publisher information continues here.", 747),
+        ]):
+            lines[index] = {"bbox": (50, y, 200, y + 8), "text": text,
+                            "spans": [{"text": text, "font": "Arial"}]}
+        layout = WrittenLayout()
+        layout.page(1, {"width": 595, "height": 842, "lines": lines}, {})
+        self.assertEqual(list(layout.parts["1", ""].text_overrides.values()),
+                         ["Give one reason.", "State how you know."])
+
+    def test_raster_answer_blanks_on_the_same_row_stay_separate(self):
+        images = [{"bbox": (x, 279, x + 3.1, 280.5)}
+                  for offset in (70, 190) for x in range(offset, offset + 30, 3)]
+        images += [{"bbox": (40, 279, 43, 280.5)}, {"bbox": (60, 260, 200, 300)}]
+        runs = list(raster_answer_lines(images))
+        self.assertEqual([[index for index, _ in run] for run in runs],
+                         [list(range(10)), list(range(10, 20))])
+
+    def test_examiner_heading_identifies_the_margin_rule(self):
+        data = {"width": 600, "height": 840, "lines": {
+            str(i): {"text": word, "bbox": (546, 65 + i * 9, 573, 74 + i * 9)}
+            for i, word in enumerate(("For", "Examiner's", "Use"))
+        }}
+        paths = [{"rect": (510, 61, 510, 772)}, {"rect": (530, 60, 530, 120)}]
+        self.assertEqual(examiner_margin(data, paths), 510)
+        data["lines"].clear()
+        self.assertIsNone(examiner_margin(data, paths))
+
+    def test_page_turn_text_is_not_question_content(self):
+        box = (100, 600, 280, 612)
+        self.assertFalse(body_line({"bbox": box, "text": "Please turn over for Question 4."}))
+        self.assertTrue(body_line({"bbox": box, "text": "Turn over the card to read its label."}))
+
+    def test_examiner_heading_is_excluded_without_a_margin_rule(self):
+        lines = {}
+        for index, (text, x, y) in enumerate([
+            ("For Examiner’s Use:", 100, 60), ("For", 530, 60), ("Examiner's", 530, 70),
+            ("Use", 530, 80), ("For", 90, 115), ("Use the graph.", 90, 130),
+        ]):
+            lines[index] = {"bbox": (x, y, x + 50, y + 10), "text": text,
+                            "spans": [{"text": text, "font": "Arial"}]}
+        _, body = WrittenLayout().page(1, {"width": 595, "height": 842, "lines": lines}, {})
+        self.assertEqual([line["text"] for line in body.values()], ["For", "Use the graph."])
+
+    def test_curve_bounds_use_painted_extrema(self):
+        path = {"items": [("c", Point(0, 100), Point(0, 20), Point(40, 20), Point(40, 100))]}
+        self.assertEqual(path_bounds(path), (0, 40, 40, 100))
+
+    def test_short_artwork_between_text_fragments_is_inline(self):
+        prefix = Block("text", (100, 70, 125, 81))
+        suffix = Block("text", (148, 70, 170, 81))
+        self.assertTrue(inline_artwork((126, 74, 147, 78), [prefix, suffix]))
+        self.assertFalse(inline_artwork((126, 74, 147, 78), [prefix]))
+
+    def test_leader_links_external_multiline_label_to_figure(self):
+        part = Part("1", "a")
+        first = Block("text", (109, 62, 155, 72))
+        second = Block("text", (109, 74, 143, 84))
+        stem = Block("text", (109, 93, 153, 103))
+        for block, value in [(first, "upper part of"), (second, "the object"), (stem, "State its mass.")]:
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = value
+        store_group(part, 0, (50, 50, 106, 90), [None], "figure", [(Point(80, 60), Point(106, 67))])
+        self.assertIs(first.owner, part.blocks[0][-1])
+        self.assertIs(second.owner, first.owner)
+        self.assertIsNone(stem.owner)
+
     def test_supply_label_is_inside_its_caption_window(self):
         part = Part("8", "")
         for y, text in [(60, "Fig. 8.1 shows the circuit."), (85, "6 V d.c."),

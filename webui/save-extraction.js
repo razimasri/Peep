@@ -37,8 +37,12 @@ async function checkDatabaseIsIdle(folder, path) {
   }
 }
 
-async function sourceCopy(folder, hash, bytes) {
-  const path = `sources/${hash}.pdf`;
+function sourcePath(pair, role) {
+  const name = `${pair.code}_${pair.session}${String(pair.year).slice(-2)}_${role}_${pair.component}.pdf`;
+  return `Cambridge/IGCSE/${pair.code}/${pair.year}/${name}`;
+}
+
+async function sourceCopy(folder, path, hash, bytes) {
   const handle = await fileAt(folder, `repository/${path}`, true);
   const file = await handle.getFile();
   if (file.size && await sha256(await file.arrayBuffer()) !== hash) {
@@ -54,7 +58,58 @@ async function sourceCopy(folder, hash, bytes) {
       throw error;
     }
   }
+  if (await sha256(await (await handle.getFile()).arrayBuffer()) !== hash) {
+    throw new Error("Repository PDF verification failed.");
+  }
   return path;
+}
+
+async function repositorySource(folder, database, pair, role, source, bytes) {
+  const existing = rows(database, "SELECT relative_path FROM local_file WHERE sha256=?", [source.hash])[0]?.[0];
+  if (existing) return sourceCopy(folder, existing, source.hash, bytes);
+  const base = sourcePath(pair, role);
+  let number = 1;
+  while (true) {
+    const path = number === 1 ? base : base.replace(/\.pdf$/, `-${number}.pdf`);
+    const occupied = rows(database, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length;
+    const file = await optionalFile(folder, `repository/${path}`);
+    if (!occupied && (!file || await sha256(await file.arrayBuffer()) === source.hash)) {
+      return sourceCopy(folder, path, source.hash, bytes);
+    }
+    number++;
+  }
+}
+
+async function finishIntake(folder, database, directory = null) {
+  if (!directory) {
+    try {
+      directory = await folder.getDirectoryHandle("import");
+    } catch (error) {
+      if (error.name === "NotFoundError") return;
+      throw error;
+    }
+  }
+  for await (const entry of directory.values()) {
+    if (entry.kind === "directory") {
+      await finishIntake(folder, database, entry);
+    } else if (/\.pdf$/i.test(entry.name)) {
+      const hash = await sha256(await (await entry.getFile()).arrayBuffer());
+      const stored = rows(database, `SELECT f.relative_path FROM local_file f
+        JOIN document d ON d.file_id=f.id WHERE f.sha256=?`, [hash])[0]?.[0];
+      if (!stored) continue;
+      if (stored.split("/").some((part) => !part || part === "." || part === ".." || /[\\:]/.test(part))) {
+        throw new Error("Invalid repository source path.");
+      }
+      const copy = await optionalFile(folder, `repository/${stored}`);
+      if (!copy || await sha256(await copy.arrayBuffer()) !== hash) {
+        throw new Error(`Repository verification failed for ${entry.name}.`);
+      }
+      if (await sha256(await (await entry.getFile()).arrayBuffer()) !== hash) {
+        throw new Error(`Intake PDF changed during import: ${entry.name}.`);
+      }
+      await directory.removeEntry(entry.name);
+    }
+  }
 }
 
 function register(database, paperId, kind, source, pages, path) {
@@ -177,9 +232,11 @@ export async function savePapers({ SQL, folder, path, sourceFile, schema, pairs,
         }
         const parsed = await extractPaper(pair);
         const qpPath = folder
-          ? await sourceCopy(folder, pair.qp.hash, parsed.qp.bytes) : `sources/${pair.qp.hash}.pdf`;
+          ? await repositorySource(folder, database, pair, "qp", pair.qp, parsed.qp.bytes)
+          : `sources/${pair.qp.hash}.pdf`;
         const msPath = folder
-          ? await sourceCopy(folder, pair.ms.hash, parsed.ms.bytes) : `sources/${pair.ms.hash}.pdf`;
+          ? await repositorySource(folder, database, pair, "ms", pair.ms, parsed.ms.bytes)
+          : `sources/${pair.ms.hash}.pdf`;
         database.run("BEGIN");
         try {
           writePaper(database, pair, parsed, [qpPath, msPath]);
@@ -194,7 +251,18 @@ export async function savePapers({ SQL, folder, path, sourceFile, schema, pairs,
         results.push(`${pair.key}: ${error.message}.`);
       }
     }
-    if (!imported) return { imported, results };
+    if (!imported) {
+      if (folder) {
+        try {
+          if (await sha256(await (await optionalFile(folder, path)).arrayBuffer()) !== originalHash) {
+            throw new Error("Database changed during import.");
+          }
+          await finishIntake(folder, database);
+        }
+        catch (error) { results.push(`Intake cleanup pending: ${error.message}`); }
+      }
+      return { imported, results };
+    }
 
     if (rows(database, "PRAGMA integrity_check")[0]?.[0] !== "ok" || rows(database, "PRAGMA foreign_key_check").length) {
       throw new Error("Database checks failed. The existing database was kept.");
@@ -203,16 +271,25 @@ export async function savePapers({ SQL, folder, path, sourceFile, schema, pairs,
     await checkDatabaseIsIdle(folder, path);
     const handle = await fileAt(folder, path, true);
     const writer = await handle.createWritable({ mode: "exclusive" });
+    const exported = database.export();
     try {
       const current = await (await handle.getFile()).arrayBuffer();
       const currentHash = current.byteLength ? await sha256(current) : null;
       if (currentHash !== originalHash) throw new Error("The database changed during extraction. Open the folder again and retry.");
       await checkDatabaseIsIdle(folder, path);
-      await writer.write(database.export());
+      await writer.write(exported);
       await writer.close();
     } catch (error) {
       await writer.abort().catch(() => {});
       throw error;
+    }
+    try {
+      if (await sha256(await (await handle.getFile()).arrayBuffer()) !== await sha256(exported)) {
+        throw new Error("Saved database verification failed.");
+      }
+      await finishIntake(folder, database);
+    } catch (error) {
+      results.push(`Import saved. Intake cleanup pending: ${error.message}`);
     }
     return { imported, results };
   } finally {

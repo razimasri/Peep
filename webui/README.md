@@ -26,6 +26,19 @@ On browsers that support directory handles, Peep remembers the last folder in br
 
 Pages serves every file in this directory publicly. Keep source PDFs, extraction outputs, local databases, and credentials outside this directory. The deployment checks that the served schema matches the canonical schema.
 
+The selected bank folder is the root for local access. The database may be at
+`database/bank.sqlite` or elsewhere within that folder. Every
+`local_file.relative_path` resolves under the bank's `repository/` directory,
+including PDFs and figure assets. Moving the whole bank folder preserves these
+links. The website reads files through the granted directory handle or a selected
+folder snapshot. Stored paths are resolved locally from that selection.
+
+**Open database** loads a selected SQLite file directly. Use **Connect bank folder**
+to grant access to the folder containing that database and `repository/`. Peep
+checks the database contents before connecting the folder, including when several
+databases are present. Selecting a database file grants access to that file only,
+so the browser requires the additional folder selection to read its other files.
+
 ## Cloud development
 
 From `/workspace/Peep`, run `python3 -m http.server 3000 --bind 0.0.0.0 --directory webui`. Use a supported Cloud preview when available. No frontend package install or build is required.
@@ -39,6 +52,14 @@ Opening a Peep folder shows the question browser mockup with sample content. **O
 Open **Existing folder tools** and select your folder. Put Cambridge multiple-choice papers and their mark schemes in `import/`, then choose **Extract papers**. Peep reads the PDFs in the browser, creates draft questions with linked answers, and reports skipped files and duplicates. If your browser grants folder write access, Peep saves the updated SQLite database and source copies directly. Otherwise, download the updated database and keep the original PDFs in `import/` so Peep can match them the next time you open the folder. Review extracted text against the original PDFs, especially where there are diagrams. The first version supports text-based Cambridge papers with standard filenames and a compatible four-choice layout.
 
 PDF.js 6.5.438 is served from `vendor/pdfjs-6.5.438/` with its upstream licence. No extraction service or API key is required.
+
+With writable folder access, successful imports organise PDFs beneath
+`repository/Cambridge/IGCSE/<syllabus>/<year>/` using standard paper filenames.
+Different source versions receive numeric suffixes. The database records each
+repository path and source hash. After verifying the saved database and repository
+copies, Peep deletes matching PDFs from `import/`. A cleanup failure is reported
+and can be retried by extracting again. Download-only sessions retain the intake
+files for the next folder opening.
 
 ## GitHub Pages
 

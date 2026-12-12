@@ -21,6 +21,16 @@ Put source PDFs in `import/`. Keep the database in `database/` and the local fil
 library in `repository/`. Git also ignores working data in `data/` and output in
 `debug/` and `generated/`.
 
+Successful imports organise source PDFs under paths such as
+`repository/Cambridge/IGCSE/0654/2026/0654_m26_qp_12.pdf`. Different file
+versions receive numeric suffixes such as `-2.pdf`. SHA-256 values stay in the
+database for verification and deduplication. `local_file.relative_path` is the
+canonical path relative to the repository, and `document.original_filename`
+retains the intake name. After the database commits, the importer verifies the
+repository copy and deletes the intake file. Reprocessing a source already in
+the repository retains that source. Earlier banks continue to use their recorded
+paths. These imports preserve the source PDF bytes.
+
 Check the import and database exclusions before staging changes.
 
 ```powershell

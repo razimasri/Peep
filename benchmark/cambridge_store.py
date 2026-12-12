@@ -32,7 +32,8 @@ class CambridgeStore(LocalStore):
         return self.file_bytes(f"assets/{prefix}/{digest}.{extension}", blob, media_type)
 
     def register(self, path, kind, paper, metadata, evidence):
-        file_id = self.file_bytes(f"sources/{path.name}", path.read_bytes(), "application/pdf")
+        blob = path.read_bytes()
+        file_id = self.source_file(metadata, blob)
         document = self.insert("document", file_id=file_id, kind=kind, original_filename=path.name,
                                metadata_json=json.dumps(metadata))
         self.insert("paper_document", paper_id=paper, document_id=document)

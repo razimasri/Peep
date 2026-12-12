@@ -46,7 +46,8 @@ def parse_first_page(text):
 	matches = list(pattern.finditer(text))
 
 	for match in matches:
-		meta_data["syllabus"].append(match["syllabus"])
+		if match["syllabus"] not in meta_data["syllabus"]:
+			meta_data["syllabus"].append(match["syllabus"])
 
 
 	if "MAY/JUNE" in text_upper or "JUNE" in text_upper:

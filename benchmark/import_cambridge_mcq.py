@@ -172,6 +172,7 @@ def extract_pair(conn, question_path, scheme_path, library, edition):
 
 
 def import_mcq(question_path, database, library, edition, *, scheme_path=None, profile_key=None):
+    from local_store import finish_sources
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="mcq-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
@@ -185,6 +186,7 @@ def import_mcq(question_path, database, library, edition, *, scheme_path=None, p
                 raise ValueError("The heuristic database failed integrity checks.")
             print(f"{questions} questions, {choices} choices")
         draft.replace(database)
+    finish_sources(database, library, [question_path] + ([scheme_path] if scheme_path is not None else []))
 
 
 def import_pair(question_path, scheme_path, database, library, edition):

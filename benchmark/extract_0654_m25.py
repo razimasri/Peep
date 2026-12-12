@@ -138,6 +138,11 @@ def page_evidence(page):
         span["font"] == DOT_FONT and "\xab" in span["text"]
         for block in blocks for line in block.get("lines", ()) for span in line["spans"]
     ) else {}
+    traced = {}
+    if any(span["text"] == "\ufffd" for block in blocks for line in block.get("lines", ()) for span in line["spans"]):
+        traced = {(trace["font"], origin): chr(code) for trace in page.get_texttrace()
+                  for code, glyph, origin, _ in trace["chars"]
+                  if glyph > 0 and 0 <= code <= 0x10FFFF and code != 0xFFFD and chr(code).isprintable()}
     lines = []
     for block in blocks:
         for line in block.get("lines", []):
@@ -152,6 +157,9 @@ def page_evidence(page):
                     span["decoded_text"] = symbols[span["origin"]]
                 if span["font"] == DOT_FONT and "\xab" in span["text"] and span["origin"] in dots:
                     span["decoded_text"] = dots[span["origin"]]
+                key = span["font"], span["origin"]
+                if span["text"] == "\ufffd" and key in traced:
+                    span.setdefault("decoded_text", traced[key])
             if not any(span["text"].strip() for span in spans):
                 continue
             lines.append({
