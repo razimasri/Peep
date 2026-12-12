@@ -1,4 +1,5 @@
-﻿import { paperKey, seriesKey } from "./ui.js";
+﻿import { questionMarks } from "./question-summary.js";
+import { paperKey, seriesKey } from "./ui.js";
 
 function rows(database, sql, params = []) {
   return database.exec(sql, params)[0]?.values ?? [];
@@ -21,9 +22,11 @@ export function readBank(database) {
   `).map(([id, kind, name, sha256, size, path]) => [id, {
     id, kind, name, sha256, size, path, papers: [], series: [], saved: true,
   }]));
-  for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document")) {
+  const paperOriginals = new Map();
+  for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document ORDER BY document_id")) {
     const source = documents.get(document);
     if (source) source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
+    if (source?.kind === "question_paper" && !paperOriginals.has(paper)) paperOriginals.set(paper, source.sha256);
   }
   for (const [document, board, code, year, series] of rows(database, `
     SELECT sd.document_id, s.awarding_body, s.code, sd.exam_year, sd.series_code FROM series_document sd
@@ -37,23 +40,49 @@ export function readBank(database) {
   for (const [id, source] of documents) source.state = runStates.get(id);
 
   const questions = new Map(rows(database, `
-    SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state
+    SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
+           p.exam_year, p.series_code
     FROM question q
+    LEFT JOIN paper p ON p.id = q.paper_id
     LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
       SELECT candidate.id FROM question_revision candidate
       WHERE candidate.question_id = q.id AND candidate.review_state IN ('approved', 'draft')
       ORDER BY candidate.review_state = 'approved' DESC, candidate.revision_number DESC LIMIT 1
     )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
     ORDER BY q.id
-  `).map(([id, label, paper, revision, reviewState, document, runState]) => [id, {
-    key: `saved:${id}`, label: label ?? id, revision, reviewState, runState,
-    entries: identities.get(paper) ?? [], origin: "saved", original: documents.get(document)?.sha256, text: "",
-  }]));
+  `).map(([id, label, paper, revision, reviewState, document, runState, year, session]) => {
+    const source = documents.get(document);
+    return [id, {
+      key: `saved:${id}`, label: label ?? id, revision, reviewState, runState,
+      entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
+      origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
+    }];
+  }));
   const textByRevision = new Map(rows(database, `
-    SELECT p.revision_id, group_concat(b.plain_text, ' ') FROM content_block b
-    JOIN question_part p ON p.id = b.part_id WHERE b.plain_text IS NOT NULL GROUP BY p.revision_id
+    SELECT revision_id, group_concat(plain_text, ' ') FROM (
+      SELECT p.revision_id, b.plain_text FROM content_block b JOIN question_part p ON p.id = b.part_id
+      WHERE b.plain_text IS NOT NULL ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
+    ) GROUP BY revision_id
   `));
-  for (const question of questions.values()) question.text = textByRevision.get(question.revision) ?? "";
+  const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
+  const parts = new Map();
+  const roots = new Map();
+  for (const [id, revision, parent, marks] of rows(database,
+    "SELECT id, revision_id, parent_id, maximum_marks FROM question_part")) {
+    if (!activeRevisions.has(revision)) continue;
+    parts.set(id, { revision, parent, marks, parts: [] });
+  }
+  for (const part of parts.values()) {
+    if (part.parent != null) parts.get(part.parent)?.parts.push(part);
+    else {
+      if (!roots.has(part.revision)) roots.set(part.revision, []);
+      roots.get(part.revision).push(part);
+    }
+  }
+  for (const question of questions.values()) {
+    question.text = textByRevision.get(question.revision) ?? "";
+    question.marks = questionMarks(roots.get(question.revision) ?? []);
+  }
   return {
     documents: [...documents.values()], questions: [...questions.values()],
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),

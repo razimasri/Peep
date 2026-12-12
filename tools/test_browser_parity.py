@@ -4,8 +4,10 @@ Build browser assets first. Install playwright==1.58.0 and its Chromium, or
 pass --chrome to use a locally installed Chrome. Results go to generated/.
 """
 import argparse
+import base64
 from contextlib import closing
 import functools
+import hashlib
 from http.server import ThreadingHTTPServer
 import json
 import math
@@ -69,9 +71,202 @@ def write_bank_file(page, path, data, bank=BANK_NAME):
       for (const part of parts) folder = await folder.getDirectoryHandle(part, {create: true});
       const file = await folder.getFileHandle(filename, {create: true});
       const stream = await file.createWritable();
-      await stream.write(new Uint8Array(data));
+      await stream.write(Uint8Array.from(atob(data), character => character.charCodeAt(0)));
       await stream.close();
-    }""", {"bank": bank, "path": path, "data": list(data)})
+    }""", {"bank": bank, "path": path, "data": base64.b64encode(data).decode("ascii")})
+
+
+def saved_bank_fixture(page, output, data, written, scheme):
+    sources = [
+        (1, "north-2022-a.pdf", "question_paper", data),
+        (2, "north-marking.pdf", "mark_scheme", scheme),
+        (3, "north-examiner.pdf", "examiner_report", written),
+    ]
+    saved_bank = output / "saved-bank.sqlite"
+    with closing(sqlite3.connect(":memory:")) as database:
+        database.executescript((ROOT / "schema/question_bank.sql").read_text(encoding="utf-8"))
+        for doc_id, name, kind, contents in sources:
+            database.execute("INSERT INTO local_file VALUES (?, ?, ?, 'application/pdf', ?)",
+                             (doc_id, hashlib.sha256(contents).hexdigest(), name, len(contents)))
+            database.execute("INSERT INTO document (id, file_id, kind, original_filename) VALUES (?, ?, ?, ?)",
+                             (doc_id, doc_id, kind, name))
+            write_bank_file(page, "repository/" + name, contents, SAVED_BANK_NAME)
+        database.executescript("""
+            INSERT INTO syllabus VALUES
+                (1, 'North Board', 'N102', 'Certificate', 'Biology'),
+                (2, 'North Board', 'N303', 'Certificate', 'Physics'),
+                (3, 'Coastal Board', 'C201', 'Certificate', 'Geography');
+            INSERT INTO syllabus_edition (id, syllabus_id, first_exam_year, last_exam_year, publication_version)
+                SELECT id, id, 2022, 2025, 'fixture' FROM syllabus;
+            INSERT INTO assessment_format VALUES (1, 'fixture', '1', 'Synthetic assessment');
+            INSERT INTO paper (id, exam_year, series_code) VALUES (1, 2022, 'Winter'), (2, 2024, 'Spring');
+            INSERT INTO paper_entry (paper_id, edition_id, exam_year, series_code, component_code, variant_code, assessment_format_id)
+                VALUES (1, 1, 2022, 'Winter', 'Theory', 'A', 1), (1, 2, 2022, 'Winter', 'Theory', 'A', 1),
+                       (2, 1, 2024, 'Spring', 'Applied', 'B', 1);
+            INSERT INTO paper_document VALUES (1, 1), (1, 2);
+            INSERT INTO series_document VALUES (1, 2022, 'Winter', 3);
+            INSERT INTO question (id, origin, paper_id, source_key, printed_label)
+                VALUES (100, 'authored', NULL, NULL, NULL), (101, 'paper', 1, 'Q1', '1'), (102, 'paper', 2, 'Q1', '1');
+            INSERT INTO question_revision (id, question_id, revision_number) SELECT id, id, 1 FROM question;
+            INSERT INTO question_part (id, revision_id, part_path, position, maximum_marks)
+                VALUES (100, 100, '', 0, NULL), (101, 101, '', 0, NULL), (102, 102, '', 0, 4);
+            INSERT INTO question_part (id, revision_id, parent_id, part_path, position, maximum_marks)
+                VALUES (103, 101, 101, '(a)', 0, 1), (104, 101, 101, '(b)', 1, 2);
+            INSERT INTO content_block (part_id, position, kind, plain_text)
+                VALUES (100, 0, 'text', 'A question from the saved bank.'),
+                       (101, 0, 'text', 'Explain an osmosis transfer.'), (102, 0, 'text', 'Describe a spring field study.');
+            INSERT INTO mark_scheme (id, authored_revision_id) VALUES (1, 101);
+            INSERT INTO mark_entry (id, scheme_id, position, answer_text) VALUES (1, 1, 0, 'Water moves through the membrane.');
+            INSERT INTO part_mark_entry VALUES (103, 1, 'approved');
+
+            WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n<160)
+            INSERT INTO paper (id, exam_year, series_code) SELECT 1000+n, 2023, 'Autumn' FROM numbers;
+            INSERT INTO paper_entry (paper_id, edition_id, exam_year, series_code, component_code, variant_code, assessment_format_id)
+                SELECT id, 3, exam_year, series_code, 'Fieldwork', printf('%03d',id-1000), 1 FROM paper WHERE id>1000;
+            WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n<20000)
+            INSERT INTO question (id, origin, paper_id, source_key, printed_label)
+                SELECT 10000+n, 'paper', 1001+(n-1)/125, 'Q'||((n-1)%125+1), ((n-1)%125+1) FROM numbers;
+            INSERT INTO question_revision (id, question_id, revision_number) SELECT id, id, 1 FROM question WHERE id>10000;
+            INSERT INTO question_part (id, revision_id, part_path, position, maximum_marks)
+                SELECT id, id, '', 0, 1 FROM question WHERE id>10000;
+            INSERT INTO content_block (part_id, position, kind, plain_text)
+                SELECT id, 0, 'text', 'Synthetic fieldwork question '||(id-10000) FROM question WHERE id>10000;
+        """)
+        saved_bank.write_bytes(database.serialize())
+    write_bank_file(page, "database/bank.sqlite", saved_bank.read_bytes(), SAVED_BANK_NAME)
+
+
+def check_question_explorer(page, output):
+    from playwright.sync_api import expect
+
+    tree = page.get_by_role("tree", name="Explorer")
+    results = page.get_by_role("listbox", name="Questions")
+    group = page.get_by_label("Group questions")
+    count = page.locator("#question-count")
+    crumbs = page.get_by_role("navigation", name="Question scope")
+
+    def branch(name):
+        return tree.get_by_role("treeitem").filter(has=page.get_by_text(name, exact=True))
+
+    def expand(name):
+        branch(name).locator("[data-toggle]").click()
+        expect(branch(name)).to_have_attribute("aria-expanded", "true")
+
+    expect(count).to_have_text("20,003 questions", timeout=20000)
+    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
+    expand("North Board")
+    expect(count).to_have_text("20,003 questions")
+    expect(branch("North Board").locator(".tree-count")).to_have_text("2")
+    branch("N303 · Physics").click()
+    expect(count).to_have_text("1 question")
+    expect(results.get_by_role("option")).to_have_attribute("data-question-key", "saved:101")
+    branch("N102 · Biology").click()
+    expect(count).to_have_text("2 questions")
+    expand("N102 · Biology")
+    expect(count).to_have_text("2 questions")
+    branch("2022").click()
+    expect(count).to_have_text("1 question")
+    question = results.get_by_role("option")
+    expect(question).to_contain_text("north-2022-a.pdf")
+    expect(question).to_contain_text("3 marks")
+    expect(question).to_contain_text("osmosis transfer")
+    question.click()
+    expect(question).to_have_attribute("data-question-key", "saved:101")
+    expect(page.locator("#question-content")).to_contain_text("osmosis transfer")
+    page.get_by_role("button", name="Mark scheme", exact=True).click()
+    expect(page.locator("#material-content")).to_contain_text("Water moves through the membrane")
+    page.get_by_role("button", name="Examiner report", exact=True).click()
+    expect(page.locator("#material-content")).to_contain_text("north-examiner.pdf")
+    page.get_by_role("button", name="Source", exact=True).click()
+    page.locator("#material-content").get_by_role("button", name="Locate PDF").click()
+    expect(page.locator("#material-content").get_by_role("link", name="Open PDF")).to_be_visible()
+
+    group.select_option(label="By year")
+    expect(branch("N102 · Biology")).to_have_attribute("aria-selected", "true")
+    expect(crumbs.get_by_text("N102 · Biology", exact=True)).to_have_attribute("aria-current", "location")
+    expect(question).to_have_attribute("data-question-key", "saved:101")
+    group.select_option(label="By component")
+    expect(page.locator("#scope-carried")).to_be_visible()
+    expect(count).to_have_text("1 question")
+    branch("North Board").locator("[data-toggle]").click()
+    expand("N102 · Biology")
+    expand("Component Theory")
+    expand("2022")
+    expand("Winter")
+    branch("Variant A").click()
+    expect(question).to_have_attribute("data-question-key", "saved:101")
+    group.select_option(label="By syllabus")
+    expect(branch("Variant A")).to_have_attribute("aria-selected", "true")
+
+    search = page.get_by_role("searchbox", name="Search questions")
+    search.fill("spring field")
+    expect(count).to_have_text("0 questions")
+    expect(page.locator("#no-matches")).to_be_visible()
+    whole_bank = page.get_by_role("checkbox", name="Search entire bank")
+    whole_bank.check()
+    expect(count).to_have_text("1 question")
+    expect(question).to_have_attribute("data-question-key", "saved:102")
+    page.get_by_role("link", name="Source catalogue", exact=True).click()
+    page.get_by_role("link", name="Question bank", exact=True).click()
+    expect(search).to_have_value("spring field")
+    expect(whole_bank).to_be_checked()
+    expect(branch("Variant A")).to_have_attribute("aria-selected", "true")
+    search.fill("")
+    whole_bank.uncheck()
+    expect(question).to_have_attribute("data-question-key", "saved:101")
+    expect(group).to_have_value("syllabus")
+    page.get_by_role("button", name="Hide explorer").click()
+    expect(tree).to_be_hidden()
+    page.get_by_role("button", name="Show explorer").click()
+    expect(branch("Variant A")).to_have_attribute("aria-selected", "true")
+    page.get_by_role("button", name="Hide materials").click()
+    expect(page.locator("#question-materials")).to_be_hidden()
+    page.get_by_role("button", name="Show materials").click()
+    width = page.locator("#question-explorer").bounding_box()["width"]
+    divider = page.get_by_role("separator", name="Resize explorer")
+    divider.press("ArrowRight")
+    assert page.locator("#question-explorer").bounding_box()["width"] > width
+    width = page.locator("#question-explorer").bounding_box()["width"]
+    bounds = divider.bounding_box()
+    x, y = bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 20, y)
+    page.mouse.up()
+    assert page.locator("#question-explorer").bounding_box()["width"] > width
+    page.screenshot(path=str(output / "question-explorer.png"))
+
+    crumbs.get_by_role("button", name="All questions").click()
+    branch("Unclassified").click()
+    expect(count).to_have_text("1 question")
+    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
+    crumbs.get_by_role("button", name="All questions").click()
+    expect(count).to_have_text("20,003 questions")
+    assert results.get_by_role("option").count() < 45
+    results.press("End")
+    expect(page.locator("#question-content")).to_contain_text("Synthetic fieldwork question 20000")
+    assert results.get_by_role("option").count() < 45
+    for name in ("Coastal Board", "C201 · Geography", "2023", "Autumn", "Component Fieldwork"):
+        expand(name)
+    assert tree.get_by_role("treeitem").count() < 55
+    tree.press("End")
+    active = tree.get_attribute("aria-activedescendant")
+    assert active and tree.locator(f"#{active}").count() == 1
+
+    # A future shorter preset can retain a detailed scope without incorrectly
+    # treating the nearest broader branch as an equivalent selection.
+    assert page.evaluate("""async () => {
+      const {createQuestionIndex, hierarchies, paperScope} = await import('./question-hierarchy.js');
+      const paper = {paper: ['North Board', 'N102', 2022, 'Winter', 'Theory', 'A']};
+      const index = createQuestionIndex([{entries: [paper]}]);
+      const scope = paperScope(paper, 'syllabus');
+      hierarchies.testShort = {name: 'Short test preset', order: ['board', 'syllabus']};
+      try {
+        return index.findPath(scope, 'testShort').length === 0 && index.members(scope, 'testShort').length === 1;
+      } finally {
+        delete hierarchies.testShort;
+      }
+    }""")
 
 
 def check_workspace(page, output, data, written, scheme):
@@ -83,18 +278,7 @@ def check_workspace(page, output, data, written, scheme):
     def navigate(name):
         page.get_by_role("link", name=name, exact=True).click()
 
-    saved_bank = output / "saved-bank.sqlite"
-    with closing(sqlite3.connect(":memory:")) as database:
-        database.executescript((ROOT / "schema/question_bank.sql").read_text(encoding="utf-8"))
-        database.executescript("""
-            INSERT INTO question (id, origin) VALUES (100, 'authored');
-            INSERT INTO question_revision (id, question_id, revision_number) VALUES (100, 100, 1);
-            INSERT INTO question_part (id, revision_id, part_path, position) VALUES (100, 100, '', 0);
-            INSERT INTO content_block (part_id, position, kind, plain_text)
-            VALUES (100, 0, 'text', 'A question from the saved bank.');
-        """)
-        saved_bank.write_bytes(database.serialize())
-    write_bank_file(page, "database/bank.sqlite", saved_bank.read_bytes(), SAVED_BANK_NAME)
+    saved_bank_fixture(page, output, data, written, scheme)
 
     expect(page.get_by_role("heading", name="Open your question bank")).to_be_visible()
     expect(page.locator("#bank-workspace")).to_be_hidden()
@@ -174,6 +358,9 @@ def check_workspace(page, output, data, written, scheme):
     # original PDFs, results and source links survive independently of the tab.
     page.reload()
     expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
+    expect(page.locator("#question-search")).to_have_value("temperature")
+    expect(page.locator("#question-count")).to_have_text("1 question")
+    page.locator("#question-search").fill("")
     expect(page.locator("#question-count")).to_have_text("2 questions")
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#import-review")).to_contain_text("Already in the bank", timeout=120000)
@@ -186,8 +373,7 @@ def check_workspace(page, output, data, written, scheme):
     page.evaluate("name => { window.bankToOpen = name; }", SAVED_BANK_NAME)
     page.get_by_role("button", name="Choose another folder", exact=True).click()
     expect(page.locator("#bank-name")).to_have_text(SAVED_BANK_NAME)
-    expect(page.locator("#question-count")).to_have_text("1 question")
-    expect(page.locator("#question-content")).to_contain_text("A question from the saved bank.")
+    check_question_explorer(page, output)
     page.get_by_role("button", name="Change bank", exact=True).click()
     page.evaluate("name => { window.bankToOpen = name; }", BANK_NAME)
     page.get_by_role("button", name="Choose another folder", exact=True).click()
@@ -268,7 +454,7 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.chrome, headless=True)
-            context = browser.new_context()
+            context = browser.new_context(viewport={"width": 1500, "height": 900}, locale="en-US")
             page = context.new_page()
             # Give the native picker a deterministic selection. Chromium's
             # private filesystem supplies real directory and writable handles.

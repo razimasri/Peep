@@ -1,8 +1,8 @@
 ﻿# Peep Web UI
 
 Open an existing Peep bank folder or create a bank in an empty folder. Peep opens the
-Question bank for that folder. Browse questions with syllabus and paper filters, search
-stored text and paper names, and select a question to see its preview, mark scheme,
+Question bank for that folder. Browse questions in the Explorer, search within a
+branch or across the bank, and select a result to see its preview, mark scheme,
 examiner report and original PDF. The Source catalogue lists original documents and
 their extraction state. The Assessments workspace reserves a place for worksheet and
 exam construction.
@@ -24,6 +24,49 @@ after publication.
 `peep-folders.js` opens saved SQLite banks with read access and `browse-questions.js`
 reads their stored questions for the same view. The application does not schedule
 maintenance jobs. See the [browser extraction architecture](../schema/browser-extraction.md).
+
+## Question bank explorer
+
+- **By syllabus** groups by exam board, syllabus, year, session, component and variant.
+- **By year** puts year before exam board and syllabus.
+- **By component** puts component before year and session within each syllabus.
+
+Select a branch label to browse all its questions. The chevron opens or closes its
+children independently. In the tree, arrow keys move focus and expand or collapse
+branches. Enter or Space selects the focused scope. Breadcrumbs move up that scope.
+Search uses the current branch unless **Search entire bank** is checked. The results
+show the source, question number, available marks, and an excerpt of stored text.
+The preview and materials stay beside the results. Drag the dividers or focus them
+and use the left and right arrows. Explorer and materials can be collapsed.
+
+The open bank's grouping, expanded branches, scope, search, selected question and
+panel preferences are kept during workspace navigation. With a directly opened bank,
+the browser also remembers them on reload. A scope carries across grouping changes.
+When the new grouping expresses it as a single branch, Peep reveals that branch.
+Otherwise the breadcrumbs retain the scope while the new tree stays available.
+**Unclassified** contains questions with no known paper placement.
+
+### Navigation model
+
+The SQLite reader and browser result adapter both give the explorer a question ID,
+list summary and metadata placements from the existing paper identities. The result
+ID uses the stored question ID and its bank origin. Changing a grouping or reaching
+the same question through another placement reuses that ID. Full SQLite question
+content and related material are queried when the preview needs them.
+
+`question-hierarchy.js` defines dimension selectors, display labels and ordered
+presets. It builds a compact placement index and groups only expanded or explicitly
+visited branches. Each branch counts unique question IDs across its placements.
+`question-explorer.js` owns scope and selection. `virtual-list.js` limits the tree and
+results to the visible scroll window plus overscan and the keyboard focus row.
+
+Future adapters can supply additional placement fields from recorded syllabus
+editions or approved syllabus-node links. Register their selectors alongside the
+current dimensions and add an ordering preset. Supply a placement per valid path
+when a question belongs to multiple topics or objectives. Filters apply to a single
+placement at a time so separate classification paths cannot accidentally combine.
+Keep the original question ID and retain an unclassified placement where the bank
+has no classification evidence.
 
 ## Design conventions
 
@@ -122,8 +165,9 @@ materials and activity.
 | --- | --- | --- |
 | Shell | Skip to workspace, Peep wordmark, Question bank, Source catalogue, Assessments, Settings | Links focus the main area or switch workspaces in place. Workspace changes update the current link and focus the heading. Assessments explains its planned status and links back to the bank. |
 | Startup and toolbar | Open existing bank, Create a bank, Change bank, Import folder, Activity | Open or initialize a bank through the folder picker. Change bank returns to startup. Import folder checks the open bank's intake directory and Activity counts unfinished documents. |
-| Question bank | Search questions, Syllabus, Paper | Filter individual questions. The count and empty state reflect the filtered results. |
-| Question bank | Question entries, Previous and Next | Select a preview or page through the matching questions. The current selection and page range are visible. Pagination appears when needed. |
+| Question bank | Explorer grouping, branch labels and chevrons, breadcrumbs | Rearrange the hierarchy, select a scope, or expand a branch. Counts include distinct questions beneath each branch. |
+| Question bank | Search questions, Search entire bank, question results | Search within the branch or across the bank. Select a result to preview it. The result count and empty state reflect the search. |
+| Question bank | Hide explorer, Hide materials, panel dividers | Collapse or expand the side panels, or resize them with a pointer or keyboard. |
 | Related material | Mark scheme, Examiner report, Source | Switch the panel for the selected question. It displays linked content and originals, or describes what is missing, unextracted or failed. |
 | Related material and catalogue | Open PDF, Locate PDF | Open a known original, at the source page when available. Locate PDF checks the saved bank's files by checksum and reports a match or how to find a missing original. |
 | Related material and Activity | Extraction record, Extraction diagnostics, Download extraction JSON | Expand the relevant record or diagnostics. Download exports the corresponding canonical result to a JSON file. |

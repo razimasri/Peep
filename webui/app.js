@@ -1,25 +1,25 @@
-﻿import { loadBrowserBank, saveImport } from "./browser-bank.js";
+﻿import { createQuestionExplorer } from "./question-explorer.js";
+import { questionMarks } from "./question-summary.js";
+import { loadBrowserBank, saveImport } from "./browser-bank.js";
 import { manageSavedBank, findOriginal } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const views = [...document.querySelectorAll("[data-workspace-view]")];
-const questionPageSize = 20;
 const sourceURLs = new WeakMap();
 let saved;
 let browser = { papers: [], documents: [] };
 let documents = [];
 let questions = [];
-let filtered = [];
 let selected;
 let questionDetail;
-let offset = 0;
 let material = "mark_scheme";
 let loaded = false;
 let storageError = "";
 let refreshSequence = 0;
 let renderSequence = 0;
+let shownWorkspace;
 let earlierImports;
 let copyingEarlierImports = false;
 const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("peep-question-bank") : null;
@@ -32,6 +32,7 @@ function navigate(view) {
 function showView(view, focus = false) {
   const active = views.find((section) => section.dataset.workspaceView === view) ?? views[0];
   const name = active.dataset.workspaceView;
+  shownWorkspace = name;
   for (const section of views) section.hidden = section !== active;
   for (const link of document.querySelectorAll("[data-view]")) {
     if (link.dataset.view === name) link.setAttribute("aria-current", "page");
@@ -39,11 +40,13 @@ function showView(view, focus = false) {
   }
   const heading = active.querySelector("h1");
   document.title = `Peep · ${heading.textContent}`;
+  if (name === "sources") renderSources();
   if (focus) heading.focus({ preventScroll: true });
 }
 
 function currentRoute(event) {
-  if (location.hash !== "#view") showView(location.hash.slice(1), Boolean(event));
+  const route = location.hash.slice(1);
+  if (route !== "view" && (!event || route !== shownWorkspace)) showView(route, Boolean(event));
 }
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
@@ -126,7 +129,8 @@ function browserQuestions(paper) {
     const page = pages.get(question.revision_id);
     return {
       key: `web:${paper.key}:${question.id}`, label: question.label ?? question.id, origin: "browser",
-      entries, text, original: paper.sha256, scheme: paper.scheme, reviewState: question.review_state, runState,
+      entries, text, marks: questionMarks(question.parts), original: paper.sha256,
+      scheme: paper.scheme, reviewState: question.review_state, runState,
       detail: { parts: question.parts, answers: answers.get(question.revision_id) ?? [], page: page == null ? null : page + 1 },
       result: paper.result,
     };
@@ -156,20 +160,24 @@ function rebuildBank() {
   for (const question of questions) {
     const source = savedSources.get(question.original);
     question.name = source?.name ?? "";
-    question.search = [question.name, question.label, `Question ${question.label}`, question.text,
-      ...question.entries.map((entry) => `${entry.title ?? ""} ${paperLabel(entry.paper)}`)].join(" ").toLocaleLowerCase();
+    const text = question.text.replace(/\s+/g, " ").trim();
+    question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
+    question.search = [question.name, `Question ${question.label}`, text,
+      ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper)].filter(Boolean).join(" "))]
+      .join(" ").toLocaleLowerCase();
   }
   $("bank-name").textContent = saved?.name ?? "";
-  const syllabuses = new Map();
-  for (const question of questions) {
-    for (const { paper, title } of question.entries) {
-      const key = JSON.stringify(paper.slice(0, 2));
-      if (title || !syllabuses.has(key)) syllabuses.set(key, title ? `${paper[1]} · ${title}` : paper[1]);
-    }
-  }
-  fillOptions($("syllabus-filter"), syllabuses, "All syllabuses");
-  refreshQuestions();
-  renderSources();
+  $("bank-loading").hidden = loaded || questions.length > 0;
+  $("bank-empty").hidden = !loaded || questions.length > 0;
+  $("empty-title").textContent = storageError ? "Browser bank unavailable" : "Your question bank is empty";
+  $("empty-copy").textContent = storageError ? "Existing SQLite questions can still be browsed."
+    : saved?.id ? `Move your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
+    : "This bank is open for browsing. Open it with direct folder access to import questions.";
+  $("question-navigation").hidden = !questions.length;
+  $("question-workbench").hidden = !questions.length;
+  explorer.load(questions);
+  if (!loaded && !questions.length) $("question-count").textContent = "";
+  if (!$("sources").hidden) renderSources();
 }
 
 async function refreshBrowserBank() {
@@ -205,89 +213,14 @@ function existing() {
   };
 }
 
-function refreshQuestions(resetPage = false) {
-  if (resetPage) offset = 0;
-  const syllabus = $("syllabus-filter").value;
-  const matchSyllabus = ({ paper }) => !syllabus || JSON.stringify(paper.slice(0, 2)) === syllabus;
-  const bySyllabus = questions.filter((question) => !syllabus || question.entries.some(matchSyllabus));
-  const papers = new Map(bySyllabus.flatMap((question) => question.entries.filter(matchSyllabus)
-    .map(({ paper }) => [paperKey(paper), paperLabel(paper)])));
-  fillOptions($("paper-filter"), papers, "All papers");
-  const paper = $("paper-filter").value;
-  const term = $("question-search").value.toLocaleLowerCase().trim();
-  filtered = bySyllabus.filter((question) => (!paper || question.entries.some((item) => paperKey(item.paper) === paper))
-    && question.search.includes(term));
-
-  $("bank-loading").hidden = loaded || questions.length > 0;
-  $("bank-empty").hidden = !loaded || questions.length > 0;
-  $("empty-title").textContent = storageError ? "Browser bank unavailable" : "Your question bank is empty";
-  $("empty-copy").textContent = storageError ? "Existing SQLite questions can still be browsed."
-    : saved?.id ? `Move your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
-    : "This bank is open for browsing. Open it with direct folder access to import questions.";
-  $("no-matches").hidden = !questions.length || filtered.length > 0;
-  $("question-filters").hidden = !questions.length;
-  $("question-count").textContent = loaded || questions.length ? `${filtered.length} ${filtered.length === 1 ? "question" : "questions"}` : "";
-  $("question-workbench").hidden = !filtered.length;
-  if (!filtered.length) {
-    renderSequence++;
-    for (const url of imageURLs) URL.revokeObjectURL(url);
-    imageURLs = [];
-    questionDetail = undefined;
-    $("question-list").replaceChildren();
-    $("question-content").replaceChildren();
-    $("material-content").replaceChildren();
-    return;
-  }
-
-  offset = Math.min(offset, Math.floor((filtered.length - 1) / questionPageSize) * questionPageSize);
-  const page = filtered.slice(offset, offset + questionPageSize);
-  const chosen = page.find((question) => question.key === selected) ?? page[0];
-  $("question-list").replaceChildren(...page.map((question) => {
-    const label = `Question ${question.label}`;
-    const item = element("li");
-    const control = button(label, () => preview(question));
-    control.dataset.questionKey = question.key;
-    control.append(element("span", paperLabel(question.entries[0]?.paper) || "Saved question", "muted"));
-    item.append(control);
-    return item;
-  }));
-  $("question-pagination").hidden = filtered.length <= questionPageSize;
-  $("previous-questions").disabled = offset === 0;
-  $("next-questions").disabled = offset + page.length === filtered.length;
-  $("question-range").textContent = `${offset + 1}–${offset + page.length}`;
-  preview(chosen);
-}
-
-function setPage(delta) {
-  offset += delta * questionPageSize;
-  refreshQuestions();
-  $("question-list").querySelector('[aria-current="true"]')?.focus();
-}
-
-$("previous-questions").onclick = () => setPage(-1);
-$("next-questions").onclick = () => setPage(1);
-$("question-search").oninput = () => refreshQuestions(true);
-$("syllabus-filter").onchange = () => refreshQuestions(true);
-$("paper-filter").onchange = () => refreshQuestions(true);
-
 function showPaper(key) {
-  if (!questions.some((question) => question.entries.some(({ paper }) => paperKey(paper) === key))) {
-    notify("This paper has no questions in the current bank.");
-    navigate("questions");
-    return;
-  }
-  $("syllabus-filter").value = "";
-  $("question-search").value = "";
-  refreshQuestions(true);
-  $("paper-filter").value = key;
-  refreshQuestions(true);
   navigate("questions");
+  if (!explorer.showPaper(key)) notify("This paper has no questions in the current bank.");
 }
 
 function showSources(name) {
   $("source-filter").value = "";
   $("source-search").value = name;
-  renderSources();
   navigate("sources");
 }
 
@@ -354,8 +287,7 @@ function renderSources() {
     const row = element("tr");
     const name = element("th", source.name);
     name.scope = "row";
-    const key = source.kind === "question_paper" && source.papers.find((item) =>
-      questions.some((question) => question.entries.some(({ paper }) => paperKey(paper) === item)));
+    const key = source.kind === "question_paper" && source.papers.find((item) => explorer.hasPaper(item));
     if (key) {
       const link = element("a", "Browse questions", "source-paper-link");
       link.href = "#questions";
@@ -438,13 +370,18 @@ function renderParts(parts, parent, image, sequence) {
 }
 
 let imageURLs = [];
+function clearPreview() {
+  renderSequence++;
+  for (const url of imageURLs) URL.revokeObjectURL(url);
+  imageURLs = [];
+  questionDetail = undefined;
+  $("question-content").replaceChildren();
+  $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
+}
+
 function preview(question) {
   if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
-  for (const control of $("question-list").querySelectorAll("button")) {
-    if (control.dataset.questionKey === selected) control.setAttribute("aria-current", "true");
-    else control.removeAttribute("aria-current");
-  }
   $("question-title").textContent = `Question ${question.label}`;
   $("question-paper").textContent = question.entries.map(({ paper }) => paperLabel(paper)).join(" / ") || question.name;
   $("question-meta").textContent = [
@@ -560,6 +497,7 @@ async function publishChange() {
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
   bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports });
+const explorer = createQuestionExplorer({ preview, clearPreview });
 manageSavedBank({
   notify,
   canSwitch: () => !intake.isBusy() && !copyingEarlierImports,
@@ -569,12 +507,9 @@ manageSavedBank({
       intake.reset();
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
-      offset = 0;
-      $("question-search").value = "";
       $("source-search").value = "";
-      $("syllabus-filter").value = "";
-      $("paper-filter").value = "";
       $("source-filter").value = "";
+      explorer.openBank(bank.id);
       notify("");
       browser = { papers: [], documents: [] };
       loaded = false;
