@@ -1,16 +1,17 @@
-﻿// The canonical API envelope is the durable extraction record. A paper and its
-// originals become visible together, after the IndexedDB transaction commits.
+// Read-only recovery of libraries created by earlier browser versions.
 const storage = new Map();
 
 function openStorage(bankId) {
   if (storage.has(bankId)) return storage.get(bankId);
   const name = bankId ? `peep-question-bank:${bankId}` : "peep-question-bank";
+  // Opening a missing IndexedDB normally creates it. Abort that upgrade so a
+  // new library never acquires a second, empty corpus on this device.
   const opening = new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 1);
+    const request = indexedDB.open(name);
+    let missing = false;
     request.onupgradeneeded = () => {
-      const papers = request.result.createObjectStore("papers", { keyPath: "key" });
-      papers.createIndex("original", "sha256", { unique: true });
-      request.result.createObjectStore("documents", { keyPath: "sha256" });
+      missing = true;
+      request.transaction.abort();
     };
     request.onsuccess = () => {
       request.result.onversionchange = () => {
@@ -19,7 +20,10 @@ function openStorage(bankId) {
       };
       resolve(request.result);
     };
-    request.onerror = () => reject(request.error);
+    request.onerror = () => {
+      if (missing) resolve(null);
+      else reject(request.error);
+    };
   }).catch((error) => {
     storage.delete(bankId);
     throw error;
@@ -28,14 +32,10 @@ function openStorage(bankId) {
   return opening;
 }
 
-export async function loadBrowserBank(bankId) {
-  const database = await openStorage(bankId);
+function read(request) {
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction(["papers", "documents"], "readonly");
-    const papers = transaction.objectStore("papers").getAll();
-    const documents = transaction.objectStore("documents").getAll();
-    transaction.oncomplete = () => resolve({ papers: papers.result, documents: documents.result });
-    transaction.onabort = () => reject(transaction.error);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }
 
@@ -85,4 +85,26 @@ export async function saveImport(bankId, document, paper = null, scheme = null, 
     transaction.oncomplete = resolve;
     transaction.onabort = () => reject(transaction.error ?? new Error("The bank write was interrupted."));
   });
+export async function* legacyRecords(bankId, store) {
+  const db = await openStorage(bankId);
+  if (!db) return;
+  let after;
+  while (true) {
+    const cursor = await read(db.transaction(store).objectStore(store).openCursor(after));
+    if (!cursor) return;
+    after = IDBKeyRange.lowerBound(cursor.key, true);
+    yield cursor.value;
+  }
+}
+
+export async function legacyDocument(bankId, sha256) {
+  if (!sha256) return null;
+  const db = await openStorage(bankId);
+  return db && read(db.transaction("documents").objectStore("documents").get(sha256));
+}
+
+export async function legacyCount(bankId) {
+  const db = await openStorage(bankId);
+  if (!db) return 0;
+  return read(db.transaction("documents").objectStore("documents").count());
 }

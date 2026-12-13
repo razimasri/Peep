@@ -1,16 +1,16 @@
 import { compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
-import { questionMarks } from "./question-summary.js";
-import { loadBrowserBank, saveImport } from "./browser-bank.js";
+import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
+import { publishImport } from "./library-storage.js";
+import { ExtractionClient } from "./extraction-client.js";
 import { manageSavedBank, findOriginal } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
-import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, documentTypes, digest, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
-let browser = { papers: [], documents: [] };
 let documents = [];
 let questions = [];
 let selected;
@@ -21,7 +21,6 @@ let storageError = "";
 let refreshSequence = 0;
 let renderSequence = 0;
 let shownWorkspace;
-let earlierImports;
 let copyingEarlierImports = false;
 const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("peep-question-bank") : null;
 
@@ -76,88 +75,10 @@ function fillOptions(select, data, empty) {
   select.value = data.has(chosen) ? chosen : "";
 }
 
-function collectParts(parts) {
-  return parts.flatMap((part) => [part, ...collectParts(part.parts)]);
-}
-
-function blockText(block) {
-  const runs = block.runs.map((run) => run.text ?? run.latex ?? "").join("");
-  return [runs, ...(block.table?.cells?.flat() ?? [])].filter(Boolean).join(" ");
-}
-
-function browserQuestions(paper) {
-  const records = paper.result.records;
-  const syllabuses = new Map(records.syllabus.map((item) => [item.id, item]));
-  const editions = new Map(records.syllabus_edition.map((item) => [item.id, item]));
-  const parts = new Map(records.question_part.map((part) => [part.id, part]));
-  const regions = new Map(records.source_region.map((region) => [region.id, region]));
-  const marks = new Map(records.mark_entry.map((mark) => [mark.id, mark]));
-  const runs = new Map(records.extraction_run.map((run) => [run.id, run]));
-  const revisions = new Map(records.question_revision.map((rev) => [rev.id, rev]));
-  const questionRows = new Map(records.question.map((row) => [row.id, row]));
-  const pages = new Map();
-  for (const source of records.part_source) {
-    const part = parts.get(source.part_id);
-    const page = regions.get(source.region_id)?.page_index;
-    if (page != null) pages.set(part.revision_id, Math.min(pages.get(part.revision_id) ?? page, page));
-  }
-  const answers = new Map();
-  for (const link of records.part_mark_entry) {
-    if (link.review_state === "rejected") continue;
-    const part = parts.get(link.part_id);
-    const mark = marks.get(link.entry_id);
-    if (!answers.has(part.revision_id)) answers.set(part.revision_id, []);
-    answers.get(part.revision_id).push({
-      part: part.part_path, text: mark.answer_text, guidance: mark.guidance_text, marks: mark.maximum_marks, review: link.review_state,
-    });
-  }
-  const entriesByPaper = new Map();
-  for (const entry of records.paper_entry) {
-    const syllabus = syllabuses.get(editions.get(entry.edition_id)?.syllabus_id);
-    if (!syllabus) continue;
-    if (!entriesByPaper.has(entry.paper_id)) entriesByPaper.set(entry.paper_id, []);
-    entriesByPaper.get(entry.paper_id).push({
-      paper: [syllabus.awarding_body, syllabus.code, entry.exam_year, entry.series_code, entry.component_code, entry.variant_code],
-      title: syllabus.title,
-    });
-  }
-  return paper.result.questions.map((question) => {
-    const entries = entriesByPaper.get(questionRows.get(question.id)?.paper_id) ?? [{ paper: paper.identity }];
-    const runState = runs.get(revisions.get(question.revision_id)?.extraction_run_id)?.state;
-    const text = collectParts(question.parts).flatMap((part) => [
-      ...part.blocks, ...part.choices.flatMap((choice) => choice.blocks),
-    ]).map(blockText).join(" ");
-    const page = pages.get(question.revision_id);
-    return {
-      key: `web:${paper.key}:${question.id}`, label: question.label ?? question.id, origin: "browser",
-      entries, text, marks: questionMarks(question.parts), original: paper.sha256,
-      scheme: paper.scheme, reviewState: question.review_state, runState,
-      detail: { parts: question.parts, answers: answers.get(question.revision_id) ?? [], page: page == null ? null : page + 1 },
-      result: paper.result,
-    };
-  });
-}
-
 function rebuildBank() {
-  const savedSources = new Map(saved?.documents.map((source) => [source.sha256, source]) ?? []);
-  const importedPapers = new Map(browser.papers.map((paper) => [paper.sha256, paper.result.status]));
-  const importedSchemes = new Map(browser.papers.filter((paper) => paper.scheme).map((paper) => [paper.scheme,
-    paper.result.runs?.find((run) => {
-      const row = paper.result.records.extraction_run.find((item) => item.id === run.id);
-      const doc = paper.result.records.document.find((item) => item.id === row?.document_id);
-      return doc?.kind === "mark_scheme";
-    })?.state,
-  ]));
-  for (const source of browser.documents) {
-    const prior = savedSources.get(source.sha256);
-    savedSources.set(source.sha256, {
-      ...source, papers: [...new Set([...(prior?.papers ?? []), ...source.papers])],
-      series: [...new Set([...(prior?.series ?? []), ...source.series])],
-      state: importedPapers.get(source.sha256) ?? importedSchemes.get(source.sha256) ?? prior?.state,
-    });
-  }
+  const savedSources = new Map(saved.documents.map((source) => [source.sha256, source]));
   documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
-  questions = [...(saved?.questions ?? []), ...browser.papers.flatMap(browserQuestions)];
+  questions = saved.questions;
   for (const question of questions) {
     const source = savedSources.get(question.original);
     question.name = source?.name ?? "";
@@ -170,10 +91,10 @@ function rebuildBank() {
   $("bank-name").textContent = saved?.name ?? "";
   $("bank-loading").hidden = loaded || questions.length > 0;
   $("bank-empty").hidden = !loaded || questions.length > 0;
-  $("empty-title").textContent = storageError ? "Browser bank unavailable" : "Your question bank is empty";
-  $("empty-copy").textContent = storageError ? "Existing SQLite questions can still be browsed."
-    : saved?.id ? `Move your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
-    : "This bank is open for browsing. Open it with direct folder access to import questions.";
+  $("empty-title").textContent = storageError ? "Library access issue" : "Your library is empty";
+  $("empty-copy").textContent = storageError ? "See the library status above."
+    : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
+    : "This library is open for browsing. Open it with direct folder access to import questions.";
   $("question-navigation").hidden = !questions.length;
   $("question-workbench").hidden = !questions.length;
   explorer.load(questions);
@@ -181,44 +102,34 @@ function rebuildBank() {
   if (!$("sources").hidden) renderSources();
 }
 
-async function refreshBrowserBank() {
+async function refreshLibrary() {
   const sequence = ++refreshSequence;
-  const id = saved?.id;
+  const bank = saved;
   try {
-    const data = id ? await loadBrowserBank(id) : { papers: [], documents: [] };
-    if (sequence !== refreshSequence) return;
-    browser = data;
-    storageError = saved?.storageIssue ?? "";
-    if (storageError) notify(storageError);
+    await bank.reload();
+    if (sequence !== refreshSequence || bank !== saved) return;
+    storageError = bank.storageIssue ?? "";
   } catch (error) {
-    if (sequence !== refreshSequence) return;
-    storageError = `Could not access the browser bank. ${error.message}`;
-    notify(storageError);
+    if (sequence !== refreshSequence || bank !== saved) return;
+    storageError = `Could not refresh the library. ${error.message}`;
   }
+  if (storageError) notify(storageError);
   loaded = true;
   rebuildBank();
 }
 
 function existing() {
-  const protectedOriginals = new Set([
-    ...(saved?.documents.map((source) => source.sha256) ?? []), ...browser.papers.map((paper) => paper.sha256),
-    ...browser.papers.map((paper) => paper.scheme).filter(Boolean),
-  ]);
+  const bank = saved;
   return {
     hashes: new Set(documents.map((source) => source.sha256)),
     origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
-    reusable: new Set(browser.documents.filter((source) => !protectedOriginals.has(source.sha256)).map((source) => source.sha256)),
-    keys: new Set([...(saved?.identities ?? []), ...browser.papers.map((paper) => paper.key)]),
-    paperRecords: new Map(browser.papers.map((paper) => [paper.key, paper])),
-    schemes: browser.documents.filter((source) => source.kind === "mark_scheme" && source.papers.length).map((source) => ({
-      ...source, classification: { kind: source.kind, paper: JSON.parse(source.papers[0]), series: JSON.parse(source.series[0]) },
-    })),
+ main
   };
 }
 
 function showPaper(key) {
   navigate("questions");
-  if (!explorer.showPaper(key)) notify("This paper has no questions in the current bank.");
+  if (!explorer.showPaper(key)) notify("This paper has no questions in the current library.");
 }
 
 function showSources(name) {
@@ -257,6 +168,7 @@ function sourceControl(source, page = null) {
       const match = await findOriginal(bank, source);
       if (match) {
         const link = pdfLink(match, label, page);
+        if (!isPdf) link.download = source.name;
         wrap.replaceChildren(link);
         link.focus();
       } else {
@@ -279,7 +191,7 @@ function sourceState(source) {
   if (source.state === "needs_review") return "Review required";
   if (source.state === "failed") return "Extraction failed";
   if (source.state === "started") return "Run unfinished";
-  return source.saved ? "No extraction recorded" : "Source only";
+  return "Source only";
 }
 
 function renderSources() {
@@ -413,15 +325,10 @@ function preview(question) {
   content.replaceChildren();
   try {
     const bank = saved;
-    const detail = spatialQuestion(question.detail ?? bank.readQuestion(question.revision), question.result?.records);
+    const detail = spatialQuestion(bank.readQuestion(question.revision));
     questionDetail = { question, detail };
     if (detail.parts.length) {
-      const assets = new Map(question.result?.assets?.map((asset) => [asset.path, asset]) ?? []);
       renderParts(detail.parts, content, async ({ path, media_type }) => {
-        if (question.origin === "browser") {
-          const asset = assets.get(path);
-          return asset && asset.media_type === media_type ? `data:${media_type};base64,${asset.base64}` : null;
-        }
         const file = await bank.files.repositoryFile(path);
         if (!file || sequence !== renderSequence) return null;
         const url = URL.createObjectURL(new Blob([file], { type: media_type }));
@@ -462,11 +369,24 @@ function renderMaterial() {
     const sources = original ? [original] : documents.filter((source) => source.kind === "question_paper" && associated(source));
     if (sources.length) showSources(sources, original ? detail.page : null);
     else panel.append(element("p", "No original is linked to this question.", "muted"));
-    if (question.result) {
-      const diagnostics = element("details");
-      diagnostics.append(element("summary", "Extraction record"), element("p", question.result.profile, "muted"),
-        button("Download extraction JSON", () => downloadResult(question.name || "peep-extraction", question.result)));
-      panel.append(diagnostics);
+    if (detail.run) {
+      const { profile_key, importer_version, components_json, diagnostics_json, snapshot_path, snapshot_hash } = detail.run;
+      const record = element("details");
+      record.append(element("summary", "Extraction record"), element("pre", JSON.stringify({
+        profile: profile_key, importer_version, components: JSON.parse(components_json ?? "{}"),
+        diagnostics: JSON.parse(diagnostics_json),
+      }, null, 2)));
+      if (snapshot_path) {
+        const bank = saved;
+        record.append(button("Download extraction JSON", async () => {
+          try {
+            const file = await bank.files.repositoryFile(snapshot_path);
+            if (!file || await digest(file) !== snapshot_hash) throw new Error("The extraction snapshot is missing or has changed.");
+            downloadResult(question.name || "extraction", JSON.parse(await file.text()));
+          } catch (error) { notify(error.message); }
+        }));
+      }
+      panel.append(record);
     }
     return;
   }
@@ -477,7 +397,7 @@ function renderMaterial() {
     else panel.append(element("p", "No examiner report is linked to this paper or series.", "muted"));
     return;
   }
-  const schemes = documents.filter((source) => source.kind === "mark_scheme" && (source.sha256 === question.scheme || associated(source)));
+  const schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
   for (const answer of detail.answers ?? []) {
     const section = element("section", "", "answer-entry");
     if (answer.part) section.append(element("h3", answer.part));
@@ -488,9 +408,7 @@ function renderMaterial() {
     panel.append(section);
   }
   if (!detail.answers?.length) {
-    const state = question.result?.features?.mark_scheme?.state;
-    const message = state === "failed" || schemes.some((source) => source.state === "failed") ? "Mark scheme extraction failed."
-      : state === "absent" ? "No mark scheme content was found in the submitted source."
+    const message = schemes.some((source) => source.state === "failed") ? "Mark scheme extraction failed."
       : schemes.some((source) => ["succeeded", "needs_review"].includes(source.state)) ? "No extracted answer is linked to this question."
       : schemes.length ? "A source is available. Its answers have yet to be extracted for this question."
       : "No mark scheme is linked to this paper.";
@@ -509,7 +427,7 @@ document.querySelectorAll("[data-material]").forEach((control) => {
 
 async function publishChange() {
   if (saved?.id) changes?.postMessage(saved.id);
-  await refreshBrowserBank();
+  await refreshLibrary();
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
@@ -528,56 +446,84 @@ manageSavedBank({
       $("source-filter").value = "";
       explorer.openBank(bank.id);
       notify("");
-      browser = { papers: [], documents: [] };
-      loaded = false;
+      loaded = true;
+      $("save-status").textContent = bank.handle ? "Library open" : "Read-only copy";
       storageError = "";
     }
     saved = bank;
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("source-tools").hidden = !saved.documents.length;
-    $("earlier-imports").hidden = !saved.id || !earlierImports?.documents.length;
+    if (!keepSelection) {
+      $("earlier-imports").hidden = true;
+      if (bank.handle) void Promise.all([legacyCount(bank.id), legacyCount()]).then((counts) => {
+        if (bank === saved && counts.some(Boolean)) {
+          $("earlier-imports").hidden = false;
+          notify("Earlier browser imports are available to recover in Settings.");
+        }
+      }).catch((error) => { if (bank === saved) notify("Could not check earlier imports. " + error.message); });
+    }
     $("earlier-import-status").textContent = "";
     rebuildBank();
-    if (!keepSelection) void refreshBrowserBank();
+    if (bank.storageIssue) notify(bank.storageIssue);
   },
 });
-if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshBrowserBank(); };
-window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshBrowserBank(); });
+if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshLibrary(); };
+window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshLibrary(); });
 
-void loadBrowserBank().then((legacy) => {
-  earlierImports = legacy;
-  $("earlier-imports").hidden = !saved?.id || !legacy.documents.length;
-}).catch(() => {});
+async function legacyContainers(id, sources) {
+  const hashes = new Set(sources.filter(Boolean).flatMap((doc) => (doc.origins ?? []).map((origin) => origin.container_sha256)).filter(Boolean));
+  const containers = [];
+  for (const hash of hashes) {
+    const original = await legacyDocument(id, hash);
+    if (original) containers.push(original);
+  }
+  return containers;
+}
 
 $("copy-earlier-imports").onclick = async () => {
-  if (!saved?.id || !earlierImports || copyingEarlierImports) return;
+  if (!saved?.handle || copyingEarlierImports) return;
   const status = $("earlier-import-status");
-  if (intake.isBusy()) { status.textContent = "Finish the current import before copying earlier imports."; return; }
+  if (intake.isBusy()) { status.textContent = "Finish the current import before recovering earlier imports."; return; }
   copyingEarlierImports = true;
   $("copy-earlier-imports").disabled = true;
-  status.textContent = `Copying earlier imports to ${saved.name}…`;
-  const { hashes, keys } = existing();
-  const originals = new Map(earlierImports.documents.map((source) => [source.sha256, source]));
-  const paperHashes = new Set(earlierImports.papers.map((paper) => paper.sha256));
+  const client = new ExtractionClient();
+  let count = 0;
+  const issues = [];
   try {
-    let count = 0;
-    for (const paper of earlierImports.papers) {
-      if (keys.has(paper.key) || hashes.has(paper.sha256)) continue;
-      await saveImport(saved.id, originals.get(paper.sha256), paper, originals.get(paper.scheme));
-      hashes.add(paper.sha256);
-      if (paper.scheme) hashes.add(paper.scheme);
-      count++;
+    for (const id of [saved.id, undefined]) {
+      const paired = new Set();
+      for await (const paper of legacyRecords(id, "papers")) {
+        paired.add(paper.sha256);
+        if (paper.scheme) paired.add(paper.scheme);
+        const source = await legacyDocument(id, paper.sha256);
+        status.textContent = "Recovering " + (source?.name ?? paper.key);
+        try {
+          const hash = await digest(new Blob([JSON.stringify(paper.result)]));
+          if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.snapshot === hash)) continue;
+          if (!source) throw new Error("Missing original paper.");
+          const scheme = await legacyDocument(id, paper.scheme);
+          await publishImport(saved, client, source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));
+          await publishChange();
+          count++;
+        } catch (error) { issues.push(status.textContent + ": " + error.message); }
+      }
+      for await (const source of legacyRecords(id, "documents")) {
+        if (paired.has(source.sha256)) continue;
+        const prior = saved.documents.find((doc) => doc.sha256 === source.sha256);
+        if (prior && (source.origins ?? []).every((origin) => prior.origins.some((stored) =>
+          stored.source_path === origin.source_path && stored.member_path === (origin.member_path ?? "") &&
+          stored.container_sha256 === origin.container_sha256 && stored.original_filename === origin.original_filename))) continue;
+        try {
+          await publishImport(saved, client, source, null, null, undefined, await legacyContainers(id, [source]));
+          await publishChange();
+          count++;
+        } catch (error) { issues.push(source.name + ": " + error.message); }
+      }
     }
-    for (const source of earlierImports.documents) {
-      if (hashes.has(source.sha256) || paperHashes.has(source.sha256)) continue;
-      await saveImport(saved.id, source);
-      count++;
-    }
-    status.textContent = count ? `Earlier imports copied to ${saved.name}.` : "This bank already has the available earlier imports.";
-  } catch (error) {
-    status.textContent = `Could not copy all earlier imports. ${error.message}`;
-  } finally {
-    await publishChange();
+    status.textContent = `${count} ${count === 1 ? "import" : "imports"} recovered. Earlier browser records retained. ${issues.join(" ")}`;
+  } catch (error) { status.textContent = "Recovery stopped. " + error.message; }
+  finally {
+    client.cancel();
     copyingEarlierImports = false;
     $("copy-earlier-imports").disabled = false;
   }

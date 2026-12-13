@@ -20,8 +20,8 @@ PURE = {"pdfplumber": "0.11.7", "pdfminer.six": "20250506", "svgelements": "1.9.
 SOURCES = (
     "peep_objects.py", "debug.py", "presentation.py", "question_content.py",
     "importers/__init__.py", "importers/routing.py", "importers/browser_api.py",
-    "importers/kernel.py", "importers/extraction_versions.py", "importers/cambridge/__init__.py",
-    "importers/catalogue.py", "importers/cambridge/identification.py",
+    "importers/library.py", "importers/kernel.py", "importers/extraction_versions.py", "importers/cambridge/__init__.py",
+    "importers/catalogue.py", "importers/catalogue_schema.py", "importers/cambridge/identification.py",
     "importers/cambridge/cambridge.py", "importers/cambridge/cambridge_syllabi.json",
     "importers/cambridge/unicode_map.py", "importers/cambridge/layout_common.py",
     "importers/cambridge/mcq_layout.py", "benchmark/import_cambridge_mcq.py",

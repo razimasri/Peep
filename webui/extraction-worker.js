@@ -83,8 +83,26 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         } finally {
           for (const name of ["_pdf", "_filename", "_options"]) python.globals.delete(name);
         }
+      } else if (request.type === "prepare_library") {
+        python.globals.set("_image", new Uint8Array(request.image));
+        python.globals.set("_publication", JSON.stringify(request.publication));
+        try {
+          python.runPython(`
+import json
+from importers.browser_api import prepare_library
+_candidate, _paths = prepare_library(bytes(_image), json.loads(_publication))
+`);
+          const candidate = python.globals.get("_candidate");
+          try {
+            result = { image: candidate.toJs(), paths: JSON.parse(python.runPython("json.dumps(_paths)")) };
+          } finally { candidate.destroy(); }
+        } finally {
+          for (const name of ["_image", "_publication", "_candidate", "_paths"]) {
+            if (python.globals.has(name)) python.globals.delete(name);
+          }
+        }
       } else throw new Error("Unknown extraction request.");
-      postMessage({ api_version: 1, id, type: "result", result });
+      postMessage({ api_version: 1, id, type: "result", result }, result.image ? [result.image.buffer] : []);
     } catch (error) {
       postMessage({ api_version: 1, id, type: "error", message: `Python extraction unavailable: ${error.message}` });
     }

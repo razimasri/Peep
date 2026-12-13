@@ -27,8 +27,8 @@ def source_path(metadata):
     return "/".join(parts)
 
 
-def finish_sources(database, library, sources):
-    """Remove intake copies only after the committed bank and repository agree."""
+def finish_sources(database, library, sources, *, intake=None):
+    """Verify publication. Only the folder importer owns its staged intake copies."""
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         for source in sources:
             source = Path(source).resolve()
@@ -44,7 +44,8 @@ def finish_sources(database, library, sources):
                 raise RuntimeError(f"Import committed, but repository verification failed for {source}.")
             if source.read_bytes() != original:
                 raise RuntimeError(f"Import committed, but the intake file changed: {source}.")
-            source.unlink()
+            if intake is not None and source.is_relative_to(intake.resolve()):
+                source.unlink()
 
 
 def read_database(path):

@@ -16,6 +16,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 
+from importers.library import prepare_image as prepare_library
+
 API_VERSION = 1
 
 
@@ -96,6 +98,12 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
                 columns = [column[0] for column in cursor.description]
                 records[table] = [{key: value for key, value in zip(columns, row) if key not in {"created_at", "started_at"}}
                                   for row in cursor]
+            # API v1 records remain deterministic. Carry original clock values
+            # separately for library publication and provenance-preserving copies.
+            result["record_times"] = {
+                table: {str(key): value for key, value in conn.execute(f"SELECT id, {column} FROM {table}")}
+                for table, column in (("extraction_run", "started_at"), ("question_revision", "created_at"))
+            }
             result["questions"] = [read_question_revision(conn, row[0]) for row in conn.execute("SELECT id FROM question_revision ORDER BY id")]
             result["profile"] = route.profile_key
             result["configuration"] = configuration

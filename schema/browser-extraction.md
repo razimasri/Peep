@@ -62,6 +62,15 @@ The single-PDF action copies bytes to `import/` before review. Writing browser
 imports into a saved folder's SQLite file would require a publication and
 reconciliation adapter. The [web workflow and UI audit](../webui/README.md)
 describes the current controls and storage boundaries.
+Metadata revision 2 and classification revision 3 cover the shared identification path. Configuration and resolved route are preserved on new runs.
+Matching written schemes submitted through the API or native adapter use
+conservative table and source capture with explicit unresolved scoring logic.
+Browser import review currently pairs MCQ schemes. [Mark schemes](mark-schemes.md)
+
+The worker merges relational rows into a candidate copy of the selected library.
+The folder adapter verifies assets and publishes the SQLite file. The shell reads
+questions from that file after opening or moving the library.
+[Publication and recovery](library.md)
 
 ## Interface version 1
 
@@ -82,8 +91,7 @@ On failure, success-only fields can be absent. Consumers must check `status`.
   blocks/choices, text/LaTeX runs, table cells and retained asset references.
   The question preview displays LaTeX as text.
 - `records` carries canonical relational rows, including source regions and
-  metadata. Volatile timestamps are excluded. It is an inspection/parity snapshot,
-  not a replacement schema for independent UI heuristics.
+  metadata. Volatile timestamps are excluded from these rows. The optional `record_times` field preserves original run and revision times for publication. Earlier envelopes retain unknown times. The library writer remaps these rows into the destination transaction.
 - `assets` carries non-PDF bytes as base64 with media types and repository paths;
   source PDFs are deliberately excluded. SVG previews use image elements rather
   than injecting document content into the UI as HTML.
@@ -94,6 +102,8 @@ On failure, success-only fields can be absent. Consumers must check `status`.
 Add compatible optional fields without changing version 1. Breaking envelope,
 state or canonical question-shape changes require an interface revision. New
 document types should extend explicit feature states and share native algorithms.
+
+The internal `prepare_library` request accepts a SQLite image and publication records, and returns a validated candidate and required repository paths. Its caller owns durable publication.
 
 The worker accepts `{api_version:1,id,type}` requests for `initialize`, `versions`,
 `inspect` and `extract`. `inspect` accepts PDF bytes, a basename, and optional
@@ -210,7 +220,6 @@ document-processing service.
 
 Future work includes expanding embedded font and rendering parity, aligning
 native and browser dependencies, improving per-page progress, and managing
-memory for large PDFs. Publishing browser imports to folder banks needs asset
-reconciliation. The future maintenance worker is still subject to the atomic
+memory for large PDFs. Whole-image folder publication needs memory and latency measurements on large libraries. The future maintenance worker is still subject to the atomic
 validation and activation, stable ID, annotation preservation, retry,
 deduplication and viewer-pinning contract.
