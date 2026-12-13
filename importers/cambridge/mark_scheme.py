@@ -4,15 +4,48 @@ Rows are marking groups, never a list of independently awardable points. All
 page evidence is retained, including content outside recognized tables.
 """
 import re
+from copy import deepcopy
 
 from .layout_common import normalize, union
 
 LABEL = re.compile(r"\d+(?:\([a-zivx]+\))*", re.I)
 
 
+def reading_coordinates(data):
+    """Analyze quarter-turn text in displayed coordinates; retain native evidence.
+
+    PyMuPDF text coordinates are unrotated even when page.rect is rotated.
+    This is scheme-local analysis and does not alter shared page-text behavior.
+    """
+    rotation = data["rotation"] % 360
+    if not rotation:
+        return data
+    result = deepcopy(data)
+
+    def point(x, y):
+        if rotation == 90:
+            return data["width"] - y, x
+        if rotation == 180:
+            return data["width"] - x, data["height"] - y
+        return y, data["height"] - x
+
+    def box(bounds):
+        points = [point(x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
+        return min(p[0] for p in points), min(p[1] for p in points), max(p[0] for p in points), max(p[1] for p in points)
+
+    for line in result["lines"].values():
+        line["bbox"] = box(line["bbox"])
+        for span in line["spans"]:
+            span["bbox"] = box(span["bbox"])
+            span["origin"] = point(*span["origin"])
+    result["lines"] = dict(sorted(result["lines"].items(), key=lambda item: (round(item[1]["bbox"][1] / 3), item[1]["bbox"][0])))
+    return result
+
+
 def extract_scheme(evidence):
     entries, used, issues = [], set(), []
-    for page, data in enumerate(evidence):
+    for page, original in enumerate(evidence):
+        data = reading_coordinates(original)
         lines = data["lines"]
         headers = []
         for key, line in lines.items():
@@ -44,29 +77,42 @@ def extract_scheme(evidence):
                     if k == key:
                         continue
                     # PDF lines can span both the allocation and guidance cells.
+                    cells = [[], [], []]
                     for span in l["spans"]:
                         if not span["text"].strip():
                             continue
-                        fragment = {"spans": [span]}
                         x = span["bbox"][0]
-                        if guidance and x >= marks["bbox"][2] + 10:
-                            guide_lines.append(fragment)
+                        if guidance and x >= marks["bbox"][2] + (marks["bbox"][3] - marks["bbox"][1]) * .5:
+                            cells[2].append(span)
                         elif x >= marks["bbox"][0] - 3:
-                            mark_lines.append(fragment)
+                            cells[1].append(span)
                         elif x > label_right:
-                            answer_lines.append(fragment)
+                            cells[0].append(span)
+                    for spans, destination in zip(cells, (answer_lines, mark_lines, guide_lines)):
+                        if spans:
+                            destination.append({"spans": spans})
                 text = "\n".join(normalize(l) for l in answer_lines)
                 marking = "\n".join(normalize(l) for l in mark_lines)
+                guidance_text = "\n".join(normalize(l) for l in guide_lines)
+                # Some PDFs put the scalar allocation and the first rubric code
+                # in a single span crossing a cell boundary (e.g. "2 B1").
+                # Only split an otherwise single allocation line with an
+                # explicit marking-code suffix; never sum method/accuracy marks.
+                combined = re.fullmatch(r"(\d+)\s+((?:[MAB]\d+|FT|SC\d+)\b[^\n]*)", marking) if guidance else None
+                if combined:
+                    marking = combined[1]
+                    guidance_text = combined[2] + (" " + guidance_text if guidance_text else "")
                 maximum = int(marking) if re.fullmatch(r"\d+", marking) else None
                 simple_key = bool(re.fullmatch(r"[ABCD]", text) and maximum == 1 and not guide_lines)
                 unresolved = [] if simple_key else ["marking_logic_not_interpreted"]
                 if maximum is None:
                     unresolved.append("non_scalar_or_missing_mark_allocation")
                 entry = {"printed_label": label["text"].strip(), "maximum_marks": maximum,
-                         "answer_text": text, "guidance_text": "\n".join(normalize(l) for l in guide_lines) or None,
+                         "answer_text": text, "guidance_text": guidance_text or None,
                          "rules": {"schema_version": 1, "kind": "choice" if simple_key else "marking_group",
                                    "allocation_text": marking, "unresolved": unresolved,
-                                   "source": {"page_index": page, "line_ids": [k for k, l in owned]}}}
+                                   "source": {"page_index": page, "line_ids": [k for k, l in owned],
+                                              "region_coordinates": "displayed_page"}}}
                 if simple_key:
                     entry["rules"]["correct_choice"] = text
                 entry["bbox"] = union(l["bbox"] for k, l in owned)
@@ -85,12 +131,17 @@ def extract_scheme(evidence):
             "pages": evidence, "unassigned": unassigned, "issues": issues}
 
 
+def ensure_scheme_schema(conn):
+    """Additive, transactional migration; legacy structure remains unknown."""
+    if "structure_json" not in {r[1] for r in conn.execute("PRAGMA table_info(mark_scheme)")}:
+        conn.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(structure_json))")
+
+
 def store_scheme(store, document, run, evidence):
     """Use existing relational entries and additive JSON; no inferred QP links."""
     import json
     result = extract_scheme(evidence)
-    if "structure_json" not in {r[1] for r in store.conn.execute("PRAGMA table_info(mark_scheme)")}:
-        store.conn.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(structure_json))")
+    ensure_scheme_schema(store.conn)
     guidance = "\n".join(normalize(evidence[item["page_index"]]["lines"][k])
                          for item in result["unassigned"] for k in item["line_ids"])
     scheme = store.insert("mark_scheme", extraction_run_id=run, general_guidance=guidance or None,
