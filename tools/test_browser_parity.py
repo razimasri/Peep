@@ -211,12 +211,12 @@ def check_question_explorer(page, output):
     expand("North Board")
     expect(count).to_have_text("20,003 questions")
     expect(branch("North Board").locator(".tree-count")).to_have_text("2")
-    branch("N303 Â· Physics").click()
+    branch("N303 · Physics").click()
     expect(count).to_have_text("1 question")
     expect(results.get_by_role("option")).to_have_attribute("data-question-key", "saved:101")
-    branch("N102 Â· Biology").click()
+    branch("N102 · Biology").click()
     expect(count).to_have_text("2 questions")
-    expand("N102 Â· Biology")
+    expand("N102 · Biology")
     expect(count).to_have_text("2 questions")
     branch("2022").click()
     expect(count).to_have_text("1 question")
@@ -236,8 +236,8 @@ def check_question_explorer(page, output):
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF")).to_be_visible()
 
     group.select_option(label="By year")
-    expect(branch("N102 Â· Biology")).to_have_attribute("aria-selected", "true")
-    expect(crumbs.get_by_text("N102 Â· Biology", exact=True)).to_have_attribute("aria-current", "location")
+    expect(branch("N102 · Biology")).to_have_attribute("aria-selected", "true")
+    expect(crumbs.get_by_text("N102 · Biology", exact=True)).to_have_attribute("aria-current", "location")
     expect(question).to_have_attribute("data-question-key", "saved:101")
     group.select_option(label="By component")
     expect(page.locator("#scope-carried")).to_be_visible()
@@ -246,7 +246,7 @@ def check_question_explorer(page, output):
     expect(branch("Component Theory")).to_have_attribute("aria-selected", "true")
     expand("Component Theory")
     expand("North Board")
-    expand("N102 Â· Biology")
+    expand("N102 · Biology")
     expand("2022")
     expand("Winter")
     branch("Variant A").click()
@@ -303,7 +303,7 @@ def check_question_explorer(page, output):
     results.press("End")
     expect(page.locator("#question-content")).to_contain_text("Synthetic fieldwork question 20000")
     assert results.get_by_role("option").count() < 45
-    for name in ("Coastal Board", "C201 Â· Geography", "2023", "Autumn", "Component Fieldwork"):
+    for name in ("Coastal Board", "C201 · Geography", "2023", "Autumn", "Component Fieldwork"):
         expand(name)
     assert tree.get_by_role("treeitem").count() < 55
     tree.press("End")
