@@ -37,28 +37,15 @@ uses the cover and the existing native stage validation.
 Known registry entries still supply their syllabus edition; otherwise only the
 exam year is recorded, with publication version `unverified`, until an edition is
 identified/supplied. This does not invent a syllabus edition from a filename.
-Classification behaviour is revision 2; the underlying layout/notation versions
-are unchanged. Configuration and resolved route are preserved on new runs.
-Written mark schemes can be kept as original source PDFs. Matching written
-schemes submitted through the API or native adapter now use shared conservative
-table/source capture with explicit unresolved scoring logic; automatic written
-pairing in import review remains future work. See [the contract](mark-schemes.md).
-`browser-bank.js` publishes each successful or
-reviewable paper to a folder-specific IndexedDB library in one transaction with its original PDFs and
-canonical API envelope, including runs, exact component snapshots and retained
-assets. The documents store deduplicates by SHA-256. The papers store has a
-unique identity consisting of awarding body, syllabus code, exam year, series,
-component and variant. The browser bank also accepts PDFs kept for reference.
-Those source-only entries have no extraction run. Failed results are available
-in the current tab's activity. Jobs run serially while the application stays
-usable. Closing the tab ends unfinished jobs.
+Metadata revision 2 and classification revision 3 cover the shared identification path. Configuration and resolved route are preserved on new runs.
+Matching written schemes submitted through the API or native adapter use
+conservative table and source capture with explicit unresolved scoring logic.
+Browser import review currently pairs MCQ schemes. [Mark schemes](mark-schemes.md)
 
-The saved SQLite reader uses sql.js with query-only mode. The Question bank and
-Source catalogue show those rows alongside browser imports for the open folder.
-The single-PDF action copies bytes to `import/` before review. Writing browser
-imports into a saved folder's SQLite file would require a publication and
-reconciliation adapter. The [web workflow and UI audit](../webui/README.md)
-describes the current controls and storage boundaries.
+The worker merges relational rows into a candidate copy of the selected library.
+The folder adapter verifies assets and publishes the SQLite file. The shell reads
+questions from that file after opening or moving the library.
+[Publication and recovery](library.md)
 
 ## Interface version 1
 
@@ -77,8 +64,7 @@ On failure, success-only fields can be absent. Consumers must check `status`.
   blocks/choices, text/LaTeX runs, table cells and retained asset references.
   The question preview displays LaTeX as text.
 - `records` carries canonical relational rows, including source regions and
-  metadata. Volatile timestamps are excluded. It is an inspection/parity snapshot,
-  not a replacement schema for independent UI heuristics.
+  metadata. Volatile timestamps are excluded from these rows. The optional `record_times` field preserves original run and revision times for publication. Earlier envelopes retain unknown times. The library writer remaps these rows into the destination transaction.
 - `assets` carries non-PDF bytes as base64 with media types and repository paths;
   source PDFs are deliberately excluded. SVG previews use image elements rather
   than injecting document content into the UI as HTML.
@@ -89,6 +75,8 @@ On failure, success-only fields can be absent. Consumers must check `status`.
 Add compatible optional fields without changing version 1. Breaking envelope,
 state or canonical question-shape changes require an interface revision. New
 document types should extend explicit feature states and share native algorithms.
+
+The internal `prepare_library` request accepts a SQLite image and publication records, and returns a validated candidate and required repository paths. Its caller owns durable publication.
 
 The worker accepts `{api_version:1,id,type}` requests for `initialize`, `versions`,
 `inspect` and `extract`. `inspect` accepts PDF bytes, a basename, and optional
@@ -205,7 +193,6 @@ document-processing service.
 
 Future work includes expanding embedded font and rendering parity, aligning
 native and browser dependencies, improving per-page progress, and managing
-memory for large PDFs. Publishing browser imports to folder banks needs asset
-reconciliation. The future maintenance worker is still subject to the atomic
+memory for large PDFs. Whole-image folder publication needs memory and latency measurements on large libraries. The future maintenance worker is still subject to the atomic
 validation and activation, stable ID, annotation preservation, retry,
 deduplication and viewer-pinning contract.

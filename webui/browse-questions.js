@@ -51,10 +51,13 @@ export function readBank(database) {
         container_sha256: documents.get(container)?.sha256, identification: JSON.parse(identification) });
     }
   }
-  const runStates = new Map(rows(database, `
-    SELECT document_id, state FROM extraction_run ORDER BY id
-  `));
-  for (const [id, source] of documents) source.state = runStates.get(id);
+  for (const [id, state, snapshot] of rows(database, `
+    SELECT er.document_id, er.state, f.sha256
+    FROM extraction_run er LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id ORDER BY er.id
+  `)) {
+    const source = documents.get(id);
+    if (source) Object.assign(source, { state, snapshot });
+  }
 
   const questions = new Map(rows(database, `
     SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
@@ -110,6 +113,12 @@ export function readBank(database) {
 export function readQuestion(database, revision) {
   const question = { parts: [], answers: [], page: null };
   if (revision == null) return question;
+  const run = database.exec(`
+    SELECT er.*, f.relative_path AS snapshot_path, f.sha256 AS snapshot_hash
+    FROM question_revision qr JOIN extraction_run er ON er.id=qr.extraction_run_id
+    LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id WHERE qr.id=?
+  `, [revision])[0];
+  if (run) question.run = Object.fromEntries(run.columns.map((key, i) => [key, run.values[0][i]]));
   const parts = new Map();
   const choices = new Map();
   for (const [id, parentId, path, label, marks] of rows(database, `

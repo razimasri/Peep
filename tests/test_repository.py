@@ -32,7 +32,7 @@ class RepositoryTests(unittest.TestCase):
             self.assertEqual(store.source_file(METADATA, b"first"), first)
             self.assertEqual((library / paths[0][0]).read_bytes(), b"first")
 
-    def test_intake_deleted_after_database_publish(self):
+    def test_archive_preserved_and_managed_intake_cleaned_after_database_publish(self):
         with TemporaryDirectory() as folder:
             bank = Path(folder)
             intake = bank / "input.pdf"
@@ -47,9 +47,15 @@ class RepositoryTests(unittest.TestCase):
 
             with patch("import_cambridge_mcq.extract_mcq", side_effect=extract):
                 import_mcq(intake, database, library, (2025, 2027))
-            self.assertFalse(intake.exists())
+            self.assertEqual(intake.read_bytes(), b"synthetic source")
             self.assertTrue(database.is_file())
-            finish_sources(database, library, [intake])
+            managed = bank / "import"
+            managed.mkdir()
+            staged = managed / intake.name
+            staged.write_bytes(intake.read_bytes())
+            finish_sources(database, library, [staged, intake], intake=managed)
+            self.assertFalse(staged.exists())
+            self.assertTrue(intake.exists())
             saved = next(library.rglob("*.pdf"))
             finish_sources(database, library, [saved])
             self.assertTrue(saved.exists())

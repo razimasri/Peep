@@ -20,7 +20,7 @@ const dimensions = {
 export const hierarchies = {
   syllabus: { name: "By syllabus", order: ["board", "syllabus", "year", "session", "component", "variant"] },
   year: { name: "By year", order: ["year", "board", "syllabus", "session", "component", "variant"] },
-  component: { name: "By component", order: ["board", "syllabus", "component", "year", "session", "variant"] },
+  component: { name: "By component", order: ["component", "board", "syllabus", "year", "session", "variant"] },
 };
 
 const unclassified = { dimension: "unclassified", value: null, label: "Unclassified" };

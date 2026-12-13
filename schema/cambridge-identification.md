@@ -157,14 +157,17 @@ and every ZIP member against the native result; PDFs stay on the local computer
 and are not served or submitted over HTTP. `tools/build_browser.py` generates
 the distribution from canonical sources.
 
-Verification completed with 66 Python tests (3 skipped), full native/browser
-identification parity for all 461 Computer Science files and 1,544 science files,
-and the real browser publication/recovery workflows. A separate browser check
-verified SQLite non-PDF catalogue sources and archive/component relationships.
-The final 44 science files completed successfully in the saved corpus evidence;
-the full audits were not repeated during final review. Final review also fixed
-native ingestion of malformed DEFLATE streams: the rejected container is retained
-with its error, matching browser behaviour. A focused regression covers that case.
+The saved browser reports record a pass for 461 distinct Computer Science paths
+and 1,544 distinct science paths, including the final 44 science comparisons
+after the 1,500-file progress line. Every comparison agreed with native source
+inspection. The 68 science PDFs listed above are identification exceptions shared
+by both runtimes. The completed private-corpus audits were reused for final review.
+
+The identification branch ran 66 Python tests with 3 skipped and exercised
+browser publication and recovery with synthetic fixtures. The final native ZIP
+fix retains a container with a malformed DEFLATE stream and records the error.
+A focused regression covers that case. The library consolidation verifies
+publication and migrations separately with synthetic fixtures. [Library verification](library.md)
 
 `tools/audit_identification.py <corpus> --output <local-json>` records per-file
 hashes, cover text, filename/printed metadata, classifications and duplicates.

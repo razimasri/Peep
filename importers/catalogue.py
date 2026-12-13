@@ -149,6 +149,19 @@ def expand_archive(data, filename, *, limits=None, router_path='auto'):
     return {'sha256': container_hash, 'members': members, 'nested_expansion': False}
 
 
+def record_occurrence(conn, document, name, classification, origin, container=None, member_path=''):
+    """Record the source location and its own verification evidence on either platform."""
+    conn.execute('INSERT OR IGNORE INTO document_occurrence '
+                 '(document_id, original_filename, source_path, container_document_id, member_path, identification_json) '
+                 'VALUES (?,?,?,?,?,?)', (document, name, origin, container, member_path, json.dumps(classification)))
+    if classification.get('validation', {}).get('state') == 'verified':
+        metadata = classification['metadata']
+        for code in metadata['syllabus']:
+            conn.execute('INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)',
+                         (document, 'Cambridge', code, 2000 + int(metadata['year']), metadata['session'],
+                          metadata['paper'] or '', metadata['timezone'] or ''))
+
+
 def ingest_sources(conn, library, sources, *, router_path='auto'):
     """Catalogue native paths, retaining containers and every content occurrence.
 
@@ -166,15 +179,7 @@ def ingest_sources(conn, library, sources, *, router_path='auto'):
         document = prior[0] if prior else store.insert(
             'document', file_id=file_id, kind=classification['kind'], original_filename=name,
             metadata_json=json.dumps(classification))
-        conn.execute('INSERT OR IGNORE INTO document_occurrence '
-                     '(document_id, original_filename, source_path, container_document_id, member_path, identification_json) '
-                     'VALUES (?,?,?,?,?,?)', (document, name, origin, container, member_path, json.dumps(classification)))
-        if classification.get('validation', {}).get('state') == 'verified':
-            metadata = classification['metadata']
-            for code in metadata['syllabus']:
-                conn.execute('INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)',
-                             (document, 'Cambridge', code, 2000 + int(metadata['year']), metadata['session'],
-                              metadata['paper'] or '', metadata['timezone'] or ''))
+        record_occurrence(conn, document, name, classification, origin, container, member_path)
         documents.append(document)
         return document
 
