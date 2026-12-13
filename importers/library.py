@@ -120,6 +120,9 @@ def record_sources(conn, sources, files):
 def append_import(conn, records, sources, snapshot=None, record_times=None):
     """Return the repository paths to verify before publishing the SQLite image."""
     ensure_provenance_schema(conn)
+    if "structure_json" not in {row[1] for row in conn.execute("PRAGMA table_info(mark_scheme)")}:
+        conn.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT "
+                     "NOT NULL DEFAULT '{}' CHECK (json_valid(structure_json))")
     files = {}
     sources_by_hash = {s["sha256"]: s for s in sources}
     snapshot_id = None
@@ -208,6 +211,8 @@ def configure_image_connection(conn):
     old_schema = old_schema.replace("'other',\n        'pre_release_material', 'administrative_notice', 'archive', 'resource'", "'other'")
     actual = definitions(conn)
     versions = [schema, old_schema]
+    versions += ["".join(line for line in ddl.splitlines(keepends=True)
+                         if "structure_json" not in line) for ddl in versions]
     versions += ["".join(line for line in ddl.splitlines(keepends=True) if "components_json" not in line) for ddl in versions]
     for ddl in versions:
         with closing(sqlite3.connect(":memory:")) as reference:
@@ -217,6 +222,11 @@ def configure_image_connection(conn):
             ensure_provenance_schema(reference)
             if actual == definitions(reference):
                 return
+            if "structure_json" not in ddl:
+                reference.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT "
+                                  "NOT NULL DEFAULT '{}' CHECK (json_valid(structure_json))")
+                if actual == definitions(reference):
+                    return
     raise ValueError("This library schema needs a newer SQLite runtime. Its files have been kept.")
 
 

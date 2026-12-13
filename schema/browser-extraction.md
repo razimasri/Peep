@@ -37,13 +37,15 @@ uses the cover and the existing native stage validation.
 Known registry entries still supply their syllabus edition; otherwise only the
 exam year is recorded, with publication version `unverified`, until an edition is
 identified/supplied. This does not invent a syllabus edition from a filename.
-Classification behaviour is revision 2; the underlying layout/notation versions
-are unchanged. Configuration and resolved route are preserved on new runs.
-Written mark schemes can be kept as source PDFs. After extraction, the worker
-merges relational rows into a candidate copy of the selected library. The
-folder adapter verifies assets and publishes the SQLite file. The shell reads
-one question list from SQLite, including after moving the folder or changing
-browser profiles. See the [publication and recovery contract](library.md).
+Metadata revision 2 and classification revision 3 cover the shared identification path. Configuration and resolved route are preserved on new runs.
+Matching written schemes submitted through the API or native adapter use
+conservative table and source capture with explicit unresolved scoring logic.
+Browser import review currently pairs MCQ schemes. [Mark schemes](mark-schemes.md)
+
+The worker merges relational rows into a candidate copy of the selected library.
+The folder adapter verifies assets and publishes the SQLite file. The shell reads
+questions from that file after opening or moving the library.
+[Publication and recovery](library.md)
 
 ## Interface version 1
 

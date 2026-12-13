@@ -396,6 +396,7 @@ CREATE TABLE mark_scheme (
     extraction_run_id INTEGER REFERENCES extraction_run(id),
     authored_revision_id INTEGER REFERENCES question_revision(id),
     general_guidance TEXT,
+    structure_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(structure_json)),
     CHECK ((extraction_run_id IS NULL) <> (authored_revision_id IS NULL))
 ) STRICT;
 

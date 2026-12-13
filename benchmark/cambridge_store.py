@@ -36,8 +36,8 @@ class CambridgeStore(LocalStore):
         digest = hashlib.sha256(blob).hexdigest()
         return self.file_bytes(f"assets/{prefix}/{digest}.{extension}", blob, media_type)
 
-    def register(self, path, kind, paper, metadata, evidence):
-        pipeline = "mark_scheme" if kind == "mark_scheme" else PIPELINE_BY_IMPORTER[self.importer_name]
+    def register(self, path, kind, paper, metadata, evidence, *, pipeline=None):
+        pipeline = pipeline or ("mark_scheme" if kind == "mark_scheme" else PIPELINE_BY_IMPORTER[self.importer_name])
         ensure_provenance_schema(self.conn)
         blob = path.read_bytes()
         file_id = self.source_file(metadata, blob)

@@ -130,7 +130,7 @@ class WrittenImporter(CambridgeStore):
         return roots
 
 
-def extract_written(conn, source, library, edition, *, profile_key=None):
+def extract_written(conn, source, library, edition, *, profile_key=None, scheme_path=None):
     """Extract into the caller's transaction; shared by native and browser adapters."""
     with pymupdf.open(source) as pdf, pdfplumber.open(source) as plumber:
         cover = pdf[0].get_text()
@@ -154,6 +154,17 @@ def extract_written(conn, source, library, edition, *, profile_key=None):
             store.issues.append({"reason": "part marks differ from cover total",
                                  "printed": maximum, "extracted": leaf_marks})
         store.finish(run)
+        if scheme_path is not None:
+            from importers.cambridge.mark_scheme import store_scheme
+            with pymupdf.open(scheme_path) as ms:
+                ms_ok, ms_meta = meta_data_check(scheme_path, ms[0].get_text())
+                if not ms_ok or {**metadata, "type": "ms"} != ms_meta:
+                    raise ValueError("Question and mark-scheme cover and filename identities do not match.")
+                ms_evidence = [page_evidence(page) for page in ms]
+                document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence,
+                                               pipeline="written_mark_scheme")
+                store_scheme(store, document, run, ms_evidence)
+                store.finish(run)
         if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
             "PRAGMA foreign_key_check",
         ).fetchone():

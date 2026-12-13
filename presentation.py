@@ -112,18 +112,28 @@ def _read_revision(cur, revision_id):
 
     components = defaultdict(list)
     if "figure_component" in tables:
-        for owner, kind, label_id, path, media in cur.execute(
-            """SELECT fc.figure_block_id, fc.kind, fc.label_block_id, f.relative_path, f.media_type
-               FROM figure_component fc JOIN content_block b ON b.id=fc.figure_block_id
+        for owner, kind, label_id, path, media, document, page, x0, y0, x1, y1 in cur.execute(
+            """SELECT fc.figure_block_id, fc.kind, fc.label_block_id, f.relative_path, f.media_type, sr.document_id, sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1
+               FROM figure_component fc JOIN source_region sr ON sr.id=fc.source_region_id JOIN content_block b ON b.id=fc.figure_block_id
                JOIN question_part p ON p.id=b.part_id LEFT JOIN local_file f ON f.id=fc.asset_file_id
                WHERE p.revision_id=? ORDER BY fc.figure_block_id, fc.position""", (revision_id,),
         ):
-            component = {"kind": kind}
+            component = {"kind": kind, "region": {"document": document, "page": page, "box": [x0, y0, x1, y1]}}
             if label_id is not None:
                 component["block_id"] = label_id
             if path is not None:
                 component["asset"] = {"path": path, "media_type": media}
             components[owner].append(component)
+
+    label_ids = {c["block_id"] for group in components.values() for c in group if "block_id" in c}
+    regions = defaultdict(list)
+    for bid, document, page, x0, y0, x1, y1 in cur.execute(
+        """SELECT bs.block_id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
+           FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id
+           JOIN content_block b ON b.id=bs.block_id JOIN question_part p ON p.id=b.part_id
+           WHERE p.revision_id=? ORDER BY bs.position""", (revision_id,),
+    ):
+        regions[bid].append({"document": document, "page": page, "box": [x0,y0,x1,y1]})
 
     for row in cur.execute(
         f"WITH blocks AS ({QUESTION_BLOCKS}) SELECT * FROM blocks WHERE revision_id=? ORDER BY part_id, choice_id, position",
@@ -136,6 +146,10 @@ def _read_revision(cur, revision_id):
             block["table"] = table
         if row["relative_path"] is not None:
             block["asset"] = {"path": row["relative_path"], "media_type": row["media_type"]}
+        if block_id in label_ids:
+            block["spatial_runs"] = _runs(block_id, row["plain_text"] or "", formulas[block_id], prose=False)
+        if regions[block_id]:
+            block["regions"] = regions[block_id]
         if block_id in components:
             block["components"] = components[block_id]
         owner = parts[row["part_id"]] if row["choice_id"] is None else choices[row["choice_id"]]
