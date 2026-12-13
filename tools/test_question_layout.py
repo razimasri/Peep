@@ -61,7 +61,7 @@ def main():
               const ratio=()=>text.getBoundingClientRect().width/svg.getBoundingClientRect().width;
               const before=ratio(); host.style.width='150px';
               if(Math.abs(before-ratio())>0.001) throw Error('Labels scale separately from artwork');
-              if(host.querySelectorAll('.math').length!==1) throw Error('Inline math lost');
+              if(host.querySelectorAll('.math').length!==1 || !svg.querySelector('.math math msup')) throw Error('Figure label math not typeset');
               const wrongPage={...block,components:[{...block.components[0],region:{...region,page:1}}]};
               if(compositeFigure(wrongPage,host,new Map([[2,label]]),async()=>asset,()=>true)) throw Error('Cross-page composition');
               const legacy={parts:[{blocks:[{id:1,runs:[]},{id:2,runs:[{text:'two lines'}]}],choices:[],parts:[]}]};
@@ -74,6 +74,28 @@ def main():
               return 'spanning tables, inline runs, labelled graph, layering, responsive scaling, page isolation passed';
             }''')
             print(result)
+            formulas = [r"{}^{23}_{11}\mathrm{Na}^{+}", r"\frac{a+b}{c}", r"\sqrt{x^2+1}",
+                        r"\begin{pmatrix}a&b\\c&d\end{pmatrix}", r"\frac{"]
+            print(page.evaluate('''async formulas => {
+              const {mathElement} = await import('./math.js');
+              const host = document.createElement('div'); host.className='question-content';
+              host.style.cssText='padding:30px;width:600px';document.body.replaceChildren(host);
+              const expected=['msubsup','mfrac','msqrt','mtable'];
+              formulas.slice(0,4).forEach((latex,i)=>{
+                const p=document.createElement('p');p.append('Notation: ',mathElement(latex),' in prose.');host.append(p);
+                if(!p.querySelector(expected[i]) || p.querySelector('annotation').textContent!==latex) throw Error('Formula structure or source lost: '+latex);
+              });
+              const invalid=mathElement(formulas[4]);host.append(invalid);
+              if(!invalid.classList.contains('math-unavailable') || invalid.textContent!==formulas[4]) throw Error('Invalid formula fallback');
+              const display=mathElement(formulas[1],{display:true});host.append(display);
+              if(display.querySelector('math').getAttribute('display')!=='block') throw Error('Display equation');
+              const untrusted=mathElement(String.fromCharCode(92)+'href{javascript:alert(1)}{x}');host.append(untrusted);
+              if(untrusted.querySelector('a,script,img')) throw Error('Untrusted formula created active content');
+              invalid.remove(); untrusted.remove();
+              await document.fonts.ready;
+              return 'isotope, fractions, roots, matrices, inline/display layout and safe fallback passed';
+            }''', formulas))
+            page.screenshot(path=str(ROOT / 'generated/math-preview.png'), full_page=True)
             browser.close()
     finally:
         server.shutdown()

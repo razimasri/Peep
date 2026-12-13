@@ -1,3 +1,4 @@
+import { mathElement } from "./math.js";
 import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
@@ -271,7 +272,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
       const paragraph = adjoining ? parent.lastElementChild : element("p");
       if (adjoining) paragraph.append(document.createTextNode(" "));
       for (const { text, latex } of block.runs) {
-        paragraph.append(latex != null ? element("span", latex, "math") : document.createTextNode(text ?? ""));
+        paragraph.append(latex != null ? mathElement(latex, { display: block.kind === "equation" }) : document.createTextNode(text ?? ""));
       }
       if (!adjoining) parent.append(paragraph);
     }
@@ -487,9 +488,10 @@ async function publishChange() {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: publishChange, reload: refreshLibrary, blocked: () => copyingEarlierImports });
+  bank: () => saved, refresh: publishChange, reload: refreshLibrary, blocked: () => copyingEarlierImports,
+  maintenanceActive: () => whiskers.isBusy() });
 const explorer = createQuestionExplorer({ preview, clearPreview });
-const whiskers = installWhiskers({ busy: () => intake.isBusy() || copyingEarlierImports, refresh: publishChange });
+const whiskers = installWhiskers({ busy: () => intake.isForegroundBusy() || copyingEarlierImports, refresh: publishChange });
 manageSavedBank({
   notify,
   canSwitch: () => !intake.isBusy() && !copyingEarlierImports && !whiskers.isBusy(),

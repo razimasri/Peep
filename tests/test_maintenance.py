@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sqlite3
 import unittest
+from unittest.mock import patch
 from importers.browser_api import extract_document
 from importers.library import append_import, prepare_image
 from importers.maintenance import scan, record_failure
@@ -87,6 +88,9 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(len(result['records']['question_revision']), 1)
         self.assertIn('mcq_scheme', result['runs'][-1]['components'])
         conn, sources = self.bank(pair=True)
+        with conn:
+            conn.execute("UPDATE syllabus_edition SET publication_version='unverified'")
+            conn.execute('INSERT INTO paper(exam_year,series_code,maximum_marks) SELECT exam_year,series_code,maximum_marks FROM paper')
         qp = next(c for c in scan(conn) if c['kind'] == 'question_paper')
         with conn:
             record_failure(conn, qp, state='running')
@@ -144,6 +148,36 @@ class MaintenanceTests(unittest.TestCase):
             provenance['glyphs']['version'] = 999
             conn.execute('UPDATE extraction_run SET components_json=? WHERE id=1', (json.dumps(provenance),))
         self.assertIn('newer', next(c for c in scan(conn) if c['run_id'] == 1)['failure'])
+
+    def test_local_publication_placeholder_preserves_placement_and_retries_old_activator_failure(self):
+        conn, sources = self.bank()
+        with conn:
+            conn.execute("UPDATE syllabus_edition SET publication_version='unverified'")
+            with patch('importers.maintenance.ACTIVATION_REVISION', 1):
+                old = scan(conn)[0]
+                record_failure(conn, old, 'Paper placement changed; explicit review required.')
+        candidate = scan(conn)[0]
+        self.assertFalse(candidate['failure'])
+        self.assertNotEqual(candidate['signature'], old['signature'])
+        with conn:
+            record_failure(conn, candidate, state='running')
+            append_import(conn, self.result['records'], sources, maintenance=candidate)
+        self.assertEqual(scan(conn), [])
+        self.assertEqual(conn.execute('SELECT count(*) FROM paper_entry').fetchone(), (1,))
+        self.assertEqual(conn.execute('SELECT publication_version FROM syllabus_edition').fetchall(), [('unverified',)])
+
+    def test_absent_mark_total_is_not_a_paper_identity_change(self):
+        from importers.maintenance import reuse_record
+        conn, _ = self.bank()
+        candidate = scan(conn)[0]
+        with conn:
+            conn.execute('UPDATE paper SET maximum_marks=40')
+            self.assertEqual(reuse_record(conn, 'paper', {'exam_year': 2025, 'series_code': 'm', 'maximum_marks': None}, candidate), 1)
+        self.assertEqual(conn.execute('SELECT maximum_marks FROM paper').fetchone(), (40,))
+        with self.assertRaisesRegex(ValueError, 'mark total changed'):
+            reuse_record(conn, 'paper', {'exam_year': 2025, 'series_code': 'm', 'maximum_marks': 80}, candidate)
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            reuse_record(conn, 'paper', {'exam_year': 2024, 'series_code': 'm', 'maximum_marks': 40}, candidate)
 
 
 if __name__ == '__main__':

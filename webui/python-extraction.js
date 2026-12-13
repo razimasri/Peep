@@ -34,13 +34,14 @@ function alreadyHasSource(item, bank) {
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
-export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked }) {
+export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false }) {
   const dialog = $("import-dialog");
   const jobs = [];
   let entries = [];
   let review = [];
   let options;
   let working;
+  let backgroundReview = false;
   let interrupted = false;
   let active;
   let preferredScheme;
@@ -52,6 +53,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let fingerprint;
   let databaseStamp;
   let currentBatch = [];
+  let importRequested = false;
   let completed = 0;
   let total = 0;
   let failures = 0;
@@ -83,7 +85,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     clearTimeout(timer);
     if (paused || !getBank()?.handle) return;
     timer = setTimeout(async () => {
-      if (!working && !blocked()) await scanImport(true);
+      if (!working && !blocked() && !maintenanceActive()) await scanImport(true);
       scheduleCheck(Math.min(120000, 10000 * 2 ** failures));
     }, delay);
   }
@@ -122,7 +124,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   function openImport() {
-    $("import-location").textContent = `Copy your source folders, PDFs, ZIP archives or resources into ${getBank().name}/import. Peep checks files in that folder and its subfolders.`;
+    $("import-location").textContent = `Import from ${getBank().name}/import.`;
     if (!dialog.open) dialog.showModal();
   }
 
@@ -145,12 +147,25 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         item.priority.disabled = Boolean(working);
       }
     }
-    $("start-import").disabled = Boolean(working) || !selected.length || conflict;
+    const checking = ["review", "scan"].includes(working);
+    const start = $("start-import");
+    start.setAttribute("aria-busy", checking ? "true" : "false");
+    start.disabled = importRequested || (working ? !checking : !selected.length || conflict);
+    start.textContent = importRequested ? "Import queued" : count ? `Import ${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}` : "Import all";
     if (!working && review.length) {
-      $("import-status").textContent = conflict ? "Select one source per paper identity."
-        : `${review.length} listed · ${count} selected for import · ${review.filter((item) => item.blocked).length} duplicates or blocked · ${review.filter((item) => item.classification?.issue || !item.classification).length} need review.`;
+      const skipped = review.filter(item => !item.include && !attachments.has(item.sha256)).length;
+      $("import-status").textContent = conflict ? "Choose one version of each duplicated paper in Files and options."
+        : `${count ? `${count.toLocaleString()} ${count === 1 ? 'file' : 'files'} ready to import` : 'No new files to import'}${skipped ? ` · ${skipped.toLocaleString()} skipped` : ''}.`;
+      if (conflict) $("import-options").open = true;
     }
     renderCheckSummary();
+  }
+
+  function startWhenReady() {
+    if (!importRequested) return;
+    importRequested = false;
+    updateStart();
+    if (!$("start-import").disabled) void startImport();
   }
 
   function renderReview() {
@@ -228,6 +243,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!entries.length) {
       setActivityProgress("checks", { completed: 0, total: 0, active: false, indeterminate: false });
       reportCheck("The import folder is empty. Watching for new files.");
+      startWhenReady();
       return true;
     }
     const submissions = entries.map((item) => ({ ...item }));
@@ -237,6 +253,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     interrupted = false;
     completed = 0;
     total = eligible.length;
+    backgroundReview = background;
     setWorking("review");
     reportCheck("Checking documents…");
     try {
@@ -307,7 +324,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
         const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
         item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
-        item.include = !item.blocked && kind !== "other" && !issue;
+        item.include = !item.blocked;
         const prior = previous.get(item.path);
         if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
         item.message = duplicate ? "Already in the library or this selection"
@@ -362,7 +379,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       setWorking(undefined);
       renderReview();
+      backgroundReview = false;
       if (!interrupted && review.length) reportCheck($("import-status").textContent);
+      startWhenReady();
     }
   }
 
@@ -558,7 +577,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       for await (const entry of importEntries(bank)) found.push(entry);
       found.sort((a, b) => a.path.localeCompare(b.path));
       const nextFingerprint = JSON.stringify([databaseStamp, $("router-path").value, found.map(({ path, file }) => [path, stamp(file)])]);
-      if (background && fingerprint === nextFingerprint) { setWorking(undefined); return; }
+      if (background && fingerprint === nextFingerprint) { setWorking(undefined); startWhenReady(); return; }
       const liveKeys = new Set(found.map(({ path, file }) => JSON.stringify([path, stamp(file), $("router-path").value])));
       for (const key of inspections.keys()) if (!liveKeys.has(key)) inspections.delete(key);
       fingerprint = nextFingerprint;
@@ -571,7 +590,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       renderReview();
       fingerprint = undefined;
       failures++;
+      importRequested = false;
       reportCheck(`Could not read the library. ${error.message} Will retry automatically.`);
+      updateStart();
     }
   }
 
@@ -657,13 +678,21 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     void checkDocuments(entries, preferredScheme, true);
   };
   $("cancel-review").onclick = () => {
+    importRequested = false;
     if (!paused) $("pause-watch").click();
     interrupted = true;
     $("cancel-review").disabled = true;
     $("import-status").textContent = "Cancelling document check…";
     client.cancel();
   };
-  $("start-import").onclick = () => void startImport();
+  $("start-import").onclick = () => {
+    if (["review", "scan"].includes(working)) {
+      importRequested = true;
+      updateStart();
+      return;
+    }
+    void startImport();
+  };
   $("cancel-import").onclick = () => {
     interrupted = true;
     $("cancel-import").disabled = true;
@@ -687,6 +716,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   };
   return {
     isBusy: () => Boolean(working),
+    isForegroundBusy: () => importRequested || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       $("library-watch").hidden = !getBank()?.handle;
       scheduleCheck(0);
@@ -704,6 +734,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       review = [];
       jobs.length = 0;
       currentBatch = [];
+      importRequested = false;
+      $("import-options").open = false;
       setActivityProgress(null);
       priorityPath = undefined;
       stagedPath = undefined;

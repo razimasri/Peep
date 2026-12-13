@@ -36,6 +36,7 @@ def main():
     parser.add_argument('--second-database', type=Path)
     parser.add_argument('--second-repository', type=Path)
     parser.add_argument('--chrome', default='C:/Program Files/Google/Chrome/Application/chrome.exe')
+    parser.add_argument('--legacy-regression', action='store_true', help='Reproduce placeholder-edition failures and a slow background import check on the copy.')
     args = parser.parse_args()
     output = ROOT / 'generated/whiskers-browser'
     output.mkdir(parents=True, exist_ok=True)
@@ -66,6 +67,13 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(args.second_repository / row['relative_path'], target)
         other.close()
+    if args.legacy_regression:
+        from importers.maintenance import record_failure
+        from unittest.mock import patch
+        with conn, patch('importers.maintenance.ACTIVATION_REVISION', 1):
+            conn.execute("UPDATE syllabus_edition SET publication_version='unverified' WHERE publication_version='1'")
+            for candidate in scan(conn):
+                record_failure(conn, candidate, 'Paper placement changed; explicit review required.')
     initial = scan(conn)
     assert len(initial) >= 1, 'Input must contain genuinely outdated extractions.'
     initial_questions = conn.execute('SELECT id FROM question ORDER BY id').fetchall()
@@ -87,13 +95,28 @@ def main():
                 FileSystemHandle.prototype.queryPermission = async () => 'granted';
                 FileSystemHandle.prototype.requestPermission = async () => 'granted';""")
             page.goto(f'http://127.0.0.1:{server.server_port}/')
+            if args.legacy_regression:
+                page.evaluate("""async () => {
+                  const {ExtractionClient} = await import('./extraction-client.js');
+                  const inspect = ExtractionClient.prototype.inspect;
+                  ExtractionClient.prototype.inspect = async function (...args) {
+                    window.backgroundCheckActive = true;
+                    await new Promise(resolve => setTimeout(resolve, 30000));
+                    try { return await inspect.apply(this, args); }
+                    finally { window.backgroundCheckActive = false; }
+                  };
+                }""")
             for path in [database, *repository.rglob('*')]:
                 if path.is_file():
                     write_bank_file(page, path.relative_to(copy).as_posix(), path.read_bytes(), BANK)
+            if args.legacy_regression:
+                write_bank_file(page, 'import/pending-resource.txt', b'A reference awaiting review.', BANK)
             page.locator('#load-bank').click()
             page.locator('#question-list [role=option]').first.wait_for(timeout=30000)
             # Pause after the first job starts; it may finish, then no next job.
             page.wait_for_function("document.querySelector('#whiskers-status').textContent.includes('Updating') || document.querySelector('#whiskers-status').textContent.includes('extracting') || document.querySelector('#whiskers-status').textContent.includes('Saving') || document.querySelector('#whiskers-status').textContent.includes('Paused')", timeout=180000)
+            if args.legacy_regression:
+                assert page.evaluate('window.backgroundCheckActive === true'), 'Maintenance waited for the background import check.'
             page.locator('#activity-toggle').click()
             page.locator('#whiskers-toggle').click()
             page.locator('#close-activity').click()

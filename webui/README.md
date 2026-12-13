@@ -102,17 +102,18 @@ has no classification evidence.
    folder/database checks retry with backoff up to two minutes.
    Failed document checks wait for a changed file or **Try check again**, so an
    unreadable file does not repeatedly consume the worker.
-   New files require **Start import**; watching never re-extracts existing library content.
+   Use the import button pinned in the dialog header to ingest the folder. It can
+   queue the import while checks finish; watching alone does not start an import.
    External database changes refresh the question and source views.
-3. Review the identifications, duplicate checks and proposed actions. Peep checks the
-   printed cover against the filename using the canonical Python rules. Cambridge MCQ
-   and written question papers can be extracted. A uniquely matching scheme is
-   offered with its paper. Change the scheme selection to extract the paper alone
-   or resolve an ambiguous match. An attached scheme is included with its selected
-   paper. A verified unattached scheme can be captured pending its question paper.
-   A later scheme reuses the library's saved question structure.
-4. Choose **Start import**. The Activity drawer shows each queued document and reports
-   the overall progress and each document's final state. Close the drawer to browse
+3. All eligible files are selected automatically, including readable unidentified
+   files kept as reference sources. Exact duplicates, unreadable files and competing
+   originals are skipped. The short summary shows the import and skipped counts.
+   **Files and options** opens the optional file list, selections, identification
+   evidence and scheme choices. Peep still checks the printed cover against the
+   filename using the canonical Python rules. A uniquely matching scheme is
+   attached automatically; ambiguous choices can be resolved in Files and options.
+4. Choose the import button in the header. The Activity drawer shows each queued
+   document, the overall progress and each document's final state. Close the drawer to browse
    elsewhere while processing continues. Reopen it from the toolbar to retry or
    cancel unfinished work.
 5. Imported questions appear in Questions after Peep verifies the saved
@@ -127,8 +128,8 @@ without extraction. Pre-release material, notices and specimens are recognised
 as sources. See [identification and ingestion](../schema/cambridge-identification.md).
 A second original for an
 existing paper identity is skipped. If selected files present two new originals
-for one identity, select one in the review. Valid PDFs with unverified identity
-can be kept by explicitly selecting them during review. If Peep later identifies
+for one identity, select one in Files and options. Valid PDFs with unverified identity
+are included as reference sources without extraction. If Peep later identifies
 a catalogue-only PDF as a supported paper, it can add the questions to that same
 source. Unreadable PDFs and non-PDF files are reported in the review. Uncertain
 combined schemes, reports, thresholds and syllabuses can be kept as sources.
@@ -205,6 +206,9 @@ documents remaining, documents updated this session, items needing attention and
 Pause/Resume. Filenames, processing phases and full error messages are available
 under **Technical details**. Pause finishes the current document; closing the tab
 stops work. Imports take priority between maintenance documents.
+Automatic intake checks yield between checks to maintenance. Replacements
+rejected by an older publisher can retry once after a publisher activation fix;
+other unchanged failures remain stopped.
 
 Browsing a question prioritises its outdated paper and dependent scheme. Idle
 work progressively handles the rest of the library, including unknown component

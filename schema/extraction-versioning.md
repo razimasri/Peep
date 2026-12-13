@@ -141,7 +141,9 @@ schemes against the new active parts.
 
 `whiskers_job` is an additive SQLite checkpoint table with one record per source.
 Job signatures include source hash, current run, stored configuration, target
-component snapshots and dependent QP runs. Failures are terminal for that
+component snapshots, dependent QP runs and the publisher activation revision.
+The activation revision permits one new attempt after a reconciliation fix,
+without inventing new extraction component provenance. Failures are terminal for that
 signature across reopening. A changed target or input permits a new attempt.
 An interrupted running job may resume once; after two interruptions it requires
 review. Browser Web Locks deduplicate maintenance across tabs; publication uses
@@ -175,3 +177,10 @@ Pause takes effect between documents, and library switching waits for active
 maintenance publication/extraction to finish.
 
 No heuristic component revision is bumped for maintenance orchestration alone.
+
+Re-extraction keeps the existing syllabus-edition lookup when its year bounds and
+syllabus match and only the local `1`/`unverified` placeholder differs. This does
+not upgrade unknown edition provenance or add duplicate paper placements. A
+missing QP mark total preserves a total previously obtained with its scheme;
+conflicting known totals still require review. Background intake watching yields
+between checks to maintenance; only foreground imports/review/copying block it.

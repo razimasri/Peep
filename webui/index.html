@@ -167,7 +167,7 @@
   <p id="job-announcement" class="visually-hidden" role="status"></p>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
-    <header class="panel-header"><h2 id="import-title">Import folder</h2><button type="button" data-close-dialog>Close</button></header>
+    <header class="panel-header"><h2 id="import-title">Import folder</h2><div class="actions"><button type="button" id="start-import" class="primary" disabled>Import all</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body">
       <p id="import-location"></p>
       <div class="actions"><button type="button" id="refresh-import">Check for new PDFs</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="add-archive">Copy an archive folder</button><input type="file" id="archive-files" webkitdirectory multiple hidden><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
@@ -175,12 +175,11 @@
       <p id="intake-status" class="muted" role="status"></p>
       <p id="import-status" class="muted" role="status"></p>
       <progress id="import-progress" aria-label="Document check progress" hidden></progress>
-      <ul id="import-review" class="item-list"></ul>
-      <div class="actions">
+      <div class="actions import-check-actions">
         <button type="button" id="cancel-review" hidden>Cancel check</button>
         <button type="button" id="retry-review" hidden>Try check again</button>
-        <button type="button" id="start-import" class="primary" disabled>Start import</button>
       </div>
+      <details id="import-options"><summary>Files and options</summary><ul id="import-review" class="item-list"></ul></details>
     </div>
   </dialog>
 

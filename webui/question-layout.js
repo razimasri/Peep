@@ -1,3 +1,4 @@
+import { mathElement } from "./math.js";
 import { element } from "./ui.js";
 
 // Avoid repeating semantic choice rows already displayed in a table.
@@ -102,8 +103,9 @@ export function compositeFigure(block, parent, blocks, image, current) {
     const size = Math.min(12, lineHeight/1.25);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
     foreign.style.overflow = "visible";
-    fittedLabels.push({text, lines, size, width:r-x});
-    for (const run of runs) text.append(run.latex != null ? element("span",run.latex,"math") : document.createTextNode(run.text ?? ""));
+    fittedLabels.push({text, size, width:r-x, height:b-y});
+    text.style.width = "max-content";
+    for (const run of runs) text.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ""));
     foreign.append(text);
     svg.append(foreign);
   }
@@ -116,11 +118,12 @@ export function compositeFigure(block, parent, blocks, image, current) {
   parent.append(figure);
   const fitLabels = () => {
     if (!current()) return;
-    const canvas = document.createElement("canvas").getContext("2d");
-    for (const {text, lines, size, width} of fittedLabels) {
-      canvas.font = `${size}px ${getComputedStyle(text).fontFamily}`;
-      const measured = Math.max(...lines.map(line => canvas.measureText(line).width), 1);
-      text.style.fontSize = `${size*Math.min(1,width/measured)}px`;
+    for (const {text, size, width, height} of fittedLabels) {
+      text.style.fontSize = `${size}px`;
+      // Measure the rendered notation, including scripts and fractions.
+      const scale = Math.min(1, width / Math.max(text.scrollWidth, 1),
+        height / Math.max(text.scrollHeight, 1));
+      text.style.fontSize = `${size * scale}px`;
     }
   };
   fitLabels();

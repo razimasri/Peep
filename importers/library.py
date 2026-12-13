@@ -189,7 +189,7 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                 if preferred:
                     row["relative_path"] = preferred
                 new_id, files[row["sha256"]] = register_file(conn, row)
-            elif maintenance and table in {"document", "paper", "question", "question_revision", "document_page", "document_cover_code", "paper_entry", "paper_document", "series_document"}:
+            elif maintenance and table in {"document", "syllabus_edition", "paper", "question", "question_revision", "document_page", "document_cover_code", "paper_entry", "paper_document", "series_document"}:
                 from importers.maintenance import reuse_record
                 new_id = reuse_record(conn, table, row, maintenance)
             elif table == "document":
@@ -270,6 +270,21 @@ def match_prior_records(conn, records, maintenance=False):
                 row = {k: row[k] for k in ("sha256", "byte_count", "media_type")}
             if table == "extraction_run":
                 row.pop("raw_snapshot_file_id", None)
+            if maintenance and table == "paper":
+                # Resolve the paper through its already matched QP original;
+                # year/session/marks alone are shared by many library papers.
+                linked = {ids['document'][link['document_id']] for link in records.get('paper_document', [])
+                          if link['paper_id'] == old_id and any(d['id'] == link['document_id'] and d['kind'] == 'question_paper'
+                                                               for d in records.get('document', []))}
+                papers = {p for doc in linked for (p,) in conn.execute('SELECT paper_id FROM paper_document WHERE document_id=?', (doc,))}
+                if len(papers) != 1:
+                    raise ValueError('Saved extraction has an ambiguous question-paper identity.')
+                row['id'] = next(iter(papers))
+                if row.get('maximum_marks') is None:
+                    row.pop('maximum_marks', None)
+            local_publication = maintenance and table == 'syllabus_edition' and row.get('publication_version') in {'1', 'unverified'}
+            if local_publication:
+                row.pop('publication_version')
             if maintenance and table == "question_revision":
                 row.pop("revision_number", None)
             if maintenance and table == "document_cover_code":
@@ -279,6 +294,8 @@ def match_prior_records(conn, records, maintenance=False):
             if table == "mark_scheme_alignment":
                 row = remap_alignment(row, ids)
             where = " AND ".join(f'"{k}" IS ?' for k in row)
+            if local_publication:
+                where += " AND publication_version IN ('1','unverified')"
             found = conn.execute(f'SELECT {"id" if old_id is not None else "1"} FROM "{table}" WHERE {where}' +
                                  (" ORDER BY id DESC LIMIT 1" if maintenance and old_id is not None else ""), tuple(row.values())).fetchall()
             if len(found) != 1:

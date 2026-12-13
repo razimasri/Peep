@@ -113,7 +113,13 @@ export function installWhiskers({ busy, refresh }) {
     const result = await client.extract(source.file, scheme?.file ?? null, options);
     const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
       result.runs?.every(run => run.state === 'succeeded');
-    if (result.status !== 'succeeded' && !pendingScheme) throw new Error(result.errors?.map(e => e.message).join('; ') || 'Replacement requires extraction review.');
+    if (result.status !== 'succeeded' && !pendingScheme) {
+      const reasons = (result.runs ?? []).flatMap(run => run.diagnostics ?? []).slice(0, 5)
+        .map(item => [item.question ? `Question ${item.question}` : '', item.reason ?? item.kind ?? JSON.stringify(item)]
+          .filter(Boolean).join(': '));
+      throw new Error(result.errors?.map(e => e.message).join('; ') ||
+        `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
+    }
     diagnostic = `Saving ${candidate.name}`;
     render();
     await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
@@ -122,7 +128,7 @@ export function installWhiskers({ busy, refresh }) {
   }
   async function tick() {
     if (running || !bank?.dbHandle) return;
-    if (paused || busy()) { activity = busy() ? 'Waiting for import' : activity; render(); schedule(); return; }
+    if (paused) return;
     if (await bank.handle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
       activity = 'Write access required'; render(); schedule(10000); return;
     }
@@ -134,12 +140,13 @@ export function installWhiskers({ busy, refresh }) {
         if (!lock) { activity = 'Working in another tab'; return; }
         candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
         planned = true;
-        if (paused || busy()) return;
+        if (paused) return;
         const candidate = candidates.find(c => !c.failure && !c.blocked);
         if (!candidate) {
           activity = candidates.length ? 'Needs attention' : 'Up to date';
           return;
         }
+        if (busy()) { activity = 'Waiting for import'; return; }
         try { await run(candidate); }
         catch (error) {
           candidate.failure = error.message;
