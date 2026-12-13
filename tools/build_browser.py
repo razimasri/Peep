@@ -18,6 +18,7 @@ INDEX = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
 PACKAGES = ("pymupdf", "matplotlib", "pillow", "fonttools", "sqlite3", "micropip", "cryptography", "charset-normalizer")
 PURE = {"pdfplumber": "0.11.7", "pdfminer.six": "20250506", "svgelements": "1.9.6"}
 SOURCES = (
+    "importers/text_styles.py",
     "importers/pdf_structure.py",
     "peep_objects.py", "debug.py", "presentation.py", "question_content.py",
     "importers/__init__.py", "importers/routing.py", "importers/browser_api.py",

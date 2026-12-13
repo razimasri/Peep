@@ -1,3 +1,4 @@
+import { applyTypography, typographyBlocks } from "./question-typography.js";
 import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
 import { mathElement } from "./math.js";
 import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
@@ -396,6 +397,7 @@ function preview(question) {
         imageURLs.push(url);
         return url;
       }, sequence);
+      applyTypography(content, typographyBlocks(detail).flatMap(b => (b.typography ?? []).map(s => ({...s, group:b.id}))));
     } else {
       const status = question.runState === "failed" ? "Question extraction failed."
         : question.revision == null ? "No question revision is available." : "No question content is recorded for this revision.";

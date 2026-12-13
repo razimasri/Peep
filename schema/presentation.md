@@ -121,3 +121,12 @@ fit the rendered notation to their recorded bounds. Source LaTeX is retained in
 MathML annotations. Invalid or unsupported notation falls back to the stored text
 with an explanatory tooltip, leaving the rest of the question usable. Prose is
 never scanned for math delimiters. No extraction change or re-import is needed.
+
+Canonical extraction retains original font names, flags, sizes, span bounds and
+decoded text in each block's `source_spans` payload. Its `typography` payload maps
+canonical text runs to bold, italic and monospaced segments and records code-line
+grouping. Independent MCQ/written typography components track this output and its
+notation inputs. Presentation consumers use these saved records; previews never
+reopen a PDF to reconstruct fonts. Legacy blocks without evidence stay unknown.
+Anonymous merged fonts may conceal style information despite retaining every
+available source flag; no bold or code classification is invented for them.

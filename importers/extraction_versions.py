@@ -24,6 +24,8 @@ COMPONENTS = {
     "written_layout": Component(2, dependencies=("page_text", "classification")),
     "mcq_notation": Component(dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(dependencies=("written_layout", "glyphs")),
+    "mcq_typography": Component(2, dependencies=("mcq_notation",)),
+    "written_typography": Component(2, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
     "mcq_artwork": Component(dependencies=("mcq_layout", "figure_capture")),
     "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
@@ -34,8 +36,8 @@ COMPONENTS = {
 }
 
 PIPELINES = {
-    "mcq": ("mcq_notation", "mcq_artwork", "figure_capture"),
-    "written": ("written_artwork", "figure_capture"),
+    "mcq": ("mcq_notation", "mcq_artwork", "figure_capture", "mcq_typography"),
+    "written": ("written_artwork", "figure_capture", "written_typography"),
     "mark_scheme": ("mcq_scheme",),
     "written_mark_scheme": ("written_scheme",),
     "scheme_alignment": ("scheme_alignment",),

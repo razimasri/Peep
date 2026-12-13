@@ -18,6 +18,7 @@ baseline. Dependencies use component names, not file hashes or application versi
 | written_layout | `written_layout.py`: question/part boundaries, response shapes, text, resources |
 | mcq_notation | `cambridge_mcq_math.py`, shared notation helpers: math detection and reconstruction |
 | written_notation | `written_notation.py`, shared notation helpers: math detection and reconstruction |
+| mcq_typography / written_typography | `text_styles.py`, `CambridgeStore.store_blocks`: source font spans and typed text runs, including code-line grouping; depend on the corresponding notation component |
 | figure_capture | `pdf_vectors.py`, `retained_svg.py`: retained vector/raster capture |
 | mcq_artwork | MCQ layout ownership plus `CambridgeStore.artwork`: retained figures and components |
 | written_artwork | `page_artwork`, `CambridgeStore.artwork`: tables/diagrams and retained components |

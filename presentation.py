@@ -142,6 +142,8 @@ def _read_revision(cur, revision_id):
         block_id, kind = row["block_id"], row["kind"]
         block = {"id": block_id, "kind": kind,
                  "runs": _runs(block_id, row["plain_text"] or "", formulas[block_id], prose=kind == "text")}
+        if isinstance(typography := json.loads(row["payload_json"]).get("typography"), list):
+            block["typography"] = typography
         if kind == "response_space":
             block["response_shape"] = json.loads(row["payload_json"]).get("response_shape")
         if kind == "table" and (table := _table(json.loads(row["payload_json"]))) is not None:

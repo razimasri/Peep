@@ -55,7 +55,8 @@ export function appendResponseRow(block, parent, reference) {
     host.style.gridTemplateColumns = row.map((b, i) => {
       const next = row[i + 1];
       const size = (next ? region(next).box[0] : end) - region(b).box[0];
-      return `minmax(${b.kind === 'response_space' ? '0' : 'min-content'}, ${Math.max(.01, size)}fr)`;
+      const minimum = b.kind === 'response_space' ? (b.response_shape === 'box' ? '1.5em' : '0') : 'min-content';
+      return `minmax(${minimum}, ${Math.max(.01, size)}fr)`;
     }).join(" ");
     for (const item of row) {
       const cell = element("span", "", item.kind === "response_space" ? "question-answer-line" : "question-answer-label");

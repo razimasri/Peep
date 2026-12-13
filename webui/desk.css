@@ -395,3 +395,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-answer-marks { display: flex; align-items: baseline; gap: .5em; }
 .question-answer-marks > .question-answer-row { flex-shrink: 1; }
 .question-answer-marks > .part-marks { flex: none; margin-inline-start: auto; }
+
+.question-typography { white-space: normal; }
+.question-spaced, .question-code-line { white-space: pre-wrap; }
+.question-typography code { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: .94em; }
+.question-code-block { max-width: 100%; overflow-x: auto; margin: .6em 0; }
+.question-code-block p { min-width: max-content; margin-bottom: 0; }
+.question-code-block .question-code-line { white-space: pre; }
