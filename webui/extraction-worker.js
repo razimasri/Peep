@@ -83,6 +83,12 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         } finally {
           for (const name of ["_pdf", "_filename", "_options"]) python.globals.delete(name);
         }
+      } else if (request.type === "document_result") {
+        python.globals.set("_image", new Uint8Array(request.image));
+        python.globals.set("_document_id", request.documentId);
+        try {
+          result = JSON.parse(python.runPython("import json; from importers.library import document_result; json.dumps(document_result(bytes(_image), _document_id))"));
+        } finally { python.globals.delete("_image"); python.globals.delete("_document_id"); }
       } else if (request.type === "plan_maintenance") {
         python.globals.set("_image", new Uint8Array(request.image));
         python.globals.set("_accessed", JSON.stringify(request.accessed ?? {}));

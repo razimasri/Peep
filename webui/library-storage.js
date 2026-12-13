@@ -1,4 +1,4 @@
-import { archiveManifest, publish, sourcePath } from "./repository.js";
+import { cleanupIntake, publish, sourcePath } from "./repository.js";
 import { digest } from "./ui.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
@@ -11,7 +11,7 @@ export async function checkSidecars(directory, name) {
   }
 }
 
-export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null) {
+export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null, failure = null) {
   if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
     throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
   }
@@ -25,8 +25,6 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       identification: item.identification, media_type: item.media_type || item.file.type || "application/pdf", byte_count: item.file.size, name: item.name, kind: item.kind,
       intake: { papers: item.papers ?? [], series: item.series ?? [], origins: item.origins ?? [] } });
   }
-  let snapshot = null;
-  const assets = [];
   const result = paper?.result ?? source.extraction_result;
   if (result) {
     if (result?.api_version !== 1 || !["succeeded", "needs_review"].includes(result.status) ||
@@ -37,7 +35,6 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       const blob = new Blob([Uint8Array.from(atob(asset.base64), (c) => c.charCodeAt(0))]);
       const sha256 = await digest(blob);
       blobs.set(sha256, blob);
-      assets.push({ sha256, path: asset.path });
     }
     for (const file of result.records.local_file) {
       if (!blobs.has(file.sha256)) {
@@ -51,10 +48,6 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       }
       if (blobs.get(file.sha256)?.size !== file.byte_count) throw new Error("Missing or damaged extraction file: " + file.relative_path);
     }
-    const raw = new Blob([JSON.stringify(result)], { type: "application/json" });
-    const sha256 = await digest(raw);
-    blobs.set(sha256, raw);
-    snapshot = { sha256, relative_path: `extractions/${sha256}.json`, media_type: raw.type, byte_count: raw.size };
   }
 
   return navigator.locks.request("peep-library:" + bank.id, async () => {
@@ -71,14 +64,12 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         item.relative_path = await sourcePath(repository, preferred, item.sha256);
       }
       const { image, paths } = await client.prepareLibrary(bytes, {
-        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, snapshot, maintenance,
+        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure,
       });
       for (const [sha256, path] of Object.entries(paths)) {
         if (cancelled()) throw new Error("Save cancelled.");
         await publish(repository, path, blobs.get(sha256), sha256);
       }
-      const cleanup = await archiveManifest(bank, repository, documents, result ? { result } : null, paths,
-        assets.map(({sha256}) => ({sha256, path: paths[sha256]})));
       const expected = await digest(new Blob([image]));
       await writer.write(image);
       await checkSidecars(bank.dbDirectory, handle.name);
@@ -90,7 +81,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
         if (stored) bank.matches.set(item.sha256, stored);
       }
-      try { await cleanup(); return ""; }
+      try { await cleanupIntake(bank, repository, documents, paths); return ""; }
       catch (error) { return " Intake cleanup pending: " + error.message; }
     } catch (error) {
       await writer.abort().catch(() => {});

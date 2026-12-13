@@ -10,11 +10,26 @@ from importers.library import append_import, prepare_image
 from importers.maintenance import scan, record_failure
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf
 from test_scheme_lifecycle import structured_question_pdf, historical_scheme_pdf
+from tagged_pdf import tagged_question_pdf
 
 SCHEMA = Path(__file__).resolve().parents[1] / 'schema/question_bank.sql'
 
 
 class MaintenanceTests(unittest.TestCase):
+    def test_newer_year_precedes_old_access_and_revision_distance(self):
+        conn, _ = self.bank()
+        old = scan(conn)[0]
+        with conn:
+            file = conn.execute("INSERT INTO local_file(sha256,relative_path,media_type,byte_count) VALUES (?,?,?,?)",
+                                ('a' * 64, 'newer.pdf', 'application/pdf', 1)).lastrowid
+            doc = conn.execute("INSERT INTO document(file_id,kind,original_filename) VALUES (?,'question_paper','0654_m26_qp_12.pdf')", (file,)).lastrowid
+            paper = conn.execute("INSERT INTO paper(exam_year,series_code) VALUES (2026,'m')").lastrowid
+            conn.execute('INSERT INTO paper_document VALUES (?,?)', (paper, doc))
+            conn.execute("INSERT INTO extraction_run(document_id,importer_name,importer_version,profile_key,profile_version,state) VALUES (?,'cambridge-heuristic-mcq','1','test','1','succeeded')", (doc,))
+        candidates = scan(conn, {str(old['document_id']): 999})
+        self.assertEqual([c['exam_year'] for c in candidates], [2026, 2025])
+        self.assertEqual(candidates[0]['document_id'], doc)
+
     @classmethod
     def setUpClass(cls):
         cls.qp = question_pdf()
@@ -102,6 +117,18 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(scan(conn), [])
         self.assertEqual(conn.execute('SELECT count(*) FROM question_revision').fetchone()[0], 2)
         self.assertEqual(conn.execute('SELECT count(*) FROM part_mark_entry l JOIN question_part p ON p.id=l.part_id JOIN question q ON q.active_revision_id=p.revision_id').fetchone()[0], 1)
+
+    def test_tagged_paper_scheme_reuses_identity_and_keeps_structure_evidence(self):
+        qp = tagged_question_pdf()
+        prior = extract_document(qp, '0654_m25_qp_12.pdf')
+        result = extract_document(qp, '0654_m25_qp_12.pdf', scheme_data=self.ms,
+            scheme_filename='0654_m25_ms_12.pdf', prior_result=prior, scheme_pipeline='mark_scheme')
+        self.assertEqual(result['status'], 'succeeded', result['errors'])
+        self.assertEqual(len(result['records']['paper_entry']), 1)
+        self.assertEqual(len(result['records']['question_revision']), 1)
+        metadata = json.loads(next(d for d in result['records']['document'] if d['kind'] == 'question_paper')['metadata_json'])
+        self.assertIn('pdf_structure', metadata)
+        self.assertEqual(len(result['records']['part_mark_entry']), 1)
 
     def test_alignment_revision_updates_without_pdf_recapture(self):
         from importers.maintenance import realign

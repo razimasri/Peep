@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import pymupdf
 
 from importers.cambridge.layout_common import normalize, union
 from local_store import LocalStore
@@ -124,7 +125,11 @@ class CambridgeStore(LocalStore):
             extension = image["ext"]
             blob = image["image"]
             media = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "jpx": "image/jp2"}.get(extension, f"image/{extension}")
-            rasters.append(Raster(tuple(image["bbox"]), blob, media))
+            # Text-dict bounds can describe a clipped image, whereas SVG uses
+            # the full transformed unit square. Keep both source geometries.
+            transform = image.get("transform")
+            paint_box = tuple(pymupdf.Rect(0, 0, 1, 1) * pymupdf.Matrix(transform)) if transform else None
+            rasters.append(Raster(tuple(image["bbox"]), blob, media, paint_box))
         svg, paints = capture_region(native, block.box, rasters)
         if svg is None:
             return

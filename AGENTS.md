@@ -14,8 +14,18 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
   A single-file picker can stage a copy in `import/`. Show progress and errors
   from real operations, and report a saved result only after publication succeeds.
   Keep unfinished features out of action menus until they can do useful work.
-- Exercise affected workflows in a browser. Run `tools/test_browser_parity.py`
-  for import and question-bank changes using the repository's synthetic fixtures.
+- During active development, use focused tests and exercise affected workflows
+  in a browser. Do not run the broad `tools/test_browser_parity.py` suite as a
+  routine development gate. Run it only when the user explicitly asks to create
+  a pull request.
+- SQLite is the single source of truth for extraction content, metadata,
+  diagnostics, status, versions and revision history. Keep originals and assets
+  in the repository. JSON communication is transient; do not persist extraction
+  envelopes or manifests beside the database. Preserve legacy data compatibility.
+- Intake uses two bounded checking workers and one extraction/publishing worker.
+  Approved imports stream from checked batches; keep publication serialized and
+  recheck duplicates against the current library. Hold schemes for their papers.
+  Browser-only recovery data belongs in Settings, not a fresh-library warning.
 
 # Extraction development conventions
 
@@ -37,13 +47,13 @@ and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
   belong in adapters, never independent JavaScript extraction heuristics.
   Generate browser Python from canonical sources with `tools/build_browser.py`;
   never edit generated distribution copies. Evaluate new dependencies for Wasm
-  compatibility and run `tools/test_browser_parity.py` for engine changes.
+  compatibility and use focused synthetic regressions for engine changes.
   Follow [the browser architecture](schema/browser-extraction.md). Rendering
   changes do not invalidate semantic extraction.
 - Whiskers maintenance starts when a writable library opens, with one document
   job at a time. Reuse the component registry, canonical kernel and library
-  publisher; never add browser extraction heuristics. Prioritise access and
-  revision distance, then sweep remaining outdated and unknown-provenance runs.
+  publisher; never add browser extraction heuristics. Prioritise newer years,
+  then access and revision distance. Sweep outdated and unknown-provenance runs.
 - Keep old revisions and stable question IDs. Validate before atomic publication;
   withhold splits/merges, approved/manual content and annotated questions for
   explicit review. Pin the visible question revision during background updates.

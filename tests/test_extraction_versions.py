@@ -38,7 +38,7 @@ class VersionTests(unittest.TestCase):
 
     def test_capture_changes_do_not_invalidate_semantics(self):
         registry = dict(COMPONENTS)
-        registry["figure_capture"] = Component(2)
+        registry["figure_capture"] = Component(COMPONENTS["figure_capture"].version + 1)
         self.assertEqual(set(required_components(snapshot("mcq"), "mcq", registry)),
                          {"figure_capture", "mcq_artwork"})
         registry["glyphs"] = Component(2)

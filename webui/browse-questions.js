@@ -51,12 +51,18 @@ export function readBank(database) {
         container_sha256: documents.get(container)?.sha256, identification: JSON.parse(identification) });
     }
   }
-  for (const [id, state, snapshot, snapshotPath] of rows(database, `
-    SELECT er.document_id, er.state, f.sha256, f.relative_path
-    FROM extraction_run er LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id ORDER BY er.id
+  const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
+  for (const [id, runId, state, components, diagnostics, configuration] of rows(database, `
+    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json
+    FROM extraction_run er ORDER BY er.id
   `)) {
     const source = documents.get(id);
-    if (source) Object.assign(source, { state, snapshot, snapshotPath });
+    if (source) {
+      source.runs ??= [];
+      source.runs.push({ id: runId, state, components: JSON.parse(components ?? '{}'),
+        diagnostics: JSON.parse(diagnostics), configuration: JSON.parse(configuration) });
+      Object.assign(source, { state });
+    }
   }
 
   const questions = new Map(rows(database, `
@@ -114,9 +120,9 @@ export function readQuestion(database, revision) {
   const question = { parts: [], answers: [], page: null };
   if (revision == null) return question;
   const run = database.exec(`
-    SELECT er.*, f.relative_path AS snapshot_path, f.sha256 AS snapshot_hash
+    SELECT er.*
     FROM question_revision qr JOIN extraction_run er ON er.id=qr.extraction_run_id
-    LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id WHERE qr.id=?
+    WHERE qr.id=?
   `, [revision])[0];
   if (run) question.run = Object.fromEntries(run.columns.map((key, i) => [key, run.values[0][i]]));
   const parts = new Map();

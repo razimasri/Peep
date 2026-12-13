@@ -118,7 +118,7 @@ def record_sources(conn, sources, files):
                               origin.get("source_path", ""), container, origin.get("member_path") or "")
 
 
-def append_import(conn, records, sources, snapshot=None, record_times=None, prior_records=None, maintenance=None):
+def append_import(conn, records, sources, snapshot=None, record_times=None, prior_records=None, maintenance=None, failure=None):
     """Return the repository paths to verify before publishing the SQLite image."""
     ensure_provenance_schema(conn)
     if "structure_json" not in {row[1] for row in conn.execute("PRAGMA table_info(mark_scheme)")}:
@@ -130,13 +130,21 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
     if maintenance:
         from importers.maintenance import validate_replacement
         validate_replacement(conn, maintenance, records, prior_records)
+    initial_capture = maintenance and not maintenance['papers'] and conn.execute(
+        'SELECT state FROM extraction_run WHERE id=?', (maintenance['run_id'],)).fetchone() == ('failed',)
     files = {}
     sources_by_hash = {s["sha256"]: s for s in sources}
-    snapshot_id = None
-    if snapshot:
-        snapshot_id, files[snapshot["sha256"]] = register_file(conn, snapshot)
+    # Keep the old optional argument source-compatible. API envelopes are
+    # transient; new publications do not register a parallel JSON snapshot.
     if not records:
         record_sources(conn, sources, files)
+        if failure:
+            document = conn.execute('SELECT d.id FROM document d JOIN local_file f ON f.id=d.file_id WHERE f.sha256=?', (sources[0]['sha256'],)).fetchone()[0]
+            insert(conn, 'extraction_run', dict(document_id=document,
+                importer_name=failure['importer_name'], importer_version='unknown',
+                profile_key=failure.get('profile_key', 'failed-intake'), profile_version='unknown',
+                configuration_json=json.dumps(failure.get('configuration', {})), state='failed',
+                diagnostics_json=json.dumps(failure['diagnostics'])))
         return files
 
     if any(rows and table not in TABLES for table, rows in records.items()):
@@ -178,8 +186,6 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                 if changed:
                     columns = ", ".join(f'"{k}"=?' for k in changed)
                     conn.execute(f'UPDATE "{table}" SET {columns} WHERE id=?', (*changed.values(), new_id))
-                if table == "extraction_run" and snapshot_id and not maintenance:
-                    conn.execute("UPDATE extraction_run SET raw_snapshot_file_id=? WHERE id=?", (snapshot_id, new_id))
                 if table == "local_file":
                     files[row["sha256"]] = conn.execute("SELECT relative_path FROM local_file WHERE id=?", (new_id,)).fetchone()[0]
             elif old_id is None and prior_records and original in prior_records.get(table, []):
@@ -189,14 +195,12 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                 if preferred:
                     row["relative_path"] = preferred
                 new_id, files[row["sha256"]] = register_file(conn, row)
-            elif maintenance and table in {"document", "syllabus_edition", "paper", "question", "question_revision", "document_page", "document_cover_code", "paper_entry", "paper_document", "series_document"}:
+            elif maintenance and table in ({'document', 'document_page', 'document_cover_code'} if initial_capture else {"document", "syllabus_edition", "paper", "question", "question_revision", "document_page", "document_cover_code", "paper_entry", "paper_document", "series_document"}):
                 from importers.maintenance import reuse_record
                 new_id = reuse_record(conn, table, row, maintenance)
             elif table == "document":
                 new_id = register_document(conn, row)
             else:
-                if table == "extraction_run" and snapshot_id and row.get("raw_snapshot_file_id") is None:
-                    row["raw_snapshot_file_id"] = snapshot_id
                 prior = None
                 if table in LOOKUPS:
                     keys = LOOKUPS[table]
@@ -298,6 +302,10 @@ def match_prior_records(conn, records, maintenance=False):
                 where += " AND publication_version IN ('1','unverified')"
             found = conn.execute(f'SELECT {"id" if old_id is not None else "1"} FROM "{table}" WHERE {where}' +
                                  (" ORDER BY id DESC LIMIT 1" if maintenance and old_id is not None else ""), tuple(row.values())).fetchall()
+            # Database projections retain library IDs. Prefer that exact row
+            # when identical historical geometry has several valid matches.
+            if old_id is not None and (old_id,) in found:
+                found = [(old_id,)]
             if len(found) != 1:
                 raise ValueError(f"Saved extraction {table} changed in the library. Reopen it and retry.")
             if old_id is not None:
@@ -312,6 +320,82 @@ def match_prior_records(conn, records, maintenance=False):
         if actual != expected and not (maintenance and actual is None):
             raise ValueError("Saved extraction changed in the library. Reopen it and retry.")
     return ids
+
+
+def document_result(image, document_id):
+    """Transient API input projected from SQLite, never a repository snapshot.
+
+    Select the document's latest run, its owned content and required foreign-key
+    closure. Assets are references for the host to read from the repository.
+    No stored content, provenance or legacy snapshot references are modified.
+    """
+    with closing(sqlite3.connect(':memory:')) as conn:
+        conn.deserialize(image)
+        conn.row_factory = sqlite3.Row
+        run = conn.execute('SELECT id,state FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1', (document_id,)).fetchone()
+        if not run or run['state'] not in {'succeeded', 'needs_review'}:
+            return None
+        available = {r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+        data = {table: [dict(r) for r in conn.execute(f'SELECT * FROM "{table}"')]
+                for table in TABLES if table in available}
+        for row in data.get('extraction_run', []):
+            row['raw_snapshot_file_id'] = None
+        selected = {table: set() for table in data}
+        selected['extraction_run'] = {run['id']}
+        owned = {
+            'question_revision': ('extraction_run_id', 'extraction_run'),
+            'question_part': ('revision_id', 'question_revision'),
+            'question_choice': ('part_id', 'question_part'),
+            'content_block': ('part_id', 'question_part'),
+            'content_math': ('block_id', 'content_block'),
+            'figure_component': ('figure_block_id', 'content_block'),
+            'figure_replay': ('figure_block_id', 'content_block'),
+            'part_source': ('part_id', 'question_part'),
+            'block_source': ('block_id', 'content_block'),
+            'part_resource': ('part_id', 'question_part'),
+            'paper_resource': ('paper_id', 'paper'),
+            'resource_source': ('resource_id', 'paper_resource'),
+            'mark_scheme': ('extraction_run_id', 'extraction_run'),
+            'mark_entry': ('scheme_id', 'mark_scheme'),
+            'mark_entry_source': ('entry_id', 'mark_entry'),
+            'paper_entry': ('paper_id', 'paper'),
+            'document_page': ('document_id', 'document'),
+            'document_cover_code': ('document_id', 'document'),
+        }
+        keys = {table: [r['id'] if 'id' in r else i for i, r in enumerate(rows)] for table, rows in data.items()}
+        references = {table: [(r[3], r[2]) for r in conn.execute(f'PRAGMA foreign_key_list("{table}")') if r[4] == 'id'] for table in data}
+        # Relations without an integer primary key are selected by row position.
+        changed = True
+        while changed:
+            before = sum(map(len, selected.values()))
+            documents = selected.get('document', set())
+            for table in ('paper_document', 'series_document'):
+                for key, row in zip(keys.get(table, []), data.get(table, [])):
+                    if row['document_id'] in documents:
+                        selected[table].add(key)
+            for table, (column, parent) in owned.items():
+                for key, row in zip(keys.get(table, []), data.get(table, [])):
+                    if row[column] in selected.get(parent, set()):
+                        selected[table].add(key)
+            for table, rows in data.items():
+                for key, row in zip(keys[table], rows):
+                    if key not in selected[table]:
+                        continue
+                    for column, target in references[table]:
+                        if row.get(column) is not None and target in selected:
+                            selected[target].add(row[column])
+                    if table == 'source_region':
+                        selected['document'].add(row['document_id'])
+            changed = sum(map(len, selected.values())) != before
+        records = {table: [{k: v for k, v in row.items() if k not in {'created_at', 'started_at'}}
+                           for key, row in zip(keys[table], rows) if key in selected[table]] for table, rows in data.items()}
+        times = {table: {str(row['id']): row[column] for row in data[table] if row['id'] in selected[table]}
+                 for table, column in (('extraction_run', 'started_at'), ('question_revision', 'created_at'))}
+        assets = [{"path": row['relative_path'], "sha256": row['sha256'], "media_type": row['media_type']}
+                  for row in records['local_file'] if row['media_type'] != 'application/pdf']
+        sha = conn.execute('SELECT f.sha256 FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.id=?', (document_id,)).fetchone()[0]
+        return dict(api_version=1, status='needs_review' if any(r['state'] == 'needs_review' for r in records['extraction_run']) else 'succeeded',
+                    records=records, record_times=times, assets=assets, source_sha256=sha)
 
 
 def configure_image_connection(conn):

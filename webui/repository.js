@@ -45,30 +45,19 @@ export async function sourcePath(root, preferred, sha256) {
   }
 }
 
-export async function archiveManifest(bank, root, documents, paper, paths, assets) {
-  const files = documents.map((doc) => ({ path: paths[doc.sha256], sha256: doc.sha256, original_filename: doc.name,
-    media_type: doc.media_type, identification: doc.identification, origins: doc.origins ?? [] }));
-  files.push(...assets);
+export async function cleanupIntake(bank, root, documents, paths) {
   const intake = documents.map((doc) => ({ path: doc.intake_path, sha256: doc.sha256, repositoryPath: paths[doc.sha256] }));
-  const manifest = new Blob([JSON.stringify({ version: 1, files, result: paper?.result ?? null }, null, 2)], { type: "application/json" });
-  const manifestHash = await digest(manifest);
-  // Content-addressed manifests retain previous runs instead of overwriting them.
-  const manifestPath = `extractions/${documents[0].sha256}/${manifestHash}.json`;
-  await publish(root, manifestPath, manifest, manifestHash);
-  return async () => {
-    // Called only after the library file replacement has committed.
-    if (await digest(await (await at(root, manifestPath)).getFile()) !== manifestHash) throw new Error("Saved extraction manifest changed; intake kept.");
-    for (const source of intake) {
-      if (!source.path?.startsWith("import/")) continue;
-      if (await digest(await (await at(root, source.repositoryPath)).getFile()) !== source.sha256) throw new Error("Repository PDF changed; intake kept.");
-      const original = await optional(bank.handle, source.path);
-      if (!original) continue;
-      if (await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");
-      const names = parts(source.path);
-      const name = names.pop();
-      let directory = bank.handle;
-      for (const segment of names) directory = await directory.getDirectoryHandle(segment);
-      await directory.removeEntry(name);
-    }
-  };
+  // Called only after the SQLite replacement has committed and been verified.
+  for (const source of intake) {
+    if (!source.path?.startsWith("import/")) continue;
+    if (await digest(await (await at(root, source.repositoryPath)).getFile()) !== source.sha256) throw new Error("Repository PDF changed; intake kept.");
+    const original = await optional(bank.handle, source.path);
+    if (!original) continue;
+    if (await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");
+    const names = parts(source.path);
+    const name = names.pop();
+    let directory = bank.handle;
+    for (const segment of names) directory = await directory.getDirectoryHandle(segment);
+    await directory.removeEntry(name);
+  }
 }

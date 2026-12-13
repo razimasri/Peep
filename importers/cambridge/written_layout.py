@@ -203,7 +203,9 @@ class WrittenLayout:
                     self.question = None
                     self.path = ""
                     continue
-                self.current().marks = int(mark[2])
+                # A printed part can contain several separately scored prompts
+                # without another label (for example describe, then explain).
+                self.current().marks = (self.current().marks or 0) + int(mark[2])
                 self.current().printed_at.append((number, glyph_fragment(line, raw, mark[0])))
                 text = text[:mark.start()].rstrip()
             for block, value in line_blocks(key, line, text, raw, bool(DOTS.search(raw_text))):
@@ -398,6 +400,10 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
             if index in answer_tiles:
                 continue
             box = tuple(image["bbox"])
+            # Empty clipped placements paint nothing and cannot define a
+            # source region (or a missing-raster diagnostic).
+            if box[2] <= box[0] or box[3] <= box[1]:
+                continue
             part = owned_at(boundaries, centre(box)[1])
             if (part is not None and box[1] >= 48 and box[3] <= PAGE_LIMIT
                     and (margin is None or box[2] < margin)):

@@ -135,10 +135,8 @@ def verify_portable_library(page, folder):
         for revision, in conn.execute("SELECT id FROM question_revision"):
             assert read_question_revision(conn, revision)["parts"]
             assert part_references(conn, revision)
-        for components, path in conn.execute("""SELECT er.components_json, f.relative_path FROM extraction_run er
-                JOIN local_file f ON f.id=er.raw_snapshot_file_id"""):
-            result = json.loads((folder / "repository" / path).read_bytes())
-            assert json.loads(components) in [run["components"] for run in result["runs"]]
+        assert not conn.execute("SELECT 1 FROM extraction_run WHERE raw_snapshot_file_id IS NOT NULL").fetchall()
+        assert not conn.execute("SELECT 1 FROM local_file WHERE relative_path LIKE 'extractions/%'").fetchall()
         assert conn.execute("SELECT count(*) FROM extraction_run").fetchone() == (3,)
         assert conn.execute("SELECT answer_text FROM mark_entry").fetchone() == ("B",)
 
@@ -245,7 +243,9 @@ def check_question_explorer(page, output):
     page.get_by_role("button", name="Examiner report", exact=True).click()
     expect(page.locator("#material-content")).to_contain_text("north-examiner.pdf")
     page.get_by_role("button", name="Source", exact=True).click()
-    page.locator("#material-content").get_by_role("button", name="Locate PDF").click()
+    locate = page.locator("#material-content").get_by_role("button", name="Locate PDF")
+    if locate.count():
+        locate.click()
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF")).to_be_visible()
 
     group.select_option(label="By year")
@@ -350,8 +350,18 @@ def check_choice_tables(page):
       const choice = {label: 'A', blocks: [text('A'), text('first  second')]};
       const visible = nativeTable(table);
       document.body.append(visible);
+      const selectionRows = ['A', 'B', 'C', 'D'].map((label, index) => [label,
+        index < 2 ? 'producing organisms with a\\ngreater chance of survival in the wild'
+          : 'producing organisms with\\nincreased economic importance',
+        index % 2 ? 'plants only' : 'animals and plants']);
       const result = {
         duplicate: choiceInTable(choice, blocks),
+        reversedCells: choiceInTable({...choice, blocks: [text('second'), text('first'), text('A')]}, blocks),
+        changedCell: choiceInTable({...choice, blocks: [text('second'), text('first extra')]}, blocks),
+        repeatedCell: choiceInTable({...choice, blocks: [text('first first')]}, blocks),
+        artificialSelection: selectionRows.every(([label, purpose, organisms]) =>
+          choiceInTable({label, blocks: [text(organisms), text(purpose.replace(/\\s+/g, ' '))]},
+            [{table: {cells: selectionRows}}])),
         different: choiceInTable({...choice, blocks: [text('different')]}, blocks),
         missingTable: choiceInTable(choice, []),
         math: choiceInTable({...choice, blocks: [{kind: 'text', runs: [{text: 'first second', latex: 'x'}]}]}, blocks),
@@ -361,7 +371,9 @@ def check_choice_tables(page):
       visible.remove();
       return result;
     }""")
-    compare({"duplicate": True, "different": False, "missingTable": False,
+    compare({"duplicate": True, "reversedCells": True, "changedCell": False, "repeatedCell": False,
+             "artificialSelection": True,
+             "different": False, "missingTable": False,
              "math": False, "artwork": False, "row": ["A", "first", "second"]}, actual)
 
 
@@ -571,6 +583,19 @@ def check_import_recovery(page):
     import pymupdf
     from playwright.sync_api import expect
 
+    def pause_background_writers():
+        # Byte-for-byte rollback checks must not include an unrelated Whiskers
+        # checkpoint. Maintenance has its own end-to-end verification tool.
+        page.evaluate("""() => {
+          for (const id of ['whiskers-toggle', 'pause-watch']) {
+            const control = document.getElementById(id);
+            if (control.textContent.startsWith('Pause')) control.click();
+          }
+        }""")
+        expect(page.locator('#change-bank')).to_have_attribute('data-maintenance-busy', 'false', timeout=120000)
+
+    pause_background_writers()
+
     def cover_pdf(name, text):
         with pymupdf.open() as pdf:
             pdf.new_page().insert_text((50, 70), text)
@@ -629,6 +654,8 @@ def check_import_recovery(page):
     assert read_bank_file(page, "database/bank.sqlite") == baseline
     page.reload()
     expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
+    pause_background_writers()
+    baseline = read_bank_file(page, "database/bank.sqlite")
     review()
     page.get_by_role("checkbox", name="import/" + broken["name"], exact=True).uncheck()
     page.evaluate("""() => {
@@ -646,6 +673,7 @@ def check_import_recovery(page):
     page.wait_for_function("window.savePending")
     page.reload()
     expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
+    pause_background_writers()
     assert read_bank_file(page, "database/bank.sqlite") == baseline
     review()
     page.locator("#start-import").click()

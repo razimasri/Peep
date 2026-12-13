@@ -6,12 +6,21 @@ export function choiceInTable(choice, blocks) {
   const normalize = value => String(value ?? "").replace(/\s+/g, " ").trim();
   if (!choice.blocks.length || choice.blocks.some(block => block.asset || block.table ||
       block.kind !== "text" || block.runs.some(run => run.latex != null))) return false;
-  const texts = choice.blocks.map(block => normalize(block.runs.map(run => run.text ?? "").join("")));
-  if (texts[0] === normalize(choice.label)) texts.shift();
+  const texts = choice.blocks.map(block => normalize(block.runs.map(run => run.text ?? "").join("")))
+    .filter(text => text !== normalize(choice.label));
   const text = normalize(texts.join(" "));
   if (!text) return false;
+  // PDF reading order can put the right cell before the left cell. Match
+  // complete cell contents in either order while preserving wording inside cells.
+  const matchesCells = (remaining, cells) => {
+    if (!cells.length) return !remaining;
+    return cells.some((cell, index) =>
+      (remaining === cell || remaining.startsWith(cell + " ")) &&
+      matchesCells(remaining.slice(cell.length).trimStart(), cells.filter((_, i) => i !== index)));
+  };
   return blocks.some(block => block.table?.cells.some(row =>
-    normalize(row[0]) === normalize(choice.label) && normalize(row.slice(1).join(" ")) === text));
+    normalize(row[0]) === normalize(choice.label) &&
+    matchesCells(text, row.slice(1).map(normalize).filter(Boolean))));
 }
 
 export function nativeTable(model) {

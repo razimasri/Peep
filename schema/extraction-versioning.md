@@ -38,6 +38,12 @@ presentation rendering are outside the semantic dependency graph.
 
 ## Explicit PDF structure
 
+Page-text revision 3 handles PDF page rotation using a disposable unrotated
+document view shared by PyMuPDF and pdfplumber. Stored dimensions and source
+regions use unrotated PDF coordinates; `document_page.rotation` retains the
+original viewing instruction. Original source bytes and hashes are unchanged.
+MCQ and written capture no longer reject a whole document for page rotation.
+
 Page evidence retains fully matched marked-content tags and structure ancestry.
 RoleMap aliases resolve to standard roles; table/row/cell identities remain
 distinct. Explicit Artifact Pagination Header/Footer spans are excluded only
@@ -126,13 +132,14 @@ no work. Read-only snapshots never run maintenance.
 assessment and dependency closure. Only each document's latest run is scheduled;
 historical revisions are retained, not recursively re-extracted. Unknown component
 provenance is stale. Future revisions are withheld from automatic downgrades.
-Access to a question prioritises its whole paper and dependent scheme; maximum
-component revision distance breaks access ties without double-counting shared
-upstream causes. Remaining runnable documents are swept at idle priority.
+Newer examination years precede older years. Within a year, access to a question
+prioritises its whole paper and dependent scheme; maximum component revision
+distance breaks access ties without double-counting shared upstream causes.
+Unknown years follow dated papers. Remaining runnable documents are swept at idle priority.
 Reference-only sources without extraction runs are not automatically imported.
 
 Question papers precede dependent schemes. A failed QP leaves dependent schemes
-waiting. MCQ scheme updates reuse a saved standalone QP API envelope and the
+waiting. MCQ scheme updates project transient QP inputs from SQLite and reuse the
 existing canonical MCQ scheme extractor. Written schemes use their canonical
 capture followed by QP-led alignment at activation. Alignment-only changes
 revalidate saved captures without re-extracting the PDF. The old schemes, entries and
@@ -155,7 +162,7 @@ close writers before opening a browser library, as with ordinary imports.
 Extraction occurs in an isolated snapshot. The Python library writer validates
 successful run states, source hashes, current provenance, question identities,
 foreign keys and integrity before activating new question revisions transactionally
-inside a private database image. Repository assets and the extraction manifest
+inside a private database image. Original documents and associated repository assets
 are verified before the authoritative SQLite image is published. Failed work
 keeps the old extracted content. Interrupted publication may leave unreferenced
 repository files, never an intentionally half-activated database.
@@ -165,9 +172,12 @@ The selected viewer stays pinned to its previous revision until another question
 is selected. Splits/merges, changed identities/geometry, approved/manual revisions,
 approved scheme mappings and questions with annotations are conservatively
 withheld for explicit review. They remain outdated with a failure reason; this
-first worker does not implement a reconciliation UI. MCQ schemes with only a
-combined legacy QP/scheme envelope or missing canonical snapshots also require
-review. Native command-line library opening does not launch a resident worker.
+first worker does not implement a reconciliation UI. Scheme maintenance reads the
+stored QP records directly, including banks without legacy JSON files. Failed
+intake captures retain their source and diagnostics as database extraction runs;
+a successful later attempt can add their first questions without reimporting.
+Failure checkpoints still prevent automatic repeats of unchanged inputs/targets.
+Native command-line library opening does not launch a resident worker.
 
 Scans and publication currently copy the SQLite image; very large libraries may
 need incremental planning or a different persistence adapter later. Browser
@@ -185,3 +195,7 @@ not upgrade unknown edition provenance or add duplicate paper placements. A
 missing QP mark total preserves a total previously obtained with its scheme;
 conflicting known totals still require review. Background intake watching yields
 between checks to maintenance; only foreground imports/review/copying block it.
+Paper identity matching ignores retained `pdf_structure` evidence, just as it
+ignores document role. Tagged QP snapshots therefore reuse the same paper when a
+scheme is added. The structure evidence itself remains stored and is not removed
+or replaced to establish identity. Scheme alignment revision 2 tracks this fix.

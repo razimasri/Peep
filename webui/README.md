@@ -95,15 +95,21 @@ has no classification evidence.
    seconds, including subfolders, without opening the dialog. Changed files prepare
    a review using the Python worker; unchanged files reuse their identity checks.
    Activity shows one overall progress bar and a completed/total count for checks,
-   imports and library updates. Check and import labels stay steady while files are
-   processed. The import dialog also shows check progress and can be closed
+   imports and library updates. Checks show the number checked out of the files
+   found, queued jobs and the current import. The import dialog also shows check progress and can be closed
    while checking continues. **Pause watching** stops automatic checks; cancelling
    a check also pauses watching until **Resume watching** is selected. Failed
    folder/database checks retry with backoff up to two minutes.
    Failed document checks wait for a changed file or **Try check again**, so an
    unreadable file does not repeatedly consume the worker.
    Use the import button pinned in the dialog header to ingest the folder. It can
-   queue the import while checks finish; watching alone does not start an import.
+   start the import while checks continue; watching alone does not start an import.
+   Two Python workers check files concurrently in batches of 16. Once you approve
+   import, a separate extraction worker processes checked files while the next
+   batch is checked. Saving remains serialized. Schemes wait for matching question
+   papers or the end of checking, then reuse saved paper captures. Later competing
+   originals remain in import for review if their paper was already published.
+   Cancel stops checking and unfinished imports; completed publications remain.
    External database changes refresh the question and source views.
 3. All eligible files are selected automatically, including readable unidentified
    files kept as reference sources. Exact duplicates, unreadable files and competing
@@ -149,6 +155,9 @@ Older browser-only imports are available under **Settings** in their original
 profile and site. Open the original library folder, then use **Copy earlier imports
 to this library**. The existing IndexedDB entries survive recovery. The result
 reports conflicts or missing files and can be retried after interruption.
+Settings shows a count and sample filenames of those browser records. They are
+separate from the selected folder: deleting or recreating a library does not erase
+them. Opening a new library does not show a recovery warning or copy old work.
 
 ## Run and verify
 
@@ -171,9 +180,10 @@ is [Peep on GitHub Pages](https://razimasri.github.io/Peep/).
 ## Processed originals
 
 Successful imports copy PDFs into the library repository, verify hashes,
-save assets and a portable extraction manifest, and publish the library SQLite file.
-Only then are matching originals removed from import/. Failed extraction or
-publication keeps intake files. Failed cleanup is reported as pending. Files
+save assets and publish extraction records in the library SQLite file.
+Only then are matching originals removed from import/. Failed captures can publish
+their original and failure diagnostics for maintenance retries; failed publication
+keeps intake files. Failed cleanup is reported as pending. Files
 outside import/ are never deleted.
 
 Canonical Python paths organise identified documents, for example:
@@ -184,18 +194,18 @@ repository/
     0654_m25_qp_12.pdf
     0654_m25_ms_12.pdf
   assets/...
-  extractions/<source-sha256>/<manifest-sha256>.json
   unclassified/<source-sha256>/<original-filename>.pdf
 ```
 
 Filenames retain series, document role, component and variant. Different bytes at
 an occupied PDF path receive numeric suffixes. Unidentified files use the hash
-fallback rather than an invented identity. Manifests preserve source paths,
-hashes and complete extraction results/provenance. The repository keeps original bytes after intake cleanup.
+fallback rather than an invented identity. SQLite preserves source paths,
+hashes, extraction results, diagnostics and provenance. The repository keeps original bytes after intake cleanup.
 
 The library SQLite file records document identity and occurrences, including ZIP
-container relationships and source paths. Earlier repository manifests remain
-available for inspection. Recover older browser imports through Settings.
+container relationships and source paths. Earlier repository JSON files remain
+untouched for compatibility; Peep no longer depends on them. Source catalogue
+diagnostics read run history directly from SQLite. Recover older browser imports through Settings.
 
 ## Whiskers background maintenance
 

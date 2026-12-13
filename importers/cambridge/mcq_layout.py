@@ -1,5 +1,7 @@
 """Deterministic Cambridge MCQ question, layout and answer-key rules."""
 from collections import defaultdict
+from itertools import product
+from math import prod
 import re
 
 from .layout_common import Block, centre, normalize, union, within
@@ -8,12 +10,30 @@ from importers.pdf_structure import content_lines, answer_table_rows
 
 def choice_markers(lines):
     options = defaultdict(list)
+    bold = defaultdict(list)
     for number, line in lines.items():
         lead = next(span for span in line["spans"] if span["text"].strip())
         value = lead["text"].strip()
-        if len(value) == 1 and value in "ABCD" and lead["flags"] & 16:
+        if len(value) == 1 and value in "ABCD":
             options[value].append((number, tuple(lead["bbox"])))
-    return {key: items[0] for key, items in options.items() if len(items) == 1}
+            if lead["flags"] & 16:
+                bold[value].append((number, tuple(lead["bbox"])))
+    markers = {key: items[0] for key, items in bold.items() if len(items) == 1}
+    if len(markers) == 4:
+        return markers
+    # Embedded fonts may omit weight. Require a unique aligned A-D set,
+    # allowing repeated letters in chemical diagrams and electrical units.
+    if all(options[key] for key in "ABCD") and prod(len(options[key]) for key in "ABCD") <= 4096:
+        aligned = []
+        for entries in product(*(options[key] for key in "ABCD")):
+            candidate = dict(zip("ABCD", entries))
+            if regular_choices(candidate):
+                aligned.append(candidate)
+                if len(aligned) > 1:
+                    break
+        if len(aligned) == 1:
+            return aligned[0]
+    return markers
 
 
 def regular_choices(markers):
@@ -62,7 +82,7 @@ def question_lines(all_lines, bounds, marker):
                 continue
             legal_footer = None
         if (lead["text"].strip() == marker["text"].strip()
-                and within(marker["bbox"], lead["bbox"], .5) and lead["flags"] & 16):
+                and within(marker["bbox"], lead["bbox"], .5)):
             if any(span["text"].strip() for span in body):
                 result[number] = {**line, "spans": body, "content_box": union(s["bbox"] for s in body)}
         else:
@@ -231,8 +251,10 @@ def graphic_blocks(bounds, paths, images, markers, regular):
             continue
         clusters = [union(boxes)] if choice is not None else horizontal_clusters(boxes, gap=24)
         for cluster in clusters:
-            # A cluster entering the question from above may belong to the preceding item.
-            if choice is None and cluster[1] < bounds[1] - 3:
+            # Bezier control-point bounds can extend above the visible drawing.
+            # Reject artwork centred in the preceding item, not an overshooting
+            # control point on a drawing owned by this question.
+            if choice is None and centre(cluster)[1] < bounds[1] - 3:
                 continue
             box = intersection(slot, cluster)
             if box[2] - box[0] < 13 or box[3] - box[1] < 7:

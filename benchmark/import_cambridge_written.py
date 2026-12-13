@@ -13,7 +13,7 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cambridge_store import CambridgeStore, SCHEMA
-from importers.cambridge.evidence import page_evidence
+from importers.cambridge.evidence import page_evidence, extraction_document
 from importers.pdf_structure import content_lines
 from importers.cambridge.cambridge import meta_data_check, set_exam_data
 from importers.cambridge.layout_common import centre, union
@@ -135,16 +135,14 @@ class WrittenImporter(CambridgeStore):
 
 def extract_written(conn, source, library, edition, *, profile_key=None, scheme_path=None):
     """Extract into the caller's transaction; shared by native and browser adapters."""
-    with pymupdf.open(source) as pdf, pdfplumber.open(source) as plumber:
+    with extraction_document(source) as (pdf, plumber, rotations):
         cover = pdf[0].get_text()
         matches, metadata = meta_data_check(source, cover)
         if not matches or metadata["type"] != "qp":
             raise ValueError("The question-paper filename and cover do not match.")
-        if any(page.rotation for page in pdf):
-            raise ValueError("Rotated pages are outside the current written profile.")
         store = WrittenImporter(conn, library, profile_key=profile_key)
         paper, maximum = store.paper(metadata, cover, edition)
-        evidence = [page_evidence(page) for page in pdf]
+        evidence = [{**page_evidence(page), 'rotation': rotations[page.number]} for page in pdf]
         document, run = store.register(source, "question_paper", paper, metadata, evidence)
         parts = store.layout(pdf, plumber, evidence, paper, document)
         roots = store.write_questions(pdf, evidence, paper, document, run, parts)

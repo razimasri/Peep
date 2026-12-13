@@ -1,18 +1,20 @@
-import { figureRows, appendFigureRow } from "./figure-flow.js";
-import { applyTypography, typographyBlocks } from "./question-typography.js";
+import { appendTextFlow } from "./text-flow.js";
 import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
+import { applyTypography, typographyBlocks } from "./question-typography.js";
+import { figureRows, appendFigureRow } from "./figure-flow.js";
 import { mathElement } from "./math.js";
 import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
 import { publishImport } from "./library-storage.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { manageSavedBank, findOriginal } from "./peep-folders.js";
+import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
-import { button, documentTypes, digest, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, documentTypes, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
@@ -134,8 +136,9 @@ function existing() {
     keys: bank.identities,
     async paperRecord(key) {
       const source = bank.documents.find(doc => doc.kind === "question_paper" && doc.papers.includes(key));
-      if (!source?.snapshotPath) return null;
+      if (!source?.state || !bank.dbHandle) return null;
       const result = await savedResult(bank, source);
+      if (!result) return null;
       return { key, sha256: source.sha256, identity: JSON.parse(key), result };
     },
     async schemes(paperGroups) {
@@ -147,7 +150,7 @@ function existing() {
           const paper = JSON.parse(key);
           results.push({ ...source, file: new File([file], source.name, {type: "application/pdf"}),
             classification: { kind: source.kind, paper, series: paper.slice(0, 4) },
-            extraction_result: source.snapshotPath ? await savedResult(bank, source) : null });
+            extraction_result: source.state && bank.dbHandle ? await savedResult(bank, source) : null });
         }
       }
       return results;
@@ -156,9 +159,7 @@ function existing() {
 }
 
 async function savedResult(bank, source) {
-  const file = await bank.files.repositoryFile(source.snapshotPath);
-  if (!file || await digest(file) !== source.snapshot) throw new Error("Saved extraction is missing or changed. Reopen the library and retry.");
-  return JSON.parse(await file.text());
+  return savedExtraction(bank, databaseClient, source);
 }
 
 function showPaper(key) {
@@ -250,7 +251,13 @@ function renderSources() {
     }
     const original = element("td");
     original.append(sourceControl(source));
-    row.append(name, element("td", documentTypes[source.kind] ?? "Other document"), element("td", sourceState(source)), original);
+    const status = element('td', sourceState(source));
+    if (source.runs?.length) {
+      const diagnostics = element('details');
+      diagnostics.append(element('summary', 'Extraction diagnostics'), element('pre', JSON.stringify(source.runs, null, 2)));
+      status.append(diagnostics);
+    }
+    row.append(name, element("td", documentTypes[source.kind] ?? "Other document"), status, original);
     return row;
   }));
 }
@@ -261,27 +268,27 @@ const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/w
 function addBlocks(blocks, parent, image, sequence, context) {
   const responseReference = blocks.filter(b => !context.hidden.has(b.id));
   blocks = figureRows(responseRows(responseReference));
-  let previous;
-  for (const block of blocks) {
+  for (let index = 0; index < blocks.length; index++) {
+    const block = blocks[index];
     if (block.kind === "figure_row") { appendFigureRow(block, parent, (item, cell) => addBlocks([item], cell, image, sequence, context)); continue; }
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (context.hidden.has(block.id)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
-    if (!block.table && block.runs.length) {
-      const region = block.regions?.[0];
-      const prior = previous?.regions?.[0];
-      const adjoining = block.kind === "text" && previous?.kind === "text" &&
-        !block.asset && !previous.asset && region && prior &&
-        region.document === prior.document && region.page === prior.page &&
-        Math.abs(region.box[0] - prior.box[0]) < 5 &&
-        region.box[1] >= prior.box[3] - 2 &&
-        region.box[1] - prior.box[3] < (prior.box[3] - prior.box[1]) * .8;
-      const paragraph = adjoining ? parent.lastElementChild : element("p");
-      if (adjoining) paragraph.append(document.createTextNode(" "));
-      for (const { text, latex } of block.runs) {
-        paragraph.append(latex != null ? mathElement(latex, { display: block.kind === "equation" }) : document.createTextNode(text ?? ""));
+    if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
+      const text = [block];
+      while (index + 1 < blocks.length) {
+        const next = blocks[index + 1];
+        if (context.hidden.has(next.id) || !["text", "equation"].includes(next.kind) || next.asset || next.table || !next.runs.length) break;
+        text.push(next); index++;
       }
-      if (!adjoining) parent.append(paragraph);
+      appendTextFlow(text, parent, blocks.filter(b => !context.hidden.has(b.id) && ["text", "equation"].includes(b.kind)));
+      continue;
+    }
+    if (!block.table && block.runs.length) {
+      const paragraph = element("p");
+      for (const { text, latex } of block.runs) paragraph.append(latex != null
+        ? mathElement(latex, { display: block.kind === "equation" }) : document.createTextNode(text ?? ""));
+      parent.append(paragraph);
     }
     if (block.table) {
       const table = nativeTable(block.table);
@@ -306,7 +313,6 @@ function addBlocks(blocks, parent, image, sequence, context) {
     } else if (!block.runs.length && !block.table && ["figure", "graph", "table", "matching", "equation"].includes(block.kind)) {
       parent.append(element("p", "See the original PDF for this item.", "muted"));
     }
-    previous = block;
   }
 }
 
@@ -341,13 +347,12 @@ function renderParts(parts, parent, image, sequence, context) {
       for (const choice of visibleChoices) {
         const item = element("li");
         const content = element("div");
-        addBlocks(choice.blocks, content, image, sequence, context);
-        // Older extractions may retain the printed label as the first paragraph.
-        const first = content.firstElementChild;
-        if (content.children.length > 1 && first?.tagName === "P" &&
-            !first.querySelector(".math") && first.textContent.trim() === choice.label.trim()) {
-          first.remove();
-        }
+        // Remove separate printed markers before text-flow joins source rows.
+        // Geometry may sort the marker after its answer rather than before it.
+        const blocks = choice.blocks.filter(block => !(choice.blocks.length > 1 &&
+          block.kind === "text" && block.runs.every(run => !run.latex) &&
+          block.runs.map(run => run.text || "").join("").trim() === choice.label.trim()));
+        addBlocks(blocks, content, image, sequence, context);
         item.append(element("strong", choice.label, "choice-label"), content);
         choices.append(item);
       }
@@ -435,22 +440,12 @@ function renderMaterial() {
     if (sources.length) showSources(sources, original ? detail.page : null);
     else panel.append(element("p", "No original is linked to this question.", "muted"));
     if (detail.run) {
-      const { profile_key, importer_version, components_json, diagnostics_json, snapshot_path, snapshot_hash } = detail.run;
+      const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;
       const record = element("details");
       record.append(element("summary", "Extraction record"), element("pre", JSON.stringify({
         profile: profile_key, importer_version, components: JSON.parse(components_json ?? "{}"),
         diagnostics: JSON.parse(diagnostics_json),
       }, null, 2)));
-      if (snapshot_path) {
-        const bank = saved;
-        record.append(button("Download extraction JSON", async () => {
-          try {
-            const file = await bank.files.repositoryFile(snapshot_path);
-            if (!file || await digest(file) !== snapshot_hash) throw new Error("The extraction snapshot is missing or has changed.");
-            downloadResult(question.name || "extraction", JSON.parse(await file.text()));
-          } catch (error) { notify(error.message); }
-        }));
-      }
       panel.append(record);
     }
     return;
@@ -524,12 +519,28 @@ manageSavedBank({
     $("source-tools").hidden = !saved.documents.length;
     if (!keepSelection) {
       $("earlier-imports").hidden = true;
-      if (bank.handle) void Promise.all([legacyCount(bank.id), legacyCount()]).then((counts) => {
+      if (bank.handle) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
         if (bank === saved && counts.some(Boolean)) {
           $("earlier-imports").hidden = false;
-          notify("Earlier browser imports are available to recover in Settings.");
+          const count = counts.reduce((a, b) => a + b, 0);
+          $("earlier-import-info").textContent = `${count.toLocaleString()} ${count === 1 ? 'source record remains' : 'source records remain'} from earlier Peep sessions in this browser profile. This storage is separate from this library folder. Deleting or recreating the folder does not remove it. Copy these records only if you want to recover that earlier work; the browser originals will be kept.`;
+          $("earlier-import-files").replaceChildren();
+          const names = [];
+          for (const id of [bank.id, undefined]) {
+            let shown = 0;
+            for await (const source of legacyRecords(id, 'documents')) {
+              names.push(source.name ?? source.sha256);
+              if (++shown >= 5) break;
+            }
+          }
+          if (bank === saved) $("earlier-import-files").replaceChildren(...names.map(name => element('li', name)));
         }
-      }).catch((error) => { if (bank === saved) notify("Could not check earlier imports. " + error.message); });
+      }).catch((error) => {
+        if (bank === saved) {
+          $("earlier-imports").hidden = false;
+          $("earlier-import-info").textContent = 'Could not inspect older storage in this browser profile. ' + error.message;
+        }
+      });
     }
     $("earlier-import-status").textContent = "";
     rebuildBank();
@@ -567,8 +578,7 @@ $("copy-earlier-imports").onclick = async () => {
         const source = await legacyDocument(id, paper.sha256);
         status.textContent = "Recovering " + (source?.name ?? paper.key);
         try {
-          const hash = await digest(new Blob([JSON.stringify(paper.result)]));
-          if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.snapshot === hash)) continue;
+          if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.state)) continue;
           if (!source) throw new Error("Missing original paper.");
           const scheme = await legacyDocument(id, paper.scheme);
           await publishImport(saved, client, source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));

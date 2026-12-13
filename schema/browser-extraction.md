@@ -42,7 +42,7 @@ historical written covers. Configuration and resolved route are preserved on new
 Matching written schemes submitted through the API or native adapter use
 conservative table and source capture with explicit unresolved scoring logic.
 Import review offers matching MCQ and written schemes. Standalone written schemes
-retain pending captures; later QPs or schemes reuse saved canonical envelopes.
+retain pending captures in SQLite; later QPs or schemes reuse database records.
 Publication checks prior rows against the live SQLite library, preserves existing
 question IDs and provenance, and remaps alignment references into library IDs.
 [Mark schemes](mark-schemes.md)
@@ -56,8 +56,8 @@ questions from that file after opening or moving the library.
 
 `importers.browser_api.extract_document(data, filename, scheme_data=None,
 scheme_filename=None, progress=None, prior_result=None)` accepts PDF bytes and
-basenames. `prior_result` optionally restores the bank's canonical envelope for
-incremental capture/alignment; it preserves prior extraction provenance. It returns
+basenames. `prior_result` optionally restores a transient projection of the bank's
+SQLite records for incremental capture/alignment; it preserves prior extraction provenance. It returns
 a JSON-safe envelope with `api_version`, overall `status`, `features`, `errors`,
 `profile`, `questions`, `records`, `assets`, `runs`, `source_sha256` and `provenance`.
 On failure, success-only fields can be absent. Consumers must check `status`.

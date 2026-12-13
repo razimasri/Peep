@@ -2,9 +2,25 @@
 import { bankFiles } from "./bank-files.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
+import { newestFirst } from "./intake-order.js";
 
 const $ = (id) => document.getElementById(id);
 let sqlite;
+
+export async function savedExtraction(bank, client, source) {
+  const image = await (await bank.dbHandle.getFile()).arrayBuffer();
+  const result = await client.documentResult(image, source.id);
+  if (!result) return null;
+  for (const asset of result.assets) {
+    const file = await bank.files.repositoryFile(asset.path);
+    if (!file || await digest(file) !== asset.sha256) throw new Error('Missing or changed repository asset: ' + asset.path);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+    asset.base64 = btoa(binary);
+  }
+  return result;
+}
 
 function openSqlite() {
   sqlite ??= window.initSqlJs({
@@ -50,7 +66,10 @@ function browserLibrary(handle) {
 }
 
 async function* folderFiles(handle, prefix = "") {
-  for await (const entry of handle.values()) {
+  const children = [];
+  for await (const entry of handle.values()) children.push(entry);
+  children.sort((a, b) => newestFirst({ path: prefix + a.name }, { path: prefix + b.name }));
+  for (const entry of children) {
     if (entry.kind === "directory") yield* folderFiles(entry, prefix + entry.name + "/");
     else yield { file: await entry.getFile(), path: prefix + entry.name };
   }

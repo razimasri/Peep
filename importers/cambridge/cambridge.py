@@ -165,9 +165,12 @@ def parse_text(text, page):
 	return output, boilerplate
 
 def question_markers(items):
+	# Embedded historical fonts often omit the bold descriptor. The isolated
+	# positive integer at the question-number gutter establishes the boundary;
+	# font weight is not reliable evidence of its role.
 	return sorted(
 		(item for item in items if 48 < item["bbox"][0] < 51
-		 and item["flags"] & 16 and re.fullmatch(r"[1-9]\d*", item["text"].strip())),
+		 and re.fullmatch(r"[1-9]\d*", item["text"].strip())),
 		key=lambda item: item["bbox"][1],
 	)
 

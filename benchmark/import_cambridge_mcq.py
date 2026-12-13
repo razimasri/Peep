@@ -17,7 +17,7 @@ from importers.cambridge.cambridge import get_elements, meta_data_check, questio
 from importers.cambridge.mcq_layout import boilerplate, question_layout, question_lines, scheme_rows, union
 from cambridge_mcq_math import expressions
 from cambridge_store import CambridgeStore, SCHEMA
-from importers.cambridge.evidence import page_evidence
+from importers.cambridge.evidence import page_evidence, extraction_document
 from importers.pdf_structure import content_lines
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
@@ -118,9 +118,8 @@ class Importer(CambridgeStore):
 def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, profile_key=None):
     """Extract into the caller's database transaction."""
     with (
-        pymupdf.open(question_path) as qp,
+        extraction_document(question_path) as (qp, plumber, rotations),
         (pymupdf.open(scheme_path) if scheme_path is not None else nullcontext()) as ms,
-        pdfplumber.open(question_path) as plumber,
     ):
         cover = qp[0].get_text()
         qp_ok, qp_meta = meta_data_check(question_path, cover)
@@ -132,11 +131,9 @@ def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, prof
             if not ms_ok or {**qp_meta, "type": "ms"} != ms_meta:
                 raise ValueError("Question and mark-scheme cover and filename identities do not match.")
             cover += "\n" + scheme_cover
-        if any(page.rotation for doc in (qp, ms) if doc is not None for page in doc):
-            raise ValueError("Rotated pages are outside the current Cambridge MCQ profile.")
         store = Importer(conn, library, profile_key=profile_key)
         paper, maximum = store.paper(qp_meta, cover, edition)
-        qp_evidence = [page_evidence(page) for page in qp]
+        qp_evidence = [{**page_evidence(page), 'rotation': rotations[page.number]} for page in qp]
         document, run = store.register(question_path, "question_paper", paper, qp_meta, qp_evidence)
         for page in qp:
             if page.number == 0:
