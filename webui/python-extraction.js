@@ -1,7 +1,8 @@
-﻿import { ExtractionClient } from "./extraction-client.js";
+import { ExtractionClient } from "./extraction-client.js";
 import { publishImport } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
-import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
+import { newestFirst } from "./intake-order.js";
+import { button, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const phases = {
@@ -42,6 +43,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let options;
   let working;
   let backgroundReview = false;
+  let checking = false;
+  let streaming = false;
+  const checkBatchSize = 16;
   let interrupted = false;
   let active;
   let preferredScheme;
@@ -62,7 +66,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function renderCheckSummary() {
     const waiting = review.filter((item) => item.classification && !item.blocked).length;
-    $("watch-summary").textContent = working === "review" ? " · Checking documents"
+    $("watch-summary").textContent = checking ? ` · ${completed.toLocaleString()} of ${total.toLocaleString()} checked`
       : waiting ? ` · ${waiting} to review` : "";
   }
 
@@ -71,11 +75,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if ($("watch-status").textContent !== message) $("watch-status").textContent = message;
     renderCheckSummary();
     const progress = $("import-progress");
-    progress.hidden = !["review", "scan"].includes(working);
+    progress.hidden = !checking && working !== "scan";
     progress.max = Math.max(total, 1);
-    if (working === "review" && total) progress.value = completed;
+    if (checking && total) progress.value = completed;
     else progress.removeAttribute("value");
-    if (["review", "scan"].includes(working)) {
+    if (checking || working === "scan") {
       setActivityProgress("checks", { completed: Math.min(completed, total), total,
         active: true, indeterminate: !total });
     }
@@ -92,7 +96,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   const client = new ExtractionClient(({ phase }) => {
     const message = phases[phase];
-    if (working === "review") reportCheck("Checking documents…");
+    if (checking && working === "review") reportCheck(checkMessage());
     if (working === "diagnostics") $("runtime-status").textContent = message;
     if (working === "import" && active) {
       active.message = message;
@@ -100,11 +104,24 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   });
 
+  const checkClients = Array.from({ length: 2 }, () => new ExtractionClient(({ phase }) => {
+    if (checking) reportCheck(checkMessage(phase));
+  }));
+  function checkMessage(phase) {
+    const progress = `Checked ${completed.toLocaleString()} of ${total.toLocaleString()} files`;
+    const queued = currentBatch.filter(job => job.state === 'queued').length;
+    return `${progress}${phase && completed === 0 ? ' · ' + (phases[phase] ?? phase) : ''}${streaming ? ` · ${queued} queued` : ''}${active ? ' · importing ' + active.document.file.name : ''}`;
+  }
+  function cancelWorkers() {
+    client.cancel();
+    for (const checker of checkClients) checker.cancel();
+  }
+
   function setWorking(kind) {
     working = kind;
     const changeBank = $("change-bank");
-    changeBank.dataset.intakeBusy = kind ? "true" : "false";
-    changeBank.disabled = Boolean(kind) || changeBank.dataset.maintenanceBusy === "true";
+    changeBank.dataset.intakeBusy = kind || checking ? "true" : "false";
+    changeBank.disabled = Boolean(kind) || checking || changeBank.dataset.maintenanceBusy === "true";
     $("cancel-review").hidden = kind !== "review";
     $("cancel-review").disabled = false;
     for (const id of ["refresh-import", "add-archive", "add-import-pdf", "allow-import-write"]) {
@@ -114,7 +131,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       control.disabled = kind === "import" || kind === "diagnostics";
     });
     $("check-runtime").disabled = Boolean(kind);
-    if (!["review", "scan"].includes(kind)) {
+    if (!checking && !["review", "scan"].includes(kind)) {
       $("import-progress").hidden = true;
       setActivityProgress("checks", { active: false, indeterminate: false });
     }
@@ -147,10 +164,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         item.priority.disabled = Boolean(working);
       }
     }
-    const checking = ["review", "scan"].includes(working);
+    const reviewBusy = ["review", "scan"].includes(working);
     const start = $("start-import");
-    start.setAttribute("aria-busy", checking ? "true" : "false");
-    start.disabled = importRequested || (working ? !checking : !selected.length || conflict);
+    start.setAttribute("aria-busy", reviewBusy ? "true" : "false");
+    start.disabled = importRequested || (working ? !reviewBusy : !selected.length || conflict);
     start.textContent = importRequested ? "Import queued" : count ? `Import ${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}` : "Import all";
     if (!working && review.length) {
       const skipped = review.filter(item => !item.include && !attachments.has(item.sha256)).length;
@@ -171,6 +188,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function renderReview() {
     const list = $("import-review");
     list.replaceChildren();
+    if (review.length > 64 && !$("import-options").open) { updateStart(); return; }
     for (const item of review) {
       const row = element("li", "", "import-row");
       const selectable = item.classification && !item.blocked;
@@ -228,14 +246,76 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     updateStart();
   }
 
+  async function prepareReview(eligible, previous, defaultScheme) {
+    const bank = existing();
+    const preferredOriginals = new Map();
+    for (const item of eligible) {
+      if (!item.classification) continue;
+      const prior = preferredOriginals.get(item.sha256);
+      if (!prior || (prior.classification.issue && !item.classification.issue)
+          || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
+    }
+    for (const item of eligible) {
+      if (!item.classification) continue;
+      const preferred = preferredOriginals.get(item.sha256);
+      if (preferred === item) continue;
+      preferred.origins = [...new Map([...preferred.origins, ...item.origins].map((origin) => [originKey(origin), origin])).values()];
+      preferred.containers = [...new Set([...(preferred.containers ?? []), ...(item.containers ?? [])])];
+    }
+    for (const item of eligible) {
+      if (!item.classification) continue;
+      const { route, kind, issue, paper } = item.classification;
+      const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
+      item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
+      const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
+      item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
+      item.include = !item.blocked;
+      const prior = previous.get(item.path);
+      if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
+      item.message = duplicate ? "Already in the library or this selection"
+        : item.blocked ? "This paper identity already exists with a different original"
+        : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
+          : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
+    }
+    const groups = new Map();
+    for (const item of eligible) {
+      if (!item.classification?.route || item.classification.kind !== "question_paper" || item.blocked || item.provenanceOnly) continue;
+      const key = paperKey(item.classification.paper);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    const availableSchemes = [
+      ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
+      ...await bank.schemes(groups),
+    ];
+    for (const [key, papers] of groups) {
+      for (const item of papers) {
+        if (papers.length > 1) {
+          item.include = false;
+          item.message = "Multiple originals match this paper. Choose one.";
+        }
+        if (!["cambridge/mcq", "cambridge/written"].includes(item.classification.route)) continue;
+        item.schemes = availableSchemes.filter((scheme) => paperKey(scheme.classification.paper) === key);
+        const prior = previous.get(item.path);
+        if (prior?.sha256 === item.sha256 && prior.schemes?.length) {
+          item.scheme = item.schemes.find((scheme) => scheme.sha256 === prior.scheme?.sha256);
+        } else if (defaultScheme === null && item.schemes.length === 1) {
+          item.scheme = item.schemes[0];
+        }
+        if (defaultScheme) item.scheme = item.schemes.find((scheme) => scheme.sha256 === defaultScheme);
+      }
+    }
+    review = eligible;
+  }
+
   async function checkDocuments(next, defaultScheme = null, rememberChoices = false, background = false) {
     if (!background) openImport();
-    if (working) {
+    if (working || checking) {
       $("import-status").textContent = "Wait for the current operation to finish.";
       return;
     }
     const previous = rememberChoices ? new Map(review.map((item) => [item.path, item])) : new Map();
-    entries = next;
+    entries = [...next].sort(newestFirst);
     preferredScheme = defaultScheme;
     review = [];
     renderReview();
@@ -246,7 +326,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       startWhenReady();
       return true;
     }
-    const submissions = entries.map((item) => ({ ...item }));
+    const submissions = entries.map((item) => ({ ...item, checked: false, attempted: false }));
     const eligible = submissions;
     let checkErrors = false;
     options = { router_path: $("router-path").value };
@@ -254,19 +334,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     completed = 0;
     total = eligible.length;
     backgroundReview = background;
+    checking = true;
     setWorking("review");
-    reportCheck("Checking documents…");
+    reportCheck(checkMessage());
     try {
-      await client.initialize();
-      for (const [index, item] of eligible.entries()) {
-        if (interrupted) return;
-        total = eligible.length;
-        reportCheck("Checking documents…");
+      await Promise.all(checkClients.map(checker => checker.initialize()));
+      async function inspectItem(item, checker) {
         const cacheKey = JSON.stringify([item.path, stamp(item.file), options.router_path]);
         try {
           let cached = inspections.get(cacheKey);
           if (cached?.error) throw new Error(cached.error);
-          item.classification = structuredClone(cached?.classification ?? item.classification ?? await client.inspect(item.file, options));
+          item.classification = structuredClone(cached?.classification ?? item.classification ?? await checker.inspect(item.file, options));
           if (!cached) {
             cached = { classification: structuredClone(item.classification) };
             inspections.set(cacheKey, cached);
@@ -278,7 +356,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
               // Keep the container bytes available even after successful intake
               // publication removes the original filesystem entry.
               item.file = new File([await item.file.arrayBuffer()], item.file.name, { type: "application/zip" });
-              const expanded = cached.expanded ?? await client.expand(item.file, options);
+              const expanded = cached.expanded ?? await checker.expand(item.file, options);
               cached.expanded = expanded;
               item.classification.archive_state = "expanded";
               for (const member of expanded.members) {
@@ -297,70 +375,43 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (!interrupted) inspections.set(cacheKey, { error: error.message });
           item.message = `Could not identify the PDF. ${error.message}`;
         }
-        completed = index + 1;
-        reportCheck("Checking documents…");
+        item.checked = true;
+        completed++;
+        total = eligible.length;
+        reportCheck(checkMessage());
+      }
+      async function checkChunk(start) {
+        const end = Math.min(start + checkBatchSize, eligible.length);
+        let cursor = start;
+        await Promise.all(checkClients.map(async checker => {
+          while (!interrupted && cursor < end) {
+            const item = eligible[cursor++];
+            await inspectItem(item, checker);
+          }
+        }));
+        return end;
+      }
+      let offset = await checkChunk(0);
+      while (!interrupted) {
+        const finished = offset >= eligible.length;
+        const pending = eligible.filter(item => item.checked && !item.attempted);
+        await prepareReview(pending, previous, defaultScheme);
+        renderReview();
+        // At most one chunk is read ahead. Its two checkers overlap extraction,
+        // while the existing publisher still commits one document at a time.
+        const nextChunk = finished ? null : checkChunk(offset);
+        if (importRequested || streaming) {
+          if (!streaming) currentBatch = [];
+          streaming = true;
+          importRequested = false;
+          await startImport({ incremental: true, finalChunk: finished });
+          if (interrupted) { if (nextChunk) await nextChunk; break; }
+          setWorking('review');
+        }
+        if (!nextChunk) break;
+        offset = await nextChunk;
       }
       if (interrupted) return;
-
-      const bank = existing();
-      const preferredOriginals = new Map();
-      for (const item of eligible) {
-        if (!item.classification) continue;
-        const prior = preferredOriginals.get(item.sha256);
-        if (!prior || (prior.classification.issue && !item.classification.issue)
-            || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
-      }
-      for (const item of eligible) {
-        if (!item.classification) continue;
-        const preferred = preferredOriginals.get(item.sha256);
-        if (preferred === item) continue;
-        preferred.origins = [...new Map([...preferred.origins, ...item.origins].map((origin) => [originKey(origin), origin])).values()];
-        preferred.containers = [...new Set([...(preferred.containers ?? []), ...(item.containers ?? [])])];
-      }
-      for (const item of eligible) {
-        if (!item.classification) continue;
-        const { route, kind, issue, paper } = item.classification;
-        const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
-        item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
-        const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
-        item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
-        item.include = !item.blocked;
-        const prior = previous.get(item.path);
-        if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
-        item.message = duplicate ? "Already in the library or this selection"
-          : item.blocked ? "This paper identity already exists with a different original"
-          : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
-            : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
-      }
-      const groups = new Map();
-      for (const item of submissions) {
-        if (!item.classification?.route || item.classification.kind !== "question_paper" || item.blocked || item.provenanceOnly) continue;
-        const key = paperKey(item.classification.paper);
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(item);
-      }
-      const availableSchemes = [
-        ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
-        ...await bank.schemes(groups),
-      ];
-      for (const [key, papers] of groups) {
-        for (const item of papers) {
-          if (papers.length > 1) {
-            item.include = false;
-            item.message = "Multiple originals match this paper. Choose one.";
-          }
-          if (!["cambridge/mcq", "cambridge/written"].includes(item.classification.route)) continue;
-          item.schemes = availableSchemes.filter((scheme) => paperKey(scheme.classification.paper) === key);
-          const prior = previous.get(item.path);
-          if (prior?.sha256 === item.sha256 && prior.schemes?.length) {
-            item.scheme = item.schemes.find((scheme) => scheme.sha256 === prior.scheme?.sha256);
-          } else if (defaultScheme === null && item.schemes.length === 1) {
-            item.scheme = item.schemes[0];
-          }
-          if (defaultScheme) item.scheme = item.schemes.find((scheme) => scheme.sha256 === defaultScheme);
-        }
-      }
-      review = submissions;
       if (checkErrors) {
         $("retry-review").hidden = false;
       }
@@ -373,6 +424,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       $("retry-review").hidden = false;
     } finally {
+      checking = false;
+      streaming = false;
       if (interrupted) {
         reportCheck("Document check cancelled. Automatic checks paused.");
         $("retry-review").hidden = false;
@@ -391,6 +444,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   function renderActivity() {
+    if (checking && streaming) reportCheck(checkMessage());
     $("activity-empty").hidden = Boolean(jobs.length);
     const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length + (working === "review" ? 1 : 0);
     setActivityCount("imports", inProgress);
@@ -404,7 +458,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.row.dataset.status = job.state;
       job.status.textContent = stateLabels[job.state];
       job.note.textContent = job.state === "active" ? "Importing…" : job.message;
-      if (job.retryButton) job.retryButton.disabled = Boolean(working);
+      if (job.retryButton) job.retryButton.disabled = Boolean(working) || checking;
       if (job.renderedState === job.state) continue;
       job.renderedState = job.state;
       const actions = job.actions;
@@ -431,7 +485,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       if (job.state === "failed" || job.state === "cancelled") {
         job.retryButton = button("Review and retry", () => retry(job));
-        job.retryButton.disabled = Boolean(working);
+        job.retryButton.disabled = Boolean(working) || checking;
         actions.append(job.retryButton);
       }
       if (job.result) {
@@ -439,7 +493,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         diagnostics.append(element("summary", "Extraction diagnostics"));
         const data = job.result.runs ?? job.result.errors;
         diagnostics.append(element("pre", JSON.stringify(data, null, 2)));
-        actions.append(diagnostics, button("Download extraction JSON", () => downloadResult(job.document.file.name, job.result)));
+        actions.append(diagnostics);
       }
       actions.hidden = !actions.childElementCount;
     }
@@ -447,7 +501,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function runJob(job) {
     const { document, scheme } = job;
-    const source = catalogueRecord(document);
+    let source = catalogueRecord(document);
+    let publicationScheme = scheme ? catalogueRecord(scheme) : null;
     const bank = existing();
     const key = paperKey(document.classification.paper);
     if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
@@ -462,12 +517,35 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const priorPaper = document.classification.kind === "mark_scheme" ? await bank.paperRecord(key) : null;
       const priorResult = priorPaper?.result ?? scheme?.extraction_result;
       priorRecords = priorResult?.records;
-      const result = await client.extract(document.file, scheme?.file,
-        { ...job.options, ...(priorResult ? { prior_result: priorResult } : {}) });
+      const mcqScheme = priorPaper && priorResult.records.extraction_run.some(run =>
+        run.importer_name.includes('mcq'));
+      let extractionFile = document.file;
+      let schemeFile = scheme?.file;
+      if (mcqScheme) {
+        // A scheme can arrive in a later checked batch. Reuse the saved QP
+        // through the canonical incremental MCQ path rather than recapturing it.
+        const original = getBank().documents.find(doc => doc.sha256 === priorPaper.sha256);
+        const file = original && (getBank().matches.get(original.sha256) ?? await getBank().files.repositoryFile(original.path));
+        if (!file) throw new Error('The saved question-paper original is unavailable.');
+        publicationScheme = source;
+        extractionFile = new File([file], original.name, { type: 'application/pdf' });
+        schemeFile = document.file;
+        source = { ...original, file: extractionFile, repository_path: original.path, origins: [] };
+      }
+      const result = await client.extract(extractionFile, schemeFile,
+        { ...job.options, ...(priorResult ? { prior_result: priorResult } : {}),
+          ...(mcqScheme ? { scheme_pipeline: 'mark_scheme' } : {}) });
       job.result = result;
       if (interrupted) return;
       if (result.status === "failed" || (!result.questions?.length && document.classification.kind !== "mark_scheme")) {
         const message = result.errors?.map(({ message }) => message).join(" ");
+        await publishImport(getBank(), client, mcqScheme ? publicationScheme : source, null, null, () => interrupted,
+          (document.containers ?? []).map(catalogueRecord), null, null, {
+            importer_name: document.classification.route?.includes('mcq') ? 'cambridge-heuristic-mcq' : 'cambridge-heuristic-written',
+            diagnostics: result.errors?.length ? result.errors : [{ reason: 'No questions were extracted.' }],
+            configuration: job.options,
+          });
+        await refresh();
         throw new Error(message || "No questions were extracted. Check the source and its paper identity.");
       }
       if (result.source_sha256 !== source.sha256) throw new Error("The paper changed after import review. Choose it again.");
@@ -476,7 +554,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       if (result.questions?.length) {
         paper = priorPaper
-          ? { ...priorPaper, result, scheme: source.sha256, expected_result: priorPaper.result }
+          ? { ...priorPaper, result, scheme: document.sha256, expected_result: priorPaper.result }
           : { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
       } else {
         source.extraction_result = result;
@@ -486,18 +564,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Saving to the library";
     renderActivity();
     const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
-    const warning = await publishImport(getBank(), client, source, paper, scheme ? catalogueRecord(scheme) : null,
+    const warning = await publishImport(getBank(), client, source, paper, publicationScheme,
       () => interrupted, containers, priorRecords);
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
     await refresh();
   }
 
-  async function startImport() {
-    if ($("start-import").disabled || blocked()) return;
-    const selected = review.filter((item) => item.include);
+  async function startImport({ incremental = false, finalChunk = true } = {}) {
+    if ((!incremental && $("start-import").disabled) || blocked()) return;
+    const paired = new Set(review.filter(item => item.include && item.scheme).map(item => item.scheme.sha256));
+    const keys = existing().keys;
+    const selected = review.filter(item => item.include && (!incremental || finalChunk ||
+      item.classification.kind !== 'mark_scheme' || paired.has(item.sha256) || keys.has(paperKey(item.classification.paper))));
+    if (!selected.length) return;
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
-    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).map((document) => ({
+    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).sort(newestFirst).map((document) => ({
       document, scheme: document.scheme, options, state: "queued", message: "Waiting to start",
     }));
     if (priorityPath) {
@@ -513,9 +595,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       return job.row;
     }));
     jobs.unshift(...batch);
-    currentBatch = batch;
+    if (!incremental || !currentBatch.length) currentBatch = batch;
+    else currentBatch.push(...batch);
     review = [];
-    entries = [];
+    if (!incremental) entries = [];
     priorityPath = undefined;
     stagedPath = undefined;
     renderReview();
@@ -525,7 +608,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     setWorking("import");
     $("batch-status").textContent = "Importing documents…";
     $("save-status").textContent = "Import in progress";
-    openActivity(true);
+    if (!incremental || currentBatch.length === batch.length) openActivity(true);
     for (const job of batch) {
       if (interrupted) break;
       active = job;
@@ -544,15 +627,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
     }
     for (const job of batch) {
+      job.document.attempted = true;
+      if (job.scheme) job.scheme.attempted = true;
       if (["active", "queued"].includes(job.state)) {
         job.state = "cancelled";
         job.message = "Stopped before publication.";
       }
     }
     if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the library.";
-    else $("job-announcement").textContent = "Import finished. Results are available in Activity.";
-    $("save-status").textContent = batch.some(job => ["failed", "partial", "cancelled"].includes(job.state))
-      ? "Import needs attention" : "Import complete";
+    else $("job-announcement").textContent = checking && !finalChunk ? "Importing checked files while document checks continue." : "Import finished. Results are available in Activity.";
+    $("save-status").textContent = currentBatch.some(job => ["failed", "partial", "cancelled"].includes(job.state))
+      ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
     active = undefined;
     setWorking(undefined);
   }
@@ -574,8 +659,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         databaseStamp = nextStamp;
       }
       const found = [];
-      for await (const entry of importEntries(bank)) found.push(entry);
-      found.sort((a, b) => a.path.localeCompare(b.path));
+      for await (const entry of importEntries(bank)) {
+        found.push(entry);
+        if (found.length % 64 === 0) reportCheck(`Found ${found.length.toLocaleString()} files in the import folder…`);
+      }
+      found.sort(newestFirst);
       const nextFingerprint = JSON.stringify([databaseStamp, $("router-path").value, found.map(({ path, file }) => [path, stamp(file)])]);
       if (background && fingerprint === nextFingerprint) { setWorking(undefined); startWhenReady(); return; }
       const liveKeys = new Set(found.map(({ path, file }) => JSON.stringify([path, stamp(file), $("router-path").value])));
@@ -604,6 +692,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("watch-status").textContent = paused ? "Automatic checks paused. Current work will finish." : "Watching the library for changes.";
   };
   $("review-intake").onclick = openImport;
+  $("import-options").addEventListener('toggle', () => { if ($("import-options").open) renderReview(); });
 
   async function stagePdf(file, requestAccess = false) {
     if (!file || working || blocked()) return;
@@ -639,7 +728,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   $("refresh-import").onclick = () => void scanImport();
   $("add-archive").onclick = () => $("archive-files").click();
   $("archive-files").onchange = async (event) => {
-    const files = [...event.target.files];
+    const files = [...event.target.files].sort((a, b) => newestFirst(
+      { path: a.webkitRelativePath || a.name }, { path: b.webkitRelativePath || b.name }));
     event.target.value = "";
     if (working || blocked()) return;
     if (!files.length) { $("intake-status").textContent = "The selected folder contains no files."; return; }
@@ -683,7 +773,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     interrupted = true;
     $("cancel-review").disabled = true;
     $("import-status").textContent = "Cancelling document check…";
-    client.cancel();
+    cancelWorkers();
   };
   $("start-import").onclick = () => {
     if (["review", "scan"].includes(working)) {
@@ -694,10 +784,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     void startImport();
   };
   $("cancel-import").onclick = () => {
+    importRequested = false;
+    if (!paused) $("pause-watch").click();
     interrupted = true;
     $("cancel-import").disabled = true;
     $("batch-status").textContent = "Cancelling unfinished work…";
-    client.cancel();
+    cancelWorkers();
   };
   $("check-runtime").onclick = async () => {
     setWorking("diagnostics");
@@ -715,14 +807,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   };
   return {
-    isBusy: () => Boolean(working),
-    isForegroundBusy: () => importRequested || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
+    isBusy: () => Boolean(working) || checking || streaming,
+    isForegroundBusy: () => importRequested || streaming || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       $("library-watch").hidden = !getBank()?.handle;
       scheduleCheck(0);
     },
     reset() {
       clearTimeout(timer);
+      cancelWorkers();
+      checking = false; streaming = false;
       paused = false;
       fingerprint = undefined;
       databaseStamp = undefined;

@@ -1,7 +1,29 @@
 """Canonical PDF page text, glyph decoding and source geometry."""
 import pymupdf
+from contextlib import contextmanager
+from io import BytesIO
 from pdf_symbols import DOT_FONT, SYMBOL_FONT, decoded_spans
 from importers.pdf_structure import annotate
+
+
+@contextmanager
+def extraction_document(path):
+    """Give both geometry readers the same unrotated PDF coordinate system.
+
+    Rotation is a viewing instruction, not a reason to reject native text.
+    Only the disposable document is changed; publication hashes the original.
+    """
+    import pdfplumber
+    with pymupdf.open(path) as pdf:
+        rotations = tuple(page.rotation for page in pdf)
+        if any(rotations):
+            for page in pdf:
+                page.set_rotation(0)
+            source = BytesIO(pdf.tobytes())
+        else:
+            source = path
+        with pdfplumber.open(source) as plumber:
+            yield pdf, plumber, rotations
 
 
 def page_evidence(page):
@@ -46,8 +68,11 @@ def page_evidence(page):
                 "spans": spans,
             })
     lines.sort(key=lambda line: (round(line["bbox"][1] / 3), line["bbox"][0]))
+    # Text and drawing coordinates are unrotated even when the PDF viewer is
+    # instructed to rotate the page. Store dimensions in that same space.
+    source_rect = page.rect * page.derotation_matrix
     result = {
-        "width": page.rect.width, "height": page.rect.height, "rotation": page.rotation,
+        "width": source_rect.width, "height": source_rect.height, "rotation": page.rotation,
         "printed_label": page.get_label() or None,
         "lines": {str(index): line for index, line in enumerate(lines, 1)},
     }

@@ -1,6 +1,7 @@
 """Keep the native PDF paths in a debugger region independently of its text and images."""
 from copy import deepcopy
 from pathlib import Path
+import re
 from xml.etree import ElementTree
 
 import pymupdf
@@ -45,7 +46,12 @@ def write_svg(destination, page_size, bbox, paths):
 
 def vector_page(page, *, include_rasters=False):
     """Preserve PDF clip paths and patterns while leaving labels to their own layer."""
-    root = ElementTree.fromstring(page.get_svg_image(text_as_path=False))
+    svg = page.get_svg_image(text_as_path=False)
+    # MuPDF can emit XML-forbidden control references for legacy font text.
+    # Text is stored separately and never belongs to the artwork layer; remove
+    # that layer before XML parsing rather than changing source glyph evidence.
+    svg = re.sub(r'<text\b[^>]*>.*?</text\s*>', '', svg, flags=re.S)
+    root = ElementTree.fromstring(svg)
     exclude = {"text", "foreignObject"} if include_rasters else {"text", "image", "foreignObject"}
     for node in root.iter():
         for child in list(node):

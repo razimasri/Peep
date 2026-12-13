@@ -111,9 +111,13 @@ def align_scheme(conn, scheme, paper=None):
 
 
 def paper_for_metadata(conn, metadata):
-    expected = {k: v for k, v in metadata.items() if k != "type"}
+    # Tagged page evidence describes the original, not its exam identity. A QP
+    # and scheme retain different structure evidence for the same paper.
+    def identity(value):
+        return {k: v for k, v in value.items() if k not in {"type", "pdf_structure"}}
+    expected = identity(metadata)
     matches = {paper for paper, raw in conn.execute("SELECT pd.paper_id,d.metadata_json FROM paper_document pd JOIN document d ON d.id=pd.document_id WHERE d.kind='question_paper'")
-               if {k: v for k, v in json.loads(raw).items() if k != "type"} == expected}
+               if identity(json.loads(raw)) == expected}
     if len(matches) > 1:
         raise ValueError("Ambiguous question-paper identity; scheme alignment withheld.")
     return next(iter(matches), None)

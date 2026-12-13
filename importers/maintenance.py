@@ -12,7 +12,7 @@ from .extraction_versions import assess, required_components, run_provenance, sn
 
 # Publisher behaviour, separate from extraction component provenance. Changing
 # this permits one new attempt for replacements rejected by an older activator.
-ACTIVATION_REVISION = 2
+ACTIVATION_REVISION = 4
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ def ensure_job_schema(conn):
 
 
 def scan(conn, accessed=None):
-    """Read-only full scan. Rank access recency, then maximum revision distance.
+    """Read-only full scan. Rank newest exam years before access and distance.
 
     Unknown stays unknown. Never sum shared dependency distances or downgrade
     future revisions. Reference-only sources have no extraction to maintain.
@@ -91,6 +91,10 @@ def scan(conn, accessed=None):
         if not stale:
             continue
         papers = [r[0] for r in conn.execute('SELECT paper_id FROM paper_document WHERE document_id=?', (doc,))]
+        exam_year = conn.execute('SELECT max(exam_year) FROM paper WHERE id IN '
+            '(SELECT paper_id FROM paper_document WHERE document_id=?)', (doc,)).fetchone()[0] or 0
+        if not exam_year and conn.execute("SELECT 1 FROM sqlite_schema WHERE name='document_identity'").fetchone():
+            exam_year = conn.execute('SELECT max(exam_year) FROM document_identity WHERE document_id=?', (doc,)).fetchone()[0] or 0
         dependencies = [r[0] for r in conn.execute("""SELECT DISTINCT d.id FROM document d JOIN paper_document pd ON pd.document_id=d.id
             WHERE d.kind='question_paper' AND pd.paper_id IN (SELECT paper_id FROM paper_document WHERE document_id=?)""", (doc,))] if kind == 'mark_scheme' else []
         config = json.loads(configuration)
@@ -113,11 +117,11 @@ def scan(conn, accessed=None):
             pipeline=pipeline, components=stale, signature=signature, dependencies=dependencies, papers=papers,
             distance=max((v['revisions_behind'] or 0 for v in states.values()), default=0),
             unknown=any(v['unknown'] for v in states.values()), failure=failure,
-            options=options))
+            options=options, exam_year=exam_year))
     accessed = accessed or {}
     def priority(c):
         recency = max([accessed.get(str(c['document_id']), 0), *(accessed.get(str(d), 0) for d in c['dependencies'])])
-        return (-recency, -c['distance'], not c['unknown'], c['document_id'])
+        return (-c['exam_year'], -recency, -c['distance'], not c['unknown'], c['document_id'])
     candidates.sort(key=priority)
     stale_ids = {c['document_id'] for c in candidates}
     for c in candidates:
@@ -173,7 +177,9 @@ def validate_replacement(conn, candidate, records, prior=None):
         existing = conn.execute("""SELECT q.source_key,q.id,r.review_state,r.derivation_run_id,r.extraction_run_id FROM question q
             LEFT JOIN question_revision r ON r.id=coalesce(q.active_revision_id,(SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1))
             WHERE q.paper_id IN (SELECT paper_id FROM paper_document WHERE document_id=?)""", (candidate['document_id'],)).fetchall()
-        if {r[0] for r in existing} != {r['source_key'] for r in records['question']}:
+        initial_failure = not existing and not candidate['papers'] and conn.execute(
+            "SELECT state FROM extraction_run WHERE id=?", (candidate['run_id'],)).fetchone() == ('failed',)
+        if not initial_failure and {r[0] for r in existing} != {r['source_key'] for r in records['question']}:
             raise ValueError('Question identities changed; split/merge review required.')
         if any(r[2] != 'draft' or r[3] is not None or r[4] is None for r in existing):
             raise ValueError('Approved or manually authored content requires review.')

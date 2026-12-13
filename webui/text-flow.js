@@ -1,0 +1,62 @@
+import { element } from "./ui.js";
+import { mathElement } from "./math.js";
+
+function region(block) {
+  return block.regions?.length === 1 ? block.regions[0] : null;
+}
+function samePage(a, b) {
+  return a && b && a.document === b.document && a.page === b.page;
+}
+function appendRuns(parent, blocks, inline = false) {
+  blocks.forEach((block, index) => {
+    if (index) parent.append(document.createTextNode(" "));
+    for (const run of block.runs) parent.append(run.latex != null
+      ? mathElement(run.latex, { display: !inline && block.kind === "equation" }) : document.createTextNode(run.text ?? ""));
+  });
+}
+
+// Presentation of stored rectangles only: never alter extracted text/ownership.
+export function appendTextFlow(blocks, parent, reference = blocks) {
+  const rows = [];
+  for (const block of blocks) {
+    const next = region(block), row = rows.at(-1), previous = row && region(row.blocks.at(-1));
+    const height = next && previous ? Math.min(next.box[3]-next.box[1], previous.box[3]-previous.box[1]) : 0;
+    if (samePage(next, previous) && Math.abs(next.box[1]-previous.box[1]) <= height*.3 &&
+        next.box[0] >= previous.box[2] - height*.1) row.blocks.push(block);
+    else rows.push({ blocks: [block] });
+  }
+  let previous, paragraph;
+  for (const row of rows) {
+    const first = region(row.blocks[0]);
+    const height = first ? Math.min(...row.blocks.map(b => region(b).box[3]-region(b).box[1])) : 0;
+    // Nearby fragments are prose; larger source gaps are tabs/columns.
+    const aligned = row.blocks.length > 1 && row.blocks.slice(1).some((b, index) =>
+      region(b).box[0]-region(row.blocks[index]).box[2] > height*.75);
+    const prior = previous && region(previous.blocks.at(-1));
+    const join = !aligned && !previous?.aligned && row.blocks.every(b => b.kind === "text") &&
+      previous?.blocks.every(b => b.kind === "text") && samePage(first, prior) &&
+      Math.abs(first.box[0]-region(previous.blocks[0]).box[0]) <= Math.min(height, prior.box[3]-prior.box[1])*.35 &&
+      first.box[1] >= prior.box[3] - height*.15 &&
+      first.box[1]-prior.box[3] < Math.min(height, prior.box[3]-prior.box[1])*.8;
+    if (!join) { paragraph = element("p"); parent.append(paragraph); }
+    else paragraph.append(document.createTextNode(" "));
+    if (aligned) {
+      paragraph.classList.add("question-text-row");
+      const origins = reference.map(region).filter(r => samePage(r, first));
+      const left = Math.min(first.box[0], ...origins.map(r => r.box[0]));
+      const unit = height / 1.2;
+      paragraph.style.marginInlineStart = `min(${(first.box[0]-left)/unit}em, 20%)`;
+      const tracks = row.blocks.slice(0,-1).map((b,index) => {
+        const width = (region(row.blocks[index+1]).box[0]-region(b).box[0])/unit;
+        return `minmax(0, min(${width}em, ${70/(row.blocks.length-1)}%))`;
+      });
+      paragraph.style.gridTemplateColumns = [...tracks, "minmax(0, 1fr)"].join(" ");
+      row.blocks.forEach((block,index) => {
+        const cell = element("span"); appendRuns(cell,[block],true);
+        if (index < row.blocks.length-1) cell.append(document.createTextNode(" "));
+        paragraph.append(cell);
+      });
+    } else appendRuns(paragraph, row.blocks, row.blocks.length > 1);
+    previous = {...row, aligned};
+  }
+}

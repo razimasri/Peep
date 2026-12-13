@@ -4,11 +4,13 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import pymupdf
 
 from importers.cambridge.layout_common import normalize, union
 from local_store import LocalStore
 from retained_svg import Raster, capture_region
 from importers.extraction_versions import ensure_provenance_schema, snapshot
+from importers.text_styles import capture_typography
 
 SCHEMA = Path(__file__).resolve().parents[1] / "schema" / "question_bank.sql"
 PIPELINE_BY_IMPORTER = {
@@ -79,6 +81,8 @@ class CambridgeStore(LocalStore):
             text, formulas = math.get(id(block), ("\n".join(normalize(lines[n]) for n in ids), []))
             payload = {"source_text": "\n".join(lines[n]["text"] for n in ids), "line_ids": ids,
                        "source_page": page + 1}
+            payload['source_spans'], payload['typography'] = capture_typography(
+                [(n, lines[n]) for n in ids], text, formulas, prose=block.kind == 'text')
             if markers and block.choice and ids and markers[block.choice][0] == ids[0]:
                 payload["choice_marker"] = True
             if block.cells is not None:
@@ -121,7 +125,11 @@ class CambridgeStore(LocalStore):
             extension = image["ext"]
             blob = image["image"]
             media = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "jpx": "image/jp2"}.get(extension, f"image/{extension}")
-            rasters.append(Raster(tuple(image["bbox"]), blob, media))
+            # Text-dict bounds can describe a clipped image, whereas SVG uses
+            # the full transformed unit square. Keep both source geometries.
+            transform = image.get("transform")
+            paint_box = tuple(pymupdf.Rect(0, 0, 1, 1) * pymupdf.Matrix(transform)) if transform else None
+            rasters.append(Raster(tuple(image["bbox"]), blob, media, paint_box))
         svg, paints = capture_region(native, block.box, rasters)
         if svg is None:
             return

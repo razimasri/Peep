@@ -31,6 +31,7 @@ class Raster:
     box: tuple
     data: bytes
     media_type: str
+    paint_box: tuple | None = None
 
     def uri(self):
         return "data:" + self.media_type + ";base64," + b64encode(self.data).decode("ascii")
@@ -92,6 +93,20 @@ def capture_region(root, region, rasters):
         if name in {"text", "foreignObject", "title", "desc", "metadata"}:
             return None
         transform = transform_of(node, parent)
+        if name == "use":
+            reference = node.get("href", node.get(XLINK, ""))
+            target = definitions.get(reference[1:]) if reference.startswith("#") else None
+            if target is not None and tag(target) == "image":
+                # Reused images have no local geometry. Resolve their source
+                # image under the placement transform before bounds matching.
+                group = ET.Element("g", {k: v for k, v in node.attrib.items()
+                                          if k not in {"href", XLINK, "x", "y", "width", "height"}})
+                placement = ET.SubElement(group, "g", {"transform":
+                    f"translate({node.get('x', '0')},{node.get('y', '0')})"})
+                image = deepcopy(target)
+                image.attrib.pop("id", None)
+                placement.append(image)
+                return walk(group, parent, active_clip, inherited_fill)
         fill = node.get("fill", inherited_fill)
         clip = clip_bounds(node, transform)
         if clip is not None:
@@ -109,15 +124,25 @@ def capture_region(root, region, rasters):
             result = deepcopy(node)
             if name == "image":
                 # Match the source painting operation to a raster already assigned to this Figure.
-                matches = [raster for raster in rasters if max(abs(a - b) for a, b in zip(raster.box, source_box)) < 2]
+                def nearest(target):
+                    distances = [(max(abs(a - b) for a, b in zip(raster.paint_box or raster.box, target)), raster)
+                                 for raster in rasters]
+                    best = min((distance for distance, _ in distances), default=2)
+                    # Nearby, distinct placements are common in raster diagrams.
+                    # Prefer the actual source bounds; only equally close,
+                    # conflicting evidence is ambiguous.
+                    return [raster for distance, raster in distances
+                            if distance < 2 and distance <= best + .025]
+
+                matches = nearest(source_box)
                 if not matches:
-                    matches = [raster for raster in rasters if max(abs(a - b) for a, b in zip(raster.box, box)) < 2]
+                    matches = nearest(box)
                 if not matches or any(raster != matches[0] for raster in matches[1:]):
                     return None
                 href = "href" if "href" in result.attrib else XLINK
                 result.set(href, matches[0].uri())
                 manifest.append({"order": order, "kind": "raster", "bounds": list(box),
-                                 "source_bounds": list(source_box)})
+                                 "source_bounds": list(matches[0].box)})
                 return result
             if allowed.contains(box):
                 manifest.append({"order": order, "kind": "vector", "bounds": list(box)})

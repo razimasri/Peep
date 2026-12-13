@@ -2,7 +2,6 @@
 import base64
 from contextlib import closing
 import hashlib
-import json
 import sqlite3
 
 from importers.browser_api import extract_document, inspect_document
@@ -38,32 +37,34 @@ def add_paper(folder, source, scheme=None, *, router_path="auto", edition=None):
     originals = [p.read_bytes() for p in paths]
     result = extract_document(originals[0], source.name, scheme_data=originals[1] if scheme else None,
                               scheme_filename=scheme.name if scheme else None, router_path=router_path, edition=edition)
-    if result["status"] == "failed" or not result.get("questions"):
-        raise ValueError("; ".join(e["message"] for e in result["errors"]) or "No questions were extracted.")
-    snapshot = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    digest = hashlib.sha256(snapshot).hexdigest()
+    failed = result["status"] == "failed" or not result.get("questions")
     files = {hashlib.sha256(data).hexdigest(): data for data in originals}
     sources = []
     for path, data in zip(paths, originals):
         identification = inspect_document(data, path.name, router_path=router_path)
         sources.append({"sha256": identification["sha256"], "name": path.name, "media_type": identification["media_type"],
+                        "kind": identification['kind'], "byte_count": len(data),
+                        "relative_path": identification.get('repository_path') or f"unclassified/{identification['sha256']}/{path.name}",
                         "identification": identification, "intake": {"origins": [{
                             "original_filename": path.name, "source_path": path.as_posix(), "identification": identification,
                         }]}})
-    for asset in result["assets"]:
+    for asset in result.get("assets", []) if not failed else []:
         data = base64.b64decode(asset["base64"], validate=True)
         files[hashlib.sha256(data).hexdigest()] = data
-    files[digest] = snapshot
-    raw = dict(sha256=digest, relative_path=f"extractions/{digest}.json",
-               byte_count=len(snapshot), media_type="application/json")
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=rw", uri=True)) as conn, conn:
         conn.execute("PRAGMA trusted_schema=OFF")
         conn.execute("PRAGMA foreign_keys=ON")
         ensure_catalogue(conn)
         conn.execute("BEGIN IMMEDIATE")
         repository = LocalStore(conn, folder / "repository")
-        for key, path in append_import(conn, result["records"], sources, raw, result["record_times"]).items():
-            repository.file_bytes(path, files[key], raw["media_type"] if key == digest else "application/octet-stream")
+        failure = dict(importer_name='cambridge-heuristic-mcq' if 'mcq' in (sources[0]['identification'].get('route') or '') else 'cambridge-heuristic-written',
+                       diagnostics=result['errors'] or [{'reason': 'No questions were extracted.'}],
+                       configuration={'router_path': router_path, **({'edition': list(edition)} if edition else {})}) if failed else None
+        for key, path in append_import(conn, None if failed else result['records'], sources,
+                                      record_times=result.get('record_times'), failure=failure).items():
+            repository.file_bytes(path, files[key], "application/octet-stream")
         if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("Library integrity validation failed")
+    if failed:
+        raise ValueError("; ".join(e["message"] for e in result["errors"]) or "No questions were extracted.")
     return len(result["questions"])

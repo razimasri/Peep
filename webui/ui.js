@@ -76,15 +76,6 @@ export function button(label, action) {
   return node;
 }
 
-export function downloadResult(filename, result) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: "application/json" }));
-  const download = element("a");
-  download.href = url;
-  download.download = filename.replace(/\.pdf$/i, "") + ".json";
-  download.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export async function digest(file) {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");

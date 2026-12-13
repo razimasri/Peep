@@ -19,23 +19,25 @@ COMPONENTS = {
     "classification": Component(4, dependencies=("metadata",)),  # historical written covers may omit a paper maximum
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(2, dependencies=("glyphs", "pdf_structure")),  # page_evidence
-    "mcq_layout": Component(3, dependencies=("page_text", "classification")),
-    "written_layout": Component(2, dependencies=("page_text", "classification")),
+    "page_text": Component(3, dependencies=("glyphs", "pdf_structure")),  # consistent PDF rotation geometry
+    "mcq_layout": Component(5, dependencies=("page_text", "classification")),
+    "written_layout": Component(3, dependencies=("page_text", "classification")),
     "mcq_notation": Component(dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(dependencies=("written_layout", "glyphs")),
+    "mcq_typography": Component(2, dependencies=("mcq_notation",)),
+    "written_typography": Component(2, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
     "mcq_artwork": Component(dependencies=("mcq_layout", "figure_capture")),
     "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
-    "figure_capture": Component(),  # pdf_vectors / retained_svg
+    "figure_capture": Component(2),  # distinguish nearby raster placements by source geometry
     "mcq_scheme": Component(2, dependencies=("page_text", "metadata")),
     "written_scheme": Component(4, dependencies=("page_text", "metadata", "written_layout")),
-    "scheme_alignment": Component(dependencies=("written_scheme", "written_layout")),
+    "scheme_alignment": Component(2, dependencies=("written_scheme", "written_layout")),  # PDF structure evidence is not exam identity
 }
 
 PIPELINES = {
-    "mcq": ("mcq_notation", "mcq_artwork", "figure_capture"),
-    "written": ("written_artwork", "figure_capture"),
+    "mcq": ("mcq_notation", "mcq_artwork", "figure_capture", "mcq_typography"),
+    "written": ("written_artwork", "figure_capture", "written_typography"),
     "mark_scheme": ("mcq_scheme",),
     "written_mark_scheme": ("written_scheme",),
     "scheme_alignment": ("scheme_alignment",),

@@ -74,6 +74,42 @@ def main():
               return 'spanning tables, inline runs, labelled graph, layering, responsive scaling, page isolation passed';
             }''')
             print(result)
+            print(page.evaluate('''async () => {
+              const {appendTextFlow}=await import('./text-flow.js');
+              const make=(id,text,box,page=0)=>({id,kind:'text',runs:[{text}],regions:[{document:1,page,box}]});
+              const blocks=[make(1,'Pure copper chloride can be obtained from a mixture of powdered copper and solid',[50,20,550,32]),
+                make(2,'copper chloride.',[50,34,140,46]),make(3,'Three stages in the method are listed.',[50,65,290,77]),
+                make(4,'P',[95,100,103,112]),make(5,'add water and stir',[119,100,230,112]),
+                make(6,'Q',[95,125,103,137]),make(7,'crystallise',[119,125,190,137]),
+                make(8,'R',[95,150,103,162]),make(9,'filter',[119,150,155,162]),
+                make(10,'In which order are these stages carried out?',[50,185,350,197])];
+              document.body.replaceChildren(); document.body.style.cssText='display:flex;gap:30px;padding:20px';
+              for(const width of [900,220]) {
+                const host=document.createElement('div');host.className='question-content question-part';host.style.width=width+'px';host.style.flex='none';document.body.append(host);
+                appendTextFlow(blocks,host);
+                if(host.children.length!==6 || host.firstChild.textContent!==blocks[0].runs[0].text+' copper chloride.') throw Error('Broken prose continuation or paragraph boundaries');
+                const rows=[...host.querySelectorAll('.question-text-row')];
+                if(rows.length!==3) throw Error('Stages lost source rows');
+                for(const row of rows){
+                  const [label,description]=[...row.children].map(c=>c.getBoundingClientRect());
+                  if(Math.abs(label.top-description.top)>1 || description.left<label.right-1 || description.right>host.getBoundingClientRect().right+1) throw Error('Stage label/description lost alignment or overflowed');
+                }
+                if(Math.abs(rows[0].children[1].getBoundingClientRect().left-rows[2].children[1].getBoundingClientRect().left)>1) throw Error('Description columns shifted');
+              }
+              const separate=document.createElement('div');
+              appendTextFlow([make(1,'page one',[50,10,80,22]),make(2,'page two',[100,10,150,22],1),{id:3,kind:'text',runs:[{text:'Unknown geometry'}]}],separate);
+              if(separate.children.length!==3 || separate.querySelector('.question-text-row')) throw Error('Grouped unknown or different-page geometry');
+              const equation=document.createElement('div'); document.body.append(equation);
+              const prefix=make(20,'Calculate',[50,10,100,22]);
+              const inline={...make(21,'',[102,10,180,22]),kind:'equation',runs:[{latex:'x^2+1'}]};
+              appendTextFlow([prefix,inline],equation);
+              if(equation.children.length!==1 || !equation.querySelector('math') || equation.querySelector('math').hasAttribute('display')) throw Error('Same-line equation detached from text');
+              const standalone=document.createElement('div');appendTextFlow([inline],standalone);
+              if(standalone.querySelector('math').getAttribute('display')!=='block') throw Error('Standalone equation lost display layout');
+              equation.remove();
+              return 'prose continuation, source rows/columns, wide/narrow wrapping and page boundaries passed';
+            }'''))
+            page.screenshot(path=str(ROOT / 'generated/text-flow.png'),full_page=True)
             formulas = [r"{}^{23}_{11}\mathrm{Na}^{+}", r"\frac{a+b}{c}", r"\sqrt{x^2+1}",
                         r"\begin{pmatrix}a&b\\c&d\end{pmatrix}", r"\frac{"]
             print(page.evaluate('''async formulas => {

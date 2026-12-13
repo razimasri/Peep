@@ -1,6 +1,7 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
 import { digest, setActivityCount, setActivityProgress } from './ui.js';
+import { savedExtraction } from './peep-folders.js';
 
 // One document at a time in the existing canonical Python execution worker.
 // A separate named lock prevents two tabs maintaining the same library.
@@ -96,16 +97,14 @@ export function installWhiskers({ busy, refresh }) {
       // The existing incremental MCQ path reuses the saved QP instead of
       // extracting it again. No browser extraction rules or substitute parser.
       const qp = bank.documents.find(d => candidate.dependencies.includes(d.id));
-      if (qp?.snapshotPath) {
-        const snapshot = await bank.files.repositoryFile(qp.snapshotPath);
-        if (!snapshot || await digest(snapshot) !== qp.snapshot) throw new Error('Question-paper snapshot missing or changed.');
-        prior = JSON.parse(await snapshot.text());
-        if (prior.records.mark_scheme?.length) throw new Error('Combined legacy snapshot needs explicit scheme review.');
+      if (qp) {
+        prior = await savedExtraction(bank, client, qp);
+        if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
         scheme = source;
         source = await original(qp);
         options = { prior_result: prior, ...(candidate.pipeline === 'mark_scheme' ? { scheme_pipeline: 'mark_scheme' } : {}) };
       } else if (candidate.pipeline === 'mark_scheme') {
-        throw new Error('MCQ scheme needs a saved canonical question-paper snapshot.');
+        throw new Error('MCQ scheme needs a question-paper extraction in the library.');
       }
     }
     diagnostic = `Updating ${candidate.name}`;

@@ -11,7 +11,13 @@ def crawl_diectory():
 	files_paths = []
 	for file_path in folder.rglob("*.pdf"):
 		files_paths.append(file_path)
-	return files_paths	
+	return sorted(files_paths, key=newest_first)
+
+
+def newest_first(path):
+	metadata = cambridge.parse_file_name(path)
+	year = 2000 + int(metadata['year']) if metadata and metadata.get('year') else 0
+	return -year, str(path).lower()
 
 def single_file():
 	file_path = r"import\0654\Sciences - Co-ordinated (Double) (0654)\2025\2025 Oct-Nov\0654_w25_qp_21.pdf"
@@ -22,7 +28,7 @@ def manual_data():
 	return
 
 def file_import(file_paths):
-	for file_path in file_paths:
+	for file_path in sorted(file_paths, key=newest_first):
 		
 		with pymupdf.open(file_path) as pymu_doc, pdfplumber.open(file_path) as plumber_doc:
 			page = pymu_doc[0]

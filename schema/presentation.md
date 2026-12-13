@@ -105,8 +105,8 @@ SVG viewport containing its retained artwork and HTML label runs. The artwork
 already preserves vector/raster paint order; individual vector components must
 not be stretched to their paint bounds or replayed a second time. Labels share
 the viewport scale and follow their recorded component order above the artwork.
-Page and document identity must match before composition. No geometry is inferred
-from proximity and the question itself is never fixed to a page-sized viewport.
+Page and document identity must match before composition. Figure ownership comes
+from stored component links; the question itself is never fixed to a page-sized viewport.
 
 Source glyph metrics are not fully present in the semantic projection. Label font
 size is fitted from recorded bounds, line count and rendered content dimensions;
@@ -121,3 +121,31 @@ fit the rendered notation to their recorded bounds. Source LaTeX is retained in
 MathML annotations. Invalid or unsupported notation falls back to the stored text
 with an explanatory tooltip, leaving the rest of the question usable. Prose is
 never scanned for math delimiters. No extraction change or re-import is needed.
+
+`webui/text-flow.js` lays out adjacent text and equation blocks using their stored
+source rectangles. Same-height, horizontally separated blocks share a row;
+substantial source gaps become local CSS grid tracks with baseline alignment.
+Source indents and column offsets scale with text size and contract on narrow
+screens. Descriptions wrap within their column, keeping their labels alongside.
+Closely spaced fragments and consecutive source lines at the same left edge form
+reflowing paragraphs; larger vertical gaps preserve paragraph boundaries.
+Grouping stays within each part/choice and contiguous text run, and never crosses
+a source page/document or missing geometry. Standalone equations retain display
+math; equations sharing a source row remain inline. These are reversible display
+decisions over existing evidence, not new extraction output or stored ownership.
+
+Canonical extraction retains original font names, flags, sizes, span bounds and
+decoded text in each block's `source_spans` payload. Its `typography` payload maps
+canonical text runs to bold, italic and monospaced segments and records code-line
+grouping. Independent MCQ/written typography components track this output and its
+notation inputs. Presentation consumers use these saved records; previews never
+reopen a PDF to reconstruct fonts. Legacy blocks without evidence stay unknown.
+Anonymous merged fonts may conceal style information despite retaining every
+available source flag; no bold or code classification is invented for them.
+
+Adjacent retained figures and intervening text/operators with disjoint horizontal
+rectangles on the same source row share a local grid. Column widths and gaps use
+stored geometry; existing figure and label ownership stays intact. Unknown,
+overlapping and cross-page geometry keeps its sequential fallback. Compact answer
+labels (at most ten source line heights wide) keep their expressions and units
+unbroken while the writing spans shrink with available width.

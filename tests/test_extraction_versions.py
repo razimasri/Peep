@@ -28,17 +28,17 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(required_components(saved, "mcq"), ())
         registry = dict(COMPONENTS)
         registry["mcq_notation"] = replace(registry["mcq_notation"], version=3)
-        self.assertEqual(required_components(saved, "mcq", registry), ("mcq_notation",))
+        self.assertEqual(required_components(saved, "mcq", registry), ("mcq_notation", "mcq_typography"))
         self.assertEqual(assess(saved, "mcq", registry)["mcq_notation"]["revisions_behind"], 2)
         registry = dict(COMPONENTS)
         registry["mcq_layout"] = replace(registry["mcq_layout"], version=COMPONENTS["mcq_layout"].version + 1)
         self.assertEqual(set(required_components(saved, "mcq", registry)),
-                         {"mcq_layout", "mcq_notation", "mcq_artwork"})
+                         {"mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"})
         self.assertEqual(required_components(snapshot("written"), "written", registry), ())
 
     def test_capture_changes_do_not_invalidate_semantics(self):
         registry = dict(COMPONENTS)
-        registry["figure_capture"] = Component(2)
+        registry["figure_capture"] = Component(COMPONENTS["figure_capture"].version + 1)
         self.assertEqual(set(required_components(snapshot("mcq"), "mcq", registry)),
                          {"figure_capture", "mcq_artwork"})
         registry["glyphs"] = Component(2)
@@ -57,7 +57,7 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(assess(saved, "mcq")["metadata"]["incompatible"])
         registry = dict(COMPONENTS)
         registry["mcq_notation"] = Component(dependencies=("mcq_layout",))
-        self.assertEqual(required_components(snapshot("mcq"), "mcq", registry), ("mcq_notation",))
+        self.assertEqual(required_components(snapshot("mcq"), "mcq", registry), ("mcq_notation", "mcq_typography"))
         registry["metadata"] = Component(dependencies=("classification",))
         with self.assertRaises(ValueError):
             applicable("mcq", registry)

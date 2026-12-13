@@ -154,6 +154,10 @@ def _restore_result(conn, library, prior):
         for row in rows:
             if not row or set(row) - columns:
                 raise ValueError("Unknown columns in previous extraction result.")
+            row = dict(row)
+            if table in {'extraction_run', 'question_revision'}:
+                column = 'started_at' if table == 'extraction_run' else 'created_at'
+                row[column] = prior.get('record_times', {}).get(table, {}).get(str(row['id']), 'unknown')
             names = ",".join(f'"{c}"' for c in row)
             bindings = ",".join("?" for c in row)
             conn.execute(f'INSERT INTO "{table}"({names}) VALUES({bindings})', tuple(row.values()))
