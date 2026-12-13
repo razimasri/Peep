@@ -1,0 +1,152 @@
+﻿"""Focused Whiskers safety, scheduling and durable replacement checks."""
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import unittest
+from importers.browser_api import extract_document
+from importers.library import append_import, prepare_image
+from importers.maintenance import scan, record_failure
+from synthetic_paper import question_pdf, scheme_pdf, written_pdf
+from test_scheme_lifecycle import structured_question_pdf, historical_scheme_pdf
+
+SCHEMA = Path(__file__).resolve().parents[1] / 'schema/question_bank.sql'
+
+
+class MaintenanceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qp = question_pdf()
+        cls.ms = scheme_pdf()
+        cls.result = extract_document(cls.qp, '0654_m25_qp_12.pdf')
+        cls.pair = extract_document(cls.qp, '0654_m25_qp_12.pdf', scheme_data=cls.ms, scheme_filename='0654_m25_ms_12.pdf')
+        assert cls.result['status'] == 'succeeded', cls.result['errors']
+
+    def bank(self, pair=False):
+        conn = sqlite3.connect(':memory:')
+        self.addCleanup(conn.close)
+        conn.executescript(SCHEMA.read_text(encoding='utf-8'))
+        result = self.pair if pair else self.result
+        sources = [{'sha256': f['sha256']} for f in result['records']['local_file'] if f['media_type'] == 'application/pdf']
+        with conn:
+            append_import(conn, result['records'], sources, record_times=result['record_times'])
+            conn.execute("UPDATE extraction_run SET components_json='{}'")
+        return conn, sources
+
+    def test_success_retains_ids_and_old_revisions_and_survives_reopen(self):
+        conn, sources = self.bank()
+        candidate = scan(conn)[0]
+        self.assertIn('edition', candidate['options'])
+        original = conn.execute('SELECT id FROM question').fetchall()
+        with conn:
+            record_failure(conn, candidate, state='running')
+            append_import(conn, self.result['records'], sources, maintenance=candidate)
+        self.assertEqual(conn.execute('SELECT id FROM question').fetchall(), original)
+        self.assertEqual(conn.execute('SELECT count(*) FROM question_revision').fetchone()[0], 2)
+        self.assertEqual(conn.execute('SELECT count(*) FROM paper_entry').fetchone()[0], 1)
+        self.assertEqual(scan(conn), [])
+        image = conn.serialize()
+        with closing(sqlite3.connect(':memory:')) as reopened:
+            reopened.deserialize(image)
+            self.assertEqual(scan(reopened), [])
+            self.assertFalse(reopened.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(reopened.execute('SELECT state FROM whiskers_job').fetchone()[0], 'succeeded')
+        with self.assertRaisesRegex(ValueError, 'inputs changed'):
+            with conn:
+                append_import(conn, self.result['records'], sources, maintenance=candidate)
+
+    def test_dependencies_unknown_and_failure_checkpoint(self):
+        conn, sources = self.bank(pair=True)
+        candidates = scan(conn)
+        self.assertTrue(all(c['unknown'] for c in candidates))
+        qp = next(c for c in candidates if c['kind'] == 'question_paper')
+        ms = next(c for c in candidates if c['kind'] == 'mark_scheme')
+        self.assertTrue(ms['blocked'])
+        with conn:
+            record_failure(conn, qp, state='running')
+            record_failure(conn, qp, 'bad original')
+        self.assertEqual(next(c for c in scan(conn) if c['kind'] == 'question_paper')['failure'], 'bad original')
+        with self.assertRaisesRegex(ValueError, 'failed'):
+            with conn:
+                record_failure(conn, qp, state='running')
+
+    def test_validation_failure_keeps_original_image(self):
+        conn, sources = self.bank()
+        with conn:
+            conn.execute("UPDATE question_revision SET review_state='approved'")
+        before = conn.serialize()
+        candidate = scan(conn)[0]
+        with self.assertRaisesRegex(ValueError, 'Approved'):
+            prepare_image(before, dict(records=self.result['records'], sources=sources, maintenance=candidate))
+        self.assertEqual(before, conn.serialize())
+
+    def test_incremental_mcq_scheme_uses_existing_qp(self):
+        result = extract_document(self.qp, '0654_m25_qp_12.pdf', scheme_data=self.ms,
+            scheme_filename='0654_m25_ms_12.pdf', prior_result=self.result, scheme_pipeline='mark_scheme')
+        self.assertEqual(result['status'], 'succeeded', result['errors'])
+        self.assertEqual(len(result['records']['question_revision']), 1)
+        self.assertIn('mcq_scheme', result['runs'][-1]['components'])
+        conn, sources = self.bank(pair=True)
+        qp = next(c for c in scan(conn) if c['kind'] == 'question_paper')
+        with conn:
+            record_failure(conn, qp, state='running')
+            append_import(conn, self.result['records'], sources[:1], maintenance=qp)
+        ms = scan(conn)[0]
+        with conn:
+            record_failure(conn, ms, state='running')
+            append_import(conn, result['records'], sources, prior_records=self.result['records'], maintenance=ms)
+        self.assertEqual(scan(conn), [])
+        self.assertEqual(conn.execute('SELECT count(*) FROM question_revision').fetchone()[0], 2)
+        self.assertEqual(conn.execute('SELECT count(*) FROM part_mark_entry l JOIN question_part p ON p.id=l.part_id JOIN question q ON q.active_revision_id=p.revision_id').fetchone()[0], 1)
+
+    def test_alignment_revision_updates_without_pdf_recapture(self):
+        from importers.maintenance import realign
+        result = extract_document(structured_question_pdf(), '0654_s25_qp_32.pdf',
+            scheme_data=historical_scheme_pdf(), scheme_filename='0654_s25_ms_32.pdf')
+        self.assertNotEqual(result['status'], 'failed', result['errors'])
+        with closing(sqlite3.connect(':memory:')) as conn:
+            conn.executescript(SCHEMA.read_text(encoding='utf-8'))
+            with conn:
+                append_import(conn, result['records'], [{'sha256': f['sha256']} for f in result['records']['local_file'] if f['media_type'] == 'application/pdf'])
+                conn.execute("UPDATE mark_scheme_alignment SET components_json='{}'")
+            candidates = scan(conn)
+            self.assertEqual(len(candidates), 1)
+            self.assertEqual(candidates[0]['action'], 'align')
+            runs = conn.execute('SELECT count(*) FROM extraction_run').fetchone()[0]
+            with conn:
+                record_failure(conn, candidates[0], state='running')
+                realign(conn, candidates[0])
+            self.assertEqual(scan(conn), [])
+            self.assertEqual(conn.execute('SELECT count(*) FROM extraction_run').fetchone()[0], runs)
+
+    def test_access_priority_distance_future_versions_and_interruption_bound(self):
+        conn, sources = self.bank()
+        written = extract_document(written_pdf(), '0654_s25_qp_32.pdf')
+        with conn:
+            append_import(conn, written['records'], [{'sha256': written['source_sha256']}])
+            for run, raw in conn.execute('SELECT id,components_json FROM extraction_run').fetchall():
+                provenance = json.loads(raw) if raw != '{}' else json.loads(self.result['records']['extraction_run'][0]['components_json'])
+                provenance['classification']['version'] = run  # 3 and 2 revisions behind.
+                conn.execute('UPDATE extraction_run SET components_json=? WHERE id=?', (json.dumps(provenance), run))
+        by_distance = scan(conn)
+        self.assertEqual([c['distance'] for c in by_distance], [3, 2])
+        accessed = by_distance[1]
+        self.assertEqual(scan(conn, {str(accessed['document_id']): 10})[0]['document_id'], accessed['document_id'])
+        with conn:
+            record_failure(conn, accessed, state='running')
+            record_failure(conn, accessed, state='running')
+        self.assertIn('Interrupted twice', next(c for c in scan(conn) if c['document_id'] == accessed['document_id'])['failure'])
+        with self.assertRaisesRegex(ValueError, 'failed'):
+            with conn:
+                record_failure(conn, accessed, state='running')
+        with conn:
+            provenance = json.loads(conn.execute('SELECT components_json FROM extraction_run WHERE id=1').fetchone()[0])
+            provenance['glyphs']['version'] = 999
+            conn.execute('UPDATE extraction_run SET components_json=? WHERE id=1', (json.dumps(provenance),))
+        self.assertIn('newer', next(c for c in scan(conn) if c['run_id'] == 1)['failure'])
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+

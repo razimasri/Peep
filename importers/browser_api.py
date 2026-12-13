@@ -51,7 +51,7 @@ def versions():
 
 
 def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, progress=None,
-                     router_path="auto", edition=None, prior_result=None):
+                     router_path="auto", edition=None, prior_result=None, scheme_pipeline=None):
     """Run the canonical MCQ/written importer; explicit selection is never a fallback.
 
     JSON-safe result; absent means supported but not found, not_extracted means
@@ -86,7 +86,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
             with conn:
                 if prior_result is not None:
                     _restore_result(conn, root / "repository", prior_result)
-                configuration = extract_into(conn, source, root / "repository", route, scheme=scheme, router_path=router_path)
+                configuration = extract_into(conn, source, root / "repository", route, scheme=scheme, router_path=router_path,
+                                             scheme_pipeline=scheme_pipeline)
             if conn.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Extraction failed database validation.")
             progress("serializing")

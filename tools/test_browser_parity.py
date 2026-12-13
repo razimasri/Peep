@@ -326,6 +326,30 @@ def check_question_explorer(page, output):
     }""")
 
 
+def switch_library(page, name):
+    """Drain background work before switching through the visible folder picker."""
+    from playwright.sync_api import expect
+
+    # Both services restart for each opened library. Pause their scheduling so
+    # another scan cannot begin between Playwright's click and the switch guard.
+    maintenance = page.locator("#whiskers-toggle")
+    if maintenance.is_enabled() and maintenance.inner_text() == "Pause":
+        maintenance.click()
+    if not page.locator("#activity").is_visible():
+        page.locator("#activity-toggle").click()
+    watcher = page.locator("#pause-watch")
+    if watcher.inner_text() == "Pause watching":
+        watcher.click()
+    page.locator("#close-activity").click()
+    change = page.get_by_role("button", name="Change library", exact=True)
+    expect(change).to_be_enabled(timeout=120000)
+    change.click()
+    expect(page.locator("#bank-start")).to_be_visible()
+    page.evaluate("name => { window.bankToOpen = name; }", name)
+    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    expect(page.locator("#bank-name")).to_have_text(name)
+
+
 def check_workspace(page, output, data, written, scheme, portable):
     from playwright.sync_api import expect
 
@@ -431,22 +455,73 @@ def check_workspace(page, output, data, written, scheme, portable):
     page.locator("#question-search").fill("")
     expect(page.locator("#question-count")).to_have_text("2 questions")
     # Reintroduce an exact original after repository publication cleaned intake.
+    # Watching prepares a review without opening the modal, and subsequent polls
+    # do not repeat Python inspection for unchanged files.
+    page.evaluate("""async () => {
+      const {ExtractionClient} = await import('./extraction-client.js');
+      const inspect = ExtractionClient.prototype.inspect;
+      window.inspectionCalls = 0;
+      window.checkProgressSeen = false;
+      new MutationObserver(() => {
+        if (!document.getElementById('watch-progress').hidden) window.checkProgressSeen = true;
+      }).observe(document.getElementById('watch-progress'), {attributes: true});
+      ExtractionClient.prototype.inspect = function (...args) {
+        window.inspectionCalls++;
+        return inspect.apply(this, args);
+      };
+    }""")
     write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
+    expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
+    expect(page.locator("#import-dialog")).not_to_have_attribute("open", "")
+    assert page.evaluate("inspectionCalls") >= 1
+    assert page.evaluate("checkProgressSeen")
+    inspected = page.evaluate("inspectionCalls")
+    page.wait_for_timeout(11000)
+    assert page.evaluate("inspectionCalls") == inspected
+    # Pause checks while a second nested file arrives, then resume immediately.
+    page.locator("#activity-toggle").click()
+    expect(page.locator("#watch-status")).to_contain_text("listed")
+    page.locator("#pause-watch").click()
+    write_bank_file(page, "import/nested/watched.txt", b"A resource awaiting review")
+    page.wait_for_timeout(11000)
+    expect(page.locator("#import-review")).not_to_contain_text("watched.txt")
+    page.locator("#pause-watch").click()
+    expect(page.locator("#import-review")).to_contain_text("watched.txt", timeout=30000)
+    assert page.evaluate("inspectionCalls") == inspected + 1
+    expect(page.locator("#import-dialog")).not_to_have_attribute("open", "")
+    page.evaluate("""async bank => {
+      const root = await navigator.storage.getDirectory();
+      const folder = await root.getDirectoryHandle(bank);
+      const intake = await folder.getDirectoryHandle('import');
+      await intake.removeEntry('nested', {recursive: true});
+    }""", BANK_NAME)
+    expect(page.locator("#import-review")).not_to_contain_text("watched.txt", timeout=30000)
+    page.locator("#close-activity").click()
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
     expect(page.locator("#start-import")).to_be_disabled()
     page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
 
+    # An external SQLite publication refreshes the catalogue without reopening
+    # the bank. Restore the original filename before the remaining workflows.
+    navigate("Source catalogue")
+    page.locator("#source-search").fill("")
+    original_db = read_bank_file(page, "database/bank.sqlite")
+    with closing(sqlite3.connect(":memory:")) as external:
+        external.deserialize(original_db)
+        external.execute("UPDATE document SET original_filename='externally-renamed.pdf' WHERE original_filename='0654_m25_qp_12.pdf'")
+        external.commit()
+        write_bank_file(page, "database/bank.sqlite", external.serialize())
+    expect(page.locator("#source-list")).to_contain_text("externally-renamed.pdf", timeout=30000)
+    write_bank_file(page, "database/bank.sqlite", original_db)
+    expect(page.locator("#source-list")).not_to_contain_text("externally-renamed.pdf", timeout=30000)
+    navigate("Questions")
+
     # Opening another bank preserves the SQLite question and excludes imports
     # from the previous folder. The first bank still owns its original results.
-    page.get_by_role("button", name="Change library", exact=True).click()
-    page.evaluate("name => { window.bankToOpen = name; }", SAVED_BANK_NAME)
-    page.get_by_role("button", name="Choose another folder", exact=True).click()
-    expect(page.locator("#bank-name")).to_have_text(SAVED_BANK_NAME)
+    switch_library(page, SAVED_BANK_NAME)
     check_question_explorer(page, output)
-    page.get_by_role("button", name="Change library", exact=True).click()
-    page.evaluate("name => { window.bankToOpen = name; }", BANK_NAME)
-    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    switch_library(page, BANK_NAME)
     expect(page.locator("#question-count")).to_have_text("2 questions")
 
 
@@ -548,10 +623,7 @@ def check_moving_and_recovery(page, portable, written, result):
         for path in folder.rglob("*"):
             if path.is_file():
                 write_bank_file(page, path.relative_to(folder).as_posix(), path.read_bytes(), name)
-        page.get_by_role("button", name="Change library", exact=True).click()
-        page.evaluate("name => { window.bankToOpen = name; }", name)
-        page.get_by_role("button", name="Choose another folder", exact=True).click()
-        expect(page.locator("#bank-name")).to_have_text(name)
+        switch_library(page, name)
 
     # Append with the native adapter to the exact SQLite file made by the browser.
     with TemporaryDirectory() as scratch:
@@ -974,6 +1046,9 @@ def main():
             except Exception:
                 print(page.locator("#job-list .job-state, #job-list .muted").all_text_contents(), flush=True)
                 print(page.locator("#import-status").text_content(), flush=True)
+                print("Library switch:", page.locator("#change-bank").evaluate("el => ({disabled: el.disabled, ...el.dataset})"), flush=True)
+                print("Whiskers:", page.locator("#whiskers-status").text_content(), flush=True)
+                print("Folder:", page.locator("#folder-status").text_content(), flush=True)
                 raise
             for legacy in ("folder-tools.html", "python-extraction.html"):
                 page.goto(f"http://127.0.0.1:{server.server_port}/Peep/{legacy}")

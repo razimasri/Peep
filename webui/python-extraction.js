@@ -34,7 +34,7 @@ function alreadyHasSource(item, bank) {
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
-export function installImport({ bank: getBank, existing, refresh, openActivity, showPaper, showSources, blocked }) {
+export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked }) {
   const dialog = $("import-dialog");
   const jobs = [];
   let entries = [];
@@ -47,10 +47,48 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
   let priorityPath;
   let stagedPath;
   let pendingCopy;
+  let timer;
+  let paused = false;
+  let fingerprint;
+  let databaseStamp;
+  let checkingFile = "";
+  let completed = 0;
+  let total = 0;
+  let failures = 0;
+  const inspections = new Map();
+  const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
+
+  function renderCheckSummary() {
+    const waiting = review.filter((item) => item.classification && !item.blocked).length;
+    $("watch-summary").textContent = ["review", "scan"].includes(working) ? " · Checking library"
+      : waiting ? ` · ${waiting} to review` : "";
+  }
+
+  function reportCheck(message) {
+    $("import-status").textContent = message;
+    $("watch-status").textContent = message;
+    renderCheckSummary();
+    for (const id of ["import-progress", "watch-progress"]) {
+      const progress = $(id);
+      progress.hidden = !["review", "scan"].includes(working);
+      progress.max = Math.max(total, 1);
+      if (working === "review" && total) progress.value = completed;
+      else progress.removeAttribute("value");
+    }
+  }
+
+  function scheduleCheck(delay = 10000) {
+    clearTimeout(timer);
+    if (paused || !getBank()?.handle) return;
+    timer = setTimeout(async () => {
+      if (!working && !blocked()) await scanImport(true);
+      scheduleCheck(Math.min(120000, 10000 * 2 ** failures));
+    }, delay);
+  }
 
   const client = new ExtractionClient(({ phase }) => {
     const message = phases[phase];
-    if (working === "review") $("import-status").textContent = message;
+    if (working === "review") reportCheck(checkingFile ? `${checkingFile} · ${message}` : message);
     if (working === "diagnostics") $("runtime-status").textContent = message;
     if (working === "import" && active) {
       active.message = message;
@@ -62,6 +100,9 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
 
   function setWorking(kind) {
     working = kind;
+    const changeBank = $("change-bank");
+    changeBank.dataset.intakeBusy = kind ? "true" : "false";
+    changeBank.disabled = Boolean(kind) || changeBank.dataset.maintenanceBusy === "true";
     $("cancel-review").hidden = kind !== "review";
     $("cancel-review").disabled = false;
     for (const id of ["refresh-import", "add-archive", "add-import-pdf", "allow-import-write"]) {
@@ -71,6 +112,11 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       control.disabled = kind === "import" || kind === "diagnostics";
     });
     $("check-runtime").disabled = Boolean(kind);
+    if (!["review", "scan"].includes(kind)) {
+      $("import-progress").hidden = true;
+      $("watch-progress").hidden = true;
+    }
+    renderCheckSummary();
     updateStart();
     renderActivity();
   }
@@ -104,6 +150,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       $("import-status").textContent = conflict ? "Select one source per paper identity."
         : `${review.length} listed · ${count} selected for import · ${review.filter((item) => item.blocked).length} duplicates or blocked · ${review.filter((item) => item.classification?.issue || !item.classification).length} need review.`;
     }
+    renderCheckSummary();
   }
 
   function renderReview() {
@@ -166,8 +213,8 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     updateStart();
   }
 
-  async function checkDocuments(next, defaultScheme = null, rememberChoices = false) {
-    openImport();
+  async function checkDocuments(next, defaultScheme = null, rememberChoices = false, background = false) {
+    if (!background) openImport();
     if (working) {
       $("import-status").textContent = "Wait for the current operation to finish.";
       return;
@@ -179,22 +226,35 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     renderReview();
     $("retry-review").hidden = true;
     if (!entries.length) {
-      $("import-status").textContent = "The import folder is empty.";
-      return;
+      reportCheck("The import folder is empty. Watching for new files.");
+      return true;
     }
     const submissions = entries.map((item) => ({ ...item }));
     const eligible = submissions;
+    let checkErrors = false;
     options = { router_path: $("router-path").value };
     interrupted = false;
+    completed = 0;
+    total = eligible.length;
+    checkingFile = "";
     setWorking("review");
-    $("import-status").textContent = "Checking extraction runtime…";
+    reportCheck("Checking extraction runtime…");
     try {
       await client.initialize();
       for (const [index, item] of eligible.entries()) {
         if (interrupted) return;
-        $("import-status").textContent = `Checking ${index + 1} of ${eligible.length} · ${item.file.name}`;
+        total = eligible.length;
+        checkingFile = `Checking ${index + 1} of ${total} · ${item.file.name}`;
+        reportCheck(checkingFile);
+        const cacheKey = JSON.stringify([item.path, stamp(item.file), options.router_path]);
         try {
-          item.classification = await client.inspect(item.file, options);
+          let cached = inspections.get(cacheKey);
+          if (cached?.error) throw new Error(cached.error);
+          item.classification = structuredClone(cached?.classification ?? item.classification ?? await client.inspect(item.file, options));
+          if (!cached) {
+            cached = { classification: structuredClone(item.classification) };
+            inspections.set(cacheKey, cached);
+          }
           item.sha256 = item.classification.sha256;
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
           if (item.classification.kind === "archive" && !item.containers?.length) {
@@ -202,7 +262,8 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
               // Keep the container bytes available even after successful intake
               // publication removes the original filesystem entry.
               item.file = new File([await item.file.arrayBuffer()], item.file.name, { type: "application/zip" });
-              const expanded = await client.expand(item.file, options);
+              const expanded = cached.expanded ?? await client.expand(item.file, options);
+              cached.expanded = expanded;
               item.classification.archive_state = "expanded";
               for (const member of expanded.members) {
                 const data = Uint8Array.from(atob(member.data_base64), (char) => char.charCodeAt(0));
@@ -216,8 +277,12 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
             }
           }
         } catch (error) {
+          checkErrors = true;
+          if (!interrupted) inspections.set(cacheKey, { error: error.message });
           item.message = `Could not identify the PDF. ${error.message}`;
         }
+        completed = index + 1;
+        reportCheck(checkingFile);
       }
       if (interrupted) return;
 
@@ -280,16 +345,25 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
         }
       }
       review = submissions;
+      if (checkErrors) {
+        $("retry-review").hidden = false;
+      }
+      return true;
     } catch (error) {
-      if (!interrupted) $("import-status").textContent = error.message;
+      if (!interrupted) {
+        reportCheck(`Document check failed. ${error.message}`);
+        fingerprint = undefined;
+        failures++;
+      }
       $("retry-review").hidden = false;
     } finally {
       if (interrupted) {
-        $("import-status").textContent = "Document check cancelled.";
+        reportCheck("Document check cancelled. Automatic checks paused.");
         $("retry-review").hidden = false;
       }
       setWorking(undefined);
       renderReview();
+      if (!interrupted && review.length) reportCheck($("import-status").textContent);
     }
   }
 
@@ -300,7 +374,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
 
   function renderActivity() {
     $("activity-empty").hidden = Boolean(jobs.length);
-    const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length;
+    const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length + (["scan", "review"].includes(working) ? 1 : 0);
     $("active-count").hidden = !inProgress;
     $("active-count").textContent = inProgress;
     $("activity-controls").hidden = working !== "import";
@@ -462,25 +536,52 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     setWorking(undefined);
   }
 
-  async function scanImport() {
-    openImport();
+  async function scanImport(background = false) {
+    if (!background) openImport();
     if (working || blocked()) return;
     setWorking("scan");
-    $("import-status").textContent = "Reading the import folder…";
+    total = 0;
+    // Quiet polling leaves the last review summary visible until work changes.
+    if (!background || !fingerprint) reportCheck("Reading the import folder…");
     try {
+      const bank = getBank();
+      if (bank.dbHandle) {
+        const nextStamp = stamp(await bank.dbHandle.getFile());
+        if (databaseStamp !== undefined && databaseStamp !== nextStamp) {
+          reportCheck("Refreshing the library database…");
+          if (await reload() === false) throw new Error("Could not refresh the library database.");
+        }
+        databaseStamp = nextStamp;
+      }
       const found = [];
-      for await (const entry of importEntries(getBank())) found.push(entry);
+      for await (const entry of importEntries(bank)) found.push(entry);
       found.sort((a, b) => a.path.localeCompare(b.path));
+      const nextFingerprint = JSON.stringify([databaseStamp, $("router-path").value, found.map(({ path, file }) => [path, stamp(file)])]);
+      if (background && fingerprint === nextFingerprint) { setWorking(undefined); return; }
+      const liveKeys = new Set(found.map(({ path, file }) => JSON.stringify([path, stamp(file), $("router-path").value])));
+      for (const key of inspections.keys()) if (!liveKeys.has(key)) inspections.delete(key);
+      fingerprint = nextFingerprint;
       setWorking(undefined);
-      await checkDocuments(found, null, true);
+      if (await checkDocuments(found, null, true, background)) failures = 0;
     } catch (error) {
       entries = [];
       review = [];
       setWorking(undefined);
       renderReview();
-      $("import-status").textContent = `Could not read the import folder. ${error.message}`;
+      fingerprint = undefined;
+      failures++;
+      reportCheck(`Could not read the library. ${error.message} Will retry automatically.`);
     }
   }
+
+  $("pause-watch").onclick = () => {
+    paused = !paused;
+    $("pause-watch").textContent = paused ? "Resume watching" : "Pause watching";
+    if (paused) clearTimeout(timer);
+    else scheduleCheck(0);
+    $("watch-status").textContent = paused ? "Automatic checks paused. Current work will finish." : "Watching the library for changes.";
+  };
+  $("review-intake").onclick = openImport;
 
   async function stagePdf(file, requestAccess = false) {
     if (!file || working || blocked()) return;
@@ -550,8 +651,12 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       if (!entries.length && !working) void scanImport();
     };
   });
-  $("retry-review").onclick = () => void checkDocuments(entries, preferredScheme);
+  $("retry-review").onclick = () => {
+    for (const [key, value] of inspections) if (value.error) inspections.delete(key);
+    void checkDocuments(entries, preferredScheme, true);
+  };
   $("cancel-review").onclick = () => {
+    if (!paused) $("pause-watch").click();
     interrupted = true;
     $("cancel-review").disabled = true;
     $("import-status").textContent = "Cancelling document check…";
@@ -581,7 +686,19 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
   };
   return {
     isBusy: () => Boolean(working),
+    watch() {
+      $("library-watch").hidden = !getBank()?.handle;
+      scheduleCheck(0);
+    },
     reset() {
+      clearTimeout(timer);
+      paused = false;
+      fingerprint = undefined;
+      databaseStamp = undefined;
+      failures = 0;
+      inspections.clear();
+      $("pause-watch").textContent = "Pause watching";
+      $("watch-status").textContent = "Watching the library for changes.";
       entries = [];
       review = [];
       jobs.length = 0;

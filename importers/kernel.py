@@ -38,7 +38,7 @@ def resolve_route(source, cover, *, router_path="auto", edition=None):
     return ExtractionRoute(path, key, years, edition is None and profile is None)
 
 
-def extract_into(conn, source, library, route, *, scheme=None, router_path="auto"):
+def extract_into(conn, source, library, route, *, scheme=None, router_path="auto", scheme_pipeline=None):
     """Execute the same stages into the caller's transaction on either platform.
 
     The adapter creates the workspace and schema. No publication, UI or worker
@@ -78,7 +78,25 @@ def extract_into(conn, source, library, route, *, scheme=None, router_path="auto
                 ms_ok, ms_metadata = meta_data_check(scheme, pdf[0].get_text())
             if not ms_ok or {**metadata, 'type':'ms'} != ms_metadata:
                 raise ValueError("Question and mark scheme identities do not match.")
-            import_scheme(conn, scheme, library)
+            if scheme_pipeline == 'mark_scheme':
+                # Reuse the saved QP and existing MCQ answer-key extractor.
+                from import_cambridge_mcq import Importer
+                from .cambridge.evidence import page_evidence
+                paper = existing_question_paper(conn, source, metadata)
+                store = Importer(conn, library)
+                for part, label, choice in conn.execute("""SELECT p.id,q.printed_label,c.label FROM question q
+                    JOIN question_revision r ON r.id=coalesce(q.active_revision_id,(SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1))
+                    JOIN question_part p ON p.revision_id=r.id JOIN question_choice c ON c.part_id=p.id
+                    WHERE q.paper_id=? AND p.parent_id IS NULL""", (paper,)):
+                    store.parts[label] = part
+                    store.choices[label, choice] = True
+                with pymupdf.open(scheme) as pdf:
+                    evidence = [page_evidence(p) for p in pdf]
+                document, run = store.register(scheme, 'mark_scheme', paper, ms_metadata, evidence, pipeline='mark_scheme')
+                store.scheme(document, run, evidence, None)
+                store.finish(run)
+            else:
+                import_scheme(conn, scheme, library)
     elif route.path == "cambridge/mcq":
         from import_cambridge_mcq import extract_mcq
         extract_mcq(conn, source, library, route.edition, scheme_path=scheme, profile_key=route.profile_key)

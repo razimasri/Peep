@@ -34,6 +34,11 @@
         <a href="#assessments" data-view="assessments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="13" height="16" rx="2"/><path d="M9 3h7v4H9zM9 12h7m-7 4h5"/></svg>Assessments</a>
       </nav>
       <div class="sidebar-bottom">
+        <div class="whiskers" aria-label="Whiskers background maintenance">
+          <strong id="whiskers-status" role="status">Whiskers · Waiting for library</strong>
+          <small id="whiskers-detail"></small>
+          <button type="button" id="whiskers-toggle" title="Pause after the current document finishes">Pause</button>
+        </div>
         <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16m-11-2v4m6-9v4m-5-9v4"/></svg>Settings</a></nav>
       </div>
     </aside>
@@ -42,7 +47,7 @@
       <header class="toolbar">
         <div class="actions"><strong id="bank-name"></strong><span id="save-status" role="status" class="muted"></span><button type="button" id="change-bank">Change library</button></div>
         <div class="actions">
-          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
+          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="watch-summary" aria-hidden="true"></span><span id="active-count" class="count" aria-hidden="true" hidden></span></button>
           <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import folder</button>
         </div>
       </header>
@@ -138,7 +143,14 @@
 
   <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
     <header class="panel-header"><h2 id="activity-title" tabindex="-1">Import activity</h2><button type="button" id="close-activity">Close</button></header>
+    <section class="dialog-body" aria-label="Whiskers activity"><h3>Whiskers</h3><p id="whiskers-outcome" class="muted">Background maintenance starts with the library.</p><ul id="whiskers-failures" class="item-list"></ul></section>
     <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="cancel-import">Cancel remaining</button></div>
+    <section id="library-watch" class="dialog-body" aria-label="Library checks" hidden>
+      <p id="watch-status" class="muted" role="status">Watching the library for changes.</p>
+      <progress id="watch-progress" aria-label="Library check progress" hidden></progress>
+      <div class="actions"><button type="button" id="review-intake">Review import folder</button><button type="button" id="pause-watch">Pause watching</button></div>
+      <p class="muted">Checks continue while this tab is open. New files wait for your review before import.</p>
+    </section>
     <p id="activity-empty" class="muted">No import activity in this tab.</p>
     <ul id="job-list" class="item-list"></ul>
   </aside>
@@ -152,6 +164,7 @@
       <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
       <p id="intake-status" class="muted" role="status"></p>
       <p id="import-status" class="muted" role="status"></p>
+      <progress id="import-progress" aria-label="Document check progress" hidden></progress>
       <ul id="import-review" class="item-list"></ul>
       <div class="actions">
         <button type="button" id="cancel-review" hidden>Cancel check</button>

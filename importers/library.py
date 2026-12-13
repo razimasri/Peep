@@ -118,7 +118,7 @@ def record_sources(conn, sources, files):
                               origin.get("source_path", ""), container, origin.get("member_path") or "")
 
 
-def append_import(conn, records, sources, snapshot=None, record_times=None, prior_records=None):
+def append_import(conn, records, sources, snapshot=None, record_times=None, prior_records=None, maintenance=None):
     """Return the repository paths to verify before publishing the SQLite image."""
     ensure_provenance_schema(conn)
     if "structure_json" not in {row[1] for row in conn.execute("PRAGMA table_info(mark_scheme)")}:
@@ -126,7 +126,10 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                      "NOT NULL DEFAULT '{}' CHECK (json_valid(structure_json))")
     from importers.scheme_alignment import ensure_alignment_schema
     ensure_alignment_schema(conn)
-    prior_ids = match_prior_records(conn, prior_records) if prior_records else {}
+    prior_ids = match_prior_records(conn, prior_records, maintenance=bool(maintenance)) if prior_records else {}
+    if maintenance:
+        from importers.maintenance import validate_replacement
+        validate_replacement(conn, maintenance, records, prior_records)
     files = {}
     sources_by_hash = {s["sha256"]: s for s in sources}
     snapshot_id = None
@@ -175,7 +178,7 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                 if changed:
                     columns = ", ".join(f'"{k}"=?' for k in changed)
                     conn.execute(f'UPDATE "{table}" SET {columns} WHERE id=?', (*changed.values(), new_id))
-                if table == "extraction_run" and snapshot_id:
+                if table == "extraction_run" and snapshot_id and not maintenance:
                     conn.execute("UPDATE extraction_run SET raw_snapshot_file_id=? WHERE id=?", (snapshot_id, new_id))
                 if table == "local_file":
                     files[row["sha256"]] = conn.execute("SELECT relative_path FROM local_file WHERE id=?", (new_id,)).fetchone()[0]
@@ -186,6 +189,9 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
                 if preferred:
                     row["relative_path"] = preferred
                 new_id, files[row["sha256"]] = register_file(conn, row)
+            elif maintenance and table in {"document", "paper", "question", "question_revision", "document_page", "document_cover_code", "paper_entry", "paper_document", "series_document"}:
+                from importers.maintenance import reuse_record
+                new_id = reuse_record(conn, table, row, maintenance)
             elif table == "document":
                 new_id = register_document(conn, row)
             else:
@@ -211,6 +217,9 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
     for question, revision in active:
         conn.execute("UPDATE question SET active_revision_id=? WHERE id=?",
                      (ids["question_revision"][revision], ids["question"][question]))
+    if maintenance:
+        from importers.maintenance import finish_replacement
+        finish_replacement(conn, maintenance, ids)
     return files
 
 
@@ -237,7 +246,7 @@ def remap_alignment(row, ids):
     return row
 
 
-def match_prior_records(conn, records):
+def match_prior_records(conn, records, maintenance=False):
     """Resolve a saved envelope against the live library; reject stale inputs.
 
     IDs in envelopes are local to extraction. Match every saved value after
@@ -261,20 +270,29 @@ def match_prior_records(conn, records):
                 row = {k: row[k] for k in ("sha256", "byte_count", "media_type")}
             if table == "extraction_run":
                 row.pop("raw_snapshot_file_id", None)
+            if maintenance and table == "question_revision":
+                row.pop("revision_number", None)
+            if maintenance and table == "document_cover_code":
+                row.pop("source_region_id", None)
             if table == "document":
                 row.pop("metadata_json", None)
             if table == "mark_scheme_alignment":
                 row = remap_alignment(row, ids)
             where = " AND ".join(f'"{k}" IS ?' for k in row)
-            found = conn.execute(f'SELECT {"id" if old_id is not None else "1"} FROM "{table}" WHERE {where}', tuple(row.values())).fetchall()
+            found = conn.execute(f'SELECT {"id" if old_id is not None else "1"} FROM "{table}" WHERE {where}' +
+                                 (" ORDER BY id DESC LIMIT 1" if maintenance and old_id is not None else ""), tuple(row.values())).fetchall()
             if len(found) != 1:
-                raise ValueError("Saved extraction changed in the library. Reopen it and retry.")
+                raise ValueError(f"Saved extraction {table} changed in the library. Reopen it and retry.")
             if old_id is not None:
                 ids[table][old_id] = found[0][0]
     for original in records.get("question", []):
         expected = ids["question_revision"].get(original.get("active_revision_id"))
+        if maintenance and expected is None:
+            revisions = [r for r in records.get("question_revision", []) if r["question_id"] == original["id"]]
+            if revisions:
+                expected = ids["question_revision"][max(revisions, key=lambda r: r["revision_number"])["id"]]
         actual = conn.execute("SELECT active_revision_id FROM question WHERE id=?", (ids["question"][original["id"]],)).fetchone()[0]
-        if actual != expected:
+        if actual != expected and not (maintenance and actual is None):
             raise ValueError("Saved extraction changed in the library. Reopen it and retry.")
     return ids
 
@@ -288,7 +306,13 @@ def configure_image_connection(conn):
         return
 
     def definitions(database):
-        return {row[0].replace("\r\n", "\n").replace('CREATE TABLE "document" (', "CREATE TABLE document (") for row in database.execute(
+        # SQLite's own ALTER TABLE and our additive migrations vary whitespace.
+        # Compare SQL tokens, preserving quoted literals and every constraint.
+        import re
+        def tokens(sql):
+            sql = sql.replace('CREATE TABLE "document" (', 'CREATE TABLE document (')
+            return tuple(re.findall(r"'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|\w+|[^\s]", sql))
+        return {tokens(row[0]) for row in database.execute(
             "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")}
 
     schema = (Path(__file__).resolve().parents[1] / "schema/question_bank.sql").read_text(encoding="utf-8")
@@ -301,12 +325,23 @@ def configure_image_connection(conn):
     versions += ["".join(line for line in ddl.splitlines(keepends=True)
                          if "structure_json" not in line) for ddl in versions]
     versions += ["".join(line for line in ddl.splitlines(keepends=True) if "components_json" not in line) for ddl in versions]
+    # Early populated libraries predate alignment history. Accept only the
+    # exact additive table supplied by our migration, not arbitrary schema SQL.
+    import re
+    versions += [re.sub(r"CREATE TABLE mark_scheme_alignment \(.*?\) STRICT;", "", ddl, flags=re.S) for ddl in versions]
     for ddl in versions:
         with closing(sqlite3.connect(":memory:")) as reference:
             reference.executescript(ddl)
             if actual == definitions(reference):
                 return
+            from importers.scheme_alignment import ensure_alignment_schema
+            ensure_alignment_schema(reference)
+            if actual == definitions(reference):
+                return
             ensure_provenance_schema(reference)
+            if conn.execute("SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").fetchone():
+                from importers.maintenance import ensure_job_schema
+                ensure_job_schema(reference)
             if actual == definitions(reference):
                 return
             if "structure_json" not in ddl:
@@ -332,7 +367,16 @@ def prepare_image(image, publication):
             configure_image_connection(conn)
             ensure_catalogue(conn)
             conn.execute("BEGIN IMMEDIATE")
-            files = append_import(conn, **publication)
+            if "maintenance_failure" in publication:
+                from importers.maintenance import record_failure
+                record_failure(conn, **publication["maintenance_failure"])
+                files = {}
+            elif "maintenance_alignment" in publication:
+                from importers.maintenance import realign
+                realign(conn, publication["maintenance_alignment"])
+                files = {}
+            else:
+                files = append_import(conn, **publication)
             if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("Library integrity validation failed")
         return path.read_bytes(), files
