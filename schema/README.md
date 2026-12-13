@@ -1,6 +1,6 @@
 # Peep question bank schema
 
-[SQLite question bank schema](question_bank.sql). The Python importers and browser bank use this storage model. The published browser copy is checked against it before deployment.
+[SQLite question bank schema](question_bank.sql). The Python and browser adapters publish to this same library. See the [library architecture, identity and recovery contract](library.md). The published browser copy is checked against it before deployment.
 
 See [AI-assisted document and syllabus storage](ai-document/README.md) for the
 newer cross-subject design, external-AI interchange contract and proposed staging

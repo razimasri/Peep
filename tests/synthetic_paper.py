@@ -122,10 +122,10 @@ def written_scheme_pdf(*, code="0654/32", table=True):
         return pdf.tobytes()
 
 
-def written_pdf():
+def written_pdf(*, variant='2'):
     with pymupdf.open() as pdf:
         page = pdf.new_page()
-        page.insert_text((50, 70), "Cambridge IGCSE\n0654/32\nPaper 3 Theory (Core)\nMay/June 2025\nQuestion Paper\nThe total mark for this paper is 1.")
+        page.insert_text((50, 70), f"Cambridge IGCSE\n0654/3{variant}\nPaper 3 Theory (Core)\nMay/June 2025\nQuestion Paper\nThe total mark for this paper is 1.")
         page = pdf.new_page()
         page.insert_text((50, 70), "1 State a reason. [1]")
         return pdf.tobytes()

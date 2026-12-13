@@ -1,6 +1,5 @@
 ﻿import { ExtractionClient } from "./extraction-client.js";
-import { saveImport } from "./browser-bank.js";
-import { archiveImport } from "./repository.js";
+import { publishImport } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
@@ -18,7 +17,7 @@ const stateLabels = {
   catalogued: "Added to catalogue", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped",
 };
 
-const originKey = (origin) => JSON.stringify([origin.source_path, origin.container_sha256, origin.member_path, origin.original_filename]);
+const originKey = (origin) => JSON.stringify([origin.source_path, origin.container_sha256 ?? null, origin.member_path ?? "", origin.original_filename]);
 
 function catalogueRecord({ file, classification, sha256, path, origins = [], containers = [] }) {
   return {
@@ -65,7 +64,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     working = kind;
     $("cancel-review").hidden = kind !== "review";
     $("cancel-review").disabled = false;
-    for (const id of ["refresh-import", "add-import-pdf", "allow-import-write"]) {
+    for (const id of ["refresh-import", "add-archive", "add-import-pdf", "allow-import-write"]) {
       $(id).disabled = Boolean(kind);
     }
     document.querySelectorAll("[data-import]").forEach((control) => {
@@ -77,7 +76,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
   }
 
   function openImport() {
-    $("import-location").textContent = `Move your source folders, PDFs, ZIP archives or resources into ${getBank().name}/import. Peep checks files in that folder and its subfolders.`;
+    $("import-location").textContent = `Copy your source folders, PDFs, ZIP archives or resources into ${getBank().name}/import. Peep checks files in that folder and its subfolders.`;
     if (!dialog.open) dialog.showModal();
   }
 
@@ -247,7 +246,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
         item.include = !item.blocked && kind !== "other" && !issue;
         const prior = previous.get(item.path);
         if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
-        item.message = duplicate ? "Already in the bank or this selection"
+        item.message = duplicate ? "Already in the library or this selection"
           : item.blocked ? "This paper identity already exists with a different original"
           : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
             : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
@@ -261,7 +260,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       }
       const availableSchemes = [
         ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
-        ...bank.schemes,
+        ...await bank.schemes(groups),
       ];
       for (const [key, papers] of groups) {
         for (const item of papers) {
@@ -358,14 +357,16 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     const key = paperKey(document.classification.paper);
     if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
       job.state = "skipped";
-      job.message = "This source or paper is already in the bank.";
+      job.message = "This source or paper is already in the library.";
       return;
     }
 
     let paper;
+    let priorRecords;
     if (document.classification.route && !document.provenanceOnly) {
-      const priorPaper = document.classification.kind === "mark_scheme" ? bank.paperRecords?.get(key) : null;
+      const priorPaper = document.classification.kind === "mark_scheme" ? await bank.paperRecord(key) : null;
       const priorResult = priorPaper?.result ?? scheme?.extraction_result;
+      priorRecords = priorResult?.records;
       const result = await client.extract(document.file, scheme?.file,
         { ...job.options, ...(priorResult ? { prior_result: priorResult } : {}) });
       job.result = result;
@@ -387,19 +388,14 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       }
     }
 
-    job.message = "Saving originals and extraction to the repository";
+    job.message = "Saving to the library";
+    $("batch-status").textContent = job.message;
+    $("save-status").textContent = job.message;
     renderActivity();
-    const schemeSource = scheme ? catalogueRecord(scheme) : null;
     const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
-    const publish = async () => {
-      const cleanup = await archiveImport(getBank(), [source, ...(schemeSource ? [schemeSource] : []), ...containers], paper);
-      await saveImport(getBank().id, source, paper, schemeSource, containers);
-      try { await cleanup(); }
-      catch (error) { return " Intake cleanup pending: " + error.message; }
-      return "";
-    };
-    const warning = navigator.locks
-      ? await navigator.locks.request("peep-repository:" + getBank().id, publish) : await publish();
+    const warning = await publishImport(getBank(), client, source, paper, scheme ? catalogueRecord(scheme) : null,
+      () => interrupted, containers, priorRecords);
+    $("save-status").textContent = "Saved to library";
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
     await refresh();
@@ -445,6 +441,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       try {
         await runJob(job);
       } catch (error) {
+        $("save-status").textContent = interrupted ? "Save cancelled" : "Import failed. See Activity";
         if (!interrupted) {
           job.state = error.name === "ConstraintError" ? "skipped" : "failed";
           job.message = error.name === "ConstraintError" ? "Already imported in another tab."
@@ -460,7 +457,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
         job.message = "Stopped before publication.";
       }
     }
-    if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the bank.";
+    if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the library.";
     active = undefined;
     setWorking(undefined);
   }
@@ -517,6 +514,25 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
   }
 
   $("refresh-import").onclick = () => void scanImport();
+  $("add-archive").onclick = () => $("archive-files").click();
+  $("archive-files").onchange = async (event) => {
+    const files = [...event.target.files];
+    event.target.value = "";
+    if (working || blocked()) return;
+    if (!files.length) { $("intake-status").textContent = "The selected folder contains no files."; return; }
+    setWorking("copy");
+    let copied = 0;
+    try {
+      for (const [index, file] of files.entries()) {
+        $("intake-status").textContent = `Copying archive file ${index + 1} of ${files.length}`;
+        const directories = file.webkitRelativePath.split("/").slice(0, -1);
+        if ((await copyToImport(getBank(), file, directories)).added) copied++;
+      }
+      $("intake-status").textContent = `${copied} files added. Original archive preserved.`;
+    } catch (error) { $("intake-status").textContent = `${copied} files added before copying stopped. ${error.message}`; }
+    finally { setWorking(undefined); }
+    await scanImport();
+  };
   $("add-import-pdf").onclick = () => $("import-pdf").click();
   $("allow-import-write").onclick = () => void stagePdf(pendingCopy, true);
   $("import-pdf").onchange = (event) => {

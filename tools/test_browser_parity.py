@@ -16,6 +16,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
+from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -57,7 +58,7 @@ def compare(expected, actual, path="result"):
 
 def semantic(result):
     # Environment versions are reported, not compared as extraction revisions.
-    return {key: value for key, value in result.items() if key != "provenance"}
+    return {key: value for key, value in result.items() if key not in {"provenance", "record_times"}}
 
 
 BANK_NAME = "Science bank"
@@ -77,6 +78,55 @@ def write_bank_file(page, path, data, bank=BANK_NAME):
       await stream.write(Uint8Array.from(atob(data), character => character.charCodeAt(0)));
       await stream.close();
     }""", {"bank": bank, "path": path, "data": base64.b64encode(data).decode("ascii")})
+
+
+def read_bank_file(page, path, bank=BANK_NAME):
+    encoded = page.evaluate("""async ([bank, path]) => {
+      let folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(bank);
+      const parts = path.split("/");
+      const name = parts.pop();
+      for (const part of parts) folder = await folder.getDirectoryHandle(part);
+      const file = await (await folder.getFileHandle(name)).getFile();
+      const reader = new FileReader();
+      const done = new Promise((resolve, reject) => {
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = () => reject(reader.error);
+      });
+      reader.readAsDataURL(file);
+      return done;
+    }""", [bank, path])
+    return base64.b64decode(encoded, validate=True)
+
+
+def verify_portable_library(page, folder):
+    from importers.identities import part_references
+    from presentation import read_question_revision
+
+    database = folder / "database/bank.sqlite"
+    database.parent.mkdir(parents=True, exist_ok=True)
+    database.write_bytes(read_bank_file(page, "database/bank.sqlite"))
+    with closing(sqlite3.connect(database)) as conn:
+        assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+        assert conn.execute("SELECT count(*) FROM question").fetchone() == (2,)
+        for relative, sha256 in conn.execute("SELECT relative_path, sha256 FROM local_file"):
+            data = read_bank_file(page, "repository/" + relative)
+            assert hashlib.sha256(data).hexdigest() == sha256
+            target = folder / "repository" / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        assert not conn.execute("""SELECT 1 FROM part_source ps JOIN source_region sr ON sr.id=ps.region_id
+            JOIN question_part pp ON pp.id=ps.part_id JOIN question_revision qr ON qr.id=pp.revision_id
+            JOIN extraction_run er ON er.id=qr.extraction_run_id WHERE er.document_id<>sr.document_id""").fetchall()
+        for revision, in conn.execute("SELECT id FROM question_revision"):
+            assert read_question_revision(conn, revision)["parts"]
+            assert part_references(conn, revision)
+        for components, path in conn.execute("""SELECT er.components_json, f.relative_path FROM extraction_run er
+                JOIN local_file f ON f.id=er.raw_snapshot_file_id"""):
+            result = json.loads((folder / "repository" / path).read_bytes())
+            assert json.loads(components) in [run["components"] for run in result["runs"]]
+        assert conn.execute("SELECT count(*) FROM extraction_run").fetchone() == (3,)
+        assert conn.execute("SELECT answer_text FROM mark_entry").fetchone() == ("B",)
 
 
 def saved_bank_fixture(page, output, data, written, scheme):
@@ -191,9 +241,11 @@ def check_question_explorer(page, output):
     group.select_option(label="By component")
     expect(page.locator("#scope-carried")).to_be_visible()
     expect(count).to_have_text("1 question")
-    branch("North Board").locator("[data-toggle]").click()
-    expand("N102 · Biology")
+    branch("Component Theory").click()
+    expect(branch("Component Theory")).to_have_attribute("aria-selected", "true")
     expand("Component Theory")
+    expand("North Board")
+    expand("N102 · Biology")
     expand("2022")
     expand("Winter")
     branch("Variant A").click()
@@ -205,12 +257,12 @@ def check_question_explorer(page, output):
     search.fill("spring field")
     expect(count).to_have_text("0 questions")
     expect(page.locator("#no-matches")).to_be_visible()
-    whole_bank = page.get_by_role("checkbox", name="Search entire bank")
+    whole_bank = page.get_by_role("checkbox", name="Search entire library")
     whole_bank.check()
     expect(count).to_have_text("1 question")
     expect(question).to_have_attribute("data-question-key", "saved:102")
     page.get_by_role("link", name="Source catalogue", exact=True).click()
-    page.get_by_role("link", name="Question bank", exact=True).click()
+    page.get_by_role("link", name="Questions", exact=True).click()
     expect(search).to_have_value("spring field")
     expect(whole_bank).to_be_checked()
     expect(branch("Variant A")).to_have_attribute("aria-selected", "true")
@@ -273,7 +325,7 @@ def check_question_explorer(page, output):
     }""")
 
 
-def check_workspace(page, output, data, written, scheme):
+def check_workspace(page, output, data, written, scheme, portable):
     from playwright.sync_api import expect
 
     def pdf(name, contents):
@@ -284,18 +336,23 @@ def check_workspace(page, output, data, written, scheme):
 
     saved_bank_fixture(page, output, data, written, scheme)
 
-    expect(page.get_by_role("heading", name="Open your question bank")).to_be_visible()
+    expect(page.get_by_role("heading", name="Open your library")).to_be_visible()
     expect(page.locator("#bank-workspace")).to_be_hidden()
-    page.get_by_role("button", name="Open existing bank", exact=True).click()
-    expect(page.locator("#folder-status")).to_contain_text("does not contain a Peep database")
-    page.get_by_role("button", name="Create a bank", exact=True).click()
+    page.get_by_role("button", name="Open existing library", exact=True).click()
+    expect(page.locator("#folder-status")).to_contain_text("does not contain a Peep library")
+    page.get_by_role("button", name="Create a library", exact=True).click()
     expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
     expect(page.locator("#question-count")).to_have_text("0 questions")
-    expect(page.locator("#bank-empty")).to_contain_text("Move your source folders or PDFs into Science bank/import")
-    write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
-    write_bank_file(page, "import/0 Sources/0654_m25_ms_12.pdf", scheme)
-    write_bank_file(page, "import/0 Sources/corrupt.pdf", b"Not a PDF")
+    expect(page.locator("#bank-empty")).to_contain_text("Copy your source folders or PDFs into Science bank/import")
+    archive = portable.parent / "0 Sources"
+    archive.mkdir(exist_ok=True)
+    for name, contents in [("0654_m25_qp_12.pdf", data), ("0654_m25_ms_12.pdf", scheme), ("corrupt.pdf", b"Not a PDF")]:
+        (archive / name).write_bytes(contents)
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Copy an archive folder").click()
+    chooser.value.set_files(str(archive))
+    expect(page.locator("#intake-status")).to_contain_text("3 files added")
     expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
@@ -338,6 +395,9 @@ def check_workspace(page, output, data, written, scheme):
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
     page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting document'))")
     page.locator("#close-activity").click()
+    page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
+        document.querySelector('#question-count').textContent === '2 questions'""")
+    expect(page.locator("#job-list [data-status=failed]")).to_have_count(0)
     expect(page.locator("#question-count")).to_have_text("2 questions", timeout=120000)
 
     page.get_by_role("button", name="Activity", exact=True).click()
@@ -352,10 +412,12 @@ def check_workspace(page, output, data, written, scheme):
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF", exact=False)).to_be_visible()
     navigate("Source catalogue")
     expect(page.locator("#catalogue-count")).to_have_text("3 documents")
-    navigate("Question bank")
+    navigate("Questions")
     expect(page.locator("#question-search")).to_have_value("temperature")
     expect(page.locator("#question-list [aria-current='true']")).to_have_attribute("data-question-key", selection)
     expect(page.get_by_role("button", name="Source", exact=True)).to_have_attribute("aria-pressed", "true")
+    assert (archive / "0654_m25_qp_12.pdf").read_bytes() == data
+    verify_portable_library(page, portable)
     if SCREENSHOTS:
         page.screenshot(path=str(output / "question-bank.png"), full_page=True)
 
@@ -370,18 +432,18 @@ def check_workspace(page, output, data, written, scheme):
     # Reintroduce an exact original after repository publication cleaned intake.
     write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
-    expect(page.locator("#import-review")).to_contain_text("Already in the bank", timeout=120000)
+    expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
     expect(page.locator("#start-import")).to_be_disabled()
     page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
 
     # Opening another bank preserves the SQLite question and excludes imports
     # from the previous folder. The first bank still owns its original results.
-    page.get_by_role("button", name="Change bank", exact=True).click()
+    page.get_by_role("button", name="Change library", exact=True).click()
     page.evaluate("name => { window.bankToOpen = name; }", SAVED_BANK_NAME)
     page.get_by_role("button", name="Choose another folder", exact=True).click()
     expect(page.locator("#bank-name")).to_have_text(SAVED_BANK_NAME)
     check_question_explorer(page, output)
-    page.get_by_role("button", name="Change bank", exact=True).click()
+    page.get_by_role("button", name="Change library", exact=True).click()
     page.evaluate("name => { window.bankToOpen = name; }", BANK_NAME)
     page.get_by_role("button", name="Choose another folder", exact=True).click()
     expect(page.locator("#question-count")).to_have_text("2 questions")
@@ -426,7 +488,7 @@ def check_import_recovery(page):
     page.locator("#close-activity").click()
     page.get_by_role("link", name="Source catalogue", exact=True).click()
     expect(page.locator("#catalogue-count")).to_have_text("3 documents")
-    page.get_by_role("link", name="Question bank", exact=True).click()
+    page.get_by_role("link", name="Questions", exact=True).click()
     expect(page.locator("#question-count")).to_have_text("2 questions")
     page.get_by_role("button", name="Activity", exact=True).click()
     page.get_by_role("button", name="Cancel remaining").click()
@@ -437,6 +499,35 @@ def check_import_recovery(page):
     expect(page.locator("#import-review")).to_contain_text(broken["name"], timeout=120000)
     page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
     page.locator("#close-activity").click()
+    # Denial after review and termination after writing the replacement stream
+    # must leave the previously published image byte-for-byte intact.
+    baseline = read_bank_file(page, "database/bank.sqlite")
+    review()
+    page.get_by_role("checkbox", name="import/" + broken["name"], exact=True).uncheck()
+    page.evaluate("""() => { FileSystemHandle.prototype.queryPermission = async () => 'denied'; }""")
+    page.locator("#start-import").click()
+    expect(page.locator("#job-list [data-status=failed]").first).to_contain_text("Write access is required")
+    assert read_bank_file(page, "database/bank.sqlite") == baseline
+    page.reload()
+    expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
+    review()
+    page.get_by_role("checkbox", name="import/" + broken["name"], exact=True).uncheck()
+    page.evaluate("""() => {
+      const create = FileSystemFileHandle.prototype.createWritable;
+      FileSystemFileHandle.prototype.createWritable = async function(options) {
+        const stream = await create.call(this, options);
+        if (this.name === 'bank.sqlite') {
+          const write = stream.write.bind(stream);
+          stream.write = async bytes => { await write(bytes); window.savePending = true; await new Promise(() => {}); };
+        }
+        return stream;
+      };
+    }""")
+    page.locator("#start-import").click()
+    page.wait_for_function("window.savePending")
+    page.reload()
+    expect(page.locator("#bank-name")).to_have_text(BANK_NAME)
+    assert read_bank_file(page, "database/bank.sqlite") == baseline
     review()
     page.locator("#start-import").click()
     expect(page.locator("#job-list [data-status='failed']")).to_contain_text(broken["name"], timeout=120000)
@@ -447,6 +538,104 @@ def check_import_recovery(page):
     expect(page.locator("#source-list").get_by_role("link", name="Open PDF")).to_be_visible()
 
 
+def check_moving_and_recovery(page, portable, written, result):
+    from playwright.sync_api import expect
+    from importers.library_folder import add_paper
+    from import_paper import import_native
+
+    def open_copy(folder, name):
+        for path in folder.rglob("*"):
+            if path.is_file():
+                write_bank_file(page, path.relative_to(folder).as_posix(), path.read_bytes(), name)
+        page.get_by_role("button", name="Change library", exact=True).click()
+        page.evaluate("name => { window.bankToOpen = name; }", name)
+        page.get_by_role("button", name="Choose another folder", exact=True).click()
+        expect(page.locator("#bank-name")).to_have_text(name)
+
+    # Append with the native adapter to the exact SQLite file made by the browser.
+    with TemporaryDirectory() as scratch:
+        archive = Path(scratch)
+        source = archive / "0654_s25_qp_33.pdf"
+        source.write_bytes(written_pdf(variant="3"))
+        assert add_paper(portable, source) == 1
+        assert source.is_file()
+        # Exercise the actual on-disk folder input used by read-only browsers.
+        reader = page.context.new_page()
+        try:
+            reader.add_init_script("window.showDirectoryPicker = undefined")
+            reader.goto(page.url.split("#")[0])
+            with reader.expect_file_chooser() as chooser:
+                reader.get_by_role("button", name="Open existing library", exact=True).click()
+            chooser.value.set_files(str(portable))
+            expect(reader.locator("#question-count")).to_have_text("3 questions")
+            expect(reader.locator("#save-status")).to_have_text("Read-only copy")
+        finally:
+            reader.close()
+        open_copy(portable, "Moved library")
+        expect(page.locator("#question-count")).to_have_text("3 questions")
+        page.get_by_role("link", name="Source catalogue", exact=True).click()
+        expect(page.locator("#source-list")).to_contain_text(source.name)
+
+        native = archive / "native"
+        native_source = archive / "0654_m25_qp_12.pdf"
+        native_source.write_bytes(question_pdf())
+        # Generate an actual native paper in the schema used before ZIP intake.
+        from unittest.mock import patch
+        old_ddl = (ROOT / "schema/question_bank.sql").read_text(encoding="utf-8")
+        old_ddl = old_ddl.replace("'other',\n        'pre_release_material', 'administrative_notice', 'archive', 'resource'", "'other'")
+        old_ddl = "".join(line for line in old_ddl.splitlines(keepends=True) if "structure_json" not in line)
+        old_schema = archive / "older-schema.sql"
+        old_schema.write_text(old_ddl + "\nDROP TABLE document_occurrence; DROP TABLE document_identity;", encoding="utf-8")
+        with patch("cambridge_store.SCHEMA", old_schema):
+            import_native(native_source, native / "database/bank.sqlite", native / "repository")
+        open_copy(native, "Python library")
+        expect(page.locator("#question-count")).to_have_text("1 question")
+
+    # Seed the original per-folder IndexedDB format. Drop one component snapshot
+    # to ensure recovery preserves unknown provenance rather than recomputing it.
+    result["records"]["extraction_run"][0].pop("components_json")
+    result["runs"][0]["components"] = {}
+    result.pop("record_times")
+    page.evaluate("""async ([bytes, result]) => {
+      const open = name => new Promise(resolve => { const r = indexedDB.open(name); r.onsuccess = () => resolve(r.result); });
+      const db = await open("peep");
+      const banks = await new Promise(resolve => {
+        const r = db.transaction("settings").objectStore("settings").get("bank-libraries"); r.onsuccess = () => resolve(r.result);
+      });
+      db.close();
+      const id = banks.find(bank => bank.handle.name === "Python library").id;
+      const legacy = await new Promise(resolve => {
+        const request = indexedDB.open("peep-question-bank:" + id, 1);
+        request.onupgradeneeded = () => {
+          request.result.createObjectStore("papers", {keyPath:"key"});
+          request.result.createObjectStore("documents", {keyPath:"sha256"});
+        };
+        request.onsuccess = () => resolve(request.result);
+      });
+      const tx = legacy.transaction(["papers", "documents"], "readwrite");
+      const identity = ["Cambridge", "0654", 2025, "s", "3", "2"];
+      const key = JSON.stringify(identity), sha256 = result.source_sha256;
+      const file = new File([new Uint8Array(bytes)], "0654_s25_qp_32.pdf", {type: "application/pdf"});
+      tx.objectStore("documents").add({file, name:file.name, kind:"question_paper", sha256, papers:[key], series:[]});
+      tx.objectStore("papers").add({key, sha256, identity, result});
+      await new Promise((resolve, reject) => { tx.oncomplete=resolve; tx.onabort=() => reject(tx.error); });
+      legacy.close();
+    }""", [list(written), result])
+    page.reload()
+    page.get_by_role("link", name="Settings", exact=True).click()
+    recover = page.locator("#copy-earlier-imports")
+    recover.click()
+    expect(page.locator("#earlier-import-status")).to_contain_text("1 import recovered", timeout=90000)
+    recover.click()
+    expect(page.locator("#earlier-import-status")).to_contain_text("0 imports recovered", timeout=90000)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(read_bank_file(page, "database/bank.sqlite", "Python library"))
+        assert db.execute("SELECT count(*) FROM question").fetchone() == (2,)
+        assert db.execute("SELECT components_json FROM extraction_run ORDER BY id DESC LIMIT 1").fetchone() == ("{}",)
+        assert db.execute("SELECT started_at FROM extraction_run ORDER BY id DESC LIMIT 1").fetchone() == ("unknown",)
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    page.get_by_role("link", name="Questions", exact=True).click()
+    expect(page.locator("#question-count")).to_have_text("2 questions")
 def check_archive_catalogue(page):
     """Real review/publication, followed by a loose-file duplicate import."""
     from playwright.sync_api import expect
@@ -470,26 +659,22 @@ def check_archive_catalogue(page):
     expect(page.locator('#job-list [data-status=catalogued]').filter(has_text='resources.ZIP')).to_have_count(5, timeout=120000)
     page.locator('#close-activity').click()
     page.reload()
-    # Inspect the active database without assuming the generated bank ID.
-    snapshot = page.evaluate("""async () => {
-      const names = await indexedDB.databases();
-      const found = [];
-      for (const {name} of names.filter(({name}) => name.startsWith('peep-question-bank:'))) {
-        const db = await new Promise((resolve, reject) => { const request = indexedDB.open(name); request.onsuccess = () => resolve(request.result); request.onerror = reject; });
-        const rows = await new Promise((resolve, reject) => { const tx = db.transaction('documents'); const request = tx.objectStore('documents').getAll(); tx.oncomplete = () => resolve(request.result); tx.onabort = reject; });
-        db.close();
-        if (rows.some(row => row.name === 'resources.ZIP')) found.push({name, rows});
-      }
-      if (found.length !== 1) throw new Error('Cannot identify catalogue test bank');
-      return found[0];
-    }""")
-    material = next(row for row in snapshot['rows'] if row['name'] == '1234_M20_PM_22.PDF')
-    self_hash = inspect_document(pre, '1234_M20_PM_22.PDF')['sha256']
-    if material['sha256'] != self_hash or len(material['origins']) != 1:
-        raise AssertionError('Archive provenance was not persisted')
-    archive_hash = inspect_document(archive, 'resources.ZIP')['sha256']
-    if material['origins'][0]['container_sha256'] != archive_hash:
-        raise AssertionError('Archive membership lost')
+    self_hash = inspect_document(pre, "1234_M20_PM_22.PDF")["sha256"]
+    archive_hash = inspect_document(archive, "resources.ZIP")["sha256"]
+
+    def stored_occurrences():
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite"))
+            count = db.execute("SELECT count(*) FROM document").fetchone()[0]
+            origins = db.execute("""SELECT parent.sha256, o.member_path, o.source_path
+                FROM document_occurrence o JOIN document d ON d.id=o.document_id JOIN local_file f ON f.id=d.file_id
+                LEFT JOIN document container ON container.id=o.container_document_id
+                LEFT JOIN local_file parent ON parent.id=container.file_id WHERE f.sha256=? ORDER BY o.id""",
+                (self_hash,)).fetchall()
+            return count, origins
+
+    count, origins = stored_occurrences()
+    assert origins == [(archive_hash, "materials/1234_M20_PM_22.PDF", "import/resources.ZIP")]
     write_bank_file(page, 'import/1234_M20_PM_22.PDF', pre)
     button.click()
     expect(page.locator('#import-review')).to_contain_text('Record additional source location', timeout=120000)
@@ -498,13 +683,10 @@ def check_archive_catalogue(page):
     page.get_by_role('checkbox', name='import/1234_M20_PM_22.PDF', exact=True).check()
     page.locator('#start-import').click()
     expect(page.locator('#job-list [data-status=catalogued]')).to_have_count(1, timeout=120000)
-    saved = page.evaluate("""async ({name, sha}) => {
-      const db = await new Promise(resolve => { const request = indexedDB.open(name); request.onsuccess = () => resolve(request.result); });
-      const rows = await new Promise(resolve => { const tx = db.transaction('documents'); const request = tx.objectStore('documents').getAll(); tx.oncomplete = () => resolve(request.result); });
-      db.close(); return rows;
-    }""", {'name': snapshot['name'], 'sha': self_hash})
-    if len(saved) != len(snapshot['rows']) or len(next(row for row in saved if row['sha256'] == self_hash)['origins']) != 2:
-        raise AssertionError('Loose duplicate added bytes or lost source provenance')
+    after_count, after = stored_occurrences()
+    assert after_count == count and after == origins + [(None, "", "import/1234_M20_PM_22.PDF")]
+    expect(page.locator("#close-activity")).to_be_visible()
+    page.locator("#close-activity").click()
 
 
 def check_identification_corpus(page, corpus, output):
@@ -560,19 +742,12 @@ def check_late_scheme_publication(page, marking):
     from playwright.sync_api import expect
 
     def stored():
-        return page.evaluate("""async () => {
-          const found = [];
-          for (const {name} of await indexedDB.databases()) {
-            if (!name.startsWith('peep-question-bank:')) continue;
-            const db = await new Promise(resolve => { const r = indexedDB.open(name); r.onsuccess = () => resolve(r.result); });
-            const papers = await new Promise(resolve => { const tx = db.transaction('papers'); const r = tx.objectStore('papers').getAll(); tx.oncomplete = () => resolve(r.result); });
-            db.close();
-            for (const paper of papers) if (paper.result.records.document.some(d => d.original_filename === '0654_s25_qp_32.pdf'))
-              found.push({paper, count: papers.length});
-          }
-          if (found.length !== 1) throw new Error('Cannot identify late-scheme test paper');
-          return found[0];
-        }""")
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite"))
+            return {
+                "revisions": db.execute("SELECT * FROM question_revision ORDER BY id").fetchall(),
+                "entries": db.execute("SELECT count(*) FROM mark_entry").fetchone()[0],
+            }
 
     before = stored()
     write_bank_file(page, "import/0654_s25_ms_32.pdf", marking)
@@ -584,10 +759,36 @@ def check_late_scheme_publication(page, marking):
     page.locator("#close-activity").click()
     page.reload()
     after = stored()
-    if before["count"] != after["count"] or before["paper"]["result"]["records"]["question_revision"] != after["paper"]["result"]["records"]["question_revision"]:
+    if before["revisions"] != after["revisions"]:
         raise AssertionError("Late scheme publication duplicated or replaced the QP hierarchy")
-    if len(after["paper"]["result"]["records"]["mark_entry"]) != 2:
+    if after["entries"] - before["entries"] != 2:
         raise AssertionError("Late scheme extraction did not survive publication/reload")
+
+
+
+def check_pending_scheme_publication(page, bank="Python library"):
+    """Persist a standalone capture, reload, then align its later question paper."""
+    from playwright.sync_api import expect
+    def counts():
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite", bank))
+            return tuple(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                         for table in ("question", "mark_entry"))
+    before = counts()
+    for filename, data in (("0654_s25_ms_34.pdf", written_scheme_pdf(code="0654/34")),
+                           ("0654_s25_qp_34.pdf", written_pdf(variant="4"))):
+        write_bank_file(page, "import/" + filename, data, bank)
+        page.locator(".toolbar").get_by_role("button", name="Import folder").click()
+        expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+        page.locator("#start-import").click()
+        job = page.locator("#job-list li.activity-row").filter(has_text=filename)
+        expect(job).to_have_attribute("data-status", "catalogued" if "_ms_" in filename else "partial", timeout=120000)
+        page.locator("#close-activity").click()
+        page.reload()
+        expect(page.locator("#bank-name")).to_have_text(bank)
+    after = counts()
+    if after != (before[0] + 1, before[1] + 2):
+        raise AssertionError("Pending scheme capture was lost or duplicated when its QP arrived")
 
 
 def main():
@@ -747,26 +948,35 @@ def main():
             context.unroute("**/runtime/dependencies.json")
             page_errors = []
             page.on("pageerror", lambda error: page_errors.append(str(error)))
-            check_workspace(page, output, data, written, scheme)
-            check_import_recovery(page)
+            try:
+                with TemporaryDirectory() as directory:
+                    portable = Path(directory) / "portable"
+                    check_workspace(page, output, data, written, scheme, portable)
+                    check_import_recovery(page)
+                    check_archive_catalogue(page)
+                    check_late_scheme_publication(page, marking)
+                    check_moving_and_recovery(page, portable, written, written_result)
+            except Exception:
+                print(page.locator("#job-list .job-state, #job-list .muted").all_text_contents(), flush=True)
+                print(page.locator("#import-status").text_content(), flush=True)
+                raise
             for legacy in ("folder-tools.html", "python-extraction.html"):
                 page.goto(f"http://127.0.0.1:{server.server_port}/Peep/{legacy}")
                 page.wait_for_url("**/Peep/#questions")
-                page.get_by_role("heading", name="Question bank", exact=True).wait_for()
+                page.get_by_role("heading", level=1, name="Questions", exact=True).wait_for()
             context.route("**/runtime/dependencies.json", lambda route: route.fulfill(status=404, body="missing"))
             page.reload()
             page.get_by_role("link", name="Settings", exact=True).click()
             page.locator("#check-runtime").click()
             page.wait_for_function("document.querySelector('#runtime-status').textContent.includes('Missing browser dependencies')")
-            page.get_by_role("link", name="Question bank", exact=True).click()
+            page.get_by_role("link", name="Questions", exact=True).click()
             if page.locator("#question-count").inner_text() != "2 questions" or page_errors:
                 raise AssertionError(f"Browser bank did not survive a dependency failure: {page_errors}")
             if unexpected:
                 raise AssertionError(f"Unexpected remote request or PDF submission: {unexpected}")
             context.unroute("**/runtime/dependencies.json")
-            check_archive_catalogue(page)
             check_catalogue_sqlite_reader(page, output)
-            check_late_scheme_publication(page, marking)
+            check_pending_scheme_publication(page)
             evidence.append({'late_scheme_publication_and_reload': True, 'status': 'passed'})
             evidence.append({'archive_publication_and_loose_duplicate': True, 'status': 'passed'})
             (output / "evidence.json").write_text(json.dumps(evidence, indent=2))

@@ -31,6 +31,9 @@ export class ExtractionClient {
     });
   }
 
+  prepareLibrary(image, publication) {
+    return this.request("prepare_library", { image, publication }, [image]);
+  }
   initialize() { return this.request("initialize"); }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
