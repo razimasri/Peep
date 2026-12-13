@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from importers.routing import identify
 
 
-def import_native(source, database, library, *, router_path="auto", edition=None, scheme=None):
+def import_native(source, database, library, *, router_path="auto", edition=None, scheme=None, append=False):
     """Native filesystem adapter over the same kernel as the browser adapter."""
     from contextlib import closing
     import sqlite3
@@ -18,10 +18,22 @@ def import_native(source, database, library, *, router_path="auto", edition=None
     from importers.kernel import resolve_route, extract_into
     from cambridge_store import SCHEMA
     from local_store import finish_sources
-    if database.exists():
+    if database.exists() and not append:
         raise ValueError("Choose a fresh database path.")
     with pymupdf.open(source) as pdf:
         route = resolve_route(source, pdf[0].get_text(), router_path=router_path, edition=edition)
+    if database.exists():
+        # Serialize incremental writers and let SQLite publish the migration,
+        # new capture and alignment together. Never replace a live WAL database
+        # with a filesystem snapshot that could discard a concurrent commit.
+        with closing(sqlite3.connect(database)) as conn, conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE")
+            extract_into(conn, source, library, route, scheme=scheme, router_path=router_path)
+            if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute("PRAGMA foreign_key_check").fetchone():
+                raise ValueError("Extraction failed database validation.")
+        finish_sources(database, library, [source] + ([scheme] if scheme is not None else []))
+        return
     database.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="paper-build-", dir=database.parent) as scratch:
         draft = Path(scratch) / database.name
@@ -73,6 +85,7 @@ def main():
     extract.add_argument("--router-path", default="auto", choices=["auto", "cambridge/mcq", "cambridge/written"])
     extract.add_argument("--edition", type=int, nargs=2)
     extract.add_argument("--mark-scheme", type=Path)
+    extract.add_argument("--append", action="store_true", help="Reuse an existing bank and align newly available schemes")
     args = parser.parse_args()
     if args.command == "classify":
         print(json.dumps(classify(args.paths), indent=2))
@@ -81,7 +94,7 @@ def main():
         parser.error("Choose a fresh database path.")
     try:
         import_native(args.question_paper, args.database, args.library, router_path=args.router_path,
-                      edition=args.edition, scheme=args.mark_scheme)
+                      edition=args.edition, scheme=args.mark_scheme, append=args.append)
     except (OSError, ValueError, pymupdf.FileDataError, pymupdf.FileNotFoundError) as error:
         parser.error(str(error))
 

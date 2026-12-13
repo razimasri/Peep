@@ -209,6 +209,7 @@ function existing() {
     origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
     reusable: new Set(browser.documents.filter((source) => !protectedOriginals.has(source.sha256)).map((source) => source.sha256)),
     keys: new Set([...(saved?.identities ?? []), ...browser.papers.map((paper) => paper.key)]),
+    paperRecords: new Map(browser.papers.map((paper) => [paper.key, paper])),
     schemes: browser.documents.filter((source) => source.kind === "mark_scheme" && source.papers.length).map((source) => ({
       ...source, classification: { kind: source.kind, paper: JSON.parse(source.papers[0]), series: JSON.parse(source.series[0]) },
     })),

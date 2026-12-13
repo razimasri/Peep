@@ -45,7 +45,19 @@ export async function saveImport(bankId, document, paper = null, scheme = null, 
     const transaction = database.transaction(["papers", "documents"], "readwrite");
     const documents = transaction.objectStore("documents");
     if (paper) {
-      transaction.objectStore("papers").add(paper);
+      const papers = transaction.objectStore("papers");
+      if (paper.expected_result) {
+        const previous = papers.get(paper.key);
+        previous.onsuccess = () => {
+          if (!previous.result || previous.result.sha256 !== paper.sha256 ||
+              JSON.stringify(previous.result.result) !== JSON.stringify(paper.expected_result)) {
+            transaction.abort();
+            return;
+          }
+          const { expected_result, ...updated } = paper;
+          papers.put(updated);
+        };
+      } else papers.add(paper);
       // A source kept for reference can be identified later, for example after
       // correcting its filename. Keep one document record for those bytes.
     }
@@ -64,6 +76,7 @@ export async function saveImport(bankId, document, paper = null, scheme = null, 
         const origins = new Map([...(source.origins ?? []), ...(old?.origins ?? [])].map((origin) => [
           JSON.stringify([origin.source_path, origin.container_sha256, origin.member_path, origin.original_filename]), origin]));
         documents.put({ ...source, ...old,
+          ...(source.extraction_result ? { extraction_result: source.extraction_result } : {}),
           ...(paper && source.sha256 === document.sha256 ? source : {}),
           papers: [...new Set([...(old?.papers ?? []), ...(source.papers ?? [])])],
           series: [...new Set([...(old?.series ?? []), ...(source.series ?? [])])], origins: [...origins.values()] });

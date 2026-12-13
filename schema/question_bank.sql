@@ -426,6 +426,17 @@ CREATE TABLE part_mark_entry (
     PRIMARY KEY (part_id, entry_id)
 ) STRICT;
 
+CREATE TABLE mark_scheme_alignment (
+    id INTEGER PRIMARY KEY,
+    scheme_id INTEGER NOT NULL REFERENCES mark_scheme(id),
+    paper_id INTEGER REFERENCES paper(id),
+    input_signature TEXT NOT NULL,
+    inputs_json TEXT NOT NULL CHECK (json_valid(inputs_json)),
+    components_json TEXT NOT NULL CHECK (json_valid(components_json)),
+    state TEXT NOT NULL CHECK (state IN ('pending', 'proposed', 'needs_review', 'stale')),
+    result_json TEXT NOT NULL CHECK (json_valid(result_json))
+) STRICT;
+
 CREATE TABLE derivation_input (
     run_id INTEGER NOT NULL REFERENCES derivation_run(id),
     part_id INTEGER NOT NULL REFERENCES question_part(id),

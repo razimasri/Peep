@@ -96,10 +96,11 @@ has no classification evidence.
    **Process first** puts the added PDF at the front of the next batch.
 3. Review the identifications, duplicate checks and proposed actions. Peep checks the
    printed cover against the filename using the canonical Python rules. Cambridge MCQ
-   and written question papers can be extracted. A uniquely matching MCQ scheme is
+   and written question papers can be extracted. A uniquely matching scheme is
    offered with its paper. Change the scheme selection to extract the paper alone
    or resolve an ambiguous match. An attached scheme is included with its selected
-   paper. An unattached scheme can be saved independently as a source.
+   paper. A verified unattached scheme can be captured pending its question paper.
+   A later scheme reuses a browser-owned paper's stored question structure.
 4. Choose **Start import**. The Activity drawer shows each queued document and reports
    runtime startup, dependency loading, extraction, publication and the final
    state. Close the drawer to browse elsewhere while processing continues. Reopen it
@@ -119,8 +120,8 @@ existing paper identity is skipped. If selected files present two new originals
 for one identity, select one in the review. Valid PDFs with unverified identity
 can be kept by explicitly selecting them during review. If Peep later identifies
 a catalogue-only PDF as a supported paper, it can add the questions to that same
-source. Unreadable PDFs and non-PDF files are reported in the review. Written schemes, reports, thresholds
-and syllabuses can be kept as sources. Only supported scheme content is
+source. Unreadable PDFs and non-PDF files are reported in the review. Uncertain
+combined schemes, reports, thresholds and syllabuses can be kept as sources. Only supported scheme content is
 extracted. Associated PDFs appear next to the question when the bank has a matching
 paper or series link.
 

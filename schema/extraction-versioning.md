@@ -22,6 +22,7 @@ baseline. Dependencies use component names, not file hashes or application versi
 | written_artwork | `page_artwork`, `CambridgeStore.artwork`: tables/diagrams and retained components |
 | mcq_scheme | `scheme_rows`, `Importer.scheme`: MCQ answers, guidance and proposed question links |
 | written_scheme | `cambridge/mark_scheme.py`: table row groups, source evidence and unresolved marking structure |
+| scheme_alignment | `scheme_alignment.py`: proposed QP part/subtree associations, exact revision inputs and validation history |
 
 Shared notation changes can require bumps to both notation components. Shared
 layout normalization changes can require bumps to both layouts. There are no
@@ -74,7 +75,10 @@ implementations. Layout currently combines boundaries, semantic text and tables;
 notation combines detection and reconstruction. Written artwork consumes notation
 path exclusions. The current importers execute an entire document into fresh
 snapshots; the MCQ folder tool can append new papers transactionally but skips
-existing ones. No selective stage rerun or reconciliation is implemented. Plans
+existing ones. Explicit scheme alignment and revalidation now record exact QP
+revision inputs, source runs and their saved component versions; they do not
+replace extracted questions or approved content. No selective extraction-stage
+rerun or content-replacement reconciliation is implemented. Plans
 must eventually translate stale components into available document-level jobs.
 Scheme links and maximum marks also touch question parts across document runs;
 future reconciliation must account for both QP and scheme inputs when updating

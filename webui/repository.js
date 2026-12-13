@@ -67,7 +67,8 @@ export async function archiveImport(bank, documents, paper = null) {
     await publish(root, asset.path, blob, sha256);
     files.push({ path: asset.path, sha256 });
   }
-  const manifest = new Blob([JSON.stringify({ version: 1, files, result: paper?.result ?? null }, null, 2)], { type: "application/json" });
+  const manifest = new Blob([JSON.stringify({ version: 1, files,
+    result: paper?.result ?? documents.find((source) => source.extraction_result)?.extraction_result ?? null }, null, 2)], { type: "application/json" });
   const manifestHash = await digest(manifest);
   // Content-addressed manifests retain previous runs instead of overwriting them.
   const manifestPath = `extractions/${documents[0].sha256}/${manifestHash}.json`;

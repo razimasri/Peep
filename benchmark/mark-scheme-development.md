@@ -1,5 +1,7 @@
 # Mark-scheme development log
 
+Continued investigation: [question-paper-led session](mark-scheme-session2.md).
+
 Session: 12–13 December 2026. Review used text, coordinates, typography and
 programmatic comparisons only. No manual visual approval or rendered fidelity
 review was performed. This log supersedes the ordinary chronological/human

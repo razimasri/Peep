@@ -41,8 +41,11 @@ Classification behaviour is revision 2; the underlying layout/notation versions
 are unchanged. Configuration and resolved route are preserved on new runs.
 Written mark schemes can be kept as original source PDFs. Matching written
 schemes submitted through the API or native adapter now use shared conservative
-table/source capture with explicit unresolved scoring logic; automatic written
-pairing in import review remains future work. See [the contract](mark-schemes.md).
+table/outline capture with explicit unresolved scoring logic. Import review
+offers matching written schemes. Standalone schemes stay pending without a QP;
+a later scheme can reuse a browser-owned paper's canonical envelope, and later
+QP ingestion can align pending schemes. Combined uncertain identities remain
+source-only. See [the contract](mark-schemes.md).
 `browser-bank.js` publishes each successful or
 reviewable paper to a folder-specific IndexedDB library in one transaction with its original PDFs and
 canonical API envelope, including runs, exact component snapshots and retained
@@ -63,7 +66,9 @@ describes the current controls and storage boundaries.
 ## Interface version 1
 
 `importers.browser_api.extract_document(data, filename, scheme_data=None,
-scheme_filename=None, progress=None)` accepts PDF bytes and basenames. It returns
+scheme_filename=None, progress=None, prior_result=None)` accepts PDF bytes and
+basenames. `prior_result` optionally restores the bank's canonical envelope for
+incremental capture/alignment; it preserves prior extraction provenance. It returns
 a JSON-safe envelope with `api_version`, overall `status`, `features`, `errors`,
 `profile`, `questions`, `records`, `assets`, `runs`, `source_sha256` and `provenance`.
 On failure, success-only fields can be absent. Consumers must check `status`.
