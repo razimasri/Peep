@@ -43,7 +43,8 @@ class CambridgeStore(LocalStore):
         file_id = self.source_file(metadata, blob)
         document = self.insert("document", file_id=file_id, kind=kind, original_filename=path.name,
                                metadata_json=json.dumps(metadata))
-        self.insert("paper_document", paper_id=paper, document_id=document)
+        if paper is not None:
+            self.insert("paper_document", paper_id=paper, document_id=document)
         for page, data in enumerate(evidence):
             self.insert("document_page", document_id=document, page_index=page, printed_label=data["printed_label"],
                         width_pt=data["width"], height_pt=data["height"], rotation=data["rotation"])

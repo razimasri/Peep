@@ -31,14 +31,14 @@ class WrittenImporter(CambridgeStore):
         exam = set_exam_data(metadata)
         if len(exam.syllabus) != 1:
             raise ValueError("This layout requires a single-syllabus cover.")
-        headings = r"Theory\s*\((Core|Extended)\)|Alternative to Practical"
+        headings = r"Theory\s*\((Core|Extended)\)|Alternative to Practical|Practical|\((Core|Extended)\)"
         if exam.syllabus == ["0478"]:
             headings += r"|Computer Systems|Algorithms,\s*Programming and Logic"
-        format_match = re.search(rf"\bPaper \d\s+({headings})",
+        format_match = re.search(rf"\bPaper \d+\s+({headings})",
                                  cover, re.I)
         maximum = re.search(r"\btotal mark for this paper is\s+(\d+)", cover, re.I)
-        if format_match is None or maximum is None:
-            raise ValueError("The cover must identify a supported written component and its total mark.")
+        if format_match is None:
+            raise ValueError("The cover must identify a supported written component.")
         first, last = edition
         year = 2000 + int(exam.year)
         if not first <= year <= last:
@@ -49,11 +49,12 @@ class WrittenImporter(CambridgeStore):
                                  last_exam_year=last, publication_version="1")
         form = self.insert("assessment_format", format_key="cambridge-written", format_revision="1",
                            description=format_match[1])
-        paper = self.insert("paper", exam_year=year, series_code=exam.session, maximum_marks=int(maximum[1]))
+        printed_maximum = int(maximum[1]) if maximum else None
+        paper = self.insert("paper", exam_year=year, series_code=exam.session, maximum_marks=printed_maximum)
         self.insert("paper_entry", paper_id=paper, edition_id=edition_id, exam_year=year,
                     series_code=exam.session, component_code=exam.paper, variant_code=exam.timezone or "",
-                    assessment_format_id=form, tier=format_match[2].lower() if format_match[2] else "shared")
-        return paper, int(maximum[1])
+                    assessment_format_id=form, tier=next((g.lower() for g in format_match.groups()[1:] if g), "shared"))
+        return paper, printed_maximum
 
     def layout(self, pdf, plumber, evidence, paper, document):
         model = WrittenLayout()
@@ -150,7 +151,7 @@ def extract_written(conn, source, library, edition, *, profile_key=None, scheme_
         leaf_marks = sum(part.marks or 0 for (question, path), part in parts.items()
                          if not any(q == question and other != path and (not path or other.startswith(path + "/"))
                                     for q, other in parts))
-        if leaf_marks != maximum:
+        if maximum is not None and leaf_marks != maximum:
             store.issues.append({"reason": "part marks differ from cover total",
                                  "printed": maximum, "extracted": leaf_marks})
         store.finish(run)
@@ -163,7 +164,7 @@ def extract_written(conn, source, library, edition, *, profile_key=None, scheme_
                 ms_evidence = [page_evidence(page) for page in ms]
                 document, run = store.register(scheme_path, "mark_scheme", paper, ms_meta, ms_evidence,
                                                pipeline="written_mark_scheme")
-                store_scheme(store, document, run, ms_evidence)
+                store_scheme(store, document, run, ms_evidence, paper=paper)
                 store.finish(run)
         if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or conn.execute(
             "PRAGMA foreign_key_check",

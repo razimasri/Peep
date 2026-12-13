@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "generated/browser-tools"))
 from importers.browser_api import extract_document, inspect_document, expand_archive
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf, written_scheme_pdf, resource_archive, text_pdf
+from test_scheme_lifecycle import structured_question_pdf, historical_scheme_pdf
 from serve_browser import BrowserHandler
 
 
@@ -392,7 +393,7 @@ def check_workspace(page, output, data, written, scheme, portable):
     page.locator("#start-import").click()
     expect(page.locator("#activity")).to_be_visible()
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
-    page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting questions'))")
+    page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting document'))")
     page.locator("#close-activity").click()
     page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
         document.querySelector('#question-count').textContent === '2 questions'""")
@@ -737,6 +738,59 @@ def check_catalogue_sqlite_reader(page, output):
         raise AssertionError('Saved SQLite reader lost archive/component relationships')
 
 
+def check_late_scheme_publication(page, marking):
+    from playwright.sync_api import expect
+
+    def stored():
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite"))
+            return {
+                "revisions": db.execute("SELECT * FROM question_revision ORDER BY id").fetchall(),
+                "entries": db.execute("SELECT count(*) FROM mark_entry").fetchone()[0],
+            }
+
+    before = stored()
+    write_bank_file(page, "import/0654_s25_ms_32.pdf", marking)
+    page.locator(".toolbar").get_by_role("button", name="Import folder").click()
+    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    page.locator("#start-import").click()
+    job = page.locator("#job-list li.activity-row").filter(has_text="0654_s25_ms_32.pdf")
+    expect(job).to_have_attribute("data-status", "partial", timeout=120000)
+    page.locator("#close-activity").click()
+    page.reload()
+    after = stored()
+    if before["revisions"] != after["revisions"]:
+        raise AssertionError("Late scheme publication duplicated or replaced the QP hierarchy")
+    if after["entries"] - before["entries"] != 2:
+        raise AssertionError("Late scheme extraction did not survive publication/reload")
+
+
+
+def check_pending_scheme_publication(page, bank="Python library"):
+    """Persist a standalone capture, reload, then align its later question paper."""
+    from playwright.sync_api import expect
+    def counts():
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite", bank))
+            return tuple(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+                         for table in ("question", "mark_entry"))
+    before = counts()
+    for filename, data in (("0654_s25_ms_34.pdf", written_scheme_pdf(code="0654/34")),
+                           ("0654_s25_qp_34.pdf", written_pdf(variant="4"))):
+        write_bank_file(page, "import/" + filename, data, bank)
+        page.locator(".toolbar").get_by_role("button", name="Import folder").click()
+        expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+        page.locator("#start-import").click()
+        job = page.locator("#job-list li.activity-row").filter(has_text=filename)
+        expect(job).to_have_attribute("data-status", "catalogued" if "_ms_" in filename else "partial", timeout=120000)
+        page.locator("#close-activity").click()
+        page.reload()
+        expect(page.locator("#bank-name")).to_have_text(bank)
+    after = counts()
+    if after != (before[0] + 1, before[1] + 2):
+        raise AssertionError("Pending scheme capture was lost or duplicated when its QP arrived")
+
+
 def main():
     global SCREENSHOTS
     parser = argparse.ArgumentParser(description=__doc__)
@@ -844,6 +898,36 @@ def main():
                 raise AssertionError(paired)
             compare(semantic(expected), semantic(paired))
             evidence.append({"written_mark_scheme": True, "status": "passed"})
+            # Restore canonical envelopes across requests: scheme first, QP
+            # later, then an idempotent repeated import with the same bytes.
+            source_only = extract_document(marking, "0654_s25_ms_32.pdf")
+            browser_source = page.evaluate("async ms => client.extract(new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))", list(marking))
+            compare(semantic(source_only), semantic(browser_source))
+            structured = structured_question_pdf()
+            expected = extract_document(structured, "0654_s25_qp_32.pdf", scheme_data=marking,
+                                        scheme_filename="0654_s25_ms_32.pdf", prior_result=source_only)
+            actual_incremental = page.evaluate("""async ({qp, ms, prior}) => client.extract(
+                new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
+                new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'), {prior_result: prior})""",
+                {"qp": list(structured), "ms": list(marking), "prior": browser_source})
+            compare(semantic(expected), semantic(actual_incremental))
+            if len(actual_incremental["records"]["question"]) != 1 or len(actual_incremental["records"]["mark_scheme"]) != 1:
+                raise AssertionError("Incremental imports duplicated the hierarchy or scheme")
+            expected_reuse = extract_document(structured, "0654_s25_qp_32.pdf", prior_result=expected)
+            actual_reuse = page.evaluate("""async ({qp, prior}) => client.extract(
+                new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'), null, {prior_result: prior})""",
+                {"qp": list(structured), "prior": actual_incremental})
+            compare(semantic(expected_reuse), semantic(actual_reuse))
+            evidence.append({"scheme_first_deferred_alignment_and_reuse": True, "status": "passed"})
+            historical = historical_scheme_pdf()
+            expected_outline = extract_document(structured, "0654_s25_qp_32.pdf", scheme_data=historical,
+                                                scheme_filename="0654_s25_ms_32.pdf")
+            actual_outline = page.evaluate("""async ({qp, ms}) => client.extract(
+                new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
+                new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))""",
+                {"qp": list(structured), "ms": list(historical)})
+            compare(semantic(expected_outline), semantic(actual_outline))
+            evidence.append({"historical_outline_superscript_and_caps": True, "status": "passed"})
             # Cancellation discards the busy VM. Reinitialization must recover.
             cancelled = page.evaluate("""async () => {
               const pending = client.initialize();
@@ -870,6 +954,7 @@ def main():
                     check_workspace(page, output, data, written, scheme, portable)
                     check_import_recovery(page)
                     check_archive_catalogue(page)
+                    check_late_scheme_publication(page, marking)
                     check_moving_and_recovery(page, portable, written, written_result)
             except Exception:
                 print(page.locator("#job-list .job-state, #job-list .muted").all_text_contents(), flush=True)
@@ -891,6 +976,8 @@ def main():
                 raise AssertionError(f"Unexpected remote request or PDF submission: {unexpected}")
             context.unroute("**/runtime/dependencies.json")
             check_catalogue_sqlite_reader(page, output)
+            check_pending_scheme_publication(page)
+            evidence.append({'late_scheme_publication_and_reload': True, 'status': 'passed'})
             evidence.append({'archive_publication_and_loose_duplicate': True, 'status': 'passed'})
             (output / "evidence.json").write_text(json.dumps(evidence, indent=2))
             browser.close()

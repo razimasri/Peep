@@ -51,12 +51,12 @@ export function readBank(database) {
         container_sha256: documents.get(container)?.sha256, identification: JSON.parse(identification) });
     }
   }
-  for (const [id, state, snapshot] of rows(database, `
-    SELECT er.document_id, er.state, f.sha256
+  for (const [id, state, snapshot, snapshotPath] of rows(database, `
+    SELECT er.document_id, er.state, f.sha256, f.relative_path
     FROM extraction_run er LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id ORDER BY er.id
   `)) {
     const source = documents.get(id);
-    if (source) Object.assign(source, { state, snapshot });
+    if (source) Object.assign(source, { state, snapshot, snapshotPath });
   }
 
   const questions = new Map(rows(database, `

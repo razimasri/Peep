@@ -5,6 +5,7 @@ the canonical schema and allocate new library IDs inside the caller's transactio
 """
 from contextlib import closing
 import json
+import hashlib
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
@@ -21,7 +22,7 @@ TABLES = (
     "paper_document", "series_document", "extraction_run", "question", "question_revision",
     "question_part", "question_choice", "content_block", "content_math", "figure_component",
     "figure_replay", "part_source", "block_source", "paper_resource", "resource_source",
-    "part_resource", "mark_scheme", "mark_entry", "mark_entry_source", "part_mark_entry",
+    "part_resource", "mark_scheme", "mark_entry", "mark_entry_source", "part_mark_entry", "mark_scheme_alignment",
 )
 LOOKUPS = {
     "syllabus": ("awarding_body", "code"),
@@ -117,12 +118,15 @@ def record_sources(conn, sources, files):
                               origin.get("source_path", ""), container, origin.get("member_path") or "")
 
 
-def append_import(conn, records, sources, snapshot=None, record_times=None):
+def append_import(conn, records, sources, snapshot=None, record_times=None, prior_records=None):
     """Return the repository paths to verify before publishing the SQLite image."""
     ensure_provenance_schema(conn)
     if "structure_json" not in {row[1] for row in conn.execute("PRAGMA table_info(mark_scheme)")}:
         conn.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT "
                      "NOT NULL DEFAULT '{}' CHECK (json_valid(structure_json))")
+    from importers.scheme_alignment import ensure_alignment_schema
+    ensure_alignment_schema(conn)
+    prior_ids = match_prior_records(conn, prior_records) if prior_records else {}
     files = {}
     sources_by_hash = {s["sha256"]: s for s in sources}
     snapshot_id = None
@@ -159,7 +163,25 @@ def append_import(conn, records, sources, snapshot=None, record_times=None):
             for column, target in references.items():
                 if row.get(column) is not None:
                     row[column] = ids[target][row[column]]
-            if table == "local_file":
+            if table == "mark_scheme_alignment":
+                row = remap_alignment(row, ids)
+            prior_row = next((r for r in (prior_records or {}).get(table, []) if old_id is not None and r.get("id") == old_id), None)
+            if prior_row is not None:
+                new_id = prior_ids[table][old_id]
+                changed = {k: v for k, v in original.items() if k != "id" and v != prior_row.get(k)}
+                allowed = {"question_part": {"maximum_marks"}, "mark_scheme": {"structure_json"}, "mark_scheme_alignment": {"state"}}
+                if set(changed) - allowed.get(table, set()):
+                    raise ValueError("Incremental extraction changed protected source records.")
+                if changed:
+                    columns = ", ".join(f'"{k}"=?' for k in changed)
+                    conn.execute(f'UPDATE "{table}" SET {columns} WHERE id=?', (*changed.values(), new_id))
+                if table == "extraction_run" and snapshot_id:
+                    conn.execute("UPDATE extraction_run SET raw_snapshot_file_id=? WHERE id=?", (snapshot_id, new_id))
+                if table == "local_file":
+                    files[row["sha256"]] = conn.execute("SELECT relative_path FROM local_file WHERE id=?", (new_id,)).fetchone()[0]
+            elif old_id is None and prior_records and original in prior_records.get(table, []):
+                continue
+            elif table == "local_file":
                 preferred = sources_by_hash.get(row["sha256"], {}).get("relative_path")
                 if preferred:
                     row["relative_path"] = preferred
@@ -190,6 +212,71 @@ def append_import(conn, records, sources, snapshot=None, record_times=None):
         conn.execute("UPDATE question SET active_revision_id=? WHERE id=?",
                      (ids["question_revision"][revision], ids["question"][question]))
     return files
+
+
+def remap_alignment(row, ids):
+    row = dict(row)
+    inputs = json.loads(row["inputs_json"])
+    if inputs["paper_id"] is not None:
+        inputs["paper_id"] = ids["paper"][inputs["paper_id"]]
+    inputs["scheme_run_id"] = ids["extraction_run"][inputs["scheme_run_id"]]
+    for part in inputs["question_parts"]:
+        for field, table in (("id", "question_part"), ("parent_id", "question_part"),
+                             ("revision_id", "question_revision"), ("extraction_run_id", "extraction_run")):
+            if part[field] is not None:
+                part[field] = ids[table][part[field]]
+    for entry in inputs["entries"]:
+        entry[0] = ids["mark_entry"][entry[0]]
+    result = json.loads(row["result_json"])
+    for item in result["links"] + result["issues"]:
+        for field, table in (("part_id", "question_part"), ("entry_id", "mark_entry"), ("extraction_run_id", "extraction_run")):
+            if item.get(field) is not None:
+                item[field] = ids[table][item[field]]
+    row.update(inputs_json=json.dumps(inputs), result_json=json.dumps(result),
+               input_signature=hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest())
+    return row
+
+
+def match_prior_records(conn, records):
+    """Resolve a saved envelope against the live library; reject stale inputs.
+
+    IDs in envelopes are local to extraction. Match every saved value after
+    remapping references, so concurrent edits cannot be overwritten.
+    """
+    ids = {}
+    for table in TABLES:
+        ids[table] = {}
+        references = {r[3]: r[2] for r in conn.execute(f'PRAGMA foreign_key_list("{table}")') if r[4] == "id"}
+        if table == "source_region":
+            references["document_id"] = "document"
+        for original in records.get(table, []):
+            row = dict(original)
+            old_id = row.pop("id", None)
+            if table == "question":
+                row.pop("active_revision_id", None)
+            for column, target in references.items():
+                if row.get(column) is not None:
+                    row[column] = ids[target][row[column]]
+            if table == "local_file":
+                row = {k: row[k] for k in ("sha256", "byte_count", "media_type")}
+            if table == "extraction_run":
+                row.pop("raw_snapshot_file_id", None)
+            if table == "document":
+                row.pop("metadata_json", None)
+            if table == "mark_scheme_alignment":
+                row = remap_alignment(row, ids)
+            where = " AND ".join(f'"{k}" IS ?' for k in row)
+            found = conn.execute(f'SELECT {"id" if old_id is not None else "1"} FROM "{table}" WHERE {where}', tuple(row.values())).fetchall()
+            if len(found) != 1:
+                raise ValueError("Saved extraction changed in the library. Reopen it and retry.")
+            if old_id is not None:
+                ids[table][old_id] = found[0][0]
+    for original in records.get("question", []):
+        expected = ids["question_revision"].get(original.get("active_revision_id"))
+        actual = conn.execute("SELECT active_revision_id FROM question WHERE id=?", (ids["question"][original["id"]],)).fetchone()[0]
+        if actual != expected:
+            raise ValueError("Saved extraction changed in the library. Reopen it and retry.")
+    return ids
 
 
 def configure_image_connection(conn):

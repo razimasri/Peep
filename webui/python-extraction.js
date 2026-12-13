@@ -9,7 +9,7 @@ const phases = {
   loading_dependencies: "Waiting for extraction dependencies",
   ready: "Python runtime ready",
   classifying: "Reading document identity",
-  extracting: "Extracting questions",
+  extracting: "Extracting document",
   serializing: "Preparing structured results",
 };
 const stateLabels = {
@@ -82,7 +82,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
 
   function updateStart() {
     const selected = review.filter((item) => item.include);
-    const keys = selected.filter((item) => item.classification.route && !item.provenanceOnly).map((item) => paperKey(item.classification.paper));
+    const keys = selected.filter((item) => item.classification.route && item.classification.kind === "question_paper" && !item.provenanceOnly).map((item) => paperKey(item.classification.paper));
     const conflict = new Set(keys).size < keys.length;
     const attachments = new Map(selected.filter((item) => item.scheme).map((item) => [item.scheme.sha256, item]));
     const count = new Set([...selected.map((item) => item.sha256), ...attachments.keys()]).size;
@@ -242,18 +242,18 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
         const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
         item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
         const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
-        item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && bank.keys.has(paperKey(paper)));
+        item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
         item.include = !item.blocked && kind !== "other" && !issue;
         const prior = previous.get(item.path);
         if (!item.blocked && prior?.sha256 === item.sha256 && !prior.blocked) item.include = prior.include;
         item.message = duplicate ? "Already in the library or this selection"
           : item.blocked ? "This paper identity already exists with a different original"
           : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
-            : route ? (bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
+            : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source");
       }
       const groups = new Map();
       for (const item of submissions) {
-        if (!item.classification?.route || item.blocked || item.provenanceOnly) continue;
+        if (!item.classification?.route || item.classification.kind !== "question_paper" || item.blocked || item.provenanceOnly) continue;
         const key = paperKey(item.classification.paper);
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(item);
@@ -268,7 +268,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
             item.include = false;
             item.message = "Multiple originals match this paper. Choose one.";
           }
-          if (item.classification.route !== "cambridge/mcq") continue;
+          if (!["cambridge/mcq", "cambridge/written"].includes(item.classification.route)) continue;
           item.schemes = availableSchemes.filter((scheme) => paperKey(scheme.classification.paper) === key);
           const prior = previous.get(item.path);
           if (prior?.sha256 === item.sha256 && prior.schemes?.length) {
@@ -355,18 +355,23 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     const source = catalogueRecord(document);
     const bank = existing();
     const key = paperKey(document.classification.paper);
-    if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.route && bank.keys.has(key))) {
+    if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
       job.state = "skipped";
       job.message = "This source or paper is already in the library.";
       return;
     }
 
     let paper;
+    let priorRecords;
     if (document.classification.route && !document.provenanceOnly) {
-      const result = await client.extract(document.file, scheme?.file, job.options);
+      const priorPaper = document.classification.kind === "mark_scheme" ? await bank.paperRecord(key) : null;
+      const priorResult = priorPaper?.result ?? scheme?.extraction_result;
+      priorRecords = priorResult?.records;
+      const result = await client.extract(document.file, scheme?.file,
+        { ...job.options, ...(priorResult ? { prior_result: priorResult } : {}) });
       job.result = result;
       if (interrupted) return;
-      if (result.status === "failed" || !result.questions?.length) {
+      if (result.status === "failed" || (!result.questions?.length && document.classification.kind !== "mark_scheme")) {
         const message = result.errors?.map(({ message }) => message).join(" ");
         throw new Error(message || "No questions were extracted. Check the source and its paper identity.");
       }
@@ -374,7 +379,13 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
       if (scheme && !result.records.local_file.some((file) => file.sha256 === scheme.sha256)) {
         throw new Error("The mark scheme changed after import review. Choose it again.");
       }
-      paper = { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
+      if (result.questions?.length) {
+        paper = priorPaper
+          ? { ...priorPaper, result, scheme: source.sha256, expected_result: priorPaper.result }
+          : { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
+      } else {
+        source.extraction_result = result;
+      }
     }
 
     job.message = "Saving to the library";
@@ -383,7 +394,7 @@ export function installImport({ bank: getBank, existing, refresh, openActivity, 
     renderActivity();
     const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
     const warning = await publishImport(getBank(), client, source, paper, scheme ? catalogueRecord(scheme) : null,
-      () => interrupted, containers);
+      () => interrupted, containers, priorRecords);
     $("save-status").textContent = "Saved to library";
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;

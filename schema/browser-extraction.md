@@ -37,10 +37,15 @@ uses the cover and the existing native stage validation.
 Known registry entries still supply their syllabus edition; otherwise only the
 exam year is recorded, with publication version `unverified`, until an edition is
 identified/supplied. This does not invent a syllabus edition from a filename.
-Metadata revision 2 and classification revision 3 cover the shared identification path. Configuration and resolved route are preserved on new runs.
+Metadata revision 2 and classification revision 4 cover shared identification and
+historical written covers. Configuration and resolved route are preserved on new runs.
 Matching written schemes submitted through the API or native adapter use
 conservative table and source capture with explicit unresolved scoring logic.
-Browser import review currently pairs MCQ schemes. [Mark schemes](mark-schemes.md)
+Import review offers matching MCQ and written schemes. Standalone written schemes
+retain pending captures; later QPs or schemes reuse saved canonical envelopes.
+Publication checks prior rows against the live SQLite library, preserves existing
+question IDs and provenance, and remaps alignment references into library IDs.
+[Mark schemes](mark-schemes.md)
 
 The worker merges relational rows into a candidate copy of the selected library.
 The folder adapter verifies assets and publishes the SQLite file. The shell reads
@@ -50,7 +55,9 @@ questions from that file after opening or moving the library.
 ## Interface version 1
 
 `importers.browser_api.extract_document(data, filename, scheme_data=None,
-scheme_filename=None, progress=None)` accepts PDF bytes and basenames. It returns
+scheme_filename=None, progress=None, prior_result=None)` accepts PDF bytes and
+basenames. `prior_result` optionally restores the bank's canonical envelope for
+incremental capture/alignment; it preserves prior extraction provenance. It returns
 a JSON-safe envelope with `api_version`, overall `status`, `features`, `errors`,
 `profile`, `questions`, `records`, `assets`, `runs`, `source_sha256` and `provenance`.
 On failure, success-only fields can be absent. Consumers must check `status`.

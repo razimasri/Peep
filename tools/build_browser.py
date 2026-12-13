@@ -32,6 +32,9 @@ SOURCES = (
     "benchmark/import_cambridge_written.py", "benchmark/written_notation.py",
     "importers/cambridge/written_layout.py",
     "importers/cambridge/mark_scheme.py",
+    "importers/cambridge/scheme_outline.py", "importers/cambridge/scheme_semantics.py",
+    "importers/cambridge/scheme_columns.py",
+    "importers/scheme_alignment.py", "importers/scheme_ingestion.py",
 )
 
 

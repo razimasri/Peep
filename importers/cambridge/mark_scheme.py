@@ -42,7 +42,7 @@ def reading_coordinates(data):
     return result
 
 
-def extract_scheme(evidence):
+def extract_scheme(evidence, question_structure=()):
     entries, used, issues = [], set(), []
     for page, original in enumerate(evidence):
         data = reading_coordinates(original)
@@ -120,9 +120,29 @@ def extract_scheme(evidence):
                 used.update((page, k) for k, l in owned)
     variant = "answer_table" if entries else "unresolved_source"
     if not entries:
-        issues.append({"reason": "No supported answer table; source structure unresolved"})
+        from .scheme_columns import column_entries
+        entries, column_used = column_entries(evidence)
+        used.update(column_used)
+        if entries:
+            variant = "scoped_answer_columns"
+    if not entries:
+        from .scheme_outline import outline_entries
+        entries, outline_used = outline_entries(evidence, question_structure)
+        used.update(outline_used)
+        if entries:
+            variant = "indented_outline"
+    if not entries:
+        issues.append({"reason": "No supported mark-scheme layout; source structure unresolved"})
     if any(e["rules"]["unresolved"] for e in entries):
-        issues.append({"reason": "Marking groups preserved; conditional scoring is not interpreted"})
+        issues.append({"reason": "Marking groups preserved; some scoring logic remains unresolved"})
+    from .scheme_semantics import semantic_rules
+    for entry in entries:
+        entry["rules"]["semantics"] = semantic_rules(entry)
+        label = entry["printed_label"]
+        targets = [p for p in question_structure if p["label"] == label
+                   and (not entry.get("paper_scope") or p.get("paper_scope") == entry["paper_scope"])]
+        entry["rules"]["associations"] = [{"label": p["label"], "state": "proposed", "scope": "subtree"
+                                              if any(o["label"].startswith(label + "(") for o in question_structure) else "part"} for p in targets]
     # This includes cover notices, general rules, continuation pages, rubrics,
     # headers and footers. Do not guess that unassigned content is disposable.
     unassigned = [{"page_index": p, "line_ids": [k for k in d["lines"] if (p, k) not in used]}
@@ -137,10 +157,15 @@ def ensure_scheme_schema(conn):
         conn.execute("ALTER TABLE mark_scheme ADD COLUMN structure_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(structure_json))")
 
 
-def store_scheme(store, document, run, evidence):
+def store_scheme(store, document, run, evidence, *, paper=None):
     """Use existing relational entries and additive JSON; no inferred QP links."""
     import json
-    result = extract_scheme(evidence)
+    from importers.scheme_alignment import question_structure, align_scheme
+    structure = question_structure(store.conn, paper) if paper is not None else []
+    result = extract_scheme(evidence, structure)
+    config = store.conn.execute("SELECT configuration_json FROM extraction_run WHERE id=?", (run,)).fetchone()
+    store.conn.execute("UPDATE extraction_run SET configuration_json=? WHERE id=?",
+                       (json.dumps({**json.loads(config[0]), "question_inputs": structure}), run))
     ensure_scheme_schema(store.conn)
     guidance = "\n".join(normalize(evidence[item["page_index"]]["lines"][k])
                          for item in result["unassigned"] for k in item["line_ids"])
@@ -153,4 +178,5 @@ def store_scheme(store, document, run, evidence):
         region = store.region(document, entry["rules"]["source"]["page_index"], entry["bbox"])
         store.insert("mark_entry_source", entry_id=row, position=0, region_id=region)
     store.issues.extend(result["issues"])
+    align_scheme(store.conn, scheme, paper)
     return result

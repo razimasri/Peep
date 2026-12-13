@@ -11,7 +11,7 @@ export async function checkSidecars(directory, name) {
   }
 }
 
-export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = []) {
+export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null) {
   if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
     throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
   }
@@ -27,10 +27,10 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
   }
   let snapshot = null;
   const assets = [];
-  const result = paper?.result;
-  if (paper) {
+  const result = paper?.result ?? source.extraction_result;
+  if (result) {
     if (result?.api_version !== 1 || !["succeeded", "needs_review"].includes(result.status) ||
-        result.source_sha256 !== source.sha256 || !result.records?.question?.length) {
+        result.source_sha256 !== source.sha256 || !result.records?.document?.length) {
       throw new Error("This stored extraction cannot be published. Its original browser record has been kept.");
     }
     for (const asset of result.assets) {
@@ -40,6 +40,15 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       assets.push({ sha256, path: asset.path });
     }
     for (const file of result.records.local_file) {
+      if (!blobs.has(file.sha256)) {
+        const existing = bank.documents.find(doc => doc.sha256 === file.sha256);
+        const original = existing && (bank.matches.get(file.sha256) ?? await bank.files.repositoryFile(existing.path));
+        if (original && await digest(original) === file.sha256) {
+          blobs.set(file.sha256, original);
+          sources.push({ sha256: existing.sha256, relative_path: existing.path, media_type: existing.media_type,
+            byte_count: original.size, name: existing.name, kind: existing.kind, intake: {} });
+        }
+      }
       if (blobs.get(file.sha256)?.size !== file.byte_count) throw new Error("Missing or damaged extraction file: " + file.relative_path);
     }
     const raw = new Blob([JSON.stringify(result)], { type: "application/json" });
@@ -62,13 +71,13 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         item.relative_path = await sourcePath(repository, preferred, item.sha256);
       }
       const { image, paths } = await client.prepareLibrary(bytes, {
-        records: result?.records ?? null, record_times: result?.record_times ?? null, sources, snapshot,
+        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, snapshot,
       });
       for (const [sha256, path] of Object.entries(paths)) {
         if (cancelled()) throw new Error("Save cancelled.");
         await publish(repository, path, blobs.get(sha256), sha256);
       }
-      const cleanup = await archiveManifest(bank, repository, documents, paper, paths,
+      const cleanup = await archiveManifest(bank, repository, documents, result ? { result } : null, paths,
         assets.map(({sha256}) => ({sha256, path: paths[sha256]})));
       const expected = await digest(new Blob([image]));
       await writer.write(image);

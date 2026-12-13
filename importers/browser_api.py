@@ -51,7 +51,7 @@ def versions():
 
 
 def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, progress=None,
-                     router_path="auto", edition=None):
+                     router_path="auto", edition=None, prior_result=None):
     """Run the canonical MCQ/written importer; explicit selection is never a fallback.
 
     JSON-safe result; absent means supported but not found, not_extracted means
@@ -84,6 +84,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
             conn.executescript(SCHEMA.read_text(encoding="utf-8"))
             progress("extracting")
             with conn:
+                if prior_result is not None:
+                    _restore_result(conn, root / "repository", prior_result)
                 configuration = extract_into(conn, source, root / "repository", route, scheme=scheme, router_path=router_path)
             if conn.execute("PRAGMA foreign_key_check").fetchone():
                 raise ValueError("Extraction failed database validation.")
@@ -114,12 +116,13 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
                                 for row in conn.execute("SELECT relative_path,media_type FROM local_file WHERE media_type <> 'application/pdf' ORDER BY id")]
             for feature, table in (("paper", "paper"), ("questions", "question"), ("math", "content_math"),
                                    ("mark_scheme", "mark_scheme")):
-                if feature == "mark_scheme" and scheme is None:
+                if feature == "mark_scheme" and scheme is None and not records[table]:
                     continue
                 result["features"][feature] = {"state": "present" if records[table] else "absent"}
             for feature, kinds in (("tables", {"table"}), ("diagrams", {"figure", "graph", "matching"})):
                 result["features"][feature] = {"state": "present" if any(row["kind"] in kinds for row in records["content_block"]) else "absent"}
-            result["status"] = "needs_review" if any(run["state"] == "needs_review" for run in result["runs"]) else "succeeded"
+            alignment_review = any(r["state"] in {"pending", "needs_review"} for r in records.get("mark_scheme_alignment", []))
+            result["status"] = "needs_review" if alignment_review or any(run["state"] == "needs_review" for run in result["runs"]) else "succeeded"
     except Exception as error:
         result["errors"].append({"code": "extraction_failed", "message": str(error), "type": type(error).__name__})
         for feature in ("paper", "questions", "math", "tables", "diagrams"):
@@ -127,3 +130,34 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
         if scheme_data is not None:
             result["features"]["mark_scheme"] = {"state": "failed"}
     return result
+
+
+def _restore_result(conn, library, prior):
+    """Restore the bank's canonical envelope for incremental worker requests.
+
+    No SQL from the envelope is executed. Schema/table/column allowlists come
+    from this build. Existing extraction and alignment provenance is preserved.
+    The host retains original PDFs; the envelope contains non-PDF assets only.
+    """
+    from local_store import LocalStore
+    if prior.get("api_version") != API_VERSION or prior.get("status") not in {"succeeded", "needs_review"}:
+        raise ValueError("Incremental extraction requires a successful canonical API result.")
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+    if not conn.in_transaction:
+        conn.execute("BEGIN")
+    conn.execute("PRAGMA defer_foreign_keys=ON")
+    for table, rows in prior["records"].items():
+        if table not in tables:
+            raise ValueError("Unknown table in previous extraction result.")
+        columns = {r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')}
+        for row in rows:
+            if not row or set(row) - columns:
+                raise ValueError("Unknown columns in previous extraction result.")
+            names = ",".join(f'"{c}"' for c in row)
+            bindings = ",".join("?" for c in row)
+            conn.execute(f'INSERT INTO "{table}"({names}) VALUES({bindings})', tuple(row.values()))
+    store = LocalStore(conn, library)
+    for asset in prior.get("assets", []):
+        store.file_bytes(asset["path"], base64.b64decode(asset["base64"], validate=True), asset["media_type"])
+    if conn.execute("PRAGMA foreign_key_check").fetchone():
+        raise ValueError("Previous result has inconsistent references.")

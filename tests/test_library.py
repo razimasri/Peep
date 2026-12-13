@@ -81,3 +81,58 @@ class LibraryTests(unittest.TestCase):
             legacy = folder / "my-library.db"
             legacy.touch()
             self.assertEqual(find_database(folder), legacy)
+
+    def test_incremental_scheme_publication_preserves_question_ids(self):
+        from synthetic_paper import written_scheme_pdf
+        qp = extract_document(written_pdf(), "0654_s25_qp_32.pdf")
+        late = extract_document(written_scheme_pdf(), "0654_s25_ms_32.pdf", prior_result=qp)
+        self.assertNotEqual(late["status"], "failed", late["errors"])
+        def sources(result):
+            return [dict(sha256=f["sha256"], byte_count=f["byte_count"], relative_path=f["relative_path"],
+                         media_type=f["media_type"], name=str(i), kind="other", intake={})
+                    for i, f in enumerate(result["records"]["local_file"]) if f["media_type"] == "application/pdf"]
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+            # Offset IDs with an unrelated paper to exercise all remapped references.
+            first = extract_document(question_pdf(), "0654_m25_qp_12.pdf")
+            with conn:
+                append_import(conn, first["records"], sources(first))
+                append_import(conn, qp["records"], sources(qp))
+            before = conn.execute("SELECT * FROM question_revision").fetchall()
+            with conn:
+                append_import(conn, late["records"], sources(late), prior_records=qp["records"])
+            self.assertEqual(before, conn.execute("SELECT * FROM question_revision").fetchall())
+            self.assertEqual(conn.execute("SELECT count(*) FROM mark_entry").fetchone(), (2,))
+            self.assertFalse(conn.execute("PRAGMA foreign_key_check").fetchall())
+            raw = conn.execute("SELECT inputs_json,result_json FROM mark_scheme_alignment WHERE state <> 'stale'").fetchone()
+            inputs, result = map(json.loads, raw)
+            self.assertEqual(inputs["paper_id"], conn.execute("SELECT paper_id FROM question WHERE id=2").fetchone()[0])
+            for link in result["links"]:
+                self.assertIsNotNone(conn.execute("SELECT 1 FROM part_mark_entry WHERE part_id=? AND entry_id=?",
+                                                 (link["part_id"], link["entry_id"])).fetchone())
+            with conn:
+                conn.execute("UPDATE question_revision SET review_state='approved' WHERE id=2")
+            with self.assertRaisesRegex(ValueError, "changed in the library"):
+                with conn:
+                    append_import(conn, late["records"], sources(late), prior_records=qp["records"])
+
+    def test_pending_scheme_publication_then_question_paper(self):
+        from synthetic_paper import written_scheme_pdf
+        pending = extract_document(written_scheme_pdf(), "0654_s25_ms_32.pdf")
+        paired = extract_document(written_pdf(), "0654_s25_qp_32.pdf", prior_result=pending)
+        self.assertNotEqual(paired["status"], "failed", paired["errors"])
+        def sources(result):
+            return [dict(sha256=f["sha256"], byte_count=f["byte_count"], relative_path=f["relative_path"],
+                         media_type=f["media_type"], name=str(i), kind="other", intake={})
+                    for i, f in enumerate(result["records"]["local_file"]) if f["media_type"] == "application/pdf"]
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.executescript(SCHEMA.read_text(encoding="utf-8"))
+            with conn:
+                append_import(conn, pending["records"], sources(pending))
+            with conn:
+                append_import(conn, paired["records"], sources(paired), prior_records=pending["records"])
+            self.assertEqual(conn.execute("SELECT count(*) FROM mark_entry").fetchone(), (2,))
+            self.assertEqual(conn.execute("SELECT count(*) FROM question").fetchone(), (1,))
+            self.assertFalse(conn.execute("PRAGMA foreign_key_check").fetchall())

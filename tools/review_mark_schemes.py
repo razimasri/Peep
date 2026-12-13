@@ -11,6 +11,7 @@ from pathlib import Path
 import random
 import re
 import sys
+import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -29,6 +30,17 @@ def select(args):
         if match:
             strata[(match[1], 2000 + int(match[2]), match[3][0])].append(str(path.resolve()))
     rng = random.Random(args.seed)
+    # Hash before randomization so duplicate copies cannot bias selection.
+    seen = set()
+    for key, paths in strata.items():
+        unique = []
+        for name in paths:
+            digest = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+            if digest not in seen:
+                seen.add(digest)
+                unique.append(name)
+        strata[key] = unique
+    strata = {key: paths for key, paths in strata.items() if paths}
     keys = sorted(strata)
     rng.shuffle(keys)
     # Avoid adjacent same-subject draws while other subjects remain available.
@@ -120,6 +132,95 @@ def compare(args):
                       "discrepancies": {o["filename"]: o["reference_discrepancies"] for o in outcomes if o.get("reference_discrepancies")}}, indent=2))
 
 
+def compare_complete(reference, actual):
+    """Compare every reference group and semantic structure, never just needles.
+
+    Paraphrased independent references may require AI adjudication against the
+    original. A text difference or unresolved rule cannot be called reconciled.
+    Geometry and arbitrary ordering are excluded; variant scope is not.
+    """
+    if reference.get("reference_version") != 2 or reference.get("complete") is not True:
+        raise ValueError("A complete v2 independent reference is required.")
+
+    def key(group, expected=False):
+        return (group.get("paper_scope", reference.get("paper_scope") if expected else None),
+                group["label"] if expected else group["printed_label"],
+                group["page"] if expected else group["rules"]["source"]["page_index"] + 1)
+
+    def text(value):
+        if isinstance(value, list):
+            value = " ".join(value)
+        return " ".join(unicodedata.normalize("NFKC", value or "").split())
+
+    def rules(value):
+        result = []
+        for rule in value:
+            if rule.get("kind") == "count_to_marks" and "bands" in rule:
+                result.extend({"kind": "count_to_marks", **band} for band in rule["bands"])
+            else:
+                result.append({k: v for k, v in rule.items() if k not in {"source_text", "evidence"}})
+        return sorted((json.dumps(r, sort_keys=True) for r in result))
+
+    # A single document scope may be implicit on captured entries. Never infer
+    # one common scope when the reference explicitly contains multiple scopes.
+    implicit = reference.get("paper_scope")
+    expected, found, duplicates = {}, {}, []
+    for group in reference["groups"]:
+        k = key(group, True)
+        if k in expected:
+            raise ValueError("Duplicate reference group identity.")
+        expected[k] = group
+    for entry in actual["entries"]:
+        k = key(entry)
+        if k[0] is None and implicit:
+            k = (implicit, *k[1:])
+        if k in found:
+            duplicates.append(k)
+        found[k] = entry
+    differences = []
+    for k in sorted(expected.keys() & found.keys()):
+        r, a = expected[k], found[k]
+        fields = {}
+        if r.get("maximum_marks") != a["maximum_marks"]:
+            fields["maximum_marks"] = {"reference": r.get("maximum_marks"), "actual": a["maximum_marks"]}
+        answer = r.get("answer", " ".join(p["text"] for p in r.get("points", [])))
+        if text(answer) != text(a["answer_text"]):
+            fields["answer"] = {"reference": answer, "actual": a["answer_text"], "state": "requires_source_adjudication"}
+        if text(r.get("guidance")) != text(a["guidance_text"]):
+            fields["guidance"] = {"reference": r.get("guidance"), "actual": a["guidance_text"]}
+        associations = sorted(p["label"] for p in a["rules"].get("associations", []))
+        if sorted(r.get("associations", [])) != associations:
+            fields["associations"] = {"reference": r.get("associations", []), "actual": associations}
+        if rules(r.get("logic", [])) != rules(a["rules"].get("semantics", {}).get("rules", [])):
+            fields["logic"] = {"reference": r.get("logic", []), "actual": a["rules"].get("semantics", {}).get("rules", [])}
+        if r.get("unresolved") or a["rules"].get("unresolved"):
+            fields["unresolved"] = {"reference": r.get("unresolved", []), "actual": a["rules"].get("unresolved", [])}
+        if fields:
+            differences.append({"group": k, "fields": fields})
+    return {"reference_groups": len(expected), "captured_groups": len(actual["entries"]),
+            "missing": sorted(expected.keys() - found.keys()), "extra": sorted(found.keys() - expected.keys()),
+            "duplicates": duplicates, "differences": differences,
+            "groups_reconciled": not (expected.keys() ^ found.keys() or duplicates or differences),
+            "fully_reconciled": not (expected.keys() ^ found.keys() or duplicates or differences or reference.get("resources")),
+            "document_resources": {"reference": reference.get("resources", []), "state": "source_preserved_not_semantically_reconciled"}}
+
+
+def complete(args):
+    import pymupdf
+    from importers.cambridge.evidence import page_evidence
+    from importers.cambridge.mark_scheme import extract_scheme
+    reference = json.loads(args.reference.read_text(encoding="utf-8"))
+    if hashlib.sha256(args.source.read_bytes()).hexdigest() != reference["source_sha256"]:
+        raise ValueError("Reference does not describe these source bytes.")
+    structure = json.loads(args.structure.read_text(encoding="utf-8")) if args.structure else []
+    with pymupdf.open(args.source) as pdf:
+        result = extract_scheme([page_evidence(p) for p in pdf], structure)
+    report = compare_complete(reference, result)
+    write(args.output / (args.source.stem + ".complete-comparison.json"), report)
+    write(args.output / (args.source.stem + ".heuristic.json"), result)
+    print(json.dumps({k: v for k, v in report.items() if k not in {"differences", "document_resources"}}, indent=2))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="action", required=True)
@@ -132,10 +233,14 @@ def main():
     comparison = subs.add_parser("compare")
     comparison.add_argument("manifest", type=Path)
     comparison.add_argument("reference", type=Path)
-    for sub in (pick, inspect_parser, comparison):
+    full = subs.add_parser("complete")
+    full.add_argument("source", type=Path)
+    full.add_argument("reference", type=Path)
+    full.add_argument("--structure", type=Path, help="Independent QP structure exported from the bank")
+    for sub in (pick, inspect_parser, comparison, full):
         sub.add_argument("--output", type=Path, default=ROOT / "generated/mark-scheme-development")
     args = parser.parse_args()
-    {"select": select, "inspect": inspect, "compare": compare}[args.action](args)
+    {"select": select, "inspect": inspect, "compare": compare, "complete": complete}[args.action](args)
 
 
 if __name__ == "__main__":

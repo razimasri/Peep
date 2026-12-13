@@ -16,7 +16,7 @@ class Component:
 # Boundaries follow executable stages, not hypothetical future capabilities.
 COMPONENTS = {
     "metadata": Component(2),  # shared filename claims, printed identity and resource categories
-    "classification": Component(3, dependencies=("metadata",)),  # specimens remain catalogue-only; ordinary alpha routes are unchanged
+    "classification": Component(4, dependencies=("metadata",)),  # historical written covers may omit a paper maximum
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "page_text": Component(dependencies=("glyphs",)),  # page_evidence
     "mcq_layout": Component(dependencies=("page_text", "classification")),
@@ -28,7 +28,8 @@ COMPONENTS = {
     "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
     "figure_capture": Component(),  # pdf_vectors / retained_svg
     "mcq_scheme": Component(dependencies=("page_text", "metadata")),
-    "written_scheme": Component(2, dependencies=("page_text", "metadata")),
+    "written_scheme": Component(3, dependencies=("page_text", "metadata", "written_layout")),
+    "scheme_alignment": Component(dependencies=("written_scheme", "written_layout")),
 }
 
 PIPELINES = {
@@ -36,6 +37,7 @@ PIPELINES = {
     "written": ("written_artwork", "figure_capture"),
     "mark_scheme": ("mcq_scheme",),
     "written_mark_scheme": ("written_scheme",),
+    "scheme_alignment": ("scheme_alignment",),
 }
 
 

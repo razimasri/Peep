@@ -126,20 +126,33 @@ function existing() {
     reusable: new Set(documents.filter((source) => !source.state && !source.papers.some((key) =>
       source.kind === "question_paper" && bank.identities.has(key))).map((source) => source.sha256)),
     keys: bank.identities,
+    async paperRecord(key) {
+      const source = bank.documents.find(doc => doc.kind === "question_paper" && doc.papers.includes(key));
+      if (!source?.snapshotPath) return null;
+      const result = await savedResult(bank, source);
+      return { key, sha256: source.sha256, identity: JSON.parse(key), result };
+    },
     async schemes(paperGroups) {
       const results = [];
-      for (const source of bank.documents.filter((doc) => doc.kind === "mark_scheme" && !doc.state && doc.papers.some((key) => paperGroups.has(key)))) {
+      for (const source of bank.documents.filter((doc) => doc.kind === "mark_scheme" && doc.papers.some((key) => paperGroups.has(key)))) {
         const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
         if (!file) continue;
         for (const key of new Set(source.papers.filter((key) => paperGroups.has(key)))) {
           const paper = JSON.parse(key);
           results.push({ ...source, file: new File([file], source.name, {type: "application/pdf"}),
-            classification: { kind: source.kind, paper, series: paper.slice(0, 4) } });
+            classification: { kind: source.kind, paper, series: paper.slice(0, 4) },
+            extraction_result: source.snapshotPath ? await savedResult(bank, source) : null });
         }
       }
       return results;
     },
   };
+}
+
+async function savedResult(bank, source) {
+  const file = await bank.files.repositoryFile(source.snapshotPath);
+  if (!file || await digest(file) !== source.snapshot) throw new Error("Saved extraction is missing or changed. Reopen the library and retry.");
+  return JSON.parse(await file.text());
 }
 
 function showPaper(key) {

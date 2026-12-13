@@ -60,10 +60,10 @@ def inspect_document(data, filename, *, router_path='auto'):
         result['series'] = ['Cambridge', metadata['syllabus'][0], 2000 + int(metadata['year']), metadata['session']]
         if metadata['paper']:
             result['paper'] = [*result['series'], metadata['paper'], metadata['timezone'] or '']
-    if result['kind'] == 'question_paper' and not result['specimen'] and 'paper' in result:
+    if result['kind'] in {'question_paper', 'mark_scheme'} and not result['specimen'] and 'paper' in result:
         from .kernel import resolve_route
         try:
-            route = resolve_route(filename, cover, router_path=router_path)
+            route = resolve_route(filename, cover, router_path='auto' if result['kind'] == 'mark_scheme' else router_path)
         except ValueError as error:
             result['capability']['reason'] = str(error)
         else:
