@@ -9,7 +9,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from importers.browser_api import extract_document
 from importers.cambridge.evidence import page_evidence
-from importers.cambridge.mark_scheme import extract_scheme
+from importers.cambridge.mark_scheme import extract_scheme, ensure_scheme_schema
 from synthetic_paper import written_pdf, written_scheme_pdf
 
 
@@ -40,6 +40,26 @@ class MarkSchemeTests(unittest.TestCase):
         self.assertFalse(set(owned) & set(unassigned))
         self.assertEqual(len(owned), len(set(owned)))
 
+    def test_allocation_and_rubric_in_one_pdf_span(self):
+        with pymupdf.open() as pdf:
+            page = pdf.new_page()
+            for x, text in ((50, "Question"), (180, "Answer"), (350, "Marks"), (450, "Partial Marks")):
+                page.insert_text((x, 70), text)
+            page.insert_text((60, 105), "1(a)")
+            page.insert_text((120, 105), "correct result")
+            page.insert_text((360, 105), "2 B1")
+            page.insert_text((405, 105), "for correct method")
+            page.insert_text((60, 140), "1(b)")
+            page.insert_text((120, 140), "follow through result")
+            page.insert_text((360, 140), "1 FT")
+            page.insert_text((405, 140), "their earlier answer")
+            result = extract_scheme([page_evidence(page)])
+        a, b = result["entries"]
+        self.assertEqual(a["maximum_marks"], 2)
+        self.assertEqual(a["guidance_text"], "B1 for correct method")
+        self.assertEqual(b["maximum_marks"], 1)
+        self.assertEqual(b["guidance_text"], "FT their earlier answer")
+
     def test_unknown_layout_preserves_rubric(self):
         result = self.capture(written_scheme_pdf(table=False))
         self.assertEqual(result["variant"], "unresolved_source")
@@ -64,6 +84,39 @@ class MarkSchemeTests(unittest.TestCase):
         result = extract_document(written_pdf(), "0654_s25_qp_32.pdf",
                                   scheme_data=written_scheme_pdf(code="0654/33"), scheme_filename="0654_s25_ms_33.pdf")
         self.assertEqual(result["status"], "failed")
+
+    def test_rotated_pdf_uses_reading_coordinates_but_retains_source(self):
+        with pymupdf.open(stream=written_scheme_pdf(), filetype="pdf") as original:
+            # Imitate the historical landscape construction: content is quarter
+            # turned in native coordinates and page rotation restores reading.
+            with pymupdf.open() as rotated:
+                for source in original:
+                    page = rotated.new_page(width=source.rect.height, height=source.rect.width)
+                    page.show_pdf_page(page.rect, original, source.number, rotate=90)
+                    page.set_rotation(90)
+                evidence = [page_evidence(p) for p in rotated]
+                actual = extract_scheme(evidence)
+        self.assertEqual([e["printed_label"] for e in actual["entries"]], ["1(a)", "1(b)"])
+        self.assertEqual(actual["entries"][0]["maximum_marks"], 2)
+        self.assertEqual(actual["pages"], evidence)
+        self.assertEqual(actual["pages"][1]["rotation"], 90)
+        for entry in actual["entries"]:
+            x0, y0, x1, y1 = entry["bbox"]
+            self.assertTrue(0 <= x0 < x1 <= evidence[1]["width"])
+            self.assertTrue(0 <= y0 < y1 <= evidence[1]["height"])
+
+    def test_legacy_structure_migration_preserves_unknown_and_rolls_back(self):
+        with sqlite3.connect(":memory:") as conn:
+            conn.execute("CREATE TABLE mark_scheme(id INTEGER PRIMARY KEY, general_guidance TEXT)")
+            conn.execute("INSERT INTO mark_scheme VALUES(1, 'legacy guidance')")
+            conn.commit()
+            conn.execute("BEGIN")
+            ensure_scheme_schema(conn)
+            ensure_scheme_schema(conn)
+            self.assertEqual(conn.execute("SELECT general_guidance, structure_json FROM mark_scheme").fetchone(),
+                             ("legacy guidance", "{}"))
+            conn.rollback()
+            self.assertNotIn("structure_json", {r[1] for r in conn.execute("PRAGMA table_info(mark_scheme)")})
 
 
 if __name__ == "__main__":

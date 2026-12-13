@@ -39,8 +39,11 @@ exam year is recorded, with publication version `unverified`, until an edition i
 identified/supplied. This does not invent a syllabus edition from a filename.
 Classification behaviour is revision 2; the underlying layout/notation versions
 are unchanged. Configuration and resolved route are preserved on new runs.
-Written mark schemes can be kept as original source PDFs. Their answer
-extraction remains unsupported. `browser-bank.js` publishes each successful or
+Written mark schemes can be kept as original source PDFs. Matching written
+schemes submitted through the API or native adapter now use shared conservative
+table/source capture with explicit unresolved scoring logic; automatic written
+pairing in import review remains future work. See [the contract](mark-schemes.md).
+`browser-bank.js` publishes each successful or
 reviewable paper to a folder-specific IndexedDB library in one transaction with its original PDFs and
 canonical API envelope, including runs, exact component snapshots and retained
 assets. The documents store deduplicates by SHA-256. The papers store has a

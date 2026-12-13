@@ -21,11 +21,14 @@ baseline. Dependencies use component names, not file hashes or application versi
 | mcq_artwork | MCQ layout ownership plus `CambridgeStore.artwork`: retained figures and components |
 | written_artwork | `page_artwork`, `CambridgeStore.artwork`: tables/diagrams and retained components |
 | mcq_scheme | `scheme_rows`, `Importer.scheme`: MCQ answers, guidance and proposed question links |
+| written_scheme | `cambridge/mark_scheme.py`: table row groups, source evidence and unresolved marking structure |
 
 Shared notation changes can require bumps to both notation components. Shared
 layout normalization changes can require bumps to both layouts. There are no
-implemented deterministic syllabus, mapping, report, threshold, or written mark
-scheme extractors to version yet. Historical vision benchmark assemblers are
+implemented deterministic syllabus, mapping, report or threshold extractors to
+version yet. Written schemes have conservative table/source capture, not a
+complete scoring interpreter; see [the contract](mark-schemes.md).
+Historical vision benchmark assemblers are
 reference tooling, not the deterministic import pipeline; their runs remain
 unknown unless they explicitly supply truthful provenance. PDF diagnostic and
 presentation rendering are outside the semantic dependency graph.

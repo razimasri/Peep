@@ -28,7 +28,7 @@ COMPONENTS = {
     "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
     "figure_capture": Component(),  # pdf_vectors / retained_svg
     "mcq_scheme": Component(dependencies=("page_text", "metadata")),
-    "written_scheme": Component(dependencies=("page_text", "metadata")),
+    "written_scheme": Component(2, dependencies=("page_text", "metadata")),
 }
 
 PIPELINES = {
