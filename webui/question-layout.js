@@ -1,5 +1,18 @@
 import { element } from "./ui.js";
 
+// Avoid repeating semantic choice rows already displayed in a table.
+export function choiceInTable(choice, blocks) {
+  const normalize = value => String(value ?? "").replace(/\s+/g, " ").trim();
+  if (!choice.blocks.length || choice.blocks.some(block => block.asset || block.table ||
+      block.kind !== "text" || block.runs.some(run => run.latex != null))) return false;
+  const texts = choice.blocks.map(block => normalize(block.runs.map(run => run.text ?? "").join("")));
+  if (texts[0] === normalize(choice.label)) texts.shift();
+  const text = normalize(texts.join(" "));
+  if (!text) return false;
+  return blocks.some(block => block.table?.cells.some(row =>
+    normalize(row[0]) === normalize(choice.label) && normalize(row.slice(1).join(" ")) === text));
+}
+
 export function nativeTable(model) {
   const table = element("table", "", "question-semantic-table");
   const headers = Array.isArray(model.header_rows) ? model.header_rows : [];
