@@ -43,7 +43,26 @@ export function nativeTable(model) {
   // Header metadata replaces the first matrix row, including multi-tier headers.
   for (const cells of model.cells.slice(headers.length ? 1 : 0)) {
     const row = element("tr");
-    for (const value of cells) row.append(element("td", value ?? ""));
+    for (const value of cells) {
+      const cell = element("td");
+      let previousLeader = false;
+      String(value ?? "").split("\n").forEach((line, index) => {
+        const isLeader = /^\s*(?:[.\u00b7\u2026]\s*){5,}$/.test(line);
+        if (index && !isLeader && !previousLeader) cell.append(document.createTextNode("\n"));
+        previousLeader = isLeader;
+        // Dotted response leaders are writing spans, not wrapping prose.
+        if (isLeader) {
+          const span = element("span", "", "table-answer-span");
+          const leader = element("span", line.trim(), "table-answer-leader");
+          leader.setAttribute("aria-hidden", "true");
+          span.setAttribute("role", "img");
+          span.setAttribute("aria-label", "Answer space");
+          span.append(leader);
+          cell.append(span);
+        } else cell.append(document.createTextNode(line));
+      });
+      row.append(cell);
+    }
     body.append(row);
   }
   table.append(body);
@@ -89,7 +108,7 @@ export function compositeFigure(block, parent, blocks, image, current) {
     svg.append(foreign);
   }
   const figure = element("figure");
-  const status = element("figcaption", "Loading figure…");
+  const status = element("figcaption", "Loading figureâ€¦");
   artwork.addEventListener("error", () => {
     if (current()) { status.textContent = "Figure unavailable. See the original PDF."; figure.append(status); }
   });

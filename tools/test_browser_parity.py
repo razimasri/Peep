@@ -358,11 +358,11 @@ def switch_library(page, name):
 
     # Both services restart for each opened library. Pause their scheduling so
     # another scan cannot begin between Playwright's click and the switch guard.
+    if not page.locator("#activity").is_visible():
+        page.locator("#activity-toggle").click()
     maintenance = page.locator("#whiskers-toggle")
     if maintenance.is_enabled() and maintenance.inner_text() == "Pause":
         maintenance.click()
-    if not page.locator("#activity").is_visible():
-        page.locator("#activity-toggle").click()
     watcher = page.locator("#pause-watch")
     if watcher.inner_text() == "Pause watching":
         watcher.click()
@@ -435,16 +435,18 @@ def check_workspace(page, output, data, written, scheme, portable):
     scheme_picker.select_option(label="0654_m25_ms_12.pdf")
     expect(scheme_checkbox).to_be_disabled()
     page.evaluate("""() => {
-      const status = document.querySelector('#batch-status');
-      window.visibleImportPhases = [];
+      const progress = document.querySelector('#overall-progress');
+      window.importProgressSeen = false;
       new MutationObserver(() => {
-        if (status.getClientRects().length) visibleImportPhases.push(status.textContent);
-      }).observe(status, { childList: true });
+        if (progress.getClientRects().length && progress.hasAttribute('value') && progress.max > 0) window.importProgressSeen = true;
+      }).observe(progress, { attributes: true });
     }""")
     page.locator("#start-import").click()
     expect(page.locator("#activity")).to_be_visible()
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
-    page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting document'))")
+    page.wait_for_function("importProgressSeen")
+    expect(page.locator("#batch-status")).to_have_text("Importing documents…")
+    expect(page.locator("#activity progress")).to_have_count(1)
     page.locator("#close-activity").click()
     page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
         document.querySelector('#question-count').textContent === '2 questions'""")
@@ -489,8 +491,8 @@ def check_workspace(page, output, data, written, scheme, portable):
       window.inspectionCalls = 0;
       window.checkProgressSeen = false;
       new MutationObserver(() => {
-        if (!document.getElementById('watch-progress').hidden) window.checkProgressSeen = true;
-      }).observe(document.getElementById('watch-progress'), {attributes: true});
+        if (document.getElementById('overall-progress').hasAttribute('value')) window.checkProgressSeen = true;
+      }).observe(document.getElementById('overall-progress'), {attributes: true});
       ExtractionClient.prototype.inspect = function (...args) {
         window.inspectionCalls++;
         return inspect.apply(this, args);

@@ -94,8 +94,9 @@ has no classification evidence.
    While the tab remains open, Peep checks the import folder and database every ten
    seconds, including subfolders, without opening the dialog. Changed files prepare
    a review using the Python worker; unchanged files reuse their identity checks.
-   Activity shows the current file, runtime phase, document progress and review
-   summary. The same progress appears in the import dialog, which can be closed
+   Activity shows one overall progress bar and a completed/total count for checks,
+   imports and library updates. Check and import labels stay steady while files are
+   processed. The import dialog also shows check progress and can be closed
    while checking continues. **Pause watching** stops automatic checks; cancelling
    a check also pauses watching until **Resume watching** is selected. Failed
    folder/database checks retry with backoff up to two minutes.
@@ -111,9 +112,9 @@ has no classification evidence.
    paper. A verified unattached scheme can be captured pending its question paper.
    A later scheme reuses the library's saved question structure.
 4. Choose **Start import**. The Activity drawer shows each queued document and reports
-   runtime startup, dependency loading, extraction, publication and the final
-   state. Close the drawer to browse elsewhere while processing continues. Reopen it
-   from the toolbar to retry or cancel unfinished work.
+   the overall progress and each document's final state. Close the drawer to browse
+   elsewhere while processing continues. Reopen it from the toolbar to retry or
+   cancel unfinished work.
 5. Imported questions appear in Questions after Peep verifies the saved
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
@@ -198,10 +199,12 @@ available for inspection. Recover older browser imports through Settings.
 ## Whiskers background maintenance
 
 Whiskers is Peep's canonical extraction engine. Opening a writable library starts
-one background maintenance job at a time. The sidebar shows activity, outdated
-documents remaining, documents updated this session, failures and Pause/Resume.
-Pause finishes the current document; closing the tab stops work. Activity shows
-failure reasons. Imports take priority between maintenance documents.
+one background maintenance job at a time. Activity brings imports, library checks
+and library updates together. Library updates shows plain-language progress,
+documents remaining, documents updated this session, items needing attention and
+Pause/Resume. Filenames, processing phases and full error messages are available
+under **Technical details**. Pause finishes the current document; closing the tab
+stops work. Imports take priority between maintenance documents.
 
 Browsing a question prioritises its outdated paper and dependent scheme. Idle
 work progressively handles the rest of the library, including unknown component

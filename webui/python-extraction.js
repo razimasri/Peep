@@ -1,7 +1,7 @@
 ﻿import { ExtractionClient } from "./extraction-client.js";
 import { publishImport } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
-import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, documentTypes, downloadResult, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const phases = {
@@ -51,7 +51,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let paused = false;
   let fingerprint;
   let databaseStamp;
-  let checkingFile = "";
+  let currentBatch = [];
   let completed = 0;
   let total = 0;
   let failures = 0;
@@ -60,20 +60,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function renderCheckSummary() {
     const waiting = review.filter((item) => item.classification && !item.blocked).length;
-    $("watch-summary").textContent = ["review", "scan"].includes(working) ? " · Checking library"
+    $("watch-summary").textContent = working === "review" ? " · Checking documents"
       : waiting ? ` · ${waiting} to review` : "";
   }
 
   function reportCheck(message) {
-    $("import-status").textContent = message;
-    $("watch-status").textContent = message;
+    if ($("import-status").textContent !== message) $("import-status").textContent = message;
+    if ($("watch-status").textContent !== message) $("watch-status").textContent = message;
     renderCheckSummary();
-    for (const id of ["import-progress", "watch-progress"]) {
-      const progress = $(id);
-      progress.hidden = !["review", "scan"].includes(working);
-      progress.max = Math.max(total, 1);
-      if (working === "review" && total) progress.value = completed;
-      else progress.removeAttribute("value");
+    const progress = $("import-progress");
+    progress.hidden = !["review", "scan"].includes(working);
+    progress.max = Math.max(total, 1);
+    if (working === "review" && total) progress.value = completed;
+    else progress.removeAttribute("value");
+    if (["review", "scan"].includes(working)) {
+      setActivityProgress("checks", { completed: Math.min(completed, total), total,
+        active: true, indeterminate: !total });
     }
   }
 
@@ -88,12 +90,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   const client = new ExtractionClient(({ phase }) => {
     const message = phases[phase];
-    if (working === "review") reportCheck(checkingFile ? `${checkingFile} · ${message}` : message);
+    if (working === "review") reportCheck("Checking documents…");
     if (working === "diagnostics") $("runtime-status").textContent = message;
     if (working === "import" && active) {
       active.message = message;
-      $("batch-status").textContent = `${active.document.file.name} · ${message}`;
-      $("job-announcement").textContent = $("batch-status").textContent;
       renderActivity();
     }
   });
@@ -114,7 +114,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("check-runtime").disabled = Boolean(kind);
     if (!["review", "scan"].includes(kind)) {
       $("import-progress").hidden = true;
-      $("watch-progress").hidden = true;
+      setActivityProgress("checks", { active: false, indeterminate: false });
     }
     renderCheckSummary();
     updateStart();
@@ -226,6 +226,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     renderReview();
     $("retry-review").hidden = true;
     if (!entries.length) {
+      setActivityProgress("checks", { completed: 0, total: 0, active: false, indeterminate: false });
       reportCheck("The import folder is empty. Watching for new files.");
       return true;
     }
@@ -236,16 +237,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     interrupted = false;
     completed = 0;
     total = eligible.length;
-    checkingFile = "";
     setWorking("review");
-    reportCheck("Checking extraction runtime…");
+    reportCheck("Checking documents…");
     try {
       await client.initialize();
       for (const [index, item] of eligible.entries()) {
         if (interrupted) return;
         total = eligible.length;
-        checkingFile = `Checking ${index + 1} of ${total} · ${item.file.name}`;
-        reportCheck(checkingFile);
+        reportCheck("Checking documents…");
         const cacheKey = JSON.stringify([item.path, stamp(item.file), options.router_path]);
         try {
           let cached = inspections.get(cacheKey);
@@ -282,7 +281,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.message = `Could not identify the PDF. ${error.message}`;
         }
         completed = index + 1;
-        reportCheck(checkingFile);
+        reportCheck("Checking documents…");
       }
       if (interrupted) return;
 
@@ -374,15 +373,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function renderActivity() {
     $("activity-empty").hidden = Boolean(jobs.length);
-    const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length + (["scan", "review"].includes(working) ? 1 : 0);
-    $("active-count").hidden = !inProgress;
-    $("active-count").textContent = inProgress;
+    const inProgress = jobs.filter((job) => ["active", "queued"].includes(job.state)).length + (working === "review" ? 1 : 0);
+    setActivityCount("imports", inProgress);
+    if (currentBatch.length) setActivityProgress("imports", {
+      completed: currentBatch.filter(job => !["active", "queued", "cancelled"].includes(job.state)).length,
+      total: currentBatch.length, active: working === "import", indeterminate: false,
+    });
     $("activity-controls").hidden = working !== "import";
     $("cancel-import").disabled = interrupted;
     for (const job of jobs) {
       job.row.dataset.status = job.state;
       job.status.textContent = stateLabels[job.state];
-      job.note.textContent = job.message;
+      job.note.textContent = job.state === "active" ? "Importing…" : job.message;
       if (job.retryButton) job.retryButton.disabled = Boolean(working);
       if (job.renderedState === job.state) continue;
       job.renderedState = job.state;
@@ -463,13 +465,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
 
     job.message = "Saving to the library";
-    $("batch-status").textContent = job.message;
-    $("save-status").textContent = job.message;
     renderActivity();
     const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
     const warning = await publishImport(getBank(), client, source, paper, scheme ? catalogueRecord(scheme) : null,
       () => interrupted, containers, priorRecords);
-    $("save-status").textContent = "Saved to library";
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
     await refresh();
@@ -495,6 +494,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       return job.row;
     }));
     jobs.unshift(...batch);
+    currentBatch = batch;
     review = [];
     entries = [];
     priorityPath = undefined;
@@ -504,18 +504,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     dialog.close();
     interrupted = false;
     setWorking("import");
+    $("batch-status").textContent = "Importing documents…";
+    $("save-status").textContent = "Import in progress";
     openActivity(true);
     for (const job of batch) {
       if (interrupted) break;
       active = job;
       job.state = "active";
       job.message = job.document.classification.route ? "Preparing document" : "Catalogue only";
-      $("batch-status").textContent = `${job.document.file.name} · ${job.message}`;
       renderActivity();
       try {
         await runJob(job);
       } catch (error) {
-        $("save-status").textContent = interrupted ? "Save cancelled" : "Import failed. See Activity";
         if (!interrupted) {
           job.state = error.name === "ConstraintError" ? "skipped" : "failed";
           job.message = error.name === "ConstraintError" ? "Already imported in another tab."
@@ -523,7 +523,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (job.scheme && job.state === "failed") job.message += " You can retry with the paper alone.";
         }
       }
-      if (!interrupted) $("job-announcement").textContent = `${job.document.file.name} · ${stateLabels[job.state]}`;
     }
     for (const job of batch) {
       if (["active", "queued"].includes(job.state)) {
@@ -532,6 +531,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
     }
     if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the library.";
+    else $("job-announcement").textContent = "Import finished. Results are available in Activity.";
+    $("save-status").textContent = batch.some(job => ["failed", "partial", "cancelled"].includes(job.state))
+      ? "Import needs attention" : "Import complete";
     active = undefined;
     setWorking(undefined);
   }
@@ -548,7 +550,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (bank.dbHandle) {
         const nextStamp = stamp(await bank.dbHandle.getFile());
         if (databaseStamp !== undefined && databaseStamp !== nextStamp) {
-          reportCheck("Refreshing the library database…");
           if (await reload() === false) throw new Error("Could not refresh the library database.");
         }
         databaseStamp = nextStamp;
@@ -702,6 +703,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       entries = [];
       review = [];
       jobs.length = 0;
+      currentBatch = [];
+      setActivityProgress(null);
       priorityPath = undefined;
       stagedPath = undefined;
       pendingCopy = undefined;

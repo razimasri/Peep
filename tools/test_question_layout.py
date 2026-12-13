@@ -35,6 +35,20 @@ def main():
                 [{column:0,rowspan:2,text:'Index'},{column:1,colspan:2,text:'Header'}],
                 [{column:2,text:'Right'}]]});
               if(gaps.tHead.rows[1].cells.length!==2 || gaps.tHead.rows[1].cells[0].textContent!=='' || gaps.tHead.rows[1].cells[1].textContent!=='Right') throw Error('Header gaps or row spans');
+              const answers = nativeTable({cells:[['Malware','Description'],['.'.repeat(38)+'\\n'+'.'.repeat(38),'.'.repeat(107)+'\\n'+'.'.repeat(107)]]});
+              const answerHost = document.createElement('div'); answerHost.style.width='380px'; answerHost.append(answers); host.append(answerHost);
+              const leaders=[...answers.querySelectorAll('.table-answer-leader')];
+              if(leaders.length!==4) throw Error('Lost answer lines');
+              if(Math.abs(leaders[1].getBoundingClientRect().top-leaders[0].getBoundingClientRect().bottom)>1) throw Error('Extra blank answer line');
+              const heights=leaders.map(l=>l.getBoundingClientRect().height);
+              const widths=leaders.map(l=>l.getBoundingClientRect().width);
+              answerHost.style.width='240px';
+              leaders.forEach((l,i)=>{
+                if(l.getBoundingClientRect().height!==heights[i] || l.getBoundingClientRect().width>widths[i]+1 || l.getBoundingClientRect().right>l.closest('td').getBoundingClientRect().right) throw Error('Answer leader wrapped or overflowed');
+              });
+              answerHost.style.width='1400px';
+              if(leaders.some(l=>l.getBoundingClientRect().width>l.scrollWidth+1)) throw Error('Answer leader grew beyond source length');
+              if(answers.getBoundingClientRect().width>1401) throw Error('Answer leaders forced table width');
               const region = {document:1,page:0,box:[100,100,300,200]};
               const label = {id:2,runs:[{text:'axis '},{latex:'x^2'}]};
               const block = {asset:{path:'figure.svg',media_type:'image/svg+xml'},regions:[region],components:[

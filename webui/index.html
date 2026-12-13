@@ -34,11 +34,6 @@
         <a href="#assessments" data-view="assessments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="13" height="16" rx="2"/><path d="M9 3h7v4H9zM9 12h7m-7 4h5"/></svg>Assessments</a>
       </nav>
       <div class="sidebar-bottom">
-        <div class="whiskers" aria-label="Whiskers background maintenance">
-          <strong id="whiskers-status" role="status">Whiskers · Waiting for library</strong>
-          <small id="whiskers-detail"></small>
-          <button type="button" id="whiskers-toggle" title="Pause after the current document finishes">Pause</button>
-        </div>
         <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16m-11-2v4m6-9v4m-5-9v4"/></svg>Settings</a></nav>
       </div>
     </aside>
@@ -142,12 +137,27 @@
   </div>
 
   <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
-    <header class="panel-header"><h2 id="activity-title" tabindex="-1">Import activity</h2><button type="button" id="close-activity">Close</button></header>
-    <section class="dialog-body" aria-label="Whiskers activity"><h3>Whiskers</h3><p id="whiskers-outcome" class="muted">Background maintenance starts with the library.</p><ul id="whiskers-failures" class="item-list"></ul></section>
+    <header class="panel-header"><h2 id="activity-title" tabindex="-1">Activity</h2><button type="button" id="close-activity">Close</button></header>
+    <section id="activity-progress" class="dialog-body" aria-label="Overall progress">
+      <div class="actions"><strong>Overall progress</strong><span id="overall-progress-count" class="muted">No work queued</span></div>
+      <progress id="overall-progress" aria-label="Overall progress" max="1" value="0"></progress>
+      <p id="overall-progress-status" class="muted">No work in progress</p>
+    </section>
+    <section class="dialog-body whiskers" aria-labelledby="library-updates-title">
+      <div class="actions"><h3 id="library-updates-title">Library updates</h3><button type="button" id="whiskers-toggle" aria-label="Pause library updates" title="Pause after the current document finishes" disabled>Pause</button></div>
+      <p id="whiskers-status" role="status">Waiting for library</p>
+      <small id="whiskers-detail" class="muted"></small>
+      <p id="whiskers-notice" class="muted" hidden></p>
+      <details id="whiskers-diagnostics">
+        <summary>Technical details</summary>
+        <p id="whiskers-current" class="muted"></p>
+        <pre id="whiskers-error" hidden></pre>
+        <ul id="whiskers-failures" class="item-list"></ul>
+      </details>
+    </section>
     <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="cancel-import">Cancel remaining</button></div>
     <section id="library-watch" class="dialog-body" aria-label="Library checks" hidden>
-      <p id="watch-status" class="muted" role="status">Watching the library for changes.</p>
-      <progress id="watch-progress" aria-label="Library check progress" hidden></progress>
+      <p id="watch-status" class="muted" role="status" tabindex="0">Watching the library for changes.</p>
       <div class="actions"><button type="button" id="review-intake">Review import folder</button><button type="button" id="pause-watch">Pause watching</button></div>
       <p class="muted">Checks continue while this tab is open. New files wait for your review before import.</p>
     </section>

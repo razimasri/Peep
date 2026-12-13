@@ -1,6 +1,6 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
-import { digest } from './ui.js';
+import { digest, setActivityCount, setActivityProgress } from './ui.js';
 
 // One document at a time in the existing canonical Python execution worker.
 // A separate named lock prevents two tabs maintaining the same library.
@@ -8,32 +8,60 @@ export function installWhiskers({ busy, refresh }) {
   const status = document.getElementById('whiskers-status');
   const toggle = document.getElementById('whiskers-toggle');
   const detail = document.getElementById('whiskers-detail');
+  const notice = document.getElementById('whiskers-notice');
   let bank, timer, running = false, paused = false, updated = 0;
   let candidates = [], activity = 'Waiting for library', clock = 0, activeName = '';
+  let diagnostic = '', issue = '', renderedFailures = '';
+  let planned = false;
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
     if (!running) return;
-    activity = [activeName, phase.replaceAll('_', ' ')].filter(Boolean).join(' · ');
+    diagnostic = [activeName, phase.replaceAll('_', ' ')].filter(Boolean).join(' · ');
     render();
   });
   function render() {
     const changeBank = document.getElementById('change-bank');
     changeBank.dataset.maintenanceBusy = running ? 'true' : 'false';
     changeBank.disabled = running || changeBank.dataset.intakeBusy === 'true';
-    status.textContent = `Whiskers · ${paused ? (running && activeName ? `Pausing after ${activeName}` : 'Paused') : activity}`;
-    detail.textContent = `${candidates.length} outdated · ${updated} updated this session · ${candidates.filter(c => c.failure).length} failures`;
-    detail.title = candidates.filter(c => c.failure).map(c => `${c.name}: ${c.failure}`).join('\n');
-    document.getElementById('whiskers-outcome').textContent = activity;
-    document.getElementById('whiskers-failures').replaceChildren(...candidates.filter(c => c.failure).map(c => {
-      const item = document.createElement('li');
-      item.textContent = `${c.name}: ${c.failure}`;
-      return item;
-    }));
+    const label = paused ? (running && activeName ? 'Pausing after current document…' : 'Paused') : activity;
+    if (status.textContent !== label) status.textContent = label;
+    setActivityCount('updates', activeName ? 1 : 0);
+    setActivityProgress('updates', { completed: updated, total: updated + candidates.length,
+      active: !paused && !issue && (Boolean(activeName) || candidates.some(c => !c.failure && !c.blocked) || (!planned && running)),
+      indeterminate: !planned && running });
+    const failures = candidates.filter(c => c.failure);
+    detail.textContent = `${candidates.length} remaining · ${updated} updated this session`;
+    const attention = failures.every(c => /\breview\b/i.test(c.failure)) ? 'review' : 'attention';
+    notice.hidden = !failures.length && !issue;
+    notice.textContent = failures.length
+      ? `${failures.length} document${failures.length === 1 ? ' needs' : 's need'} ${attention}. Existing content kept.`
+      : issue ? 'Library updates stopped. Existing questions are still available.' : '';
+    document.getElementById('whiskers-current').textContent = diagnostic || 'No document is being updated.';
+    const error = document.getElementById('whiskers-error');
+    error.hidden = !issue;
+    error.textContent = issue;
+    // Preserve an open disclosure and its contents during progress updates.
+    const signature = JSON.stringify(failures.map(c => [c.document_id, c.name, c.failure]));
+    if (signature !== renderedFailures) {
+      renderedFailures = signature;
+      document.getElementById('whiskers-failures').replaceChildren(...failures.map(c => {
+        const item = document.createElement('li');
+        const name = document.createElement('p');
+        name.textContent = c.name;
+        const reason = document.createElement('pre');
+        reason.textContent = c.failure;
+        item.append(name, reason);
+        return item;
+      }));
+    }
     toggle.textContent = paused ? 'Resume' : 'Pause';
+    toggle.setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} library updates`);
+    toggle.title = paused ? 'Resume library updates' : 'Pause after the current document finishes';
     toggle.disabled = !bank?.dbHandle;
   }
   toggle.onclick = () => {
     paused = !paused;
+    if (!paused) issue = '';
     render();
     if (!paused) schedule(0);
   };
@@ -50,9 +78,12 @@ export function installWhiskers({ busy, refresh }) {
   }
   async function run(candidate) {
     activeName = candidate.name;
+    activity = 'Updating library…';
+    diagnostic = candidate.name;
+    render();
     await publishMaintenanceState(bank, client, candidate, 'running');
     if (candidate.action === 'align') {
-      activity = `Aligning ${candidate.name}`;
+      diagnostic = `Aligning ${candidate.name}`;
       render();
       await publishMaintenanceState(bank, client, candidate, 'align');
       updated++;
@@ -77,13 +108,13 @@ export function installWhiskers({ busy, refresh }) {
         throw new Error('MCQ scheme needs a saved canonical question-paper snapshot.');
       }
     }
-    activity = `Updating ${candidate.name}`;
+    diagnostic = `Updating ${candidate.name}`;
     render();
     const result = await client.extract(source.file, scheme?.file ?? null, options);
     const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
       result.runs?.every(run => run.state === 'succeeded');
     if (result.status !== 'succeeded' && !pendingScheme) throw new Error(result.errors?.map(e => e.message).join('; ') || 'Replacement requires extraction review.');
-    activity = `Saving ${candidate.name}`;
+    diagnostic = `Saving ${candidate.name}`;
     render();
     await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
     updated++;
@@ -96,32 +127,36 @@ export function installWhiskers({ busy, refresh }) {
       activity = 'Write access required'; render(); schedule(10000); return;
     }
     running = true;
+    if (!planned) activity = 'Checking library…';
     render();
     try {
       await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
         if (!lock) { activity = 'Working in another tab'; return; }
         candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
+        planned = true;
         if (paused || busy()) return;
         const candidate = candidates.find(c => !c.failure && !c.blocked);
         if (!candidate) {
-          activity = candidates.length ? 'Review required' : 'Up to date';
+          activity = candidates.length ? 'Needs attention' : 'Up to date';
           return;
         }
         try { await run(candidate); }
         catch (error) {
-          activity = `Kept previous content: ${candidate.name}`;
           candidate.failure = error.message;
           await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
         }
         candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
+        activity = candidates.some(c => !c.failure && !c.blocked) ? 'Updating library…'
+          : candidates.length ? 'Needs attention' : 'Up to date';
       });
     } catch (error) {
-      activity = error.message;
+      issue = error.message;
       // Infrastructure failures cannot trigger a busy retry loop.
       paused = true;
     } finally {
       running = false;
       activeName = '';
+      diagnostic = '';
       render();
       schedule(candidates.some(c => !c.failure && !c.blocked) ? 1500 : 15000);
     }
@@ -132,6 +167,9 @@ export function installWhiskers({ busy, refresh }) {
       clearTimeout(timer);
       client.cancel();
       bank = next; paused = false; updated = 0; candidates = [];
+      planned = false;
+      diagnostic = ''; issue = '';
+      document.getElementById('whiskers-diagnostics').open = false;
       for (const key of Object.keys(accessed)) delete accessed[key];
       activity = next.dbHandle ? 'Checking library' : 'Read-only library';
       render(); schedule();

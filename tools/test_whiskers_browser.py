@@ -94,13 +94,15 @@ def main():
             page.locator('#question-list [role=option]').first.wait_for(timeout=30000)
             # Pause after the first job starts; it may finish, then no next job.
             page.wait_for_function("document.querySelector('#whiskers-status').textContent.includes('Updating') || document.querySelector('#whiskers-status').textContent.includes('extracting') || document.querySelector('#whiskers-status').textContent.includes('Saving') || document.querySelector('#whiskers-status').textContent.includes('Paused')", timeout=180000)
+            page.locator('#activity-toggle').click()
             page.locator('#whiskers-toggle').click()
+            page.locator('#close-activity').click()
             page.locator('#question-list [role=option]').first.click()
             pinned = page.locator('#question-content').inner_text()
             page.get_by_role('link', name='Source catalogue', exact=True).click()
             page.get_by_role('link', name='Questions', exact=True).click()
-            page.wait_for_function("document.querySelector('#whiskers-detail').textContent.includes('1 updated this session') || document.querySelector('#whiskers-detail').textContent.match(/[1-9] failures/)", timeout=240000)
-            assert '1 updated this session' in page.locator('#whiskers-detail').inner_text(), page.locator('.whiskers').inner_text() + page.locator('#whiskers-detail').get_attribute('title')
+            page.wait_for_function("document.querySelector('#whiskers-detail').textContent.includes('1 updated this session') || !document.querySelector('#whiskers-notice').hidden", timeout=240000)
+            assert '1 updated this session' in page.locator('#whiskers-detail').text_content(), page.locator('.whiskers').text_content()
             assert page.locator('#question-content').inner_text() == pinned, 'Visible revision changed during maintenance.'
             page.screenshot(path=str(output / 'browsing-after-first-update.png'))
             midway = read_bank_file(page, 'database/bank.sqlite', BANK)
@@ -109,9 +111,9 @@ def main():
             # Granted remembered handles reconnect automatically. Wait for the
             # workspace, avoiding a click racing the automatic reconnect.
             page.locator('#bank-workspace').wait_for(state='visible', timeout=30000)
-            page.wait_for_function("document.querySelector('#whiskers-status').textContent.includes('Up to date') || document.querySelector('#whiskers-status').textContent.includes('Review required') || document.querySelector('#whiskers-status').textContent.includes('Paused')", timeout=240000)
-            final_status = page.locator('.whiskers').inner_text()
-            assert 'Up to date' in final_status, final_status + page.locator('#whiskers-detail').get_attribute('title')
+            page.wait_for_function("document.querySelector('#whiskers-status').textContent.includes('Up to date') || document.querySelector('#whiskers-status').textContent.includes('Needs attention') || document.querySelector('#whiskers-status').textContent.includes('Paused')", timeout=240000)
+            final_status = page.locator('.whiskers').text_content()
+            assert 'Up to date' in final_status, final_status
             page.screenshot(path=str(output / 'reopened-up-to-date.png'))
             database.write_bytes(read_bank_file(page, 'database/bank.sqlite', BANK))
             conn = sqlite3.connect(database)
