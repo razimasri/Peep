@@ -211,12 +211,12 @@ def check_question_explorer(page, output):
     expand("North Board")
     expect(count).to_have_text("20,003 questions")
     expect(branch("North Board").locator(".tree-count")).to_have_text("2")
-    branch("N303 · Physics").click()
+    branch("N303 Â· Physics").click()
     expect(count).to_have_text("1 question")
     expect(results.get_by_role("option")).to_have_attribute("data-question-key", "saved:101")
-    branch("N102 · Biology").click()
+    branch("N102 Â· Biology").click()
     expect(count).to_have_text("2 questions")
-    expand("N102 · Biology")
+    expand("N102 Â· Biology")
     expect(count).to_have_text("2 questions")
     branch("2022").click()
     expect(count).to_have_text("1 question")
@@ -236,8 +236,8 @@ def check_question_explorer(page, output):
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF")).to_be_visible()
 
     group.select_option(label="By year")
-    expect(branch("N102 · Biology")).to_have_attribute("aria-selected", "true")
-    expect(crumbs.get_by_text("N102 · Biology", exact=True)).to_have_attribute("aria-current", "location")
+    expect(branch("N102 Â· Biology")).to_have_attribute("aria-selected", "true")
+    expect(crumbs.get_by_text("N102 Â· Biology", exact=True)).to_have_attribute("aria-current", "location")
     expect(question).to_have_attribute("data-question-key", "saved:101")
     group.select_option(label="By component")
     expect(page.locator("#scope-carried")).to_be_visible()
@@ -246,7 +246,7 @@ def check_question_explorer(page, output):
     expect(branch("Component Theory")).to_have_attribute("aria-selected", "true")
     expand("Component Theory")
     expand("North Board")
-    expand("N102 · Biology")
+    expand("N102 Â· Biology")
     expand("2022")
     expand("Winter")
     branch("Variant A").click()
@@ -303,7 +303,7 @@ def check_question_explorer(page, output):
     results.press("End")
     expect(page.locator("#question-content")).to_contain_text("Synthetic fieldwork question 20000")
     assert results.get_by_role("option").count() < 45
-    for name in ("Coastal Board", "C201 · Geography", "2023", "Autumn", "Component Fieldwork"):
+    for name in ("Coastal Board", "C201 Â· Geography", "2023", "Autumn", "Component Fieldwork"):
         expand(name)
     assert tree.get_by_role("treeitem").count() < 55
     tree.press("End")
@@ -324,6 +324,30 @@ def check_question_explorer(page, output):
         delete hierarchies.testShort;
       }
     }""")
+
+
+def switch_library(page, name):
+    """Drain background work before switching through the visible folder picker."""
+    from playwright.sync_api import expect
+
+    # Both services restart for each opened library. Pause their scheduling so
+    # another scan cannot begin between Playwright's click and the switch guard.
+    maintenance = page.locator("#whiskers-toggle")
+    if maintenance.is_enabled() and maintenance.inner_text() == "Pause":
+        maintenance.click()
+    if not page.locator("#activity").is_visible():
+        page.locator("#activity-toggle").click()
+    watcher = page.locator("#pause-watch")
+    if watcher.inner_text() == "Pause watching":
+        watcher.click()
+    page.locator("#close-activity").click()
+    change = page.get_by_role("button", name="Change library", exact=True)
+    expect(change).to_be_enabled(timeout=120000)
+    change.click()
+    expect(page.locator("#bank-start")).to_be_visible()
+    page.evaluate("name => { window.bankToOpen = name; }", name)
+    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    expect(page.locator("#bank-name")).to_have_text(name)
 
 
 def check_workspace(page, output, data, written, scheme, portable):
@@ -495,14 +519,9 @@ def check_workspace(page, output, data, written, scheme, portable):
 
     # Opening another bank preserves the SQLite question and excludes imports
     # from the previous folder. The first bank still owns its original results.
-    page.get_by_role("button", name="Change library", exact=True).click()
-    page.evaluate("name => { window.bankToOpen = name; }", SAVED_BANK_NAME)
-    page.get_by_role("button", name="Choose another folder", exact=True).click()
-    expect(page.locator("#bank-name")).to_have_text(SAVED_BANK_NAME)
+    switch_library(page, SAVED_BANK_NAME)
     check_question_explorer(page, output)
-    page.get_by_role("button", name="Change library", exact=True).click()
-    page.evaluate("name => { window.bankToOpen = name; }", BANK_NAME)
-    page.get_by_role("button", name="Choose another folder", exact=True).click()
+    switch_library(page, BANK_NAME)
     expect(page.locator("#question-count")).to_have_text("2 questions")
 
 
@@ -604,10 +623,7 @@ def check_moving_and_recovery(page, portable, written, result):
         for path in folder.rglob("*"):
             if path.is_file():
                 write_bank_file(page, path.relative_to(folder).as_posix(), path.read_bytes(), name)
-        page.get_by_role("button", name="Change library", exact=True).click()
-        page.evaluate("name => { window.bankToOpen = name; }", name)
-        page.get_by_role("button", name="Choose another folder", exact=True).click()
-        expect(page.locator("#bank-name")).to_have_text(name)
+        switch_library(page, name)
 
     # Append with the native adapter to the exact SQLite file made by the browser.
     with TemporaryDirectory() as scratch:
@@ -1030,6 +1046,9 @@ def main():
             except Exception:
                 print(page.locator("#job-list .job-state, #job-list .muted").all_text_contents(), flush=True)
                 print(page.locator("#import-status").text_content(), flush=True)
+                print("Library switch:", page.locator("#change-bank").evaluate("el => ({disabled: el.disabled, ...el.dataset})"), flush=True)
+                print("Whiskers:", page.locator("#whiskers-status").text_content(), flush=True)
+                print("Folder:", page.locator("#folder-status").text_content(), flush=True)
                 raise
             for legacy in ("folder-tools.html", "python-extraction.html"):
                 page.goto(f"http://127.0.0.1:{server.server_port}/Peep/{legacy}")
@@ -1060,3 +1079,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
