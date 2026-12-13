@@ -17,10 +17,10 @@ export function readBank(database) {
   }
 
   const documents = new Map(rows(database, `
-    SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path
+    SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path, d.metadata_json
     FROM document d JOIN local_file f ON f.id = d.file_id WHERE f.media_type = 'application/pdf'
-  `).map(([id, kind, name, sha256, size, path]) => [id, {
-    id, kind, name, sha256, size, path, papers: [], series: [], saved: true,
+  `).map(([id, kind, name, sha256, size, path, metadata]) => [id, {
+    id, kind, name, sha256, size, path, papers: JSON.parse(metadata)?.intake?.papers ?? [], series: JSON.parse(metadata)?.intake?.series ?? [], saved: true,
   }]));
   const paperOriginals = new Map();
   for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document ORDER BY document_id")) {
@@ -34,10 +34,13 @@ export function readBank(database) {
   `)) {
     documents.get(document)?.series.push(seriesKey([board, code, year, series]));
   }
-  const runStates = new Map(rows(database, `
-    SELECT document_id, state FROM extraction_run ORDER BY id
-  `));
-  for (const [id, source] of documents) source.state = runStates.get(id);
+  for (const [id, state, snapshot] of rows(database, `
+    SELECT er.document_id, er.state, f.sha256
+    FROM extraction_run er LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id ORDER BY er.id
+  `)) {
+    const source = documents.get(id);
+    if (source) Object.assign(source, { state, snapshot });
+  }
 
   const questions = new Map(rows(database, `
     SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
@@ -93,6 +96,12 @@ export function readBank(database) {
 export function readQuestion(database, revision) {
   const question = { parts: [], answers: [], page: null };
   if (revision == null) return question;
+  const run = database.exec(`
+    SELECT er.*, f.relative_path AS snapshot_path, f.sha256 AS snapshot_hash
+    FROM question_revision qr JOIN extraction_run er ON er.id=qr.extraction_run_id
+    LEFT JOIN local_file f ON f.id=er.raw_snapshot_file_id WHERE qr.id=?
+  `, [revision])[0];
+  if (run) question.run = Object.fromEntries(run.columns.map((key, i) => [key, run.values[0][i]]));
   const parts = new Map();
   const choices = new Map();
   for (const [id, parentId, path, label, marks] of rows(database, `

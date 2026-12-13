@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Peep · Question bank</title>
+  <title>Peep · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
   <script defer src="./vendor/sql.js/sql-wasm.js"></script>
@@ -13,13 +13,13 @@
 <body>
   <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
     <img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
-    <h1 id="bank-start-title" tabindex="-1">Open your question bank</h1>
-    <p>Select an existing Peep bank folder, or set up an empty folder for a new bank.</p>
+    <h1 id="bank-start-title" tabindex="-1">Open your library</h1>
+    <p>Select an existing Peep library folder, or set up an empty folder for a new library.</p>
     <div class="actions">
-      <button type="button" class="primary" id="load-bank">Open existing bank</button>
-      <button type="button" id="new-bank">Create a bank</button>
+      <button type="button" class="primary" id="load-bank">Open existing library</button>
+      <button type="button" id="new-bank">Create a library</button>
       <button type="button" id="choose-another-bank" hidden>Choose another folder</button>
-      <button type="button" id="return-to-bank" hidden>Return to open bank</button>
+      <button type="button" id="return-to-bank" hidden>Return to open library</button>
     </div>
     <p id="folder-status" role="status" hidden></p>
     <noscript><p>Enable JavaScript to use Peep.</p></noscript>
@@ -29,7 +29,7 @@
     <aside class="sidebar">
       <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"></a>
       <nav aria-label="Workspaces">
-        <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h5"/></svg>Question bank</a>
+        <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 6h5"/></svg>Questions</a>
         <a href="#sources" data-view="sources"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Source catalogue</a>
         <a href="#assessments" data-view="assessments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="13" height="16" rx="2"/><path d="M9 3h7v4H9zM9 12h7m-7 4h5"/></svg>Assessments</a>
       </nav>
@@ -40,7 +40,7 @@
 
     <div class="main-shell">
       <header class="toolbar">
-        <div class="actions"><strong id="bank-name"></strong><button type="button" id="change-bank">Change bank</button></div>
+        <div class="actions"><strong id="bank-name"></strong><span id="save-status" role="status" class="muted"></span><button type="button" id="change-bank">Change library</button></div>
         <div class="actions">
           <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
           <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import folder</button>
@@ -50,13 +50,13 @@
       <main id="view" tabindex="-1">
         <section id="questions" class="work-view" data-workspace-view="questions" aria-labelledby="questions-title">
           <header class="view-heading">
-            <h1 id="questions-title" tabindex="-1">Question bank</h1>
+            <h1 id="questions-title" tabindex="-1">Questions</h1>
             <span id="question-count" class="muted" role="status"></span>
           </header>
-          <p class="empty-state" id="bank-loading">Opening your question bank…</p>
+          <p class="empty-state" id="bank-loading">Opening your library…</p>
           <div class="empty-state" id="bank-empty" hidden>
             <svg class="empty-icon icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zm0 15a2 2 0 0 1 2-2h12M9 7h6m-6 4h4"/></svg>
-            <h2 id="empty-title">Your question bank is empty</h2>
+            <h2 id="empty-title">Your library is empty</h2>
             <p id="empty-copy"></p>
           </div>
           <div id="question-navigation" class="question-navigation" hidden>
@@ -78,7 +78,7 @@
               <div class="question-search-tools">
                 <label class="visually-hidden" for="question-search">Search questions</label>
                 <input id="question-search" type="search" placeholder="Search within this scope">
-                <label><input type="checkbox" id="entire-bank-search"> Search entire bank</label>
+                <label><input type="checkbox" id="entire-bank-search"> Search entire library</label>
               </div>
               <p id="no-matches" class="scope-notice muted" hidden></p>
               <div id="question-list" class="virtual-scroll" role="listbox" aria-labelledby="results-title" tabindex="0"></div>
@@ -120,14 +120,14 @@
 
         <section id="assessments" class="work-view" data-workspace-view="assessments" aria-labelledby="assessments-title" hidden>
           <header class="view-heading"><h1 id="assessments-title" tabindex="-1">Assessments</h1></header>
-          <div class="empty-state"><h2>Worksheets and examinations</h2><p>Assessment construction is planned for this workspace.</p><a href="#questions">Browse the question bank</a></div>
+          <div class="empty-state"><h2>Worksheets and examinations</h2><p>Assessment construction is planned for this workspace.</p><a href="#questions">Browse the library</a></div>
         </section>
 
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>
           <header class="view-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
           <div class="settings-list">
-            <section class="settings-row"><div><h2>Bank storage</h2><p>Source files go in this bank’s import folder. Extracted questions are saved in this browser profile for this bank. Peep reads the bank’s SQLite file for existing questions.</p></div></section>
-            <section class="settings-row" id="earlier-imports" hidden><div><h2>Earlier browser imports</h2><p>Imports from the previous version of Peep are available to copy into the open bank.</p></div><button type="button" id="copy-earlier-imports">Copy earlier imports to this bank</button><p id="earlier-import-status" role="status"></p></section>
+            <section class="settings-row"><div><h2>Library storage</h2><p>Use one application at a time to update this library. To back up or move it, finish any imports, close Peep, and copy the entire folder. Open the copy from its new location.</p></div></section>
+            <section class="settings-row" id="earlier-imports" hidden><div><h2>Earlier browser imports</h2><p>Recover imports from earlier browser storage for this folder and any older, unassigned imports from this profile. Original browser records are kept.</p></div><button type="button" id="copy-earlier-imports">Copy earlier imports to this library</button><p id="earlier-import-status" role="status"></p></section>
             <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect the installed Python runtime and extraction component versions.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
             <section class="settings-row"><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
@@ -148,7 +148,7 @@
     <header class="panel-header"><h2 id="import-title">Import folder</h2><button type="button" data-close-dialog>Close</button></header>
     <div class="dialog-body">
       <p id="import-location"></p>
-      <div class="actions"><button type="button" id="refresh-import">Check for new PDFs</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
+      <div class="actions"><button type="button" id="refresh-import">Check for new PDFs</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="add-archive">Copy an archive folder</button><input type="file" id="archive-files" webkitdirectory multiple hidden><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
       <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
       <p id="intake-status" class="muted" role="status"></p>
       <p id="import-status" class="muted" role="status"></p>

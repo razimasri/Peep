@@ -1,5 +1,6 @@
 ﻿import { readBank, readQuestion } from "./browse-questions.js";
 import { bankFiles } from "./bank-files.js";
+import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -61,18 +62,30 @@ const isDatabase = ({ file }) => /\.(?:sqlite3?|db)$/i.test(file.name);
 function chooseDatabase(entries) {
   const canonical = entries.find(({ path }) => path === "database/bank.sqlite");
   if (canonical) return canonical.file;
-  const databases = entries.filter(isDatabase);
+  const databases = entries.filter((entry) => isDatabase(entry) && !/^(import|repository)\//i.test(entry.path));
   if (databases.length === 1) return databases[0].file;
   const preferred = databases.filter(({ file }) => file.name.toLowerCase() === "bank.sqlite");
   if (preferred.length === 1) return preferred[0].file;
   throw new Error(databases.length
-    ? "Several databases were found. Choose a bank folder containing database/bank.sqlite."
-    : "This folder does not contain a Peep database. Choose an existing bank, or create a bank in an empty folder.");
+    ? "Several databases were found. Choose a library folder containing database/bank.sqlite."
+    : "This folder does not contain a Peep library. Choose an existing library, or create a library in an empty folder.");
 }
 
 async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries) }) {
   const SQL = await openSqlite();
-  const database = new SQL.Database(new Uint8Array(await file.arrayBuffer()));
+  const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
+  let dbDirectory = handle;
+  let dbHandle;
+  const parts = path.split("/");
+  const filename = parts.pop();
+  if (handle) {
+    for (const part of parts) dbDirectory = await dbDirectory.getDirectoryHandle(part);
+    await checkSidecars(dbDirectory, filename);
+    dbHandle = await dbDirectory.getFileHandle(filename);
+  } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
+    throw new Error("Close the library in its original application before copying it.");
+  }
+  let database = new SQL.Database(new Uint8Array(await (dbHandle ? await dbHandle.getFile() : file).arrayBuffer()));
   try {
     database.run("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;");
     const contents = readBank(database);
@@ -80,17 +93,32 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     let storageIssue;
     if (handle) {
       try { id = await browserLibrary(handle); }
-      catch (error) { storageIssue = "Browser storage for this bank is unavailable. " + error.message; }
+      catch (error) { id = crypto.randomUUID(); storageIssue = "Could not remember this library. " + error.message; }
     }
+    let generation = 0;
     return {
-      id, name, handle, storageIssue, ...contents, files: bankFiles(handle, entries),
+      id, name, handle, dbDirectory, dbHandle, storageIssue,
+      async reload() {
+        if (!dbHandle) return;
+        const requested = ++generation;
+        await checkSidecars(dbDirectory, filename);
+        const next = new SQL.Database(new Uint8Array(await (await dbHandle.getFile()).arrayBuffer()));
+        try {
+          next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+          if (requested !== generation) { next.close(); return; }
+          Object.assign(this, readBank(next));
+        } catch (error) { next.close(); throw error; }
+        database.close();
+        database = next;
+      },
+      ...contents, files: bankFiles(handle, entries),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
-      close: () => database.close(),
+      close() { generation++; database.close(); },
     };
   } catch (error) {
     database.close();
-    throw new Error("Could not open " + file.name + " as a Peep bank. " + error.message);
+    throw new Error("Could not open " + file.name + " as a Peep library. " + error.message);
   }
 }
 
@@ -131,17 +159,21 @@ export async function* importEntries(bank) {
   yield* folderFiles(folder, "import/");
 }
 
-export async function copyToImport(bank, file) {
+export async function copyToImport(bank, file, directories = []) {
   if (!isPdf(file) || /[\/\\]/.test(file.name)) throw new Error("Choose a PDF to add to the import folder.");
   return withLock("peep-import-copy:" + bank.id, async () => {
-    const folder = await bank.handle.getDirectoryHandle("import", { create: true });
+    let folder = await bank.handle.getDirectoryHandle("import", { create: true });
+    for (const part of directories) {
+      if (!part || part === "." || part === ".." || /[\\/:]/.test(part)) throw new Error("Invalid archive path.");
+      folder = await folder.getDirectoryHandle(part, {create: true});
+    }
     let target;
     try {
       target = await folder.getFileHandle(file.name);
     } catch (error) {
       if (error.name !== "NotFoundError") throw error;
     }
-    const path = "import/" + file.name;
+    const path = ["import", ...directories, file.name].join("/");
     if (target) {
       const existing = await target.getFile();
       if (existing.size === file.size && await digest(existing) === await digest(file)) return { path, added: false };
@@ -163,7 +195,14 @@ export async function copyToImport(bank, file) {
 
 async function initializeFolder(folder) {
   for await (const entry of folder.values()) {
-    throw new Error("Choose an empty folder for a new bank. This folder contains " + entry.name + ".");
+    // Retry an interrupted initialization only when its scaffolding is empty.
+    if (entry.kind === "directory" && ["import", "repository", "database"].includes(entry.name)) {
+      for await (const child of entry.values()) {
+        if (entry.name === "database" && child.name === "bank.sqlite" && child.kind === "file" &&
+            (await child.getFile()).size === 0) continue;
+        throw new Error("Choose an empty folder for a new library. This folder contains " + child.name + ".");
+      }
+    } else throw new Error("Choose an empty folder for a new library. This folder contains " + entry.name + ".");
   }
   const [SQL, response] = await Promise.all([openSqlite(), fetch(new URL("./question_bank.sql", import.meta.url))]);
   if (!response.ok) throw new Error("Could not load the Peep database schema.");
@@ -188,7 +227,9 @@ async function initializeFolder(folder) {
     await writable.abort().catch(() => {});
     throw error;
   }
-  return file.getFile();
+  const savedFile = await file.getFile();
+  if (await digest(savedFile) !== await digest(new Blob([contents]))) throw new Error("Could not verify the new library.");
+  return savedFile;
 }
 
 export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
@@ -255,7 +296,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
   }
 
   function showOpenOptions() {
-    $("load-bank").textContent = recent ? "Reopen " + recent.name : "Open existing bank";
+    $("load-bank").textContent = recent ? "Reopen " + recent.name : "Open existing library";
     $("choose-another-bank").hidden = !recent;
     $("choose-another-bank").textContent = "Choose another folder";
     $("choose-another-bank").onclick = pickExisting;
@@ -265,7 +306,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
     if (busy) return;
     interacted = true;
     if (!canPick) { $("bank-folder").click(); return; }
-    void run("Opening bank folder…", async () => {
+    void run("Opening library folder…", async () => {
       let handle;
       try {
         handle = await window.showDirectoryPicker({ id: "peep-bank", mode: "readwrite" });
@@ -274,7 +315,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
         $("choose-another-bank").hidden = false;
         $("choose-another-bank").textContent = "Open a read-only folder copy";
         $("choose-another-bank").onclick = () => $("bank-folder").click();
-        throw new Error("Direct folder access was blocked. You can open a read-only copy to browse SQLite questions.");
+        throw new Error("Direct folder access was blocked. You can open a read-only copy to browse questions.");
       }
       await openHandle(handle);
     });
@@ -284,10 +325,10 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
     if (!recent) { pickExisting(); return; }
     interacted = true;
     const handle = recent;
-    void run("Reopening bank…", async () => {
+    void run("Reopening library…", async () => {
       if (await handle.requestPermission({ mode: "readwrite" }) !== "granted") {
         if (await handle.queryPermission({ mode: "read" }) !== "granted") {
-          throw new Error("Folder access was declined. Choose another folder or try reopening this bank.");
+          throw new Error("Folder access was declined. Choose another folder or try reopening this library.");
         }
       }
       await openHandle(handle);
@@ -296,7 +337,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
 
   $("choose-another-bank").onclick = pickExisting;
   $("change-bank").onclick = () => {
-    if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing banks."); return; }
+    if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing libraries."); return; }
     interacted = true;
     showOpenOptions();
     $("return-to-bank").hidden = false;
@@ -313,7 +354,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
     if (!files.length) return;
     const name = files[0].webkitRelativePath.split("/")[0];
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
-    void run("Reading bank folder…", async () => {
+    void run("Reading library folder…", async () => {
       show(await prepareBank({ name, entries }));
       notify("This folder is open for browsing. To import, open it with direct folder access in a supported browser.");
     });
@@ -321,7 +362,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
 
   $("new-bank").onclick = () => {
     interacted = true;
-    if (!canPick) { report("Creating a bank requires direct folder access in a standalone browser tab."); return; }
+    if (!canPick) { report("Creating a library requires direct folder access in a standalone browser tab."); return; }
     void run("Choose an empty folder, or create one in the folder picker…", async () => {
       const handle = await window.showDirectoryPicker({ id: "peep-bank-location", mode: "readwrite" });
       const file = await withLock("peep-initialize-bank", () => initializeFolder(handle));
@@ -350,7 +391,7 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
       recent = handle;
       showOpenOptions();
       if (await handle.queryPermission({ mode: "read" }) === "granted" && !interacted) {
-        await run("Reopening your bank…", () => openHandle(handle));
+        await run("Reopening your library…", () => openHandle(handle));
       }
     }).catch(() => {});
   }

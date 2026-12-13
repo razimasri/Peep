@@ -16,6 +16,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmark"))
 
+from importers.library import prepare_image as prepare_library
+
 API_VERSION = 1
 
 
