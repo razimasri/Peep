@@ -109,7 +109,15 @@ Page and document identity must match before composition. No geometry is inferre
 from proximity and the question itself is never fixed to a page-sized viewport.
 
 Source glyph metrics are not fully present in the semantic projection. Label font
-size is fitted from recorded bounds and line count; exact font/baseline fidelity
-and general LaTeX typesetting remain separate presentation work. Unknown or
-multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
+size is fitted from recorded bounds, line count and rendered content dimensions;
+exact source font/baseline fidelity remains separate presentation work. Unknown
+or multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
 `python tools/test_question_layout.py` (Playwright and Chrome required).
+
+Explicit LaTeX runs are typeset by `webui/math.js` using locally vendored KaTeX
+0.16.22 with native MathML output. Inline formulas remain in the prose flow;
+equation blocks use display math. Spatial figure labels use the same renderer and
+fit the rendered notation to their recorded bounds. Source LaTeX is retained in
+MathML annotations. Invalid or unsupported notation falls back to the stored text
+with an explanatory tooltip, leaving the rest of the question usable. Prose is
+never scanned for math delimiters. No extraction change or re-import is needed.

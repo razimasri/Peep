@@ -1,3 +1,4 @@
+import { mathElement } from "./math.js";
 import { element } from "./ui.js";
 
 // Avoid repeating semantic choice rows already displayed in a table.
@@ -43,7 +44,26 @@ export function nativeTable(model) {
   // Header metadata replaces the first matrix row, including multi-tier headers.
   for (const cells of model.cells.slice(headers.length ? 1 : 0)) {
     const row = element("tr");
-    for (const value of cells) row.append(element("td", value ?? ""));
+    for (const value of cells) {
+      const cell = element("td");
+      let previousLeader = false;
+      String(value ?? "").split("\n").forEach((line, index) => {
+        const isLeader = /^\s*(?:[.\u00b7\u2026]\s*){5,}$/.test(line);
+        if (index && !isLeader && !previousLeader) cell.append(document.createTextNode("\n"));
+        previousLeader = isLeader;
+        // Dotted response leaders are writing spans, not wrapping prose.
+        if (isLeader) {
+          const span = element("span", "", "table-answer-span");
+          const leader = element("span", line.trim(), "table-answer-leader");
+          leader.setAttribute("aria-hidden", "true");
+          span.setAttribute("role", "img");
+          span.setAttribute("aria-label", "Answer space");
+          span.append(leader);
+          cell.append(span);
+        } else cell.append(document.createTextNode(line));
+      });
+      row.append(cell);
+    }
     body.append(row);
   }
   table.append(body);
@@ -83,13 +103,14 @@ export function compositeFigure(block, parent, blocks, image, current) {
     const size = Math.min(12, lineHeight/1.25);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
     foreign.style.overflow = "visible";
-    fittedLabels.push({text, lines, size, width:r-x});
-    for (const run of runs) text.append(run.latex != null ? element("span",run.latex,"math") : document.createTextNode(run.text ?? ""));
+    fittedLabels.push({text, size, width:r-x, height:b-y});
+    text.style.width = "max-content";
+    for (const run of runs) text.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ""));
     foreign.append(text);
     svg.append(foreign);
   }
   const figure = element("figure");
-  const status = element("figcaption", "Loading figure…");
+  const status = element("figcaption", "Loading figureâ€¦");
   artwork.addEventListener("error", () => {
     if (current()) { status.textContent = "Figure unavailable. See the original PDF."; figure.append(status); }
   });
@@ -97,11 +118,12 @@ export function compositeFigure(block, parent, blocks, image, current) {
   parent.append(figure);
   const fitLabels = () => {
     if (!current()) return;
-    const canvas = document.createElement("canvas").getContext("2d");
-    for (const {text, lines, size, width} of fittedLabels) {
-      canvas.font = `${size}px ${getComputedStyle(text).fontFamily}`;
-      const measured = Math.max(...lines.map(line => canvas.measureText(line).width), 1);
-      text.style.fontSize = `${size*Math.min(1,width/measured)}px`;
+    for (const {text, size, width, height} of fittedLabels) {
+      text.style.fontSize = `${size}px`;
+      // Measure the rendered notation, including scripts and fractions.
+      const scale = Math.min(1, width / Math.max(text.scrollWidth, 1),
+        height / Math.max(text.scrollHeight, 1));
+      text.style.fontSize = `${size * scale}px`;
     }
   };
   fitLabels();

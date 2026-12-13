@@ -10,6 +10,10 @@ import sqlite3
 from typing import Protocol
 from .extraction_versions import assess, required_components, run_provenance, snapshot
 
+# Publisher behaviour, separate from extraction component provenance. Changing
+# this permits one new attempt for replacements rejected by an older activator.
+ACTIVATION_REVISION = 2
+
 
 @dataclass(frozen=True)
 class AccessEvent:
@@ -97,7 +101,7 @@ def scan(conn, accessed=None):
                 (SELECT paper_id FROM paper_document WHERE document_id=?)''', (doc,)).fetchall()
             if len(editions) == 1:
                 options['edition'] = list(editions[0])
-        signature = hashlib.sha256(json.dumps([sha, run, configuration, options, snapshot(pipeline),
+        signature = hashlib.sha256(json.dumps([ACTIVATION_REVISION, sha, run, configuration, options, snapshot(pipeline),
             [(d, conn.execute('SELECT max(id) FROM extraction_run WHERE document_id=?', (d,)).fetchone()[0]) for d in dependencies]], sort_keys=True).encode()).hexdigest()
         job = jobs.get(doc)
         failure = job[3] if job and job[0] == signature and job[1] == 'failed' else ''
@@ -202,9 +206,29 @@ def reuse_record(conn, table, row, candidate):
         if len(candidate['papers']) != 1:
             raise ValueError('Ambiguous paper identity; explicit review required.')
         paper = candidate['papers'][0]
-        if conn.execute('SELECT exam_year,series_code,maximum_marks FROM paper WHERE id=?', (paper,)).fetchone() != (row['exam_year'], row['series_code'], row.get('maximum_marks')):
+        year, series, maximum = conn.execute('SELECT exam_year,series_code,maximum_marks FROM paper WHERE id=?', (paper,)).fetchone()
+        if (year, series) != (row['exam_year'], row['series_code']):
             raise ValueError('Paper identity changed.')
+        replacement_maximum = row.get('maximum_marks')
+        if maximum is not None and replacement_maximum is not None and maximum != replacement_maximum:
+            raise ValueError('Paper mark total changed; explicit review required.')
+        if maximum is None and replacement_maximum is not None:
+            conn.execute('UPDATE paper SET maximum_marks=? WHERE id=?', (replacement_maximum, paper))
         return paper
+    if table == 'syllabus_edition':
+        editions = conn.execute('''SELECT DISTINCT e.id,e.publication_version FROM syllabus_edition e
+            JOIN paper_entry pe ON pe.edition_id=e.id WHERE pe.paper_id IN
+            (SELECT paper_id FROM paper_document WHERE document_id=?) AND e.syllabus_id=?
+            AND e.first_exam_year=? AND e.last_exam_year=?''',
+            (candidate['document_id'], row['syllabus_id'], row['first_exam_year'], row['last_exam_year'])).fetchall()
+        if len(editions) != 1:
+            raise ValueError('Syllabus edition changed; explicit review required.')
+        edition, publication = editions[0]
+        # These two values are local importer placeholders, not two published
+        # syllabus editions. Keep the stored edition and its unknown provenance.
+        if publication != row['publication_version'] and {publication, row['publication_version']} != {'1', 'unverified'}:
+            raise ValueError('Syllabus publication changed; explicit review required.')
+        return edition
     if table == 'question':
         found = conn.execute('SELECT id,printed_label,origin FROM question WHERE paper_id=? AND source_key=?', (row['paper_id'], row['source_key'])).fetchone()
         if not found or found[1:] != (row['printed_label'], row['origin']):

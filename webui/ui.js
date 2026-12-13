@@ -16,6 +16,41 @@
 export const paperKey = (identity) => identity ? JSON.stringify(identity) : "";
 export const seriesKey = (identity) => identity ? JSON.stringify(identity.slice(0, 4)) : "";
 
+const activityCounts = new Map();
+const activityProgress = new Map();
+
+export function setActivityProgress(source, update) {
+  if (source === null) activityProgress.clear();
+  else if (update.total !== undefined || activityProgress.has(source)) {
+    activityProgress.set(source, { completed: 0, total: 0, active: false, indeterminate: false,
+      ...activityProgress.get(source), ...update });
+  }
+  const items = [...activityProgress.values()];
+  const total = items.reduce((sum, item) => sum + item.total, 0);
+  const completed = items.reduce((sum, item) => sum + Math.min(item.completed, item.total), 0);
+  const preparing = items.some(item => item.active && item.indeterminate);
+  const active = items.some(item => item.active);
+  const progress = document.getElementById("overall-progress");
+  progress.max = Math.max(total, 1);
+  if (preparing) progress.removeAttribute("value");
+  else progress.value = completed;
+  const count = document.getElementById("overall-progress-count");
+  const label = preparing ? "Preparing…" : total ? `${completed} of ${total} completed` : "No work queued";
+  if (count.textContent !== label) count.textContent = label;
+  const status = document.getElementById("overall-progress-status");
+  const message = active ? "Work in progress" : completed < total ? "Work paused or needs attention"
+    : total ? "Finished. Results are shown below." : "No work in progress";
+  if (status.textContent !== message) status.textContent = message;
+}
+
+export function setActivityCount(source, count) {
+  activityCounts.set(source, count);
+  const total = [...activityCounts.values()].reduce((sum, value) => sum + value, 0);
+  const badge = document.getElementById("active-count");
+  badge.hidden = !total;
+  badge.textContent = total;
+}
+
 const names = { s: "May/June", m: "February/March", w: "October/November" };
 
 export const sessionLabel = (board, code) => board === "Cambridge" && Object.hasOwn(names, code) ? names[code] : code;

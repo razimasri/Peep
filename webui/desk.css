@@ -12,7 +12,7 @@
   --orange-dark: #86350a;
   --accent-wash: #fbe8d5;
   --radius: .35rem;
-  --sidebar-width: 13.55rem;
+  --sidebar-width: 10.75rem;
   --font: "Peep Exam Sans", "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
   background: var(--canvas);
@@ -21,9 +21,13 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
-.whiskers { display: grid; gap: .5rem; padding: .75rem; font-size: .8rem; overflow-wrap: anywhere; }
-.whiskers small { line-height: 1.5; }
-.whiskers button { justify-self: start; }
+.whiskers { display: grid; gap: .4rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.whiskers .actions { justify-content: space-between; }
+.whiskers small { font-size: .85rem; }
+.whiskers .item-list:empty { display: none; }
+#whiskers-status { block-size: 3em; line-height: 1.5; overflow: auto; }
+#whiskers-diagnostics { font-size: .85rem; }
+#whiskers-diagnostics > p, #whiskers-failures { margin-top: .4rem; }
 [hidden] { display: none !important; }
 progress { width: 100%; height: .5rem; accent-color: var(--orange); }
 h1, h2, h3, p, ul, figure { margin: 0; }
@@ -77,9 +81,9 @@ h1:focus, h2:focus, main:focus { outline: none; }
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
+  gap: .8rem;
   height: 100dvh;
-  padding: .95rem .64rem .7rem;
+  padding: .75rem .4rem .5rem;
   border-right: 1px solid var(--line);
   background: var(--sidebar);
 }
@@ -89,10 +93,11 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .sidebar nav a {
   display: flex;
   align-items: center;
-  gap: .54rem;
-  padding: .5rem .55rem;
+  gap: .35rem;
+  padding: .42rem .3rem;
   color: var(--ink);
   font-weight: 700;
+  font-size: .88rem;
   text-decoration: none;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -244,7 +249,9 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content figure { margin: .75rem 0; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
-.math { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
+.math { font-size: 1em; }
+.math math { font-family: math; }
+.math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
 .choice-list p { margin: 0; }
@@ -301,6 +308,9 @@ dialog::backdrop { background: #2c211b60; }
 }
 dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 #import-review:empty, #import-status:empty, #folder-status:empty { display: none; }
+#import-options > summary { color: var(--muted); }
+#import-dialog > .panel-header .actions { flex-wrap: nowrap; }
+.import-check-actions:not(:has(button:not([hidden]))) { display: none; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
 .import-row p { margin-left: 1.55rem; overflow-wrap: anywhere; font-size: .9rem; }
 .import-priority { margin: .24rem 0 .1rem 1.55rem; min-height: 1.85rem; font-size: .87rem; }
@@ -317,6 +327,13 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
   overflow: auto;
 }
 .activity-drawer > .panel-header:first-child { position: sticky; top: 0; }
+#activity-progress { border-bottom: 1px solid var(--line); }
+#activity-progress .actions { justify-content: space-between; }
+#overall-progress-count { font-variant-numeric: tabular-nums; }
+#overall-progress { display: block; }
+#library-watch { grid-template-columns: minmax(0, 1fr); }
+/* Reserve status space as checks move between active and idle. */
+#watch-status { block-size: 4.5em; line-height: 1.5; overflow: auto; overflow-wrap: anywhere; scrollbar-gutter: stable; font-variant-numeric: tabular-nums; }
 #activity-empty { padding: .75rem .85rem; }
 #batch-status { overflow-wrap: anywhere; font-size: .91rem; }
 #cancel-import { flex: none; }
@@ -342,6 +359,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .materials-resizer { display: none; }
 }
 @media (max-width: 47rem) {
+  #activity-progress .actions { display: grid; gap: .2rem; }
   .workspace { display: block; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: .45rem; gap: .2rem .5rem; border-bottom: 1px solid var(--line); }
   .sidebar nav { display: flex; flex-wrap: wrap; }
@@ -365,3 +383,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 
 .question-semantic-table th { overflow-wrap: normal; }
 .question-semantic-table td { white-space: pre-line; }
+
+/* Dotted leaders contract with their cell without exceeding source length. */
+.table-answer-span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.table-answer-leader { display: block; width: max-content; max-width: 100%; overflow: hidden; white-space: pre; overflow-wrap: normal; }

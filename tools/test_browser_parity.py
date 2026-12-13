@@ -12,6 +12,7 @@ import hashlib
 from http.server import ThreadingHTTPServer
 import json
 import math
+import re
 from pathlib import Path
 import sqlite3
 import sys
@@ -37,6 +38,18 @@ class SubpathHandler(BrowserHandler):
         if path.startswith("/Peep/"):
             path = path[len("/Peep"):]
         return super().translate_path(path)
+
+
+def expect_import_ready(page):
+    from playwright.sync_api import expect
+    expect(page.locator("#start-import")).to_have_text(re.compile(r"Import [\d,]+ files?"), timeout=120000)
+    expect(page.locator("#start-import")).to_have_attribute("aria-busy", "false", timeout=120000)
+    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+
+
+def open_import_options(page):
+    if page.locator("#import-options").get_attribute("open") is None:
+        page.locator("#import-options > summary").click()
 
 
 def compare(expected, actual, path="result"):
@@ -358,11 +371,11 @@ def switch_library(page, name):
 
     # Both services restart for each opened library. Pause their scheduling so
     # another scan cannot begin between Playwright's click and the switch guard.
+    if not page.locator("#activity").is_visible():
+        page.locator("#activity-toggle").click()
     maintenance = page.locator("#whiskers-toggle")
     if maintenance.is_enabled() and maintenance.inner_text() == "Pause":
         maintenance.click()
-    if not page.locator("#activity").is_visible():
-        page.locator("#activity-toggle").click()
     watcher = page.locator("#pause-watch")
     if watcher.inner_text() == "Pause watching":
         watcher.click()
@@ -404,12 +417,12 @@ def check_workspace(page, output, data, written, scheme, portable):
         page.get_by_role("button", name="Copy an archive folder").click()
     chooser.value.set_files(str(archive))
     expect(page.locator("#intake-status")).to_contain_text("3 files added")
-    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    expect_import_ready(page)
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
     chooser.value.set_files(pdf("0654_s25_qp_32.pdf", written))
     expect(page.locator("#intake-status")).to_contain_text("Added import/0654_s25_qp_32.pdf")
-    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    expect_import_ready(page)
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
     chooser.value.set_files(pdf("0654_s25_qp_32.pdf", b"Different contents"))
@@ -422,6 +435,7 @@ def check_workspace(page, output, data, written, scheme, portable):
       return Array.from(new Uint8Array(await (await handle.getFile()).arrayBuffer()));
     }""")
     compare(list(written), copied, "staged PDF")
+    open_import_options(page)
     page.get_by_role("button", name="Process 0654_s25_qp_32.pdf first").click()
     expect(page.get_by_role("button", name="Process 0654_s25_qp_32.pdf first")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#import-review")).to_contain_text("Could not identify the PDF")
@@ -435,16 +449,18 @@ def check_workspace(page, output, data, written, scheme, portable):
     scheme_picker.select_option(label="0654_m25_ms_12.pdf")
     expect(scheme_checkbox).to_be_disabled()
     page.evaluate("""() => {
-      const status = document.querySelector('#batch-status');
-      window.visibleImportPhases = [];
+      const progress = document.querySelector('#overall-progress');
+      window.importProgressSeen = false;
       new MutationObserver(() => {
-        if (status.getClientRects().length) visibleImportPhases.push(status.textContent);
-      }).observe(status, { childList: true });
+        if (progress.getClientRects().length && progress.hasAttribute('value') && progress.max > 0) window.importProgressSeen = true;
+      }).observe(progress, { attributes: true });
     }""")
     page.locator("#start-import").click()
     expect(page.locator("#activity")).to_be_visible()
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
-    page.wait_for_function("visibleImportPhases.some(message => message.includes('Extracting document'))")
+    page.wait_for_function("importProgressSeen")
+    expect(page.locator("#batch-status")).to_have_text("Importing documents…")
+    expect(page.locator("#activity progress")).to_have_count(1)
     page.locator("#close-activity").click()
     page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
         document.querySelector('#question-count').textContent === '2 questions'""")
@@ -489,8 +505,8 @@ def check_workspace(page, output, data, written, scheme, portable):
       window.inspectionCalls = 0;
       window.checkProgressSeen = false;
       new MutationObserver(() => {
-        if (!document.getElementById('watch-progress').hidden) window.checkProgressSeen = true;
-      }).observe(document.getElementById('watch-progress'), {attributes: true});
+        if (document.getElementById('overall-progress').hasAttribute('value')) window.checkProgressSeen = true;
+      }).observe(document.getElementById('overall-progress'), {attributes: true});
       ExtractionClient.prototype.inspect = function (...args) {
         window.inspectionCalls++;
         return inspect.apply(this, args);
@@ -506,7 +522,7 @@ def check_workspace(page, output, data, written, scheme, portable):
     assert page.evaluate("inspectionCalls") == inspected
     # Pause checks while a second nested file arrives, then resume immediately.
     page.locator("#activity-toggle").click()
-    expect(page.locator("#watch-status")).to_contain_text("listed")
+    expect(page.locator("#watch-status")).to_contain_text("No new files to import")
     page.locator("#pause-watch").click()
     write_bank_file(page, "import/nested/watched.txt", b"A resource awaiting review")
     page.wait_for_timeout(11000)
@@ -570,7 +586,8 @@ def check_import_recovery(page):
         button.click()
         if not page.get_by_role("checkbox", name="import/reference.pdf", exact=True).count():
             page.get_by_role("button", name="Check for new PDFs", exact=True).click()
-        expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+        expect_import_ready(page)
+        open_import_options(page)
         page.get_by_role("checkbox", name="import/reference.pdf", exact=True).check()
 
     review()
@@ -743,7 +760,8 @@ def check_archive_catalogue(page):
     button = page.locator('.toolbar').get_by_role('button', name='Import folder')
     button.click()
     page.get_by_role('button', name='Check for new PDFs', exact=True).click()
-    expect(page.locator('#start-import')).to_be_enabled(timeout=120000)
+    expect_import_ready(page)
+    open_import_options(page)
     expect(page.locator('#import-review')).to_contain_text('import/resources.ZIP!/data/input.csv', timeout=120000)
     for checkbox in page.locator('#import-review input[type=checkbox]:enabled').all():
         checkbox.uncheck()
@@ -753,7 +771,7 @@ def check_archive_catalogue(page):
         page.get_by_role('checkbox', name=name, exact=True).check()
     expect(page.locator('#import-review')).to_contain_text('Administrative notice')
     expect(page.locator('#import-review')).to_contain_text('Pre-release material')
-    expect(page.locator('#import-status')).to_contain_text('5 selected for import')
+    expect(page.locator('#import-status')).to_contain_text('5 files ready to import')
     page.locator('#start-import').click()
     expect(page.locator('#job-list [data-status=catalogued]').filter(has_text='resources.ZIP')).to_have_count(5, timeout=120000)
     page.locator('#close-activity').click()
@@ -777,6 +795,7 @@ def check_archive_catalogue(page):
     write_bank_file(page, 'import/1234_M20_PM_22.PDF', pre)
     button.click()
     expect(page.locator('#import-review')).to_contain_text('Record additional source location', timeout=120000)
+    open_import_options(page)
     for checkbox in page.locator('#import-review input[type=checkbox]:enabled').all():
         checkbox.uncheck()
     page.get_by_role('checkbox', name='import/1234_M20_PM_22.PDF', exact=True).check()
@@ -851,7 +870,7 @@ def check_late_scheme_publication(page, marking):
     before = stored()
     write_bank_file(page, "import/0654_s25_ms_32.pdf", marking)
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
-    expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+    expect_import_ready(page)
     page.locator("#start-import").click()
     job = page.locator("#job-list li.activity-row").filter(has_text="0654_s25_ms_32.pdf")
     expect(job).to_have_attribute("data-status", "partial", timeout=120000)
@@ -878,7 +897,7 @@ def check_pending_scheme_publication(page, bank="Python library"):
                            ("0654_s25_qp_34.pdf", written_pdf(variant="4"))):
         write_bank_file(page, "import/" + filename, data, bank)
         page.locator(".toolbar").get_by_role("button", name="Import folder").click()
-        expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
+        expect_import_ready(page)
         page.locator("#start-import").click()
         job = page.locator("#job-list li.activity-row").filter(has_text=filename)
         expect(job).to_have_attribute("data-status", "catalogued" if "_ms_" in filename else "partial", timeout=120000)

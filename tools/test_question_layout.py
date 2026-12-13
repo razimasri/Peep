@@ -35,6 +35,20 @@ def main():
                 [{column:0,rowspan:2,text:'Index'},{column:1,colspan:2,text:'Header'}],
                 [{column:2,text:'Right'}]]});
               if(gaps.tHead.rows[1].cells.length!==2 || gaps.tHead.rows[1].cells[0].textContent!=='' || gaps.tHead.rows[1].cells[1].textContent!=='Right') throw Error('Header gaps or row spans');
+              const answers = nativeTable({cells:[['Malware','Description'],['.'.repeat(38)+'\\n'+'.'.repeat(38),'.'.repeat(107)+'\\n'+'.'.repeat(107)]]});
+              const answerHost = document.createElement('div'); answerHost.style.width='380px'; answerHost.append(answers); host.append(answerHost);
+              const leaders=[...answers.querySelectorAll('.table-answer-leader')];
+              if(leaders.length!==4) throw Error('Lost answer lines');
+              if(Math.abs(leaders[1].getBoundingClientRect().top-leaders[0].getBoundingClientRect().bottom)>1) throw Error('Extra blank answer line');
+              const heights=leaders.map(l=>l.getBoundingClientRect().height);
+              const widths=leaders.map(l=>l.getBoundingClientRect().width);
+              answerHost.style.width='240px';
+              leaders.forEach((l,i)=>{
+                if(l.getBoundingClientRect().height!==heights[i] || l.getBoundingClientRect().width>widths[i]+1 || l.getBoundingClientRect().right>l.closest('td').getBoundingClientRect().right) throw Error('Answer leader wrapped or overflowed');
+              });
+              answerHost.style.width='1400px';
+              if(leaders.some(l=>l.getBoundingClientRect().width>l.scrollWidth+1)) throw Error('Answer leader grew beyond source length');
+              if(answers.getBoundingClientRect().width>1401) throw Error('Answer leaders forced table width');
               const region = {document:1,page:0,box:[100,100,300,200]};
               const label = {id:2,runs:[{text:'axis '},{latex:'x^2'}]};
               const block = {asset:{path:'figure.svg',media_type:'image/svg+xml'},regions:[region],components:[
@@ -47,7 +61,7 @@ def main():
               const ratio=()=>text.getBoundingClientRect().width/svg.getBoundingClientRect().width;
               const before=ratio(); host.style.width='150px';
               if(Math.abs(before-ratio())>0.001) throw Error('Labels scale separately from artwork');
-              if(host.querySelectorAll('.math').length!==1) throw Error('Inline math lost');
+              if(host.querySelectorAll('.math').length!==1 || !svg.querySelector('.math math msup')) throw Error('Figure label math not typeset');
               const wrongPage={...block,components:[{...block.components[0],region:{...region,page:1}}]};
               if(compositeFigure(wrongPage,host,new Map([[2,label]]),async()=>asset,()=>true)) throw Error('Cross-page composition');
               const legacy={parts:[{blocks:[{id:1,runs:[]},{id:2,runs:[{text:'two lines'}]}],choices:[],parts:[]}]};
@@ -60,6 +74,28 @@ def main():
               return 'spanning tables, inline runs, labelled graph, layering, responsive scaling, page isolation passed';
             }''')
             print(result)
+            formulas = [r"{}^{23}_{11}\mathrm{Na}^{+}", r"\frac{a+b}{c}", r"\sqrt{x^2+1}",
+                        r"\begin{pmatrix}a&b\\c&d\end{pmatrix}", r"\frac{"]
+            print(page.evaluate('''async formulas => {
+              const {mathElement} = await import('./math.js');
+              const host = document.createElement('div'); host.className='question-content';
+              host.style.cssText='padding:30px;width:600px';document.body.replaceChildren(host);
+              const expected=['msubsup','mfrac','msqrt','mtable'];
+              formulas.slice(0,4).forEach((latex,i)=>{
+                const p=document.createElement('p');p.append('Notation: ',mathElement(latex),' in prose.');host.append(p);
+                if(!p.querySelector(expected[i]) || p.querySelector('annotation').textContent!==latex) throw Error('Formula structure or source lost: '+latex);
+              });
+              const invalid=mathElement(formulas[4]);host.append(invalid);
+              if(!invalid.classList.contains('math-unavailable') || invalid.textContent!==formulas[4]) throw Error('Invalid formula fallback');
+              const display=mathElement(formulas[1],{display:true});host.append(display);
+              if(display.querySelector('math').getAttribute('display')!=='block') throw Error('Display equation');
+              const untrusted=mathElement(String.fromCharCode(92)+'href{javascript:alert(1)}{x}');host.append(untrusted);
+              if(untrusted.querySelector('a,script,img')) throw Error('Untrusted formula created active content');
+              invalid.remove(); untrusted.remove();
+              await document.fonts.ready;
+              return 'isotope, fractions, roots, matrices, inline/display layout and safe fallback passed';
+            }''', formulas))
+            page.screenshot(path=str(ROOT / 'generated/math-preview.png'), full_page=True)
             browser.close()
     finally:
         server.shutdown()
