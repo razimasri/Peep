@@ -18,6 +18,7 @@ from importers.cambridge.mcq_layout import boilerplate, question_layout, questio
 from cambridge_mcq_math import expressions
 from cambridge_store import CambridgeStore, SCHEMA
 from importers.cambridge.evidence import page_evidence
+from importers.pdf_structure import content_lines
 from pdf_vectors import vector_page
 from store_paper12_math import glyphs_for
 
@@ -83,7 +84,7 @@ class Importer(CambridgeStore):
         self.store_blocks(part, document, page, native, lines, layout, math, question=label, markers=markers)
 
     def scheme(self, document, run, evidence, maximum):
-        cover_lines = list(evidence[0]["lines"].values())
+        cover_lines = list(content_lines(evidence[0]["lines"]).values())
         notice = next((line["bbox"][1] for line in cover_lines if line["text"].startswith("This mark scheme")), None)
         guidance = "\n".join(line["text"] for line in cover_lines
                              if notice is not None and notice <= line["bbox"][1] < evidence[0]["height"] * .85
@@ -140,7 +141,7 @@ def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, prof
         for page in qp:
             if page.number == 0:
                 continue
-            boxes, drawings, images, tables, spans = get_elements(page, plumber.pages[page.number])
+            boxes, drawings, images, tables, spans = get_elements(page, plumber.pages[page.number], qp_evidence[page.number])
             printed = question_markers(spans)
             if not printed:
                 continue

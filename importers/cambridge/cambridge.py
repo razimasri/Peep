@@ -274,8 +274,15 @@ def remove_near_boilerplate(drawings, boilerplate):
 
 	return cleaned
 
-def get_elements(pymu_page,plumber_page):
+def get_elements(pymu_page,plumber_page,page_data=None):
 	text = pymu_page.get_text("dict")
+	if page_data is not None:
+		excluded = {(tuple(s["origin"]), s["font"], s["text"])
+		            for line in page_data["lines"].values() for s in line["spans"] if s.get("pagination")}
+		for block in text["blocks"]:
+			for line in block.get("lines", []):
+				line["spans"] = [s for s in line["spans"]
+				                 if (tuple(s["origin"]), s["font"], s["text"]) not in excluded]
 	drawings = pymu_page.get_drawings()
 	images = pymu_page.get_image_info(xrefs=True)
 	tables = plumber_page.find_tables()

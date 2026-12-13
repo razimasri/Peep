@@ -7,6 +7,7 @@ import pymupdf
 from svgelements import CubicBezier
 
 from .layout_common import Block, centre, normalize, union, within
+from importers.pdf_structure import content_lines
 
 QUESTION = re.compile(r"^([1-9]\d?)(?=\s|\(|$)")
 PART = re.compile(r"^\s*\(([a-z]{1,4}|\d{1,2})\)\s*")
@@ -152,6 +153,7 @@ class WrittenLayout:
         return self.parts.get((self.question, self.path))
 
     def page(self, number, data, raw, margin=None):
+        data = {**data, "lines": content_lines(data["lines"])}
         boundaries = [(48, self.current())]
         heading = split_examiner_heading(data) if margin is None else set()
         footer_top = min((line["bbox"][1] for line in data["lines"].values()

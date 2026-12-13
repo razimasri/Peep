@@ -41,8 +41,13 @@ class CambridgeStore(LocalStore):
         ensure_provenance_schema(self.conn)
         blob = path.read_bytes()
         file_id = self.source_file(metadata, blob)
+        structure = [{"page_index": index, **data["pdf_structure"],
+                      "tagged_lines": {k: line for k, line in data["lines"].items()
+                                       if any("pdf_tags" in s for s in line["spans"])}}
+                     for index, data in enumerate(evidence) if "pdf_structure" in data]
+        stored_metadata = {**metadata, "pdf_structure": structure} if structure else metadata
         document = self.insert("document", file_id=file_id, kind=kind, original_filename=path.name,
-                               metadata_json=json.dumps(metadata))
+                               metadata_json=json.dumps(stored_metadata))
         if paper is not None:
             self.insert("paper_document", paper_id=paper, document_id=document)
         for page, data in enumerate(evidence):
