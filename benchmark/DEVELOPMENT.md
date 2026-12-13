@@ -105,14 +105,14 @@ contract has been implemented and verified.
 ## Browser integration status
 
 The browser Question bank runs the canonical Python importers in a reusable Web
-Worker, stores API v1 results and provenance in IndexedDB, and supports
+Worker, publishes API v1 results and provenance into the library folder, and supports
 cancellation by worker termination. Native/browser synthetic parity covers text/Unicode, math, table
 cells, source geometry, vectors, raster assets, MCQ answers and component versions.
 The build generates Python sources and pins runtime assets; Pages deploys them.
 See [the browser architecture](../schema/browser-extraction.md).
 
 Future work includes expanding embedded-font and rendering coverage, aligning
-dependency versions where practical, and publishing to saved SQLite banks.
+dependency versions where practical, and measuring large-library publication cost.
 Automatic maintenance remains a separate future milestone.
 
 ## AI-assisted documents and syllabus storage
@@ -128,8 +128,7 @@ the generic profile; a dedicated syllabus PDF parser is not a prerequisite.
 
 ## Alpha test workspace
 
-The Question bank opens with saved browser imports and can connect to a SQLite
-bank. Import review identifies local PDFs and queues the selected papers.
+The Questions workspace opens a SQLite library. Import review identifies local PDFs and queues the selected papers.
 Activity shows per-paper states, diagnostics and downloadable JSON. Desktop and web adapters
 share `importers/kernel.py`; routing is automatic with an optional path override.
 MCQ and written pathways run in both modes. Fixed-registry coverage is informative,

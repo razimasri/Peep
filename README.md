@@ -1,7 +1,9 @@
 # Peep
 
-Peep imports Cambridge question papers from local PDFs. It has a Python importer
-and a static browser interface for browsing and importing local exam banks.
+Peep constructs private, source-linked libraries of examination content. Teachers can create,
+update and browse a library on the static website. Python tools open and update the same
+SQLite file and repository. Assessments and revision tools are downstream consumers.
+[Library architecture and responsibilities](schema/library.md)
 
 ## Windows setup
 
@@ -26,8 +28,8 @@ Successful imports organise source PDFs under paths such as
 versions receive numeric suffixes such as `-2.pdf`. SHA-256 values stay in the
 database for verification and deduplication. `local_file.relative_path` is the
 canonical path relative to the repository, and `document.original_filename`
-retains the intake name. After the database commits, the importer verifies the
-repository copy and deletes the intake file. Reprocessing a source already in
+retains the intake name. After commit the native folder importer may clean its verified managed intake copies.
+Direct imports preserve the supplied archive files. Reprocessing a source already in
 the repository retains that source. Earlier banks continue to use their recorded
 paths. These imports preserve the source PDF bytes.
 
@@ -104,12 +106,17 @@ server is required. Build the generated assets and start the local static server
 .\.venv\Scripts\python.exe -B tools/serve_browser.py
 ```
 
-Open `http://127.0.0.1:8000/` and choose an existing bank folder or initialize an
-empty one. Move source folders or PDFs into the bank's `import/` directory and
-choose **Import folder** to review and process them. Use **Activity** to follow
-progress while browsing. Imported questions, sources and provenance are saved
-in this browser profile for the open bank. The loopback folder tool can publish
-imports into a local SQLite bank.
+Open the [hosted website](https://razimasri.github.io/Peep/) or the local development
+site at `http://127.0.0.1:8000/`. Create a library in an empty folder or open an existing
+one. **Import folder** provides **Copy an archive folder** and **Add a PDF to the folder**,
+followed by shared review. **Activity** shows processing and publication. Copy the
+entire closed library folder to move it or make a backup. In Settings, recover
+earlier browser imports on the device and profile where they were made.
+
+To append a paper with Python, close the browser library and run
+`python benchmark/import_paper.py add SOURCE.pdf --workspace LIBRARY_FOLDER`.
+Add `--mark-scheme SCHEME.pdf` for a matching MCQ scheme. The existing
+`extract` command still creates fresh standalone review snapshots.
 
 See [browser architecture, pinned dependencies and parity tests](schema/browser-extraction.md)
 and [extraction versioning and the future maintenance contract](schema/extraction-versioning.md).

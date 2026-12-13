@@ -80,9 +80,9 @@ library changes also need job identity/compatibility policies before maintenance
 
 The browser runs the canonical Python MCQ and written importers in a dedicated
 Pyodide worker, through the versioned `importers/browser_api.py` interface. Its
-generated source bundle comes from this repository. The browser bank stores the
-structured result with exact component snapshots. Existing SQLite banks open
-with read access. The native loopback importer can publish to the folder bank.
+generated source bundle comes from this repository. The browser and native library writers retain exact component snapshots in
+the authoritative SQLite file. Recovery preserves the original API envelope and leaves
+untracked components unknown. See the [library contract](library.md).
 The execution worker is separate from the unimplemented
 maintenance scheduler; future maintenance may submit jobs through the same
 request interface. See [browser extraction](browser-extraction.md).
