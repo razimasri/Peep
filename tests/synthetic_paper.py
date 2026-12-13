@@ -99,6 +99,29 @@ def scheme_pdf():
         return pdf.tobytes()
 
 
+def written_scheme_pdf(*, code="0654/32", table=True):
+    """Original marking group: three candidates, two marks, conditional guidance."""
+    with pymupdf.open() as pdf:
+        page = pdf.new_page()
+        page.insert_text((50, 70), f"Cambridge IGCSE\n{code}\nPaper 3 Theory (Core)\nMay/June 2025\nMark Scheme\nMaximum Mark: 2")
+        page.insert_text((50, 190), "General rule: do not credit contradictory responses.")
+        page = pdf.new_page()
+        if table:
+            for x, text in ((50, "Question"), (180, "Answer"), (350, "Marks"), (450, "Guidance")):
+                page.insert_text((x, 70), text)
+            for x, text in ((60, "1(a)"), (120, "Any two from:"), (360, "2"), (400, "Accept equivalents")):
+                page.insert_text((x, 105), text)
+            page.insert_text((120, 130), "first reason;\nsecond reason;\nthird reason;")
+            page.insert_text((400, 130), "If first absent, max 1")
+            page.insert_text((60, 220), "1(b)")
+            page.insert_text((120, 220), "a valid method")
+            page.insert_text((360, 220), "M1")
+            page.insert_text((400, 220), "dependent on earlier mark")
+        else:
+            page.insert_text((50, 70), "Level 1: partial argument. Level 2: sustained argument.")
+        return pdf.tobytes()
+
+
 def written_pdf():
     with pymupdf.open() as pdf:
         page = pdf.new_page()

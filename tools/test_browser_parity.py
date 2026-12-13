@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "generated/browser-tools"))
 from importers.browser_api import extract_document, inspect_document, expand_archive
-from synthetic_paper import question_pdf, scheme_pdf, written_pdf, resource_archive, text_pdf
+from synthetic_paper import question_pdf, scheme_pdf, written_pdf, written_scheme_pdf, resource_archive, text_pdf
 from serve_browser import BrowserHandler
 
 
@@ -60,6 +60,7 @@ def semantic(result):
 
 
 BANK_NAME = "Science bank"
+SCREENSHOTS = True
 SAVED_BANK_NAME = "Existing bank"
 
 
@@ -235,7 +236,8 @@ def check_question_explorer(page, output):
     page.mouse.move(x + 20, y)
     page.mouse.up()
     assert page.locator("#question-explorer").bounding_box()["width"] > width
-    page.screenshot(path=str(output / "question-explorer.png"))
+    if SCREENSHOTS:
+        page.screenshot(path=str(output / "question-explorer.png"))
 
     crumbs.get_by_role("button", name="All questions").click()
     branch("Unclassified").click()
@@ -353,7 +355,8 @@ def check_workspace(page, output, data, written, scheme):
     expect(page.locator("#question-search")).to_have_value("temperature")
     expect(page.locator("#question-list [aria-current='true']")).to_have_attribute("data-question-key", selection)
     expect(page.get_by_role("button", name="Source", exact=True)).to_have_attribute("aria-pressed", "true")
-    page.screenshot(path=str(output / "question-bank.png"), full_page=True)
+    if SCREENSHOTS:
+        page.screenshot(path=str(output / "question-bank.png"), full_page=True)
 
     # A reload creates a new app and worker. The browser bank still opens and
     # original PDFs, results and source links survive independently of the tab.
@@ -553,10 +556,13 @@ def check_catalogue_sqlite_reader(page, output):
 
 
 def main():
+    global SCREENSHOTS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome")
+    parser.add_argument("--no-screenshots", action="store_true", help="Run programmatic checks without capturing images")
     parser.add_argument('--corpus', action='append', type=Path, default=[], help='Optional private corpus for complete identification parity')
     args = parser.parse_args()
+    SCREENSHOTS = not args.no_screenshots
     from playwright.sync_api import sync_playwright
     output = ROOT / "generated/browser-parity"
     output.mkdir(parents=True, exist_ok=True)
@@ -645,6 +651,17 @@ def main():
             compare(semantic(expected), semantic(written_result))
             compare(expected["provenance"]["components"], written_result["provenance"]["components"])
             evidence.append({"written": True, "status": "passed"})
+            marking = written_scheme_pdf()
+            expected = extract_document(written, "0654_s25_qp_32.pdf", scheme_data=marking,
+                                        scheme_filename="0654_s25_ms_32.pdf")
+            paired = page.evaluate("""async ({qp, ms}) => client.extract(
+                new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
+                new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))""",
+                {"qp": list(written), "ms": list(marking)})
+            if paired["status"] != "needs_review":
+                raise AssertionError(paired)
+            compare(semantic(expected), semantic(paired))
+            evidence.append({"written_mark_scheme": True, "status": "passed"})
             # Cancellation discards the busy VM. Reinitialization must recover.
             cancelled = page.evaluate("""async () => {
               const pending = client.initialize();

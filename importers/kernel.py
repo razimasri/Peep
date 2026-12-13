@@ -51,10 +51,8 @@ def extract_into(conn, source, library, route, *, scheme=None, router_path="auto
         from import_cambridge_mcq import extract_mcq
         extract_mcq(conn, source, library, route.edition, scheme_path=scheme, profile_key=route.profile_key)
     else:
-        if scheme is not None:
-            raise ValueError("Written mark-scheme extraction is not implemented. Submit the question paper alone.")
         from import_cambridge_written import extract_written
-        extract_written(conn, source, library, route.edition, profile_key=route.profile_key)
+        extract_written(conn, source, library, route.edition, profile_key=route.profile_key, scheme_path=scheme)
     configuration = {"router_path": router_path, "resolved_path": route.path, "edition": list(route.edition),
                      "edition_status": "exam_year_only" if route.provisional_edition else "identified_or_supplied"}
     conn.execute("UPDATE extraction_run SET configuration_json=? WHERE id>?",
