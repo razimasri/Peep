@@ -407,3 +407,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-figure-row > div { min-width: 0; }
 .question-figure-row figure { margin: 0; }
 .question-figure-row p { margin: 0; }
+
+.question-semantic-table :is(td, th) { border-inline-end: 1px solid var(--line); }
+.question-semantic-table td:empty { min-width: 2.5em; }
