@@ -55,11 +55,15 @@ export function appendResponseRow(block, parent, reference) {
     host.style.gridTemplateColumns = row.map((b, i) => {
       const next = row[i + 1];
       const size = (next ? region(next).box[0] : end) - region(b).box[0];
-      const minimum = b.kind === 'response_space' ? (b.response_shape === 'box' ? '1.5em' : '0') : 'min-content';
+      const box = region(b).box;
+      const compact = box[2] - box[0] <= 10 * (box[3] - box[1]);
+      const minimum = b.kind === 'response_space' ? (b.response_shape === 'box' ? '1.5em' : '0') : compact ? 'max-content' : 'min-content';
       return `minmax(${minimum}, ${Math.max(.01, size)}fr)`;
     }).join(" ");
     for (const item of row) {
       const cell = element("span", "", item.kind === "response_space" ? "question-answer-line" : "question-answer-label");
+      const box = region(item).box;
+      if (item.kind !== 'response_space' && box[2] - box[0] <= 10 * (box[3] - box[1])) cell.style.whiteSpace = 'nowrap';
       if (item.kind === "response_space" && item.response_shape === "box") cell.classList.add("question-answer-box");
       if (item.kind === "response_space") cell.setAttribute("aria-label", "Answer space");
       else for (const run of item.runs) cell.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ""));

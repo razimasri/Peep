@@ -402,3 +402,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-code-block { max-width: 100%; overflow-x: auto; margin: .6em 0; }
 .question-code-block p { min-width: max-content; margin-bottom: 0; }
 .question-code-block .question-code-line { white-space: pre; }
+
+.question-figure-row { display: grid; align-items: center; margin: .65em 0; }
+.question-figure-row > div { min-width: 0; }
+.question-figure-row figure { margin: 0; }
+.question-figure-row p { margin: 0; }

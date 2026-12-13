@@ -1,3 +1,4 @@
+import { figureRows, appendFigureRow } from "./figure-flow.js";
 import { applyTypography, typographyBlocks } from "./question-typography.js";
 import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
 import { mathElement } from "./math.js";
@@ -259,9 +260,10 @@ $("source-search").oninput = renderSources;
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 function addBlocks(blocks, parent, image, sequence, context) {
   const responseReference = blocks.filter(b => !context.hidden.has(b.id));
-  blocks = responseRows(responseReference);
+  blocks = figureRows(responseRows(responseReference));
   let previous;
   for (const block of blocks) {
+    if (block.kind === "figure_row") { appendFigureRow(block, parent, (item, cell) => addBlocks([item], cell, image, sequence, context)); continue; }
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (context.hidden.has(block.id)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;

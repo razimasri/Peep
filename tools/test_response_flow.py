@@ -54,6 +54,10 @@ def main():
               host.replaceChildren();
               appendResponseFlow([make('text','Length',[50,10,100,22]),make('response_space','',[250,50,330,62]),make('text','cm',[335,50,350,62])],host);appendPartMarks(host,1);
               if(host.querySelector('.question-answer-row').children.length!==2 || parseFloat(host.querySelector('.question-answer-row').style.marginInlineStart)<50)throw Error('Right-aligned unit detached');
+              host.replaceChildren();host.style.width='260px';
+              appendResponseFlow([make('text','Calculate',[50,10,350,22]),make('text','speed =',[200,50,240,62]),make('response_space','',[242,50,320,62]),make('text','m / s',[323,50,350,62])],host);appendPartMarks(host,3);
+              const fragments=[...host.querySelectorAll('.question-answer-label')];
+              if(fragments.some(e=>e.getBoundingClientRect().height>30) || Math.abs(fragments[0].getBoundingClientRect().top-fragments[1].getBoundingClientRect().top)>1)throw Error('Answer expression or unit wrapped');
               return 'Response lines, numbered groups, tick boxes, units, marks, narrow layout and geometry fallbacks passed';
             }'''))
             browser.close()

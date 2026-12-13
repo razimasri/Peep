@@ -130,3 +130,10 @@ notation inputs. Presentation consumers use these saved records; previews never
 reopen a PDF to reconstruct fonts. Legacy blocks without evidence stay unknown.
 Anonymous merged fonts may conceal style information despite retaining every
 available source flag; no bold or code classification is invented for them.
+
+Adjacent retained figures and intervening text/operators with disjoint horizontal
+rectangles on the same source row share a local grid. Column widths and gaps use
+stored geometry; existing figure and label ownership stays intact. Unknown,
+overlapping and cross-page geometry keeps its sequential fallback. Compact answer
+labels (at most ten source line heights wide) keep their expressions and units
+unbroken while the writing spans shrink with available width.
