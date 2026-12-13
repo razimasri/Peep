@@ -387,3 +387,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 /* Dotted leaders contract with their cell without exceeding source length. */
 .table-answer-span { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .table-answer-leader { display: block; width: max-content; max-width: 100%; overflow: hidden; white-space: pre; overflow-wrap: normal; }
+
+.question-answer-row { display: grid; align-items: baseline; min-height: 1.5em; max-width: 100%; margin-bottom: .35em; }
+.question-answer-line { display: block; min-width: 0; height: 1.2em; border-bottom: 1px dotted currentColor; }
+.question-answer-label { min-width: 0; overflow-wrap: normal; padding-inline-end: .25em; }
+.question-answer-box { border: 1px solid currentColor; width: 1.5em; height: 1.5em; max-width: 100%; align-self: center; }
+.question-answer-marks { display: flex; align-items: baseline; gap: .5em; }
+.question-answer-marks > .question-answer-row { flex-shrink: 1; }
+.question-answer-marks > .part-marks { flex: none; margin-inline-start: auto; }

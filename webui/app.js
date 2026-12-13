@@ -1,3 +1,4 @@
+import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
 import { mathElement } from "./math.js";
 import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
@@ -256,8 +257,11 @@ $("source-search").oninput = renderSources;
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 function addBlocks(blocks, parent, image, sequence, context) {
+  const responseReference = blocks.filter(b => !context.hidden.has(b.id));
+  blocks = responseRows(responseReference);
   let previous;
   for (const block of blocks) {
+    if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (context.hidden.has(block.id)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
     if (!block.table && block.runs.length) {
@@ -347,7 +351,7 @@ function renderParts(parts, parent, image, sequence, context) {
       section.append(choices);
     }
     renderParts(part.parts, section, image, sequence, context);
-    if (part.marks != null) section.append(element("p", `[${part.marks}]`, "part-marks"));
+    if (part.marks != null) appendPartMarks(section, part.marks);
     parent.append(section);
   }
 }

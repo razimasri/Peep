@@ -156,6 +156,7 @@ export function readQuestion(database, revision) {
   }
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
     const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
+    if (kind === "response_space") block.response_shape = JSON.parse(payload).response_shape ?? null;
     if (kind === "table") {
       const parsed = JSON.parse(payload);
       if (Array.isArray(parsed?.cells) && parsed.cells.every(Array.isArray)) block.table = parsed;
