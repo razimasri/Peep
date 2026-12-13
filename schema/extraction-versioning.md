@@ -1,4 +1,4 @@
-# Extraction provenance and future maintenance
+# Whiskers extraction provenance and maintenance
 
 ## Current architecture
 
@@ -96,9 +96,9 @@ path exclusions. The current importers execute an entire document into fresh
 snapshots; the MCQ folder tool can append new papers transactionally but skips
 existing ones. Explicit scheme alignment and revalidation now record exact QP
 revision inputs, source runs and their saved component versions; they do not
-replace extracted questions or approved content. No selective extraction-stage
-rerun or content-replacement reconciliation is implemented. Plans
-must eventually translate stale components into available document-level jobs.
+replace extracted questions or approved content. There is no selective extraction-stage rerun. Whiskers maintenance translates
+stale components into the available document-level jobs and activates new revisions
+only when question identities and protected user content can be preserved.
 Scheme links and maximum marks also touch question parts across document runs;
 future reconciliation must account for both QP and scheme inputs when updating
 these associations. Configuration, edition inputs, source hashes and dependency
@@ -109,33 +109,69 @@ Pyodide worker, through the versioned `importers/browser_api.py` interface. Its
 generated source bundle comes from this repository. The browser and native library writers retain exact component snapshots in
 the authoritative SQLite file. Recovery preserves the original API envelope and leaves
 untracked components unknown. See the [library contract](library.md).
-The execution worker is separate from the unimplemented
-maintenance scheduler; future maintenance may submit jobs through the same
-request interface. See [browser extraction](browser-extraction.md).
+The scheduler submits work to this existing execution boundary. See
+[browser extraction](browser-extraction.md).
 
-## Worker placeholder and future safety contract
+## Automatic Whiskers maintenance
 
-`importers/maintenance.py` provides `AccessEvent`, `MaintenanceCandidate`, the
-`MaintenanceWorker` protocol (`observe_access`, `scan_outdated`, `run_next`), and
-read-only `inspect_run`. Nothing instantiates a worker, observes browsing,
-schedules jobs, or runs extraction automatically.
+Opening a writable library starts `webui/whiskers.js`. Its dedicated reusable
+Python worker performs one maintenance job at a time, yielding between documents
+when imports or recovery are active. The sidebar indicator shows activity,
+outdated documents, updates this session, failures and pause/resume; Activity
+shows failure reasons. Pause finishes the current document. A closed tab does
+no work. Read-only snapshots never run maintenance.
 
-An eventual implementation must prioritise accessed questions, anticipate other
-questions in the same paper, consider relevant revision distances, and sweep the
-entire bank during spare capacity, including content never accessed. It must
-yield resources to foreground operations and never block normal browsing.
+`importers/maintenance.py` scans the complete library using the existing component
+assessment and dependency closure. Only each document's latest run is scheduled;
+historical revisions are retained, not recursively re-extracted. Unknown component
+provenance is stale. Future revisions are withheld from automatic downgrades.
+Access to a question prioritises its whole paper and dependent scheme; maximum
+component revision distance breaks access ties without double-counting shared
+upstream causes. Remaining runnable documents are swept at idle priority.
+Reference-only sources without extraction runs are not automatically imported.
 
-Before enabling it, implement and test all of these requirements:
+Question papers precede dependent schemes. A failed QP leaves dependent schemes
+waiting. MCQ scheme updates reuse a saved standalone QP API envelope and the
+existing canonical MCQ scheme extractor. Written schemes use their canonical
+capture followed by QP-led alignment at activation. Alignment-only changes
+revalidate saved captures without re-extracting the PDF. The old schemes, entries and
+source evidence remain stored; only their unreviewed associations are retired
+after a replacement is validated. QP activation revalidates available latest
+schemes against the new active parts.
 
-- Keep existing successful content available while generating replacements.
-- Validate replacements before atomic transactional activation; failed extraction
-  must leave the previous content intact.
-- Preserve stable question identifiers wherever possible, reconcile splits/merges,
-  and protect annotations, manual corrections and all user-generated information.
-- Pin a viewer's revision so content does not change beneath the user.
-- Deduplicate jobs, bound retries with backoff and terminal failure states, and
-  recover safely after interrupted or partially completed maintenance.
-- Persist job state/checkpoints, coordinate concurrent writers and cancellation,
-  implement resource budgets, and verify sources/configuration before activation.
+`whiskers_job` is an additive SQLite checkpoint table with one record per source.
+Job signatures include source hash, current run, stored configuration, target
+component snapshots and dependent QP runs. Failures are terminal for that
+signature across reopening. A changed target or input permits a new attempt.
+An interrupted running job may resume once; after two interruptions it requires
+review. Browser Web Locks deduplicate maintenance across tabs; publication uses
+the existing library lock, exclusive replacement stream, sidecar checks, baseline
+hash comparison and post-publication verification. Other applications must still
+close writers before opening a browser library, as with ordinary imports.
 
-These are requirements, not implemented safety guarantees for a background worker.
+Extraction occurs in an isolated snapshot. The Python library writer validates
+successful run states, source hashes, current provenance, question identities,
+foreign keys and integrity before activating new question revisions transactionally
+inside a private database image. Repository assets and the extraction manifest
+are verified before the authoritative SQLite image is published. Failed work
+keeps the old extracted content. Interrupted publication may leave unreferenced
+repository files, never an intentionally half-activated database.
+
+Question IDs stay stable by paper/source key and old revisions are retained.
+The selected viewer stays pinned to its previous revision until another question
+is selected. Splits/merges, changed identities/geometry, approved/manual revisions,
+approved scheme mappings and questions with annotations are conservatively
+withheld for explicit review. They remain outdated with a failure reason; this
+first worker does not implement a reconciliation UI. MCQ schemes with only a
+combined legacy QP/scheme envelope or missing canonical snapshots also require
+review. Native command-line library opening does not launch a resident worker.
+
+Scans and publication currently copy the SQLite image; very large libraries may
+need incremental planning or a different persistence adapter later. Browser
+locks coordinate this origin/profile, not other browsers or native writers.
+The 40-question 0654 March 2026 MCQ paper exceeded the four-minute browser
+verification budget; large/artwork-heavy documents can take several minutes.
+Pause takes effect between documents, and library switching waits for active
+maintenance publication/extraction to finish.
+
+No heuristic component revision is bumped for maintenance orchestration alone.

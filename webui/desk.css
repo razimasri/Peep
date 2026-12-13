@@ -21,7 +21,11 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; }
+.whiskers { display: grid; gap: .5rem; padding: .75rem; font-size: .8rem; overflow-wrap: anywhere; }
+.whiskers small { line-height: 1.5; }
+.whiskers button { justify-self: start; }
 [hidden] { display: none !important; }
+progress { width: 100%; height: .5rem; accent-color: var(--orange); }
 h1, h2, h3, p, ul, figure { margin: 0; }
 h1 { font-size: 1.5rem; line-height: 1.23; }
 h2 { font-size: 1.05rem; line-height: 1.3; }
@@ -232,17 +236,19 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-preview h2 { font-size: 1.4rem; margin: .22rem 0; }
 .question-content { font-size: 1.08rem; line-height: 1.55; overflow-wrap: anywhere; }
 .question-part + .question-part, .question-part > .question-part { margin-top: .7rem; }
-.question-part .question-part { padding-left: min(.9rem, 1.8vw); }
-.question-part p { white-space: pre-wrap; margin: .35em 0; }
-.question-part h3 { font-size: .98rem; }
-.part-marks { font-size: .88rem; text-align: right; }
+.question-part { position: relative; min-width: 0; }
+.question-part.labelled-part { padding-left: 2.5em; }
+.part-label { position: absolute; left: 0; top: 0; font-weight: 600; }
+.question-part p { white-space: normal; margin: 0 0 .55em; }
+.question-part .part-marks { font-size: .9em; text-align: right; margin: .2em 0; }
 .question-content figure { margin: .75rem 0; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 .math { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
-.choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: start; gap: .45rem; border-bottom: 1px solid var(--line); padding: .28rem 0; }
-.choice-label { text-align: center; background: var(--accent-wash); color: var(--orange-dark); border-radius: .24rem; margin-top: .3rem; }
+.choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
+.choice-list p { margin: 0; }
+.choice-label { text-align: center; font-weight: 600; }
 .question-table { margin: .65rem 0; border: 1px solid var(--line); }
 
 .materials { border-left: 1px solid var(--line); min-width: 0; overflow: auto; background: var(--warm); }

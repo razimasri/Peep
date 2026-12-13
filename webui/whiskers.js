@@ -1,0 +1,145 @@
+﻿import { ExtractionClient } from './extraction-client.js';
+import { publishImport, publishMaintenanceState } from './library-storage.js';
+import { digest } from './ui.js';
+
+// One document at a time in the existing canonical Python execution worker.
+// A separate named lock prevents two tabs maintaining the same library.
+export function installWhiskers({ busy, refresh }) {
+  const status = document.getElementById('whiskers-status');
+  const toggle = document.getElementById('whiskers-toggle');
+  const detail = document.getElementById('whiskers-detail');
+  let bank, timer, running = false, paused = false, updated = 0;
+  let candidates = [], activity = 'Waiting for library', clock = 0, activeName = '';
+  const accessed = {};
+  const client = new ExtractionClient(({ phase }) => {
+    if (!running) return;
+    activity = [activeName, phase.replaceAll('_', ' ')].filter(Boolean).join(' · ');
+    render();
+  });
+  function render() {
+    const changeBank = document.getElementById('change-bank');
+    changeBank.dataset.maintenanceBusy = running ? 'true' : 'false';
+    changeBank.disabled = running || changeBank.dataset.intakeBusy === 'true';
+    status.textContent = `Whiskers · ${paused ? (running && activeName ? `Pausing after ${activeName}` : 'Paused') : activity}`;
+    detail.textContent = `${candidates.length} outdated · ${updated} updated this session · ${candidates.filter(c => c.failure).length} failures`;
+    detail.title = candidates.filter(c => c.failure).map(c => `${c.name}: ${c.failure}`).join('\n');
+    document.getElementById('whiskers-outcome').textContent = activity;
+    document.getElementById('whiskers-failures').replaceChildren(...candidates.filter(c => c.failure).map(c => {
+      const item = document.createElement('li');
+      item.textContent = `${c.name}: ${c.failure}`;
+      return item;
+    }));
+    toggle.textContent = paused ? 'Resume' : 'Pause';
+    toggle.disabled = !bank?.dbHandle;
+  }
+  toggle.onclick = () => {
+    paused = !paused;
+    render();
+    if (!paused) schedule(0);
+  };
+  function schedule(delay = 1500) {
+    clearTimeout(timer);
+    timer = setTimeout(tick, delay);
+  }
+  async function original(source) {
+    const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
+    if (!file || await digest(file) !== source.sha256) throw new Error(`Original missing or changed: ${source.name}`);
+    return { ...source, repository_path: source.path,
+      // Source filenames, rather than repository collision suffixes, drive routing.
+      file: new File([file], source.name, { type: 'application/pdf' }), origins: [] };
+  }
+  async function run(candidate) {
+    activeName = candidate.name;
+    await publishMaintenanceState(bank, client, candidate, 'running');
+    if (candidate.action === 'align') {
+      activity = `Aligning ${candidate.name}`;
+      render();
+      await publishMaintenanceState(bank, client, candidate, 'align');
+      updated++;
+      await refresh();
+      return;
+    }
+    let source = await original(bank.documents.find(d => d.id === candidate.document_id));
+    let scheme = null, prior = null, options = candidate.options;
+    if (candidate.kind === 'mark_scheme') {
+      // The existing incremental MCQ path reuses the saved QP instead of
+      // extracting it again. No browser extraction rules or substitute parser.
+      const qp = bank.documents.find(d => candidate.dependencies.includes(d.id));
+      if (qp?.snapshotPath) {
+        const snapshot = await bank.files.repositoryFile(qp.snapshotPath);
+        if (!snapshot || await digest(snapshot) !== qp.snapshot) throw new Error('Question-paper snapshot missing or changed.');
+        prior = JSON.parse(await snapshot.text());
+        if (prior.records.mark_scheme?.length) throw new Error('Combined legacy snapshot needs explicit scheme review.');
+        scheme = source;
+        source = await original(qp);
+        options = { prior_result: prior, ...(candidate.pipeline === 'mark_scheme' ? { scheme_pipeline: 'mark_scheme' } : {}) };
+      } else if (candidate.pipeline === 'mark_scheme') {
+        throw new Error('MCQ scheme needs a saved canonical question-paper snapshot.');
+      }
+    }
+    activity = `Updating ${candidate.name}`;
+    render();
+    const result = await client.extract(source.file, scheme?.file ?? null, options);
+    const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
+      result.runs?.every(run => run.state === 'succeeded');
+    if (result.status !== 'succeeded' && !pendingScheme) throw new Error(result.errors?.map(e => e.message).join('; ') || 'Replacement requires extraction review.');
+    activity = `Saving ${candidate.name}`;
+    render();
+    await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
+    updated++;
+    await refresh();
+  }
+  async function tick() {
+    if (running || !bank?.dbHandle) return;
+    if (paused || busy()) { activity = busy() ? 'Waiting for import' : activity; render(); schedule(); return; }
+    if (await bank.handle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+      activity = 'Write access required'; render(); schedule(10000); return;
+    }
+    running = true;
+    render();
+    try {
+      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
+        if (!lock) { activity = 'Working in another tab'; return; }
+        candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
+        if (paused || busy()) return;
+        const candidate = candidates.find(c => !c.failure && !c.blocked);
+        if (!candidate) {
+          activity = candidates.length ? 'Review required' : 'Up to date';
+          return;
+        }
+        try { await run(candidate); }
+        catch (error) {
+          activity = `Kept previous content: ${candidate.name}`;
+          candidate.failure = error.message;
+          await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
+        }
+        candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
+      });
+    } catch (error) {
+      activity = error.message;
+      // Infrastructure failures cannot trigger a busy retry loop.
+      paused = true;
+    } finally {
+      running = false;
+      activeName = '';
+      render();
+      schedule(candidates.some(c => !c.failure && !c.blocked) ? 1500 : 15000);
+    }
+  }
+  render();
+  return {
+    open(next) {
+      clearTimeout(timer);
+      client.cancel();
+      bank = next; paused = false; updated = 0; candidates = [];
+      for (const key of Object.keys(accessed)) delete accessed[key];
+      activity = next.dbHandle ? 'Checking library' : 'Read-only library';
+      render(); schedule();
+    },
+    observe(question) {
+      const source = bank?.documents.find(d => d.sha256 === question.original);
+      if (source) accessed[source.id] = ++clock;
+    },
+    isBusy: () => running,
+  };
+}

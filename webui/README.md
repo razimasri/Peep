@@ -91,6 +91,18 @@ has no classification evidence.
    In the same view, **Add a PDF to the folder** copies one file into `import/`.
    Peep preserves the original file and any different file already at that path.
    **Process first** puts the added PDF at the front of the next batch.
+   While the tab remains open, Peep checks the import folder and database every ten
+   seconds, including subfolders, without opening the dialog. Changed files prepare
+   a review using the Python worker; unchanged files reuse their identity checks.
+   Activity shows the current file, runtime phase, document progress and review
+   summary. The same progress appears in the import dialog, which can be closed
+   while checking continues. **Pause watching** stops automatic checks; cancelling
+   a check also pauses watching until **Resume watching** is selected. Failed
+   folder/database checks retry with backoff up to two minutes.
+   Failed document checks wait for a changed file or **Try check again**, so an
+   unreadable file does not repeatedly consume the worker.
+   New files require **Start import**; watching never re-extracts existing library content.
+   External database changes refresh the question and source views.
 3. Review the identifications, duplicate checks and proposed actions. Peep checks the
    printed cover against the filename using the canonical Python rules. Cambridge MCQ
    and written question papers can be extracted. A uniquely matching scheme is
@@ -182,3 +194,21 @@ hashes and complete extraction results/provenance. The repository keeps original
 The library SQLite file records document identity and occurrences, including ZIP
 container relationships and source paths. Earlier repository manifests remain
 available for inspection. Recover older browser imports through Settings.
+
+## Whiskers background maintenance
+
+Whiskers is Peep's canonical extraction engine. Opening a writable library starts
+one background maintenance job at a time. The sidebar shows activity, outdated
+documents remaining, documents updated this session, failures and Pause/Resume.
+Pause finishes the current document; closing the tab stops work. Activity shows
+failure reasons. Imports take priority between maintenance documents.
+
+Browsing a question prioritises its outdated paper and dependent scheme. Idle
+work progressively handles the rest of the library, including unknown component
+provenance. Old revisions remain readable until successful replacement is saved;
+the visible question stays on its selected revision until another is selected.
+Completed updates and failed-job checkpoints survive reopening. Unchanged failed
+jobs do not retry automatically. Approved/manual work, annotated questions,
+changed question identities and replacements needing review are kept for review.
+Read-only libraries and reference-only catalogue sources are not re-extracted.
+See [the Whiskers maintenance contract](../schema/extraction-versioning.md).

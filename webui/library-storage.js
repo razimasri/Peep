@@ -11,7 +11,7 @@ export async function checkSidecars(directory, name) {
   }
 }
 
-export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null) {
+export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null) {
   if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
     throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
   }
@@ -71,7 +71,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         item.relative_path = await sourcePath(repository, preferred, item.sha256);
       }
       const { image, paths } = await client.prepareLibrary(bytes, {
-        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, snapshot,
+        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, snapshot, maintenance,
       });
       for (const [sha256, path] of Object.entries(paths)) {
         if (cancelled()) throw new Error("Save cancelled.");
@@ -96,5 +96,25 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       await writer.abort().catch(() => {});
       throw error;
     }
+  });
+}
+
+// Checkpoints use the same lock, private image preparation and verified commit
+// as imports. A failed extraction never publishes replacement content.
+export async function publishMaintenanceState(bank, client, candidate, state, message = "") {
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
+    const writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
+    try {
+      const bytes = await (await bank.dbHandle.getFile()).arrayBuffer();
+      const baseline = await digest(new Blob([bytes]));
+      const { image } = await client.prepareLibrary(bytes, state === 'align'
+        ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } });
+      await writer.write(image);
+      await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
+      if (await digest(await bank.dbHandle.getFile()) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
+      await writer.close();
+      if (await digest(await bank.dbHandle.getFile()) !== await digest(new Blob([image]))) throw new Error("Could not verify maintenance checkpoint.");
+    } catch (error) { await writer.abort().catch(() => {}); throw error; }
   });
 }

@@ -5,6 +5,7 @@ import { publishImport } from "./library-storage.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { manageSavedBank, findOriginal } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
+import { installWhiskers } from "./whiskers.js";
 import { button, documentTypes, digest, downloadResult, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -116,6 +117,7 @@ async function refreshLibrary() {
   if (storageError) notify(storageError);
   loaded = true;
   rebuildBank();
+  return !storageError;
 }
 
 function existing() {
@@ -253,15 +255,25 @@ $("source-search").oninput = renderSources;
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 function addBlocks(blocks, parent, image, sequence, context) {
+  let previous;
   for (const block of blocks) {
     if (context.hidden.has(block.id)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
     if (!block.table && block.runs.length) {
-      const paragraph = element("p");
+      const region = block.regions?.[0];
+      const prior = previous?.regions?.[0];
+      const adjoining = block.kind === "text" && previous?.kind === "text" &&
+        !block.asset && !previous.asset && region && prior &&
+        region.document === prior.document && region.page === prior.page &&
+        Math.abs(region.box[0] - prior.box[0]) < 5 &&
+        region.box[1] >= prior.box[3] - 2 &&
+        region.box[1] - prior.box[3] < (prior.box[3] - prior.box[1]) * .8;
+      const paragraph = adjoining ? parent.lastElementChild : element("p");
+      if (adjoining) paragraph.append(document.createTextNode(" "));
       for (const { text, latex } of block.runs) {
         paragraph.append(latex != null ? element("span", latex, "math") : document.createTextNode(text ?? ""));
       }
-      parent.append(paragraph);
+      if (!adjoining) parent.append(paragraph);
     }
     if (block.table) {
       const table = nativeTable(block.table);
@@ -286,6 +298,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     } else if (!block.runs.length && !block.table && ["figure", "graph", "table", "matching", "equation"].includes(block.kind)) {
       parent.append(element("p", "See the original PDF for this item.", "muted"));
     }
+    previous = block;
   }
 }
 
@@ -307,8 +320,11 @@ function renderParts(parts, parent, image, sequence, context) {
   }
   for (const part of parts) {
     const section = element("section", "", "question-part");
-    if (part.path) section.append(element("h3", part.path));
-    if (part.marks != null) section.append(element("p", `${part.marks} ${part.marks === 1 ? "mark" : "marks"}`, "part-marks muted"));
+    if (part.path) {
+      const label = (part.label || part.path.split("/").at(-1)).replace(/^\(|\)$/g, "");
+      section.append(element("span", `(${label})`, "part-label"));
+      section.classList.add("labelled-part");
+    }
     addBlocks(part.blocks, section, image, sequence, context);
     if (part.choices.length) {
       const choices = element("ul", "", "choice-list");
@@ -316,12 +332,19 @@ function renderParts(parts, parent, image, sequence, context) {
         const item = element("li");
         const content = element("div");
         addBlocks(choice.blocks, content, image, sequence, context);
+        // Older extractions may retain the printed label as the first paragraph.
+        const first = content.firstElementChild;
+        if (content.children.length > 1 && first?.tagName === "P" &&
+            !first.querySelector(".math") && first.textContent.trim() === choice.label.trim()) {
+          first.remove();
+        }
         item.append(element("strong", choice.label, "choice-label"), content);
         choices.append(item);
       }
       section.append(choices);
     }
     renderParts(part.parts, section, image, sequence, context);
+    if (part.marks != null) section.append(element("p", `[${part.marks}]`, "part-marks"));
     parent.append(section);
   }
 }
@@ -337,6 +360,9 @@ function clearPreview() {
 }
 
 function preview(question) {
+  whiskers.observe(question);
+  // Keep the visible revision pinned until another question is selected.
+  if (questionDetail?.question.key === question.key) question = questionDetail.question;
   if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
@@ -459,11 +485,12 @@ async function publishChange() {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports });
+  bank: () => saved, refresh: publishChange, reload: refreshLibrary, blocked: () => copyingEarlierImports });
 const explorer = createQuestionExplorer({ preview, clearPreview });
+const whiskers = installWhiskers({ busy: () => intake.isBusy() || copyingEarlierImports, refresh: publishChange });
 manageSavedBank({
   notify,
-  canSwitch: () => !intake.isBusy() && !copyingEarlierImports,
+  canSwitch: () => !intake.isBusy() && !copyingEarlierImports && !whiskers.isBusy(),
   returnToBank: () => navigate("questions"),
   changed: (bank, keepSelection) => {
     if (!keepSelection) {
@@ -479,6 +506,8 @@ manageSavedBank({
       storageError = "";
     }
     saved = bank;
+    if (!keepSelection) whiskers.open(bank);
+    if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("source-tools").hidden = !saved.documents.length;
     if (!keepSelection) {

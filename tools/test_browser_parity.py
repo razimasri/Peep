@@ -431,11 +431,67 @@ def check_workspace(page, output, data, written, scheme, portable):
     page.locator("#question-search").fill("")
     expect(page.locator("#question-count")).to_have_text("2 questions")
     # Reintroduce an exact original after repository publication cleaned intake.
+    # Watching prepares a review without opening the modal, and subsequent polls
+    # do not repeat Python inspection for unchanged files.
+    page.evaluate("""async () => {
+      const {ExtractionClient} = await import('./extraction-client.js');
+      const inspect = ExtractionClient.prototype.inspect;
+      window.inspectionCalls = 0;
+      window.checkProgressSeen = false;
+      new MutationObserver(() => {
+        if (!document.getElementById('watch-progress').hidden) window.checkProgressSeen = true;
+      }).observe(document.getElementById('watch-progress'), {attributes: true});
+      ExtractionClient.prototype.inspect = function (...args) {
+        window.inspectionCalls++;
+        return inspect.apply(this, args);
+      };
+    }""")
     write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
+    expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
+    expect(page.locator("#import-dialog")).not_to_have_attribute("open", "")
+    assert page.evaluate("inspectionCalls") >= 1
+    assert page.evaluate("checkProgressSeen")
+    inspected = page.evaluate("inspectionCalls")
+    page.wait_for_timeout(11000)
+    assert page.evaluate("inspectionCalls") == inspected
+    # Pause checks while a second nested file arrives, then resume immediately.
+    page.locator("#activity-toggle").click()
+    expect(page.locator("#watch-status")).to_contain_text("listed")
+    page.locator("#pause-watch").click()
+    write_bank_file(page, "import/nested/watched.txt", b"A resource awaiting review")
+    page.wait_for_timeout(11000)
+    expect(page.locator("#import-review")).not_to_contain_text("watched.txt")
+    page.locator("#pause-watch").click()
+    expect(page.locator("#import-review")).to_contain_text("watched.txt", timeout=30000)
+    assert page.evaluate("inspectionCalls") == inspected + 1
+    expect(page.locator("#import-dialog")).not_to_have_attribute("open", "")
+    page.evaluate("""async bank => {
+      const root = await navigator.storage.getDirectory();
+      const folder = await root.getDirectoryHandle(bank);
+      const intake = await folder.getDirectoryHandle('import');
+      await intake.removeEntry('nested', {recursive: true});
+    }""", BANK_NAME)
+    expect(page.locator("#import-review")).not_to_contain_text("watched.txt", timeout=30000)
+    page.locator("#close-activity").click()
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
     expect(page.locator("#start-import")).to_be_disabled()
     page.locator("#import-dialog").get_by_role("button", name="Close", exact=True).click()
+
+    # An external SQLite publication refreshes the catalogue without reopening
+    # the bank. Restore the original filename before the remaining workflows.
+    navigate("Source catalogue")
+    page.locator("#source-search").fill("")
+    original_db = read_bank_file(page, "database/bank.sqlite")
+    with closing(sqlite3.connect(":memory:")) as external:
+        external.deserialize(original_db)
+        external.execute("UPDATE document SET original_filename='externally-renamed.pdf' WHERE original_filename='0654_m25_qp_12.pdf'")
+        external.commit()
+        write_bank_file(page, "database/bank.sqlite", external.serialize())
+    expect(page.locator("#source-list")).to_contain_text("externally-renamed.pdf", timeout=30000)
+    write_bank_file(page, "database/bank.sqlite", original_db)
+    expect(page.locator("#source-list")).not_to_contain_text("externally-renamed.pdf", timeout=30000)
+    navigate("Questions")
 
     # Opening another bank preserves the SQLite question and excludes imports
     # from the previous folder. The first bank still owns its original results.

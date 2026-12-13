@@ -94,13 +94,12 @@ all database operations; existing unversioned records remain unknown.
 See [architecture, dependencies and limitations](../schema/extraction-versioning.md).
 The browser runs the canonical Python code in a Pyodide worker and contains no separate extraction heuristics.
 
-Automatic background maintenance remains future work. The interface and read-only
-planning helper exist, but operational work still includes job persistence,
-whole-bank scans and access priorities, selective/document rerun adapters,
-validation, atomic activation, stable identifier and annotation reconciliation,
-viewer revision pinning, bounded retries, deduplication, resource budgets and
-interruption recovery. Do not enable maintenance until the documented safety
-contract has been implemented and verified.
+Whiskers automatic maintenance is operational in the Web UI for writable
+libraries. It runs document jobs through the canonical kernel and library writer,
+retains old revisions, preserves stable question IDs and pins the current viewer.
+Failed or protected replacements remain available for review; failures do not
+repeat for unchanged inputs/component targets. See the architecture contract for
+limits and the durable checkpoint format.
 
 ## Browser integration status
 
@@ -113,7 +112,8 @@ See [the browser architecture](../schema/browser-extraction.md).
 
 Future work includes expanding embedded-font and rendering coverage, aligning
 dependency versions where practical, and measuring large-library publication cost.
-Automatic maintenance remains a separate future milestone.
+Maintenance runs while the library tab is open; native command-line tools do not
+launch a resident maintenance worker.
 
 ## AI-assisted documents and syllabus storage
 
