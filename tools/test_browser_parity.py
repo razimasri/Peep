@@ -5,6 +5,7 @@ pass --chrome to use a locally installed Chrome. Results go to generated/.
 """
 import argparse
 import base64
+from collections import Counter
 from contextlib import closing
 import functools
 import hashlib
@@ -21,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "generated/browser-tools"))
-from importers.browser_api import extract_document
-from synthetic_paper import question_pdf, scheme_pdf, written_pdf
+from importers.browser_api import extract_document, inspect_document, expand_archive
+from synthetic_paper import question_pdf, scheme_pdf, written_pdf, resource_archive, text_pdf
 from serve_browser import BrowserHandler
 
 
@@ -348,7 +349,7 @@ def check_workspace(page, output, data, written, scheme, portable):
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Copy an archive folder").click()
     chooser.value.set_files(str(archive))
-    expect(page.locator("#intake-status")).to_contain_text("3 PDFs added")
+    expect(page.locator("#intake-status")).to_contain_text("3 files added")
     expect(page.locator("#start-import")).to_be_enabled(timeout=120000)
     with page.expect_file_chooser() as chooser:
         page.get_by_role("button", name="Add a PDF to the folder", exact=True).click()
@@ -424,6 +425,8 @@ def check_workspace(page, output, data, written, scheme, portable):
     expect(page.locator("#question-count")).to_have_text("1 question")
     page.locator("#question-search").fill("")
     expect(page.locator("#question-count")).to_have_text("2 questions")
+    # Reintroduce an exact original after repository publication cleaned intake.
+    write_bank_file(page, "import/0 Sources/0654_m25_qp_12.pdf", data)
     page.locator(".toolbar").get_by_role("button", name="Import folder").click()
     expect(page.locator("#import-review")).to_contain_text("Already in the library", timeout=120000)
     expect(page.locator("#start-import")).to_be_disabled()
@@ -572,7 +575,14 @@ def check_moving_and_recovery(page, portable, written, result):
         native = archive / "native"
         native_source = archive / "0654_m25_qp_12.pdf"
         native_source.write_bytes(question_pdf())
-        import_native(native_source, native / "database/bank.sqlite", native / "repository")
+        # Generate an actual native paper in the schema used before ZIP intake.
+        from unittest.mock import patch
+        old_ddl = (ROOT / "schema/question_bank.sql").read_text(encoding="utf-8")
+        old_ddl = old_ddl.replace("'other',\n        'pre_release_material', 'administrative_notice', 'archive', 'resource'", "'other'")
+        old_schema = archive / "older-schema.sql"
+        old_schema.write_text(old_ddl + "\nDROP TABLE document_occurrence; DROP TABLE document_identity;", encoding="utf-8")
+        with patch("cambridge_store.SCHEMA", old_schema):
+            import_native(native_source, native / "database/bank.sqlite", native / "repository")
         open_copy(native, "Python library")
         expect(page.locator("#question-count")).to_have_text("1 question")
 
@@ -621,11 +631,112 @@ def check_moving_and_recovery(page, portable, written, result):
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
     page.get_by_role("link", name="Questions", exact=True).click()
     expect(page.locator("#question-count")).to_have_text("2 questions")
+def check_archive_catalogue(page):
+    """Real review/publication, followed by a loose-file duplicate import."""
+    from playwright.sync_api import expect
+    archive, pre, notice = resource_archive()
+    write_bank_file(page, 'import/resources.ZIP', archive)
+    button = page.locator('.toolbar').get_by_role('button', name='Import folder')
+    button.click()
+    page.get_by_role('button', name='Check for new PDFs', exact=True).click()
+    expect(page.locator('#start-import')).to_be_enabled(timeout=120000)
+    expect(page.locator('#import-review')).to_contain_text('import/resources.ZIP!/data/input.csv', timeout=120000)
+    for checkbox in page.locator('#import-review input[type=checkbox]:enabled').all():
+        checkbox.uncheck()
+    for name in ('import/resources.ZIP', 'import/resources.ZIP!/materials/1234_M20_PM_22.PDF',
+                 'import/resources.ZIP!/1234_22_M20_PM_NOTICE.pdf', 'import/resources.ZIP!/data/input.csv',
+                 'import/resources.ZIP!/extras.zip'):
+        page.get_by_role('checkbox', name=name, exact=True).check()
+    expect(page.locator('#import-review')).to_contain_text('Administrative notice')
+    expect(page.locator('#import-review')).to_contain_text('Pre-release material')
+    expect(page.locator('#import-status')).to_contain_text('5 selected for import')
+    page.locator('#start-import').click()
+    expect(page.locator('#job-list [data-status=catalogued]').filter(has_text='resources.ZIP')).to_have_count(5, timeout=120000)
+    page.locator('#close-activity').click()
+    page.reload()
+    self_hash = inspect_document(pre, "1234_M20_PM_22.PDF")["sha256"]
+    archive_hash = inspect_document(archive, "resources.ZIP")["sha256"]
+
+    def stored_occurrences():
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.deserialize(read_bank_file(page, "database/bank.sqlite"))
+            count = db.execute("SELECT count(*) FROM document").fetchone()[0]
+            origins = db.execute("""SELECT parent.sha256, o.member_path, o.source_path
+                FROM document_occurrence o JOIN document d ON d.id=o.document_id JOIN local_file f ON f.id=d.file_id
+                LEFT JOIN document container ON container.id=o.container_document_id
+                LEFT JOIN local_file parent ON parent.id=container.file_id WHERE f.sha256=? ORDER BY o.id""",
+                (self_hash,)).fetchall()
+            return count, origins
+
+    count, origins = stored_occurrences()
+    assert origins == [(archive_hash, "materials/1234_M20_PM_22.PDF", "import/resources.ZIP")]
+    write_bank_file(page, 'import/1234_M20_PM_22.PDF', pre)
+    button.click()
+    expect(page.locator('#import-review')).to_contain_text('Record additional source location', timeout=120000)
+    for checkbox in page.locator('#import-review input[type=checkbox]:enabled').all():
+        checkbox.uncheck()
+    page.get_by_role('checkbox', name='import/1234_M20_PM_22.PDF', exact=True).check()
+    page.locator('#start-import').click()
+    expect(page.locator('#job-list [data-status=catalogued]')).to_have_count(1, timeout=120000)
+    after_count, after = stored_occurrences()
+    assert after_count == count and after == origins + [(None, "", "import/1234_M20_PM_22.PDF")]
+    expect(page.locator("#close-activity")).to_be_visible()
+    page.locator("#close-activity").click()
+
+
+def check_identification_corpus(page, corpus, output):
+    """Optional private local corpus; never serve or submit sources over HTTP."""
+    evidence = []
+    paths = sorted(path for path in corpus.rglob('*') if path.is_file())
+    for index, path in enumerate(paths):
+        data = path.read_bytes()
+        expected = inspect_document(data, path.name)
+        actual = page.evaluate("""async ({data, filename}) => client.inspect(new File([
+          Uint8Array.from(atob(data), char => char.charCodeAt(0))], filename))""",
+          {'data': base64.b64encode(data).decode('ascii'), 'filename': path.name})
+        compare(expected, actual, path.relative_to(corpus).as_posix())
+        if expected['kind'] == 'archive':
+            expanded = page.evaluate("""async ({data, filename}) => client.expand(new File([
+              Uint8Array.from(atob(data), char => char.charCodeAt(0))], filename))""",
+              {'data': base64.b64encode(data).decode('ascii'), 'filename': path.name})
+            compare(expand_archive(data, path.name), expanded)
+        evidence.append({'path': path.relative_to(corpus).as_posix(), 'inspection': actual})
+        if (index + 1) % 100 == 0:
+            print(f'Corpus parity {corpus.name}: {index + 1}/{len(paths)}', flush=True)
+    report = {'corpus': str(corpus), 'files': len(evidence), 'counts': dict(Counter(row['inspection']['kind'] for row in evidence)),
+              'status': 'passed', 'documents': evidence}
+    (output / f'corpus-{corpus.name}.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+    return {key: value for key, value in report.items() if key != 'documents'}
+
+
+def check_catalogue_sqlite_reader(page, output):
+    from importers.catalogue import ingest_sources
+    archive, _, _ = resource_archive()
+    source = output / 'synthetic-resources.zip'
+    source.write_bytes(archive)
+    with closing(sqlite3.connect(':memory:')) as conn:
+        conn.executescript((ROOT / 'schema/question_bank.sql').read_text(encoding='utf-8'))
+        ingest_sources(conn, output / 'synthetic-repository', [source])
+        data = conn.serialize()
+    actual = page.evaluate("""async data => {
+      const {readBank} = await import('./browse-questions.js');
+      const SQL = await window.initSqlJs({locateFile: name => new URL('./vendor/sql.js/' + name, location.href).href});
+      const db = new SQL.Database(Uint8Array.from(atob(data), char => char.charCodeAt(0)));
+      const bank = readBank(db); db.close();
+      return bank.documents.map(source => ({kind: source.kind, media_type: source.media_type,
+        papers: source.papers, origins: source.origins}));
+    }""", base64.b64encode(data).decode('ascii'))
+    if Counter(row['kind'] for row in actual) != Counter({'archive': 2, 'resource': 1, 'pre_release_material': 1, 'administrative_notice': 1}):
+        raise AssertionError('Saved SQLite reader dropped non-PDF catalogue sources')
+    materials = [row for row in actual if row['kind'] in {'pre_release_material', 'administrative_notice'}]
+    if any(not row['origins'][0]['container_sha256'] for row in materials) or materials[0]['papers'] != materials[1]['papers']:
+        raise AssertionError('Saved SQLite reader lost archive/component relationships')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome")
+    parser.add_argument('--corpus', action='append', type=Path, default=[], help='Optional private corpus for complete identification parity')
     args = parser.parse_args()
     from playwright.sync_api import sync_playwright
     output = ROOT / "generated/browser-parity"
@@ -690,6 +801,22 @@ def main():
                 evidence.append({"artwork": artwork, "status": "passed", "dependencies": actual["provenance"]["dependencies"]})
             if page.evaluate("initializations") != 1 or page.evaluate("ticks") < 10:
                 raise AssertionError("Runtime reuse or UI responsiveness check failed")
+            # Compare source inspection and bounded archive expansion as well as
+            # extraction. All fixtures are original synthetic content.
+            archive, pre, notice = resource_archive()
+            for filename, payload in [('1234_M20_PM_22.PDF', pre),
+                                      ('1234_M20_PM_22_NOTICE.pdf', notice),
+                                      ('wrong.pdf', text_pdf('Unknown resource')),
+                                      ('1234_m20_qp_12.pdf', pre), ('input.csv', b'a,b\n1,2')]:
+                expected = inspect_document(payload, filename)
+                actual_inspection = page.evaluate("async ({data, filename}) => client.inspect(new File([new Uint8Array(data)], filename))",
+                                                  {'data': list(payload), 'filename': filename})
+                compare(expected, actual_inspection)
+            actual_archive = page.evaluate("async data => client.expand(new File([new Uint8Array(data)], 'resources.ZIP'))", list(archive))
+            compare(expand_archive(archive, 'resources.ZIP'), actual_archive)
+            evidence.append({'identification_and_archive': True, 'status': 'passed'})
+            for corpus in args.corpus:
+                evidence.append(check_identification_corpus(page, corpus, output))
             # Compare written extraction outside the registry through the same kernel.
             written = written_pdf()
             expected = extract_document(written, "0654_s25_qp_32.pdf")
@@ -724,6 +851,7 @@ def main():
                     portable = Path(directory) / "portable"
                     check_workspace(page, output, data, written, scheme, portable)
                     check_import_recovery(page)
+                    check_archive_catalogue(page)
                     check_moving_and_recovery(page, portable, written, written_result)
             except Exception:
                 print(page.locator("#job-list .job-state, #job-list .muted").all_text_contents(), flush=True)
@@ -743,6 +871,9 @@ def main():
                 raise AssertionError(f"Browser bank did not survive a dependency failure: {page_errors}")
             if unexpected:
                 raise AssertionError(f"Unexpected remote request or PDF submission: {unexpected}")
+            context.unroute("**/runtime/dependencies.json")
+            check_catalogue_sqlite_reader(page, output)
+            evidence.append({'archive_publication_and_loose_duplicate': True, 'status': 'passed'})
             (output / "evidence.json").write_text(json.dumps(evidence, indent=2))
             browser.close()
             print("Native/browser parity, visible UI, runtime reuse and recovery passed.")

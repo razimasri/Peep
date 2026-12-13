@@ -6,7 +6,11 @@
   syllabus: "Syllabus",
   confidential_instructions: "Confidential instructions",
   erratum: "Erratum",
-  other: "Unidentified PDF",
+  pre_release_material: "Pre-release material",
+  administrative_notice: "Administrative notice",
+  archive: "ZIP archive",
+  resource: "Resource",
+  other: "Unidentified document",
 };
 
 export const paperKey = (identity) => identity ? JSON.stringify(identity) : "";

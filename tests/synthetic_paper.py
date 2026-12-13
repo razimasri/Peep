@@ -4,6 +4,30 @@ import pymupdf
 from PIL import Image
 
 
+def text_pdf(text):
+    """One-page original source for identification and catalogue tests."""
+    with pymupdf.open() as pdf:
+        pdf.new_page().insert_text((50, 60), text, fontsize=10)
+        return pdf.tobytes()
+
+
+def resource_archive():
+    """Mixed, nested resources; filenames deliberately do not share a template."""
+    import zipfile
+    pre = text_pdf('Cambridge IGCSE\n1234/22\nPaper 2 Programming\nFebruary/March 2020\nPRE-RELEASE MATERIAL\nREAD THESE INSTRUCTIONS FIRST')
+    notice = text_pdf('Cambridge IGCSE\nMarch 2020 - 1234/22 Pre-release material\nIMPORTANT NOTICE\nFor the attention of the Exams Officer.')
+    nested = io.BytesIO()
+    with zipfile.ZipFile(nested, 'w') as archive:
+        archive.writestr('do-not-expand.txt', 'nested resource')
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('materials/1234_M20_PM_22.PDF', pre)
+        archive.writestr('1234_22_M20_PM_NOTICE.pdf', notice)
+        archive.writestr('data/input.csv', 'name,value\na,1\n')
+        archive.writestr('extras.zip', nested.getvalue())
+    return output.getvalue(), pre, notice
+
+
 def original_font():
     """Tiny font with original outlines for embedded Unicode/font parity."""
     from fontTools.fontBuilder import FontBuilder

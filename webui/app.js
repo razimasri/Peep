@@ -121,6 +121,7 @@ function existing() {
   const bank = saved;
   return {
     hashes: new Set(documents.map((source) => source.sha256)),
+    origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
     reusable: new Set(documents.filter((source) => !source.state && !source.papers.some((key) =>
       source.kind === "question_paper" && bank.identities.has(key))).map((source) => source.sha256)),
     keys: bank.identities,
@@ -153,7 +154,7 @@ function showSources(name) {
 
 function pdfLink(file, label, page = null) {
   if (!sourceURLs.has(file)) {
-    sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: "application/pdf" })));
+    sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: file.type || "application/pdf" })));
   }
   const link = element("a", label);
   link.href = sourceURLs.get(file) + (page ? `#page=${page}` : "");
@@ -163,19 +164,25 @@ function pdfLink(file, label, page = null) {
 }
 
 function sourceControl(source, page = null) {
-  const label = page ? `Open PDF · page ${page}` : "Open PDF";
+  const isPdf = !source.media_type || source.media_type === "application/pdf";
+  const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
   const file = source.file ?? saved?.matches.get(source.sha256);
-  if (file) return pdfLink(file, label, page);
+  if (file) {
+    const link = pdfLink(file, label, page);
+    if (!isPdf) link.download = source.name;
+    return link;
+  }
   if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
   const bank = saved;
   const wrap = element("div", "", "source-link");
-  const check = button("Locate PDF", async () => {
+  const check = button(isPdf ? "Locate PDF" : "Locate original", async () => {
     check.disabled = true;
     state.textContent = "Matching original…";
     try {
       const match = await findOriginal(bank, source);
       if (match) {
         const link = pdfLink(match, label, page);
+        if (!isPdf) link.download = source.name;
         wrap.replaceChildren(link);
         link.focus();
       } else {
@@ -468,6 +475,16 @@ manageSavedBank({
 if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshLibrary(); };
 window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshLibrary(); });
 
+async function legacyContainers(id, sources) {
+  const hashes = new Set(sources.filter(Boolean).flatMap((doc) => (doc.origins ?? []).map((origin) => origin.container_sha256)).filter(Boolean));
+  const containers = [];
+  for (const hash of hashes) {
+    const original = await legacyDocument(id, hash);
+    if (original) containers.push(original);
+  }
+  return containers;
+}
+
 $("copy-earlier-imports").onclick = async () => {
   if (!saved?.handle || copyingEarlierImports) return;
   const status = $("earlier-import-status");
@@ -489,15 +506,20 @@ $("copy-earlier-imports").onclick = async () => {
           const hash = await digest(new Blob([JSON.stringify(paper.result)]));
           if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.snapshot === hash)) continue;
           if (!source) throw new Error("Missing original paper.");
-          await publishImport(saved, client, source, paper, await legacyDocument(id, paper.scheme));
+          const scheme = await legacyDocument(id, paper.scheme);
+          await publishImport(saved, client, source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));
           await publishChange();
           count++;
         } catch (error) { issues.push(status.textContent + ": " + error.message); }
       }
       for await (const source of legacyRecords(id, "documents")) {
-        if (paired.has(source.sha256) || saved.documents.some((doc) => doc.sha256 === source.sha256)) continue;
+        if (paired.has(source.sha256)) continue;
+        const prior = saved.documents.find((doc) => doc.sha256 === source.sha256);
+        if (prior && (source.origins ?? []).every((origin) => prior.origins.some((stored) =>
+          stored.source_path === origin.source_path && stored.member_path === (origin.member_path ?? "") &&
+          stored.container_sha256 === origin.container_sha256 && stored.original_filename === origin.original_filename))) continue;
         try {
-          await publishImport(saved, client, source);
+          await publishImport(saved, client, source, null, null, undefined, await legacyContainers(id, [source]));
           await publishChange();
           count++;
         } catch (error) { issues.push(source.name + ": " + error.message); }

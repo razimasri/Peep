@@ -19,10 +19,42 @@ CREATE TABLE document (
     file_id INTEGER NOT NULL UNIQUE REFERENCES local_file(id),
     kind TEXT NOT NULL CHECK (kind IN (
         'question_paper', 'mark_scheme', 'examiner_report', 'grade_threshold',
-        'confidential_instructions', 'erratum', 'syllabus', 'other'
+        'confidential_instructions', 'erratum', 'syllabus', 'other',
+        'pre_release_material', 'administrative_notice', 'archive', 'resource'
     )),
     original_filename TEXT NOT NULL,
     metadata_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(metadata_json))
+) STRICT;
+
+-- Byte identity is unique in document; locations and container membership are
+-- repeatable evidence. Never overwrite the original name on a duplicate import.
+CREATE TABLE document_occurrence (
+    id INTEGER PRIMARY KEY,
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    original_filename TEXT NOT NULL,
+    source_path TEXT NOT NULL,
+    container_document_id INTEGER REFERENCES document(id),
+    member_path TEXT NOT NULL DEFAULT '',
+    identification_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(identification_json)),
+    CHECK (container_document_id IS NULL OR container_document_id <> document_id),
+    CHECK ((container_document_id IS NULL AND member_path = '') OR
+           (container_document_id IS NOT NULL AND member_path <> ''))
+) STRICT;
+
+CREATE UNIQUE INDEX document_occurrence_location ON document_occurrence
+    (document_id, source_path, ifnull(container_document_id, 0), member_path, original_filename);
+
+-- Validated identities relate source-only resources without claiming that any
+-- paper, syllabus edition or extracted question has been created.
+CREATE TABLE document_identity (
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    awarding_body TEXT NOT NULL,
+    syllabus_code TEXT NOT NULL,
+    exam_year INTEGER NOT NULL,
+    series_code TEXT NOT NULL,
+    component TEXT NOT NULL DEFAULT '',
+    variant TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant)
 ) STRICT;
 
 CREATE TABLE document_page (

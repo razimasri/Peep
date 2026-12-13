@@ -15,8 +15,8 @@ class Component:
 
 # Boundaries follow executable stages, not hypothetical future capabilities.
 COMPONENTS = {
-    "metadata": Component(),  # cambridge.meta_data_check / set_exam_data
-    "classification": Component(2, dependencies=("metadata",)),  # shared alpha kernel routes beyond the fixed registry
+    "metadata": Component(2),  # shared filename claims, printed identity and resource categories
+    "classification": Component(3, dependencies=("metadata",)),  # specimens remain catalogue-only; ordinary alpha routes are unchanged
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "page_text": Component(dependencies=("glyphs",)),  # page_evidence
     "mcq_layout": Component(dependencies=("page_text", "classification")),

@@ -7,9 +7,9 @@ Peep distributes tools for constructing a private, reproducible corpus of examin
 | Location | Responsibility and lifetime |
 | --- | --- |
 | The teacher's examination archive | Input. Copy selected material into the library. Direct native extraction also preserves the supplied files. |
-| `import/` | Managed intake. A browser import can be retried from these copies. The native folder importer can clean its own verified intake copies after commit. |
+| `import/` | Managed intake. A failed import can be retried from these copies. Folder importers clean verified intake copies after the library commit. |
 | `database/bank.sqlite` | The authoritative catalogue, document links, questions, parts, revisions, marks, evidence and run provenance. Both adapters also recognize the same unambiguous older folder layout. |
-| `repository/` | The durable files referenced by SQLite. These include original PDFs, retained assets and immutable extraction snapshots. Paths are relative to this directory. Back up or move the complete closed library folder. |
+| `repository/` | The durable files referenced by SQLite. These include original documents, ZIP containers, retained assets and immutable snapshots and manifests. Paths are relative to this directory. Back up or move the complete closed library folder. |
 | Worker memory and temporary files | The kernel builds a document independently. Publication prepares and validates a working image. Closing a tab abandons unfinished work. |
 | Browser profile | Reconnect handles and view preferences. Old IndexedDB papers and originals are recovery inputs. An explicit recovery in Settings copies them to the selected library and keeps the originals. |
 | Static website cache | Application code, fonts and pinned runtime packages. Local documents stay on the device. |
@@ -40,6 +40,8 @@ with real Chromium filesystem handles backed by OPFS. It exercises archive selec
 paper and scheme extraction, cancellation, denial of write permission, and reload
 after writing the replacement stream but before close. The interruption and denial
 checks compare the complete database bytes with the previous publication.
+
+ZIP tests verify container membership, non-PDF resources, and a second source occurrence when a member is subsequently imported loose.
 
 The test copies the committed SQLite file and repository to disk, opens the library
 using Python, verifies file hashes and source ownership, and appends another paper.

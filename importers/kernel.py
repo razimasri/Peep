@@ -19,7 +19,7 @@ class ExtractionRoute:
 
 def resolve_route(source, cover, *, router_path="auto", edition=None):
     matches, metadata = meta_data_check(source, cover)
-    if not matches or metadata["type"] != "qp":
+    if not matches or metadata["type"] != "qp" or metadata['session'] == 'y':
         raise ValueError("The question-paper filename and cover do not match.")
     try:
         profile = identify(source, cover)

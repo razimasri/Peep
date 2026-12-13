@@ -5,8 +5,8 @@ import hashlib
 import json
 import sqlite3
 
-from importers.browser_api import extract_document
-from importers.library import append_import
+from importers.browser_api import extract_document, inspect_document
+from importers.library import append_import, ensure_catalogue
 from local_store import LocalStore
 
 
@@ -43,7 +43,13 @@ def add_paper(folder, source, scheme=None, *, router_path="auto", edition=None):
     snapshot = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     digest = hashlib.sha256(snapshot).hexdigest()
     files = {hashlib.sha256(data).hexdigest(): data for data in originals}
-    sources = [{"sha256": key} for key in files]
+    sources = []
+    for path, data in zip(paths, originals):
+        identification = inspect_document(data, path.name, router_path=router_path)
+        sources.append({"sha256": identification["sha256"], "name": path.name, "media_type": identification["media_type"],
+                        "identification": identification, "intake": {"origins": [{
+                            "original_filename": path.name, "source_path": path.as_posix(), "identification": identification,
+                        }]}})
     for asset in result["assets"]:
         data = base64.b64decode(asset["base64"], validate=True)
         files[hashlib.sha256(data).hexdigest()] = data
@@ -53,6 +59,7 @@ def add_paper(folder, source, scheme=None, *, router_path="auto", edition=None):
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=rw", uri=True)) as conn, conn:
         conn.execute("PRAGMA trusted_schema=OFF")
         conn.execute("PRAGMA foreign_keys=ON")
+        ensure_catalogue(conn)
         conn.execute("BEGIN IMMEDIATE")
         repository = LocalStore(conn, folder / "repository")
         for key, path in append_import(conn, result["records"], sources, raw, result["record_times"]).items():

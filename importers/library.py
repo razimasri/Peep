@@ -9,6 +9,8 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
+from importers.catalogue import record_occurrence
+from importers.catalogue_schema import migrate_catalogue_schema
 from importers.extraction_versions import ensure_provenance_schema
 
 # Dependency order for the deterministic kernel's output. Reject unfamiliar
@@ -79,6 +81,42 @@ def link_intake(conn, document, intake):
                      placement, (document, *json.loads(key)))
 
 
+def record_sources(conn, sources, files):
+    documents = {}
+    # Register containers and members before resolving any occurrence links.
+    for source in sources:
+        sha = source["sha256"]
+        if sha in files:
+            file_id = conn.execute("SELECT id FROM local_file WHERE sha256=?", (sha,)).fetchone()[0]
+        else:
+            row = {k: source[k] for k in ("sha256", "relative_path", "media_type", "byte_count")}
+            file_id, files[sha] = register_file(conn, row)
+        existing = conn.execute("SELECT id FROM document WHERE file_id=?", (file_id,)).fetchone()
+        documents[sha] = existing[0] if existing else insert(conn, "document", {
+            "file_id": file_id, "original_filename": source["name"], "kind": source["kind"],
+            "metadata_json": json.dumps(source.get("identification") or {"intake": source["intake"]})})
+    for source in sources:
+        document = documents[source["sha256"]]
+        intake = source.get("intake", {})
+        link_intake(conn, document, intake)
+        for key in intake.get("papers", []) or intake.get("series", []):
+            identity = json.loads(key)
+            if len(identity) == 4:
+                identity.extend(["", ""])
+            conn.execute("INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)", (document, *identity))
+        for origin in intake.get("origins", []):
+            container = None
+            if origin.get("container_sha256"):
+                row = conn.execute("SELECT d.id FROM document d JOIN local_file f ON f.id=d.file_id WHERE f.sha256=?",
+                                   (origin["container_sha256"],)).fetchone()
+                if not row:
+                    raise ValueError("The original ZIP is required to recover this member.")
+                container = row[0]
+            record_occurrence(conn, document, origin.get("original_filename") or source["name"],
+                              origin.get("identification") or source.get("identification") or {},
+                              origin.get("source_path", ""), container, origin.get("member_path") or "")
+
+
 def append_import(conn, records, sources, snapshot=None, record_times=None):
     """Return the repository paths to verify before publishing the SQLite image."""
     ensure_provenance_schema(conn)
@@ -88,17 +126,12 @@ def append_import(conn, records, sources, snapshot=None, record_times=None):
     if snapshot:
         snapshot_id, files[snapshot["sha256"]] = register_file(conn, snapshot)
     if not records:
-        for source in sources:
-            row = {k: source[k] for k in ("sha256", "relative_path", "media_type", "byte_count")}
-            file_id, files[row["sha256"]] = register_file(conn, row)
-            doc = register_document(conn, dict(file_id=file_id, original_filename=source["name"], kind=source["kind"],
-                                               metadata_json=json.dumps({"intake": source["intake"]})))
-            link_intake(conn, doc, source["intake"])
+        record_sources(conn, sources, files)
         return files
 
     if any(rows and table not in TABLES for table, rows in records.items()):
         raise ValueError("This extraction contains records requiring a newer library publisher.")
-    if {row["sha256"] for row in records["local_file"] if row["media_type"] == "application/pdf"} != set(sources_by_hash):
+    if {row["sha256"] for row in records["local_file"] if row["media_type"] == "application/pdf"} != {sha for sha, source in sources_by_hash.items() if source.get("media_type", "application/pdf") == "application/pdf"}:
         raise ValueError("The original PDFs do not match the extraction.")
     ids = {}
     active = []
@@ -124,6 +157,9 @@ def append_import(conn, records, sources, snapshot=None, record_times=None):
                 if row.get(column) is not None:
                     row[column] = ids[target][row[column]]
             if table == "local_file":
+                preferred = sources_by_hash.get(row["sha256"], {}).get("relative_path")
+                if preferred:
+                    row["relative_path"] = preferred
                 new_id, files[row["sha256"]] = register_file(conn, row)
             elif table == "document":
                 new_id = register_document(conn, row)
@@ -146,9 +182,7 @@ def append_import(conn, records, sources, snapshot=None, record_times=None):
                 new_id = prior[0] if prior else insert(conn, table, row)
             if old_id is not None:
                 ids[table][old_id] = new_id
-    for doc, intake in conn.execute("""SELECT id, json_extract(metadata_json, '$.intake') FROM document
-            WHERE json_type(metadata_json, '$.intake')='object'"""):
-        link_intake(conn, doc, json.loads(intake))
+    record_sources(conn, sources, files)
     for question, revision in active:
         conn.execute("UPDATE question SET active_revision_id=? WHERE id=?",
                      (ids["question_revision"][revision], ids["question"][question]))
@@ -164,13 +198,18 @@ def configure_image_connection(conn):
         return
 
     def definitions(database):
-        return {row[0].replace("\r\n", "\n") for row in database.execute(
+        return {row[0].replace("\r\n", "\n").replace('CREATE TABLE "document" (', "CREATE TABLE document (") for row in database.execute(
             "SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")}
 
     schema = (Path(__file__).resolve().parents[1] / "schema/question_bank.sql").read_text(encoding="utf-8")
-    legacy = "".join(line for line in schema.splitlines(keepends=True) if "components_json" not in line)
+    # Earlier releases had the original document kind constraint and neither
+    # catalogue table. Both generations can also lack component tracking.
+    old_schema = schema[:schema.index("-- Byte identity")] + schema[schema.index("CREATE TABLE document_page"):]
+    old_schema = old_schema.replace("'other',\n        'pre_release_material', 'administrative_notice', 'archive', 'resource'", "'other'")
     actual = definitions(conn)
-    for ddl in (schema, legacy):
+    versions = [schema, old_schema]
+    versions += ["".join(line for line in ddl.splitlines(keepends=True) if "components_json" not in line) for ddl in versions]
+    for ddl in versions:
         with closing(sqlite3.connect(":memory:")) as reference:
             reference.executescript(ddl)
             if actual == definitions(reference):
@@ -181,6 +220,11 @@ def configure_image_connection(conn):
     raise ValueError("This library schema needs a newer SQLite runtime. Its files have been kept.")
 
 
+def ensure_catalogue(conn):
+    if not conn.execute("SELECT 1 FROM sqlite_schema WHERE name='document_occurrence'").fetchone():
+        migrate_catalogue_schema(conn)
+
+
 def prepare_image(image, publication):
     """Worker adapter. Only the filesystem adapter can publish these candidate bytes."""
     with TemporaryDirectory(prefix="peep-library-") as folder:
@@ -189,6 +233,7 @@ def prepare_image(image, publication):
         with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("PRAGMA foreign_keys=ON")
             configure_image_connection(conn)
+            ensure_catalogue(conn)
             conn.execute("BEGIN IMMEDIATE")
             files = append_import(conn, **publication)
             if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
