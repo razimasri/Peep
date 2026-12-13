@@ -73,7 +73,23 @@ def main():
     extract.add_argument("--router-path", default="auto", choices=["auto", "cambridge/mcq", "cambridge/written"])
     extract.add_argument("--edition", type=int, nargs=2)
     extract.add_argument("--mark-scheme", type=Path)
+    add = commands.add_parser("add", help="Append a paper to an existing Peep library")
+    add.add_argument("question_paper", type=Path)
+    add.add_argument("--workspace", type=Path, required=True)
+    add.add_argument("--mark-scheme", type=Path)
+    add.add_argument("--router-path", default="auto", choices=["auto", "cambridge/mcq", "cambridge/written"])
+    add.add_argument("--edition", type=int, nargs=2)
     args = parser.parse_args()
+    if args.command == "add":
+        from importers.library_folder import add_paper
+        import sqlite3
+        try:
+            count = add_paper(args.workspace, args.question_paper, args.mark_scheme,
+                              router_path=args.router_path, edition=args.edition)
+        except (OSError, ValueError, sqlite3.Error, RuntimeError) as error:
+            parser.error(str(error))
+        print(f"{count} questions saved to {args.workspace}")
+        return
     if args.command == "classify":
         print(json.dumps(classify(args.paths), indent=2))
         return

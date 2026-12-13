@@ -13,6 +13,7 @@ import pymupdf
 from import_cambridge_mcq import SCHEMA, extract_pair, meta_data_check, set_exam_data
 from importers.cambridge.cambridge import parse_file_name
 from local_store import finish_sources
+from importers.library_folder import find_database
 
 
 def scan(folder, edition):
@@ -59,21 +60,6 @@ def scan(folder, edition):
     return pairs, notes
 
 
-def find_database(folder):
-    candidates = [
-        path for path in folder.rglob("*")
-        if path.is_file() and path.suffix.lower() in {".sqlite", ".sqlite3", ".db"}
-    ]
-    preferred = [path for path in candidates if path.name.lower() == "bank.sqlite"]
-    if len(preferred) == 1:
-        return preferred[0]
-    if len(candidates) == 1:
-        return candidates[0]
-    if candidates:
-        raise ValueError("Multiple databases found. Keep one database or one named bank.sqlite.")
-    return folder / "database" / "bank.sqlite"
-
-
 def import_folder(folder, database, edition, pairs):
     library = folder / "repository"
     database.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +91,7 @@ def import_folder(folder, database, edition, pairs):
                         if (len({paper for paper, _, _ in prior}) == 1 and files ==
                                 {("question_paper", question_hash), ("mark_scheme", scheme_hash)}):
                             conn.commit()
-                            finish_sources(database, library, [question, scheme])
+                            finish_sources(database, library, [question, scheme], intake=folder / "import")
                             reports.append(f"{label}: already imported.")
                         else:
                             reports.append(f"{label}: a source is already linked. Existing records were kept.")
@@ -128,7 +114,7 @@ def import_folder(folder, database, edition, pairs):
                     if conn.execute("PRAGMA foreign_key_check").fetchone():
                         raise ValueError("database foreign-key check failed")
                 reports.append(f"{label}: imported {questions} questions and {choices} choices.")
-                finish_sources(database, library, [question, scheme])
+                finish_sources(database, library, [question, scheme], intake=folder / "import")
             except (sqlite3.Error, ValueError, RuntimeError, IndexError, KeyError, OSError) as error:
                 reports.append(f"{label}: could not import ({error}).")
     return reports
