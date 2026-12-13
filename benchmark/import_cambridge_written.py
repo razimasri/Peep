@@ -14,6 +14,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cambridge_store import CambridgeStore, SCHEMA
 from importers.cambridge.evidence import page_evidence
+from importers.pdf_structure import content_lines
 from importers.cambridge.cambridge import meta_data_check, set_exam_data
 from importers.cambridge.layout_common import centre, union
 from importers.cambridge.written_layout import WrittenLayout, examiner_margin, page_artwork, reference_page, response_kind
@@ -59,6 +60,7 @@ class WrittenImporter(CambridgeStore):
     def layout(self, pdf, plumber, evidence, paper, document):
         model = WrittenLayout()
         for page, source in zip(pdf, evidence, strict=True):
+            source = {**source, "lines": content_lines(source["lines"])}
             if page.number == 0:
                 continue
             if reference := reference_page(source):
@@ -126,7 +128,7 @@ class WrittenImporter(CambridgeStore):
                     native = native_pages[number]
                 blocks.sort(key=lambda block: (round(centre(block.box)[1] / 3), block.box[0]))
                 overrides = {key: (value, part.formulas.get(key, [])) for key, value in part.text_overrides.items()}
-                self.store_blocks(part_id, document, number, native, evidence[number]["lines"],
+                self.store_blocks(part_id, document, number, native, content_lines(evidence[number]["lines"]),
                                   blocks, overrides, question=(question, path), positions=position)
         return roots
 

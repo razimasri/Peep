@@ -31,7 +31,7 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(required_components(saved, "mcq", registry), ("mcq_notation",))
         self.assertEqual(assess(saved, "mcq", registry)["mcq_notation"]["revisions_behind"], 2)
         registry = dict(COMPONENTS)
-        registry["mcq_layout"] = replace(registry["mcq_layout"], version=2)
+        registry["mcq_layout"] = replace(registry["mcq_layout"], version=COMPONENTS["mcq_layout"].version + 1)
         self.assertEqual(set(required_components(saved, "mcq", registry)),
                          {"mcq_layout", "mcq_notation", "mcq_artwork"})
         self.assertEqual(required_components(snapshot("written"), "written", registry), ())

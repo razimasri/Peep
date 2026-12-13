@@ -3,6 +3,7 @@ from collections import defaultdict
 import re
 
 from .layout_common import Block, centre, normalize, union, within
+from importers.pdf_structure import content_lines, answer_table_rows
 
 
 def choice_markers(lines):
@@ -47,7 +48,7 @@ def question_lines(all_lines, bounds, marker):
     """Keep the source line ID while removing an inline printed question number."""
     result = {}
     legal_footer = None
-    for number, line in all_lines.items():
+    for number, line in content_lines(all_lines).items():
         if not within(bounds, line["bbox"]) or boilerplate(line["text"]):
             continue
         lead, *body = line["spans"]
@@ -406,13 +407,24 @@ def question_layout(bounds, lines, drawings, images, tables):
 
 def scheme_rows(page_data):
     """Locate the printed columns, then group source lines into their answer rows."""
-    lines = page_data["lines"]
+    lines = content_lines(page_data["lines"])
+    tagged_ids = set()
+    for row in answer_table_rows(page_data):
+        values, cells = row["values"], row["cells"]
+        label, answer, marks = (values[k] for k in ("question", "answer", "marks"))
+        if (re.fullmatch(r"[1-9]\d*", label) and re.fullmatch("[ABCD]", answer)
+                and marks.isdigit() and all(len(cells[k]) == 1 for k in ("question", "answer", "marks"))):
+            ids = tuple(cells[k][0] for k in ("question", "answer", "marks"))
+            tagged_ids.update(ids)
+            yield label, answer, int(marks), ids
     headers = {line["text"].casefold(): line["bbox"] for line in lines.values()
                if line["text"].casefold() in {"question", "answer", "marks"}}
     if len(headers) != 3:
         return
     lower = max(box[3] for box in headers.values())
     for number, line in lines.items():
+        if number in tagged_ids:
+            continue
         if line["bbox"][1] <= lower or not re.fullmatch(r"[1-9]\d*", line["text"]):
             continue
         x, y = centre(line["bbox"])

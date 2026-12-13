@@ -12,6 +12,7 @@ baseline. Dependencies use component names, not file hashes or application versi
 | metadata | `cambridge.py`: filename/cover checks and exam metadata |
 | classification | `routing.py` and importer `paper()`: profiles, paper identity, tier and assessment format |
 | glyphs | `pdf_symbols.py`, `glyphs_for`: Unicode and embedded glyph interpretation |
+| pdf_structure | `pdf_structure.py`: explicit marked-content roles, structure ancestry, table cells and pagination markers |
 | page_text | `page_evidence`: decoded lines, geometry and printed page labels |
 | mcq_layout | `cambridge.py` boundaries and `mcq_layout.py`: question/choice boundaries, blocks, text, tables, diagram regions |
 | written_layout | `written_layout.py`: question/part boundaries, response shapes, text, resources |
@@ -33,6 +34,24 @@ Historical vision benchmark assemblers are
 reference tooling, not the deterministic import pipeline; their runs remain
 unknown unless they explicitly supply truthful provenance. PDF diagnostic and
 presentation rendering are outside the semantic dependency graph.
+
+## Explicit PDF structure
+
+Page evidence retains fully matched marked-content tags and structure ancestry.
+RoleMap aliases resolve to standard roles; table/row/cell identities remain
+distinct. Explicit Artifact Pagination Header/Footer spans are excluded only
+from semantic views. Generic artifacts, untagged content and unmatched spans are
+retained. Original tagged lines, coordinates and roles persist in document
+metadata; mark-scheme page evidence also retains excluded and unassigned lines.
+Supported tagged answer tables precede geometric extraction, which remains the
+fallback for unsupported rows and untagged documents. A group or Form alone
+never establishes semantic ownership or permission to discard its contents.
+
+Structure reading is shared Python using the existing pdfminer dependency.
+Malformed marked content retains the layout fallback and an unresolved status.
+Form-local MCIDs are not assigned page-level tree ancestry. Syllabus and report
+roles can be inspected through page evidence; this does not implement a new
+syllabus or report ingestion pipeline.
 
 ## Storage and invalidation
 

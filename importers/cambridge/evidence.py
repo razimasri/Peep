@@ -1,6 +1,7 @@
 """Canonical PDF page text, glyph decoding and source geometry."""
 import pymupdf
 from pdf_symbols import DOT_FONT, SYMBOL_FONT, decoded_spans
+from importers.pdf_structure import annotate
 
 
 def page_evidence(page):
@@ -45,8 +46,12 @@ def page_evidence(page):
                 "spans": spans,
             })
     lines.sort(key=lambda line: (round(line["bbox"][1] / 3), line["bbox"][0]))
-    return {
+    result = {
         "width": page.rect.width, "height": page.rect.height, "rotation": page.rotation,
         "printed_label": page.get_label() or None,
         "lines": {str(index): line for index, line in enumerate(lines, 1)},
     }
+    structure = annotate(page, result["lines"])
+    if structure is not None:
+        result["pdf_structure"] = structure
+    return result

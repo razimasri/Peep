@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "generated/browser-tools"))
 from importers.browser_api import extract_document, inspect_document, expand_archive
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf, written_scheme_pdf, resource_archive, text_pdf
 from test_scheme_lifecycle import structured_question_pdf, historical_scheme_pdf
+from tagged_pdf import tagged_scheme_pdf, tagged_question_pdf
 from serve_browser import BrowserHandler
 
 
@@ -898,6 +899,20 @@ def main():
                 raise AssertionError(paired)
             compare(semantic(expected), semantic(paired))
             evidence.append({"written_mark_scheme": True, "status": "passed"})
+            tagged = tagged_scheme_pdf()
+            expected_tagged = extract_document(tagged, "0654_s25_ms_32.pdf")
+            actual_tagged = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_s25_ms_32.pdf'))", list(tagged))
+            if actual_tagged["status"] == "failed":
+                raise AssertionError(actual_tagged["errors"])
+            compare(semantic(expected_tagged), semantic(actual_tagged))
+            evidence.append({"tagged_tables_and_pagination": True, "status": "passed"})
+            tagged_qp = tagged_question_pdf()
+            expected_qp = extract_document(tagged_qp, "0654_m25_qp_12.pdf")
+            actual_qp = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_m25_qp_12.pdf'))", list(tagged_qp))
+            compare(semantic(expected_qp), semantic(actual_qp))
+            if len(actual_qp.get("questions", [])) != 1:
+                raise AssertionError("Tagged pagination became a question marker")
+            evidence.append({"tagged_pagination_question_boundaries": True, "status": "passed"})
             # Restore canonical envelopes across requests: scheme first, QP
             # later, then an idempotent repeated import with the same bytes.
             source_only = extract_document(marking, "0654_s25_ms_32.pdf")

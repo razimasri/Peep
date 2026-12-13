@@ -7,6 +7,7 @@ import re
 from copy import deepcopy
 
 from .layout_common import normalize, union
+from importers.pdf_structure import content_lines, answer_table_rows
 
 LABEL = re.compile(r"\d+(?:\([a-zivx]+\))*", re.I)
 
@@ -46,7 +47,29 @@ def extract_scheme(evidence, question_structure=()):
     entries, used, issues = [], set(), []
     for page, original in enumerate(evidence):
         data = reading_coordinates(original)
-        lines = data["lines"]
+        lines = content_lines(data["lines"])
+        for row in answer_table_rows(data):
+            values = row["values"]
+            label, answer, marking = (values[k] for k in ("question", "answer", "marks"))
+            if not LABEL.fullmatch(label) or not answer:
+                continue
+            maximum = int(marking) if re.fullmatch(r"\d+", marking) else None
+            guidance_text = values.get("guidance", "")
+            simple = bool(re.fullmatch("[ABCD]", answer) and maximum == 1 and not guidance_text)
+            unresolved = [] if simple else ["marking_logic_not_interpreted"]
+            if maximum is None:
+                unresolved.append("non_scalar_or_missing_mark_allocation")
+            rules = {"schema_version": 1, "kind": "choice" if simple else "marking_group",
+                     "allocation_text": marking, "unresolved": unresolved,
+                     "source": {"page_index": page, "line_ids": row["line_ids"],
+                                "region_coordinates": "displayed_page", "method": "pdf_structure",
+                                "table_id": row["table"], "row_id": row["row"]}}
+            if simple:
+                rules["correct_choice"] = answer
+            entries.append({"printed_label": label, "maximum_marks": maximum,
+                            "answer_text": answer, "guidance_text": guidance_text or None,
+                            "rules": rules, "bbox": union(lines[k]["bbox"] for k in row["line_ids"])})
+            used.update((page, k) for k in row["line_ids"])
         headers = []
         for key, line in lines.items():
             if line["text"].strip() != "Question":
@@ -68,10 +91,12 @@ def extract_scheme(evidence, question_structure=()):
                           and l["bbox"][0] < label_right and LABEL.fullmatch(l["text"].strip())]
             candidates.sort(key=lambda item: item[1]["bbox"][1])
             for index, (key, label) in enumerate(candidates):
+                if (page, key) in used:
+                    continue
                 y0 = label["bbox"][1] - 2
                 y1 = candidates[index + 1][1]["bbox"][1] - 2 if index + 1 < len(candidates) else bottom
                 owned = [(k, l) for k, l in lines.items() if y0 <= l["bbox"][1] < y1
-                         and l["bbox"][0] >= header["bbox"][0] - 3]
+                         and l["bbox"][0] >= header["bbox"][0] - 3 and (page, k) not in used]
                 answer_lines, mark_lines, guide_lines = [], [], []
                 for k, l in owned:
                     if k == key:
@@ -121,13 +146,13 @@ def extract_scheme(evidence, question_structure=()):
     variant = "answer_table" if entries else "unresolved_source"
     if not entries:
         from .scheme_columns import column_entries
-        entries, column_used = column_entries(evidence)
+        entries, column_used = column_entries([{**d, "lines": content_lines(d["lines"])} for d in evidence])
         used.update(column_used)
         if entries:
             variant = "scoped_answer_columns"
     if not entries:
         from .scheme_outline import outline_entries
-        entries, outline_used = outline_entries(evidence, question_structure)
+        entries, outline_used = outline_entries([{**d, "lines": content_lines(d["lines"])} for d in evidence], question_structure)
         used.update(outline_used)
         if entries:
             variant = "indented_outline"
@@ -167,8 +192,10 @@ def store_scheme(store, document, run, evidence, *, paper=None):
     store.conn.execute("UPDATE extraction_run SET configuration_json=? WHERE id=?",
                        (json.dumps({**json.loads(config[0]), "question_inputs": structure}), run))
     ensure_scheme_schema(store.conn)
-    guidance = "\n".join(normalize(evidence[item["page_index"]]["lines"][k])
-                         for item in result["unassigned"] for k in item["line_ids"])
+    semantic = [content_lines(data["lines"]) for data in evidence]
+    guidance = "\n".join(normalize(semantic[item["page_index"]][k])
+                         for item in result["unassigned"] for k in item["line_ids"]
+                         if k in semantic[item["page_index"]])
     scheme = store.insert("mark_scheme", extraction_run_id=run, general_guidance=guidance or None,
                           structure_json=json.dumps({k: v for k, v in result.items() if k != "entries"}, ensure_ascii=False))
     for position, entry in enumerate(result["entries"]):
