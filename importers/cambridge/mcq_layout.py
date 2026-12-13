@@ -196,6 +196,27 @@ def option_stroke_boxes(path):
 
 def graphic_blocks(bounds, paths, images, markers, regular):
     slots = artwork_slots(bounds, markers) if regular else []
+    # Prefer whitespace between complete drawings to midpoints between labels.
+    # A long option can extend well beyond its label's nominal column.
+    if regular and len(slots) == 4:
+        anchors = sorted((centre(box)[0], key, box) for key, (_, box) in markers.items())
+        if max(centre(a[2])[1] for a in anchors) - min(centre(a[2])[1] for a in anchors) < 4:
+            top = max(a[2][3] for a in anchors)
+            artwork = [box for path in paths for box in option_stroke_boxes(path)
+                       if box[1] >= top and within(bounds, box)]
+            artwork.extend(tuple(image["bbox"]) for image in images
+                           if image["bbox"][1] >= top and within(bounds, image["bbox"]))
+            # Small gaps join disconnected details, while wide blank gutters
+            # separate options. Scale this tolerance with the printed labels.
+            gap = max(a[2][3] - a[2][1] for a in anchors) * .5
+            clusters = horizontal_clusters(artwork, gap)
+            if len(clusters) == len(anchors) and all(
+                    box[0] - gap <= x <= box[2] + gap
+                    for (x, _, _), box in zip(anchors, clusters)):
+                cuts = [bounds[0], *((a[2] + b[0]) / 2 for a, b in zip(clusters, clusters[1:])), bounds[2]]
+                slots = [(key, (left, slot[1], right, slot[3]))
+                         for (_, key, _), (_, slot), left, right
+                         in zip(anchors, sorted(slots, key=lambda item: item[1][0]), cuts, cuts[1:])]
     top = min((slot[1] for _, slot in slots), default=bounds[3])
     slots = [(None, (bounds[0], bounds[1], bounds[2], top)), *slots]
     figures = []

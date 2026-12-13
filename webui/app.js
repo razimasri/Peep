@@ -1,4 +1,4 @@
-import { compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
+import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
 import { publishImport } from "./library-storage.js";
@@ -326,9 +326,11 @@ function renderParts(parts, parent, image, sequence, context) {
       section.classList.add("labelled-part");
     }
     addBlocks(part.blocks, section, image, sequence, context);
-    if (part.choices.length) {
+    const visibleChoices = part.choices.filter(choice => !choiceInTable(choice,
+      part.blocks.filter(block => !context.hidden.has(block.id))));
+    if (visibleChoices.length) {
       const choices = element("ul", "", "choice-list");
-      for (const choice of part.choices) {
+      for (const choice of visibleChoices) {
         const item = element("li");
         const content = element("div");
         addBlocks(choice.blocks, content, image, sequence, context);

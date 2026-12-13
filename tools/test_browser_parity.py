@@ -326,6 +326,32 @@ def check_question_explorer(page, output):
     }""")
 
 
+def check_choice_tables(page):
+    """Table rows replace duplicate plain choices without hiding richer content."""
+    actual = page.evaluate("""async () => {
+      const {choiceInTable, nativeTable} = await import('./question-layout.js');
+      const text = value => ({kind: 'text', runs: [{text: value}]});
+      const table = {cells: [['Option', 'Value', 'Detail'], ['A', 'first', 'second']],
+        header_rows: [[{column: 0, text: 'Option'}, {column: 1, text: 'Value'}, {column: 2, text: 'Detail'}]]};
+      const blocks = [{table}];
+      const choice = {label: 'A', blocks: [text('A'), text('first  second')]};
+      const visible = nativeTable(table);
+      document.body.append(visible);
+      const result = {
+        duplicate: choiceInTable(choice, blocks),
+        different: choiceInTable({...choice, blocks: [text('different')]}, blocks),
+        missingTable: choiceInTable(choice, []),
+        math: choiceInTable({...choice, blocks: [{kind: 'text', runs: [{text: 'first second', latex: 'x'}]}]}, blocks),
+        artwork: choiceInTable({...choice, blocks: [{...text('first second'), asset: {}}]}, blocks),
+        row: [...visible.rows[1].cells].map(cell => cell.textContent),
+      };
+      visible.remove();
+      return result;
+    }""")
+    compare({"duplicate": True, "different": False, "missingTable": False,
+             "math": False, "artwork": False, "row": ["A", "first", "second"]}, actual)
+
+
 def switch_library(page, name):
     """Drain background work before switching through the visible folder picker."""
     from playwright.sync_api import expect
@@ -908,6 +934,7 @@ def main():
             page.on("console", lambda message: print("browser:", message.text[:400], flush=True))
             page.on("pageerror", lambda error: print("browser error:", error, flush=True))
             page.goto(f"http://127.0.0.1:{server.server_port}/Peep/")
+            check_choice_tables(page)
             page.evaluate("""async () => {
               const {ExtractionClient} = await import('./extraction-client.js');
               window.initializations = 0;
