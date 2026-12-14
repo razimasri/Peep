@@ -3,7 +3,7 @@ import { appendTextFlow } from "./text-flow.js";
 import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
 import { applyTypography, typographyBlocks } from "./question-typography.js";
 import { figureRows, appendFigureRow } from "./figure-flow.js";
-import { mathElement } from "./math.js";
+import { installMathCopy, mathElement } from "./math.js";
 import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
@@ -15,6 +15,7 @@ import { installWhiskers } from "./whiskers.js";
 import { button, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();

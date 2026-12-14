@@ -124,7 +124,7 @@ export function compositeFigure(block, parent, blocks, image, current) {
     const [x,y,r,b] = c.region.box;
     const foreign = document.createElementNS(ns, "foreignObject");
     for (const [key,value] of Object.entries({x:x-left,y:y-top,width:r-x,height:b-y})) foreign.setAttribute(key,value);
-    const text = element("div");
+    const text = element("div", "", "figure-label");
     const lines = runs.map(run => run.text ?? run.latex ?? "").join("").split("\n");
     const lineHeight = (b-y)/Math.max(1, lines.length);
     // Font bounding boxes can vary between PDF fonts even at the same point
