@@ -6,12 +6,52 @@ from unittest.mock import patch
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
-from cambridge_mcq_math import fenced_fraction_choices, inline_fractions, standalone_fraction_choices
+from cambridge_mcq_math import annotated_reactions, fenced_fraction_choices, inline_fractions, split_offset_diagram_glyphs, standalone_fraction_choices
 from importers.cambridge.layout_common import Block
 from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, link_multiline_labels, link_unscaled_axis_caption, question_layout, question_lines, table_drawing
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_offset_diagram_characters_keep_separate_positions(self):
+        figure = Block("figure", (10, 10, 100, 100))
+        block = Block("text", (20, 20, 42, 38), ("1",), "A", figure)
+        lines = {"1": {"bbox": block.box}}
+        glyphs = {block.box: [("H", (20, 20, 28, 31), (20, 29), "Arial", 11),
+                              (" ", (28, 20, 35, 31), (28, 29), "Arial", 11),
+                              ("n", (35, 25, 41, 36), (35, 34), "Arial", 11)]}
+        rendered = {}
+        result = split_offset_diagram_glyphs([block], lines, glyphs, rendered)
+        self.assertEqual([rendered[id(item)][0] for item in result], ["H", "n"])
+        self.assertEqual([item.box for item in result], [glyphs[block.box][0][1], glyphs[block.box][2][1]])
+        self.assertTrue(all(item.owner is figure for item in result))
+
+    def test_long_leader_connects_label_to_its_figure(self):
+        figure = Block("figure", (220, 430, 369, 538))
+        label = (371, 477, 462, 488)
+        path = {"type": "s", "items": [("l", pymupdf.Point(294, 486), pymupdf.Point(369, 482))]}
+        self.assertIs(leader_owner(label, [figure], [path]), figure)
+
+    def test_reaction_keeps_arrow_conditions_with_equation(self):
+        p = pymupdf.Point
+        entries = [("6CO₂ + H₂O", (10, 50, 75, 62)), ("X + O₂", (150, 50, 200, 62)),
+                   ("light", (105, 37, 125, 49)), ("chlorophyll", (94, 63, 136, 75))]
+        lines = {str(i): {"spans": [{"text": value, "font": "Arial", "size": 11,
+                                     "origin": (box[0], box[3]), "flags": 0}]}
+                 for i, (value, box) in enumerate(entries)}
+        blocks = [Block("text", box, (str(i),)) for i, (_, box) in enumerate(entries)]
+        sources = {id(block): [(value, box, (box[0], box[3]), "Arial", 11)]
+                   for block, (value, box) in zip(blocks, entries)}
+        paths = [{"type": "s", "rect": pymupdf.Rect(75, 56, 145, 56),
+                  "items": [("l", p(75, 56), p(145, 56))]},
+                 {"type": "f", "rect": pymupdf.Rect(143, 53, 150, 59),
+                  "items": [("l", p(143, 53), p(150, 56)), ("l", p(150, 56), p(143, 59)),
+                            ("l", p(143, 59), p(143, 53))]}]
+        with patch("cambridge_mcq_math.formula_block", return_value=("equation", "record")) as formula:
+            result = list(annotated_reactions(None, blocks, lines, sources, paths))
+        self.assertEqual(len(result), 1)
+        self.assertIn(r"\xrightarrow[\text{chlorophyll}]{\text{light}}", formula.call_args.args[5])
+        self.assertEqual(list(annotated_reactions(None, blocks, lines, sources, paths[:1])), [])
+
     def test_inline_fraction_preserves_prose_and_punctuation(self):
         top = Block("text", (40, 10, 52, 21), ("1",))
         bottom = Block("text", (0, 15, 46, 35), ("2",))
@@ -48,6 +88,17 @@ class McqLayoutTests(unittest.TestCase):
             self.assertEqual(result[0][0], [upper, lower])
             self.assertEqual(formula.call_args.args[4:6], ("R/4", r"\frac{R}{4}"))
             self.assertEqual(list(standalone_fraction_choices(None, [upper, lower], sources, [])), [])
+
+    def test_left_aligned_caption_continues_from_owned_first_line(self):
+        figure = Block("figure", (235, 404, 415, 512))
+        lines = {i: {"spans": [{"text": word, "font": "Arial"}]}
+                 for i, word in enumerate(("volume of", "oxygen", "produced"))}
+        blocks = [Block("text", (180, 434 + 13*i, right, 445 + 13*i), (i,))
+                  for i, right in enumerate((227, 215, 226))]
+        blocks[0].owner = figure
+        link_multiline_labels(figure, blocks, lines)
+        self.assertEqual([b.lines for b in blocks], [(0, 1, 2)])
+        self.assertIs(blocks[0].owner, figure)
 
     def test_unscaled_graph_links_multiline_axis_title(self):
         figure = Block("figure", (230, 515, 435, 680))

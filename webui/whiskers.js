@@ -14,6 +14,7 @@ export function installWhiskers({ busy, refresh }) {
   let candidates = [], activity = 'Waiting for library', clock = 0, activeName = '';
   let diagnostic = '', issue = '', renderedFailures = '';
   let planned = false;
+  let lastSourceCheck = -Infinity;
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
     if (!running) return;
@@ -69,6 +70,29 @@ export function installWhiskers({ busy, refresh }) {
   function schedule(delay = 1500) {
     clearTimeout(timer);
     timer = setTimeout(tick, delay);
+  }
+  async function checkExtractor() {
+    if (performance.now() - lastSourceCheck < 15000) return;
+    lastSourceCheck = performance.now();
+    let sha256;
+    try {
+      const response = await fetch(new URL('./runtime/source-manifest.json', import.meta.url), {
+        cache: 'no-cache', signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) return;
+      ({ sha256 } = await response.json());
+    } catch {
+      // A temporary network failure can use the currently loaded extractor.
+      return;
+    }
+    if (!/^[a-f0-9]{64}$/.test(sha256) || sha256 === client.sourceHash) return;
+    client.cancel();
+    client.sourceHash = sha256;
+    if (planned) {
+      activity = 'New extractor found. Checking library…';
+      planned = false;
+      render();
+    }
   }
   async function original(source) {
     const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
@@ -137,6 +161,8 @@ export function installWhiskers({ busy, refresh }) {
     try {
       await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
         if (!lock) { activity = 'Working in another tab'; return; }
+        await checkExtractor();
+        if (paused) return;
         candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
         planned = true;
         if (paused) return;

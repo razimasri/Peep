@@ -389,7 +389,7 @@ def leader_owner(box, figures, paths):
             if segment[0] != "l":
                 continue
             _, a, b = segment
-            if not .5 * height <= a.distance_to(b) <= 6 * height:
+            if a.distance_to(b) < .5 * height:
                 continue
             for outside, inside in ((a, b), (b, a)):
                 if not (box[1] <= outside.y <= box[3]
@@ -513,7 +513,10 @@ def link_multiline_labels(figure, layout, lines):
             candidates = [block for block in layout if block.kind == "text" and block.owner is None
                           and block.choice == label.choice and len(block.lines) == 1
                           and 0 <= block.box[1] - last.box[3] <= height * .5
-                          and abs(centre(block.box)[0] - centre(last.box)[0]) <= height * .3
+                          and (abs(centre(block.box)[0] - centre(last.box)[0]) <= height * .3
+                               or (label.box[2] <= figure.box[0] and block.box[2] <= figure.box[0]
+                                   and figure.box[1] <= centre(block.box)[1] <= figure.box[3]
+                                   and abs(block.box[0] - label.box[0]) <= height * .3))
                           and not normalize(lines[block.lines[0]]).endswith((".", "?", ":"))]
             if len(candidates) != 1:
                 break
@@ -625,6 +628,12 @@ def question_layout(bounds, lines, drawings, images, tables):
                 owner = arrowhead_owner(box, [figure for figure in figures if figure.choice == key], available)
         if owner is not None and number in marker_lines and regular:
             owner = None
+        # PDF producers sometimes append a space-only span in a different
+        # font. Its metrics are not part of the visible label.
+        if owner is not None and any(not span["text"].strip() for span in line["spans"]):
+            ink = [span["bbox"] for span in line["spans"] if span["text"].strip()]
+            if ink and "content_box" not in line:
+                box = union(ink)
         block = Block("text", box, (number,), key, owner)
         layout.append(block)
         if key is None and owner is None:

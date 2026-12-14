@@ -33,13 +33,16 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
     const aligned = row.blocks.length > 1 && row.blocks.slice(1).some((b, index) =>
       region(b).box[0]-region(row.blocks[index]).box[2] > height*.75);
     const prior = previous && region(previous.blocks.at(-1));
-    const join = !aligned && !previous?.aligned && row.blocks.every(b => b.kind === "text") &&
+    const caption = row.blocks.length === 1 && /^(?:Fig(?:ure)?\.?|Table)\s+\d+(?:\.\d+)+$/i.test(
+      row.blocks[0].runs.map(run => run.text ?? "").join("").trim());
+    const join = !caption && !previous?.caption && !aligned && !previous?.aligned && row.blocks.every(b => b.kind === "text") &&
       previous?.blocks.every(b => b.kind === "text") && samePage(first, prior) &&
       Math.abs(first.box[0]-region(previous.blocks[0]).box[0]) <= Math.min(height, prior.box[3]-prior.box[1])*.35 &&
-      first.box[1] >= prior.box[3] - height*.15 &&
-      first.box[1]-prior.box[3] < Math.min(height, prior.box[3]-prior.box[1])*.8;
+      first.box[1] >= prior.box[3] - height*.35 &&
+      first.box[1]-prior.box[3] < Math.min(height, prior.box[3]-prior.box[1])*.4;
     if (!join) { paragraph = element("p"); parent.append(paragraph); }
     else paragraph.append(document.createTextNode(" "));
+    if (caption) paragraph.style.textAlign = "center";
     if (aligned) {
       paragraph.classList.add("question-text-row");
       const origins = reference.map(region).filter(r => samePage(r, first));
@@ -57,6 +60,6 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
         paragraph.append(cell);
       });
     } else appendRuns(paragraph, row.blocks, row.blocks.length > 1);
-    previous = {...row, aligned};
+    previous = {...row, aligned, caption};
   }
 }

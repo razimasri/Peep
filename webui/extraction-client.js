@@ -9,7 +9,9 @@ export class ExtractionClient {
 
   start() {
     if (this.worker) return;
-    this.worker = new Worker(new URL("./extraction-worker.js", import.meta.url));
+    const url = new URL("./extraction-worker.js", import.meta.url);
+    if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
+    this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
       if (data.type === "progress") { this.onProgress(data); return; }
       const pending = this.pending.get(data.id);

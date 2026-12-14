@@ -83,8 +83,8 @@ export function labelFontSize(lineHeight, spans = []) {
   if (!Array.isArray(spans)) spans = [];
   const sizes = spans.filter(s => /\S/.test(s.text ?? "") && Number.isFinite(s.size) && s.size > 0).map(s => s.size);
   const sourceSize = sizes.length && Math.max(...sizes) <= Math.min(...sizes) * 1.1
-    ? Math.min(...sizes) / 1.25 : Infinity;
-  return Math.min(12, lineHeight / 1.25, sourceSize);
+    ? Math.min(...sizes) : null;
+  return Math.min(12, sourceSize ?? lineHeight / 1.25);
 }
 
 export function compositeFigure(block, parent, blocks, image, current) {
@@ -110,6 +110,16 @@ export function compositeFigure(block, parent, blocks, image, current) {
   const fittedLabels = [];
   for (const c of labels) {
     const label = blocks.get(c.block_id);
+    if (label.kind === "response_space") {
+      const [x, y, r, b] = c.region.box;
+      const line = document.createElementNS(ns, "line");
+      for (const [key, value] of Object.entries({x1:x-left, x2:r-left, y1:b-top-(b-y)*.25,
+        y2:b-top-(b-y)*.25, stroke:"currentColor", "stroke-dasharray":"1 2", "aria-label":"Answer space"})) {
+        line.setAttribute(key, value);
+      }
+      svg.append(line);
+      continue;
+    }
     const runs = label.spatial_runs ?? label.runs ?? [];
     const [x,y,r,b] = c.region.box;
     const foreign = document.createElementNS(ns, "foreignObject");
@@ -121,6 +131,10 @@ export function compositeFigure(block, parent, blocks, image, current) {
     // size. Do not let an unusually tall box enlarge an otherwise uniform label.
     const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
+    const sourceSpans = (label.source_spans ?? []).filter(span => /\S/.test(span.text ?? ""));
+    if (sourceSpans.length && sourceSpans.every(span => (span.flags & 16) || /bold/i.test(span.font ?? ""))) {
+      text.style.fontWeight = "bold";
+    }
     foreign.style.overflow = "visible";
     fittedLabels.push({text, size, width:r-x, height:b-y});
     text.style.width = "max-content";

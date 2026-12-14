@@ -289,7 +289,8 @@ def get_elements(pymu_page,plumber_page,page_data=None):
 				                 if (tuple(s["origin"]), s["font"], s["text"]) not in excluded]
 	drawings = visible_drawings(pymu_page)
 	images = pymu_page.get_image_info(xrefs=True)
-	tables = plumber_page.find_tables()
+	# Nearby rules in unrelated tables can shift column edges when snapped page-wide.
+	tables = plumber_page.find_tables({"snap_x_tolerance": 1})
 
 	for image in images:
 		image_data = pymu_page.parent.extract_image(image["xref"]) if image["xref"] else next(
