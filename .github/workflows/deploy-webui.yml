@@ -1,6 +1,8 @@
 name: Deploy Peep Web UI
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

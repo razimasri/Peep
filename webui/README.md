@@ -172,9 +172,10 @@ known limitations and tests. Pages deployment generates the same runtime assets
 and publishes `webui/`. Keep local PDFs, bank files and credentials out of the
 served directory.
 
-In repository **Settings → Pages**, set the source to **GitHub Actions**. In
-**Actions**, run **Deploy Peep Web UI** from `main`. The default standalone site
-is [Peep on GitHub Pages](https://razimasri.github.io/Peep/).
+In repository **Settings → Pages**, set the source to **GitHub Actions**. Each
+push to `main` runs **Deploy Peep Web UI** automatically. To redeploy manually,
+run the workflow from `main` in **Actions**. The default standalone site is
+[Peep on GitHub Pages](https://razimasri.github.io/Peep/).
 
 
 ## Processed originals
