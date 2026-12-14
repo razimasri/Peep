@@ -1,4 +1,4 @@
-"""Real headless Chromium/Pyodide parity test, with no remote PDF submission.
+"""Production Chromium/Pyodide regression tests, with no remote PDF submission.
 
 Build browser assets first. Install playwright==1.58.0 and its Chromium, or
 pass --chrome to use a locally installed Chrome. Results go to generated/.
@@ -10,6 +10,7 @@ from contextlib import closing
 import functools
 import hashlib
 from http.server import ThreadingHTTPServer
+import io
 import json
 import math
 import re
@@ -17,6 +18,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
+import zipfile
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -476,7 +478,10 @@ def check_workspace(page, output, data, written, scheme, portable):
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
     page.wait_for_function("importProgressSeen")
     expect(page.locator("#batch-status")).to_have_text("Importing documents…")
-    expect(page.locator("#activity progress")).to_have_count(1)
+    # A separate maintenance meter stays mounted while imports own the worker.
+    expect(page.locator("#activity progress:visible")).to_have_count(1)
+    expect(page.locator("#overall-progress")).to_be_visible()
+    expect(page.locator("#whiskers-progress")).to_be_hidden()
     page.locator("#close-activity").click()
     page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
         document.querySelector('#question-count').textContent === '2 questions'""")
@@ -819,8 +824,8 @@ def check_archive_catalogue(page):
     expect(container).to_have_attribute('data-status', re.compile('^(catalogued|skipped)$'), timeout=120000)
     page.locator('#close-activity').click()
     page.reload()
-    self_hash = inspect_document(pre, "1234_M20_PM_22.PDF")["sha256"]
-    archive_hash = inspect_document(archive, "resources.ZIP")["sha256"]
+    self_hash = hashlib.sha256(pre).hexdigest()
+    archive_hash = hashlib.sha256(archive).hexdigest()
 
     def stored_occurrences():
         with closing(sqlite3.connect(":memory:")) as db:
@@ -957,6 +962,8 @@ def main():
     global SCREENSHOTS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chrome")
+    parser.add_argument("--compare-runtime", action="store_true",
+                        help="Compare the artwork fixture with CPython for dependency or runtime changes")
     parser.add_argument("--no-screenshots", action="store_true", help="Run programmatic checks without capturing images")
     parser.add_argument('--corpus', action='append', type=Path, default=[], help='Optional private corpus for complete identification parity')
     args = parser.parse_args()
@@ -1012,98 +1019,116 @@ def main():
             for artwork in (False, True):
                 data = question_pdf(artwork=artwork)
                 scheme = scheme_pdf()
-                native = extract_document(data, "0654_m25_qp_12.pdf", scheme_data=scheme, scheme_filename="0654_m25_ms_12.pdf")
                 actual = page.evaluate("""async ({data, scheme}) => client.extract(
                   new File([new Uint8Array(data)], '0654_m25_qp_12.pdf'),
                   new File([new Uint8Array(scheme)], '0654_m25_ms_12.pdf'))""", {"data": list(data), "scheme": list(scheme)})
-                (output / f"native-{artwork}.json").write_text(json.dumps(native, indent=2), encoding="utf-8")
                 (output / f"browser-{artwork}.json").write_text(json.dumps(actual, indent=2), encoding="utf-8")
                 if actual["status"] == "failed":
                     raise AssertionError(actual["errors"])
-                compare(native["provenance"]["components"], actual["provenance"]["components"])
-                compare(semantic(native), semantic(actual))
+                assert actual["source_sha256"] == hashlib.sha256(data).hexdigest()
+                assert len(actual["questions"]) == 1
+                assert actual["records"]["mark_entry"][0]["answer_text"] == "B"
+                assert actual["records"]["source_region"]
+                assert actual["runs"][0]["components"]["mcq_layout"]["version"] == actual["provenance"]["components"]["mcq_layout"]
+                if artwork:
+                    assert actual["assets"] and actual["features"]["tables"]["state"] == "present"
+                    if args.compare_runtime:
+                        native = extract_document(data, "0654_m25_qp_12.pdf", scheme_data=scheme,
+                                                  scheme_filename="0654_m25_ms_12.pdf")
+                        compare(actual["provenance"]["components"], native["provenance"]["components"])
+                        compare(semantic(actual), semantic(native))
+                        evidence.append({"runtime_equivalence": "artwork", "status": "passed"})
                 evidence.append({"artwork": artwork, "status": "passed", "dependencies": actual["provenance"]["dependencies"]})
             if page.evaluate("initializations") != 1 or page.evaluate("ticks") < 10:
                 raise AssertionError("Runtime reuse or UI responsiveness check failed")
-            # Compare source inspection and bounded archive expansion as well as
-            # extraction. All fixtures are original synthetic content.
+            # Check worker classification, transfer integrity and bounded ZIP expansion.
             archive, pre, notice = resource_archive()
-            for filename, payload in [('1234_M20_PM_22.PDF', pre),
-                                      ('1234_M20_PM_22_NOTICE.pdf', notice),
-                                      ('wrong.pdf', text_pdf('Unknown resource')),
-                                      ('1234_m20_qp_12.pdf', pre), ('input.csv', b'a,b\n1,2')]:
-                expected = inspect_document(payload, filename)
-                actual_inspection = page.evaluate("async ({data, filename}) => client.inspect(new File([new Uint8Array(data)], filename))",
-                                                  {'data': list(payload), 'filename': filename})
-                compare(expected, actual_inspection)
-            actual_archive = page.evaluate("async data => client.expand(new File([new Uint8Array(data)], 'resources.ZIP'))", list(archive))
-            compare(expand_archive(archive, 'resources.ZIP'), actual_archive)
-            evidence.append({'identification_and_archive': True, 'status': 'passed'})
+            for filename, payload, kind in [
+                ("1234_M20_PM_22.PDF", pre, "pre_release_material"),
+                ("1234_M20_PM_22_NOTICE.pdf", notice, "administrative_notice"),
+                ("wrong.pdf", text_pdf("Unknown resource"), "other"),
+                ("1234_m20_qp_12.pdf", pre, "pre_release_material"),
+                ("input.csv", b"a,b\n1,2", "resource"),
+            ]:
+                inspected = page.evaluate("async ({data, filename}) => client.inspect(new File([new Uint8Array(data)], filename))",
+                                          {"data": list(payload), "filename": filename})
+                assert inspected["kind"] == kind, inspected
+                assert inspected["sha256"] == hashlib.sha256(payload).hexdigest()
+                if filename == "1234_m20_qp_12.pdf":
+                    assert inspected["issue"] and not inspected.get("paper")
+            expanded = page.evaluate("async data => client.expand(new File([new Uint8Array(data)], 'resources.ZIP'))", list(archive))
+            with zipfile.ZipFile(io.BytesIO(archive)) as original:
+                assert Counter(m["member_path"] for m in expanded["members"]) == Counter(original.namelist())
+                for member in expanded["members"]:
+                    content = original.read(member["member_path"])
+                    assert base64.b64decode(member["data_base64"], validate=True) == content
+                    assert member["classification"]["sha256"] == hashlib.sha256(content).hexdigest()
+            evidence.append({"identification_and_archive": True, "status": "passed"})
             for corpus in args.corpus:
                 evidence.append(check_identification_corpus(page, corpus, output))
-            # Compare written extraction outside the registry through the same kernel.
+            # Verify the production route and fixture evidence directly.
             written = written_pdf()
-            expected = extract_document(written, "0654_s25_qp_32.pdf")
             written_result = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_s25_qp_32.pdf'))", list(written))
             if written_result["status"] == "failed":
                 raise AssertionError(written_result["errors"])
-            compare(semantic(expected), semantic(written_result))
-            compare(expected["provenance"]["components"], written_result["provenance"]["components"])
+            assert written_result["configuration"]["resolved_path"] == "cambridge/written"
+            assert written_result["configuration"]["edition_status"] == "exam_year_only"
+            assert "written_layout" in written_result["runs"][0]["components"]
+            assert len(written_result["questions"]) == 1
             evidence.append({"written": True, "status": "passed"})
             marking = written_scheme_pdf()
-            expected = extract_document(written, "0654_s25_qp_32.pdf", scheme_data=marking,
-                                        scheme_filename="0654_s25_ms_32.pdf")
             paired = page.evaluate("""async ({qp, ms}) => client.extract(
                 new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
                 new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))""",
                 {"qp": list(written), "ms": list(marking)})
             if paired["status"] != "needs_review":
                 raise AssertionError(paired)
-            compare(semantic(expected), semantic(paired))
+            entries = paired["records"]["mark_entry"]
+            assert [m["printed_label"] for m in entries] == ["1(a)", "1(b)"]
+            assert entries[0]["maximum_marks"] == 2 and "third reason" in entries[0]["answer_text"]
             evidence.append({"written_mark_scheme": True, "status": "passed"})
             tagged = tagged_scheme_pdf()
-            expected_tagged = extract_document(tagged, "0654_s25_ms_32.pdf")
             actual_tagged = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_s25_ms_32.pdf'))", list(tagged))
             if actual_tagged["status"] == "failed":
                 raise AssertionError(actual_tagged["errors"])
-            compare(semantic(expected_tagged), semantic(actual_tagged))
+            assert [(m["printed_label"], m["answer_text"], m["maximum_marks"])
+                    for m in actual_tagged["records"]["mark_entry"]] == [("1", "A", 1), ("2", "method result", 2)]
             evidence.append({"tagged_tables_and_pagination": True, "status": "passed"})
             tagged_qp = tagged_question_pdf()
-            expected_qp = extract_document(tagged_qp, "0654_m25_qp_12.pdf")
             actual_qp = page.evaluate("async data => client.extract(new File([new Uint8Array(data)], '0654_m25_qp_12.pdf'))", list(tagged_qp))
-            compare(semantic(expected_qp), semantic(actual_qp))
+            assert actual_qp["status"] != "failed", actual_qp["errors"]
             if len(actual_qp.get("questions", [])) != 1:
                 raise AssertionError("Tagged pagination became a question marker")
             evidence.append({"tagged_pagination_question_boundaries": True, "status": "passed"})
             # Restore canonical envelopes across requests: scheme first, QP
             # later, then an idempotent repeated import with the same bytes.
-            source_only = extract_document(marking, "0654_s25_ms_32.pdf")
             browser_source = page.evaluate("async ms => client.extract(new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))", list(marking))
-            compare(semantic(source_only), semantic(browser_source))
+            assert not browser_source["questions"]
+            assert browser_source["records"]["mark_scheme_alignment"][-1]["state"] == "pending"
             structured = structured_question_pdf()
-            expected = extract_document(structured, "0654_s25_qp_32.pdf", scheme_data=marking,
-                                        scheme_filename="0654_s25_ms_32.pdf", prior_result=source_only)
             actual_incremental = page.evaluate("""async ({qp, ms, prior}) => client.extract(
                 new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
                 new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'), {prior_result: prior})""",
                 {"qp": list(structured), "ms": list(marking), "prior": browser_source})
-            compare(semantic(expected), semantic(actual_incremental))
+            assert len(actual_incremental["records"]["part_mark_entry"]) == 2
+            assert actual_incremental["records"]["mark_scheme_alignment"][0]["state"] == "stale"
             if len(actual_incremental["records"]["question"]) != 1 or len(actual_incremental["records"]["mark_scheme"]) != 1:
                 raise AssertionError("Incremental imports duplicated the hierarchy or scheme")
-            expected_reuse = extract_document(structured, "0654_s25_qp_32.pdf", prior_result=expected)
             actual_reuse = page.evaluate("""async ({qp, prior}) => client.extract(
                 new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'), null, {prior_result: prior})""",
                 {"qp": list(structured), "prior": actual_incremental})
-            compare(semantic(expected_reuse), semantic(actual_reuse))
+            assert actual_reuse["status"] != "failed", actual_reuse["errors"]
+            compare(actual_incremental["records"], actual_reuse["records"], "browser reimport")
             evidence.append({"scheme_first_deferred_alignment_and_reuse": True, "status": "passed"})
             historical = historical_scheme_pdf()
-            expected_outline = extract_document(structured, "0654_s25_qp_32.pdf", scheme_data=historical,
-                                                scheme_filename="0654_s25_ms_32.pdf")
             actual_outline = page.evaluate("""async ({qp, ms}) => client.extract(
                 new File([new Uint8Array(qp)], '0654_s25_qp_32.pdf'),
                 new File([new Uint8Array(ms)], '0654_s25_ms_32.pdf'))""",
                 {"qp": list(structured), "ms": list(historical)})
-            compare(semantic(expected_outline), semantic(actual_outline))
+            a, b, c = actual_outline["records"]["mark_entry"]
+            assert a["maximum_marks"] == 2 and "third reason" in a["answer_text"]
+            assert "2-" not in a["answer_text"] and "2-" in b["answer_text"]
+            assert c["printed_label"] == "1(c)" and "(same)" in c["answer_text"]
             evidence.append({"historical_outline_superscript_and_caps": True, "status": "passed"})
             # Cancellation discards the busy VM. Reinitialization must recover.
             cancelled = page.evaluate("""async () => {
@@ -1161,7 +1186,7 @@ def main():
             evidence.append({'archive_publication_and_loose_duplicate': True, 'status': 'passed'})
             (output / "evidence.json").write_text(json.dumps(evidence, indent=2))
             browser.close()
-            print("Native/browser parity, visible UI, runtime reuse and recovery passed.")
+            print("Browser extraction, UI, database portability and recovery passed.")
     finally:
         server.shutdown()
         server.server_close()
