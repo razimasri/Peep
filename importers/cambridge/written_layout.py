@@ -298,6 +298,37 @@ def store_group(part, page_index, box, members, kind, leaders=()):
                 candidates.append(block)
     for block in leader_labels(candidates, box, leaders):
         block.owner = owner
+    # Dimension labels often sit just outside a shape, without leader lines.
+    # Require several measurements around the same sizeable figure before
+    # treating nearby measurement text as part of it.
+    dimensions = []
+    for block in blocks:
+        value = part.text_overrides.get(id(block), "").strip()
+        height = block.box[3] - block.box[1]
+        dx, dy = gaps(box, block.box)
+        if (block.kind == "text" and (block.owner is None or block.owner is owner)
+                and height > 0 and min(x1 - x0, y1 - y0) >= 2 * height
+                and dx <= height * 1.5 and dy <= height * 1.5
+                and re.fullmatch(r"\d+(?:\.\d+)?\s*(?:mm|cm|m|km|°)", value, re.I)):
+            dimensions.append(block)
+    if len(dimensions) >= 2:
+        for block in dimensions:
+            block.owner = owner
+        # Cambridge commonly prints this disclaimer on two separate lines.
+        notes = [block for block in blocks if block.kind == "text" and block.owner is None
+                 and re.fullmatch(r"(?:NOT\s+TO(?:\s+SCALE)?|SCALE)",
+                                  part.text_overrides.get(id(block), "").strip(), re.I)]
+        for block in notes:
+            value = part.text_overrides[id(block)].strip().upper()
+            height = block.box[3] - block.box[1]
+            dx, dy = gaps(box, block.box)
+            paired = value == "NOT TO SCALE" or any(
+                other is not block and abs(other.box[0] - block.box[0]) <= 2
+                and abs(centre(other.box)[1] - centre(block.box)[1]) <= 1.5 * height
+                and {value, part.text_overrides[id(other)].strip().upper()} == {"NOT TO", "SCALE"}
+                for other in notes)
+            if paired and height > 0 and dx <= 6 * height and dy <= height:
+                block.owner = owner
     blocks.append(owner)
 
 

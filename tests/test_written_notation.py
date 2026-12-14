@@ -8,10 +8,45 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 from importers.cambridge.layout_common import Block
 from importers.cambridge.written_layout import Part
-from written_notation import assignment_arrows, embedded_nuclides
+from written_notation import assignment_arrows, embedded_nuclides, embedded_radicals, stacked_numeric_fractions
 
 
 class WrittenNotationTests(unittest.TestCase):
+    def test_fraction_bar_joins_positioned_numeric_expression(self):
+        part = Part("8", "")
+        lines = {}
+        for index, (value, x, baseline) in enumerate([
+                ("-", 119, 420), ("5", 128, 420), ("\u00d7", 135, 420),
+                ("9", 143, 420), ("-", 127, 432), ("3", 136, 432)]):
+            key = str(index)
+            box = (x, baseline - 11, x + 6, baseline + 3)
+            block = Block("text", box, (key,))
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = value
+            lines[key] = {"spans": [{"origin": (x, baseline), "size": 11}]}
+        path = {"rect": pymupdf.Rect(118, 423, 150, 423.5), "seqno": 7}
+        self.assertEqual(stacked_numeric_fractions(SimpleNamespace(number=0), lines, {1: part}, [path]), {7})
+        equation, = part.blocks[0]
+        self.assertEqual(part.formulas[id(equation)][0][2], r"\frac{-5 \times 9}{-3}")
+
+    def test_drawn_radical_attaches_to_digits_and_consumes_paths(self):
+        part = Part("2", "")
+        block = Block("text", (70, 90, 150, 105), ("line",))
+        part.blocks[0] = [block]
+        part.text_overrides[id(block)] = "Value of 81."
+        def path(seq, points):
+            return {"seqno": seq, "type": "s", "items": [
+                ("l", pymupdf.Point(a), pymupdf.Point(b)) for a, b in zip(points, points[1:])]}
+        paths = [path(1, [(120, 98), (121, 97), (123, 103)]),
+                 path(2, [(123, 103), (127, 93), (140, 93)])]
+        glyphs = [("8", (128, 95, 133, 104), (128, 102), "Times", 11),
+                  ("1", (133, 95, 138, 104), (133, 102), "Times", 11)]
+        with patch("written_notation.block_glyphs", return_value=glyphs):
+            excluded = embedded_radicals(SimpleNamespace(number=0), {}, {}, {1: part}, paths)
+        self.assertEqual(excluded, {1, 2})
+        self.assertEqual(part.text_overrides[id(block)], "Value of \u221a81.")
+        self.assertEqual(part.formulas[id(block)][0][:3], (9, 12, r"\sqrt{81}"))
+
     def test_numbered_assignment_preserves_statement_order(self):
         part = Part("6", "")
         prefix = Block("text", (70, 90, 125, 101), ("left",))

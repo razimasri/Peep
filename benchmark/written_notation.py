@@ -292,12 +292,105 @@ def embedded_nuclides(page, lines, glyphs, parts):
                 fragment.clear()
 
 
+def embedded_radicals(page, lines, glyphs, parts, paths):
+    """Associate a drawn radical and its overbar with the glyphs underneath it."""
+    excluded = set()
+    segments = []
+    for path in paths:
+        if path["type"] != "s" or not path["items"] or any(item[0] != "l" for item in path["items"]):
+            continue
+        segments.extend((path, item[1], item[2]) for item in path["items"])
+    for bar_path, a, b in segments:
+        if abs(a.y - b.y) > .3 or abs(a.x - b.x) < 4:
+            continue
+        left, right = sorted((a.x, b.x))
+        for stem_path, c, d in segments:
+            top, bottom = (c, d) if c.y < d.y else (d, c)
+            if (abs(top.x - left) > 1 or abs(top.y - a.y) > 1
+                    or not (3 <= bottom.y - top.y <= 20) or bottom.x >= top.x - 1):
+                continue
+            hooks = [(path, e, f) for path, e, f in segments
+                     if path is not stem_path and min(abs(e.x-bottom.x)+abs(e.y-bottom.y),
+                                                      abs(f.x-bottom.x)+abs(f.y-bottom.y)) < 1.2
+                     and min(e.x, f.x) < bottom.x - .5]
+            if not hooks:
+                continue
+            for part in parts.values():
+                for block in part.blocks[page.number]:
+                    if block.kind != "text" or len(block.lines) != 1 or id(block) in part.formulas:
+                        continue
+                    anchors = block_glyphs(block, lines, glyphs, spaces=True)
+                    operand = [g for g in anchors if left - .5 <= g[2][0] < right + .5
+                               and a.y <= g[2][1] <= bottom.y + 3 and not g[0].isspace()]
+                    value = "".join(g[0] for g in operand)
+                    text = part.text_overrides.get(id(block), "")
+                    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value) or text.count(value) != 1:
+                        continue
+                    start = text.index(value)
+                    part.text_overrides[id(block)] = text[:start] + "\u221a" + text[start:]
+                    box = (min(hooks[0][1].x, hooks[0][2].x), a.y, right, bottom.y)
+                    part.formulas[id(block)] = [(start, start + len(value) + 1, r"\sqrt{" + value + "}", box,
+                                                  operand[0][3], operand[0][4])]
+                    excluded.update((bar_path["seqno"], stem_path["seqno"], hooks[0][0]["seqno"]))
+                    break
+    return excluded
+
+
+def stacked_numeric_fractions(page, lines, parts, paths):
+    """Reconstruct numeric expressions separated by a painted fraction bar."""
+    excluded = set()
+    for path in paths:
+        box = path["rect"]
+        if not (box.width >= 6 and box.height <= 1.5 and box.width >= 6 * max(box.height, .1)):
+            continue
+        for part in parts.values():
+            blocks = part.blocks[page.number]
+            rows = [[], []]
+            for block in blocks:
+                if block.kind != "text" or block.owner is not None or len(block.lines) != 1:
+                    continue
+                line = lines[block.lines[0]]
+                value = part.text_overrides.get(id(block), "").strip()
+                if not re.fullmatch(r"[\d+\-\u2212\u00d7\u00f7().]+", value):
+                    continue
+                if not box.x0 - 1 <= centre(block.box)[0] <= box.x1 + 1:
+                    continue
+                baseline = line["spans"][0]["origin"][1]
+                size = line["spans"][0]["size"]
+                if box.y0 - size * 1.5 <= baseline < box.y0:
+                    rows[0].append(block)
+                elif box.y1 < baseline <= box.y1 + size * 1.5:
+                    rows[1].append(block)
+            rows = [sorted(row, key=lambda item: item.box[0]) for row in rows]
+            values = ["".join(part.text_overrides[id(block)].strip() for block in row) for row in rows]
+            if not all(re.search(r"\d", value) for value in values):
+                continue
+            if not all(re.fullmatch(r"[+\-\u2212]?\d+(?:[+\-\u2212\u00d7\u00f7]\d+)*", value)
+                       for value in values):
+                continue
+            consumed = rows[0] + rows[1]
+            latex_values = [value.replace("\u2212", "-").replace("\u00d7", r" \times ")
+                            .replace("\u00f7", r" \div ") for value in values]
+            text = values[0] + "/" + values[1]
+            bounds = union([tuple(box), *(block.box for block in consumed)])
+            ids = [line for block in consumed for line in block.lines]
+            size = max(lines[line]["spans"][0]["size"] for line in ids)
+            blocks[:] = [block for block in blocks if block not in consumed]
+            record_math(part, page.number, bounds, ids, text,
+                        r"\frac{" + latex_values[0] + "}{" + latex_values[1] + "}", size=size)
+            excluded.add(path["seqno"])
+            break
+    return excluded
+
+
 def page_notation(page, lines, glyphs, boundaries, paths):
     arrows = [path for path in paths if is_outline_arrow(path)]
     excluded = tick_options(page.number, boundaries, paths, arrows)
     excluded.update(assignment_arrows(page, boundaries, paths))
     arrow_equations(page, lines, glyphs, boundaries, arrows, excluded)
     parts = {id(part): part for _, part in boundaries if part is not None}
+    excluded.update(stacked_numeric_fractions(page, lines, parts, paths))
+    excluded.update(embedded_radicals(page, lines, glyphs, parts, paths))
     displayed_notation(page, lines, glyphs, parts, paths)
     embedded_nuclides(page, lines, glyphs, parts)
     embedded_assignment_arrows(page, lines, glyphs, parts, paths)

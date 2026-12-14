@@ -141,6 +141,21 @@ class WrittenLayoutTests(unittest.TestCase):
         self.assertIs(second.owner, first.owner)
         self.assertIsNone(stem.owner)
 
+    def test_dimension_labels_and_scale_note_stay_with_figure(self):
+        part = Part("4", "")
+        entries = [((230, 298, 264, 313), "12 cm"), ((125, 356, 146, 371), "6 cm"),
+                   ((309, 361, 336, 376), "10 cm"), ((193, 417, 215, 432), "4 cm"),
+                   ((430, 330, 474, 345), "NOT TO"), ((430, 344, 467, 359), "SCALE"),
+                   ((72, 448, 253, 463), "Find the perimeter of this quadrilateral.")]
+        for box, value in entries:
+            block = Block("text", box)
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = value
+        store_group(part, 0, (151, 314, 352, 415), [None], "figure")
+        figure = part.blocks[0][-1]
+        self.assertTrue(all(block.owner is figure for block in part.blocks[0][:6]))
+        self.assertIsNone(part.blocks[0][6].owner)
+
     def test_supply_label_is_inside_its_caption_window(self):
         part = Part("8", "")
         for y, text in [(60, "Fig. 8.1 shows the circuit."), (85, "6 V d.c."),

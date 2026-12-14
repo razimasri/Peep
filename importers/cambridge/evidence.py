@@ -2,7 +2,7 @@
 import pymupdf
 from contextlib import contextmanager
 from io import BytesIO
-from pdf_symbols import DOT_FONT, SYMBOL_FONT, decoded_spans
+from pdf_symbols import DOT_FONT, MATH_FONT, SYMBOL_FONT, decoded_spans
 from importers.pdf_structure import annotate
 
 
@@ -57,6 +57,10 @@ def page_evidence(page):
         span["font"] == DOT_FONT and "\xab" in span["text"]
         for block in blocks for line in block.get("lines", ()) for span in line["spans"]
     ) else {}
+    math_symbols = decoded_spans(page, MATH_FONT) if any(
+        span["font"] == MATH_FONT
+        for block in blocks for line in block.get("lines", ()) for span in line["spans"]
+    ) else {}
     traced = {}
     if any(span["text"] == "\ufffd" for block in blocks for line in block.get("lines", ()) for span in line["spans"]):
         traced = {(trace["font"], origin): chr(code) for trace in page.get_texttrace()
@@ -84,6 +88,8 @@ def page_evidence(page):
                     span["decoded_text"] = symbols[span["origin"]]
                 if span["font"] == DOT_FONT and "\xab" in span["text"] and span["origin"] in dots:
                     span["decoded_text"] = dots[span["origin"]]
+                if span["font"] == MATH_FONT and span["origin"] in math_symbols:
+                    span["decoded_text"] = math_symbols[span["origin"]]
                 key = span["font"], span["origin"]
                 if span["text"] == "\ufffd" and key in traced:
                     span.setdefault("decoded_text", traced[key])

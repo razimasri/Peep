@@ -4,17 +4,32 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
-from pdf_symbols import symbol_ids
+from pdf_symbols import cff_symbol_ids, symbol_ids
 from cambridge_notation import script_text
 from importers.cambridge.layout_common import normalize
 
 
 class PdfSymbolTests(unittest.TestCase):
+    def test_cff_mapping_uses_glyph_program_not_printable_character_name(self):
+        program = [680, 34, 533, "hstem", 74, 532, "vstem", 570, 34, "rmoveto",
+                   36, 36, -230, 230, 230, 230, -36, 36, -230, -230, -230, 231,
+                   -36, -36, 230, -231, -230, -230, 36, -36, 230, 230, "rlineto", "endchar"]
+        def glyph(ops):
+            return SimpleNamespace(program=ops, decompile=lambda: None)
+        font = SimpleNamespace(charset=[".notdef", "numbersign", "other"],
+                               CharStrings={".notdef": glyph([]), "numbersign": glyph(program),
+                                            "other": glyph(["endchar"])})
+        with patch("pdf_symbols.CFFFontSet") as cff:
+            cff.return_value.fontNames = ["embedded"]
+            cff.return_value.__getitem__.return_value = font
+            self.assertEqual(cff_symbol_ids(b"font"), {1: "\u00d7"})
+
     def test_decoded_symbol_supplies_both_table_and_choice_text(self):
         line = {"spans": [{"text": "\x16", "decoded_text": "\u2713", "font": "MonotypeSorts",
                            "flags": 0, "size": 11, "origin": (0, 10)}]}

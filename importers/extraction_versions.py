@@ -19,16 +19,16 @@ COMPONENTS = {
     "classification": Component(6, dependencies=("metadata",)),  # recognise calculator and investigation headings
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(5, dependencies=("glyphs", "pdf_structure")),  # split offset digit labels
+    "page_text": Component(6, dependencies=("glyphs", "pdf_structure")),  # decode embedded math glyphs
     "mcq_layout": Component(19, dependencies=("page_text", "classification")),  # coincident overprinted choice labels
     "written_layout": Component(7, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
-    "written_notation": Component(2, dependencies=("written_layout", "glyphs")),
+    "written_notation": Component(4, dependencies=("written_layout", "glyphs")),
     "mcq_typography": Component(2, dependencies=("mcq_notation",)),
     "written_typography": Component(2, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
     "mcq_artwork": Component(dependencies=("mcq_layout", "figure_capture")),
-    "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
+    "written_artwork": Component(2, dependencies=("written_notation", "figure_capture")),
     "figure_capture": Component(2),  # distinguish nearby raster placements by source geometry
     "mcq_scheme": Component(2, dependencies=("page_text", "metadata")),
     "written_scheme": Component(6, dependencies=("page_text", "metadata", "written_layout")),

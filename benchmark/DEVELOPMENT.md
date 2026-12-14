@@ -69,6 +69,15 @@ and technical documentation.
 - Keep LaTeX canonical. PDF, HTML, MathML, SVG, and OMML serve output or
   derivation roles. Develop substantial presentation features after the
   extraction review reaches human-approved fidelity.
+- When mathematical marks near text remain difficult to reconstruct from PDF
+  glyphs and vector geometry, investigate a targeted math OCR fallback. Rasterize
+  a crop large enough to include the complete expression and its surrounding
+  context, and compare the result against the original positioned evidence.
+  Evaluate non-AI approaches first; distinguish them from model-based math OCR.
+  Preserve the source region and recognition provenance, and send ambiguous or
+  conflicting results to review rather than silently replacing source evidence.
+  Assess accuracy, dependencies and browser/Wasm compatibility before adopting
+  an engine, and exercise difficult cases with focused regressions.
 
 ## Reprocessing
 
