@@ -6,6 +6,7 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 from importers.browser_api import extract_document
+from importers.extraction_versions import COMPONENTS
 from importers.library import append_import, prepare_image
 from importers.maintenance import scan, record_failure
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf
@@ -70,6 +71,29 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'inputs changed'):
             with conn:
                 append_import(conn, self.result['records'], sources, maintenance=candidate)
+
+    def test_requested_reextraction_retries_failed_checkpoint_and_retains_history(self):
+        conn, sources = self.bank()
+        original = scan(conn)[0]
+        document_id = original['document_id']
+        with conn:
+            record_failure(conn, original, 'Original unavailable')
+        self.assertEqual(scan(conn)[0]['failure'], 'Original unavailable')
+        retry = scan(conn, requested=[document_id])[0]
+        with conn:
+            record_failure(conn, retry, state='running')
+            append_import(conn, self.result['records'], sources, maintenance=retry)
+        self.assertEqual(scan(conn), [])
+
+        current = scan(conn, requested=[document_id])[0]
+        self.assertNotEqual(current['signature'], retry['signature'])
+        self.assertEqual(current['action'], 'extract')
+        with conn:
+            record_failure(conn, current, state='running')
+            append_import(conn, self.result['records'], sources, maintenance=current)
+        self.assertEqual(conn.execute('SELECT count(*) FROM question').fetchone(), (1,))
+        self.assertEqual(conn.execute('SELECT count(*) FROM question_revision').fetchone(), (3,))
+        self.assertEqual(scan(conn), [])
 
     def test_dependencies_unknown_and_failure_checkpoint(self):
         conn, sources = self.bank(pair=True)
@@ -157,7 +181,7 @@ class MaintenanceTests(unittest.TestCase):
             append_import(conn, written['records'], [{'sha256': written['source_sha256']}])
             for run, raw in conn.execute('SELECT id,components_json FROM extraction_run').fetchall():
                 provenance = json.loads(raw) if raw != '{}' else json.loads(self.result['records']['extraction_run'][0]['components_json'])
-                provenance['classification']['version'] = run  # 3 and 2 revisions behind.
+                provenance['classification']['version'] = COMPONENTS['classification'].version - (4 - run)
                 conn.execute('UPDATE extraction_run SET components_json=? WHERE id=?', (json.dumps(provenance), run))
         by_distance = scan(conn)
         self.assertEqual([c['distance'] for c in by_distance], [3, 2])

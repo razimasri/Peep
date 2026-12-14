@@ -1,6 +1,6 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
-import { digest, setActivityCount, setActivityProgress } from './ui.js';
+import { digest, element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
 
 // One document at a time in the existing canonical Python execution worker.
@@ -14,6 +14,9 @@ export function installWhiskers({ busy, refresh }) {
   let candidates = [], activity = 'Waiting for library', clock = 0, activeName = '';
   let diagnostic = '', issue = '', renderedFailures = '';
   let planned = false;
+  let activeId;
+  const requests = new Map();
+  const requestList = document.getElementById('whiskers-requests');
   let lastSourceCheck = -Infinity;
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
@@ -27,12 +30,14 @@ export function installWhiskers({ busy, refresh }) {
     changeBank.disabled = running || changeBank.dataset.intakeBusy === 'true';
     const label = paused ? (running && activeName ? 'Pausing after current document…' : 'Paused') : activity;
     if (status.textContent !== label) status.textContent = label;
-    setActivityCount('updates', activeName ? 1 : 0);
-    setActivityProgress('updates', { completed: updated, total: updated + candidates.length,
-      active: !paused && !issue && (Boolean(activeName) || candidates.some(c => !c.failure && !c.blocked) || (!planned && running)),
-      indeterminate: !planned && running });
-    const failures = candidates.filter(c => c.failure);
-    detail.textContent = `${candidates.length} remaining · ${updated} updated this session`;
+    const queued = queuedRequests();
+    setActivityCount('updates', (activeName ? 1 : 0) + queued.length);
+    document.getElementById('whiskers-active').textContent = activeName ? `Processing ${activeName}` : '';
+    const ready = candidates.filter(c => !c.manual && !c.failure && !c.blocked).length;
+    const waiting = candidates.filter(c => !c.manual && !c.failure && c.blocked).length;
+    const failures = candidates.filter(c => !c.manual && c.failure);
+    detail.textContent = [`${updated} updated this session`, ready ? `${ready} automatic updates ready` : '',
+      waiting ? `${waiting} waiting for question papers` : ''].filter(Boolean).join(' · ');
     const attention = failures.every(c => /\breview\b/i.test(c.failure)) ? 'review' : 'attention';
     notice.hidden = !failures.length && !issue;
     notice.textContent = failures.length
@@ -102,6 +107,7 @@ export function installWhiskers({ busy, refresh }) {
       file: new File([file], source.name, { type: 'application/pdf' }), origins: [] };
   }
   async function run(candidate) {
+    activeId = candidate.document_id;
     activeName = candidate.name;
     activity = 'Updating library…';
     diagnostic = candidate.name;
@@ -115,7 +121,9 @@ export function installWhiskers({ busy, refresh }) {
       await refresh();
       return;
     }
-    let source = await original(bank.documents.find(d => d.id === candidate.document_id));
+    const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
+    if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
+    let source = await original(document);
     let scheme = null, prior = null, options = candidate.options;
     if (candidate.kind === 'mark_scheme') {
       // The existing incremental MCQ path reuses the saved QP instead of
@@ -126,7 +134,9 @@ export function installWhiskers({ busy, refresh }) {
         if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
         scheme = source;
         source = await original(qp);
-        options = { prior_result: prior, ...(candidate.pipeline === 'mark_scheme' ? { scheme_pipeline: 'mark_scheme' } : {}) };
+        const mcq = candidate.pipeline === 'mark_scheme' || (!candidate.pipeline &&
+          Object.hasOwn(qp.runs?.at(-1)?.components ?? {}, 'mcq_layout'));
+        options = { ...options, prior_result: prior, ...(mcq ? { scheme_pipeline: 'mark_scheme' } : {}) };
       } else if (candidate.pipeline === 'mark_scheme') {
         throw new Error('MCQ scheme needs a question-paper extraction in the library.');
       }
@@ -149,36 +159,79 @@ export function installWhiskers({ busy, refresh }) {
     updated++;
     await refresh();
   }
+  function setRequest(job, state, message = '') {
+    job.state = state;
+    job.note.textContent = [state, message].filter(Boolean).join(' · ');
+  }
+  const queuedRequests = () => [...requests.values()].filter(job => job.state === 'Queued');
+  async function plan(jobs = []) {
+    return client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed, jobs.map(job => job.id));
+  }
   async function tick() {
-    if (running || !bank?.dbHandle) return;
-    if (paused) return;
-    if (await bank.handle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
-      activity = 'Write access required'; render(); schedule(10000); return;
-    }
+    if (running || !bank?.dbHandle || paused) return;
     running = true;
-    if (!planned) activity = 'Checking library…';
     render();
     try {
+      if (await bank.handle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
+        activity = 'Write access required';
+        return;
+      }
       await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
-        if (!lock) { activity = 'Working in another tab'; return; }
+        if (!lock) { activity = 'Extraction running in another tab'; return; }
         await checkExtractor();
         if (paused) return;
-        candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
+        const jobs = queuedRequests();
+        candidates = await plan(jobs);
         planned = true;
         if (paused) return;
-        const candidate = candidates.find(c => !c.failure && !c.blocked);
+        if (busy()) { activity = 'Waiting for import'; return; }
+        const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
+        const pending = new Map();
+        for (const job of jobs) {
+          const target = byId.get(job.id);
+          if (target?.sha256 !== job.sha256 || target.failure) {
+            setRequest(job, 'Needs attention', target?.failure || 'Document changed or is unavailable.');
+            continue;
+          }
+          if (target.run_id !== job.runId) {
+            setRequest(job, 'Already updated', 'A newer extraction was saved while this request was queued.');
+            continue;
+          }
+          pending.set(job.id, job);
+        }
+        let candidate;
+        let request;
+        for (const job of pending.values()) {
+          const target = byId.get(job.id);
+          if (!target.blocked && !target.dependencies.some(id => pending.has(id))) {
+            candidate = target;
+            request = job;
+            break;
+          }
+          candidate = target.dependencies.map(id => byId.get(id)).find(dep =>
+            dep && !dep.failure && !dep.blocked && (!dep.manual || pending.has(dep.document_id)));
+          if (candidate) {
+            request = pending.get(candidate.document_id);
+            setRequest(job, 'Queued', `Waiting for ${candidate.name}`);
+            break;
+          }
+          setRequest(job, 'Needs attention', 'Its question paper needs attention. Update the paper, then request the scheme again.');
+        }
+        candidate ??= candidates.find(c => !c.manual && !c.failure && !c.blocked);
         if (!candidate) {
-          activity = candidates.length ? 'Needs attention' : 'Up to date';
+          activity = candidates.some(c => !c.manual) ? 'Needs attention' : 'Up to date';
           return;
         }
-        if (busy()) { activity = 'Waiting for import'; return; }
-        try { await run(candidate); }
-        catch (error) {
-          candidate.failure = error.message;
+        if (request) setRequest(request, 'Extracting');
+        try {
+          await run(candidate);
+          if (request) setRequest(request, 'Saved to library');
+        } catch (error) {
+          if (request) setRequest(request, 'Needs attention', error.message);
           await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
         }
-        candidates = await client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed);
-        activity = candidates.some(c => !c.failure && !c.blocked) ? 'Updating library…'
+        candidates = await plan();
+        activity = candidates.some(c => !c.failure && !c.blocked) ? 'Automatic updates queued'
           : candidates.length ? 'Needs attention' : 'Up to date';
       });
     } catch (error) {
@@ -187,10 +240,11 @@ export function installWhiskers({ busy, refresh }) {
       paused = true;
     } finally {
       running = false;
+      activeId = undefined;
       activeName = '';
       diagnostic = '';
       render();
-      schedule(candidates.some(c => !c.failure && !c.blocked) ? 1500 : 15000);
+      if (!paused) schedule(queuedRequests().length || candidates.some(c => !c.manual && !c.failure && !c.blocked) ? 1500 : 15000);
     }
   }
   render();
@@ -200,11 +254,32 @@ export function installWhiskers({ busy, refresh }) {
       client.cancel();
       bank = next; paused = false; updated = 0; candidates = [];
       planned = false;
+      requests.clear(); requestList.replaceChildren();
       diagnostic = ''; issue = '';
       document.getElementById('whiskers-diagnostics').open = false;
       for (const key of Object.keys(accessed)) delete accessed[key];
       activity = next.dbHandle ? 'Checking library' : 'Read-only library';
       render(); schedule();
+    },
+    request(source) {
+      const current = bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
+      if (!bank?.dbHandle || !current) {
+        return 'Refresh the catalogue and reopen the document before requesting an extraction.';
+      }
+      if (source.id === activeId) return 'Extraction is already running. See Activity for progress.';
+      if (queuedRequests().some(job => job.id === source.id)) return '';
+      requests.get(source.id)?.row.remove();
+      const row = element('li');
+      const note = element('p', '', 'muted');
+      note.setAttribute('role', 'status');
+      const job = { id: source.id, sha256: source.sha256, runId: current.runs?.at(-1)?.id ?? null, row, note };
+      row.append(element('strong', source.name), note);
+      requestList.prepend(row);
+      requests.set(source.id, job);
+      setRequest(job, 'Queued');
+      render();
+      if (!running && !paused) schedule(0);
+      return '';
     },
     observe(question) {
       const source = bank?.documents.find(d => d.sha256 === question.original);

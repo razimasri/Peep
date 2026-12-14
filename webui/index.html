@@ -104,7 +104,7 @@
         </section>
 
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
-          <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1><span id="catalogue-count" class="muted" role="status"></span></header>
+          <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1><div class="actions"><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div></header>
           <div class="filters catalogue-filters">
             <label class="search-field">Search catalogue<input id="source-search" type="search" placeholder="Syllabus, session, component or filename"></label>
             <label>Document type<select id="source-filter"><option value="">All document types</option></select></label>
@@ -147,15 +147,17 @@
 
   <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
     <header class="panel-header"><h2 id="activity-title" tabindex="-1">Activity</h2><button type="button" id="close-activity">Close</button></header>
-    <section id="activity-progress" class="dialog-body" aria-label="Overall progress">
-      <div class="actions"><strong>Overall progress</strong><span id="overall-progress-count" class="muted">No work queued</span></div>
-      <progress id="overall-progress" aria-label="Overall progress" max="1" value="0"></progress>
-      <p id="overall-progress-status" class="muted">No work in progress</p>
+    <section id="activity-progress" class="dialog-body" aria-label="Import folder progress">
+      <div class="actions"><strong id="activity-progress-title">Import folder progress</strong><span id="overall-progress-count" class="muted">No work queued</span></div>
+      <progress id="overall-progress" aria-label="Import folder progress" max="1" value="0"></progress>
+      <p id="overall-progress-status" class="muted">No import folder work in progress</p>
     </section>
     <section class="dialog-body whiskers" aria-labelledby="library-updates-title">
       <div class="actions"><h3 id="library-updates-title">Library updates</h3><button type="button" id="whiskers-toggle" aria-label="Pause library updates" title="Pause after the current document finishes" disabled>Pause</button></div>
       <p id="whiskers-status" role="status">Waiting for library</p>
+      <p id="whiskers-active"></p>
       <small id="whiskers-detail" class="muted"></small>
+      <ul id="whiskers-requests" class="item-list" aria-label="Requested extractions"></ul>
       <p id="whiskers-notice" class="muted" hidden></p>
       <details id="whiskers-diagnostics">
         <summary>Technical details</summary>

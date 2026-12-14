@@ -48,30 +48,28 @@ def ensure_job_schema(conn):
     ) STRICT""")
 
 
-def scan(conn, accessed=None):
+def scan(conn, accessed=None, requested=()):
     """Read-only full scan. Rank newest exam years before access and distance.
 
     Unknown stays unknown. Never sum shared dependency distances or downgrade
-    future revisions. Reference-only sources have no extraction to maintain.
+    future revisions. Explicit requests include selected PDFs even without a run.
     """
     jobs = {r[0]: r[1:] for r in conn.execute('SELECT document_id,signature,state,attempts,message FROM whiskers_job')} if conn.execute(
         "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").fetchone() else {}
     candidates = []
     for doc, kind, name, sha, path in conn.execute("""SELECT d.id,d.kind,d.original_filename,f.sha256,f.relative_path
-        FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.kind IN ('question_paper','mark_scheme') ORDER BY d.id"""):
+        FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf' ORDER BY d.id"""):
         latest = conn.execute('SELECT id,importer_name,configuration_json FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1', (doc,)).fetchone()
-        if not latest:
+        manual = doc in requested
+        if not latest and not manual:
             continue
-        run, importer, configuration = latest
-        provenance = run_provenance(conn, run)
-        if kind == 'mark_scheme':
-            pipeline = 'mark_scheme' if 'mcq_scheme' in provenance or 'mcq' in importer else 'written_mark_scheme'
-        else:
-            pipeline = 'mcq' if 'mcq_layout' in provenance or 'mcq' in importer else 'written'
-        states = assess(provenance, pipeline)
+        run, importer, configuration = latest or (None, '', '{}')
+        provenance = run_provenance(conn, run) if latest else {}
+        pipeline = extraction_pipeline(kind, importer, provenance) if latest else None
+        states = assess(provenance, pipeline) if pipeline else {}
         stale = [k for k, v in states.items() if v['stale']]
         action = 'extract'
-        if not stale and pipeline == 'written_mark_scheme':
+        if not manual and not stale and pipeline == 'written_mark_scheme':
             # Alignment is executable independently: a new QP revision or an
             # aligner revision must not force another scheme PDF capture.
             from .extraction_versions import COMPONENTS
@@ -88,7 +86,7 @@ def scan(conn, accessed=None):
                                      or saved_revisions != active_revisions):
                 pipeline, action, stale = 'scheme_alignment', 'align', ['scheme_alignment']
                 states = assess(saved_versions, pipeline)
-        if not stale:
+        if not stale and not manual:
             continue
         papers = [r[0] for r in conn.execute('SELECT paper_id FROM paper_document WHERE document_id=?', (doc,))]
         exam_year = conn.execute('SELECT max(exam_year) FROM paper WHERE id IN '
@@ -105,19 +103,25 @@ def scan(conn, accessed=None):
                 (SELECT paper_id FROM paper_document WHERE document_id=?)''', (doc,)).fetchall()
             if len(editions) == 1:
                 options['edition'] = list(editions[0])
-        signature = hashlib.sha256(json.dumps([ACTIVATION_REVISION, sha, run, configuration, options, snapshot(pipeline),
-            [(d, conn.execute('SELECT max(id) FROM extraction_run WHERE document_id=?', (d,)).fetchone()[0]) for d in dependencies]], sort_keys=True).encode()).hexdigest()
+        pipelines = ('mark_scheme', 'written_mark_scheme') if kind == 'mark_scheme' else ('mcq', 'written')
+        target = snapshot(pipeline) if pipeline else {key: snapshot(key) for key in pipelines}
+        dependency_runs = [(d, conn.execute('SELECT max(id) FROM extraction_run WHERE document_id=?', (d,)).fetchone()[0])
+                           for d in dependencies]
+        signature = hashlib.sha256(json.dumps([ACTIVATION_REVISION, sha, run, configuration, options, target,
+                                               dependency_runs], sort_keys=True).encode()).hexdigest()
         job = jobs.get(doc)
         failure = job[3] if job and job[0] == signature and job[1] == 'failed' else ''
         if job and job[0] == signature and job[1] == 'running' and job[2] >= 2:
             failure = 'Interrupted twice; automatic retries stopped.'
+        if manual:
+            failure = ''
         if any(v['incompatible'] for v in states.values()):
             failure = 'Stored extraction is newer than this Whiskers build.'
         candidates.append(dict(document_id=doc, run_id=run, kind=kind, name=name, sha256=sha, path=path, action=action,
             pipeline=pipeline, components=stale, signature=signature, dependencies=dependencies, papers=papers,
             distance=max((v['revisions_behind'] or 0 for v in states.values()), default=0),
             unknown=any(v['unknown'] for v in states.values()), failure=failure,
-            options=options, exam_year=exam_year))
+            options=options, exam_year=exam_year, manual=manual))
     accessed = accessed or {}
     def priority(c):
         recency = max([accessed.get(str(c['document_id']), 0), *(accessed.get(str(d), 0) for d in c['dependencies'])])
@@ -129,15 +133,32 @@ def scan(conn, accessed=None):
     return candidates
 
 
-def plan_image(image, accessed=None):
+def extraction_pipeline(kind, importer, provenance):
+    if kind == 'mark_scheme':
+        return 'mark_scheme' if 'mcq_scheme' in provenance or 'mcq' in importer else 'written_mark_scheme'
+    return 'mcq' if 'mcq_layout' in provenance or 'mcq' in importer else 'written'
+
+
+def current_candidate(conn, candidate):
+    document = candidate['document_id']
+    return next((c for c in scan(conn, requested=[document] if candidate.get('manual') else [])
+                 if c['document_id'] == document), None)
+
+
+def is_initial_capture(conn, candidate):
+    return not candidate['papers'] and (candidate['run_id'] is None or conn.execute(
+        'SELECT state FROM extraction_run WHERE id=?', (candidate['run_id'],)).fetchone() == ('failed',))
+
+
+def plan_image(image, accessed=None, requested=()):
     with closing(sqlite3.connect(':memory:')) as conn:
         conn.deserialize(image)
-        return scan(conn, accessed)
+        return scan(conn, accessed, requested)
 
 
 def record_failure(conn, candidate, message='', state='failed'):
     ensure_job_schema(conn)
-    current = next((c for c in scan(conn) if c['document_id'] == candidate['document_id']), None)
+    current = current_candidate(conn, candidate)
     if not current or current['signature'] != candidate['signature']:
         raise ValueError('Maintenance inputs changed; scan again.')
     old = conn.execute('SELECT signature,attempts FROM whiskers_job WHERE document_id=?', (candidate['document_id'],)).fetchone()
@@ -151,14 +172,14 @@ def record_failure(conn, candidate, message='', state='failed'):
 
 
 def realign(conn, candidate):
-    current = next((c for c in scan(conn) if c['document_id'] == candidate['document_id']), None)
+    current = current_candidate(conn, candidate)
     if not current or current['signature'] != candidate['signature'] or current['blocked'] or current['action'] != 'align':
         raise ValueError('Alignment inputs changed; scan again.')
     finish_replacement(conn, candidate, {})
 
 
 def validate_replacement(conn, candidate, records, prior=None):
-    current = next((c for c in scan(conn) if c['document_id'] == candidate['document_id']), None)
+    current = current_candidate(conn, candidate)
     if not current or current['signature'] != candidate['signature'] or current['blocked']:
         raise ValueError('Maintenance inputs changed; previous content kept.')
     prior_runs = {r['id'] for r in (prior or {}).get('extraction_run', [])}
@@ -169,17 +190,19 @@ def validate_replacement(conn, candidate, records, prior=None):
     documents = {r['id']: r for r in records['document']}
     if any(files[documents[r['document_id']]['file_id']]['sha256'] != candidate['sha256'] for r in runs):
         raise ValueError('Replacement source does not match queued original.')
-    if any(required_components(json.loads(r.get('components_json', '{}')), candidate['pipeline']) for r in runs):
-        raise ValueError('Replacement lacks current component provenance.')
+    for run in runs:
+        provenance = json.loads(run.get('components_json', '{}'))
+        pipeline = current['pipeline'] or extraction_pipeline(current['kind'], run['importer_name'], provenance)
+        if required_components(provenance, pipeline):
+            raise ValueError('Replacement lacks current component provenance.')
     if candidate['kind'] == 'question_paper':
         if not records.get('question') or not records.get('content_block'):
             raise ValueError('Replacement has no question content.')
         existing = conn.execute("""SELECT q.source_key,q.id,r.review_state,r.derivation_run_id,r.extraction_run_id FROM question q
             LEFT JOIN question_revision r ON r.id=coalesce(q.active_revision_id,(SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1))
             WHERE q.paper_id IN (SELECT paper_id FROM paper_document WHERE document_id=?)""", (candidate['document_id'],)).fetchall()
-        initial_failure = not existing and not candidate['papers'] and conn.execute(
-            "SELECT state FROM extraction_run WHERE id=?", (candidate['run_id'],)).fetchone() == ('failed',)
-        if not initial_failure and {r[0] for r in existing} != {r['source_key'] for r in records['question']}:
+        initial = not existing and is_initial_capture(conn, current)
+        if not initial and {r[0] for r in existing} != {r['source_key'] for r in records['question']}:
             raise ValueError('Question identities changed; split/merge review required.')
         if any(r[2] != 'draft' or r[3] is not None or r[4] is None for r in existing):
             raise ValueError('Approved or manually authored content requires review.')

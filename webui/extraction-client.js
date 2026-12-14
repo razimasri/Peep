@@ -37,7 +37,9 @@ export class ExtractionClient {
     return this.request("prepare_library", { image, publication }, [image]);
   }
   initialize() { return this.request("initialize"); }
-  planMaintenance(image, accessed) { return this.request("plan_maintenance", { image, accessed }, [image]); }
+  planMaintenance(image, accessed, requested = []) {
+    return this.request("plan_maintenance", { image, accessed, requested }, [image]);
+  }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }

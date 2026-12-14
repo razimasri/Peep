@@ -25,21 +25,26 @@ export function setActivityProgress(source, update) {
     activityProgress.set(source, { completed: 0, total: 0, active: false, indeterminate: false,
       ...activityProgress.get(source), ...update });
   }
-  const items = [...activityProgress.values()];
-  const total = items.reduce((sum, item) => sum + item.total, 0);
-  const completed = items.reduce((sum, item) => sum + Math.min(item.completed, item.total), 0);
-  const preparing = items.some(item => item.active && item.indeterminate);
-  const active = items.some(item => item.active);
+  const imports = activityProgress.get("imports");
+  const checks = activityProgress.get("checks");
+  const showingImports = imports?.active || (!checks?.active && imports?.total);
+  const { total = 0, completed = 0, active = false, indeterminate = false } =
+    (showingImports ? imports : checks) ?? {};
+  const preparing = active && indeterminate;
+  const title = showingImports ? "Import progress" : "Import folder checks";
+  const heading = document.getElementById("activity-progress-title");
+  if (heading.textContent !== title) heading.textContent = title;
   const progress = document.getElementById("overall-progress");
   progress.max = Math.max(total, 1);
   if (preparing) progress.removeAttribute("value");
-  else progress.value = completed;
+  else progress.value = Math.min(completed, total);
   const count = document.getElementById("overall-progress-count");
-  const label = preparing ? "Preparing…" : total ? `${completed} of ${total} completed` : "No work queued";
+  const label = preparing ? "Preparing…" : total ? `${completed} of ${total} ${showingImports ? "processed" : "checked"}` : "No work queued";
   if (count.textContent !== label) count.textContent = label;
   const status = document.getElementById("overall-progress-status");
-  const message = active ? "Work in progress" : completed < total ? "Work paused or needs attention"
-    : total ? "Finished. Results are shown below." : "No work in progress";
+  const message = active ? (showingImports ? "Importing documents" : "Checking the import folder")
+    : completed < total ? (showingImports ? "Import stopped" : "Folder check stopped")
+    : total ? (showingImports ? "See individual import results below." : "Folder check finished.") : "No import folder work in progress";
   if (status.textContent !== message) status.textContent = message;
 }
 

@@ -170,6 +170,7 @@ function showSources(name) {
   $("catalogue-view").value = "list";
   $("catalogue-status").value = "";
   $("catalogue-syllabus").value = "";
+  renderSources(true);
   navigate("sources");
 }
 
@@ -229,10 +230,28 @@ function sourceState(source) {
   return "Source only";
 }
 
-function renderSources() {
-  catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, showPaper,
-    hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}) });
-  catalogue.render();
+function extractionControl(source) {
+  if (!saved?.dbHandle || source.media_type !== "application/pdf" ||
+      !["question_paper", "mark_scheme"].includes(source.kind)) return;
+  const actions = element("div", "", "actions");
+  const message = element("span", "", "muted");
+  message.setAttribute("role", "status");
+  const hasCapture = source.runs?.some(run => ["succeeded", "needs_review"].includes(run.state));
+  const label = hasCapture ? "Re-extract" : "Extract";
+  const control = button(label, () => {
+    message.textContent = whiskers.request(source);
+    if (!message.textContent) setActivity(true);
+  });
+  control.setAttribute("aria-label", `${label} ${source.name}`);
+  actions.append(control, message);
+  return actions;
+}
+
+function renderSources(refresh = false) {
+  catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
+    showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}) });
+  if (refresh) void catalogue.refresh();
+  else catalogue.open();
 }
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
@@ -402,6 +421,8 @@ function renderMaterial() {
       item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
       item.append(sourceControl(source, page));
+      const extraction = extractionControl(source);
+      if (extraction) item.append(extraction);
       panel.append(item);
     }
   };

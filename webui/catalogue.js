@@ -181,8 +181,9 @@ function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, sele
   $('coverage-body').replaceChildren(...sections);
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions }) {
-  let selection, returnFocus, assessments = new Map(), scanned, scannedBank, scanError = '', scanning = false;
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, extractionControl }) {
+  let selection, returnFocus, assessments = new Map(), scanError = '';
+  let snapshotBank, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
   function badge(state) {
     const node = element('span', statusLabels[state], `catalogue-state state-${state}`);
@@ -203,12 +204,13 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
   }
   function inspect(row, kind, focus = true) {
     const key = JSON.stringify([row.key, kind]);
-    if (!focus && inspectedKey === key && inspectionDocuments === getBank()?.documents && inspectionAssessments === assessments) {
+    if (!focus && inspectedKey === key && inspectionDocuments === snapshotDocuments && inspectionAssessments === assessments) {
       markSelection(); return;
     }
-    inspectedKey = key; inspectionDocuments = getBank()?.documents; inspectionAssessments = assessments;
+    inspectedKey = key; inspectionDocuments = snapshotDocuments; inspectionAssessments = assessments;
     if (focus && !$('catalogue-inspector').contains(document.activeElement)) returnFocus = document.activeElement;
-    selection = { key: row.key, kind };
+    const sources = row.cells.get(kind) ?? [];
+    selection = { key: row.key, kind, documents: new Set(sources.map(source => source.id)) };
     const panel = $('catalogue-inspector');
     panel.hidden = false;
     const heading = element('h2', `${scopeLabels(row.placement).join(' / ')} · ${documentTypes[kind] ?? kind}`);
@@ -220,7 +222,6 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       (returnFocus?.isConnected ? returnFocus : origin)?.focus();
     }));
     panel.replaceChildren(header);
-    const sources = row.cells.get(kind) ?? [];
     if (!sources.length) panel.append(element('p', row.expected.has(kind)
       ? 'Missing: a recorded paper entry has no associated question-paper original.'
       : 'Coverage unknown. The library does not record whether this resource is expected.'));
@@ -233,6 +234,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       for (const state of documentStates(source, assessments.get(source.id))) article.append(badge(state));
       if (row.states.get(kind)?.includes('duplicated') && !documentStates(source, assessments.get(source.id)).includes('duplicated')) article.append(badge('duplicated'));
       article.append(sourceControl(source));
+      const extraction = extractionControl(source);
+      if (extraction) article.append(extraction);
       const paper = source.kind === 'question_paper' && source.papers?.find(hasPaper);
       if (paper) {
         const link = element('a', 'Browse questions'); link.href = '#questions';
@@ -253,7 +256,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       article.append(provenance); panel.append(article);
     }
     // Associated resources stay at their recorded scope, never cloned into a paper.
-    const related = coverageRows(getDocuments(), getBank()?.identities, assessments).filter(other =>
+    const related = coverageRows(snapshotDocuments, identities, assessments).filter(other =>
       other.key !== row.key && other.placement[0] === row.placement[0] && other.placement[1] === row.placement[1] &&
       (other.placement[2] == null || other.placement[2] === row.placement[2]) &&
       (!other.placement[6] || row.placement[2] == null ||
@@ -269,24 +272,43 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     markSelection();
     if (focus) heading.focus();
   }
-  function render() {
-    const bank = getBank(), documents = getDocuments();
-    if (scanned !== bank?.documents) {
-      scanned = bank?.documents; assessments = new Map(); scanError = '';
-      if (scannedBank !== bank) { selection = undefined; $('catalogue-inspector').hidden = true; }
-      scannedBank = bank;
-      if (bank?.catalogueImage) {
-        scanning = true;
-        const snapshot = scanned;
-        assessVersions(bank.catalogueImage()).then(candidates => {
-          if (snapshot !== scanned) return;
-          assessments = new Map(candidates.map(c => [c.document_id, c])); scanning = false; render();
-        }).catch(error => { if (snapshot === scanned) { scanning = false; scanError = error.message; render(); } });
-      }
+  async function refresh() {
+    const bank = getBank();
+    const revision = ++generation;
+    const documents = getDocuments();
+    const currentIdentities = bank?.identities;
+    if (snapshotBank !== bank) {
+      snapshotBank = bank;
+      snapshotDocuments = [];
+      identities = undefined;
+      assessments = new Map();
+      selection = undefined;
+      scanError = '';
+      $('catalogue-inspector').hidden = true;
+      render();
     }
-    $('catalogue-version-status').textContent = scanning ? 'Checking extraction versions…'
-      : scanError ? `Version check unavailable: ${scanError}` : 'Versions assessed by Whiskers. Unknown provenance remains unknown.';
-    const rows = coverageRows(documents, bank?.identities, assessments);
+    const control = $('refresh-catalogue');
+    const status = $('catalogue-version-status');
+    control.disabled = true;
+    status.textContent = 'Refreshing catalogue…';
+    let candidates = [], errorMessage = '';
+    try {
+      if (bank?.catalogueImage && documents.length) candidates = await assessVersions(bank.catalogueImage());
+    } catch (error) {
+      errorMessage = error.message;
+    }
+    if (revision !== generation || bank !== getBank()) return;
+    snapshotDocuments = documents;
+    identities = currentIdentities;
+    assessments = new Map(candidates.map(c => [c.document_id, c]));
+    scanError = errorMessage;
+    render();
+    control.disabled = !bank;
+    status.textContent = scanError ? `Version check unavailable: ${scanError}` : '';
+  }
+  function render() {
+    const documents = snapshotDocuments;
+    const rows = coverageRows(documents, identities, assessments);
     const kinds = new Map(Object.entries(documentTypes));
     for (const doc of documents) if (!kinds.has(doc.kind)) kinds.set(doc.kind, doc.kind);
     const chosen = $('source-filter').value;
@@ -320,8 +342,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       outdated: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('outdated')).length};
     for (const [value, label] of [['incomplete', 'incomplete scopes'], ['failed', 'failed documents'], ['outdated', 'outdated documents']]) {
       const control = button(`${totals[value]} ${label}`, () => { $('catalogue-status').value = value; render(); });
-      if (value === 'outdated' && (scanning || scanError)) {
-        control.textContent = scanning ? 'Checking outdated content…' : 'Outdated content unavailable'; control.disabled = true;
+      if (value === 'outdated' && scanError) {
+        control.textContent = 'Outdated content unavailable'; control.disabled = true;
       }
       summary.append(control);
     }
@@ -344,11 +366,20 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       tr.append(name, element('td', kinds.get(source.kind)), status, original); return tr;
     }));
     if (selection) {
-      const row = rows.find(r => r.key === selection.key);
-      if (row) inspect(row, selection.kind, false);
+      const { key, kind, documents } = selection;
+      const sameScope = rows.find(row => row.key === key);
+      const sameDocument = rows.find(row => row.cells.get(kind)?.some(source => documents.has(source.id)));
+      const row = sameScope?.cells.get(kind)?.some(source => documents.has(source.id))
+        ? sameScope : sameDocument ?? sameScope;
+      if (row) inspect(row, kind, false);
+      else {
+        selection = undefined;
+        $('catalogue-inspector').hidden = true;
+      }
     }
   }
   for (const id of ['source-filter', 'catalogue-syllabus', 'catalogue-status', 'catalogue-view']) $(id).onchange = render;
   $('source-search').oninput = render;
-  return {render};
+  $('refresh-catalogue').onclick = refresh;
+  return { open() { if (snapshotBank !== getBank()) void refresh(); }, refresh };
 }

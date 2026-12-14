@@ -128,10 +128,9 @@ def append_import(conn, records, sources, snapshot=None, record_times=None, prio
     ensure_alignment_schema(conn)
     prior_ids = match_prior_records(conn, prior_records, maintenance=bool(maintenance)) if prior_records else {}
     if maintenance:
-        from importers.maintenance import validate_replacement
+        from importers.maintenance import is_initial_capture, validate_replacement
         validate_replacement(conn, maintenance, records, prior_records)
-    initial_capture = maintenance and not maintenance['papers'] and conn.execute(
-        'SELECT state FROM extraction_run WHERE id=?', (maintenance['run_id'],)).fetchone() == ('failed',)
+        initial_capture = is_initial_capture(conn, maintenance)
     files = {}
     sources_by_hash = {s["sha256"]: s for s in sources}
     # Keep the old optional argument source-compatible. API envelopes are
