@@ -27,6 +27,11 @@ export function applyTypography(parent, styles = []) {
     }
     for (const run of pieces) {
       let text = document.createTextNode(run.text);
+      if (['serif', 'sans-serif', 'monospace'].includes(run.font_family)) {
+        const family = document.createElement('span');
+        family.className = `question-font-${run.font_family}`;
+        family.append(text); text = family;
+      }
       for (const [flag, tag] of [['monospace', 'code'], ['italic', 'em'], ['bold', 'strong']]) {
         if (run[flag]) { const host = document.createElement(tag); host.append(text); text = host; }
       }
@@ -40,7 +45,7 @@ export function applyTypography(parent, styles = []) {
     host.className = 'question-code-block';
     host.tabIndex = 0;
     host.setAttribute('role', 'region');
-    host.setAttribute('aria-label', 'Pseudocode');
+    host.setAttribute('aria-label', 'Preformatted text');
     paragraph.before(host);
     let next = paragraph;
     while (next?.tagName === 'P' && next.querySelector('.question-code-line')) {

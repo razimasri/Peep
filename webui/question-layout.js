@@ -138,6 +138,17 @@ export function compositeFigure(block, parent, blocks, image, current) {
     const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
     const sourceSpans = (label.source_spans ?? []).filter(span => /\S/.test(span.text ?? ""));
+    const matrices = sourceSpans.map(span => span.text_matrix);
+    if (matrices.length && matrices.every(m => Array.isArray(m) && m.length === 4 && m.every(Number.isFinite)) &&
+        matrices.every(m => m.every((v, i) => Math.abs(v - matrices[0][i]) < .01))) {
+      const [a, b, c, d] = matrices[0];
+      // PDF coordinates point up; CSS coordinates point down. Only apply a
+      // horizontal shear here when the baseline itself is horizontal.
+      if (a > 0 && d > 0 && Math.abs(b) < a * .01 && Math.abs(c / d) > .02 && Math.abs(c / d) < 2) {
+        text.style.transform = `skewX(${-Math.atan(c / d)}rad)`;
+        text.style.transformOrigin = 'left bottom';
+      }
+    }
     if (sourceSpans.length && sourceSpans.every(span => (span.flags & 16) || /bold/i.test(span.font ?? ""))) {
       text.style.fontWeight = "bold";
     }

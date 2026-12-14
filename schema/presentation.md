@@ -114,6 +114,11 @@ exact source font/baseline fidelity remains separate presentation work. Unknown
 or multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
 `python tools/test_question_layout.py` (Playwright and Chrome required).
 
+When glyph origins match between the PDF readers, source spans retain the PDF
+text matrix. Figure labels with a consistent horizontal-baseline shear use that
+transform in their shared figure viewport, including skewed instrument scales.
+Missing, conflicting or unsupported transformations retain the normal fallback.
+
 Explicit LaTeX runs are typeset by `webui/math.js` using locally vendored KaTeX
 0.16.22 with native MathML output. Inline formulas remain in the prose flow;
 equation blocks use display math. Spatial figure labels use the same renderer and
@@ -133,15 +138,33 @@ Grouping stays within each part/choice and contiguous text run, and never crosse
 a source page/document or missing geometry. Standalone equations retain display
 math; equations sharing a source row remain inline. These are reversible display
 decisions over existing evidence, not new extraction output or stored ownership.
+Repeated aligned rows share their column spacing even when the final row has fewer
+items. Multi-line prose with embedded answer spaces reflows as paragraphs, while
+standalone answer rows retain their source-aligned layout. Sentence punctuation
+after a dotted leader is retained as text when separately printed.
 
 Canonical extraction retains original font names, flags, sizes, span bounds and
 decoded text in each block's `source_spans` payload. Its `typography` payload maps
-canonical text runs to bold, italic and monospaced segments and records code-line
+canonical text runs to bold, italic and generic serif, sans-serif or monospaced segments and records code-line
 grouping. Independent MCQ/written typography components track this output and its
 notation inputs. Presentation consumers use these saved records; previews never
 reopen a PDF to reconstruct fonts. Legacy blocks without evidence stay unknown.
+Runs also retain their source font name, including unknown faces, so a transition
+between distinct fonts remains visible in the extracted evidence even when no
+generic family can be assigned. Font names can be anonymous or merged and do not
+guarantee that every change in the source is detectable.
 Anonymous merged fonts may conceal style information despite retaining every
 available source flag; no bold or code classification is invented for them.
+When varied consecutive source glyphs have a consistently fixed advance, page
+evidence records the measured pitch and sample count. Typography uses that
+evidence to identify monospaced spans even for anonymous merged fonts, including
+short neighbouring spans from the same font on the same line. Insufficient or
+uneven advances do not establish a family. Source text and indentation remain
+unchanged; fixed-width lines retain their breaks and scroll horizontally.
+A change from the surrounding body face is useful context, but a different font
+alone does not establish fixed pitch: headings and emphasis can also use another
+face. Merged PDF fonts can conceal that change altogether, so glyph positioning
+remains an independent source of evidence.
 
 Adjacent retained figures and intervening text/operators with disjoint horizontal
 rectangles on the same source row share a local grid. Column widths and gaps use

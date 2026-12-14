@@ -153,7 +153,7 @@ def extract_written(conn, source, library, edition, *, profile_key=None, scheme_
             raise ValueError("The question-paper filename and cover do not match.")
         store = WrittenImporter(conn, library, profile_key=profile_key)
         paper, maximum = store.paper(metadata, cover, edition)
-        evidence = [{**page_evidence(page), 'rotation': rotations[page.number]} for page in pdf]
+        evidence = [{**page_evidence(page, plumber.pages[page.number]), 'rotation': rotations[page.number]} for page in pdf]
         document, run = store.register(source, "question_paper", paper, metadata, evidence)
         parts = store.layout(pdf, plumber, evidence, paper, document)
         roots = store.write_questions(pdf, evidence, paper, document, run, parts)

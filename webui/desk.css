@@ -248,6 +248,11 @@ h1:focus, h2:focus, main:focus { outline: none; }
 #question-detail > header { border-bottom: 1px solid var(--line); padding-bottom: .9rem; margin-bottom: 1rem; }
 .question-preview h2 { font-size: 1.4rem; margin: .22rem 0; }
 .question-content { font-size: 1.08rem; line-height: 1.55; overflow-wrap: anywhere; }
+.preview-font-control { display: inline-flex; align-items: center; gap: .45rem; margin: .45rem 0; color: var(--muted); font-size: .84rem; }
+.preview-font-control select { padding: .16rem .35rem; }
+.question-content[data-preview-font="serif"] { font-family: "Times New Roman", Times, serif; }
+.question-content[data-preview-font="sans-serif"] { font-family: var(--font); }
+.question-content[data-preview-font] :is(.question-font-serif, .question-font-sans-serif) { font-family: inherit; }
 .question-part + .question-part, .question-part > .question-part { margin-top: .7rem; }
 .question-part { position: relative; min-width: 0; }
 .question-part.labelled-part { padding-left: 2.5em; }
@@ -414,6 +419,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-text-row > span { min-width: 0; }
 .question-answer-row { display: grid; align-items: baseline; min-height: 1.5em; max-width: 100%; margin-bottom: .35em; }
 .question-answer-line { display: block; min-width: 0; height: 1.2em; border-bottom: 1px dotted currentColor; }
+.question-fill-answer { display: inline-block; max-width: 100%; min-width: 2em; height: 1em; border-bottom: 1px dotted currentColor; vertical-align: baseline; }
 .question-answer-label { min-width: 0; overflow-wrap: normal; padding-inline-end: .25em; }
 .question-answer-box { border: 1px solid currentColor; width: 1.5em; height: 1.5em; max-width: 100%; align-self: center; }
 .question-answer-marks { display: flex; align-items: baseline; gap: .5em; }
@@ -424,6 +430,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 /* Diagram labels retain the source line breaks through typography styling. */
 .figure-label .question-typography { white-space: inherit; }
 .question-typography code { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: .94em; }
+.question-font-serif { font-family: Georgia, "Times New Roman", serif; }
+.question-font-sans-serif { font-family: var(--font); }
+.question-font-monospace { font-family: ui-monospace, Consolas, "Courier New", monospace; }
 .question-code-block { max-width: 100%; overflow-x: auto; margin: .6em 0; }
 .question-code-block p { min-width: max-content; margin-bottom: 0; }
 .question-code-block .question-code-line { white-space: pre; }

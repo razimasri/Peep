@@ -22,6 +22,17 @@ from synthetic_paper import text_pdf, resource_archive
 
 
 class IdentificationTests(unittest.TestCase):
+    def test_typography_default_follows_syllabus_across_papers(self):
+        from importers.browser_api import catalogue_references
+        placements = [['Cambridge', '0607', 2024, 'm', '1', '2'],
+                      ['Cambridge', '0607', 2024, 'm', '1', '1'],
+                      ['Cambridge', '0607', 2025, 'm', '1', '2'],
+                      ['Cambridge', '0654', 2024, 'm', '1', '2']]
+        references = catalogue_references(placements)['references']
+        self.assertTrue(all(item['typography']['base_family'] == 'serif' for item in references[:3]))
+        self.assertEqual(references[0]['typography']['source_font'], 'TimesNewRomanPSMT')
+        self.assertNotIn('typography', references[3])
+
     def test_reference_is_optional_and_advisory(self):
         from importers.cambridge.cambridge import set_exam_data
         for code in ('9999', '0478'):
