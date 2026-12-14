@@ -333,8 +333,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const currentIdentities = bank?.identities;
     if (snapshotBank !== bank) {
       snapshotBank = bank;
-      snapshotDocuments = [];
-      identities = undefined;
+      snapshotDocuments = documents;
+      identities = currentIdentities;
       assessments = new Map();
       references = new Map();
       timetables = {};

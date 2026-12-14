@@ -123,7 +123,11 @@ def verify_portable_library(page, folder):
         assert conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
         assert not conn.execute("PRAGMA foreign_key_check").fetchall()
         assert conn.execute("SELECT count(*) FROM question").fetchone() == (2,)
-        for relative, sha256 in conn.execute("SELECT relative_path, sha256 FROM local_file"):
+        for relative, sha256, embedded in conn.execute(
+                "SELECT f.relative_path, f.sha256, c.content FROM local_file f LEFT JOIN file_content c ON c.file_id=f.id"):
+            if embedded is not None:
+                assert hashlib.sha256(embedded).hexdigest() == sha256
+                continue
             data = read_bank_file(page, "repository/" + relative)
             assert hashlib.sha256(data).hexdigest() == sha256
             target = folder / "repository" / relative
