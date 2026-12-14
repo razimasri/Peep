@@ -11,7 +11,8 @@ function appendRuns(parent, blocks, inline = false) {
   blocks.forEach((block, index) => {
     if (index) parent.append(document.createTextNode(" "));
     for (const run of block.runs) parent.append(run.latex != null
-      ? mathElement(run.latex, { display: !inline && block.kind === "equation" }) : document.createTextNode(run.text ?? ""));
+      ? mathElement(run.latex, { display: !inline && block.kind === "equation", sourceSpans: block.source_spans })
+      : document.createTextNode(run.text ?? ""));
   });
 }
 

@@ -172,6 +172,44 @@ def choice_table(table, markers, lines):
     return Block("table", tuple(box), headers, cells=matrix, header_rows=header_rows), owned
 
 
+def numbered_table(table, markers, lines):
+    """Recognise a numbered data grid followed by separate answer choices."""
+    box = tuple(table["bbox"])
+    if len(markers) != 4 or any(anchor[1] < box[3] for _, anchor in markers.values()):
+        return None
+    rows = table["cell_boxes"]
+    if len(rows) < 2 or len(rows[0]) < 2 or any(
+        len(row) != len(rows[0]) or any(cell is None for cell in row) for row in rows
+    ):
+        return None
+    matrix, ids = [], []
+    for index, row in enumerate(rows):
+        columns = [sorted((n for n, line in lines.items() if within(cell, line["bbox"])),
+                          key=lambda n: lines[n]["bbox"][1]) for cell in row]
+        ids.extend(n for column in columns for n in column)
+        if index == 0:
+            matrix.append(["\n".join(normalize(lines[n]) for n in column) for column in columns])
+            continue
+        if not columns[0] or any(len(column) != len(columns[0]) for column in columns):
+            return None
+        # Some grids only draw a rule below the heading. Require matching
+        # baselines across columns before splitting a physical row.
+        for entries in zip(*columns):
+            boxes = [lines[n]["bbox"] for n in entries]
+            centres = [centre(b)[1] for b in boxes]
+            if max(centres) - min(centres) > .35 * min(b[3] - b[1] for b in boxes):
+                return None
+            values = [normalize(lines[n]) for n in entries]
+            if values[0] != str(len(matrix)) or not all(values):
+                return None
+            matrix.append(values)
+    if len(set(ids)) != len(ids):
+        return None
+    headers = [[{"column": i, "colspan": 1, "rowspan": 1, "text": value}
+                for i, value in enumerate(matrix[0])]]
+    return Block("table", box, tuple(ids), cells=matrix, header_rows=headers)
+
+
 def illustrated_choice_table(table, markers, lines, drawings, images):
     """Keep a grid as artwork when a cell contains more than the grid itself."""
     cells = [tuple(cell) for row in table["cell_boxes"] for cell in row if cell]
@@ -571,6 +609,11 @@ def question_layout(bounds, lines, drawings, images, tables):
             continue
         table_layout = choice_table(table, markers, lines)
         if table_layout is None:
+            data = numbered_table(table, markers, lines)
+            if data is not None and not illustrated_choice_table(table, markers, lines, available, images):
+                layout.append(data)
+                assigned.update(data.lines)
+                available = [drawing for drawing in available if not table_drawing(box, drawing)]
             continue
         illustrated = illustrated_choice_table(table, markers, lines, available, images)
         if illustrated:

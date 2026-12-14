@@ -20,8 +20,8 @@ COMPONENTS = {
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
     "page_text": Component(5, dependencies=("glyphs", "pdf_structure")),  # split offset digit labels
-    "mcq_layout": Component(17, dependencies=("page_text", "classification")),
-    "written_layout": Component(6, dependencies=("page_text", "classification")),
+    "mcq_layout": Component(18, dependencies=("page_text", "classification")),
+    "written_layout": Component(7, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(2, dependencies=("written_layout", "glyphs")),
     "mcq_typography": Component(2, dependencies=("mcq_notation",)),

@@ -259,13 +259,14 @@ h1:focus, h2:focus, main:focus { outline: none; }
   font-family: var(--font);
 }
 .math-stretchy .katex { font-size: 1em; }
+.math .source-sans-variable { font-family: var(--font); font-style: italic; }
 .math-stretchy .katex-display { overflow-x: auto; padding-block: .1em; }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
 .choice-list p { margin: 0; }
 /* Keep display-style fractions beside their choice marker. */
-.choice-list .math > math[display="block"] { display: inline math; }
+.choice-list .math > .katex > math[display="block"] { display: inline math; }
 .choice-list .katex-display > .katex { text-align: start; }
 .choice-label { text-align: center; font-weight: 600; }
 .choice-list li:has(> div > figure) { align-items: center; }

@@ -1,7 +1,7 @@
 import katex from "./vendor/katex/katex.mjs";
 
 // LaTeX remains canonical. Typeset only explicit math runs; never scan prose.
-export function mathElement(latex, { display = false } = {}) {
+export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
   const span = document.createElement("span");
   span.className = "math";
   span.dataset.latex = latex;
@@ -17,6 +17,17 @@ export function mathElement(latex, { display = false } = {}) {
     if (span.querySelector(':is(mover, munder, munderover) > mo[stretchy="true"][minsize]:first-child')) {
       katex.render(latex, span, { ...options, output: "htmlAndMathml" });
       span.classList.add("math-stretchy");
+    }
+    // Opt out of MathML's automatic mathematical-italic glyph substitution
+    // for Latin variables printed in a sans-serif face in the source.
+    const variableSpans = sourceSpans.filter(source => /[A-Za-z]/.test(source.text ?? ""));
+    if (variableSpans.length && variableSpans.every(source =>
+      /^(?:Arial|Helvetica|Liberation\s?Sans|DejaVu\s?Sans)/i.test(source.font ?? ""))) {
+      for (const variable of span.querySelectorAll("mi:not([mathvariant]), .katex-html :is(.mathnormal, .mathit)")) {
+        if (!/^[A-Za-z]$/.test(variable.textContent) || variable.childElementCount) continue;
+        if (variable.localName === "mi") variable.setAttribute("mathvariant", "normal");
+        variable.classList.add("source-sans-variable");
+      }
     }
   } catch {
     // Preserve unsupported notation without breaking the rest of the question.
