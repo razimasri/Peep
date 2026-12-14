@@ -478,7 +478,10 @@ def check_workspace(page, output, data, written, scheme, portable):
     expect(page.locator("#job-list li").first).to_contain_text("0654_s25_qp_32.pdf")
     page.wait_for_function("importProgressSeen")
     expect(page.locator("#batch-status")).to_have_text("Importing documents…")
-    expect(page.locator("#activity progress")).to_have_count(1)
+    # A separate maintenance meter stays mounted while imports own the worker.
+    expect(page.locator("#activity progress:visible")).to_have_count(1)
+    expect(page.locator("#overall-progress")).to_be_visible()
+    expect(page.locator("#whiskers-progress")).to_be_hidden()
     page.locator("#close-activity").click()
     page.wait_for_function("""document.querySelector('#job-list [data-status=failed]') ||
         document.querySelector('#question-count').textContent === '2 questions'""")
