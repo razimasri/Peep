@@ -378,16 +378,14 @@ let previewFontSelection = 'auto';
 function applyPreviewFont() {
   setPreviewFont($("question-content"), previewFontSelection, observedQuestionFont);
   $("question-content").querySelectorAll(".math").forEach(formula => setMathFont(formula, previewFontSelection, observedQuestionFont));
-  const names = {serif: 'Serif', auto: 'Auto', 'sans-serif': 'Sans serif'};
-  const next = {serif: 'auto', auto: 'sans-serif', 'sans-serif': 'serif'};
-  const button = $("question-font");
-  button.textContent = `Aa ? ${names[previewFontSelection]}`;
-  button.setAttribute('aria-label', `Question font: ${names[previewFontSelection]}. Switch to ${names[next[previewFontSelection]]}`);
-  button.title = `Question font: ${names[previewFontSelection]}`;
+  const control = $("question-font");
+  control.dataset.selection = previewFontSelection;
+  control.dataset.autoFont = observedQuestionFont || 'sans-serif';
+  control.querySelector(`input[value="${previewFontSelection}"]`).checked = true;
 }
-$("question-font").addEventListener("click", () => {
-  const next = {serif: 'auto', auto: 'sans-serif', 'sans-serif': 'serif'};
-  previewFontSelection = next[previewFontSelection];
+$("question-font").addEventListener("change", event => {
+  if (event.target.name !== 'question-font') return;
+  previewFontSelection = event.target.value;
   applyPreviewFont();
 });
 function clearPreview() {
