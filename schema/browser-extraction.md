@@ -171,16 +171,32 @@ For browser testing, install `playwright==1.58.0` and its Chromium, then run:
 ```
 
 Omit `--chrome` for Playwright-managed Chromium. CI installs it explicitly.
-Original fixtures are generated from source in `tests/synthetic_paper.py`; no
-Cambridge/IB PDFs are committed or deployed. Parity checks the complete returned
-semantic/relational snapshot and assets, with absolute tolerance **0.002 points**
-for numeric geometry and exact strings, counts, paths, SVG bytes, classification
-and component versions. Only environment version reporting is excluded from
-semantic comparison; API-generated volatile timestamps are absent on both sides.
-Tests also review and import files through the visible UI, browse a saved SQLite
-bank during import, check persistence after reload, reuse a VM, cancel/recover and
-reject unexpected remote requests or non-GET submissions. Results and a
-screenshot are written to `generated/browser-parity/` and uploaded by CI.
+### What the browser checks protect
+
+Chromium running Pyodide is the production target. The pull request workflow
+runs the fast Python tests and the browser suite. Both use synthetic fixtures.
+The historical script name remains stable for CI and focused tools.
+
+- **Extraction fidelity.** Python unit tests isolate shared kernel behavior.
+  Chromium checks known answers, table content, assets, routing, question
+  boundaries, mark caps, superscripts, alignment and idempotent reuse against
+  the fixture content. A shared bug can make two runtimes agree.
+- **Browser regressions.** Exercise worker transfers and recovery, offline
+  dependencies, responsiveness, import and cancellation, navigation and reload.
+  Run `python tools/test_intake_queue.py --chrome PATH` for focused queue tests.
+  The simulated worker in that test does not validate extraction fidelity.
+- **Database portability.** Check integrity, foreign keys, repository hashes,
+  provenance, interrupted writes and older schemas. Keep native append and
+  reopen coverage to test interoperability of actual database files.
+- **Runtime equivalence.** For a runtime, wheel or rendering dependency change,
+  add `--compare-runtime` to compare one artwork-rich browser result with
+  CPython, including assets and component versions. The comparison excludes
+  environment metadata and record times and allows numeric differences of
+  0.002. Optional `--corpus PATH` is a separate identification and ZIP
+  comparison for local investigation. Neither flag is required for routine PRs.
+
+Browser evidence goes to `generated/browser-parity/` and is uploaded by CI.
+Never commit private corpus files or generated results.
 
 ## Redistribution and remaining work
 

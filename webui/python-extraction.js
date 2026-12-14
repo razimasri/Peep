@@ -647,7 +647,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     $("activity-controls").hidden = !running;
     if (running) {
-      $("batch-status").textContent = pauseTime ? (active ? "Pausing after this document" : "Paused") : active ? "Importing documents?" : "Waiting for checked files";
+      $("batch-status").textContent = pauseTime ? (active ? "Pausing after this document" : "Paused") : active ? "Importing documents…" : "Waiting for checked files";
       if (active) active.note.textContent = active.message;
     }
     $("cancel-import").disabled = interrupted;
