@@ -486,7 +486,12 @@ async function publishChange() {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: publishChange, reload: refreshLibrary, blocked: () => copyingEarlierImports,
+  bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports,
+  async reload() {
+    const refreshed = await refreshLibrary();
+    if (refreshed && !$("sources").hidden) renderSources(true);
+    return refreshed;
+  },
   maintenanceActive: () => whiskers.isBusy() });
 const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({ busy: () => intake.isForegroundBusy() || copyingEarlierImports, refresh: publishChange });
