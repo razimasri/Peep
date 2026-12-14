@@ -159,6 +159,13 @@ the existing library lock, exclusive replacement stream, sidecar checks, baselin
 hash comparison and post-publication verification. Other applications must still
 close writers before opening a browser library, as with ordinary imports.
 
+If a browser rejects closing a maintenance checkpoint with InvalidStateError,
+the adapter verifies the saved image and retries at most twice only when the
+database still matches its baseline. Each retry reacquires the exclusive stream
+and revalidates the candidate against the current database. An unexpected image
+or sidecar stops the attempt. An unpublishable checkpoint pauses maintenance;
+it must not be recorded as an extraction failure or bypassed.
+
 Extraction occurs in an isolated snapshot. The Python library writer validates
 successful run states, source hashes, current provenance, question identities,
 foreign keys and integrity before activating new question revisions transactionally

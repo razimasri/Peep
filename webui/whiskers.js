@@ -308,6 +308,7 @@ export function installWhiskers({ busy, refresh }) {
             await publishMaintenanceState(bank, client, candidate, 'interrupted');
           } else {
             if (request) setRequest(request, 'Needs attention', error.message);
+            if (error.cause?.checkpointUnavailable) throw error;
             await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
           }
         }

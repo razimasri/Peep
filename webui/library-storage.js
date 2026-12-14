@@ -124,32 +124,50 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
 // as imports. A failed extraction never publishes replacement content.
 export async function publishMaintenanceState(bank, client, candidate, state, message = "") {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
-    await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-    let stage = 'opening the library for a maintenance checkpoint';
-    let writer;
-    try {
-      writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
-      stage = 'reading the library for a maintenance checkpoint';
-      const bytes = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
-      const baseline = await digest(new Blob([bytes]));
-      stage = 'preparing a maintenance checkpoint';
-      const { image } = await client.prepareLibrary(bytes, state === 'align'
-        ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } });
-      stage = 'writing a maintenance checkpoint';
-      await writer.write(image);
-      stage = 'checking the library before the maintenance checkpoint';
+    for (let attempt = 0; ; attempt++) {
       await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-      if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
-      stage = 'publishing a maintenance checkpoint';
-      await writer.close();
-      stage = 'verifying the maintenance checkpoint';
-      if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'saved library database')) !== await digest(new Blob([image]))) throw new Error("Could not verify maintenance checkpoint.");
-    } catch (error) {
-      await writer?.abort().catch(() => {});
-      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
-        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
+      let stage = 'opening the library for a maintenance checkpoint';
+      let writer, baseline, expected;
+      try {
+        writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
+        stage = 'reading the library for a maintenance checkpoint';
+        const bytes = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
+        baseline = await digest(new Blob([bytes]));
+        stage = 'preparing a maintenance checkpoint';
+        const { image } = await client.prepareLibrary(bytes, state === 'align'
+          ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } });
+        expected = await digest(new Blob([image]));
+        stage = 'writing a maintenance checkpoint';
+        await writer.write(image);
+        stage = 'checking the library before the maintenance checkpoint';
+        await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
+        if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
+        stage = 'publishing a maintenance checkpoint';
+        await writer.close();
+        stage = 'verifying the maintenance checkpoint';
+        if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'saved library database')) !== expected) throw new Error("Could not verify maintenance checkpoint.");
+        return;
+      } catch (error) {
+        await writer?.abort().catch(() => {});
+        if (stage === 'publishing a maintenance checkpoint' && error.name === 'InvalidStateError') {
+          // A failed close can have an uncertain outcome. Verify before retrying;
+          // never overwrite a different database or skip the publisher checks.
+          await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
+          const current = await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database after checkpoint failure'));
+          if (current === expected) return;
+          if (current !== baseline) throw new Error('Library changed while publishing a maintenance checkpoint. Reopen it before retrying.', { cause: error });
+          if (attempt < 2) {
+            await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+            continue;
+          }
+        }
+        if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
+          const failure = new Error(`${stage}: ${error.name}: ${error.message}${stage === 'publishing a maintenance checkpoint' ? ' The database was not changed; the browser could not publish the checkpoint after three attempts.' : ''}`, { cause: error });
+          failure.checkpointUnavailable = true;
+          throw failure;
+        }
+        throw error;
       }
-      throw error;
     }
   });
 }
