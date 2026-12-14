@@ -39,6 +39,16 @@ def _read_cover(data, *, require_pdf=False):
 
 # Both platform adapters use the same source inspection and ZIP expansion.
 from importers.catalogue import inspect_document, expand_archive
+from importers.cambridge.identification import syllabus_index, syllabus_reference
+
+
+def catalogue_references(placements):
+    codes = {p[1] for p in placements if p[0] == 'Cambridge' and p[1]}
+    return {
+        'references': [syllabus_reference(placement) for placement in placements],
+        'timetables': {code: syllabus_index().get(code, {}).get('timetable_observations', [])
+                       for code in sorted(codes)},
+    }
 
 
 def versions():

@@ -24,7 +24,11 @@ def main():
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             result = page.evaluate('''async () => {
-              const {nativeTable, compositeFigure, spatialQuestion} = await import('./question-layout.js');
+              const {nativeTable, compositeFigure, spatialQuestion, choiceIsComposed} = await import('./question-layout.js');
+              const composed = new Set([1, 2]);
+              if (!choiceIsComposed({blocks:[{id:1},{id:2}]}, composed)) throw Error('Duplicated composed choice');
+              if (choiceIsComposed({blocks:[{id:1},{id:3}]}, composed)) throw Error('Lost partially composed answer');
+              if (choiceIsComposed({blocks:[]}, composed) || choiceIsComposed({blocks:[{id:3}]}, composed)) throw Error('Lost separate or unknown choice');
               const host = document.createElement('div'); document.body.replaceChildren(host);
               const table = nativeTable({cells:[['Group',''],['a','b']],header_rows:[
                 [{column:0,colspan:2,rowspan:1,text:'Group'}],

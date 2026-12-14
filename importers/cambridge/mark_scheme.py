@@ -12,6 +12,24 @@ from importers.pdf_structure import content_lines, answer_table_rows
 LABEL = re.compile(r"\d+(?:\([a-zivx]+\))*", re.I)
 
 
+def marking_code_legend(evidence):
+    """Recognise roles only when their descriptions are printed in this scheme."""
+    descriptions = {"A": ("final_answer", r"Final answer marks"),
+                    "B": ("independent", r"Independent marks"),
+                    "C": ("compensatory", r"Compensatory marks"),
+                    "M": ("method", r"Method marks")}
+    result = {}
+    for page, data in enumerate(evidence):
+        lines = data["lines"]
+        for code, (role, pattern) in descriptions.items():
+            headings = [key for key, line in lines.items() if re.fullmatch(rf"{code}\s+marks", line["text"].strip(), re.I)]
+            descriptions_found = [key for key, line in lines.items() if re.search(pattern, line["text"], re.I)]
+            if headings and descriptions_found:
+                result[code] = {"role": role, "source": {"page_index": page,
+                                "line_ids": [headings[0], descriptions_found[0]]}}
+    return result
+
+
 def reading_coordinates(data):
     """Analyze quarter-turn text in displayed coordinates; retain native evidence.
 
@@ -50,7 +68,21 @@ def extract_scheme(evidence, question_structure=()):
     for page, original in enumerate(evidence):
         data = reading_coordinates(original)
         lines = content_lines(data["lines"])
-        for row in answer_table_rows(data):
+        # Both the completeness check and the parser traverse these rows.
+        tagged_rows = list(answer_table_rows(data))
+        # Some PDFs tag only the first physical row of a multi-row answer.
+        # Fall back to the visual table when text between tagged questions is
+        # omitted by the tags; retaining incomplete tagged rows loses evidence.
+        tagged_ids = {key for row in tagged_rows for key in row["line_ids"]}
+        headers_present = any(line["text"].strip() == "Question" for line in lines.values())
+        if tagged_rows and headers_present:
+            tops = [lines[key]["bbox"][1] for row in tagged_rows for key in row["line_ids"] if key in lines]
+            if tops and any(key not in tagged_ids and min(tops) <= line["bbox"][1] < data["height"] * .92
+                            and line["bbox"][0] > data["width"] * .12
+                            and line["text"].strip() not in {"Question", "Answer", "Mark", "Marks"}
+                            for key, line in lines.items()):
+                tagged_rows = []
+        for row in tagged_rows:
             values = row["values"]
             label, answer, marking = (values[k] for k in ("question", "answer", "marks"))
             if not LABEL.fullmatch(label) or not answer:
@@ -163,8 +195,9 @@ def extract_scheme(evidence, question_structure=()):
     if any(e["rules"]["unresolved"] for e in entries):
         issues.append({"reason": "Marking groups preserved; some scoring logic remains unresolved"})
     from .scheme_semantics import semantic_rules
+    legend = marking_code_legend(evidence)
     for entry in entries:
-        entry["rules"]["semantics"] = semantic_rules(entry)
+        entry["rules"]["semantics"] = semantic_rules(entry, legend)
         label = entry["printed_label"]
         targets = [p for p in question_structure if p["label"] == label
                    and (not entry.get("paper_scope") or p.get("paper_scope") == entry["paper_scope"])]

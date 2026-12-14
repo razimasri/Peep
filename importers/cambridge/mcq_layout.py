@@ -8,7 +8,26 @@ from .layout_common import Block, centre, normalize, union, within
 from importers.pdf_structure import content_lines, answer_table_rows
 
 
+def unique_choice_lines(lines):
+    """Discard duplicate overprinted bold choice labels at the same position."""
+    seen = []
+    unique = {}
+    for number, line in lines.items():
+        lead = next((span for span in line["spans"] if span["text"].strip()), None)
+        value = lead["text"].strip() if lead else ""
+        if (lead and lead["flags"] & 16 and value in ("A", "B", "C", "D")
+                and line["text"].strip() == value):
+            box = tuple(lead["bbox"])
+            if any(value == old_value and all(abs(a - b) < .1 for a, b in zip(box, old_box))
+                   for old_value, old_box in seen):
+                continue
+            seen.append((value, box))
+        unique[number] = line
+    return unique
+
+
 def choice_markers(lines):
+    lines = unique_choice_lines(lines)
     options = defaultdict(list)
     bold = defaultdict(list)
     for number, line in lines.items():
@@ -596,6 +615,7 @@ def link_figure_key(figure, layout, lines, labels):
 
 
 def question_layout(bounds, lines, drawings, images, tables):
+    lines = unique_choice_lines(lines)
     markers = choice_markers(lines)
     regular = regular_choices(markers)
     marker_lines = {number: key for key, (number, _) in markers.items()}

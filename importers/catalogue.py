@@ -16,7 +16,7 @@ import stat
 import zipfile
 import zlib
 
-from .cambridge.identification import identify_document
+from .cambridge.identification import identify_document, syllabus_reference
 
 # The instance uses Python's built-in mappings, not the Windows registry or
 # machine /etc/mime.types consulted by the module-level guess_type function.
@@ -60,6 +60,9 @@ def inspect_document(data, filename, *, router_path='auto'):
         result['series'] = ['Cambridge', metadata['syllabus'][0], 2000 + int(metadata['year']), metadata['session']]
         if metadata['paper']:
             result['paper'] = [*result['series'], metadata['paper'], metadata['timezone'] or '']
+        reference = syllabus_reference(result.get('paper', result['series']))
+        if reference:
+            result['syllabus_reference'] = reference
     if result['kind'] in {'question_paper', 'mark_scheme'} and not result['specimen'] and 'paper' in result:
         from .kernel import resolve_route
         try:

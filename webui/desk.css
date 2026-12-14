@@ -443,13 +443,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .catalogue-workbench { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; align-items: start; }
 .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); }
 #catalogue-matrix, .catalogue-workbench > .table-scroll, .catalogue-inspector { max-height: 70vh; overflow: auto; min-width: 0; }
-.coverage-syllabus { margin-bottom: .9rem; }
-.coverage-syllabus > h2 { margin-block: .25rem; font-size: .94rem; }
-.coverage-role { padding: .35rem .5rem; margin-block: .35rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.coverage-year { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.coverage-year > h2 { flex-basis: 100%; font-size: 1rem; border-bottom: 1px solid var(--line); }
+.coverage-syllabus { display: flex; flex-wrap: wrap; align-items: start; max-width: 100%; gap: .25rem .5rem; margin-bottom: .55rem; }
+.coverage-syllabus > h2 { flex-basis: 100%; margin: 0; font-size: .88rem; }
+.coverage-reference { flex-basis: 100%; font-size: .77rem; }
+.coverage-reference summary { cursor: pointer; }
+.coverage-role { max-width: 100%; min-width: 0; padding: .2rem .3rem; background: var(--paper); border: 1px solid var(--line); }
 .coverage-role > h3 { margin-bottom: .25rem; font-size: .82rem; color: var(--muted); }
 .coverage-grid-scroll { overflow-x: auto; }
-.coverage-grid { width: auto; min-width: min(100%, 36rem); border-collapse: collapse; font-size: .77rem; table-layout: auto; }
-.coverage-grid :is(th, td) { padding: 2px; min-width: 1.7rem; border: 0; white-space: nowrap; text-align: center; overflow-wrap: normal; }
+.coverage-grid { width: auto; border-collapse: collapse; font-size: .73rem; table-layout: auto; }
+.coverage-grid :is(th, td) { padding: 1px; min-width: 1.2rem; line-height: 1.1; border: 0; white-space: nowrap; text-align: center; overflow-wrap: normal; }
+.coverage-grid .coverage-cell { min-width: 1.1rem; min-height: 1.1rem; height: 1.1rem; padding: 0; font-size: .76rem; }
 .coverage-grid thead { background: var(--paper); }
 .coverage-grid thead th { font-size: .72rem; font-weight: 500; color: var(--muted); }
 .coverage-grid thead tr:first-child th { font-weight: 700; color: var(--ink); }

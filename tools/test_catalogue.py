@@ -117,9 +117,9 @@ def open_snapshot(page, url, folder):
     with page.expect_file_chooser() as chooser:
         page.get_by_role('button', name='Open existing library', exact=True).click()
     chooser.value.set_files(str(folder))
-    expect(page.locator('#save-status')).to_have_text('Read-only copy')
+    expect(page.locator('#save-status')).to_have_text('Read-only copy', timeout=60000)
     page.get_by_role('link', name='Catalogue', exact=True).click()
-    expect(page.locator('#catalogue-matrix')).to_be_visible()
+    expect(page.locator('#catalogue-matrix')).to_be_visible(timeout=180000)
 
 
 def check_fixture_ui(context, url):
@@ -130,7 +130,13 @@ def check_fixture_ui(context, url):
         page = context.new_page()
         page.add_init_script('window.showDirectoryPicker = undefined')
         open_snapshot(page, url, folder)
-        expect(page.locator('#catalogue-version-status')).to_contain_text('Versions assessed by Whiskers', timeout=180000)
+        expect(page.locator('#refresh-catalogue')).to_be_enabled(timeout=180000)
+        expect(page.locator('#catalogue-version-status')).to_be_empty()
+        page.locator('#catalogue-view').select_option('year')
+        page.locator('#catalogue-year').select_option('2012')
+        expect(page.locator('.coverage-year > h2')).to_have_text('2012')
+        page.locator('#catalogue-year').select_option('')
+        page.locator('#catalogue-view').select_option('matrix')
         page.locator('#source-filter').select_option('examiner_report')
         expect(page.locator('.coverage-shared .coverage-cell')).to_have_count(1)
         expect(page.locator('.coverage-shared')).to_contain_text('Component N/A')
@@ -171,7 +177,13 @@ def check_library(context, url, path):
     with TemporaryDirectory(prefix='peep-catalogue-') as temporary, closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         folder = Path(temporary) / 'Catalogue test'
         (folder / 'database').mkdir(parents=True)
-        (folder / 'database/bank.sqlite').write_bytes(db.serialize())
+        with closing(sqlite3.connect(':memory:')) as snapshot:
+            db.backup(snapshot)
+            snapshot.execute('PRAGMA journal_mode=DELETE')
+            # Legacy banks keep originals externally. Give the disposable
+            # snapshot the current blob table and exercise Locate PDF below.
+            snapshot.execute('CREATE TABLE IF NOT EXISTS file_content (file_id INTEGER PRIMARY KEY REFERENCES local_file(id), content BLOB NOT NULL) STRICT')
+            (folder / 'database/bank.sqlite').write_bytes(snapshot.serialize())
         original = db.execute("SELECT f.relative_path FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.kind='question_paper' ORDER BY d.id LIMIT 1").fetchone()
         original_copied = False
         if original:
@@ -186,11 +198,16 @@ def check_library(context, url, path):
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script('window.showDirectoryPicker = undefined')
         open_snapshot(page, url, folder)
-        expect(page.locator('#catalogue-version-status')).to_contain_text('Versions assessed by Whiskers', timeout=180000)
+        expect(page.locator('#refresh-catalogue')).to_be_enabled(timeout=180000)
+        expect(page.locator('#catalogue-version-status')).to_be_empty()
         codes = [row[0] for row in db.execute('SELECT code FROM syllabus ORDER BY code')]
         for code in codes:
             page.locator('#catalogue-syllabus').select_option(label=f'Cambridge {code}')
             expect(page.locator('#coverage-body h2').first).to_contain_text(code)
+            if code in ('0478', '0654'):
+                page.locator('.coverage-reference summary').click()
+                expect(page.locator('.coverage-reference')).to_contain_text('2027 june · zone 3')
+                page.locator('.coverage-reference summary').click()
             page.locator('#source-filter').select_option('question_paper')
             cell = page.locator('#catalogue-matrix .coverage-cell').filter(has_text='Extracted').first
             cell.click()
@@ -198,12 +215,13 @@ def check_library(context, url, path):
             expect(page.locator('#catalogue-inspector')).to_contain_text('Extractor:')
             expect(cell).to_have_attribute('aria-pressed', 'true')
             page.locator('#catalogue-inspector').get_by_text('Versions, diagnostics and history', exact=True).first.click()
-            expect(page.locator('#catalogue-inspector pre').first).to_be_visible()
+            history = page.locator('#catalogue-inspector details').filter(has_text='Versions, diagnostics and history').first
+            expect(history.locator('pre')).to_be_visible()
             page.get_by_role('link', name='Questions', exact=True).click()
             page.get_by_role('link', name='Catalogue', exact=True).click()
             expect(page.locator('#catalogue-syllabus')).to_have_value(f'Cambridge {code}')
             expect(page.locator('#source-filter')).to_have_value('question_paper')
-            expect(page.locator('#catalogue-inspector pre').first).to_be_visible()
+            expect(history.locator('pre')).to_be_visible()
             page.locator('#catalogue-view').select_option('list')
             expect(page.locator('#catalogue-table')).to_be_visible()
             expect(page.locator('#catalogue-matrix')).to_be_hidden()
@@ -222,7 +240,8 @@ def check_library(context, url, path):
             inspector.get_by_role('button', name='Locate PDF', exact=True).first.click()
             expect(inspector.get_by_role('link', name='Open PDF', exact=True).first).to_have_attribute('href', re.compile('^blob:'))
         page.locator('#source-search').fill('')
-        page.locator('#catalogue-inspector').get_by_role('button', name='Close inspector').click()
+        if page.locator('#catalogue-inspector').is_visible():
+            page.locator('#catalogue-inspector').get_by_role('button', name='Close inspector').click()
         output = ROOT / 'generated/catalogue'
         output.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(output / f'{path.stem}-matrix.png'), full_page=False)

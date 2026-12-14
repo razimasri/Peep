@@ -3,17 +3,31 @@ from pathlib import Path
 import sqlite3
 import sys
 import unittest
+from unittest.mock import patch
 
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from importers.browser_api import extract_document
 from importers.cambridge.evidence import page_evidence
-from importers.cambridge.mark_scheme import extract_scheme, ensure_scheme_schema, reading_coordinates
+from importers.cambridge.mark_scheme import extract_scheme, ensure_scheme_schema, marking_code_legend, reading_coordinates
 from synthetic_paper import written_pdf, written_scheme_pdf
 
 
 class MarkSchemeTests(unittest.TestCase):
+    def test_code_meaning_requires_scheme_legend(self):
+        with pymupdf.open() as pdf:
+            page = pdf.new_page()
+            page.insert_text((40, 80), 'A marks')
+            page.insert_text((140, 80), 'Final answer marks for correct final answers')
+            page.insert_text((40, 100), 'C marks')
+            page.insert_text((140, 100), 'Compensatory marks for partial credit')
+            legend = marking_code_legend([page_evidence(page)])
+        self.assertEqual(legend['A']['role'], 'final_answer')
+        self.assertEqual(legend['C']['role'], 'compensatory')
+        self.assertNotIn('B', legend)
+        self.assertEqual(len(legend['C']['source']['line_ids']), 2)
+
     def test_quarter_turn_uses_native_dimensions(self):
         line = {"text": "answer", "bbox": (10, 700, 30, 750),
                 "spans": [{"text": "answer", "bbox": (10, 700, 30, 750), "origin": (10, 700)}]}
@@ -71,6 +85,33 @@ class MarkSchemeTests(unittest.TestCase):
         self.assertEqual(a["guidance_text"], "B1 for correct method")
         self.assertEqual(b["maximum_marks"], 1)
         self.assertEqual(b["guidance_text"], "FT their earlier answer")
+
+    def test_incomplete_tags_preserve_continuations_and_codes(self):
+        with pymupdf.open() as pdf:
+            page = pdf.new_page()
+            for x, text in ((50, "Question"), (180, "Answer"), (350, "Marks")):
+                page.insert_text((x, 70), text)
+            for x, y, text in ((60, 105, "1(a)"), (120, 105, "correct result"), (360, 105, "A3"),
+                               (120, 130, "partial method"), (360, 130, "(C2)"),
+                               (60, 155, "1(b)"), (120, 155, "first point"), (360, 155, "B1"),
+                               (120, 180, "second point"), (360, 180, "B1")):
+                page.insert_text((x, y), text)
+            evidence = page_evidence(page)
+            by_text = {v['text'].strip(): k for k, v in evidence['lines'].items()}
+            rows = [{"values": {"question": "1(a)", "answer": "correct result", "marks": "A3"},
+                     "line_ids": [by_text['1(a)'], by_text['correct result'], by_text['A3']]},
+                    {"values": {"question": "1(b)", "answer": "first point", "marks": "B1"},
+                     "line_ids": [by_text['1(b)'], by_text['first point'], by_text['B1']]}]
+            with patch('importers.cambridge.mark_scheme.answer_table_rows', return_value=rows):
+                result = extract_scheme([evidence])
+        a, b = result['entries']
+        self.assertIn('partial method', a['answer_text'])
+        self.assertIn('second point', b['answer_text'])
+        codes = a['rules']['semantics']['rules'][0]
+        self.assertEqual([c['role'] for c in codes['codes']], ['unknown', 'unknown'])
+        self.assertTrue(codes['codes'][1]['parenthesized'])
+        self.assertEqual(codes['combination'], 'unresolved')
+        self.assertIn('marking_logic_not_interpreted', a['rules']['unresolved'])
 
     def test_unknown_layout_preserves_rubric(self):
         result = self.capture(written_scheme_pdf(table=False))

@@ -1,6 +1,12 @@
 import { mathElement } from "./math.js";
 import { element } from "./ui.js";
 
+// Figure labels remain semantic choices, but their visible content is already
+// composed into the figure. Keep partially represented choices in the list.
+export function choiceIsComposed(choice, composedBlocks) {
+  return choice.blocks.length > 0 && choice.blocks.every(block => composedBlocks.has(block.id));
+}
+
 // Avoid repeating semantic choice rows already displayed in a table.
 export function choiceInTable(choice, blocks) {
   const normalize = value => String(value ?? "").replace(/\s+/g, " ").trim();
