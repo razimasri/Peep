@@ -622,6 +622,21 @@ def question_layout(bounds, lines, drawings, images, tables):
                             and within(figure.box, box, 32)
                             and len(text) <= 45 and not text.endswith("?")]
         owner = min(label_candidates, key=lambda figure: abs(centre(figure.box)[0] - centre(box)[0]), default=None)
+        # A leader can point to the second line of a left-aligned label.
+        # Require a real leader and an indent from the question stem before
+        # treating these two apparently wrapped lines as a diagram label.
+        if (wrapped_stem and stem_left is not None and box[0] - stem_left > height
+                and abs(box[0] - previous_stem.box[0]) <= height * .3
+                and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":"))
+                and len(normalize(lines[previous_stem.lines[0]])) <= 45):
+            target = leader_owner(box, [figure for figure in figures if figure.choice is None], available)
+            if target is not None and (max(previous_stem.box[2], box[2]) <= target.box[0]
+                                       or min(previous_stem.box[0], box[0]) >= target.box[2]):
+                previous_stem.box = union((previous_stem.box, box))
+                previous_stem.lines += (number,)
+                previous_stem.owner = target
+                previous_stem = None
+                continue
         if owner is None and not wrapped_stem and not stem_sentence and number not in marker_lines and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":")):
             owner = leader_owner(box, [figure for figure in figures if figure.choice == key], available)
             if owner is None:
