@@ -5,11 +5,51 @@ from pymupdf import Point
 from importers.cambridge.layout_common import Block
 from importers.cambridge.written_layout import (
     Part, WrittenLayout, body_line, examiner_margin, figure_windows, inline_artwork, line_blocks, path_bounds,
-    raster_answer_lines, store_group,
+    grid_labels, page_artwork, raster_answer_lines, store_group,
 )
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_grid_owns_ticks_and_axis_titles_not_question_prose(self):
+        graph = (123, 421, 520, 648)
+        examples = [
+            ("80", (106, 412, 118, 430)), ("40", (106, 525, 118, 543)),
+            ("speed", (66, 504, 96, 522)), ("m / s", (71, 517, 92, 535)),
+            ("0", (120, 648, 126, 666)), ("60", (457, 648, 469, 666)),
+            ("time / s", (307, 664, 339, 682)),
+            ("Draw a graph.", (118, 369, 500, 387)),
+        ]
+        blocks = [Block("text", box, (str(i),)) for i, (_, box) in enumerate(examples)]
+        values = {id(block): value for block, (value, _) in zip(blocks, examples)}
+        self.assertEqual({b.lines for b in grid_labels(graph, blocks, values)},
+                         {b.lines for b in blocks[:-1]})
+
+    def test_table_answer_leaders_are_not_duplicated_outside_table(self):
+        class Table:
+            bbox = (50, 100, 300, 160)
+            def extract(self):
+                return [["value", "........."]]
+
+        class PlumberPage:
+            def find_tables(self):
+                return [Table()]
+
+        class Page:
+            number = 0
+            def get_image_info(self):
+                return []
+
+        part = Part("1", "a")
+        inside = Block("response_space", (100, 110, 140, 120), ("1",))
+        outside = Block("response_space", (310, 110, 350, 120), ("1",))
+        part.blocks[0] = [inside, outside]
+        lines = {"1": {"bbox": (100, 110, 140, 120), "text": ".........",
+                       "spans": [{"text": ".........", "font": "Arial"}]}}
+        page_artwork(Page(), PlumberPage(), [(48, part)], lines, [])
+        self.assertEqual([block.kind for block in part.blocks[0]], ["response_space", "table"])
+        self.assertIs(part.blocks[0][0], outside)
+        self.assertEqual(part.blocks[0][1].cells[0][1], ".........")
+
     def test_copyright_footer_does_not_extend_the_last_question(self):
         lines = {}
         for index, (text, y) in enumerate([
@@ -45,6 +85,7 @@ class WrittenLayoutTests(unittest.TestCase):
     def test_page_turn_text_is_not_question_content(self):
         box = (100, 600, 280, 612)
         self.assertFalse(body_line({"bbox": box, "text": "Please turn over for Question 4."}))
+        self.assertFalse(body_line({"bbox": box, "text": "Question 8 starts on page 16."}))
         self.assertTrue(body_line({"bbox": box, "text": "Turn over the card to read its label."}))
 
     def test_examiner_heading_is_excluded_without_a_margin_rule(self):

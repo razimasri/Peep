@@ -144,6 +144,8 @@ def _read_revision(cur, revision_id):
                  "runs": _runs(block_id, row["plain_text"] or "", formulas[block_id], prose=kind == "text")}
         if isinstance(typography := json.loads(row["payload_json"]).get("typography"), list):
             block["typography"] = typography
+        if block_id in label_ids and isinstance(spans := json.loads(row["payload_json"]).get("source_spans"), list):
+            block["source_spans"] = spans
         if kind == "response_space":
             block["response_shape"] = json.loads(row["payload_json"]).get("response_shape")
         if kind == "table" and (table := _table(json.loads(row["payload_json"]))) is not None:

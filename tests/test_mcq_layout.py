@@ -8,10 +8,27 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 from cambridge_mcq_math import fenced_fraction_choices
 from importers.cambridge.layout_common import Block
-from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_lines, table_drawing
+from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_layout, question_lines, table_drawing
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_question_aligned_sentences_do_not_become_figure_labels(self):
+        def line(text, box):
+            return {"text": text, "bbox": box, "direction": (1, 0),
+                    "spans": [{"text": text, "font": "Arial", "flags": 0, "bbox": box}]}
+        lines = {
+            "stem": line("The diagram represents a wave.", (70, 62, 228, 75)),
+            "label": line("2.0 cm", (142, 95, 174, 106)),
+            "unit": line("a.c.", (180, 110, 205, 121)),
+        }
+        figure = Block("figure", (174, 60, 446, 164))
+        with patch("importers.cambridge.mcq_layout.graphic_blocks", return_value=[figure]):
+            blocks, _ = question_layout((40, 50, 550, 250), lines, [], [], [])
+        owners = {b.lines[0]: b.owner for b in blocks if b.lines}
+        self.assertIsNone(owners["stem"])
+        self.assertIs(owners["label"], figure)
+        self.assertIs(owners["unit"], figure)
+
     def test_question_content_bounds_exclude_leading_space_after_number(self):
         marker = {"text": "13", "size": 11, "bbox": (10, 10, 20, 21)}
         spans = [{"text": "13", "bbox": (10, 10, 20, 21), "size": 11},
