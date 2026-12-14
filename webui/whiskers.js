@@ -198,7 +198,8 @@ export function installWhiskers({ busy, refresh }) {
       stage = 'Refreshing the library';
       await refresh();
     } catch (error) {
-      throw new Error(`${stage}: ${error.message}`, { cause: error });
+      const name = error.name && error.name !== 'Error' ? `${error.name}: ` : '';
+      throw new Error(`${stage}: ${name}${error.message}`, { cause: error });
     }
   }
   function setRequest(job, state, message = '') {

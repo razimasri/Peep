@@ -17,8 +17,11 @@ export class ExtractionClient {
       const pending = this.pending.get(data.id);
       if (!pending) return;
       this.pending.delete(data.id);
-      if (data.type === "error") pending.reject(new Error(data.message));
-      else pending.resolve(data.result);
+      if (data.type === "error") {
+        const error = new Error(data.message);
+        if (data.error_name) error.name = data.error_name;
+        pending.reject(error);
+      } else pending.resolve(data.result);
     };
     this.worker.onerror = (event) => this.cancel(event.message || "Python worker failed to load.");
   }

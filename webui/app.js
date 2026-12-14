@@ -212,7 +212,7 @@ function sourceControl(source, page = null) {
         state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
       }
     } catch (error) {
-      state.textContent = error.message;
+      state.textContent = `Could not locate ${source.name}: ${error.name}: ${error.message}`;
     } finally {
       check.disabled = false;
     }
