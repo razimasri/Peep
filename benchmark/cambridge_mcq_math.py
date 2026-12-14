@@ -74,6 +74,79 @@ def fraction_choices(page, layout, sources, rules):
         )
 
 
+def standalone_fraction_choices(page, layout, sources, rules):
+    """Recover a choice consisting of two glyph groups separated by a rule."""
+    choices = defaultdict(list)
+    for block in layout:
+        glyphs = [g for g in sources.get(id(block), ()) if not g[0].isspace()]
+        if block.choice and glyphs:
+            choices[block.choice].append((block, glyphs))
+    for choice, items in choices.items():
+        if len(items) != 2:
+            continue
+        (top, numerator), (bottom, denominator) = sorted(items, key=lambda item: centre(item[0].box)[1])
+        a = "".join(g[0] for g in numerator)
+        b = "".join(g[0] for g in denominator)
+        if not re.fullmatch(r"(?:[A-Za-z]|\d+)", a) or not re.fullmatch(r"(?:[A-Za-z]|\d+)", b):
+            continue
+        size = max(g[4] for g in numerator + denominator)
+        upper_y = max(g[2][1] for g in numerator)
+        lower_y = min(g[2][1] for g in denominator)
+        if not 0 < lower_y - upper_y <= 2 * size:
+            continue
+        bars = [rule for rule in rules if 0 < rule.width <= 3 * size and rule.height < .8
+                and upper_y < rule.y0 < lower_y
+                and all(rule.x0 - 1 <= centre(glyph_box(group))[0] <= rule.x1 + 1
+                        for group in (numerator, denominator))]
+        if len(bars) != 1:
+            continue
+        yield [top, bottom], formula_block(page, choice, (*top.lines, *bottom.lines),
+            numerator + denominator, f"{a}/{b}", rf"\frac{{{a}}}{{{b}}}", (tuple(bars[0]),))
+
+
+def inline_fractions(page, layout, sources, rules):
+    """Recover a stacked fraction when PDF lines mix its glyphs with prose."""
+    used = set()
+    for rule in rules:
+        if not 2 <= rule.width <= 30 or rule.height >= .8:
+            continue
+        hits = []
+        for block in layout:
+            if id(block) in used or block.kind != "text" or block.owner is not None:
+                continue
+            for glyph in sources.get(id(block), ()):
+                char, box, (_, baseline), _, size = glyph
+                if (re.fullmatch(r"[A-Za-z0-9]", char) and rule.x0 - 1 <= centre(box)[0] <= rule.x1 + 1
+                        and abs(baseline - rule.y0) <= size * 1.5):
+                    hits.append((block, glyph))
+        upper = [(b, g) for b, g in hits if g[2][1] < rule.y0]
+        lower = [(b, g) for b, g in hits if g[2][1] > rule.y0]
+        if len(upper) != 1 or len(lower) != 1:
+            continue
+        top, a = upper[0]
+        bottom, b = lower[0]
+        if top is bottom or top.choice != bottom.choice or rule.width > 2 * max(a[4], b[4]):
+            continue
+        remainder = [g for g in sources[id(top)] if g != a and not g[0].isspace()]
+        if any(g[0] not in ".,;:!?" or g[2][0] < a[2][0] for g in remainder):
+            continue
+        base = sources[id(bottom)]
+        at = base.index(b)
+        prefix = "".join(g[0] for g in base[:at]).lstrip()
+        suffix = "".join(g[0] for g in base[at + 1:]).rstrip()
+        punctuation = "".join(g[0] for g in remainder)
+        text = prefix + a[0] + "/" + b[0] + suffix + punctuation
+        start, end = len(prefix), len(prefix) + 3
+        anchors = [g for g in [*base, *sources[id(top)]] if not g[0].isspace()]
+        box = union([tuple(glyph_box(anchors)), tuple(rule)])
+        merged = Block("text", box, tuple(dict.fromkeys((*bottom.lines, *top.lines))), bottom.choice)
+        ink = math_bounds(page, [a, b], (tuple(rule),))
+        record = (text, [(start, end, rf"\frac{{{a[0]}}}{{{b[0]}}}", ink,
+                          a[3].split(",")[0].removesuffix("MT"), max(a[4], b[4]))])
+        used.update((id(top), id(bottom)))
+        yield [top, bottom], (merged, record)
+
+
 def fenced_fraction_choices(page, layout, sources, rules):
     """Assemble a numeric fraction enclosed by a matching pair of Symbol delimiters."""
     pieces = ("\uf8eb\uf8ec\uf8ed", "\uf8f6\uf8f7\uf8f8")
@@ -202,6 +275,18 @@ def merge_composite_math(layout, lines, glyphs, page):
 
     available = [block for block in layout if id(block) not in consumed]
     for inputs, (block, record) in fraction_choices(page, available, sources, rules):
+        consumed.update(map(id, inputs))
+        replacements.append(block)
+        rendered[id(block)] = record
+
+    available = [block for block in layout if id(block) not in consumed]
+    for inputs, (block, record) in standalone_fraction_choices(page, available, sources, rules):
+        consumed.update(map(id, inputs))
+        replacements.append(block)
+        rendered[id(block)] = record
+
+    available = [block for block in layout if id(block) not in consumed]
+    for inputs, (block, record) in inline_fractions(page, available, sources, rules):
         consumed.update(map(id, inputs))
         replacements.append(block)
         rendered[id(block)] = record

@@ -457,6 +457,74 @@ def link_left_axis_caption(graph, layout, lines, labels):
             titles[0].owner = units.owner = graph
 
 
+def link_unscaled_axis_caption(figure, layout, lines, paths):
+    """Attach a multi-line title beside an explicitly drawn, unscaled y axis."""
+    axes = []
+    for path in paths:
+        if path["type"] not in {"s", "fs"}:
+            continue
+        segments = [item[1:] for item in path["items"] if item[0] == "l"]
+        for a, b in segments:
+            if abs(a.x - b.x) > 1 or abs(a.y - b.y) < 30:
+                continue
+            if not within(figure.box, (a.x, a.y, b.x, b.y), 2):
+                continue
+            if any(abs(c.y - d.y) <= 1 and abs(c.x - d.x) >= 30
+                   and any(p.distance_to(q) <= 2 for p in (a, b) for q in (c, d))
+                   for c, d in segments):
+                axes.append((a.x, min(a.y, b.y), max(a.y, b.y)))
+    if len(axes) != 1:
+        return
+    x, top, bottom = axes[0]
+    candidates = sorted((block for block in layout
+        if block.kind == "text" and block.owner is None and block.choice == figure.choice
+        and len(block.lines) == 1 and block.box[2] <= x
+        and top <= centre(block.box)[1] <= bottom
+        and not normalize(lines[block.lines[0]]).endswith((".", "?", ":"))),
+        key=lambda block: block.box[1])
+    groups = []
+    for block in candidates:
+        height = block.box[3] - block.box[1]
+        if (groups and abs(groups[-1][-1].box[0] - block.box[0]) <= height * .3
+                and 0 <= block.box[1] - groups[-1][-1].box[3] <= height * .5):
+            groups[-1].append(block)
+        else:
+            groups.append([block])
+    eligible = [group for group in groups if len(group) >= 2
+                and 0 <= x - max(block.box[2] for block in group)
+                <= 2 * max(block.box[3] - block.box[1] for block in group)]
+    if len(eligible) == 1:
+        for block in eligible[0]:
+            block.owner = figure
+        figure.kind = "graph"
+
+
+def link_multiline_labels(figure, layout, lines):
+    """Attach aligned continuation lines to an already anchored diagram label."""
+    labels = [block for block in layout if block.kind == "text" and block.owner is figure]
+    while labels:
+        label = labels.pop(0)
+        group = [label]
+        while True:
+            last = group[-1]
+            height = last.box[3] - last.box[1]
+            if height <= 0:
+                break
+            candidates = [block for block in layout if block.kind == "text" and block.owner is None
+                          and block.choice == label.choice and len(block.lines) == 1
+                          and 0 <= block.box[1] - last.box[3] <= height * .5
+                          and abs(centre(block.box)[0] - centre(last.box)[0]) <= height * .3
+                          and not normalize(lines[block.lines[0]]).endswith((".", "?", ":"))]
+            if len(candidates) != 1:
+                break
+            candidates[0].owner = figure
+            group.append(candidates[0])
+        if len(group) > 1:
+            merged = Block("text", union(block.box for block in group),
+                           tuple(n for block in group for n in block.lines), label.choice, figure)
+            layout[:] = [block for block in layout if all(block is not old for old in group)] + [merged]
+
+
 def link_figure_key(figure, layout, lines, labels):
     """Attach aligned legend entries beside the symbols beneath a key heading."""
     for heading in labels:
@@ -562,6 +630,8 @@ def question_layout(bounds, lines, drawings, images, tables):
         if key is None and owner is None:
             previous_stem = block
     for figure in figures:
+        link_unscaled_axis_caption(figure, layout, lines, available)
+        link_multiline_labels(figure, layout, lines)
         labels = [block for block in layout if block.owner is figure]
         link_figure_key(figure, layout, lines, labels)
         # Axis labels frequently use a combined unit and slash or a rotated baseline.
