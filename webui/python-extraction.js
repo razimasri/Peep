@@ -2,7 +2,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { publishImport } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
-import { button, diagnosticDetails, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
+import { button, diagnosticDetails, digest, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const phases = {
@@ -214,6 +214,38 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       title.append(element("strong", item.path ?? item.file.name));
       row.append(title, item.status);
+      const original = review.find(other => other !== item && other.sha256 === item.sha256 &&
+        other.path?.startsWith("import/") && !other.path.includes("!/") && !other.blocked);
+      const savedOriginal = getBank()?.documents?.find(source => source.sha256 === item.sha256);
+      if (item.blocked && item.sha256 && (original || savedOriginal) && item.path?.startsWith("import/") && !item.path.includes("!/") && !working) {
+        const remove = button("Remove identical copy", async () => {
+          const keptName = original?.path ?? `library original ${savedOriginal.name}`;
+          if (!window.confirm(`Remove ${item.path}?\n\nKeep ${keptName}. Both files will be checked again before removal.`)) return;
+          remove.disabled = true;
+          try {
+            const bank = getBank();
+            async function resolve(path) {
+              const parts = path.split("/");
+              if (parts.shift() !== "import" || parts.some(part => !part || part === "." || part === ".." || /[\\:]/.test(part))) throw new Error("Invalid import path.");
+              let dir = await bank.handle.getDirectoryHandle("import");
+              const name = parts.pop();
+              for (const part of parts) dir = await dir.getDirectoryHandle(part);
+              return { dir, name, file: await (await dir.getFileHandle(name)).getFile() };
+            }
+            const kept = original ? (await resolve(original.path)).file : await bank.files.repositoryFile(savedOriginal.path);
+            const copy = await resolve(item.path);
+            if (!kept || await digest(kept) !== item.sha256 || await digest(copy.file) !== item.sha256) throw new Error("The retained original is unavailable or a file changed. Both files were kept.");
+            await copy.dir.removeEntry(copy.name);
+            fingerprint = undefined;
+            reportCheck(`Removed ${item.path}. Kept ${keptName}.`);
+            await scanImport();
+          } catch (error) {
+            reportCheck(`Could not remove duplicate: ${error.message}`);
+            remove.disabled = false;
+          }
+        });
+        row.append(remove);
+      }
       if (selectable && item.path === stagedPath) {
         item.priority = button("Process first", () => {
           priorityPath = priorityPath === item.path ? undefined : item.path;

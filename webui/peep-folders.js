@@ -3,16 +3,17 @@ import { bankFiles } from "./bank-files.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
+import { readFileSnapshot } from "./file-snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 let sqlite;
 
 export async function savedExtraction(bank, client, source) {
-  const image = await (await bank.dbHandle.getFile()).arrayBuffer();
+  const image = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
   const result = await client.documentResult(image, source.id);
   if (!result) return null;
   for (const asset of result.assets) {
-    const file = await bank.files.repositoryFile(asset.path);
+    const file = await readFileSnapshot(() => bank.files.repositoryFile(asset.path), `database asset ${asset.path}`);
     if (!file || await digest(file) !== asset.sha256) throw new Error('Missing or changed database asset: ' + asset.path);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = '';
@@ -124,7 +125,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        const next = new SQL.Database(new Uint8Array(await (await dbHandle.getFile()).arrayBuffer()));
+        const next = new SQL.Database(new Uint8Array(await (await readFileSnapshot(() => dbHandle.getFile(), 'saved library database')).arrayBuffer()));
         try {
           next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
           if (requested !== generation) { next.close(); return; }

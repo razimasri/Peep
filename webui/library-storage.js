@@ -1,6 +1,7 @@
 import { cleanupIntake, publish, sourcePath } from "./repository.js";
 import { digest } from "./ui.js";
 import { originalSnapshot } from "./bank-files.js";
+import { readFileSnapshot } from "./file-snapshot.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -56,7 +57,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
     await checkSidecars(bank.dbDirectory, handle.name);
     const writer = await handle.createWritable({ mode: "exclusive" });
     try {
-      const original = await handle.getFile();
+      const original = await readFileSnapshot(() => handle.getFile(), 'library database');
       const bytes = await original.arrayBuffer();
       const baseline = await digest(new Blob([bytes]));
       const repository = await bank.handle.getDirectoryHandle("repository", { create: true });
@@ -84,10 +85,10 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       const expected = await digest(new Blob([image]));
       await writer.write(image);
       await checkSidecars(bank.dbDirectory, handle.name);
-      if (await digest(await handle.getFile()) !== baseline) throw new Error("Library changed during saving. Reopen it and retry.");
+      if (await digest(await readFileSnapshot(() => handle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during saving. Reopen it and retry.");
       if (cancelled()) throw new Error("Save cancelled.");
       await writer.close();
-      if (await digest(await handle.getFile()) !== expected) throw new Error("Could not confirm the saved library. Reopen it before retrying.");
+      if (await digest(await readFileSnapshot(() => handle.getFile(), 'saved library database')) !== expected) throw new Error("Could not confirm the saved library. Reopen it before retrying.");
       await bank.reload();
       for (const item of documents) {
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
@@ -112,15 +113,15 @@ export async function publishMaintenanceState(bank, client, candidate, state, me
     await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
     const writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
     try {
-      const bytes = await (await bank.dbHandle.getFile()).arrayBuffer();
+      const bytes = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
       const baseline = await digest(new Blob([bytes]));
       const { image } = await client.prepareLibrary(bytes, state === 'align'
         ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } });
       await writer.write(image);
       await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-      if (await digest(await bank.dbHandle.getFile()) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
+      if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
       await writer.close();
-      if (await digest(await bank.dbHandle.getFile()) !== await digest(new Blob([image]))) throw new Error("Could not verify maintenance checkpoint.");
+      if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'saved library database')) !== await digest(new Blob([image]))) throw new Error("Could not verify maintenance checkpoint.");
     } catch (error) { await writer.abort().catch(() => {}); throw error; }
   });
 }

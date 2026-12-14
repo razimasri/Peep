@@ -1,18 +1,17 @@
 import { digest } from './ui.js';
+import { readFileSnapshot } from './file-snapshot.js';
 
 // File objects from a folder can become unreadable when a sync client changes
 // the underlying file. Reopen the repository copy and retain stable bytes for
 // the entire extraction/publication, which can take several minutes.
 export async function originalSnapshot(bank, source) {
-  const direct = await bank.files.repositoryFile(source.path);
   const cached = bank.matches.get(source.sha256);
-  for (const file of [direct, cached]) {
-    if (!file) continue;
+  for (const getFile of [() => bank.files.repositoryFile(source.path), () => cached]) {
     try {
-      const snapshot = new Blob([await file.arrayBuffer()], { type: file.type });
-      if (await digest(snapshot) === source.sha256) return snapshot;
+      const snapshot = await readFileSnapshot(getFile, `original ${source.name}`);
+      if (snapshot && await digest(snapshot) === source.sha256) return snapshot;
     } catch (error) {
-      if (error.name !== 'NotReadableError' && error.name !== 'InvalidStateError') throw error;
+      if (!['NotReadableError', 'InvalidStateError'].includes(error.cause?.name)) throw error;
     }
   }
   throw new Error(`Original missing, changed, or unavailable: ${source.name}. Allow the library folder to finish syncing, then retry.`);

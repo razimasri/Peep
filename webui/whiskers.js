@@ -3,6 +3,7 @@ import { publishImport, publishMaintenanceState } from './library-storage.js';
 import { element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
 import { originalSnapshot } from './bank-files.js';
+import { readFileSnapshot } from './file-snapshot.js';
 
 // One document at a time in the existing canonical Python execution worker.
 // A separate named lock prevents two tabs maintaining the same library.
@@ -213,7 +214,7 @@ export function installWhiskers({ busy, refresh }) {
     render();
   };
   async function plan(jobs = []) {
-    return client.planMaintenance(await (await bank.dbHandle.getFile()).arrayBuffer(), accessed, jobs.map(job => job.id));
+    return client.planMaintenance(await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer(), accessed, jobs.map(job => job.id));
   }
   async function tick() {
     if (running || !bank?.dbHandle || paused) return;
@@ -341,15 +342,18 @@ export function installWhiskers({ busy, refresh }) {
       const row = element('li');
       const note = element('p', '', 'muted');
       note.setAttribute('role', 'status');
-      const controls = element('div', '', 'actions');
-      const up = element('button', 'Move up');
-      const down = element('button', 'Move down');
-      const remove = element('button', 'Remove');
+      const controls = element('div', '', 'actions whiskers-queue-controls');
+      const up = element('button', '↑');
+      const down = element('button', '↓');
+      const remove = element('button', '×');
       for (const button of [up, down, remove]) button.type = 'button';
       const job = { id: source.id, sha256: source.sha256, runId: current.runs?.at(-1)?.id ?? null, row, note, controls, up, down };
       up.setAttribute('aria-label', `Move ${source.name} up`);
       down.setAttribute('aria-label', `Move ${source.name} down`);
       remove.setAttribute('aria-label', `Remove ${source.name} from queue`);
+      up.title = 'Move up';
+      down.title = 'Move down';
+      remove.title = 'Remove from queue';
       up.onclick = () => move(job, -1);
       down.onclick = () => move(job, 1);
       remove.onclick = () => {

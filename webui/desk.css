@@ -24,6 +24,8 @@
 body { margin: 0; }
 .whiskers { display: grid; gap: .4rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .whiskers .actions { justify-content: space-between; }
+.whiskers .whiskers-queue-controls { justify-content: flex-start; gap: .25rem; }
+.whiskers-queue-controls button { min-width: 2rem; padding: .2rem .45rem; line-height: 1.2; }
 .whiskers small { font-size: .85rem; }
 .whiskers .item-list:empty { display: none; }
 #whiskers-status { block-size: 3em; line-height: 1.5; overflow: auto; }

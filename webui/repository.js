@@ -1,5 +1,6 @@
 // Filesystem publication only. Python supplies identified document paths.
 import { digest } from "./ui.js";
+import { readFileSnapshot } from "./file-snapshot.js";
 
 function parts(path) {
   const result = path.split("/");
@@ -23,7 +24,7 @@ export async function publish(root, path, blob, sha256) {
   const handle = await at(root, path, true);
   const writer = await handle.createWritable({ mode: "exclusive" });
   try {
-    const prior = await handle.getFile();
+    const prior = await readFileSnapshot(() => handle.getFile(), `repository file ${path}`);
     if (prior.size) {
       if (await digest(prior) !== sha256) throw new Error("Repository collision: " + path);
       await writer.abort();
@@ -32,7 +33,7 @@ export async function publish(root, path, blob, sha256) {
     await writer.write(blob);
     await writer.close();
   } catch (error) { await writer.abort().catch(() => {}); throw error; }
-  if (await digest(await handle.getFile()) !== sha256) throw new Error("Repository verification failed: " + path);
+  if (await digest(await readFileSnapshot(() => handle.getFile(), `repository file ${path}`)) !== sha256) throw new Error("Repository verification failed: " + path);
 }
 
 export async function sourcePath(root, preferred, sha256) {
@@ -40,7 +41,7 @@ export async function sourcePath(root, preferred, sha256) {
     const extension = preferred.lastIndexOf(".") > preferred.lastIndexOf("/") ? preferred.lastIndexOf(".") : preferred.length;
     const path = number === 1 ? preferred : `${preferred.slice(0, extension)}-${number}${preferred.slice(extension)}`;
     const existing = await optional(root, path);
-    if (existing && await digest(await existing.getFile()) !== sha256) continue;
+    if (existing && await digest(await readFileSnapshot(() => existing.getFile(), `repository file ${path}`)) !== sha256) continue;
     return path;
   }
 }
