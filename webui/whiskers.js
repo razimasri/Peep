@@ -18,6 +18,8 @@ export function installWhiskers({ busy, refresh }) {
   let planned = false;
   let activeId;
   let extracting = false, skippable = false, interruption = '', phaseLabel = '';
+  let switchSuspended = false;
+  const stopped = [];
   const requests = new Map();
   const skipped = new Set();
   const requestList = document.getElementById('whiskers-requests');
@@ -33,8 +35,9 @@ export function installWhiskers({ busy, refresh }) {
   });
   function render() {
     const changeBank = document.getElementById('change-bank');
-    changeBank.dataset.maintenanceBusy = running ? 'true' : 'false';
-    changeBank.disabled = running || changeBank.dataset.intakeBusy === 'true';
+    const blocksSwitch = running && (!skippable || !!interruption);
+    changeBank.dataset.maintenanceBusy = blocksSwitch ? 'true' : 'false';
+    changeBank.disabled = blocksSwitch || changeBank.dataset.intakeBusy === 'true';
     const label = paused ? (running && activeName ? 'Pausing after current document…' : 'Paused') : activity;
     if (status.textContent !== label) status.textContent = label;
     const queued = queuedRequests();
@@ -151,7 +154,7 @@ export function installWhiskers({ busy, refresh }) {
       }
       skippable = true;
       render();
-      const checkSkipped = () => { if (interruption === 'skip') throw new Error('Skipped by user.'); };
+      const checkSkipped = () => { if (interruption === 'skip' || interruption === 'switch') throw new Error('Stopped by user.'); };
       const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
       if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
       stage = 'Reading the original PDF';
@@ -309,12 +312,13 @@ export function installWhiskers({ busy, refresh }) {
             if (request) {
               if (reason === 'skip') setRequest(request, 'Skipped', 'Skipped for this library session');
               else {
-                setRequest(request, 'Queued', 'Interrupted by a newer request');
+                setRequest(request, 'Queued', reason === 'switch' ? 'Stopped to change library' : 'Interrupted by a newer request');
                 requests.delete(request.id);
                 requests.set(request.id, request);
               }
             }
             await publishMaintenanceState(bank, client, candidate, 'interrupted');
+            if (reason === 'switch') return;
           } else {
             if (request) setRequest(request, 'Needs attention', error.message);
             if (error.cause?.checkpointUnavailable) throw error;
@@ -336,6 +340,7 @@ export function installWhiskers({ busy, refresh }) {
       activeName = '';
       diagnostic = '';
       render();
+      for (const resolve of stopped.splice(0)) resolve();
       if (!paused) schedule(queuedRequests().length || candidates.some(c => !c.manual && !skipped.has(c.document_id) && !c.failure && !c.blocked) ? 1500 : 15000);
     }
   }
@@ -345,6 +350,7 @@ export function installWhiskers({ busy, refresh }) {
       clearTimeout(timer);
       client.cancel();
       bank = next; paused = false; updated = 0; candidates = [];
+      switchSuspended = false;
       planned = false;
       requests.clear(); requestList.replaceChildren();
       skipped.clear(); interruption = '';
@@ -411,6 +417,24 @@ export function installWhiskers({ busy, refresh }) {
     observe(question) {
       const source = bank?.documents.find(d => d.sha256 === question.original);
       if (source) accessed[source.id] = ++clock;
+    },
+    canSwitch: () => !running || (skippable && !interruption),
+    async prepareSwitch() {
+      if (!running) return;
+      switchSuspended = !paused;
+      paused = true;
+      interruption = 'switch';
+      phaseLabel = 'Stopping before changing library';
+      if (extracting) client.cancel('Stopping to change library.');
+      render();
+      await new Promise(resolve => stopped.push(resolve));
+    },
+    resumeAfterSwitch() {
+      if (!switchSuspended) return;
+      switchSuspended = false;
+      paused = false;
+      render();
+      schedule(0);
     },
     isBusy: () => running,
   };

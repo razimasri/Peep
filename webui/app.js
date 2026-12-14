@@ -525,8 +525,9 @@ const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({ busy: () => intake.isForegroundBusy() || copyingEarlierImports, refresh: publishChange });
 manageSavedBank({
   notify,
-  canSwitch: () => !intake.isBusy() && !copyingEarlierImports && !whiskers.isBusy(),
-  returnToBank: () => navigate("questions"),
+  canSwitch: () => !intake.isBusy() && !copyingEarlierImports && whiskers.canSwitch(),
+  prepareSwitch: () => whiskers.prepareSwitch(),
+  returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
   changed: (bank, keepSelection) => {
     if (!keepSelection) {
       intake.reset();

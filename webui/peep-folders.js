@@ -256,7 +256,7 @@ async function initializeFolder(folder) {
   return savedFile;
 }
 
-export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
+export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () => {}, returnToBank, notify }) {
   const launcher = $("bank-start");
   const controls = [...launcher.querySelectorAll("button")];
   const canPick = window.self === window.top && typeof window.showDirectoryPicker === "function";
@@ -360,7 +360,9 @@ export function manageSavedBank({ changed, canSwitch, returnToBank, notify }) {
   };
 
   $("choose-another-bank").onclick = pickExisting;
-  $("change-bank").onclick = () => {
+  $("change-bank").onclick = async () => {
+    if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing libraries."); return; }
+    await prepareSwitch();
     if (!canSwitch() || busy) { notify("Finish or cancel the current operation before changing libraries."); return; }
     interacted = true;
     showOpenOptions();
