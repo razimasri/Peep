@@ -478,6 +478,43 @@ def coordinate_grid(box, rows, blocks, text):
     return x_axis and y_axis and len(ticks) >= 3
 
 
+def illustrated_grid(table, rows, paths, excluded):
+    """Look for painted tiles or geometry that cannot be table rules."""
+    if any((value or "").strip() for row in rows for value in row):
+        return False
+    cells = getattr(table, "cells", ())
+    if len(cells) < 2:
+        return False
+    left, top, right, bottom = table.bbox
+    for path in paths:
+        if path["seqno"] in excluded:
+            continue
+        bounds = path_bounds(path)
+        if not (left - 1 <= bounds[0] <= bounds[2] <= right + 1
+                and top - 1 <= bounds[1] <= bounds[3] <= bottom + 1):
+            continue
+        for item in path["items"]:
+            if item[0] == "qu":
+                quad = item[1]
+                points = (quad.ul, quad.ur, quad.lr, quad.ll, quad.ul)
+            elif item[0] == "l":
+                points = item[1:]
+            else:
+                continue
+            if any(min(abs(a.x - b.x), abs(a.y - b.y)) > 1
+                   for a, b in zip(points, points[1:])):
+                return True
+        fill = path.get("fill")
+        if not fill or min(fill) >= .99:
+            continue
+        for cell in cells:
+            # Allow for snapped rules and small overlaps at tile edges.
+            tolerance = .1 * min(cell[2] - cell[0], cell[3] - cell[1])
+            if all(abs(a - b) <= tolerance for a, b in zip(bounds, cell)):
+                return True
+    return False
+
+
 def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), margin=None):
     parts = {id(part): part for _, part in boundaries if part is not None}
     windows = {key: figure_windows(part, page.number) for key, part in parts.items()}
@@ -503,9 +540,13 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
                         rows[i][j] = matches[0]
         previous = part.blocks[page.number]
         small_graph = coordinate_grid(box, rows, previous, part.text_overrides)
-        graph = (len(rows) >= 12 and len(rows[0]) >= 12) or small_graph
         if any(top <= centre(box)[1] <= bottom for top, bottom, _ in windows[id(part)]):
             continue
+        if not small_graph and illustrated_grid(table, rows, paths, excluded):
+            tables.append((part, box))
+            part.blocks[page.number].append(Block("figure", box))
+            continue
+        graph = (len(rows) >= 12 and len(rows[0]) >= 12) or small_graph
         grid_box = box
         if graph:
             # The table detector often stops at the last cell while axes and
