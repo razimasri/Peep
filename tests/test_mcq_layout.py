@@ -114,6 +114,25 @@ class McqLayoutTests(unittest.TestCase):
         self.assertEqual(figure.kind, "graph")
         self.assertTrue(all(block.owner is figure for block in blocks))
 
+    def test_leader_beside_second_line_anchors_an_indented_label(self):
+        def line(text, box):
+            return {"text": text, "bbox": box, "direction": (1, 0),
+                    "spans": [{"text": text, "font": "Arial", "flags": 0, "bbox": box}]}
+
+        lines = {
+            "stem": line("The diagram shows the mixture.", (71, 244, 350, 257)),
+            "top": line("unreacted", (165, 317, 214, 328)),
+            "bottom": line("copper oxide", (165, 330, 243, 342)),
+        }
+        figure = Block("figure", (246, 270, 349, 351))
+        point = pymupdf.Point
+        leader = {"type": "s", "items": [("l", point(247, 337), point(288, 348))]}
+        with patch("importers.cambridge.mcq_layout.graphic_blocks", return_value=[figure]):
+            attached, _ = question_layout((40, 240, 550, 360), lines, [leader], [], [])
+            detached, _ = question_layout((40, 240, 550, 360), lines, [], [], [])
+        self.assertEqual([b.lines for b in attached if b.owner is figure], [("top", "bottom")])
+        self.assertFalse(any(b.owner is figure for b in detached))
+
     def test_question_aligned_sentences_do_not_become_figure_labels(self):
         def line(text, box):
             return {"text": text, "bbox": box, "direction": (1, 0),

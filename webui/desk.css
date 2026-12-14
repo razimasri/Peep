@@ -269,6 +269,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .choice-list .katex-display > .katex { text-align: start; }
 .choice-label { text-align: center; font-weight: 600; }
 .choice-list li:has(> div > figure) { align-items: center; }
+.choice-list > li > div > figure > :is(img, svg) { margin-inline: 0 auto; }
 .question-table { margin: .65rem 0; border: 1px solid var(--line); }
 
 .materials { border-left: 1px solid var(--line); min-width: 0; overflow: auto; background: var(--warm); }
