@@ -1,6 +1,6 @@
 import unittest
 
-from pymupdf import Point
+from pymupdf import Point, Quad
 
 from importers.cambridge.layout_common import Block
 from importers.cambridge.written_layout import (
@@ -10,6 +10,36 @@ from importers.cambridge.written_layout import (
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_grid_artwork_survives_table_detection(self):
+        class Table:
+            bbox = (100, 100, 200, 200)
+            cells = [(x, y, x+20, y+20) for x in range(100, 200, 20)
+                     for y in range(100, 200, 20)]
+
+            def extract(self):
+                return [[heading] + [''] * 4] + [[''] * 5 for _ in range(4)]
+
+        class Page:
+            number = 0
+            def get_image_info(self): return []
+            def find_tables(self): return [Table()]
+
+        for heading, shade, kind in [('', .82, 'figure'), ('Time', .82, 'table'),
+                                     ('', 1, 'table')]:
+            with self.subTest(heading=heading, shade=shade):
+                part = Part('5', 'b')
+                paths = [dict(seqno=1, type='f', fill=(shade,) * 3,
+                              rect=(100, 100, 120.4, 120), items=[])]
+                page_artwork(Page(), Page(), [(48, part)], {}, paths)
+                self.assertEqual([block.kind for block in part.blocks[0]], [kind])
+                self.assertEqual(part.blocks[0][0].box, Table.bbox)
+
+        part = Part('10', '')
+        quad = Quad((100, 200), (200, 200), (160, 120), (200, 120))
+        paths = [dict(seqno=2, type='s', rect=quad.rect, items=[('qu', quad)])]
+        page_artwork(Page(), Page(), [(48, part)], {}, paths)
+        self.assertEqual([block.kind for block in part.blocks[0]], ['figure'])
+
     def test_small_coordinate_grid_keeps_axes_and_labels_as_one_graph(self):
         class Table:
             bbox = (100, 100, 220, 160)
