@@ -1,4 +1,5 @@
 ﻿@import url("./fonts.css");
+@import url("./vendor/katex/katex.min.css");
 
 :root {
   --canvas: #f5f2ed;
@@ -252,16 +253,20 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 .math { font-size: 1em; }
 .math math { font-family: math; }
-/* Upright text in formulae follows the question font; mathematical variables
-   and operators retain the browser's math font and layout. */
-.math mi[mathvariant="normal"],
-.math :is(msub, msup, msubsup):has(mi[mathvariant="normal"]) > mn {
-  font-family: "Peep Exam Sans", sans-serif;
+/* Use the question font for upright text and numbers. */
+.math :is(mi[mathvariant="normal"], mn, mtext),
+.math-stretchy :is(.katex, .mathrm, .text) {
+  font-family: var(--font);
 }
+.math-stretchy .katex { font-size: 1em; }
+.math-stretchy .katex-display { overflow-x: auto; padding-block: .1em; }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
 .choice-list p { margin: 0; }
+/* Keep display-style fractions beside their choice marker. */
+.choice-list .math > math[display="block"] { display: inline math; }
+.choice-list .katex-display > .katex { text-align: start; }
 .choice-label { text-align: center; font-weight: 600; }
 .choice-list li:has(> div > figure) { align-items: center; }
 .question-table { margin: .65rem 0; border: 1px solid var(--line); }
@@ -407,6 +412,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-answer-marks > .part-marks { flex: none; margin-inline-start: auto; }
 .question-typography { white-space: normal; }
 .question-spaced, .question-code-line { white-space: pre-wrap; }
+/* Diagram labels retain the source line breaks through typography styling. */
+.figure-label .question-typography { white-space: inherit; }
 .question-typography code { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: .94em; }
 .question-code-block { max-width: 100%; overflow-x: auto; margin: .6em 0; }
 .question-code-block p { min-width: max-content; margin-bottom: 0; }
