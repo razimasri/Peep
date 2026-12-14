@@ -2,7 +2,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { publishImport } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
-import { button, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
+import { button, diagnosticDetails, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const phases = {
@@ -507,11 +507,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         actions.append(job.retryButton);
       }
       if (job.result) {
-        const diagnostics = element("details");
-        diagnostics.append(element("summary", "Extraction diagnostics"));
-        const data = job.result.runs ?? job.result.errors;
-        diagnostics.append(element("pre", JSON.stringify(data, null, 2)));
-        actions.append(diagnostics);
+        actions.append(diagnosticDetails("Extraction diagnostics", {
+          source: job.document.file.name,
+          mark_scheme: job.scheme?.file?.name ?? null,
+          paper: job.document.classification.paper ?? null,
+          runs: job.result.runs ?? [],
+          errors: job.result.errors ?? [],
+        }));
       }
       actions.hidden = !actions.childElementCount;
     }

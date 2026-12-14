@@ -81,6 +81,23 @@ export function button(label, action) {
   return node;
 }
 
+export function diagnosticDetails(summary, report) {
+  const details = element("details");
+  const text = JSON.stringify(report, null, 2);
+  const status = element("span");
+  status.setAttribute("role", "status");
+  const copy = button("Copy diagnostics", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Copied";
+    } catch {
+      status.textContent = "Could not copy. Select the text below to copy it.";
+    }
+  });
+  details.append(element("summary", summary), copy, status, element("pre", text));
+  return details;
+}
+
 export async function digest(file) {
   const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");

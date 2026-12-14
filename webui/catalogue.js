@@ -1,4 +1,4 @@
-import { button, documentTypes, element, sessionLabel } from './ui.js';
+import { button, diagnosticDetails, documentTypes, element, sessionLabel } from './ui.js';
 
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
@@ -245,9 +245,10 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
       const assessment = assessments.get(source.id);
       if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
-      const details = element('details');
-      details.append(element('summary', 'Versions, diagnostics and history'),
-        element('pre', JSON.stringify(source.runs ?? [], null, 2)));
+      const details = diagnosticDetails('Versions, diagnostics and history', {
+        source: source.name, kind: source.kind, placements: source.placements,
+        papers: source.papers, runs: source.runs ?? [],
+      });
       article.append(details);
       const provenance = element('details');
       provenance.append(element('summary', 'Identity and source occurrences'), element('pre', JSON.stringify({
