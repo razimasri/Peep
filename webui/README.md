@@ -213,6 +213,11 @@ Pause/Resume. Filenames, processing phases and full error messages are available
 under **Technical details**. The active document has an indeterminate progress
 bar and processing phase; a reliable percentage is not yet available. Requesting
 another document interrupts an active extraction and returns it to the queue.
+Use Move up and Move down to reorder requested documents, or Remove to take one
+out of the queue. Skip current file stops an active extraction. Removed and
+skipped files are excluded from automatic updates until the library is reopened;
+requesting one again makes it eligible immediately. A scheme still waits for its
+question paper, even if it is higher in the queue.
 Saving finishes before the requested document starts. Pause finishes the current document; closing the tab
 stops work. Imports take priority between maintenance documents.
 Automatic intake checks yield between checks to maintenance. Replacements
