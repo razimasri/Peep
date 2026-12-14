@@ -165,6 +165,70 @@ def choice_table(table, markers, lines):
     return Block("table", tuple(box), headers, cells=matrix, header_rows=header_rows), owned
 
 
+def illustrated_choice_table(table, markers, lines, drawings, images):
+    """Keep a grid as artwork when a cell contains more than the grid itself."""
+    cells = [tuple(cell) for row in table["cell_boxes"] for cell in row if cell]
+
+    def inside_cell(box, cell):
+        # Grid rules lie on a cell edge; artwork lies strictly inside it.
+        return (cell[0] + 1 < box[0] and cell[1] + 1 < box[1]
+                and box[2] < cell[2] - 1 and box[3] < cell[3] - 1)
+
+    artwork = any(inside_cell(path["bbox"], cell)
+                  and max(path["bbox"][2] - path["bbox"][0],
+                          path["bbox"][3] - path["bbox"][1]) > 3
+                  for path in drawings for cell in cells)
+    artwork |= any(inside_cell(image["bbox"], cell) for image in images for cell in cells)
+    if not artwork:
+        return None
+    box = tuple(table["bbox"])
+    # Include strokes centred on the outside grid boundary in the replay.
+    figure = Block("figure", (box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2),
+                   rasters=tuple(image for image in images if within(box, image["bbox"])))
+    marker_ids = {number: key for key, (number, _) in markers.items()}
+    labels = []
+    for number, line in lines.items():
+        if within(box, line["bbox"]):
+            key = marker_ids.get(number) or choice_for(line["bbox"], markers)
+            labels.append(Block("text", tuple(line["bbox"]), (number,), key, figure))
+    return figure, labels
+
+
+def choice_captions(figures, lines, markers, assigned):
+    """Group closely spaced centred lines below an option illustration."""
+    result = []
+    for figure in figures:
+        if not figure.choice:
+            continue
+        candidates = sorted(((number, line) for number, line in lines.items()
+                             if number not in assigned and choice_for(line["bbox"], markers) == figure.choice
+                             and line["bbox"][1] >= figure.box[3]),
+                            key=lambda item: item[1]["bbox"][1])
+        for (a, first), (b, second) in zip(candidates, candidates[1:]):
+            x0, y0, x1, y1 = first["bbox"]
+            xx0, yy0, xx1, yy1 = second["bbox"]
+            height = min(y1 - y0, yy1 - yy0)
+            if (height <= 0 or y0 - figure.box[3] > 4 * height
+                    or not 0 <= yy0 - y1 <= .6 * height
+                    or abs((x0 + x1) - (xx0 + xx1)) > height
+                    or not figure.box[0] <= (x0 + x1) / 2 <= figure.box[2]):
+                continue
+            result.append(Block("text", union((first["bbox"], second["bbox"])), (a, b), figure.choice))
+            assigned.update((a, b))
+            break
+    return result
+
+
+def table_drawing(box, drawing):
+    """Exclude table rules just outside an imperfectly detected grid boundary."""
+    bounds = drawing["bbox"]
+    if within(box, bounds, 1):
+        return True
+    width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
+    thin_rule = (width <= 1 and height > 3) or (height <= 1 and width > 3)
+    return thin_rule and within(box, bounds, 3)
+
+
 def artwork_slots(bounds, markers):
     """Use marker columns and bands as ownership boundaries for option artwork."""
     bands = []
@@ -198,11 +262,21 @@ def horizontal_clusters(boxes, gap):
     return groups
 
 
+def path_bounds(path):
+    """Include line endpoints omitted from a compound path's reported bounds."""
+    boxes = [path["bbox"]]
+    for item in path["items"]:
+        if item[0] == "l":
+            for point in item[1:]:
+                boxes.append((point.x, point.y, point.x, point.y))
+    return union(boxes)
+
+
 def option_stroke_boxes(path):
     """Measure disconnected straight strokes before assigning a compound path to choices."""
     items = path["items"]
     if path["type"] != "s" or not items or any(item[0] != "l" for item in items):
-        return [path["bbox"]]
+        return [path_bounds(path)]
     subpaths = []
     for _, start, end in items:
         if not subpaths or start != subpaths[-1][-1]:
@@ -242,7 +316,7 @@ def graphic_blocks(bounds, paths, images, markers, regular):
     figures = []
     for choice, slot in slots:
         local_images = tuple(image for image in images if within(slot, image["bbox"]))
-        boxes = [box for path in paths for box in (option_stroke_boxes(path) if choice else [path["bbox"]])
+        boxes = [box for path in paths for box in (option_stroke_boxes(path) if choice else [path_bounds(path)])
                  if intersection(slot, box) and max(box[2] - box[0], box[3] - box[1]) > 3]
         if choice is None:
             boxes = [box for box in boxes if centre(box)[1] <= slot[3]]
@@ -393,14 +467,25 @@ def question_layout(bounds, lines, drawings, images, tables):
         table_layout = choice_table(table, markers, lines)
         if table_layout is None:
             continue
+        illustrated = illustrated_choice_table(table, markers, lines, available, images)
+        if illustrated:
+            figure, labels = illustrated
+            layout.append(figure)
+            layout.extend(labels)
+            assigned.update(number for label in labels for number in label.lines)
+            available = [drawing for drawing in available if not table_drawing(box, drawing)]
+            images = [image for image in images if not within(box, image["bbox"], 1)]
+            continue
         header, cells = table_layout
         layout.append(header)
         layout.extend(cells)
         assigned.update(header.lines)
         assigned.update(number for cell in cells for number in cell.lines)
-        available = [drawing for drawing in available if not within(box, drawing["bbox"], 1)]
+        available = [drawing for drawing in available if not table_drawing(box, drawing)]
     figures = graphic_blocks(bounds, available, images, markers, regular)
     layout.extend(figures)
+    if regular:
+        layout.extend(choice_captions(figures, lines, markers, assigned))
 
     previous_stem = None
     for number, line in lines.items():
