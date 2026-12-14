@@ -26,6 +26,23 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
         next.box[0] >= previous.box[2] - height*.1) row.blocks.push(block);
     else rows.push({ blocks: [block] });
   }
+  // Consecutive aligned rows form one column system, including a short final
+  // row. Use the same column cap throughout that system.
+  for (let start = 0; start < rows.length;) {
+    let end = start + 1;
+    const first = rows[start];
+    const firstRegion = region(first.blocks[0]);
+    while (end < rows.length && first.blocks.length > 1 && rows[end].blocks.length > 1) {
+      const next = region(rows[end].blocks[0]), prior = region(rows[end-1].blocks[0]);
+      const height = next && prior ? Math.min(next.box[3]-next.box[1], prior.box[3]-prior.box[1]) : 0;
+      if (!samePage(firstRegion, next) || Math.abs(next.box[0]-firstRegion.box[0]) > height*.35 ||
+          next.box[1]-prior.box[3] > height*2) break;
+      end++;
+    }
+    const columns = Math.max(...rows.slice(start, end).map(row => row.blocks.length));
+    for (let i = start; i < end; i++) rows[i].columns = columns;
+    start = end;
+  }
   let previous, paragraph;
   for (const row of rows) {
     const first = region(row.blocks[0]);
@@ -52,7 +69,7 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
       paragraph.style.marginInlineStart = `min(${(first.box[0]-left)/unit}em, 20%)`;
       const tracks = row.blocks.slice(0,-1).map((b,index) => {
         const width = (region(row.blocks[index+1]).box[0]-region(b).box[0])/unit;
-        return `minmax(0, min(${width}em, ${70/(row.blocks.length-1)}%))`;
+        return `minmax(0, min(${width}em, ${70/(row.columns-1)}%))`;
       });
       paragraph.style.gridTemplateColumns = [...tracks, "minmax(0, 1fr)"].join(" ");
       row.blocks.forEach((block,index) => {

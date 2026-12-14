@@ -25,6 +25,8 @@ def syllabus_reference(placement):
     if not record:
         return {}
     info = {'subject': record['subject'], 'qualification': record['qualification']}
+    if record.get('typography_default'):
+        info['typography'] = record['typography_default']
     if not year or session == 'y':
         return info
     for edition in record.get('editions', []):

@@ -2,8 +2,21 @@
 import pymupdf
 from contextlib import contextmanager
 from io import BytesIO
+from statistics import median
 from pdf_symbols import DOT_FONT, MATH_FONT, SYMBOL_FONT, decoded_spans
 from importers.pdf_structure import annotate
+
+
+def fixed_pitch_evidence(chars):
+    """Identify a fixed advance from varied consecutive PDF glyph origins."""
+    if (len(chars) < 8 or len({c['c'] for c in chars if not c['c'].isspace()}) < 5
+            or sum(c['c'].isalpha() for c in chars) < 2):
+        return None
+    steps = [b['origin'][0] - a['origin'][0] for a, b in zip(chars, chars[1:])]
+    pitch = median(steps)
+    if pitch <= 0 or sum(abs(step - pitch) <= pitch * .03 for step in steps) < len(steps) * .95:
+        return None
+    return {'advance': round(pitch, 3), 'samples': len(steps)}
 
 
 def split_offset_digits(line, chars):
@@ -46,7 +59,7 @@ def extraction_document(path):
             yield pdf, plumber, rotations
 
 
-def page_evidence(page):
+def page_evidence(page, plumber_page=None):
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     blocks = page.get_text("dict", flags=flags, sort=False)["blocks"]
     symbols = decoded_spans(page) if any(
@@ -67,14 +80,22 @@ def page_evidence(page):
                   for code, glyph, origin, _ in trace["chars"]
                   if glyph > 0 and 0 <= code <= 0x10FFFF and code != 0xFFFD and chr(code).isprintable()}
     lines = []
-    raw_lines = {}
-    if any(len(span["text"]) == 2 and span["text"].isdigit()
-           and line["bbox"][3] - line["bbox"][1] > 1.5 * span["size"]
-           for block in blocks for line in block.get("lines", []) for span in line["spans"]):
-        raw = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
-        raw_lines = {tuple(round(value, 2) for value in line["bbox"]):
+    raw = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
+    raw_lines = {tuple(round(value, 2) for value in line["bbox"]):
                      [char for span in line["spans"] for char in span["chars"]]
                      for block in raw["blocks"] for line in block.get("lines", [])}
+    raw_spans = {(tuple(span['origin']), span['font']): span['chars']
+                 for block in raw['blocks'] for line in block.get('lines', []) for span in line['spans']}
+    matrices = {}
+    if plumber_page is not None:
+        # PDF text matrices retain shear that line direction and bounding boxes
+        # cannot express. Match by glyph origin and character, not font name:
+        # readers may expose different names for the same embedded font.
+        for char in plumber_page.chars:
+            matrix = char.get('matrix')
+            if matrix and len(matrix) == 6:
+                key = (round(matrix[4], 1), round(plumber_page.height - matrix[5], 1), char.get('text'))
+                matrices.setdefault(key, []).append(tuple(round(v, 5) for v in matrix[:4]))
     for block in blocks:
         for line in block.get("lines", []):
             spans = [
@@ -84,6 +105,13 @@ def page_evidence(page):
                 for span in line["spans"]
             ]
             for span in spans:
+                key = (round(span['origin'][0], 1), round(span['origin'][1], 1), span['text'][:1])
+                matches = matrices.get(key, [])
+                if matches and all(m == matches[0] for m in matches):
+                    span['text_matrix'] = matches[0]
+                pitch = fixed_pitch_evidence(raw_spans.get((tuple(span['origin']), span['font']), []))
+                if pitch:
+                    span['fixed_pitch'] = pitch
                 if span["font"] == SYMBOL_FONT and span["origin"] in symbols:
                     span["decoded_text"] = symbols[span["origin"]]
                 if span["font"] == DOT_FONT and "\xab" in span["text"] and span["origin"] in dots:

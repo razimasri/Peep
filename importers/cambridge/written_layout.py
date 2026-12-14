@@ -6,7 +6,7 @@ import re
 import pymupdf
 from svgelements import CubicBezier
 
-from .layout_common import Block, centre, normalize, union, within
+from .layout_common import Block, centre, link_scale_notes, normalize, union, within
 from importers.pdf_structure import content_lines
 
 QUESTION = re.compile(r"^([1-9]\d?)(?=\s|\(|$)")
@@ -126,10 +126,17 @@ def line_blocks(number, line, text, raw, dots_source):
         before = text[cursor:dots.start()].strip()
         if before:
             content.append((Block("text", fragment_box(before), (number,)), before))
-        span = dots.group().strip()
+        end = dots.end()
+        matched = dots.group()
+        # A final full stop can be printed after a continuous dotted leader.
+        # It is sentence punctuation, not part of the answer space.
+        detached = re.search(r'(?<=\.)\s+\.(?=\s|$)', matched)
+        if detached and re.fullmatch(r'\.{5,}', matched[:detached.start()]):
+            end = dots.start() + detached.start()
+        span = text[dots.start():end].strip()
         box = fragment_box(span)
         content.append((Block("response_space", box, (number,)), ""))
-        cursor = dots.end()
+        cursor = end
     remainder = text[cursor:].strip()
     if remainder:
         content.append((Block("text", fragment_box(remainder), (number,)), remainder))
@@ -278,6 +285,33 @@ def leader_labels(blocks, box, leaders):
     )]
 
 
+def number_line_labels(box, blocks, text):
+    """Link a row of regularly spaced numeric ticks directly below thin artwork."""
+    left, top, right, bottom = box
+    if right - left < 5 * max(bottom - top, 1):
+        return []
+    candidates = []
+    for block in blocks:
+        if block.kind != 'text' or block.owner is not None:
+            continue
+        value = text.get(id(block), '').strip()
+        x, _ = centre(block.box)
+        height = block.box[3] - block.box[1]
+        if (height > 0 and left <= x <= right and 0 <= block.box[1] - bottom <= height
+                and re.fullmatch(r'[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)', value)):
+            candidates.append(block)
+    candidates.sort(key=lambda b: centre(b.box)[0])
+    if len(candidates) < 3:
+        return []
+    height = min(b.box[3] - b.box[1] for b in candidates)
+    if max(b.box[1] for b in candidates) - min(b.box[1] for b in candidates) > height * .3:
+        return []
+    gaps = [centre(b.box)[0] - centre(a.box)[0] for a, b in zip(candidates, candidates[1:])]
+    if min(gaps) <= height * .5 or max(gaps) > min(gaps) * 1.3:
+        return []
+    return candidates
+
+
 def store_group(part, page_index, box, members, kind, leaders=()):
     # Path extents describe stroke centrelines. Include the outer half of
     # the stroke and antialiasing in the retained viewport.
@@ -298,6 +332,8 @@ def store_group(part, page_index, box, members, kind, leaders=()):
                 candidates.append(block)
     for block in leader_labels(candidates, box, leaders):
         block.owner = owner
+    for block in number_line_labels(box, blocks, part.text_overrides):
+        block.owner = owner
     # Dimension labels often sit just outside a shape, without leader lines.
     # Require several measurements around the same sizeable figure before
     # treating nearby measurement text as part of it.
@@ -314,21 +350,6 @@ def store_group(part, page_index, box, members, kind, leaders=()):
     if len(dimensions) >= 2:
         for block in dimensions:
             block.owner = owner
-        # Cambridge commonly prints this disclaimer on two separate lines.
-        notes = [block for block in blocks if block.kind == "text" and block.owner is None
-                 and re.fullmatch(r"(?:NOT\s+TO(?:\s+SCALE)?|SCALE)",
-                                  part.text_overrides.get(id(block), "").strip(), re.I)]
-        for block in notes:
-            value = part.text_overrides[id(block)].strip().upper()
-            height = block.box[3] - block.box[1]
-            dx, dy = gaps(box, block.box)
-            paired = value == "NOT TO SCALE" or any(
-                other is not block and abs(other.box[0] - block.box[0]) <= 2
-                and abs(centre(other.box)[1] - centre(block.box)[1]) <= 1.5 * height
-                and {value, part.text_overrides[id(other)].strip().upper()} == {"NOT TO", "SCALE"}
-                for other in notes)
-            if paired and height > 0 and dx <= 6 * height and dy <= height:
-                block.owner = owner
     blocks.append(owner)
 
 
@@ -412,7 +433,49 @@ def grid_labels(box, blocks, text):
         bottom_title = (left <= x <= right and 0 <= y0 - bottom <= 2 * h)
         if left_title or bottom_title:
             labels.append(block)
+    # Axis titles can wrap onto consecutive left-aligned lines.
+    pending = list(labels)
+    while pending:
+        label = pending.pop()
+        height = label.box[3] - label.box[1]
+        if height <= 0 or label.box[2] > left:
+            continue
+        for block in candidates:
+            value = text.get(id(block), '').strip()
+            if (block not in labels and value and len(value) <= 35
+                    and not value.endswith(('?', '.', ':'))
+                    and abs(block.box[0] - label.box[0]) <= height * .3
+                    and 0 < centre(block.box)[1] - centre(label.box)[1] <= height * 1.5
+                    and block.box[2] <= left):
+                labels.append(block)
+                pending.append(block)
     return labels
+
+
+def coordinate_grid(box, rows, blocks, text):
+    """Distinguish a small coordinate grid from a sparse response table."""
+    if len(rows) < 3 or max((len(row) for row in rows), default=0) < 3:
+        return False
+    cells = [cell for row in rows for cell in row]
+    if sum(bool(str(cell or '').strip()) for cell in cells) > len(cells) / 2:
+        return False
+    nearby = []
+    for block in blocks:
+        if block.kind != 'text' or block.owner is not None:
+            continue
+        height = block.box[3] - block.box[1]
+        dx, dy = gaps(box, block.box)
+        if height > 0 and dx <= 2 * height and dy <= 2 * height:
+            nearby.append((block, text.get(id(block), '').strip(), height))
+    left, top, right, bottom = box
+    x_axis = any(value == 'x' and block.box[0] >= right - height
+                 and abs(centre(block.box)[1] - bottom) <= 2 * height
+                 for block, value, height in nearby)
+    y_axis = any(value == 'y' and block.box[3] <= top + height
+                 and left <= centre(block.box)[0] <= right
+                 for block, value, height in nearby)
+    ticks = [value for _, value, _ in nearby if re.fullmatch(r'[−–+\-]?\s*\d+(?:\.\d+)?', value)]
+    return x_axis and y_axis and len(ticks) >= 3
 
 
 def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), margin=None):
@@ -438,20 +501,42 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
                                if line["text"].strip() == value and within(cell, line["bbox"])]
                     if len(matches) == 1:
                         rows[i][j] = matches[0]
-        graph = len(rows) >= 12 and len(rows[0]) >= 12
+        previous = part.blocks[page.number]
+        small_graph = coordinate_grid(box, rows, previous, part.text_overrides)
+        graph = (len(rows) >= 12 and len(rows[0]) >= 12) or small_graph
         if any(top <= centre(box)[1] <= bottom for top, bottom, _ in windows[id(part)]):
             continue
+        grid_box = box
+        if graph:
+            # The table detector often stops at the last cell while axes and
+            # arrows extend beyond it. Include nearby drawing components in a
+            # bounded neighbourhood before removing them from later grouping.
+            heights = [b.box[3] - b.box[1] for b in previous if b.kind == 'text'
+                       and b.box[3] > b.box[1] and max(gaps(box, b.box)) <= 25]
+            padding = 2 * min(heights, default=12)
+            area = (box[0]-padding, box[1]-padding, box[2]+padding, box[3]+padding)
+            nearby_paths = []
+            for path in paths:
+                if path['seqno'] in excluded:
+                    continue
+                bounds = path_bounds(path)
+                if (owned_at(boundaries, centre(bounds)[1]) is part
+                        and area[0] <= bounds[0] <= bounds[2] <= area[2]
+                        and area[1] <= bounds[1] <= bounds[3] <= area[3]):
+                    nearby_paths.append(bounds)
+            if nearby_paths:
+                box = union([box, *nearby_paths])
+                box = (box[0]-1, box[1]-1, box[2]+1, box[3]+1)
         tables.append((part, box))
         ids = tuple(n for n, line in lines.items() if within(box, line["bbox"]))
         block = Block("graph" if graph else "table", box, ids, cells=None if graph else rows)
-        previous = part.blocks[page.number]
         if graph:
             # A grid is artwork, not a semantic table: retain text as separate
             # blocks and link text inside the grid as well as its axis labels.
             block.lines = ()
             labels = [item for item in previous if item.kind == "text" and item.owner is None
-                      and within(box, item.box)]
-            labels += [item for item in grid_labels(box, previous, part.text_overrides)
+                      and within(box, item.box, (item.box[3] - item.box[1]) * .5 if small_graph else 0)]
+            labels += [item for item in grid_labels(grid_box, previous, part.text_overrides)
                        if item not in labels]
             for label in labels:
                 label.owner = block
@@ -581,6 +666,9 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
             if box[2] - box[0] < 12 or (box[3] - box[1] < 8 and not inline_artwork(box, part.blocks[page.number])):
                 continue
             store_group(part, page.number, box, members, "figure", leaders[key])
+
+    for part in parts.values():
+        link_scale_notes(part.blocks[page.number], part.text_overrides)
 
 
 def response_kind(part, descendants):

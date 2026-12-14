@@ -1,7 +1,8 @@
 import { createCatalogue } from "./catalogue.js";
 import { appendTextFlow } from "./text-flow.js";
-import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
+import { responseRows, appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { applyTypography, typographyBlocks } from "./question-typography.js";
+import { setPreviewFont } from "./preview-font.js";
 import { figureRows, appendFigureRow } from "./figure-flow.js";
 import { installMathCopy, mathElement } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
@@ -264,6 +265,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     const block = blocks[index];
     if (block.kind === "figure_row") { appendFigureRow(block, parent, (item, cell) => addBlocks([item], cell, image, sequence, context)); continue; }
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
+    if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
@@ -358,6 +360,23 @@ function renderParts(parts, parent, image, sequence, context) {
 }
 
 let imageURLs = [];
+let observedQuestionFont = null;
+const previewFontReferences = new Map();
+function previewReferences(placements) {
+  const key = JSON.stringify(placements);
+  if (!previewFontReferences.has(key)) {
+    const pending = databaseClient.catalogueReferences(placements).catch(error => {
+      previewFontReferences.delete(key);
+      throw error;
+    });
+    previewFontReferences.set(key, pending);
+  }
+  return previewFontReferences.get(key);
+}
+function applyPreviewFont() {
+  setPreviewFont($("question-content"), $("question-font").value, observedQuestionFont);
+}
+$("question-font").addEventListener("change", applyPreviewFont);
 function clearPreview() {
   renderSequence++;
   for (const url of imageURLs) URL.revokeObjectURL(url);
@@ -382,6 +401,15 @@ function preview(question) {
 
   const content = $("question-content");
   const sequence = ++renderSequence;
+  observedQuestionFont = null;
+  applyPreviewFont();
+  const placements = question.entries.map(({paper}) => paper);
+  if (placements.length) void previewReferences(placements).then(result => {
+    if (sequence !== renderSequence) return;
+    const families = new Set((result.references ?? []).map(r => r?.typography?.base_family).filter(f => f === 'serif' || f === 'sans-serif'));
+    observedQuestionFont = families.size === 1 ? [...families][0] : null;
+    applyPreviewFont();
+  }).catch(() => {});
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   content.replaceChildren();

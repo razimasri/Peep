@@ -23,6 +23,62 @@ def main():
             browser = pw.chromium.launch(executable_path=args.chrome)
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/')
+            print(page.evaluate('''async () => {
+              const {responseRows,appendResponseParagraph}=await import('./response-flow.js');
+              const {appendTextFlow}=await import('./text-flow.js');
+              const make=(id,kind,text,box)=>({id,kind,runs:text?[{text}]:[],regions:[{document:1,page:0,box}]});
+              const inputs=[make(1,'text','The first sentence has a blank in its middle',[0,0,180,10]),
+                make(2,'response_space','',[182,0,235,10]),make(3,'text','. Another long sentence continues',[238,0,360,10]),
+                make(4,'text','on a second line until the next blank',[0,25,180,35]),make(5,'response_space','',[182,25,235,35]),
+                make(6,'text','. End.',[238,25,270,35])];
+              const result=responseRows(inputs);
+              if(result.length!==1 || result[0].kind!=='response_paragraph') throw Error('Embedded answer prose split');
+              const host=document.createElement('div'); host.style.width='350px'; document.body.replaceChildren(host);
+              appendResponseParagraph(result[0],host);
+              if(host.querySelectorAll('.question-fill-answer').length!==2 || !host.textContent.includes('. Another')) throw Error('Lost embedded answers or punctuation');
+              const list=[]; for(let row=0;row<4;row++) for(let col=0;col<(row===3?2:7);col++) list.push(make(10+row*7+col,'text',String(row*7+col),[col*45,row*26, col*45+10,row*26+10]));
+              const grid=document.createElement('div'); grid.style.width='350px'; host.append(grid); appendTextFlow(list,grid);
+              const rows=[...grid.querySelectorAll('.question-text-row')];
+              const check=()=>{const xs=rows.map(r=>r.children[1].getBoundingClientRect().left); if(rows.length!==4 || Math.max(...xs)-Math.min(...xs)>1) throw Error('Ragged final list row');};
+              check(); grid.style.width='220px'; check();
+              return 'flowing answer paragraphs and aligned list rows passed';
+            }'''))
+            print(page.evaluate('''async () => {
+              const {setPreviewFont} = await import('./preview-font.js');
+              const outer=document.createElement('div'); outer.textContent='Interface';
+              const content=document.createElement('div'); content.className='question-content';
+              content.innerHTML='<span class="question-font-serif">Text</span> <code class="question-font-monospace">code</code>';
+              document.body.replaceChildren(outer, content);
+              const bodyFont=getComputedStyle(outer).fontFamily;
+              setPreviewFont(content,'auto','serif');
+              const text=content.querySelector('span'), code=content.querySelector('code');
+              if(!getComputedStyle(text).fontFamily.includes('Times New Roman')) throw Error('Automatic serif not applied');
+              const mono=getComputedStyle(code).fontFamily;
+              setPreviewFont(content,'sans-serif','serif');
+              if(!getComputedStyle(text).fontFamily.includes('Peep Exam Sans') || getComputedStyle(code).fontFamily!==mono || getComputedStyle(outer).fontFamily!==bodyFont) throw Error('Preview font override escaped its scope');
+              setPreviewFont(content,'auto',null);
+              if(content.hasAttribute('data-preview-font')) throw Error('Missing font evidence fallback');
+              return 'question preview base font, source styles and scope passed';
+            }'''))
+            print(page.evaluate('''async () => {
+              const {applyTypography} = await import('./question-typography.js');
+              const {appendTextFlow} = await import('./text-flow.js');
+              const host = document.createElement('div'); document.body.replaceChildren(host);
+              const lines = ['01 FOR count', '02     INPUT value', '03 ENDIF'];
+              const blocks = lines.map((text, i) => ({id:i+1, kind:'text', runs:[{text}],
+                regions:[{document:1,page:0,box:[50,20+i*12,200,30+i*12]}]}));
+              appendTextFlow(blocks, host);
+              applyTypography(host, blocks.map((b,i) => ({text:lines[i], group:b.id, code_line:true,
+                runs:[{text:lines[i], monospace:true, font_family:'monospace'}]})));
+              const code = host.querySelector('.question-code-block');
+              if (!code || code.querySelectorAll('.question-code-line').length !== 3 ||
+                  code.querySelectorAll('br').length !== 2 ||
+                  !code.textContent.includes('02     INPUT value')) throw Error('Lost fixed-width lines or indentation');
+              const spans = [...code.querySelectorAll('.question-code-line')];
+              if (!(spans[0].getBoundingClientRect().top < spans[1].getBoundingClientRect().top &&
+                    spans[1].getBoundingClientRect().top < spans[2].getBoundingClientRect().top)) throw Error('Code lines overlap');
+              return 'fixed-width line breaks and indentation passed';
+            }'''))
             result = page.evaluate('''async () => {
               const {nativeTable, compositeFigure, spatialQuestion, choiceIsComposed} = await import('./question-layout.js');
               const composed = new Set([1, 2]);
@@ -66,6 +122,19 @@ def main():
               const before=ratio(); host.style.width='150px';
               if(Math.abs(before-ratio())>0.001) throw Error('Labels scale separately from artwork');
               if(host.querySelectorAll('.math').length!==1 || !svg.querySelector('.math math msup')) throw Error('Figure label math not typeset');
+              const skewLabel={id:4,kind:'text',runs:[{text:'10'}],source_spans:[{text:'10',size:6,text_matrix:[6.6,0,3.7,5.4]}]};
+              const skewBlock={...block,components:[{kind:'label',block_id:4,region:{document:1,page:0,box:[150,120,160,127]}}]};
+              const skewHost=document.createElement('div'); host.append(skewHost);
+              if(!compositeFigure(skewBlock,skewHost,new Map([[4,skewLabel]]),async()=>asset,()=>true) || !skewHost.querySelector('.figure-label').style.transform.startsWith('skewX(')) throw Error('Missing source shear');
+              const numberHost=document.createElement('div'); numberHost.style.width='400px'; host.append(numberHost);
+              const tickLabels=[0,1,2].map(i=>({id:10+i,kind:'text',runs:[{text:String(6+i)}]}));
+              const numberLine={asset:{path:'line.svg',media_type:'image/svg+xml'},regions:[{document:1,page:0,box:[100,200,400,210]}],
+                components:tickLabels.map((label,i)=>({kind:'label',block_id:label.id,region:{document:1,page:0,box:[150+i*70,211,156+i*70,225]}}))};
+              if(!compositeFigure(numberLine,numberHost,new Map(tickLabels.map(l=>[l.id,l])),async()=>asset,()=>true)) throw Error('Number line composition');
+              const numberSvg=numberHost.querySelector('svg'), tick=numberSvg.querySelector('foreignObject');
+              const offset=()=> (tick.getBoundingClientRect().left-numberSvg.getBoundingClientRect().left)/numberSvg.getBoundingClientRect().width;
+              const originalOffset=offset(); numberHost.style.width='180px';
+              if(numberSvg.querySelectorAll('foreignObject').length!==3 || Math.abs(originalOffset-offset())>.001) throw Error('Number line labels do not scale with artwork');
               const wrongPage={...block,components:[{...block.components[0],region:{...region,page:1}}]};
               if(compositeFigure(wrongPage,host,new Map([[2,label]]),async()=>asset,()=>true)) throw Error('Cross-page composition');
               const legacy={parts:[{blocks:[{id:1,runs:[]},{id:2,runs:[{text:'two lines'}]}],choices:[],parts:[]}]};

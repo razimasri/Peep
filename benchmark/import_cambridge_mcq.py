@@ -133,7 +133,7 @@ def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, prof
             cover += "\n" + scheme_cover
         store = Importer(conn, library, profile_key=profile_key)
         paper, maximum = store.paper(qp_meta, cover, edition)
-        qp_evidence = [{**page_evidence(page), 'rotation': rotations[page.number]} for page in qp]
+        qp_evidence = [{**page_evidence(page, plumber.pages[page.number]), 'rotation': rotations[page.number]} for page in qp]
         document, run = store.register(question_path, "question_paper", paper, qp_meta, qp_evidence)
         for page in qp:
             if page.number == 0:

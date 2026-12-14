@@ -4,12 +4,28 @@ from presentation import _runs
 from importers.cambridge.layout_common import normalize
 
 
+def font_family(font, flags):
+    """Return a generic family only when the PDF supplies usable evidence."""
+    name = font.lower()
+    # Merged anonymous PDF fonts can report misleading family flags.
+    if name in ('', 'allandnone'):
+        return None
+    if flags & 8 or any(s in name for s in ('courier', 'mono', 'consolas', 'typewriter')):
+        return 'monospace'
+    if any(s in name for s in ('sans', 'arial', 'helvetica', 'calibri', 'verdana')):
+        return 'sans-serif'
+    if flags & 4 or any(s in name for s in ('times', 'serif', 'georgia', 'garamond')):
+        return 'serif'
+    return None
+
+
 def capture_typography(lines, text, formulas=(), *, prose=True):
     evidence, characters, styles = [], [], []
     for line_id, line in lines:
+        fixed_fonts = {span.get('font') for span in line['spans'] if span.get('fixed_pitch')}
         for span in line['spans']:
             evidence.append({'line_id': line_id, **{key: span[key] for key in
-                ('text', 'font', 'flags', 'size', 'bbox') if key in span},
+                ('text', 'font', 'flags', 'size', 'bbox', 'fixed_pitch', 'text_matrix') if key in span},
                 **({'decoded_text': span['decoded_text']} if 'decoded_text' in span else {})})
             value = normalize({'spans': [span]})
             # Keep span boundary whitespace for matching source words faithfully.
@@ -21,6 +37,17 @@ def capture_typography(lines, text, formulas=(), *, prose=True):
             style = {'bold': bool(flags & 16) or 'bold' in font,
                      'italic': bool(flags & 2) or any(s in font for s in ('italic', 'oblique')),
                      'monospace': bool(flags & 8) or any(s in font for s in ('courier', 'mono', 'consolas', 'typewriter'))}
+            if span.get('font'):
+                style['source_font'] = span['font']
+            # Extend measured evidence only to short/inconclusive fragments. A
+            # long mixed-font span with the same merged name may be proportional.
+            enough_text = len(raw) >= 8 and len({c for c in raw if not c.isspace()}) >= 5
+            measured = span.get('fixed_pitch') or (span.get('font') in fixed_fonts and not enough_text)
+            family = 'monospace' if measured else font_family(font, flags)
+            if family:
+                style['font_family'] = family
+            if family == 'monospace':
+                style['monospace'] = True
             characters.extend(value)
             styles.extend([style] * len(value))
         characters.append('\n'); styles.append({})

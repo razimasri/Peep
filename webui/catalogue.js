@@ -265,6 +265,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       if (c) panel.append(element('p', [c.label, c.name, c.tier, c.max_marks && `${c.max_marks} marks`,
         c.duration_minutes && `${c.duration_minutes} min`].filter(Boolean).join(' · ')));
       if (ref.advisory) panel.append(element('p', ref.advisory));
+      if (ref.typography) panel.append(element('p', `Syllabus question font: ${ref.typography.base_family}${ref.typography.source_font ? ` (${ref.typography.source_font})` : ''}.`));
       const observations = new Map();
       for (const entry of ref.timetable ?? []) {
         const label = [entry.component_code, entry.printed_label ?? entry.component_descriptor].filter(Boolean).join(' · ');

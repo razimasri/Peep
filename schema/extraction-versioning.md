@@ -13,7 +13,7 @@ baseline. Dependencies use component names, not file hashes or application versi
 | classification | `routing.py` and importer `paper()`: profiles, paper identity, tier and assessment format |
 | glyphs | `pdf_symbols.py`, `glyphs_for`: Unicode and embedded glyph interpretation |
 | pdf_structure | `pdf_structure.py`: explicit marked-content roles, structure ancestry, table cells and pagination markers |
-| page_text | `page_evidence`: decoded lines, geometry and printed page labels |
+| page_text | `page_evidence`: decoded lines, geometry, measured fixed glyph advances and printed page labels |
 | mcq_layout | `cambridge.py` boundaries and `mcq_layout.py`: question/choice boundaries, blocks, text, tables, diagram regions |
 | written_layout | `written_layout.py`: question/part boundaries, response shapes, text, resources |
 | mcq_notation | `cambridge_mcq_math.py`, shared notation helpers: math detection and reconstruction |

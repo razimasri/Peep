@@ -4,7 +4,7 @@ from itertools import product
 from math import prod
 import re
 
-from .layout_common import Block, centre, normalize, union, within
+from .layout_common import Block, centre, link_scale_notes, normalize, union, within
 from importers.pdf_structure import content_lines, answer_table_rows
 
 
@@ -716,6 +716,8 @@ def question_layout(bounds, lines, drawings, images, tables):
         layout.append(block)
         if key is None and owner is None:
             previous_stem = block
+    link_scale_notes(layout, {id(block): ' '.join(normalize(lines[n]) for n in block.lines)
+                              for block in layout if block.kind == 'text'})
     for figure in figures:
         link_unscaled_axis_caption(figure, layout, lines, available)
         link_multiline_labels(figure, layout, lines)

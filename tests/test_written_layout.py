@@ -5,11 +5,60 @@ from pymupdf import Point
 from importers.cambridge.layout_common import Block
 from importers.cambridge.written_layout import (
     Part, WrittenLayout, body_line, examiner_margin, figure_windows, inline_artwork, line_blocks, path_bounds,
-    grid_labels, page_artwork, raster_answer_lines, store_group,
+    coordinate_grid, grid_labels, link_scale_notes, number_line_labels, page_artwork, raster_answer_lines, store_group,
 )
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_small_coordinate_grid_keeps_axes_and_labels_as_one_graph(self):
+        class Table:
+            bbox = (100, 100, 220, 160)
+            def extract(self):
+                return [[None, None, '3', None], [None, 'B', '2', None], [None, None, '1', None]]
+        class Page:
+            number = 0
+            def get_image_info(self): return []
+            def find_tables(self): return [Table()]
+        part = Part('12', '')
+        examples = [('y', (155, 83, 160, 95)), ('x', (224, 153, 229, 165)),
+                    ('3', (150, 104, 156, 116)), ('2', (150, 124, 156, 136)),
+                    ('1', (150, 144, 156, 156)), ('B', (120, 120, 127, 132)),
+                    ('−1', (120, 159, 130, 171)), ('Write down the coordinates.', (70, 190, 230, 202))]
+        for value, box in examples:
+            block = Block('text', box)
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = value
+        rows = Table().extract()
+        self.assertTrue(coordinate_grid(Table.bbox, rows, part.blocks[0], part.text_overrides))
+        self.assertFalse(coordinate_grid(Table.bbox, rows, part.blocks[0][2:], part.text_overrides))
+        paths = [{'seqno': 1, 'type': 's', 'rect': (95, 160, 226, 160), 'items': []},
+                 {'seqno': 2, 'type': 's', 'rect': (160, 90, 160, 165), 'items': []}]
+        page_artwork(Page(), Page(), [(48, part)], {}, paths)
+        graphs = [b for b in part.blocks[0] if b.kind == 'graph']
+        self.assertEqual(len(graphs), 1)
+        self.assertFalse(any(b.kind in ('figure', 'table') for b in part.blocks[0]))
+        self.assertTrue(all(b.owner is graphs[0] for b in part.blocks[0][:7]))
+        self.assertIsNone(part.blocks[0][7].owner)
+
+    def test_number_line_tick_labels_are_linked_with_geometry_guards(self):
+        part = Part('1', '')
+        labels = [Block('text', (x, 112, x + 6, 124)) for x in (70, 110, 150, 190)]
+        prose = Block('text', (60, 140, 200, 152))
+        part.blocks[0] = labels + [prose]
+        part.text_overrides = {id(b): str(i) for i, b in enumerate(labels)}
+        part.text_overrides[id(prose)] = 'Explain the answer.'
+        box = (50, 100, 220, 110)
+        self.assertEqual(number_line_labels(box, part.blocks[0], part.text_overrides), labels)
+        store_group(part, 0, box, [None], 'figure')
+        figure = part.blocks[0][-1]
+        self.assertTrue(all(label.owner is figure for label in labels))
+        self.assertIsNone(prose.owner)
+        for label in labels:
+            label.owner = None
+        self.assertEqual(number_line_labels((50, 50, 220, 110), labels, part.text_overrides), [])
+        labels[-1].box = (215, 112, 221, 124)
+        self.assertEqual(number_line_labels(box, labels, part.text_overrides), [])
+
     def test_captioned_label_blanks_retain_their_source_position(self):
         class Page:
             number = 0
@@ -42,6 +91,39 @@ class WrittenLayoutTests(unittest.TestCase):
         values = {id(block): value for block, (value, _) in zip(blocks, examples)}
         self.assertEqual({b.lines for b in grid_labels(graph, blocks, values)},
                          {b.lines for b in blocks[:-1]})
+
+    def test_axis_title_continuation_and_extended_arrows(self):
+        class Table:
+            bbox = (180, 100, 480, 400)
+            def extract(self): return [[None] * 12 for _ in range(12)]
+        class Page:
+            number = 0
+            def get_image_info(self): return []
+            def find_tables(self): return [Table()]
+        part = Part('15', '')
+        entries = [('50', (163, 120, 175, 135)), ('40', (163, 180, 175, 195)),
+                   ('Mathematics', (90, 230, 153, 245)), ('score', (90, 244, 115, 259)),
+                   ('10', (225, 401, 237, 416)), ('20', (285, 401, 297, 416)),
+                   ('English score', (270, 417, 340, 432)),
+                   ('Explain your answer.', (70, 450, 250, 465))]
+        for value, box in entries:
+            block = Block('text', box)
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = value
+        paths = [{'seqno': 1, 'type': 's', 'rect': (180, 90, 180, 400), 'items': []},
+                 {'seqno': 2, 'type': 'f', 'rect': (176, 85, 184, 94), 'items': []},
+                 {'seqno': 3, 'type': 's', 'rect': (180, 400, 490, 400), 'items': []},
+                 {'seqno': 4, 'type': 'f', 'rect': (488, 396, 498, 404), 'items': []}]
+        page_artwork(Page(), Page(), [(48, part)], {}, paths)
+        graph, = [b for b in part.blocks[0] if b.kind == 'graph']
+        self.assertIs(part.blocks[0][2].owner, graph)
+        self.assertIs(part.blocks[0][3].owner, graph)
+        self.assertIs(part.blocks[0][4].owner, graph)
+        self.assertIs(part.blocks[0][5].owner, graph)
+        self.assertIsNone(part.blocks[0][7].owner)
+        self.assertLess(graph.box[1], 85)
+        self.assertGreater(graph.box[2], 498)
+        self.assertFalse(any(b.kind == 'figure' for b in part.blocks[0]))
 
     def test_table_answer_leaders_are_not_duplicated_outside_table(self):
         class Table:
@@ -152,9 +234,32 @@ class WrittenLayoutTests(unittest.TestCase):
             part.blocks[0].append(block)
             part.text_overrides[id(block)] = value
         store_group(part, 0, (151, 314, 352, 415), [None], "figure")
+        link_scale_notes(part.blocks[0], part.text_overrides)
         figure = part.blocks[0][-1]
         self.assertTrue(all(block.owner is figure for block in part.blocks[0][:6]))
         self.assertIsNone(part.blocks[0][6].owner)
+
+    def test_scale_note_without_dimensions_and_ambiguous_figures(self):
+        note = Block('text', (180, 100, 225, 112))
+        tail = Block('text', (180, 111, 220, 123))
+        figure = Block('figure', (40, 95, 150, 180))
+        values = {id(note): 'NOT TO', id(tail): 'SCALE'}
+        link_scale_notes([note, tail, figure], values)
+        self.assertIs(note.owner, figure)
+        self.assertIs(tail.owner, figure)
+        note.owner = tail.owner = None
+        other = Block('figure', (255, 95, 365, 180))
+        link_scale_notes([note, tail, figure, other], values)
+        self.assertIsNone(note.owner)
+        self.assertIsNone(tail.owner)
+        combined = Block('text', (180, 100, 250, 112))
+        link_scale_notes([combined, figure], {id(combined): 'Not to scale'})
+        self.assertIs(combined.owner, figure)
+        combined.owner = None
+        combined.choice = 'A'
+        figure.choice = 'B'
+        link_scale_notes([combined, figure], {id(combined): 'Not to scale'})
+        self.assertIsNone(combined.owner)
 
     def test_supply_label_is_inside_its_caption_window(self):
         part = Part("8", "")
@@ -178,3 +283,11 @@ class WrittenLayoutTests(unittest.TestCase):
                 ("response_space", (9, 0, 15, 2), ""),
             ],
         )
+
+    def test_sentence_period_after_leader_remains_text(self):
+        text = 'Base ........ . Next sentence.'
+        box = (0, 0, len(text), 2)
+        glyphs = [(character, (x, 0, x + 1, 2)) for x, character in enumerate(text)]
+        blocks = line_blocks('1', {'bbox': box}, text, {box: glyphs}, True)
+        self.assertEqual([(block.kind, value) for block, value in blocks],
+                         [('text', 'Base'), ('response_space', ''), ('text', '. Next sentence.')])

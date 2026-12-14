@@ -14,6 +14,31 @@ function sameLine(a, b) {
 export function responseRows(blocks) {
   const output = [];
   for (let index = 0; index < blocks.length; index++) {
+    // A sequence of wrapped prose with multiple embedded blanks should reflow
+    // as a paragraph, rather than as independent rigid source-line grids.
+    const eligible = b => ['text', 'equation', 'response_space'].includes(b.kind) && !b.asset && !b.table && region(b);
+    if (eligible(blocks[index])) {
+      let end = index + 1;
+      while (end < blocks.length && eligible(blocks[end])) {
+        const prior = region(blocks[end-1]), next = region(blocks[end]);
+        const height = Math.min(prior.box[3]-prior.box[1], next.box[3]-next.box[1]);
+        const newLine = samePage(prior, next) && next.box[1] >= prior.box[3] - height*.35 &&
+          next.box[1]-prior.box[3] <= height*1.8 && next.box[0] < prior.box[0];
+        if (!sameLine(prior, next) && !newLine) break;
+        end++;
+      }
+      const group = blocks.slice(index, end);
+      const blanks = group.filter(b => b.kind === 'response_space');
+      const prose = group.filter(b => b.kind === 'text').map(b => b.runs.map(r => r.text ?? '').join('')).join(' ');
+      const embedded = group.some((b, i) => b.kind === 'response_space' && i > 0 && i+1 < group.length &&
+        group[i-1].kind === 'text' && group[i+1].kind === 'text' &&
+        sameLine(region(group[i-1]), region(b)) && sameLine(region(b), region(group[i+1])));
+      if (blanks.length >= 2 && prose.length >= 80 && embedded) {
+        output.push({kind:'response_paragraph', blocks:group, runs:[]});
+        index = end - 1;
+        continue;
+      }
+    }
     const block = blocks[index];
     if (block.kind !== "response_space") { output.push(block); continue; }
     const source = region(block);
@@ -22,13 +47,32 @@ export function responseRows(blocks) {
       continue;
     }
     const row = [block];
-    const eligible = b => ['text', 'equation', 'response_space'].includes(b.kind) && !b.asset && !b.table;
-    while (output.length && eligible(output.at(-1)) && sameLine(region(output.at(-1)), source)) row.unshift(output.pop());
-    while (index + 1 < blocks.length && eligible(blocks[index + 1]) && sameLine(region(blocks[index + 1]), source)) row.push(blocks[++index]);
+    const rowEligible = b => ['text', 'equation', 'response_space'].includes(b.kind) && !b.asset && !b.table;
+    while (output.length && rowEligible(output.at(-1)) && sameLine(region(output.at(-1)), source)) row.unshift(output.pop());
+    while (index + 1 < blocks.length && rowEligible(blocks[index + 1]) && sameLine(region(blocks[index + 1]), source)) row.push(blocks[++index]);
     row.sort((a, b) => region(a).box[0] - region(b).box[0]);
     output.push({kind: 'response_row', blocks: row, runs: [], previous: region(blocks[index - row.length])});
   }
   return output;
+}
+
+export function appendResponseParagraph(block, parent) {
+  const paragraph = element('p', '', 'question-fill-paragraph');
+  block.blocks.forEach((item, index) => {
+    const value = item.runs?.[0]?.text ?? '';
+    if (index && !/^[.,;:!?)]/.test(value)) paragraph.append(document.createTextNode(' '));
+    if (item.kind === 'response_space') {
+      const blank = element('span', '', 'question-fill-answer');
+      const box = region(item).box;
+      blank.style.width = `min(${Math.max(2, (box[2]-box[0]) / ((box[3]-box[1]) / 1.2))}em, 35%)`;
+      blank.setAttribute('role', 'img');
+      blank.setAttribute('aria-label', 'Answer space');
+      paragraph.append(blank);
+    } else {
+      for (const run of item.runs) paragraph.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ''));
+    }
+  });
+  parent.append(paragraph);
 }
 
 export function appendResponseRow(block, parent, reference) {

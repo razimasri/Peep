@@ -26571,6 +26571,11 @@
   "0607": {
     "category": "Mathematics",
     "editions": [],
+    "typography_default": {
+      "base_family": "serif",
+      "source_font": "TimesNewRomanPSMT",
+      "evidence": "Observed in 0607/12 February/March 2024 question paper."
+    },
     "identity_source": {
       "checked_on": null,
       "kind": "legacy_lookup",
