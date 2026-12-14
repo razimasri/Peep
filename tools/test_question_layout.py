@@ -24,6 +24,47 @@ def main():
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             print(page.evaluate('''async () => {
+              const {appendTextFlow}=await import('./text-flow.js');
+              const {responseRows,appendResponseRow,appendResponseParagraph}=await import('./response-flow.js');
+              const {tableContainsLabel,compositeFigure}=await import('./question-layout.js');
+              const {compositionContext,planContent}=await import('./question-composition.js');
+              const {samePage}=await import('./spatial.js');
+              const make=(id,kind,text,box,extra={})=>({id,kind,runs:text?[{text}]:[],...(box?{regions:[{document:1,page:0,box}]}:{}),...extra});
+              const host=document.createElement('div'); document.body.replaceChildren(host);
+              const runs=[{text:'ENDIF',monospace:true}];
+              const code=[0,1].map(i=>make(i+1,'text','ENDIF',[0,i*11,50,i*11+10],{typography:[{text:'ENDIF',runs,code_line:true}]}));
+              appendTextFlow(code,host);
+              const lines=[...host.querySelectorAll('.question-code-line')];
+              if(lines.length!==2 || lines[0].dataset.codeGroup===lines[1].dataset.codeGroup || host.querySelectorAll('br').length!==1) throw Error('Repeated lines lost block identity');
+              const styled=[make(30,'text','same',[0,30,30,40],{typography:[{text:'same',runs:[{text:'same',bold:true}]}]}),make(31,'text','same',[35,30,65,40],{typography:[{text:'same',runs:[{text:'same',italic:true}]}]})];
+              const styleHost=document.createElement('div'); host.append(styleHost); appendTextFlow(styled,styleHost);
+              if(!styleHost.querySelector('strong') || !styleHost.querySelector('em')) throw Error('Different styles of identical text');
+              const missing=make(3,'response_space','',null,{response_shape:'box'});
+              appendResponseRow(responseRows([missing])[0],host,[missing]);
+              if(!host.querySelector('.question-answer-box[aria-label="Answer space"]')) throw Error('Missing geometry lost answer box');
+              const inline={blocks:[make(4,'text','Answer',[0,0,50,10]),make(5,'response_space','',[55,0,65,10],{response_shape:'box'})]};
+              appendResponseParagraph(inline,host);
+              if(!host.querySelector('.question-fill-answer.question-answer-box')) throw Error('Inline answer box changed shape');
+              const sentence=[make(40,'text','The measured mass is',[0,60,100,70]),make(41,'response_space','',[102,60,140,70]),make(42,'text','grams.',[142,60,180,70])];
+              if(responseRows(sentence)[0].kind!=='response_paragraph') throw Error('Single embedded answer');
+              const table={table:{cells:[['one']]},regions:[{document:1,page:0,box:[0,0,100,100]}]};
+              const inside={region:{document:1,page:0,box:[10,10,30,20]}};
+              if(!tableContainsLabel(table,inside,make(6,'text','one')) || tableContainsLabel(table,inside,make(7,'text','caption'))) throw Error('Table hid unrelated label');
+              const outside={region:{document:1,page:0,box:[110,10,130,20]}};
+              if(tableContainsLabel(table,outside,make(8,'text','one'))) throw Error('Table hid outside label');
+              const external=make(8,'text','caption',[110,10,150,20]);
+              const ownedTable={...table,id:10,kind:'table',runs:[],components:[{kind:'label',block_id:8,...outside}]};
+              const context=compositionContext([{blocks:[ownedTable,external],choices:[],parts:[]}],new Set(['image/svg+xml']));
+              if(context.hidden.has(8) || planContent([ownedTable,external],context).reference.length!==2) throw Error('Ownership hid external table label');
+              const rotated=make(9,'text','axis',[5,5,15,45],{source_spans:[{text:'axis',size:10,text_matrix:[0,10,-10,0]}]});
+              const fig={asset:{path:'a',media_type:'image/svg+xml'},regions:[{document:1,page:0,box:[0,0,100,100]}],components:[{kind:'label',block_id:9,region:{document:1,page:0,box:[5,5,15,45]}}]};
+              if(!compositeFigure(fig,host,new Map([[9,rotated]]),async()=>null,()=>true) || !host.querySelector('foreignObject').getAttribute('transform')?.startsWith('rotate(')) throw Error('Rotated label lost orientation');
+              const multi={...fig,id:11,kind:'figure',runs:[],regions:[{document:1,page:0,box:[0,0,100,100]},{document:1,page:1,box:[0,0,100,100]}]};
+              if(compositionContext([{blocks:[multi,rotated],choices:[],parts:[]}],new Set(['image/svg+xml'])).hidden.has(9)) throw Error('Ambiguous multi-region figure hid its label');
+              if(samePage({box:[0,0,1,1]},{box:[0,0,1,1]})) throw Error('Unknown page treated as shared');
+              return 'block identity, answer fallbacks, table ownership and rotated labels passed';
+            }'''))
+            print(page.evaluate('''async () => {
               const {responseRows,appendResponseParagraph}=await import('./response-flow.js');
               const {appendTextFlow}=await import('./text-flow.js');
               const make=(id,kind,text,box)=>({id,kind,runs:text?[{text}]:[],regions:[{document:1,page:0,box}]});
@@ -52,7 +93,7 @@ def main():
               const bodyFont=getComputedStyle(outer).fontFamily;
               setPreviewFont(content,'auto','serif');
               const text=content.querySelector('span'), code=content.querySelector('code');
-              if(!getComputedStyle(text).fontFamily.includes('Times New Roman')) throw Error('Automatic serif not applied');
+              if(!getComputedStyle(text).fontFamily.includes('STIX Two Text')) throw Error('Automatic serif not applied');
               const mono=getComputedStyle(code).fontFamily;
               setPreviewFont(content,'sans-serif','serif');
               if(!getComputedStyle(text).fontFamily.includes('Peep Exam Sans') || getComputedStyle(code).fontFamily!==mono || getComputedStyle(outer).fontFamily!==bodyFont) throw Error('Preview font override escaped its scope');
@@ -61,18 +102,17 @@ def main():
               return 'question preview base font, source styles and scope passed';
             }'''))
             print(page.evaluate('''async () => {
-              const {applyTypography} = await import('./question-typography.js');
+              const {groupCodeParagraphs} = await import('./question-typography.js');
               const {appendTextFlow} = await import('./text-flow.js');
               const host = document.createElement('div'); document.body.replaceChildren(host);
               const lines = ['01 FOR count', '02     INPUT value', '03 ENDIF'];
               const blocks = lines.map((text, i) => ({id:i+1, kind:'text', runs:[{text}],
-                regions:[{document:1,page:0,box:[50,20+i*12,200,30+i*12]}]}));
+                regions:[{document:1,page:0,box:[50,20+i*12,200,30+i*12]}],
+                typography:[{text, code_line:true, runs:[{text, monospace:true, font_family:'monospace'}]}]}));
               appendTextFlow(blocks, host);
-              applyTypography(host, blocks.map((b,i) => ({text:lines[i], group:b.id, code_line:true,
-                runs:[{text:lines[i], monospace:true, font_family:'monospace'}]})));
+              groupCodeParagraphs(host);
               const code = host.querySelector('.question-code-block');
               if (!code || code.querySelectorAll('.question-code-line').length !== 3 ||
-                  code.querySelectorAll('br').length !== 2 ||
                   !code.textContent.includes('02     INPUT value')) throw Error('Lost fixed-width lines or indentation');
               const spans = [...code.querySelectorAll('.question-code-line')];
               if (!(spans[0].getBoundingClientRect().top < spans[1].getBoundingClientRect().top &&

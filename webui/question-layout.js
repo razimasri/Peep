@@ -1,10 +1,24 @@
-import { mathElement } from "./math.js";
 import { element } from "./ui.js";
+import { appendBlockRuns } from "./question-typography.js";
+import { samePage, singleRegion } from './spatial.js';
 
 // Figure labels remain semantic choices, but their visible content is already
 // composed into the figure. Keep partially represented choices in the list.
 export function choiceIsComposed(choice, composedBlocks) {
   return choice.blocks.length > 0 && choice.blocks.every(block => composedBlocks.has(block.id));
+}
+
+// A table replaces a label only when its own cell text and geometry account for
+// it. An external caption or an uncertain match must stay visible.
+export function tableContainsLabel(table, component, label) {
+  if (!table.table || !label) return false;
+  const outer = singleRegion(table), inner = singleRegion({regions:[component.region]});
+  if (!samePage(outer, inner)) return false;
+  const [x0,y0,x1,y1] = outer.box, [a,b,c,d] = inner.box;
+  if (a < x0 || b < y0 || c > x1 || d > y1) return false;
+  const normalize = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+  const text = normalize((label.runs ?? []).map(run => run.text ?? '').join(''));
+  return Boolean(text) && table.table.cells.some(row => row.some(cell => normalize(cell) === text));
 }
 
 // Avoid repeating semantic choice rows already displayed in a table.
@@ -90,14 +104,15 @@ export function labelFontSize(lineHeight, spans = []) {
   const sizes = spans.filter(s => /\S/.test(s.text ?? "") && Number.isFinite(s.size) && s.size > 0).map(s => s.size);
   const sourceSize = sizes.length && Math.max(...sizes) <= Math.min(...sizes) * 1.1
     ? Math.min(...sizes) : null;
-  return Math.min(12, sourceSize ?? lineHeight / 1.25);
+  return sourceSize ?? lineHeight / 1.25;
 }
 
 export function compositeFigure(block, parent, blocks, image, current) {
-  if (!block.asset || block.regions?.length !== 1) return false;
-  const region = block.regions[0];
+  const region = singleRegion(block);
+  if (!block.asset || !region) return false;
   const labels = (block.components ?? []).filter(c => c.kind === "label" &&
-    c.region?.document === region.document && c.region?.page === region.page && blocks.has(c.block_id));
+    samePage(c.region, region) &&
+    singleRegion({regions:[c.region]}) && blocks.has(c.block_id));
   if (!labels.length) return false;
   // Retained SVG already contains the ordered vector/raster paints. Its viewport
   // is the owner's source region, not the bounds of the vector component.
@@ -128,20 +143,28 @@ export function compositeFigure(block, parent, blocks, image, current) {
     }
     const runs = label.spatial_runs ?? label.runs ?? [];
     const [x,y,r,b] = c.region.box;
+    const sourceSpans = (label.source_spans ?? []).filter(span => /\S/.test(span.text ?? ""));
+    const matrices = sourceSpans.map(span => span.text_matrix);
+    const matrix = matrices.length && matrices.every(m => Array.isArray(m) && m.length === 4 && m.every(Number.isFinite)) &&
+      matrices.every(m => m.every((v, i) => Math.abs(v - matrices[0][i]) < .01)) ? matrices[0] : null;
+    // Quarter-turn text uses a swapped unrotated box; rotating that box around
+    // its recorded centre keeps the full label in the original coordinates.
+    const quarterTurn = matrix && Math.abs(matrix[0]) < Math.abs(matrix[1]) * .05 &&
+      Math.abs(matrix[3]) < Math.abs(matrix[2]) * .05 && matrix[1] !== 0 && matrix[2] !== 0;
+    const width = quarterTurn ? b-y : r-x, height = quarterTurn ? r-x : b-y;
+    const cx = (x+r)/2-left, cy = (y+b)/2-top;
     const foreign = document.createElementNS(ns, "foreignObject");
-    for (const [key,value] of Object.entries({x:x-left,y:y-top,width:r-x,height:b-y})) foreign.setAttribute(key,value);
+    for (const [key,value] of Object.entries({x:quarterTurn ? cx-width/2 : x-left,y:quarterTurn ? cy-height/2 : y-top,width,height})) foreign.setAttribute(key,value);
+    if (quarterTurn) foreign.setAttribute('transform', `rotate(${Math.atan2(-matrix[1], matrix[0])*180/Math.PI} ${cx} ${cy})`);
     const text = element("div", "", "figure-label");
     const lines = runs.map(run => run.text ?? run.latex ?? "").join("").split("\n");
-    const lineHeight = (b-y)/Math.max(1, lines.length);
+    const lineHeight = height/Math.max(1, lines.length);
     // Font bounding boxes can vary between PDF fonts even at the same point
     // size. Do not let an unusually tall box enlarge an otherwise uniform label.
     const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
-    const sourceSpans = (label.source_spans ?? []).filter(span => /\S/.test(span.text ?? ""));
-    const matrices = sourceSpans.map(span => span.text_matrix);
-    if (matrices.length && matrices.every(m => Array.isArray(m) && m.length === 4 && m.every(Number.isFinite)) &&
-        matrices.every(m => m.every((v, i) => Math.abs(v - matrices[0][i]) < .01))) {
-      const [a, b, c, d] = matrices[0];
+    if (matrix && !quarterTurn) {
+      const [a, b, c, d] = matrix;
       // PDF coordinates point up; CSS coordinates point down. Only apply a
       // horizontal shear here when the baseline itself is horizontal.
       if (a > 0 && d > 0 && Math.abs(b) < a * .01 && Math.abs(c / d) > .02 && Math.abs(c / d) < 2) {
@@ -153,9 +176,9 @@ export function compositeFigure(block, parent, blocks, image, current) {
       text.style.fontWeight = "bold";
     }
     foreign.style.overflow = "visible";
-    fittedLabels.push({text, size, width:r-x, height:b-y});
+    fittedLabels.push({text, size, width, height});
     text.style.width = "max-content";
-    for (const run of runs) text.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ""));
+    appendBlockRuns(text, label, {runs, codeLines:false});
     foreign.append(text);
     svg.append(foreign);
   }

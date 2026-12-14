@@ -1,18 +1,10 @@
 import { element } from "./ui.js";
-import { mathElement } from "./math.js";
-
-function region(block) {
-  return block.regions?.length === 1 ? block.regions[0] : null;
-}
-function samePage(a, b) {
-  return a && b && a.document === b.document && a.page === b.page;
-}
+import { appendBlockRuns } from "./question-typography.js";
+import { singleRegion as region, samePage } from './spatial.js';
 function appendRuns(parent, blocks, inline = false) {
   blocks.forEach((block, index) => {
     if (index) parent.append(document.createTextNode(" "));
-    for (const run of block.runs) parent.append(run.latex != null
-      ? mathElement(run.latex, { display: !inline && block.kind === "equation", sourceSpans: block.source_spans })
-      : document.createTextNode(run.text ?? ""));
+    appendBlockRuns(parent, block, {inline});
   });
 }
 

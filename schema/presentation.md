@@ -99,8 +99,10 @@ back to the bank.
 
 The HTML preview leaves sequential text and inline math runs in normal flow.
 Structured tables use native cells and spanning headers, replacing the table's
-flattened text and retained grid artwork. Figure label ownership removes linked
-labels from normal flow. A figure with a single known source region uses a local
+flattened text and retained grid artwork. A single composition plan removes a
+linked label from normal flow only when its owner can represent it: table labels
+must match a cell inside the table; figure labels require valid matching source
+regions and an available image type. Other labels remain in reading order. A figure with a single known source region uses a local
 SVG viewport containing its retained artwork and HTML label runs. The artwork
 already preserves vector/raster paint order; individual vector components must
 not be stretched to their paint bounds or replayed a second time. Labels share
@@ -109,14 +111,14 @@ Page and document identity must match before composition. Figure ownership comes
 from stored component links; the question itself is never fixed to a page-sized viewport.
 
 Source glyph metrics are not fully present in the semantic projection. Label font
-size is fitted from recorded bounds, line count and rendered content dimensions;
-exact source font/baseline fidelity remains separate presentation work. Unknown
+size starts from recorded source size where available and is fitted to recorded
+bounds; exact source font/baseline fidelity remains separate presentation work. Unknown
 or multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
 `python tools/test_question_layout.py` (Playwright and Chrome required).
 
 When glyph origins match between the PDF readers, source spans retain the PDF
-text matrix. Figure labels with a consistent horizontal-baseline shear use that
-transform in their shared figure viewport, including skewed instrument scales.
+text matrix. Figure labels with a consistent horizontal-baseline shear or a
+quarter-turn use that transform in their shared figure viewport, including skewed instrument scales.
 Missing, conflicting or unsupported transformations retain the normal fallback.
 
 Explicit LaTeX runs are typeset by `webui/math.js` using locally vendored KaTeX
@@ -138,10 +140,16 @@ Grouping stays within each part/choice and contiguous text run, and never crosse
 a source page/document or missing geometry. Standalone equations retain display
 math; equations sharing a source row remain inline. These are reversible display
 decisions over existing evidence, not new extraction output or stored ownership.
+The composition planner and shared geometry validation isolate missing,
+multi-region and cross-page evidence; uncertain relationships keep sequential
+content rather than suppressing it. Typography is applied as each block renders,
+so repeated words and code lines retain their own styles and identity.
 Repeated aligned rows share their column spacing even when the final row has fewer
 items. Multi-line prose with embedded answer spaces reflows as paragraphs, while
 standalone answer rows retain their source-aligned layout. Sentence punctuation
 after a dotted leader is retained as text when separately printed.
+When answer geometry is missing, a visible labelled answer space remains; boxed
+answer shapes stay boxed in both inline and standalone layouts.
 
 Canonical extraction retains original font names, flags, sizes, span bounds and
 decoded text in each block's `source_spans` payload. Its `typography` payload maps

@@ -86,9 +86,8 @@
             <div class="workspace-resizer results-resizer" data-resize-panel="results" role="separator" aria-label="Resize question results" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="300" tabindex="0"></div>
             <div id="question-preview" class="question-preview">
               <article id="question-detail" aria-labelledby="question-title" hidden>
-                <header><p id="question-paper" class="muted"></p><h2 id="question-title" tabindex="-1"></h2><p id="question-meta" class="muted"></p>
-                  <label class="preview-font-control" for="question-font">Question font <select id="question-font"><option value="auto">Automatic</option><option value="serif">Serif</option><option value="sans-serif">Sans serif</option></select></label>
-                </header>
+                <button id="question-font" class="preview-font-toggle" type="button" aria-label="Question font: Auto. Switch to Sans serif" title="Question font: Auto">Aa ? Auto</button>
+                <header><p id="question-paper" class="muted"></p><h2 id="question-title" tabindex="-1"></h2><p id="question-meta" class="muted"></p></header>
                 <div id="question-content" class="question-content"></div>
               </article>
             </div>

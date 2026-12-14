@@ -38,10 +38,13 @@ show the source, question number, available marks, and an excerpt of stored text
 The preview and materials stay beside the results. Drag the dividers or focus them
 and use the left and right arrows. Explorer and materials can be collapsed.
 
-The question preview offers Automatic, Serif and Sans serif base fonts. Automatic
-uses the syllabus catalogue default when available; otherwise extracted font
-styles remain in use with Peep Exam Sans as the fallback. The choice stays in effect while browsing in the tab, and leaves the
-rest of the interface and monospace content unchanged.
+The question preview starts with the syllabus catalogue font when available; otherwise
+extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
+button in the top-right corner cycles between serif, automatic and sans serif. The choice stays in effect while browsing in the tab, and leaves the
+rest of the interface unchanged. Serif text uses STIX Two Text, mathematics uses
+STIX Two Math, and programming and pseudocode use Nimbus Mono PS. Automatic
+maths styling follows source font evidence when available; the font button also
+switches maths between serif and sans serif.
 
 The open library's grouping, expanded branches, scope, search, selected question and
 panel preferences are kept during workspace navigation. With a directly opened library,

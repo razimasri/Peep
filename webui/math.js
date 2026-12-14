@@ -18,17 +18,15 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
       katex.render(latex, span, { ...options, output: "htmlAndMathml" });
       span.classList.add("math-stretchy");
     }
-    // Opt out of MathML's automatic mathematical-italic glyph substitution
-    // for Latin variables printed in a sans-serif face in the source.
-    const variableSpans = sourceSpans.filter(source => /[A-Za-z]/.test(source.text ?? ""));
-    if (variableSpans.length && variableSpans.every(source =>
-      /^(?:Arial|Helvetica|Liberation\s?Sans|DejaVu\s?Sans)/i.test(source.font ?? ""))) {
-      for (const variable of span.querySelectorAll("mi:not([mathvariant]), .katex-html :is(.mathnormal, .mathit)")) {
-        if (!/^[A-Za-z]$/.test(variable.textContent) || variable.childElementCount) continue;
-        if (variable.localName === "mi") variable.setAttribute("mathvariant", "normal");
-        variable.classList.add("source-sans-variable");
-      }
+    // Preserve source evidence per formula; a preview override can change it later.
+    const fonts = sourceSpans.filter(source => /[A-Za-z0-9]/.test(source.text ?? '') && source.font)
+      .map(source => source.font);
+    if (fonts.length && fonts.every(font => /(?:Arial|Helvetica|Liberation\s?Sans|DejaVu\s?Sans|sans)/i.test(font))) {
+      span.dataset.sourceMathFont = 'sans-serif';
+    } else if (fonts.length && fonts.every(font => /(?:Times|Georgia|STIX|Liberation\s?Serif|DejaVu\s?Serif|serif)/i.test(font) && !/sans/i.test(font))) {
+      span.dataset.sourceMathFont = 'serif';
     }
+    setMathFont(span, 'auto', null);
   } catch {
     // Preserve unsupported notation without breaking the rest of the question.
     span.textContent = latex;
@@ -36,6 +34,22 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
     span.title = "This formula could not be typeset. Showing its stored LaTeX.";
   }
   return span;
+}
+
+// Only change unqualified variables; explicit LaTeX variants retain their meaning.
+export function setMathFont(formula, selection, observed) {
+  const family = selection === 'auto' ? (formula.dataset.sourceMathFont || observed || 'serif') : selection;
+  formula.dataset.mathFont = family;
+  for (const variable of formula.querySelectorAll('mi')) {
+    if (!/^[A-Za-z]$/.test(variable.textContent) || variable.childElementCount) continue;
+    if (!variable.hasAttribute('data-original-mathvariant')) {
+      variable.dataset.originalMathvariant = variable.getAttribute('mathvariant') ?? '';
+    }
+    const original = variable.dataset.originalMathvariant;
+    if (original) continue;
+    if (family === 'sans-serif') variable.setAttribute('mathvariant', 'normal');
+    else variable.removeAttribute('mathvariant');
+  }
 }
 
 // Browser clipboard serialization flattens subscripts and arrow labels, and

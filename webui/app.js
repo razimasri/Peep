@@ -1,10 +1,11 @@
 import { createCatalogue } from "./catalogue.js";
 import { appendTextFlow } from "./text-flow.js";
-import { responseRows, appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
-import { applyTypography, typographyBlocks } from "./question-typography.js";
+import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
+import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
 import { setPreviewFont } from "./preview-font.js";
-import { figureRows, appendFigureRow } from "./figure-flow.js";
-import { installMathCopy, mathElement } from "./math.js";
+import { appendFigureRow } from "./figure-flow.js";
+import { compositionContext, planContent } from "./question-composition.js";
+import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
@@ -259,8 +260,9 @@ function renderSources(refresh = false) {
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 function addBlocks(blocks, parent, image, sequence, context) {
-  const responseReference = blocks.filter(b => !context.hidden.has(b.id));
-  blocks = figureRows(responseRows(responseReference));
+  const plan = planContent(blocks, context);
+  const responseReference = plan.reference;
+  blocks = plan.items;
   for (let index = 0; index < blocks.length; index++) {
     const block = blocks[index];
     if (block.kind === "figure_row") { appendFigureRow(block, parent, (item, cell) => addBlocks([item], cell, image, sequence, context)); continue; }
@@ -280,9 +282,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     }
     if (!block.table && block.runs.length) {
       const paragraph = element("p");
-      for (const { text, latex } of block.runs) paragraph.append(latex != null
-        ? mathElement(latex, { display: block.kind === "equation", sourceSpans: block.source_spans })
-        : document.createTextNode(text ?? ""));
+      appendBlockRuns(paragraph, block, {inline:block.kind !== 'equation'});
       parent.append(paragraph);
     }
     if (block.table) {
@@ -313,19 +313,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
 
 function renderParts(parts, parent, image, sequence, context) {
   if (!context) {
-    const blocks = new Map();
-    const collect = parts => parts.forEach(p => {
-      [...p.blocks, ...p.choices.flatMap(c => c.blocks)].forEach(b => blocks.set(b.id, b));
-      collect(p.parts);
-    });
-    collect(parts);
-    const hidden = new Set();
-    for (const block of blocks.values()) {
-      for (const c of block.components ?? []) {
-        if (c.kind === "label" && (block.table || (block.asset && block.regions?.length === 1 && c.region?.document === block.regions[0].document && c.region?.page === block.regions[0].page))) hidden.add(c.block_id);
-      }
-    }
-    context = { blocks, hidden };
+    context = compositionContext(parts, safeImages);
   }
   for (const part of parts) {
     const section = element("section", "", "question-part");
@@ -373,10 +361,22 @@ function previewReferences(placements) {
   }
   return previewFontReferences.get(key);
 }
+let previewFontSelection = 'auto';
 function applyPreviewFont() {
-  setPreviewFont($("question-content"), $("question-font").value, observedQuestionFont);
+  setPreviewFont($("question-content"), previewFontSelection, observedQuestionFont);
+  $("question-content").querySelectorAll(".math").forEach(formula => setMathFont(formula, previewFontSelection, observedQuestionFont));
+  const names = {serif: 'Serif', auto: 'Auto', 'sans-serif': 'Sans serif'};
+  const next = {serif: 'auto', auto: 'sans-serif', 'sans-serif': 'serif'};
+  const button = $("question-font");
+  button.textContent = `Aa ? ${names[previewFontSelection]}`;
+  button.setAttribute('aria-label', `Question font: ${names[previewFontSelection]}. Switch to ${names[next[previewFontSelection]]}`);
+  button.title = `Question font: ${names[previewFontSelection]}`;
 }
-$("question-font").addEventListener("change", applyPreviewFont);
+$("question-font").addEventListener("click", () => {
+  const next = {serif: 'auto', auto: 'sans-serif', 'sans-serif': 'serif'};
+  previewFontSelection = next[previewFontSelection];
+  applyPreviewFont();
+});
 function clearPreview() {
   renderSequence++;
   for (const url of imageURLs) URL.revokeObjectURL(url);
@@ -425,7 +425,8 @@ function preview(question) {
         imageURLs.push(url);
         return url;
       }, sequence);
-      applyTypography(content, typographyBlocks(detail).flatMap(b => (b.typography ?? []).map(s => ({...s, group:b.id}))));
+      groupCodeParagraphs(content);
+      applyPreviewFont();
     } else {
       const status = question.runState === "failed" ? "Question extraction failed."
         : question.revision == null ? "No question revision is available." : "No question content is recorded for this revision.";

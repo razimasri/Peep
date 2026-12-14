@@ -1,18 +1,74 @@
-// Render only typography saved by canonical extraction; no source PDF is read.
+import { mathElement } from './math.js';
+
+// Apply styles while the original block identity is still available.
+export function appendBlockRuns(parent, block, {runs = block.runs ?? [], inline = true, codeLines = true} = {}) {
+  for (const run of runs) {
+    if (run.latex != null) {
+      parent.append(mathElement(run.latex, {display: !inline && block.kind === 'equation', sourceSpans: block.source_spans}));
+      continue;
+    }
+    const value = run.text ?? '';
+    const matches = (block.typography ?? []).filter(style => style.text === value);
+    const style = matches.length && matches.every(item => JSON.stringify(item.runs) === JSON.stringify(matches[0].runs)) ? matches[0] : null;
+    if (!style && !/ {2,}|\t|\n/.test(value)) { parent.append(document.createTextNode(value)); continue; }
+    const wrapper = document.createElement('span');
+    wrapper.className = style ? 'question-typography' : 'question-spaced';
+    if (/ {2,}|\t|\n/.test(value)) wrapper.classList.add('question-spaced');
+    if (codeLines && style?.code_line) {
+      wrapper.classList.add('question-code-line');
+      wrapper.dataset.codeGroup = String(block.id ?? '');
+      const previous = [...parent.querySelectorAll('.question-code-line')].at(-1);
+      if (previous && previous.dataset.codeGroup !== wrapper.dataset.codeGroup) parent.append(document.createElement('br'));
+    }
+    for (const piece of style?.runs ?? [{text:value}]) {
+      let node = document.createTextNode(piece.text);
+      if (['serif', 'sans-serif', 'monospace'].includes(piece.font_family)) {
+        const family = document.createElement('span'); family.className = `question-font-${piece.font_family}`;
+        family.append(node); node = family;
+      }
+      for (const [flag, tag] of [['monospace','code'], ['italic','em'], ['bold','strong']]) {
+        if (piece[flag]) { const host = document.createElement(tag); host.append(node); node = host; }
+      }
+      wrapper.append(node);
+    }
+    parent.append(wrapper);
+  }
+}
+
+export function groupCodeParagraphs(parent) {
+  for (const paragraph of [...parent.querySelectorAll('p:has(.question-code-line)')]) {
+    if (paragraph.closest('.question-code-block')) continue;
+    const host = document.createElement('div');
+    host.className = 'question-code-block'; host.tabIndex = 0;
+    host.setAttribute('role', 'region'); host.setAttribute('aria-label', 'Preformatted text');
+    paragraph.before(host);
+    let next = paragraph;
+    while (next?.tagName === 'P' && next.querySelector('.question-code-line')) {
+      const following = next.nextElementSibling; host.append(next); next = following;
+    }
+  }
+}
+
+// Compatibility helper for callers without block identities.
 export function applyTypography(parent, styles = []) {
   const byText = new Map();
   for (const style of styles) {
     const prior = byText.get(style.text);
     if (prior === null) continue;
-    if (prior && JSON.stringify(prior.runs) !== JSON.stringify(style.runs)) byText.set(style.text, null);
-    else byText.set(style.text, style);
+    if (prior && JSON.stringify(prior[0].runs) !== JSON.stringify(style.runs)) byText.set(style.text, null);
+    else if (prior) prior.push(style);
+    else byText.set(style.text, [style]);
   }
+  const occurrences = new Map();
   const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const node of nodes) {
     if (node.parentElement.closest('math, .question-typography, script, style')) continue;
-    const style = byText.get(node.data);
+    const choices = byText.get(node.data);
+    const occurrence = occurrences.get(node.data) ?? 0;
+    const style = choices?.[Math.min(occurrence, choices.length - 1)];
+    if (choices) occurrences.set(node.data, occurrence + 1);
     const runs = style?.runs;
     if (!runs && !/ {2,}|\t/.test(node.data)) continue;
     const wrapper = document.createElement('span');
@@ -39,20 +95,7 @@ export function applyTypography(parent, styles = []) {
     }
     node.replaceWith(wrapper);
   }
-  for (const paragraph of [...parent.querySelectorAll('p:has(.question-code-line)')]) {
-    if (paragraph.closest('.question-code-block')) continue;
-    const host = document.createElement('div');
-    host.className = 'question-code-block';
-    host.tabIndex = 0;
-    host.setAttribute('role', 'region');
-    host.setAttribute('aria-label', 'Preformatted text');
-    paragraph.before(host);
-    let next = paragraph;
-    while (next?.tagName === 'P' && next.querySelector('.question-code-line')) {
-      const following = next.nextElementSibling;
-      host.append(next); next = following;
-    }
-  }
+  groupCodeParagraphs(parent);
 }
 
 export function typographyBlocks(question) {

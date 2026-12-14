@@ -1,13 +1,6 @@
 import { element } from "./ui.js";
-import { mathElement } from "./math.js";
-
-const region = block => block?.regions?.length === 1 ? block.regions[0] : null;
-const samePage = (a, b) => a && b && a.document === b.document && a.page === b.page;
-function sameLine(a, b) {
-  return samePage(a, b) && Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]) >=
-    Math.min(a.box[3] - a.box[1], b.box[3] - b.box[1]) * .5 &&
-    (a.box[2] <= b.box[0] || b.box[2] <= a.box[0]);
-}
+import { appendBlockRuns } from "./question-typography.js";
+import { singleRegion as region, sameLine, samePage } from './spatial.js';
 
 // Answer spans are already classified by Whiskers. Keep their local geometry
 // and neighbouring labels while allowing the surrounding prose to reflow.
@@ -33,7 +26,8 @@ export function responseRows(blocks) {
       const embedded = group.some((b, i) => b.kind === 'response_space' && i > 0 && i+1 < group.length &&
         group[i-1].kind === 'text' && group[i+1].kind === 'text' &&
         sameLine(region(group[i-1]), region(b)) && sameLine(region(b), region(group[i+1])));
-      if (blanks.length >= 2 && prose.length >= 80 && embedded) {
+      const proseWords = prose.match(/\p{L}+/gu) ?? [];
+      if (blanks.length && proseWords.length >= 4 && embedded) {
         output.push({kind:'response_paragraph', blocks:group, runs:[]});
         index = end - 1;
         continue;
@@ -64,12 +58,13 @@ export function appendResponseParagraph(block, parent) {
     if (item.kind === 'response_space') {
       const blank = element('span', '', 'question-fill-answer');
       const box = region(item).box;
-      blank.style.width = `min(${Math.max(2, (box[2]-box[0]) / ((box[3]-box[1]) / 1.2))}em, 35%)`;
+      if (item.response_shape === 'box') blank.classList.add('question-answer-box');
+      else blank.style.width = `min(${Math.max(2, (box[2]-box[0]) / ((box[3]-box[1]) / 1.2))}em, 35%)`;
       blank.setAttribute('role', 'img');
       blank.setAttribute('aria-label', 'Answer space');
       paragraph.append(blank);
     } else {
-      for (const run of item.runs) paragraph.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ''));
+      appendBlockRuns(paragraph, item);
     }
   });
   parent.append(paragraph);
@@ -79,7 +74,13 @@ export function appendResponseRow(block, parent, reference) {
     const row = block.blocks;
     const source = region(row.find(b => b.kind === 'response_space'));
     if (!source || source.box[2] <= source.box[0] || source.box[3] <= source.box[1]) {
-      parent.append(element('div', '', 'question-answer-row'));
+      const host = element('div', '', 'question-answer-row');
+      const answer = element('span', '', 'question-answer-line');
+      if (row[0]?.response_shape === 'box') answer.classList.add('question-answer-box');
+      answer.setAttribute('role', 'img');
+      answer.setAttribute('aria-label', 'Answer space');
+      host.append(answer);
+      parent.append(host);
       return;
     }
     const origins = reference.map(region).filter(r => samePage(r, source));
@@ -110,7 +111,7 @@ export function appendResponseRow(block, parent, reference) {
       if (item.kind !== 'response_space' && box[2] - box[0] <= 10 * (box[3] - box[1])) cell.style.whiteSpace = 'nowrap';
       if (item.kind === "response_space" && item.response_shape === "box") cell.classList.add("question-answer-box");
       if (item.kind === "response_space") cell.setAttribute("aria-label", "Answer space");
-      else for (const run of item.runs) cell.append(run.latex != null ? mathElement(run.latex) : document.createTextNode(run.text ?? ""));
+      else appendBlockRuns(cell, item);
       host.append(cell);
     }
     parent.append(host);

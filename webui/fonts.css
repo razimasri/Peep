@@ -29,3 +29,75 @@
   font-weight: 700;
   font-display: swap;
 }
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/stix-two/STIXTwoText-Regular.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/stix-two/STIXTwoText-Italic.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/stix-two/STIXTwoText-Bold.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "STIX Two Text";
+  src: url("./vendor/stix-two/STIXTwoText-BoldItalic.woff") format("woff");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nimbus Mono PS";
+  src: url("./vendor/nimbus-mono-ps/NimbusMonoPS-Regular.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nimbus Mono PS";
+  src: url("./vendor/nimbus-mono-ps/NimbusMonoPS-Italic.woff") format("woff");
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nimbus Mono PS";
+  src: url("./vendor/nimbus-mono-ps/NimbusMonoPS-Bold.woff") format("woff");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Nimbus Mono PS";
+  src: url("./vendor/nimbus-mono-ps/NimbusMonoPS-BoldItalic.woff") format("woff");
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "STIX Two Math";
+  src: url("./vendor/stix-two/STIXTwoMath-Regular.woff") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}

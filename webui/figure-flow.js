@@ -1,10 +1,9 @@
 import { element } from './ui.js';
+import { samePage, singleRegion } from './spatial.js';
 
 function region(block) {
-  const source = !block?.table && ['figure', 'graph', 'matching', 'text', 'equation'].includes(block?.kind) &&
-    block.regions?.length === 1 ? block.regions[0] : null;
-  return source?.box?.length === 4 && source.box.every(Number.isFinite) &&
-    source.box[2] > source.box[0] && source.box[3] > source.box[1] ? source : null;
+  return !block?.table && ['figure', 'graph', 'matching', 'text', 'equation'].includes(block?.kind)
+    ? singleRegion(block) : null;
 }
 
 // Stored figure ownership stays intact. Compose only adjacent, disjoint source
@@ -18,7 +17,7 @@ export function figureRows(blocks) {
     while (index + 1 < blocks.length) {
       const next = region(blocks[index + 1]);
       const last = region(row.at(-1));
-      if (!next || next.document !== source.document || next.page !== source.page ||
+      if (!samePage(next, source) ||
           next.box[0] < last.box[2] ||
           Math.min(next.box[3], source.box[3]) - Math.max(next.box[1], source.box[1]) <
             Math.min(next.box[3] - next.box[1], source.box[3] - source.box[1]) * .5) break;

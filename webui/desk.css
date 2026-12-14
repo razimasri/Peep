@@ -245,14 +245,14 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .result-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: .86rem; line-height: 1.3; margin-top: .2rem; }
 
 .question-preview { min-width: 0; overflow: auto; padding: clamp(1rem, 2.5vw, 2.2rem); }
-#question-detail > header { border-bottom: 1px solid var(--line); padding-bottom: .9rem; margin-bottom: 1rem; }
+#question-detail { position: relative; }
+#question-detail > header { padding-right: 7rem; border-bottom: 1px solid var(--line); padding-bottom: .9rem; margin-bottom: 1rem; }
 .question-preview h2 { font-size: 1.4rem; margin: .22rem 0; }
 .question-content { font-size: 1.08rem; line-height: 1.55; overflow-wrap: anywhere; }
-.preview-font-control { display: inline-flex; align-items: center; gap: .45rem; margin: .45rem 0; color: var(--muted); font-size: .84rem; }
-.preview-font-control select { padding: .16rem .35rem; }
-.question-content[data-preview-font="serif"] { font-family: "Times New Roman", Times, serif; }
-.question-content[data-preview-font="sans-serif"] { font-family: var(--font); }
-.question-content[data-preview-font] :is(.question-font-serif, .question-font-sans-serif) { font-family: inherit; }
+.preview-font-toggle { position: absolute; top: 0; right: 0; padding: .2rem .55rem; font-size: .9rem; }
+.question-content[data-preview-font="serif"] { --preview-font: "STIX Two Text", "Times New Roman", serif; font-family: var(--preview-font); }
+.question-content[data-preview-font="sans-serif"] { --preview-font: var(--font); font-family: var(--preview-font); }
+.question-content[data-preview-font] :is(.question-font-serif, .question-font-sans-serif):not(code *) { font-family: var(--preview-font); }
 .question-part + .question-part, .question-part > .question-part { margin-top: .7rem; }
 .question-part { position: relative; min-width: 0; }
 .question-part.labelled-part { padding-left: 2.5em; }
@@ -264,14 +264,13 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 .math { font-size: 1em; }
-.math math { font-family: math; }
-/* Use the question font for upright text and numbers. */
-.math :is(mi[mathvariant="normal"], mn, mtext),
-.math-stretchy :is(.katex, .mathrm, .text) {
-  font-family: var(--font);
-}
+.math math { font-family: "STIX Two Math", math; }
+.math[data-math-font="sans-serif"] math,
+.math[data-math-font="sans-serif"] math :is(mi, mn, mtext) { font-family: var(--font); }
+.math[data-math-font="sans-serif"] math mi[mathvariant="normal"] { font-style: italic; }
+.math[data-math-font="sans-serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text) { font-family: var(--font); }
+.math[data-math-font="serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text) { font-family: "STIX Two Text", serif; }
 .math-stretchy .katex { font-size: 1em; }
-.math .source-sans-variable { font-family: var(--font); font-style: italic; }
 .math-stretchy .katex-display { overflow-x: auto; padding-block: .1em; }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
@@ -429,11 +428,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-spaced, .question-code-line { white-space: pre-wrap; }
 /* Diagram labels retain the source line breaks through typography styling. */
 .figure-label .question-typography { white-space: inherit; }
-.question-typography code { font-family: ui-monospace, Consolas, "Courier New", monospace; font-size: .94em; }
-.question-font-serif { font-family: Georgia, "Times New Roman", serif; }
+.question-typography code { font-family: "Nimbus Mono PS", ui-monospace, Consolas, monospace; font-size: .94em; }
+.question-font-serif { font-family: "STIX Two Text", Georgia, serif; }
 .question-font-sans-serif { font-family: var(--font); }
-.question-font-monospace { font-family: ui-monospace, Consolas, "Courier New", monospace; }
-.question-code-block { max-width: 100%; overflow-x: auto; margin: .6em 0; }
+.question-font-monospace { font-family: "Nimbus Mono PS", ui-monospace, Consolas, monospace; }
+.question-code-block { font-family: "Nimbus Mono PS", ui-monospace, monospace; max-width: 100%; overflow-x: auto; margin: .6em 0; }
 .question-code-block p { min-width: max-content; margin-bottom: 0; }
 .question-code-block .question-code-line { white-space: pre; }
 .question-figure-row { display: grid; align-items: center; margin: .65em 0; }
