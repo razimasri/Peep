@@ -9,11 +9,23 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from importers.browser_api import extract_document
 from importers.cambridge.evidence import page_evidence
-from importers.cambridge.mark_scheme import extract_scheme, ensure_scheme_schema
+from importers.cambridge.mark_scheme import extract_scheme, ensure_scheme_schema, reading_coordinates
 from synthetic_paper import written_pdf, written_scheme_pdf
 
 
 class MarkSchemeTests(unittest.TestCase):
+    def test_quarter_turn_uses_native_dimensions(self):
+        line = {"text": "answer", "bbox": (10, 700, 30, 750),
+                "spans": [{"text": "answer", "bbox": (10, 700, 30, 750), "origin": (10, 700)}]}
+        page = {"width": 595, "height": 842, "rotation": 90, "lines": {"1": line}}
+        displayed = reading_coordinates(page)
+        self.assertEqual((displayed["width"], displayed["height"]), (842, 595))
+        self.assertEqual(displayed["lines"]["1"]["bbox"], (92, 10, 142, 30))
+        self.assertEqual(line["bbox"], (10, 700, 30, 750))
+        page["rotation"] = 270
+        displayed = reading_coordinates(page)
+        self.assertEqual(displayed["lines"]["1"]["bbox"], (700, 565, 750, 585))
+
     def capture(self, data):
         with pymupdf.open(stream=data, filetype="pdf") as pdf:
             return extract_scheme([page_evidence(p) for p in pdf])

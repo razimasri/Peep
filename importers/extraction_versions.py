@@ -16,11 +16,11 @@ class Component:
 # Boundaries follow executable stages, not hypothetical future capabilities.
 COMPONENTS = {
     "metadata": Component(2),  # shared filename claims, printed identity and resource categories
-    "classification": Component(4, dependencies=("metadata",)),  # historical written covers may omit a paper maximum
+    "classification": Component(5, dependencies=("metadata",)),  # reuse existing written-paper lookup records
     "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(3, dependencies=("glyphs", "pdf_structure")),  # consistent PDF rotation geometry
-    "mcq_layout": Component(9, dependencies=("page_text", "classification")),
+    "page_text": Component(4, dependencies=("glyphs", "pdf_structure")),  # split offset digit labels
+    "mcq_layout": Component(11, dependencies=("page_text", "classification")),
     "written_layout": Component(3, dependencies=("page_text", "classification")),
     "mcq_notation": Component(dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(dependencies=("written_layout", "glyphs")),
@@ -31,7 +31,7 @@ COMPONENTS = {
     "written_artwork": Component(dependencies=("written_notation", "figure_capture")),
     "figure_capture": Component(2),  # distinguish nearby raster placements by source geometry
     "mcq_scheme": Component(2, dependencies=("page_text", "metadata")),
-    "written_scheme": Component(4, dependencies=("page_text", "metadata", "written_layout")),
+    "written_scheme": Component(5, dependencies=("page_text", "metadata", "written_layout")),
     "scheme_alignment": Component(2, dependencies=("written_scheme", "written_layout")),  # PDF structure evidence is not exam identity
 }
 

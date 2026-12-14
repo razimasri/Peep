@@ -12,6 +12,7 @@ from pdf_vectors import vector_page
 from retained_svg import Raster, capture_region
 from importers.cambridge.written_layout import WrittenLayout
 from importers.browser_api import extract_document
+from importers.cambridge.evidence import split_offset_digits
 from synthetic_paper import question_pdf, written_pdf, scheme_pdf
 import pymupdf
 
@@ -22,6 +23,16 @@ def line(text, x, y, flags=4):
 
 
 class HistoricalExtractionTests(unittest.TestCase):
+    def test_offset_digits_are_separate_source_lines(self):
+        item = line('00', 10, 20)
+        chars = [{'c': '0', 'bbox': (10, 20, 16, 31), 'origin': (10, 28)},
+                 {'c': '0', 'bbox': (18, 28, 24, 39), 'origin': (18, 36)}]
+        pieces = split_offset_digits(item, chars)
+        self.assertEqual([p['text'] for p in pieces], ['0', '0'])
+        self.assertEqual([p['bbox'] for p in pieces], [(10, 20, 16, 31), (18, 28, 24, 39)])
+        chars[1]['origin'] = (18, 29)
+        self.assertEqual(split_offset_digits(item, chars), [item])
+
     def test_rotated_mcq_keeps_content_and_original_orientation(self):
         data = question_pdf(artwork=True)
         expected = extract_document(data, '0654_m25_qp_12.pdf')

@@ -8,10 +8,17 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 from cambridge_mcq_math import fenced_fraction_choices
 from importers.cambridge.layout_common import Block
-from importers.cambridge.mcq_layout import choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_lines, table_drawing
+from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_lines, table_drawing
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_label_beside_filled_arrowhead_belongs_to_figure(self):
+        figure = Block("figure", (20, 20, 100, 80))
+        a, b, tip = pymupdf.Point(90, 45), pymupdf.Point(90, 55), pymupdf.Point(100, 50)
+        paths = [{"type": "f", "items": [("l", a, tip), ("l", tip, b), ("l", b, a)]}]
+        self.assertIs(arrowhead_owner((103, 45, 150, 55), [figure], paths), figure)
+        self.assertIsNone(arrowhead_owner((115, 45, 160, 55), [figure], paths))
+
     def test_table_edge_rule_just_outside_detected_grid(self):
         grid = (10, 10, 100, 100)
         self.assertTrue(table_drawing(grid, {"bbox": (101.5, 20, 102, 40)}))

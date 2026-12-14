@@ -44,12 +44,21 @@ class WrittenImporter(CambridgeStore):
         year = 2000 + int(exam.year)
         if not first <= year <= last:
             raise ValueError("Exam year must fall within the supplied syllabus edition.")
-        syllabus = self.insert("syllabus", awarding_body=exam.exam_board, code=exam.syllabus[0],
-                               qualification=exam.qualification[0], title=exam.subject[0])
-        edition_id = self.insert("syllabus_edition", syllabus_id=syllabus, first_exam_year=first,
-                                 last_exam_year=last, publication_version="1")
-        form = self.insert("assessment_format", format_key="cambridge-written", format_revision="1",
-                           description=format_match[1])
+        existing = self.conn.execute("SELECT id FROM syllabus WHERE awarding_body=? AND code=?",
+                                     (exam.exam_board, exam.syllabus[0])).fetchone()
+        syllabus = existing[0] if existing else self.insert(
+            "syllabus", awarding_body=exam.exam_board, code=exam.syllabus[0],
+            qualification=exam.qualification[0], title=exam.subject[0])
+        existing = self.conn.execute("""SELECT id FROM syllabus_edition WHERE syllabus_id=?
+            AND first_exam_year=? AND last_exam_year=? AND publication_version IN ('1','unverified')
+            ORDER BY publication_version='1' DESC LIMIT 1""", (syllabus, first, last)).fetchone()
+        edition_id = existing[0] if existing else self.insert(
+            "syllabus_edition", syllabus_id=syllabus, first_exam_year=first,
+            last_exam_year=last, publication_version="1")
+        existing = self.conn.execute("SELECT id FROM assessment_format WHERE format_key=? AND format_revision=?",
+                                     ("cambridge-written", "1")).fetchone()
+        form = existing[0] if existing else self.insert(
+            "assessment_format", format_key="cambridge-written", format_revision="1", description=format_match[1])
         printed_maximum = int(maximum[1]) if maximum else None
         paper = self.insert("paper", exam_year=year, series_code=exam.session, maximum_marks=printed_maximum)
         self.insert("paper_entry", paper_id=paper, edition_id=edition_id, exam_year=year,

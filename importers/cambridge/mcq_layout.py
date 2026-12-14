@@ -263,13 +263,15 @@ def horizontal_clusters(boxes, gap):
 
 
 def path_bounds(path):
-    """Include line endpoints omitted from a compound path's reported bounds."""
+    """Include omitted line endpoints and the full extent of stroked paths."""
     boxes = [path["bbox"]]
     for item in path["items"]:
         if item[0] == "l":
             for point in item[1:]:
                 boxes.append((point.x, point.y, point.x, point.y))
-    return union(boxes)
+    x0, y0, x1, y1 = union(boxes)
+    pad = (path.get("width") or 0) / 2 if path["type"] in {"s", "fs"} else 0
+    return x0 - pad, y0 - pad, x1 + pad, y1 + pad
 
 
 def option_stroke_boxes(path):
@@ -394,6 +396,31 @@ def leader_owner(box, figures, paths):
     return next(iter(owners.values())) if len(owners) == 1 else None
 
 
+def arrowhead_owner(box, figures, paths):
+    """Associate a label immediately beyond a figure's filled arrow tip."""
+    height = box[3] - box[1]
+    owners = {}
+    for path in paths:
+        items = path["items"]
+        if path["type"] != "f" or len(items) != 3 or any(item[0] != "l" for item in items):
+            continue
+        points = [item[1] for item in items]
+        for figure in figures:
+            if box[0] >= figure.box[2]:
+                tip = max(points, key=lambda point: point.x)
+                gap = box[0] - tip.x
+            elif box[2] <= figure.box[0]:
+                tip = min(points, key=lambda point: point.x)
+                gap = tip.x - box[2]
+            else:
+                continue
+            if (0 <= gap <= height and box[1] <= tip.y <= box[3]
+                    and figure.box[0] <= tip.x <= figure.box[2]
+                    and figure.box[1] <= tip.y <= figure.box[3]):
+                owners[id(figure)] = figure
+    return next(iter(owners.values())) if len(owners) == 1 else None
+
+
 def link_left_axis_caption(graph, layout, lines, labels):
     """Associate a detached axis title and its units with the graph's left ticks."""
     left_ticks = [block for block in labels if block.box[2] <= graph.box[0]
@@ -511,6 +538,8 @@ def question_layout(bounds, lines, drawings, images, tables):
         owner = min(label_candidates, key=lambda figure: abs(centre(figure.box)[0] - centre(box)[0]), default=None)
         if owner is None and not wrapped_stem and number not in marker_lines and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":")):
             owner = leader_owner(box, [figure for figure in figures if figure.choice == key], available)
+            if owner is None:
+                owner = arrowhead_owner(box, [figure for figure in figures if figure.choice == key], available)
         if owner is not None and number in marker_lines and regular:
             owner = None
         block = Block("text", box, (number,), key, owner)

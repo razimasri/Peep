@@ -52,6 +52,7 @@ def extract_into(conn, source, library, route, *, scheme=None, router_path="auto
     from .extraction_versions import ensure_provenance_schema
     ensure_provenance_schema(conn)
     first_new_run = conn.execute("SELECT coalesce(max(id),0) FROM extraction_run").fetchone()[0]
+    first_new_edition = conn.execute("SELECT coalesce(max(id),0) FROM syllabus_edition").fetchone()[0]
     with pymupdf.open(source) as pdf:
         valid, metadata = meta_data_check(source, pdf[0].get_text())
     if not valid:
@@ -115,7 +116,7 @@ def extract_into(conn, source, library, route, *, scheme=None, router_path="auto
     for run, raw in conn.execute("SELECT id,configuration_json FROM extraction_run WHERE id>?", (first_new_run,)).fetchall():
         conn.execute("UPDATE extraction_run SET configuration_json=? WHERE id=?", (json.dumps({**json.loads(raw), **configuration}), run))
     if route.provisional_edition:
-        conn.execute("UPDATE syllabus_edition SET publication_version='unverified' WHERE id IN "
+        conn.execute("UPDATE syllabus_edition SET publication_version='unverified' WHERE id>? AND id IN "
                      "(SELECT pe.edition_id FROM paper_entry pe JOIN paper_document pd ON pd.paper_id=pe.paper_id "
-                     "JOIN extraction_run er ON er.document_id=pd.document_id WHERE er.id>?)", (first_new_run,))
+                     "JOIN extraction_run er ON er.document_id=pd.document_id WHERE er.id>?)", (first_new_edition, first_new_run))
     return configuration

@@ -17,6 +17,15 @@ SCHEMA = Path(__file__).resolve().parents[1] / "schema/question_bank.sql"
 
 
 class LibraryTests(unittest.TestCase):
+    def test_written_paper_reuses_existing_syllabus_from_prior_result(self):
+        prior = extract_document(question_pdf(), '0654_m25_qp_12.pdf')
+        self.assertNotEqual(prior['status'], 'failed', prior['errors'])
+        result = extract_document(written_pdf(), '0654_s25_qp_32.pdf', prior_result=prior)
+        self.assertNotEqual(result['status'], 'failed', result['errors'])
+        self.assertEqual(len(result['records']['syllabus']), 1)
+        self.assertEqual(len(result['records']['paper']), 2)
+        self.assertEqual(result['records']['syllabus_edition'][0], prior['records']['syllabus_edition'][0])
+
     def test_append_preserves_approved_content_and_archive(self):
         with TemporaryDirectory() as directory:
             folder = Path(directory)

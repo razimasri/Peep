@@ -81,6 +81,9 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
         if (stored) bank.matches.set(item.sha256, stored);
       }
+      // A failed extraction must leave every staged source in the intake folder,
+      // even when its source and failure diagnostics were saved successfully.
+      if (failure) return "";
       try { await cleanupIntake(bank, repository, documents, paths); return ""; }
       catch (error) { return " Intake cleanup pending: " + error.message; }
     } catch (error) {

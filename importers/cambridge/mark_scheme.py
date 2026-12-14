@@ -22,13 +22,15 @@ def reading_coordinates(data):
     if not rotation:
         return data
     result = deepcopy(data)
+    if rotation in (90, 270):
+        result["width"], result["height"] = data["height"], data["width"]
 
     def point(x, y):
         if rotation == 90:
-            return data["width"] - y, x
+            return data["height"] - y, x
         if rotation == 180:
             return data["width"] - x, data["height"] - y
-        return y, data["height"] - x
+        return y, data["width"] - x
 
     def box(bounds):
         points = [point(x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
@@ -202,7 +204,13 @@ def store_scheme(store, document, run, evidence, *, paper=None):
         row = store.insert("mark_entry", scheme_id=scheme, position=position,
                            **{k: entry[k] for k in ("printed_label", "maximum_marks", "answer_text", "guidance_text")},
                            rules_json=json.dumps(entry["rules"], ensure_ascii=False))
-        region = store.region(document, entry["rules"]["source"]["page_index"], entry["bbox"])
+        source = entry["rules"]["source"]
+        page = source["page_index"]
+        # Analysis can use rotated display coordinates; source regions always
+        # refer to the original unrotated page and retained line geometry.
+        box = (union(semantic[page][k]["bbox"] for k in source["line_ids"])
+               if source.get("region_coordinates") == "displayed_page" else entry["bbox"])
+        region = store.region(document, page, box)
         store.insert("mark_entry_source", entry_id=row, position=0, region_id=region)
     store.issues.extend(result["issues"])
     align_scheme(store.conn, scheme, paper)

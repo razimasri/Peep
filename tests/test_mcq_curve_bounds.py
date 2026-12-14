@@ -6,6 +6,12 @@ from importers.cambridge.mcq_layout import graphic_blocks, path_bounds
 
 
 class CurveBoundsTests(unittest.TestCase):
+    def test_stroke_width_is_included_in_figure_bounds(self):
+        path = {"bbox": (20, 20, 80, 80), "type": "fs", "width": 2, "items": []}
+        self.assertEqual(path_bounds(path), (19, 19, 81, 81))
+        self.assertEqual(graphic_blocks((0, 0, 100, 100), [path], [], {}, False)[0].box,
+                         (19, 19, 81, 81))
+
     def test_compound_path_includes_line_endpoint_missing_from_reported_bounds(self):
         path = {"bbox": (20, 20, 80, 80), "type": "s", "items": [
             ("c", pymupdf.Point(20, 40), pymupdf.Point(30, 20),
