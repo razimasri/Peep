@@ -483,7 +483,17 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
         items = graphics[key]
         text = " ".join(part.text_overrides.get(id(block), "") for block in part.blocks[page.number])
         if items and MATCH_REQUEST.search(text):
-            store_group(part, page.number, union(box for box, _ in items), [member for _, member in items], "matching")
+            box = union(box for box, _ in items)
+            headings = [block for block in part.blocks[page.number]
+                        if block.kind == "text" and block.owner is None
+                        and block.box[3] <= box[1]
+                        and box[1] - block.box[3] <= 3 * (block.box[3] - block.box[1])
+                        and box[0] <= centre(block.box)[0] <= box[2]
+                        and part.text_overrides.get(id(block), "")
+                        and not part.text_overrides.get(id(block), "").endswith((".", "?", ":"))]
+            if headings:
+                box = union([box, *(block.box for block in headings)])
+            store_group(part, page.number, box, [member for _, member in items], "matching")
             continue
         for top, bottom, kind in windows[key]:
             panels = [(box, member) for box, member in items if top <= centre(box)[1] <= bottom]

@@ -277,7 +277,8 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (!block.table && block.runs.length) {
       const paragraph = element("p");
       for (const { text, latex } of block.runs) paragraph.append(latex != null
-        ? mathElement(latex, { display: block.kind === "equation" }) : document.createTextNode(text ?? ""));
+        ? mathElement(latex, { display: block.kind === "equation", sourceSpans: block.source_spans })
+        : document.createTextNode(text ?? ""));
       parent.append(paragraph);
     }
     if (block.table) {
