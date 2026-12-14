@@ -51,10 +51,21 @@ class RepositoryTests(unittest.TestCase):
             self.assertTrue(database.is_file())
             managed = bank / "import"
             managed.mkdir()
-            staged = managed / intake.name
+            staged = managed / "archive" / "2026" / intake.name
+            staged.parent.mkdir(parents=True)
+            retained = managed / "archive" / "notes.txt"
+            retained.write_text("Keep this file", encoding="utf-8")
             staged.write_bytes(intake.read_bytes())
             finish_sources(database, library, [staged, intake], intake=managed)
             self.assertFalse(staged.exists())
+            self.assertFalse(staged.parent.exists())
+            self.assertTrue(retained.exists())
+            retained.unlink()
+            staged.parent.mkdir()
+            staged.write_bytes(intake.read_bytes())
+            finish_sources(database, library, [staged], intake=managed)
+            self.assertFalse((managed / "archive").exists())
+            self.assertTrue(managed.is_dir())
             self.assertTrue(intake.exists())
             saved = next(library.rglob("*.pdf"))
             finish_sources(database, library, [saved])

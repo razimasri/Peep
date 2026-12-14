@@ -483,6 +483,24 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         };
         actions.append(link);
       }
+      if (job.state === "failed") {
+        for (const [source, label] of [[job.document, "Open file"], [job.scheme, "Open mark scheme"]]) {
+          if (!source?.file) continue;
+          const isPdf = source.classification.media_type === "application/pdf";
+          job.sourceURLs ??= new Map();
+          if (!job.sourceURLs.has(source.file)) {
+            const type = isPdf ? "application/pdf" : "application/octet-stream";
+            job.sourceURLs.set(source.file, URL.createObjectURL(source.file.slice(0, source.file.size, type)));
+          }
+          const link = element("a", isPdf ? label : "Download original");
+          link.href = job.sourceURLs.get(source.file);
+          if (isPdf) {
+            link.target = "_blank";
+            link.rel = "noopener";
+          } else link.download = source.file.name;
+          actions.append(link);
+        }
+      }
       if (job.state === "failed" || job.state === "cancelled") {
         job.retryButton = button("Review and retry", () => retry(job));
         job.retryButton.disabled = Boolean(working) || checking;
@@ -826,6 +844,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       $("watch-status").textContent = "Watching the library for changes.";
       entries = [];
       review = [];
+      for (const job of jobs) {
+        for (const url of job.sourceURLs?.values() ?? []) URL.revokeObjectURL(url);
+      }
       jobs.length = 0;
       currentBatch = [];
       importRequested = false;

@@ -58,7 +58,20 @@ export async function cleanupIntake(bank, readStored, documents, paths) {
     const names = parts(source.path);
     const name = names.pop();
     let directory = bank.handle;
-    for (const segment of names) directory = await directory.getDirectoryHandle(segment);
+    const parents = [];
+    for (const segment of names) {
+      parents.push({ parent: directory, name: segment });
+      directory = await directory.getDirectoryHandle(segment);
+    }
     await directory.removeEntry(name);
+    // Remove only empty ancestors, preserving the bank's import directory.
+    for (let index = parents.length - 1; index > 0; index--) {
+      const { parent, name } = parents[index];
+      try { await parent.removeEntry(name); }
+      catch (error) {
+        if (error.name === "InvalidModificationError") break;
+        if (error.name !== "NotFoundError") throw error;
+      }
+    }
   }
 }

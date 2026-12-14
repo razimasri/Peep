@@ -1,4 +1,5 @@
 """Write schema records and deduplicated assets to a local library."""
+import errno
 import hashlib
 import sqlite3
 from contextlib import closing
@@ -26,6 +27,7 @@ def source_path(metadata):
 
 def finish_sources(database, library, sources, *, intake=None):
     """Verify publication. Only the folder importer owns its staged intake copies."""
+    intake_root = intake.resolve() if intake is not None else None
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         for source in sources:
             source = Path(source).resolve()
@@ -41,8 +43,18 @@ def finish_sources(database, library, sources, *, intake=None):
                 raise RuntimeError(f"Import committed, but repository verification failed for {source}.")
             if source.read_bytes() != original:
                 raise RuntimeError(f"Import committed, but the intake file changed: {source}.")
-            if intake is not None and source.is_relative_to(intake.resolve()):
+            if intake_root is not None and source.is_relative_to(intake_root):
                 source.unlink()
+                parent = source.parent
+                while parent != intake_root:
+                    try:
+                        parent.rmdir()
+                    except OSError as error:
+                        if error.errno in (errno.ENOTEMPTY, errno.EEXIST):
+                            break
+                        if error.errno != errno.ENOENT:
+                            raise
+                    parent = parent.parent
 
 
 def read_database(path):
