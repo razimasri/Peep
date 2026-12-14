@@ -55,12 +55,16 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     const handle = bank.dbHandle;
     await checkSidecars(bank.dbDirectory, handle.name);
-    const writer = await handle.createWritable({ mode: "exclusive" });
+    let stage = 'opening the library for saving';
+    let writer;
     try {
+      writer = await handle.createWritable({ mode: "exclusive" });
+      stage = 'reading the library before saving';
       const original = await readFileSnapshot(() => handle.getFile(), 'library database');
       const bytes = await original.arrayBuffer();
       const baseline = await digest(new Blob([bytes]));
       const repository = await bank.handle.getDirectoryHandle("repository", { create: true });
+      stage = 'checking repository paths';
       for (const item of sources) {
         const preferred = result?.records.local_file.find(row => row.sha256 === item.sha256)?.relative_path ?? item.relative_path;
         item.relative_path = await sourcePath(repository, preferred, item.sha256);
@@ -75,20 +79,27 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
           binary += String.fromCharCode(...contents.subarray(offset, offset + 32768));
         file_blobs[sha256] = btoa(binary);
       }
+      stage = 'preparing the library update';
       const { image, paths } = await client.prepareLibrary(bytes, {
         records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure, file_blobs,
       });
       for (const sha256 of sourceHashes) {
         if (cancelled()) throw new Error("Save cancelled.");
+        stage = `checking or saving repository file ${paths[sha256]}`;
         await publish(repository, paths[sha256], blobs.get(sha256), sha256);
       }
       const expected = await digest(new Blob([image]));
+      stage = 'writing the library update';
       await writer.write(image);
+      stage = 'checking the library before publication';
       await checkSidecars(bank.dbDirectory, handle.name);
       if (await digest(await readFileSnapshot(() => handle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during saving. Reopen it and retry.");
       if (cancelled()) throw new Error("Save cancelled.");
+      stage = 'publishing the library update';
       await writer.close();
+      stage = 'verifying the published library';
       if (await digest(await readFileSnapshot(() => handle.getFile(), 'saved library database')) !== expected) throw new Error("Could not confirm the saved library. Reopen it before retrying.");
+      stage = 'reloading the published library';
       await bank.reload();
       for (const item of documents) {
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
@@ -100,7 +111,10 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       try { await cleanupIntake(bank, path => bank.files.repositoryFile(path), documents, paths); return ""; }
       catch (error) { return " Intake cleanup pending: " + error.message; }
     } catch (error) {
-      await writer.abort().catch(() => {});
+      await writer?.abort().catch(() => {});
+      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
+        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
+      }
       throw error;
     }
   });
@@ -111,17 +125,31 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
 export async function publishMaintenanceState(bank, client, candidate, state, message = "") {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-    const writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
+    let stage = 'opening the library for a maintenance checkpoint';
+    let writer;
     try {
+      writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
+      stage = 'reading the library for a maintenance checkpoint';
       const bytes = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
       const baseline = await digest(new Blob([bytes]));
+      stage = 'preparing a maintenance checkpoint';
       const { image } = await client.prepareLibrary(bytes, state === 'align'
         ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } });
+      stage = 'writing a maintenance checkpoint';
       await writer.write(image);
+      stage = 'checking the library before the maintenance checkpoint';
       await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
       if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during maintenance checkpoint.");
+      stage = 'publishing a maintenance checkpoint';
       await writer.close();
+      stage = 'verifying the maintenance checkpoint';
       if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'saved library database')) !== await digest(new Blob([image]))) throw new Error("Could not verify maintenance checkpoint.");
-    } catch (error) { await writer.abort().catch(() => {}); throw error; }
+    } catch (error) {
+      await writer?.abort().catch(() => {});
+      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
+        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
+      }
+      throw error;
+    }
   });
 }

@@ -137,57 +137,72 @@ export function installWhiskers({ busy, refresh }) {
     phaseLabel = 'Preparing document';
     diagnostic = candidate.name;
     render();
-    await publishMaintenanceState(bank, client, candidate, 'running');
-    if (candidate.action === 'align') {
-      diagnostic = `Aligning ${candidate.name}`;
-      render();
-      await publishMaintenanceState(bank, client, candidate, 'align');
-      updated++;
-      await refresh();
-      return;
-    }
-    const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
-    if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
-    let source = await original(document);
-    let scheme = null, prior = null, options = candidate.options;
-    if (candidate.kind === 'mark_scheme') {
-      // The existing incremental MCQ path reuses the saved QP instead of
-      // extracting it again. No browser extraction rules or substitute parser.
-      const qp = bank.documents.find(d => candidate.dependencies.includes(d.id));
-      if (qp) {
-        prior = await savedExtraction(bank, client, qp);
-        if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
-        scheme = source;
-        source = await original(qp);
-        const mcq = candidate.pipeline === 'mark_scheme' || (!candidate.pipeline &&
-          Object.hasOwn(qp.runs?.at(-1)?.components ?? {}, 'mcq_layout'));
-        options = { ...options, prior_result: prior, ...(mcq ? { scheme_pipeline: 'mark_scheme' } : {}) };
-      } else if (candidate.pipeline === 'mark_scheme') {
-        throw new Error('MCQ scheme needs a question-paper extraction in the library.');
+    let stage = 'Starting maintenance checkpoint';
+    try {
+      await publishMaintenanceState(bank, client, candidate, 'running');
+      if (candidate.action === 'align') {
+        stage = 'Aligning the mark scheme';
+        diagnostic = `Aligning ${candidate.name}`;
+        render();
+        await publishMaintenanceState(bank, client, candidate, 'align');
+        updated++;
+        await refresh();
+        return;
       }
+      const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
+      if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
+      stage = 'Reading the original PDF';
+      let source = await original(document);
+      let scheme = null, prior = null, options = candidate.options;
+      if (candidate.kind === 'mark_scheme') {
+        // The existing incremental MCQ path reuses the saved QP instead of
+        // extracting it again. No browser extraction rules or substitute parser.
+        const qp = bank.documents.find(d => candidate.dependencies.includes(d.id));
+        if (qp) {
+          stage = 'Reading the saved question paper';
+          prior = await savedExtraction(bank, client, qp);
+          if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
+          scheme = source;
+          stage = 'Reading the original question paper';
+          source = await original(qp);
+          const mcq = candidate.pipeline === 'mark_scheme' || (!candidate.pipeline &&
+            Object.hasOwn(qp.runs?.at(-1)?.components ?? {}, 'mcq_layout'));
+          options = { ...options, prior_result: prior, ...(mcq ? { scheme_pipeline: 'mark_scheme' } : {}) };
+        } else if (candidate.pipeline === 'mark_scheme') {
+          throw new Error('MCQ scheme needs a question-paper extraction in the library.');
+        }
+      }
+      diagnostic = `Updating ${candidate.name}`;
+      render();
+      let result;
+      extracting = true;
+      render();
+      stage = 'Extracting the document';
+      try { result = await client.extract(source.file, scheme?.file ?? null, options); }
+      finally { extracting = false; }
+      const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
+        result.runs?.every(run => run.state === 'succeeded');
+      if (result.status !== 'succeeded' && !pendingScheme) {
+        const reasons = (result.runs ?? []).flatMap(run => run.diagnostics ?? []).slice(0, 5)
+          .map(item => [item.question ? `Question ${item.question}` : '', item.reason ?? item.kind ?? JSON.stringify(item)]
+            .filter(Boolean).join(': '));
+        throw new Error(result.errors?.map(e => e.message).join('; ') ||
+          `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
+      }
+      diagnostic = `Saving ${candidate.name}`;
+      phaseLabel = 'Saving to library';
+      render();
+      stage = 'Saving the extraction';
+      await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
+      updated++;
+      stage = 'Refreshing the library';
+      await refresh();
+    } catch (error) {
+      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
+        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
+      }
+      throw error;
     }
-    diagnostic = `Updating ${candidate.name}`;
-    render();
-    let result;
-    extracting = true;
-    render();
-    try { result = await client.extract(source.file, scheme?.file ?? null, options); }
-    finally { extracting = false; }
-    const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
-      result.runs?.every(run => run.state === 'succeeded');
-    if (result.status !== 'succeeded' && !pendingScheme) {
-      const reasons = (result.runs ?? []).flatMap(run => run.diagnostics ?? []).slice(0, 5)
-        .map(item => [item.question ? `Question ${item.question}` : '', item.reason ?? item.kind ?? JSON.stringify(item)]
-          .filter(Boolean).join(': '));
-      throw new Error(result.errors?.map(e => e.message).join('; ') ||
-        `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
-    }
-    diagnostic = `Saving ${candidate.name}`;
-    phaseLabel = 'Saving to library';
-    render();
-    await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
-    updated++;
-    await refresh();
   }
   function setRequest(job, state, message = '') {
     job.state = state;
