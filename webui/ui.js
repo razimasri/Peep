@@ -81,12 +81,12 @@ export function button(label, action) {
   return node;
 }
 
-export function diagnosticDetails(summary, report) {
+export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics") {
   const details = element("details");
   const text = JSON.stringify(report, null, 2);
   const status = element("span");
   status.setAttribute("role", "status");
-  const copy = button("Copy diagnostics", async () => {
+  const copy = button(copyLabel, async () => {
     try {
       await navigator.clipboard.writeText(text);
       status.textContent = "Copied";

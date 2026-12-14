@@ -186,7 +186,7 @@ export function installWhiskers({ busy, refresh }) {
         const reasons = (result.runs ?? []).flatMap(run => run.diagnostics ?? []).slice(0, 5)
           .map(item => [item.question ? `Question ${item.question}` : '', item.reason ?? item.kind ?? JSON.stringify(item)]
             .filter(Boolean).join(': '));
-        throw new Error(result.errors?.map(e => e.message).join('; ') ||
+        throw new Error(result.errors?.map(e => [e.type, e.message].filter(Boolean).join(': ')).join('; ') ||
           `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
       }
       diagnostic = `Saving ${candidate.name}`;
@@ -198,10 +198,7 @@ export function installWhiskers({ busy, refresh }) {
       stage = 'Refreshing the library';
       await refresh();
     } catch (error) {
-      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
-        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
-      }
-      throw error;
+      throw new Error(`${stage}: ${error.message}`, { cause: error });
     }
   }
   function setRequest(job, state, message = '') {
@@ -281,7 +278,7 @@ export function installWhiskers({ busy, refresh }) {
             dep && !skipped.has(dep.document_id) && !dep.failure && !dep.blocked && (!dep.manual || pending.has(dep.document_id)));
           if (candidate) {
             request = pending.get(candidate.document_id);
-            setRequest(job, 'Queued', `Waiting for ${candidate.name}`);
+            setRequest(job, 'Queued', 'Waiting for question paper');
             break;
           }
           setRequest(job, 'Needs attention', 'Its question paper was skipped or needs attention. Update the paper, then request the scheme again.');
@@ -354,8 +351,9 @@ export function installWhiskers({ busy, refresh }) {
       if (queuedRequests().some(job => job.id === source.id)) return '';
       skipped.delete(source.id);
       requests.get(source.id)?.row.remove();
-      const row = element('li');
-      const note = element('p', '', 'muted');
+      const row = element('li', '', 'whiskers-queue-row');
+      const summary = element('div', '', 'whiskers-queue-summary');
+      const note = element('span', '', 'muted');
       note.setAttribute('role', 'status');
       const controls = element('div', '', 'actions whiskers-queue-controls');
       const up = element('button', '↑');
@@ -379,7 +377,8 @@ export function installWhiskers({ busy, refresh }) {
         render();
       };
       controls.append(up, down, remove);
-      row.append(element('strong', source.name), note, controls);
+      summary.append(element('strong', source.name), note);
+      row.append(summary, controls);
       requestList.prepend(row);
       requests.set(source.id, job);
       setRequest(job, 'Queued');

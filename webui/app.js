@@ -12,7 +12,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
-import { button, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, diagnosticDetails, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
@@ -436,11 +436,10 @@ function renderMaterial() {
     else panel.append(element("p", "No original is linked to this question.", "muted"));
     if (detail.run) {
       const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;
-      const record = element("details");
-      record.append(element("summary", "Extraction record"), element("pre", JSON.stringify({
+      const record = diagnosticDetails("Extraction record", {
         profile: profile_key, importer_version, components: JSON.parse(components_json ?? "{}"),
         diagnostics: JSON.parse(diagnostics_json),
-      }, null, 2)));
+      }, "Copy extraction record");
       panel.append(record);
     }
     return;
