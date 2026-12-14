@@ -53,6 +53,7 @@ def body_line(line):
             and not EXAMINER_HEADING.fullmatch(text)
             and not re.match(r"^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|"
                              r"Please turn over for Question \d+\.?$|"
+                             r"Question \d+ starts on page \d+\.?$|"
                              r"\d{4}/\d{2}/[A-Z]/|[#*]\s*\d{4,})", text, re.I))
 
 
@@ -342,6 +343,43 @@ def raster_answer_lines(images):
             yield run
 
 
+def grid_labels(box, blocks, text):
+    """Find scale ticks and adjacent axis titles around a detected graph grid."""
+    left, top, right, bottom = box
+    candidates = [b for b in blocks if b.kind == "text" and b.owner is None]
+    ticks = []
+    for block in candidates:
+        value = text.get(id(block), "").strip()
+        x0, y0, x1, y1 = block.box
+        h = y1 - y0
+        if not re.fullmatch(r"[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)", value) or h <= 0:
+            continue
+        x, y = centre(block.box)
+        if ((0 <= left - x1 <= h and top - h <= y <= bottom + h)
+                or (left - h <= x <= right + h and 0 <= y0 - bottom <= h)):
+            ticks.append(block)
+    if len(ticks) < 2:
+        return []
+    labels = list(ticks)
+    left_ticks = [b for b in ticks if b.box[2] <= left]
+    for block in candidates:
+        if block in labels:
+            continue
+        value = text.get(id(block), "").strip()
+        x0, y0, x1, y1 = block.box
+        h = y1 - y0
+        x, y = centre(block.box)
+        if not value or len(value) > 35 or value.endswith(("?", ".", ":")) or h <= 0:
+            continue
+        left_title = (left_ticks and x1 <= min(t.box[0] for t in left_ticks)
+                      and min(t.box[0] for t in left_ticks) - x1 <= 2 * h
+                      and abs(y - (top + bottom) / 2) <= 2 * h)
+        bottom_title = (left <= x <= right and 0 <= y0 - bottom <= 2 * h)
+        if left_title or bottom_title:
+            labels.append(block)
+    return labels
+
+
 def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), margin=None):
     parts = {id(part): part for _, part in boundaries if part is not None}
     windows = {key: figure_windows(part, page.number) for key, part in parts.items()}
@@ -363,8 +401,28 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
         ids = tuple(n for n, line in lines.items() if within(box, line["bbox"]))
         block = Block("graph" if graph else "table", box, ids, cells=None if graph else rows)
         previous = part.blocks[page.number]
+        if graph:
+            # A grid is artwork, not a semantic table: retain text as separate
+            # blocks and link text inside the grid as well as its axis labels.
+            block.lines = ()
+            labels = [item for item in previous if item.kind == "text" and item.owner is None
+                      and within(box, item.box)]
+            labels += [item for item in grid_labels(box, previous, part.text_overrides)
+                       if item not in labels]
+            for label in labels:
+                label.owner = block
+            if labels:
+                block.box = union([box, *(label.box for label in labels)])
+            part.blocks[page.number] = previous + [block]
+            continue
+        table_has_leaders = not graph and any(
+            DOTS.search(cell or "") for row in rows for cell in row
+        )
         part.blocks[page.number] = [
-            item for item in previous if item.kind == "response_space" or not set(item.lines).intersection(ids)
+            item for item in previous
+            if (item.kind == "response_space" and not (
+                table_has_leaders and set(item.lines).intersection(ids) and within(box, item.box)
+            )) or (item.kind != "response_space" and not set(item.lines).intersection(ids))
         ] + [block]
         part.text_overrides[id(block)] = "\n".join(normalize(lines[n]) for n in ids)
 

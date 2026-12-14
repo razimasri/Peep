@@ -522,6 +522,8 @@ def question_layout(bounds, lines, drawings, images, tables):
         layout.extend(choice_captions(figures, lines, markers, assigned))
 
     previous_stem = None
+    first_line = next(iter(lines.values()), None)
+    stem_left = (first_line.get("content_box", first_line["bbox"])[0] if first_line else None)
     for number, line in lines.items():
         if number in assigned:
             continue
@@ -531,6 +533,12 @@ def question_layout(bounds, lines, drawings, images, tables):
             key = choice_for(box, markers)
         text = normalize(line)
         height = box[3] - box[1]
+        # Complete sentences aligned with the question's opening line are
+        # body text, even when a diagram's bounds reach into that line.
+        stem_sentence = (key is None and stem_left is not None
+                         and abs(box[0] - stem_left) <= height * .5
+                         and text[:1].isupper() and text.endswith(".")
+                         and len(re.findall(r"[^\W\d_]+", text)) >= 3)
         wrapped_stem = (
             key is None and previous_stem is not None and text[:1].islower()
             and previous_stem.box[0] - 2 <= box[0] <= previous_stem.box[0] + height
@@ -538,12 +546,12 @@ def question_layout(bounds, lines, drawings, images, tables):
             and not normalize(lines[previous_stem.lines[0]]).endswith((".", "?", "!", ":"))
         )
         label_candidates = [figure for figure in figures
-                            if not wrapped_stem
+                            if not wrapped_stem and not stem_sentence
                             and (figure.choice == key or (not regular and number in marker_lines))
                             and within(figure.box, box, 32)
                             and len(text) <= 45 and not text.endswith("?")]
         owner = min(label_candidates, key=lambda figure: abs(centre(figure.box)[0] - centre(box)[0]), default=None)
-        if owner is None and not wrapped_stem and number not in marker_lines and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":")):
+        if owner is None and not wrapped_stem and not stem_sentence and number not in marker_lines and 0 < len(text) <= 45 and not text.endswith(("?", ".", ":")):
             owner = leader_owner(box, [figure for figure in figures if figure.choice == key], available)
             if owner is None:
                 owner = arrowhead_owner(box, [figure for figure in figures if figure.choice == key], available)

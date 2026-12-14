@@ -186,8 +186,10 @@ export function readQuestion(database, revision) {
   }
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
     const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
-    const typography = JSON.parse(payload).typography;
+    const parsedPayload = JSON.parse(payload);
+    const typography = parsedPayload.typography;
     if (Array.isArray(typography)) block.typography = typography;
+    if (Array.isArray(parsedPayload.source_spans)) block.source_spans = parsedPayload.source_spans;
     if (kind === "response_space") block.response_shape = JSON.parse(payload).response_shape ?? null;
     if (kind === "table") {
       const parsed = JSON.parse(payload);

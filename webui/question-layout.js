@@ -79,6 +79,14 @@ export function nativeTable(model) {
   return table;
 }
 
+export function labelFontSize(lineHeight, spans = []) {
+  if (!Array.isArray(spans)) spans = [];
+  const sizes = spans.filter(s => /\S/.test(s.text ?? "") && Number.isFinite(s.size) && s.size > 0).map(s => s.size);
+  const sourceSize = sizes.length && Math.max(...sizes) <= Math.min(...sizes) * 1.1
+    ? Math.min(...sizes) / 1.25 : Infinity;
+  return Math.min(12, lineHeight / 1.25, sourceSize);
+}
+
 export function compositeFigure(block, parent, blocks, image, current) {
   if (!block.asset || block.regions?.length !== 1) return false;
   const region = block.regions[0];
@@ -109,7 +117,9 @@ export function compositeFigure(block, parent, blocks, image, current) {
     const text = element("div");
     const lines = runs.map(run => run.text ?? run.latex ?? "").join("").split("\n");
     const lineHeight = (b-y)/Math.max(1, lines.length);
-    const size = Math.min(12, lineHeight/1.25);
+    // Font bounding boxes can vary between PDF fonts even at the same point
+    // size. Do not let an unusually tall box enlarge an otherwise uniform label.
+    const size = labelFontSize(lineHeight, label.source_spans);
     text.style.cssText = `font-size:${size}px;line-height:${lineHeight}px;white-space:pre;overflow-wrap:normal`;
     foreign.style.overflow = "visible";
     fittedLabels.push({text, size, width:r-x, height:b-y});
@@ -184,6 +194,7 @@ export function spatialQuestion(question, records) {
   for (const components of grouped.values()) for (const c of components) {
     const block=blocks.get(c.label_block_id), source=sourceBlocks.get(c.label_block_id);
     if (!block || !source || block.spatial_runs) continue;
+    try { block.source_spans = JSON.parse(source.payload_json ?? "{}").source_spans; } catch { /* Legacy payload. */ }
     const characters=Array.from(source.plain_text ?? ''), runs=[];
     let position=0;
     for (const m of (records.content_math ?? []).filter(m=>m.block_id===block.id).sort((a,b)=>a.char_start-b.char_start)) {
