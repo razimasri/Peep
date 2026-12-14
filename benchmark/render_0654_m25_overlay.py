@@ -706,7 +706,7 @@ def paint_stored_figures(page, items, layer, library, replays):
         if replay is None:
             continue
         rect = pymupdf.Rect(item.box)
-        native = (library / replay.asset).read_bytes()
+        native = replay.data if replay.data is not None else (library / replay.asset).read_bytes()
         bitmap = render_tonal_svg(native, rect.width)
         draw_tonal_figure(page, bitmap, rect, layer=layer)
         if item.kind in FIGURES:

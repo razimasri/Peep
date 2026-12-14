@@ -14,6 +14,11 @@ CREATE TABLE local_file (
     byte_count INTEGER NOT NULL CHECK (byte_count >= 0)
 ) STRICT;
 
+CREATE TABLE file_content (
+    file_id INTEGER PRIMARY KEY REFERENCES local_file(id),
+    content BLOB NOT NULL
+) STRICT;
+
 CREATE TABLE document (
     id INTEGER PRIMARY KEY,
     file_id INTEGER NOT NULL UNIQUE REFERENCES local_file(id),

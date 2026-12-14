@@ -12,6 +12,20 @@ from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, cho
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_question_content_bounds_exclude_leading_space_after_number(self):
+        marker = {"text": "13", "size": 11, "bbox": (10, 10, 20, 21)}
+        spans = [{"text": "13", "bbox": (10, 10, 20, 21), "size": 11},
+                 {"text": " Question", "bbox": (20, 10, 90, 21), "size": 11}]
+        line = {"text": "13 Question", "bbox": (10, 10, 90, 21), "spans": spans}
+        glyphs = {(10, 10, 90, 21): [
+            ('1', (10, 10, 15, 21), (10, 20), 'Arial', 11),
+            (' ', (20, 10, 23, 21), (20, 20), 'Arial', 11),
+            ('Q', (29, 10, 37, 21), (29, 20), 'Arial', 11),
+            ('n', (85, 10, 90, 21), (85, 20), 'Arial', 11)]}
+        result = question_lines({'1': line}, (0, 0, 100, 30), marker, glyphs)
+        self.assertEqual(result['1']['content_box'], (29, 10, 90, 21))
+        self.assertEqual(result['1']['bbox'], (10, 10, 90, 21))
+
     def test_label_beside_filled_arrowhead_belongs_to_figure(self):
         figure = Block("figure", (20, 20, 100, 80))
         a, b, tip = pymupdf.Point(90, 45), pymupdf.Point(90, 55), pymupdf.Point(100, 50)

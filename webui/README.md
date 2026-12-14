@@ -84,8 +84,8 @@ has no classification evidence.
 
 1. Use **Open existing library** for a folder that already contains a Peep SQLite
    database. **Create a library** initializes an empty folder. Select it or make a
-   new folder in the system picker. Peep adds `database/bank.sqlite`, `import/`, and
-   `repository/` and opens the Questions workspace.
+   new folder in the system picker. Peep adds `database/bank.sqlite`, `repository/` and `import/`
+   and opens the Questions workspace.
 2. Choose **Import folder**, then **Copy an archive folder** to stage source files while
    preserving their folder hierarchy. You can also copy files into `import/` yourself.
    In the same view, **Add a PDF to the folder** copies one file into `import/`.
@@ -146,7 +146,8 @@ question when the library has a matching paper or series link.
 
 After **Saved to library**, the complete folder can be reopened by Peep or Python.
 Finish jobs and close other writers before backing up, moving or switching apps.
-Copy the whole folder, including `database/` and `repository/`. Use **Open existing
+Copy `database/bank.sqlite` and `repository/` to back up the library. This storage format requires a
+new library; re-import source documents from older libraries. Use **Open existing
 library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
@@ -180,28 +181,22 @@ run the workflow from `main` in **Actions**. The default standalone site is
 
 ## Processed originals
 
-Successful imports copy PDFs into the library repository, verify hashes,
-save assets and publish extraction records in the library SQLite file.
-Only then are matching originals removed from import/. Failed captures can publish
-their original and failure diagnostics for maintenance retries; failed publication
-keeps intake files. Failed cleanup is reported as pending. Files
-outside import/ are never deleted.
+Successful imports verify hashes and store original PDFs in `repository/`, and extracted
+graphics and records in SQLite. Only then are matching originals removed from
+`import/`. Failed imports remain in `import/`. Files outside it are never deleted.
 
 Canonical Python paths organise identified documents, for example:
 
 ```text
+database/bank.sqlite
 repository/
-  Cambridge/IGCSE/0654/2025/
-    0654_m25_qp_12.pdf
-    0654_m25_ms_12.pdf
-  assets/...
-  unclassified/<source-sha256>/<original-filename>.pdf
+import/
 ```
 
 Filenames retain series, document role, component and variant. Different bytes at
 an occupied PDF path receive numeric suffixes. Unidentified files use the hash
 fallback rather than an invented identity. SQLite preserves source paths,
-hashes, extraction results, diagnostics and provenance. The repository keeps original bytes after intake cleanup.
+hashes, extraction results, graphics, diagnostics and provenance. The repository keeps original source bytes.
 
 The library SQLite file records document identity and occurrences, including ZIP
 container relationships and source paths. Earlier repository JSON files remain

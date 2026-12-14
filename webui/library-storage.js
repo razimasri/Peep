@@ -60,15 +60,25 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       const baseline = await digest(new Blob([bytes]));
       const repository = await bank.handle.getDirectoryHandle("repository", { create: true });
       for (const item of sources) {
-        const preferred = result?.records.local_file.find((row) => row.sha256 === item.sha256)?.relative_path ?? item.relative_path;
+        const preferred = result?.records.local_file.find(row => row.sha256 === item.sha256)?.relative_path ?? item.relative_path;
         item.relative_path = await sourcePath(repository, preferred, item.sha256);
       }
+      const file_blobs = {};
+      const sourceHashes = new Set(sources.map(item => item.sha256));
+      for (const [sha256, blob] of blobs) {
+        if (sourceHashes.has(sha256)) continue;
+        const contents = new Uint8Array(await blob.arrayBuffer());
+        let binary = "";
+        for (let offset = 0; offset < contents.length; offset += 32768)
+          binary += String.fromCharCode(...contents.subarray(offset, offset + 32768));
+        file_blobs[sha256] = btoa(binary);
+      }
       const { image, paths } = await client.prepareLibrary(bytes, {
-        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure,
+        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure, file_blobs,
       });
-      for (const [sha256, path] of Object.entries(paths)) {
+      for (const sha256 of sourceHashes) {
         if (cancelled()) throw new Error("Save cancelled.");
-        await publish(repository, path, blobs.get(sha256), sha256);
+        await publish(repository, paths[sha256], blobs.get(sha256), sha256);
       }
       const expected = await digest(new Blob([image]));
       await writer.write(image);
@@ -77,6 +87,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       if (cancelled()) throw new Error("Save cancelled.");
       await writer.close();
       if (await digest(await handle.getFile()) !== expected) throw new Error("Could not confirm the saved library. Reopen it before retrying.");
+      await bank.reload();
       for (const item of documents) {
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
         if (stored) bank.matches.set(item.sha256, stored);
@@ -84,7 +95,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       // A failed extraction must leave every staged source in the intake folder,
       // even when its source and failure diagnostics were saved successfully.
       if (failure) return "";
-      try { await cleanupIntake(bank, repository, documents, paths); return ""; }
+      try { await cleanupIntake(bank, path => bank.files.repositoryFile(path), documents, paths); return ""; }
       catch (error) { return " Intake cleanup pending: " + error.message; }
     } catch (error) {
       await writer.abort().catch(() => {});

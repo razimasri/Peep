@@ -45,12 +45,13 @@ export async function sourcePath(root, preferred, sha256) {
   }
 }
 
-export async function cleanupIntake(bank, root, documents, paths) {
+export async function cleanupIntake(bank, readStored, documents, paths) {
   const intake = documents.map((doc) => ({ path: doc.intake_path, sha256: doc.sha256, repositoryPath: paths[doc.sha256] }));
   // Called only after the SQLite replacement has committed and been verified.
   for (const source of intake) {
     if (!source.path?.startsWith("import/")) continue;
-    if (await digest(await (await at(root, source.repositoryPath)).getFile()) !== source.sha256) throw new Error("Repository PDF changed; intake kept.");
+    const stored = await readStored(source.repositoryPath);
+    if (!stored || await digest(stored) !== source.sha256) throw new Error("Stored PDF changed; intake kept.");
     const original = await optional(bank.handle, source.path);
     if (!original) continue;
     if (await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");

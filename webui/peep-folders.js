@@ -13,7 +13,7 @@ export async function savedExtraction(bank, client, source) {
   if (!result) return null;
   for (const asset of result.assets) {
     const file = await bank.files.repositoryFile(asset.path);
-    if (!file || await digest(file) !== asset.sha256) throw new Error('Missing or changed repository asset: ' + asset.path);
+    if (!file || await digest(file) !== asset.sha256) throw new Error('Missing or changed database asset: ' + asset.path);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = '';
     for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
@@ -107,6 +107,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   let database = new SQL.Database(new Uint8Array(await (dbHandle ? await dbHandle.getFile() : file).arrayBuffer()));
   try {
     database.run("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;");
+    if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'")[0]?.values.length) {
+      throw new Error("This library uses separate files. Create a new library and re-import the sources.");
+    }
     const contents = readBank(database);
     let id;
     let storageIssue;
@@ -130,7 +133,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         database.close();
         database = next;
       },
-      ...contents, files: bankFiles(handle, entries),
+      ...contents, files: bankFiles(handle, entries, () => database),
       catalogueImage: () => database.export().buffer,
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),

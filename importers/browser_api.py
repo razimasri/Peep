@@ -95,6 +95,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
             # Relational snapshot is useful for parity and future persistence adapters.
             # Volatile run/revision timestamps are deliberately omitted from API v1.
             for (table,) in conn.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name"):
+                if table == 'file_content':
+                    continue
                 cursor = conn.execute(f'SELECT * FROM "{table}" ORDER BY rowid' if table not in {"paper_entry"} else f'SELECT * FROM "{table}"')
                 columns = [column[0] for column in cursor.description]
                 records[table] = [{key: value for key, value in zip(columns, row) if key not in {"created_at", "started_at"}}
@@ -113,8 +115,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
             result["provenance"] = versions()
             result["runs"] = [{"id": row[0], "state": row[1], "components": json.loads(row[2]), "diagnostics": json.loads(row[3])}
                               for row in conn.execute("SELECT id,state,components_json,diagnostics_json FROM extraction_run ORDER BY id")]
-            result["assets"] = [{"path": row[0], "media_type": row[1], "base64": base64.b64encode((root / "repository" / row[0]).read_bytes()).decode("ascii")}
-                                for row in conn.execute("SELECT relative_path,media_type FROM local_file WHERE media_type <> 'application/pdf' ORDER BY id")]
+            result["assets"] = [{"path": row[0], "media_type": row[1], "base64": base64.b64encode(row[2]).decode("ascii")}
+                                for row in conn.execute("SELECT f.relative_path,f.media_type,c.content FROM local_file f JOIN file_content c ON c.file_id=f.id WHERE f.media_type <> 'application/pdf' ORDER BY f.id")]
             for feature, table in (("paper", "paper"), ("questions", "question"), ("math", "content_math"),
                                    ("mark_scheme", "mark_scheme")):
                 if feature == "mark_scheme" and scheme is None and not records[table]:

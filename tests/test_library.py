@@ -9,7 +9,7 @@ import unittest
 
 from importers.browser_api import extract_document
 from importers.identities import part_references
-from importers.library import append_import
+from importers.library import append_import, prepare_image
 from importers.library_folder import add_paper, find_database
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf
 
@@ -17,6 +17,27 @@ SCHEMA = Path(__file__).resolve().parents[1] / "schema/question_bank.sql"
 
 
 class LibraryTests(unittest.TestCase):
+    def test_import_stores_figure_bytes_in_database(self):
+        import base64
+        pdf = question_pdf(artwork=True)
+        result = extract_document(pdf, '0654_m25_qp_12.pdf')
+        self.assertNotEqual(result['status'], 'failed', result['errors'])
+        digest = hashlib.sha256(pdf).hexdigest()
+        blobs = {}
+        for asset in result['assets']:
+            data = base64.b64decode(asset['base64'])
+            blobs[hashlib.sha256(data).hexdigest()] = asset['base64']
+        sources = [dict(sha256=digest, relative_path='source.pdf', media_type='application/pdf',
+                        byte_count=len(pdf), name='0654_m25_qp_12.pdf', kind='question_paper', intake={})]
+        with sqlite3.connect(':memory:') as conn:
+            conn.executescript(SCHEMA.read_text(encoding='utf-8'))
+            image, _ = prepare_image(conn.serialize(), dict(records=result['records'], sources=sources, file_blobs=blobs))
+            conn.deserialize(image)
+            rows = conn.execute('SELECT f.sha256,c.content FROM local_file f JOIN file_content c ON c.file_id=f.id').fetchall()
+            self.assertEqual(len(rows), len(blobs))
+            self.assertNotIn(digest, dict(rows))
+            self.assertTrue(all(hashlib.sha256(data).hexdigest() == sha for sha, data in rows))
+
     def test_written_paper_reuses_existing_syllabus_from_prior_result(self):
         prior = extract_document(question_pdf(), '0654_m25_qp_12.pdf')
         self.assertNotEqual(prior['status'], 'failed', prior['errors'])

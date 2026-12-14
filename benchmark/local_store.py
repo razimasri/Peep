@@ -1,11 +1,8 @@
 """Write schema records and deduplicated assets to a local library."""
 import hashlib
 import sqlite3
-import os
-import sys
 from contextlib import closing
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 
 class AssetCollisionError(RuntimeError):
@@ -70,7 +67,7 @@ class LocalStore:
         relative = source_path(metadata)
         digest = hashlib.sha256(data).hexdigest()
         if self.conn.execute("SELECT 1 FROM local_file WHERE sha256=?", (digest,)).fetchone():
-            return self.file_bytes(relative, data, "application/pdf")
+            return self.file_bytes(relative, data, "application/pdf", external=True)
         base = Path(relative)
         number = 1
         while True:
@@ -78,46 +75,43 @@ class LocalStore:
             occupied = self.conn.execute("SELECT sha256 FROM local_file WHERE relative_path=?", (candidate,)).fetchone()
             if not occupied:
                 try:
-                    return self.file_bytes(candidate, data, "application/pdf")
+                    return self.file_bytes(candidate, data, "application/pdf", external=True)
                 except AssetCollisionError:
                     pass
             number += 1
 
-    def file_bytes(self, relative, data, media_type):
+    def file_bytes(self, relative, data, media_type, *, external=False):
         digest = hashlib.sha256(data).hexdigest()
         row = self.conn.execute("SELECT id FROM local_file WHERE sha256 = ?", (digest,)).fetchone()
-        if row:
-            relative = self.conn.execute("SELECT relative_path FROM local_file WHERE id=?", row).fetchone()[0]
-        path = (self.library / relative).resolve()
-        if not path.is_relative_to(self.library.resolve()):
-            raise ValueError("Asset path escapes the repository.")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            temporary_path = None
+        if row is None:
+            occupied = self.conn.execute("SELECT sha256 FROM local_file WHERE relative_path=?", (relative,)).fetchone()
+            if occupied:
+                raise AssetCollisionError(f"File path collision at {relative}.")
+            if external:
+                path = (self.library / relative).resolve()
+                if not path.is_relative_to(self.library.resolve()):
+                    raise ValueError("Source path escapes the repository.")
+                if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                    raise AssetCollisionError(f"Source collision at {relative}.")
+            file_id = self.insert("local_file", sha256=digest, relative_path=relative,
+                                  media_type=media_type, byte_count=len(data))
+        else:
+            file_id = row[0]
+        if external:
+            actual = self.conn.execute("SELECT relative_path FROM local_file WHERE id=?", (file_id,)).fetchone()[0]
+            path = (self.library / actual).resolve()
+            if not path.is_relative_to(self.library.resolve()):
+                raise ValueError("Source path escapes the repository.")
+            path.parent.mkdir(parents=True, exist_ok=True)
             try:
-                with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
-                    temporary_path = Path(temporary.name)
-                    temporary.write(data)
-                    temporary.flush()
-                    os.fsync(temporary.fileno())
-                try:
-                    if sys.platform == "emscripten":
-                        # Private worker MEMFS has no hard links. Publish only to
-                        # this job's temporary workspace, never a live user bank.
-                        with path.open("xb") as output:
-                            output.write(data)
-                    elif os.name == "nt":
-                        os.rename(temporary_path, path)
-                    else:
-                        os.link(temporary_path, path)
-                except FileExistsError:
-                    pass
-            finally:
-                if temporary_path is not None:
-                    temporary_path.unlink(missing_ok=True)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise AssetCollisionError(f"Local asset collision at {relative}.")
-        if row:
-            return row[0]
-        return self.insert("local_file", sha256=digest, relative_path=relative,
-                           media_type=media_type, byte_count=len(data))
+                with path.open('xb') as output:
+                    output.write(data)
+            except FileExistsError:
+                pass
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                raise AssetCollisionError(f"Source collision at {actual}.")
+            return file_id
+        self.conn.execute("INSERT OR IGNORE INTO file_content(file_id,content) VALUES (?,?)", (file_id, data))
+        if self.conn.execute("SELECT content FROM file_content WHERE file_id=?", (file_id,)).fetchone()[0] != data:
+            raise AssetCollisionError("Stored content does not match its checksum.")
+        return file_id

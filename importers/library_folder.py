@@ -5,7 +5,7 @@ import hashlib
 import sqlite3
 
 from importers.browser_api import extract_document, inspect_document
-from importers.library import append_import, ensure_catalogue
+from importers.library import append_import, ensure_catalogue, store_file_content
 from local_store import LocalStore
 
 
@@ -56,13 +56,17 @@ def add_paper(folder, source, scheme=None, *, router_path="auto", edition=None):
         conn.execute("PRAGMA foreign_keys=ON")
         ensure_catalogue(conn)
         conn.execute("BEGIN IMMEDIATE")
-        repository = LocalStore(conn, folder / "repository")
         failure = dict(importer_name='cambridge-heuristic-mcq' if 'mcq' in (sources[0]['identification'].get('route') or '') else 'cambridge-heuristic-written',
                        diagnostics=result['errors'] or [{'reason': 'No questions were extracted.'}],
                        configuration={'router_path': router_path, **({'edition': list(edition)} if edition else {})}) if failed else None
-        for key, path in append_import(conn, None if failed else result['records'], sources,
-                                      record_times=result.get('record_times'), failure=failure).items():
-            repository.file_bytes(path, files[key], "application/octet-stream")
+        stored_paths = append_import(conn, None if failed else result['records'], sources,
+                                     record_times=result.get('record_times'), failure=failure)
+        originals_by_hash = {item['sha256'] for item in sources}
+        store = LocalStore(conn, folder / 'repository')
+        for item in sources:
+            store.file_bytes(stored_paths[item['sha256']], files[item['sha256']], item['media_type'], external=True)
+        store_file_content(conn, {key: base64.b64encode(data).decode('ascii')
+                                  for key, data in files.items() if key not in originals_by_hash})
         if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("Library integrity validation failed")
     if failed:

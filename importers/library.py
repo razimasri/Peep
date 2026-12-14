@@ -477,7 +477,22 @@ def prepare_image(image, publication):
                 realign(conn, publication["maintenance_alignment"])
                 files = {}
             else:
+                blobs = publication.pop("file_blobs", {})
                 files = append_import(conn, **publication)
+                store_file_content(conn, blobs)
             if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("Library integrity validation failed")
         return path.read_bytes(), files
+
+
+def store_file_content(conn, blobs):
+    """Store verified bytes for registered files inside the same transaction."""
+    import base64
+    for digest, encoded in blobs.items():
+        data = base64.b64decode(encoded, validate=True)
+        row = conn.execute("SELECT id,byte_count FROM local_file WHERE sha256=?", (digest,)).fetchone()
+        if row is None or len(data) != row[1] or hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Missing or invalid file content: " + digest)
+        conn.execute("INSERT OR IGNORE INTO file_content(file_id,content) VALUES (?,?)", (row[0], data))
+        if conn.execute("SELECT content FROM file_content WHERE file_id=?", (row[0],)).fetchone()[0] != data:
+            raise ValueError("Conflicting file content: " + digest)

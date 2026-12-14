@@ -64,7 +64,7 @@ def choice_for(box, markers):
                key=lambda entry: abs(entry[1][0] - x))[0]
 
 
-def question_lines(all_lines, bounds, marker):
+def question_lines(all_lines, bounds, marker, glyphs=None):
     """Keep the source line ID while removing an inline printed question number."""
     result = {}
     legal_footer = None
@@ -84,7 +84,14 @@ def question_lines(all_lines, bounds, marker):
         if (lead["text"].strip() == marker["text"].strip()
                 and within(marker["bbox"], lead["bbox"], .5)):
             if any(span["text"].strip() for span in body):
-                result[number] = {**line, "spans": body, "content_box": union(s["bbox"] for s in body)}
+                content_box = union(s["bbox"] for s in body)
+                # Leading PDF whitespace after the number can have a much
+                # wider box than its ink. Use actual text glyphs for alignment.
+                actual = [glyph[1] for glyph in (glyphs or {}).get(tuple(line["bbox"]), ())
+                          if not glyph[0].isspace() and glyph[2][0] >= marker["bbox"][2] - .1]
+                if actual:
+                    content_box = union(actual)
+                result[number] = {**line, "spans": body, "content_box": content_box}
         else:
             result[number] = line
     return result

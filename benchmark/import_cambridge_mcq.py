@@ -147,7 +147,7 @@ def extract_mcq(conn, question_path, library, edition, *, scheme_path=None, prof
             for box, marker, paths, rasters, grids in zip(boxes, printed, drawings, images, tables, strict=True):
                 number_box = marker["bbox"]
                 bounds = (box[0], number_box[1] - 2, box[2], box[3])
-                lines = question_lines(qp_evidence[page.number]["lines"], bounds, marker)
+                lines = question_lines(qp_evidence[page.number]["lines"], bounds, marker, glyphs)
                 layout, markers = question_layout(bounds, lines, paths, rasters, grids)
                 layout, math = expressions(layout, lines, glyphs, page)
                 store.question(paper, document, run, page.number, native, marker, lines, layout, markers, math)
