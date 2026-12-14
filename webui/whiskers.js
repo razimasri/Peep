@@ -17,14 +17,14 @@ export function installWhiskers({ busy, refresh }) {
   let diagnostic = '', issue = '', renderedFailures = '';
   let planned = false;
   let activeId;
-  let extracting = false, interruption = '', phaseLabel = '';
+  let extracting = false, skippable = false, interruption = '', phaseLabel = '';
   const requests = new Map();
   const skipped = new Set();
   const requestList = document.getElementById('whiskers-requests');
   let lastSourceCheck = -Infinity;
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
-    if (!running) return;
+    if (!running || interruption) return;
     phaseLabel = ({ loading_runtime: 'Loading extraction engine', loading_dependencies: 'Loading extraction tools',
       ready: 'Preparing document', classifying: 'Identifying document', extracting: 'Extracting document',
       serializing: 'Preparing extracted content' })[phase] || phase.replaceAll('_', ' ');
@@ -50,8 +50,8 @@ export function installWhiskers({ busy, refresh }) {
     }
     const skip = document.getElementById('whiskers-skip');
     skip.hidden = !activeName;
-    skip.disabled = !extracting || !!interruption;
-    skip.title = extracting ? 'Skip this file for this library session' : 'Available while extracting; saving must finish';
+    skip.disabled = !skippable || !!interruption;
+    skip.title = skippable ? 'Skip this file for this library session' : 'Available after the checkpoint and before saving';
     setActivityCount('updates', (activeName ? 1 : 0) + queued.length);
     document.getElementById('whiskers-active').textContent = activeName ? `Processing ${activeName}` : '';
     document.getElementById('whiskers-progress').hidden = !activeName;
@@ -149,10 +149,14 @@ export function installWhiskers({ busy, refresh }) {
         await refresh();
         return;
       }
+      skippable = true;
+      render();
+      const checkSkipped = () => { if (interruption === 'skip') throw new Error('Skipped by user.'); };
       const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
       if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
       stage = 'Reading the original PDF';
       let source = await original(document);
+      checkSkipped();
       let scheme = null, prior = null, options = candidate.options;
       if (candidate.kind === 'mark_scheme') {
         // The existing incremental MCQ path reuses the saved QP instead of
@@ -161,10 +165,12 @@ export function installWhiskers({ busy, refresh }) {
         if (qp) {
           stage = 'Reading the saved question paper';
           prior = await savedExtraction(bank, client, qp);
+          checkSkipped();
           if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
           scheme = source;
           stage = 'Reading the original question paper';
           source = await original(qp);
+          checkSkipped();
           const mcq = candidate.pipeline === 'mark_scheme' || (!candidate.pipeline &&
             Object.hasOwn(qp.runs?.at(-1)?.components ?? {}, 'mcq_layout'));
           options = { ...options, prior_result: prior, ...(mcq ? { scheme_pipeline: 'mark_scheme' } : {}) };
@@ -180,6 +186,7 @@ export function installWhiskers({ busy, refresh }) {
       stage = 'Extracting the document';
       try { result = await client.extract(source.file, scheme?.file ?? null, options); }
       finally { extracting = false; }
+      checkSkipped();
       const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
         result.runs?.every(run => run.state === 'succeeded');
       if (result.status !== 'succeeded' && !pendingScheme) {
@@ -190,6 +197,7 @@ export function installWhiskers({ busy, refresh }) {
           `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
       }
       diagnostic = `Saving ${candidate.name}`;
+      skippable = false;
       phaseLabel = 'Saving to library';
       render();
       stage = 'Saving the extraction';
@@ -219,11 +227,11 @@ export function installWhiskers({ busy, refresh }) {
     render();
   }
   document.getElementById('whiskers-skip').onclick = () => {
-    if (!extracting || interruption) return;
+    if (!skippable || interruption) return;
     skipped.add(activeId);
     interruption = 'skip';
     phaseLabel = 'Skipping document';
-    client.cancel('Skipped by user.');
+    if (extracting) client.cancel('Skipped by user.');
     render();
   };
   async function plan(jobs = []) {
@@ -294,6 +302,7 @@ export function installWhiskers({ busy, refresh }) {
           await run(candidate);
           if (request) setRequest(request, 'Saved to library');
         } catch (error) {
+          skippable = false;
           if (interruption) {
             const reason = interruption;
             interruption = '';
@@ -322,6 +331,7 @@ export function installWhiskers({ busy, refresh }) {
       paused = true;
     } finally {
       running = false;
+      skippable = false;
       activeId = undefined;
       activeName = '';
       diagnostic = '';
