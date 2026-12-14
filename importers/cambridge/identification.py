@@ -5,7 +5,46 @@ claims are checked against printed evidence; absent claims cannot supply missing
 printed identity. Copyright dates are not examination dates.
 """
 from pathlib import Path
+from functools import lru_cache
+import json
 import re
+
+
+@lru_cache(maxsize=1)
+def syllabus_index():
+    try:
+        return json.loads(Path(__file__).with_name('cambridge_syllabi.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def syllabus_reference(placement):
+    """Advisory evidence only. A paper number does not establish variant availability."""
+    board, code, year, session, paper, variant = (list(placement) + [None] * 6)[:6]
+    record = syllabus_index().get(code) if board == 'Cambridge' else None
+    if not record:
+        return {}
+    info = {'subject': record['subject'], 'qualification': record['qualification']}
+    if not year or session == 'y':
+        return info
+    for edition in record.get('editions', []):
+        if not (edition['exam_year_from'] <= int(year) <= edition['exam_year_to']
+                and edition['components_status'] == 'verified_assessment_overview'):
+            continue
+        info.update(edition=edition['edition_id'], source=edition['source'])
+        if paper:
+            component = next((c for c in edition['components'] if c['number'] == paper), None)
+            if component:
+                info['component'] = component
+            else:
+                info['advisory'] = f"Check paper {paper}: not listed in the {edition['edition_id']} assessment overview."
+        break
+    series = {'s': 'june', 'w': 'november', 'm': 'march'}.get(session)
+    for obs in record.get('timetable_observations', []):
+        if (obs['exam_year'] == int(year) and obs['series'] == series and paper
+                and _component(obs['component_code']) == (paper, variant or None)):
+            info.setdefault('timetable', []).append(obs)
+    return info
 
 KINDS = {
     'qp': 'question_paper', 'ms': 'mark_scheme', 'er': 'examiner_report',

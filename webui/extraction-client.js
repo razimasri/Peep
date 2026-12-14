@@ -37,6 +37,7 @@ export class ExtractionClient {
     return this.request("prepare_library", { image, publication }, [image]);
   }
   initialize() { return this.request("initialize"); }
+  catalogueReferences(placements) { return this.request("catalogue_references", { placements }); }
   planMaintenance(image, accessed, requested = []) {
     return this.request("plan_maintenance", { image, accessed, requested }, [image]);
   }

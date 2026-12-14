@@ -4,7 +4,7 @@ import { responseRows, appendResponseRow, appendPartMarks } from "./response-flo
 import { applyTypography, typographyBlocks } from "./question-typography.js";
 import { figureRows, appendFigureRow } from "./figure-flow.js";
 import { installMathCopy, mathElement } from "./math.js";
-import { choiceInTable, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
+import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
 import { publishImport } from "./library-storage.js";
@@ -170,6 +170,7 @@ function showSources(name) {
   $("catalogue-view").value = "list";
   $("catalogue-status").value = "";
   $("catalogue-syllabus").value = "";
+  $("catalogue-year").value = "";
   renderSources(true);
   navigate("sources");
 }
@@ -249,7 +250,8 @@ function extractionControl(source) {
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
-    showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}) });
+    showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}),
+    getReferences: placements => databaseClient.catalogueReferences(placements) });
   if (refresh) void catalogue.refresh();
   else catalogue.open();
 }
@@ -331,7 +333,7 @@ function renderParts(parts, parent, image, sequence, context) {
       section.classList.add("labelled-part");
     }
     addBlocks(part.blocks, section, image, sequence, context);
-    const visibleChoices = part.choices.filter(choice => !(choice.blocks.length && choice.blocks.every(block => context.hidden.has(block.id))) && !choiceInTable(choice,
+    const visibleChoices = part.choices.filter(choice => !choiceIsComposed(choice, context.hidden) && !choiceInTable(choice,
       part.blocks.filter(block => !context.hidden.has(block.id))));
     if (visibleChoices.length) {
       const choices = element("ul", "", "choice-list");
@@ -484,7 +486,12 @@ async function publishChange() {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: publishChange, reload: refreshLibrary, blocked: () => copyingEarlierImports,
+  bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports,
+  async reload() {
+    const refreshed = await refreshLibrary();
+    if (refreshed && !$("sources").hidden) renderSources(true);
+    return refreshed;
+  },
   maintenanceActive: () => whiskers.isBusy() });
 const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({ busy: () => intake.isForegroundBusy() || copyingEarlierImports, refresh: publishChange });

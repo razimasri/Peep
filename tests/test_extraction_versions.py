@@ -27,7 +27,7 @@ class VersionTests(unittest.TestCase):
         saved = snapshot("mcq")
         self.assertEqual(required_components(saved, "mcq"), ())
         registry = dict(COMPONENTS)
-        registry["mcq_notation"] = replace(registry["mcq_notation"], version=3)
+        registry["mcq_notation"] = replace(registry["mcq_notation"], version=COMPONENTS["mcq_notation"].version + 2)
         self.assertEqual(required_components(saved, "mcq", registry), ("mcq_notation", "mcq_typography"))
         self.assertEqual(assess(saved, "mcq", registry)["mcq_notation"]["revisions_behind"], 2)
         registry = dict(COMPONENTS)
@@ -124,6 +124,27 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(run_provenance(conn, run), snapshot("written"))
                 self.assertEqual(inspect_run(conn, run, "written").components, ())
                 self.assertEqual(conn.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_written_calculator_and_investigation_cover_headings(self):
+        headings = ((1, "Non-calculator", "Core"), (2, "Non-calculator", "Extended"),
+                    (3, "Calculator", "Core"), (4, "Calculator", "Extended"),
+                    (5, "Investigation", "Core"), (6, "Investigation and Modelling", "Extended"))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for number, heading, tier in headings:
+                with self.subTest(heading=heading, tier=tier):
+                    source = root / f"0607_m25_qp_{number}2.pdf"
+                    with pymupdf.open() as pdf:
+                        page = pdf.new_page()
+                        page.insert_text((50, 70), f"Cambridge IGCSE\n0607/{number}2\nPaper {number} {heading} ({tier})\nFebruary/March 2025\nQuestion Paper\nThe total mark for this paper is 1.")
+                        page = pdf.new_page()
+                        page.insert_text((50, 70), "1 State a reason. [1]")
+                        pdf.save(source)
+                    database = root / f"{number}.sqlite"
+                    import_written(source, database, root / f"repository-{number}", (2025, 2025))
+                    with closing(sqlite3.connect(database)) as conn:
+                        self.assertEqual(conn.execute("SELECT tier FROM paper_entry").fetchone()[0], tier.lower())
+                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM question").fetchone()[0], 1)
 
     def test_real_mcq_import_links_blocks_to_provenance(self):
         with TemporaryDirectory() as folder, closing(sqlite3.connect(":memory:")) as conn:

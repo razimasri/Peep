@@ -102,6 +102,14 @@ class HistoricalExtractionTests(unittest.TestCase):
         lines[5] = line('C', 244, 118)
         self.assertEqual(set(choice_markers(lines)), set('ABCD'))
 
+    def test_overprinted_bold_choice_is_one_marker(self):
+        lines = {0: line('A', 100, 100, 20), 1: line('B', 130, 130, 20),
+                 2: line('C', 100, 160, 20), 3: line('D', 70, 130, 20),
+                 4: line('B', 130, 130, 20)}
+        self.assertEqual(set(choice_markers(lines)), set('ABCD'))
+        lines[4] = line('B', 140, 130, 20)
+        self.assertNotIn('B', choice_markers(lines))
+
     def test_ambiguous_weightless_sets_require_review(self):
         lines = {i: line(key, 70 + i * 100, 280) for i, key in enumerate('ABCD')}
         lines.update({i + 4: line(key, 70 + i * 100, 320) for i, key in enumerate('ABCD')})

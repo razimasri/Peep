@@ -52,7 +52,7 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     try { localStorage.setItem(storageKey, JSON.stringify({ ...state, expanded })); } catch {}
   }
 
-  function drawBranch({ node, position, siblings }, index) {
+  function drawBranch({ node, position, siblings, hue, shade }, index) {
     const expanded = state.expanded[state.grouping].has(node.key);
     const row = element("div", "", "tree-row");
     row.id = "question-branch-" + index;
@@ -64,6 +64,11 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     row.setAttribute("aria-posinset", position);
     row.setAttribute("aria-setsize", siblings);
     row.style.setProperty("--depth", node.path.length);
+    if (hue != null) {
+      row.style.setProperty("--branch-hue", hue);
+      row.style.setProperty("--branch-lightness", `${shade == null ? 94 : 92 + shade % 3 * 1.5}%`);
+      row.classList.add("tree-row-coloured");
+    }
 
     const arrow = element("span", "", "tree-chevron");
     arrow.setAttribute("aria-hidden", "true");
@@ -119,10 +124,14 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     const oldKey = focusKey ?? treeItems[treeIndex]?.node.key;
     const expanded = state.expanded[state.grouping];
     treeItems = [];
-    function add(nodes) {
+    let syllabusIndex = 0;
+    function add(nodes, hue = null, shade = null) {
       for (const [index, node] of nodes.entries()) {
-        treeItems.push({ node, position: index + 1, siblings: nodes.length });
-        if (expanded.has(node.key)) add(model.children(node, state.grouping));
+        const dimension = node.path.at(-1)?.dimension;
+        const branchHue = dimension === "syllabus" ? [34, 155, 210, 275][syllabusIndex++ % 4] : hue;
+        const branchShade = dimension === "component" ? index : shade;
+        treeItems.push({ node, position: index + 1, siblings: nodes.length, hue: branchHue, shade: branchShade });
+        if (expanded.has(node.key)) add(model.children(node, state.grouping), branchHue, branchShade);
       }
     }
     add([model.root(state.grouping)]);

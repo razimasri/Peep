@@ -196,7 +196,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const identity = item.classification?.paper;
       const type = documentTypes[item.classification?.kind];
       const description = [type, paperLabel(identity)].filter(Boolean).join(" · ");
-      item.summary = [description, item.message].filter(Boolean).join(" · ");
+      const reference = item.classification?.syllabus_reference;
+      item.summary = [description, reference?.subject, reference?.component?.name, reference?.advisory, item.message].filter(Boolean).join(" · ");
       item.status = element("p", item.summary, "muted");
       item.status.id = `import-document-note-${list.childElementCount + 1}`;
       if (selectable) {

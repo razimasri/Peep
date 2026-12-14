@@ -1,8 +1,6 @@
 import re
-from pathlib import Path
 import pymupdf
 import peep_objects
-import json
 #import pdfplumber
 import debug
 from .unicode_map import UNICODE_REPLACEMENTS
@@ -13,7 +11,7 @@ def manual_data():
 	print("manual data not implemented yet")
 
 # Compatibility exports: every adapter uses the same identification rules.
-from .identification import parse_file_name, parse_first_page, meta_data_check
+from .identification import parse_file_name, parse_first_page, meta_data_check, syllabus_index
 
 def combined_bbox(drawing):
 	x0 = min(d[0] for d in drawing)
@@ -238,22 +236,16 @@ def position_tables(tables,bbox):
 def set_exam_data(meta_data):
 	exam = peep_objects.Exam()
 	exam.exam_board = "Cambridge"
-	syllabi_path = Path(__file__).parent / "cambridge_syllabi.json"
-	with open(syllabi_path, "r", encoding="utf-8") as file:
-		syllabi = json.load(file)
-
-		exam.syllabus = meta_data["syllabus"]
+	syllabi = syllabus_index()
+	exam.syllabus = meta_data["syllabus"]
 
 	exam.qualification = []
 	exam.subject = []
 
 	for syllabus in exam.syllabus:
-		exam.qualification.append(
-			syllabi[syllabus]["qualification"]
-		)
-		exam.subject.append(
-			syllabi[syllabus]["subject"]
-		)
+		record = syllabi.get(syllabus, {})
+		exam.qualification.append(record.get("qualification", "Unknown"))
+		exam.subject.append(record.get("subject", syllabus))
 	exam.year = meta_data["year"]
 	exam.session = meta_data["session"]
 	exam.paper = meta_data["paper"]

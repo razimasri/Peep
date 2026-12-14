@@ -22,6 +22,36 @@ from synthetic_paper import text_pdf, resource_archive
 
 
 class IdentificationTests(unittest.TestCase):
+    def test_reference_is_optional_and_advisory(self):
+        from importers.cambridge.cambridge import set_exam_data
+        for code in ('9999', '0478'):
+            cover = f'Cambridge IGCSE\n{code}/92\nPaper 9 Theory\nMay/June 2025\nQUESTION PAPER'
+            result = inspect_document(text_pdf(cover), f'{code}_s25_qp_92.pdf')
+            self.assertEqual(result['validation']['state'], 'verified')
+            exam = set_exam_data(result['metadata'])
+            if code == '9999':
+                self.assertEqual(exam.subject, [code])
+                self.assertNotIn('syllabus_reference', result)
+            else:
+                self.assertIn('Check paper 9', result['syllabus_reference']['advisory'])
+
+    def test_reference_respects_edition_and_exact_timetable_scope(self):
+        from importers.browser_api import catalogue_references
+        result = catalogue_references([
+            ['Cambridge', '0478', 2012, 's', '1', '2'],
+            ['Cambridge', '0478', 2025, 's', '1', '2'],
+            ['Cambridge', '0607', 2027, 's', '1', '2'],
+            ['Cambridge', '0607', 2027, 'w', '1', '2']])
+        old, current, observed, other = result['references']
+        uk = [o for o in result['timetables']['0607'] if o.get('region') == 'UK' and o['exam_year'] == 2027]
+        self.assertEqual(sorted(o['component_code'] for o in uk), ['11', '21', '31', '41', '51', '61'])
+        self.assertEqual({o['zone'] for o in observed['timetable']}, {'4', '5'})
+        self.assertNotIn('edition', old)
+        self.assertEqual(current['component']['max_marks'], 75)
+        self.assertEqual(observed['timetable'][0]['component_code'], '12')
+        self.assertNotIn('edition', observed)
+        self.assertNotIn('timetable', other)
+
     def test_threshold_syllabus_is_a_list_in_both_cover_layouts(self):
         for heading in ('Cambridge IGCSE Computing (1234)', 'Cambridge International Examinations\n1234 Computing'):
             cover = heading + '\nGrade thresholds taken for Syllabus 1234 (Computing) in the May/June 2015 examination.'

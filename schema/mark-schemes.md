@@ -58,7 +58,11 @@ entry. A planning question's section requirements and cap stay in the same group
 as its candidate answers. The small explicit semantic grammar recognizes caps,
 selection counts, stated scoring bands, dependency references, ECF/no-ECF,
 required numeric combinations, tolerances and standalone OR method branches.
-Each rule retains source wording or line evidence. Missing scoring bands and
+Each rule retains source wording or line evidence. A scheme's own printed legend
+can establish A/B/C/M code roles; code values, parentheses and legend line
+references are preserved without summing compensatory or dependent allocations.
+Incomplete PDF table tags fall back to visual row capture when they omit
+continuation text. Missing scoring bands and
 dependency conditions remain unknown. No semicolon-to-independent-point
 conversion or inferred level-band arithmetic is generated.
 `marking_logic_not_interpreted` explicitly records this limitation. Repeated

@@ -91,7 +91,23 @@ const compactStates = [
 // subcolumn per observed session. Blank intersections remain unknown, including
 // components which may never have existed in that year. Shared documents stay
 // outside this Cartesian presentation at their actual scope.
-function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, selection }) {
+function renderMatrix(options) {
+  const body = $('coverage-body');
+  if ($('catalogue-view').value !== 'year') {
+    body.replaceChildren(...matrixSections(options));
+    return;
+  }
+  const years = [...new Set(options.visible.map(({row}) => row.placement[2]))].sort((a, b) => b - a);
+  body.replaceChildren(...years.map(year => {
+    const block = element('section', '', 'coverage-year');
+    const rows = options.rows.filter(r => r.placement[2] === year);
+    const visible = options.visible.filter(({row}) => row.placement[2] === year);
+    block.append(element('h2', year ?? 'Shared editions and undated resources'), ...matrixSections({...options, rows, visible}));
+    return block;
+  }));
+}
+
+function matrixSections({ rows, visible, roles, kinds, selectedRole, inspect, selection, references, timetables }) {
   const sections = [];
   const syllabuses = [...new Set(visible.map(({row}) => scopeLabels(row.placement)[0]))];
   function control(row, kind) {
@@ -111,7 +127,25 @@ function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, sele
     const corpus = rows.filter(r => scopeLabels(r.placement)[0] === syllabus);
     const matching = visible.filter(({row}) => scopeLabels(row.placement)[0] === syllabus);
     const section = element('section', '', 'coverage-syllabus');
-    section.append(element('h2', syllabus));
+    const subject = references.get(corpus[0].key)?.subject;
+    section.append(element('h2', [syllabus, subject].filter(Boolean).join(' · ')));
+    const [board, code, year] = corpus[0].placement;
+    const focusYear = $('catalogue-view').value === 'year' ? year : Number($('catalogue-year').value);
+    const groups = new Map();
+    for (const obs of board === 'Cambridge' ? timetables[code] ?? [] : []) {
+      if (focusYear && obs.exam_year !== focusYear) continue;
+      if ($('catalogue-view').value === 'year' && !year) continue;
+      const key = `${obs.exam_year} ${obs.series} · zone ${obs.zone}${obs.region ? ' ' + obs.region : ''}`;
+      if (!groups.has(key)) groups.set(key, new Set());
+      groups.get(key).add(obs.component_code);
+    }
+    if (groups.size) {
+      const details = element('details', '', 'coverage-reference');
+      details.append(element('summary', 'Observed components'));
+      for (const [label, codes] of groups) details.append(element('p', `${label} · ${[...codes].sort().join(' ')}`));
+      details.append(element('p', 'Partial reference from Cambridge timetables. These codes do not count as missing originals.', 'muted'));
+      section.append(details);
+    }
     for (const kind of roles) {
       const matches = matching.filter(({cells}) => cells.includes(kind)).map(({row}) => row);
       if (!matches.length || (!selectedRole && !$('catalogue-status').value && !corpus.some(r => r.cells.has(kind) || r.expected.has(kind)))) continue;
@@ -133,7 +167,7 @@ function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, sele
           const th = element('th', String(year)); th.colSpan = sessions.get(year).length; th.scope = 'colgroup'; yearHead.append(th);
           sessions.get(year).forEach((session, i) => {
             const label = sessionLabel(corpus[0].placement[0], session);
-            const th = element('th', label.split('/').at(-1).slice(0, 3));
+            const th = element('th', label.split('/').at(-1).trim().slice(0, 2));
             th.scope = 'col'; th.title = label; if (!i) th.className = 'year-start'; sessionHead.append(th);
           });
         }
@@ -178,10 +212,12 @@ function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, sele
     }
     if (section.children.length > 1) sections.push(section);
   }
-  $('coverage-body').replaceChildren(...sections);
+  return sections;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, extractionControl }) {
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, getReferences, extractionControl }) {
+  let references = new Map();
+  let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
   let snapshotBank, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
@@ -222,6 +258,23 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       (returnFocus?.isConnected ? returnFocus : origin)?.focus();
     }));
     panel.replaceChildren(header);
+    const ref = references.get(row.key);
+    if (ref?.subject) {
+      panel.append(element('p', [ref.qualification, ref.subject, ref.edition].filter(Boolean).join(' · ')));
+      const c = ref.component;
+      if (c) panel.append(element('p', [c.label, c.name, c.tier, c.max_marks && `${c.max_marks} marks`,
+        c.duration_minutes && `${c.duration_minutes} min`].filter(Boolean).join(' · ')));
+      if (ref.advisory) panel.append(element('p', ref.advisory));
+      const observations = new Map();
+      for (const entry of ref.timetable ?? []) {
+        const label = [entry.component_code, entry.printed_label ?? entry.component_descriptor].filter(Boolean).join(' · ');
+        if (!observations.has(label)) observations.set(label, new Set());
+        observations.get(label).add([entry.zone, entry.region].filter(Boolean).join(' '));
+      }
+      for (const [label, zones] of observations) panel.append(element('p',
+        `Observed component ${label} · ${zones.size === 1 ? 'zone' : 'zones'} ${[...zones].join(', ')}`));
+      if (ref.source || ref.timetable) panel.append(diagnosticDetails('Syllabus and timetable evidence', ref));
+    }
     if (!sources.length) panel.append(element('p', row.expected.has(kind)
       ? 'Missing: a recorded paper entry has no associated question-paper original.'
       : 'Coverage unknown. The library does not record whether this resource is expected.'));
@@ -280,9 +333,11 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const currentIdentities = bank?.identities;
     if (snapshotBank !== bank) {
       snapshotBank = bank;
-      snapshotDocuments = [];
-      identities = undefined;
+      snapshotDocuments = documents;
+      identities = currentIdentities;
       assessments = new Map();
+      references = new Map();
+      timetables = {};
       selection = undefined;
       scanError = '';
       $('catalogue-inspector').hidden = true;
@@ -299,24 +354,40 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       errorMessage = error.message;
     }
     if (revision !== generation || bank !== getBank()) return;
+    const scopes = coverageRows(documents, currentIdentities);
+    let evidence = {}, referenceError = '';
+    if (scopes.length && !errorMessage) {
+      try { evidence = await getReferences(scopes.map(r => r.placement)); }
+      catch (error) { referenceError = `Syllabus reference unavailable: ${error.message}`; }
+    }
+    if (revision !== generation || bank !== getBank()) return;
+    references = new Map(scopes.map((r, i) => [r.key, evidence.references?.[i]]));
+    timetables = evidence.timetables ?? {};
     snapshotDocuments = documents;
     identities = currentIdentities;
     assessments = new Map(candidates.map(c => [c.document_id, c]));
     scanError = errorMessage;
     render();
     control.disabled = !bank;
-    status.textContent = scanError ? `Version check unavailable: ${scanError}` : '';
+    status.textContent = scanError ? `Version check unavailable: ${scanError}` : referenceError;
   }
   function render() {
     const documents = snapshotDocuments;
-    const rows = coverageRows(documents, identities, assessments);
+    const allRows = coverageRows(documents, identities, assessments);
+    const yearControl = $('catalogue-year'), previousYear = yearControl.value;
+    const years = [...new Set(allRows.map(r => r.placement[2]).filter(Boolean))].sort((a, b) => b - a);
+    yearControl.replaceChildren(new Option('All years', ''), ...years.map(y => new Option(y, y)));
+    yearControl.value = years.some(y => String(y) === previousYear) ? previousYear : '';
+    const year = Number(yearControl.value);
+    const rows = allRows.filter(({placement: p}) => !year || Number(p[2]) === year ||
+      (p[2] == null && p[7] != null && p[7] <= year && year <= p[8]));
     const kinds = new Map(Object.entries(documentTypes));
     for (const doc of documents) if (!kinds.has(doc.kind)) kinds.set(doc.kind, doc.kind);
     const chosen = $('source-filter').value;
     $('source-filter').replaceChildren(new Option('All document types', ''), ...[...kinds].map(([k, v]) => new Option(v, k)));
     $('source-filter').value = chosen;
     let syllabus = $('catalogue-syllabus').value;
-    const syllabuses = [...new Set(rows.map(r => scopeLabels(r.placement)[0]))];
+    const syllabuses = [...new Set(allRows.map(r => scopeLabels(r.placement)[0]))];
     $('catalogue-syllabus').replaceChildren(new Option('All syllabuses', ''), ...syllabuses.map(s => new Option(s, s)));
     $('catalogue-syllabus').value = syllabuses.includes(syllabus) ? syllabus : '';
     syllabus = $('catalogue-syllabus').value;
@@ -325,18 +396,26 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const primaryRoles = ['question_paper', 'mark_scheme', 'examiner_report', 'grade_threshold', 'syllabus'];
     const roles = role ? [role] : [...new Set([...primaryRoles, ...documents.map(d => d.kind)])];
     const matchesState = states => !filter || (filter === 'incomplete' ? incomplete(states) : states.includes(filter));
+    const labels = row => [...scopeLabels(row.placement), references.get(row.key)?.subject];
+    const componentRoles = new Map();
+    for (const row of rows) {
+      const key = scopeLabels(row.placement)[0];
+      if (!componentRoles.has(key)) componentRoles.set(key, new Set(['question_paper', 'mark_scheme']));
+      if (row.placement[4]) for (const kind of row.cells.keys()) componentRoles.get(key).add(kind);
+    }
     const visible = rows.filter(row => (!syllabus || scopeLabels(row.placement)[0] === syllabus)).map(row => {
       const cells = roles.filter(kind => {
         const docs = row.cells.get(kind) ?? [];
+        if (!docs.length && (!row.placement[4] || !componentRoles.get(scopeLabels(row.placement)[0]).has(kind))) return false;
         return matchesState(row.states.get(kind) ?? ['unknown']) && (!term ||
-          [...scopeLabels(row.placement), ...docs.map(d => d.name)].join(' ').toLocaleLowerCase().includes(term));
+          [...labels(row), ...docs.map(d => d.name)].join(' ').toLocaleLowerCase().includes(term));
       });
       return {row, cells};
     }).filter(item => item.cells.length);
     const summary = $('catalogue-summary');
     summary.replaceChildren();
     const summaryRows = rows.filter(row => (!syllabus || scopeLabels(row.placement)[0] === syllabus) &&
-      (!term || [...scopeLabels(row.placement), ...roles.flatMap(k => (row.cells.get(k) ?? []).map(d => d.name))].join(' ').toLocaleLowerCase().includes(term)));
+      (!term || [...labels(row), ...roles.flatMap(k => (row.cells.get(k) ?? []).map(d => d.name))].join(' ').toLocaleLowerCase().includes(term)));
     const summaryDocs = [...new Set(summaryRows.flatMap(row => roles.flatMap(k => row.cells.get(k) ?? [])))];
     const totals = {incomplete: summaryRows.filter(r => roles.some(k => incomplete(r.states.get(k) ?? []))).length,
       failed: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('failed')).length,
@@ -355,7 +434,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     $('catalogue-empty').textContent = documents.length ? 'No catalogue entries match these filters.' : 'Imported and linked source documents appear here.';
     $('catalogue-table').hidden = !listView || !matchingDocs.size;
     $('catalogue-matrix').hidden = listView || !visible.length;
-    renderMatrix({rows, visible, roles, kinds, selectedRole: role, inspect, selection});
+    if (!listView) renderMatrix({rows, visible, roles, kinds, selectedRole: role, inspect, selection, references, timetables});
     $('source-list').replaceChildren(...[...matchingDocs].map(source => {
       const tr = element('tr'), name = element('th'); name.scope = 'row';
       const row = visible.find(({row, cells}) => cells.includes(source.kind) && row.cells.get(source.kind)?.includes(source)).row;
@@ -368,8 +447,9 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     }));
     if (selection) {
       const { key, kind, documents } = selection;
-      const sameScope = rows.find(row => row.key === key);
-      const sameDocument = rows.find(row => row.cells.get(kind)?.some(source => documents.has(source.id)));
+      const matches = visible.filter(item => item.cells.includes(kind)).map(item => item.row);
+      const sameScope = matches.find(row => row.key === key);
+      const sameDocument = matches.find(row => row.cells.get(kind)?.some(source => documents.has(source.id)));
       const row = sameScope?.cells.get(kind)?.some(source => documents.has(source.id))
         ? sameScope : sameDocument ?? sameScope;
       if (row) inspect(row, kind, false);
@@ -379,7 +459,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       }
     }
   }
-  for (const id of ['source-filter', 'catalogue-syllabus', 'catalogue-status', 'catalogue-view']) $(id).onchange = render;
+  for (const id of ['source-filter', 'catalogue-syllabus', 'catalogue-year', 'catalogue-status', 'catalogue-view']) $(id).onchange = render;
   $('source-search').oninput = render;
   $('refresh-catalogue').onclick = refresh;
   return { open() { if (snapshotBank !== getBank()) void refresh(); }, refresh };

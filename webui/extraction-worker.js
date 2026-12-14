@@ -92,6 +92,11 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         try {
           result = JSON.parse(python.runPython("import json; from importers.library import document_result; json.dumps(document_result(bytes(_image), _document_id))"));
         } finally { python.globals.delete("_image"); python.globals.delete("_document_id"); }
+      } else if (request.type === "catalogue_references") {
+        python.globals.set("_placements", JSON.stringify(request.placements));
+        try {
+          result = JSON.parse(python.runPython("import json; from importers.browser_api import catalogue_references; json.dumps(catalogue_references(json.loads(_placements)))"));
+        } finally { python.globals.delete("_placements"); }
       } else if (request.type === "plan_maintenance") {
         python.globals.set("_image", new Uint8Array(request.image));
         python.globals.set("_accessed", JSON.stringify([request.accessed ?? {}, request.requested ?? []]));

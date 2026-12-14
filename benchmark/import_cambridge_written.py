@@ -32,7 +32,9 @@ class WrittenImporter(CambridgeStore):
         exam = set_exam_data(metadata)
         if len(exam.syllabus) != 1:
             raise ValueError("This layout requires a single-syllabus cover.")
-        headings = r"Theory\s*\((Core|Extended)\)|Alternative to Practical|Practical|\((Core|Extended)\)"
+        headings = (r"Theory\s*\((Core|Extended)\)|Alternative to Practical|Practical|"
+                    r"(?:Non-calculator|Calculator|Investigation(?:\s+and\s+Modelling)?)\s*\((Core|Extended)\)|"
+                    r"\((Core|Extended)\)")
         if exam.syllabus == ["0478"]:
             headings += r"|Computer Systems|Algorithms,\s*Programming and Logic"
         format_match = re.search(rf"\bPaper \d+\s+({headings})",
