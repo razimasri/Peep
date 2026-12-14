@@ -1,4 +1,9 @@
+# Wingdings uses both legacy byte codes and private-use code points.
+WINGDINGS_MARKS = {"\uf0fc": "✓", "\xfc": "✓", "\uf0fb": "✗", "\xfb": "✗"}
+
 UNICODE_REPLACEMENTS = {
+    "Wingdings": WINGDINGS_MARKS,
+    "Wingdings-Regular": WINGDINGS_MARKS,
 
     "Symbol": {
 

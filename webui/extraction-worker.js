@@ -20,17 +20,20 @@ async function initialize(id) {
       try { await python.runPythonAsync("import micropip; await micropip.install(_wheel_url, deps=False)"); }
       finally { python.globals.delete("_wheel_url"); }
     }
-    const manifestResponse = await fetch(new URL("source-manifest.json", base), { cache: "no-cache" });
-    if (!manifestResponse.ok) throw new Error("Missing Python source manifest. Rebuild browser assets.");
-    const manifest = await manifestResponse.json();
+    let expectedHash = new URL(self.location.href).searchParams.get("source");
+    if (!expectedHash) {
+      const response = await fetch(new URL("source-manifest.json", base), { cache: "no-cache" });
+      if (!response.ok) throw new Error("Missing Python source manifest. Rebuild browser assets.");
+      expectedHash = (await response.json()).sha256;
+    }
     const sourceURL = new URL("peep-source.zip", base);
-    sourceURL.searchParams.set("sha256", manifest.sha256);
+    sourceURL.searchParams.set("sha256", expectedHash);
     const source = await fetch(sourceURL);
     if (!source.ok) throw new Error("Missing canonical Python bundle. Run tools/build_browser.py.");
     const archive = await source.arrayBuffer();
     const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", archive)),
       (value) => value.toString(16).padStart(2, "0")).join("");
-    if (sha256 !== manifest.sha256) throw new Error("Python source bundle integrity check failed. Reload after rebuilding.");
+    if (sha256 !== expectedHash) throw new Error("Python source bundle integrity check failed. Reload after rebuilding.");
     python.unpackArchive(archive, "zip", { extractDir: "/peep" });
     python.runPython("import sys; sys.path.insert(0, '/peep')");
     // Import/API probes fail visibly; no substitute extractor is used.

@@ -110,7 +110,7 @@ class PDFStructureTests(unittest.TestCase):
 
     def test_tagged_header_cannot_become_a_question_marker(self):
         class NoTables:
-            def find_tables(self):
+            def find_tables(self, table_settings=None):
                 return []
         with pymupdf.open() as pdf:
             page = pdf.new_page()

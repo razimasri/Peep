@@ -10,6 +10,25 @@ from importers.cambridge.written_layout import (
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_captioned_label_blanks_retain_their_source_position(self):
+        class Page:
+            number = 0
+            def get_image_info(self):
+                return []
+            def find_tables(self):
+                return []
+
+        part = Part("1", "")
+        blank = Block("response_space", (202, 122, 280, 138))
+        caption = Block("text", (120, 210, 160, 225))
+        part.blocks[0] = [blank, caption]
+        part.text_overrides[id(caption)] = "Fig. 1.1"
+        path = {"seqno": 1, "type": "s", "rect": (90, 100, 200, 180), "items": []}
+        page_artwork(Page(), Page(), [(48, part)], {}, [path])
+        self.assertIs(blank.owner, part.blocks[0][-1])
+        self.assertEqual(blank.owner.box, (89, 99, 281, 181))
+        self.assertIsNone(caption.owner)
+
     def test_grid_owns_ticks_and_axis_titles_not_question_prose(self):
         graph = (123, 421, 520, 648)
         examples = [

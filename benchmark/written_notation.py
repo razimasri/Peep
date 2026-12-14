@@ -305,6 +305,14 @@ def page_notation(page, lines, glyphs, boundaries, paths):
         for block in part.blocks[page.number]:
             if block.kind == "text" and len(block.lines) == 1:
                 line = lines[block.lines[0]]
-                if part.text_overrides[id(block)] == normalize(line):
-                    part.text_overrides[id(block)] = script_text(line)
+                original = normalize(line)
+                value = part.text_overrides[id(block)]
+                # A printed question/part marker or mark may already have been removed.
+                if value and original.count(value) == 1:
+                    start = original.index(value)
+                    styled = script_text(line)
+                    if len(styled) == len(original):
+                        part.text_overrides[id(block)] = styled[start:start + len(value)]
+                    elif value == original:
+                        part.text_overrides[id(block)] = styled
     return excluded

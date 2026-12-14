@@ -279,7 +279,11 @@ def leader_labels(blocks, box, leaders):
 
 
 def store_group(part, page_index, box, members, kind, leaders=()):
-    owner = Block(kind, box, rasters=tuple(image for image in members if image is not None))
+    # Path extents describe stroke centrelines. Include the outer half of
+    # the stroke and antialiasing in the retained viewport.
+    x0, y0, x1, y1 = box
+    viewport = (x0 - 1, y0 - 1, x1 + 1, y1 + 1)
+    owner = Block(kind, viewport, rasters=tuple(image for image in members if image is not None))
     blocks = part.blocks[page_index]
     candidates = []
     for block in blocks:
@@ -394,6 +398,15 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
         if part is None:
             continue
         rows = table.extract()
+        # pdfplumber reads raw characters independently of our span decoder.
+        for i, row in enumerate(getattr(table, "rows", ())):
+            for j, cell in enumerate(row.cells):
+                value = rows[i][j]
+                if cell and value and len(value) == 1 and not value.isascii():
+                    matches = [normalize(line) for line in lines.values()
+                               if line["text"].strip() == value and within(cell, line["bbox"])]
+                    if len(matches) == 1:
+                        rows[i][j] = matches[0]
         graph = len(rows) >= 12 and len(rows[0]) >= 12
         if any(top <= centre(box)[1] <= bottom for top, bottom, _ in windows[id(part)]):
             continue
@@ -481,7 +494,48 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
             if panels or any(re.fullmatch(r"[A-Z][a-z]?(?:\s+[-–=]\s+[A-Z][a-z]?)+",
                                          part.text_overrides.get(id(block), "")) for block in within_window):
                 boxes = [box for box, _ in panels] + [block.box for block in within_window]
-                store_group(part, page.number, union(boxes), [member for _, member in panels], kind)
+                area = union(boxes)
+                # Label lines can end just outside the artwork. Preserve dotted
+                # blanks in the same caption window at their source positions.
+                blanks = [b for b in part.blocks[page.number] if b.kind == "response_space" and b.response_shape != "box"
+                          and top <= centre(b.box)[1] < bottom
+                          and gaps(area, b.box)[0] <= 5 and gaps(area, b.box)[1] <= 5]
+                if blanks:
+                    area = union([area, *(b.box for b in blanks)])
+                elif panels and len(within_window) == 1 and area[2] - area[0] < 15:
+                    # A narrow starter stroke in a completion diagram needs
+                    # the writing space between instruction and caption.
+                    if (top > 48 and bottom - top > 2 * (area[3] - area[1])
+                            and re.search(r"\bcomplete\b", text, re.I)):
+                        area = (area[0], top, area[2], bottom)
+                store_group(part, page.number, area, [member for _, member in panels], kind)
+                for blank in blanks:
+                    blank.owner = part.blocks[page.number][-1]
+        # A completion exercise can consist of several separate boxes with
+        # operators and writing spaces between them. Keep the whole layout.
+        blocks = part.blocks[page.number]
+        prompts = [b for b in blocks if b.kind == "text" and re.search(
+            r"\bcomplete (?:the |this )(?:word equation|diagram)\b", part.text_overrides.get(id(b), ""), re.I)]
+        if prompts and items and not any(p is part for p, _ in tables) and not windows[key]:
+            start = prompts[-1].box[3]
+            panels = [(box, member) for box, member in items if box[1] >= start]
+            blanks = [b for b in blocks if b.kind == "response_space" and b.response_shape != "box"
+                      and b.box[1] >= start]
+            if len(blanks) >= 2 and len(panels) >= 2:
+                area = union([box for box, _ in panels] + [b.box for b in blanks])
+                labels = [b for b in blocks if b.kind == "text" and b.box[1] >= start
+                          and len(part.text_overrides.get(id(b), "")) < 30
+                          and area[1] - 40 <= centre(b.box)[1] <= area[3]]
+                # Do not bridge a following prompt or a separate prose answer.
+                prose = any(b.kind == "text" and area[1] <= centre(b.box)[1] <= area[3]
+                            and (len(part.text_overrides.get(id(b), "")) >= 30
+                                 or part.text_overrides.get(id(b), "").endswith((".", "?"))) for b in blocks)
+                if not prose and any(part.text_overrides.get(id(b)) in {"+", "×", "="} for b in labels):
+                    area = union([area, *(b.box for b in labels)])
+                    store_group(part, page.number, area, [member for _, member in panels], "figure")
+                    for component in blanks + labels:
+                        component.owner = blocks[-1]
+                    items = [(box, member) for box, member in items if box[1] < start]
         for box, members in visual_groups(items):
             if box[2] - box[0] < 12 or (box[3] - box[1] < 8 and not inline_artwork(box, part.blocks[page.number])):
                 continue

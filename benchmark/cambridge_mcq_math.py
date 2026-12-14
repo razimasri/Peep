@@ -250,6 +250,54 @@ def decay_equations(page, layout, lines, glyphs, arrows):
         )
 
 
+def annotated_reactions(page, layout, lines, sources, paths):
+    """Recover a reaction with text above or below a drawn arrow."""
+    available = [b for b in layout if b.kind == "text" and b.owner is None
+                 and len(b.lines) == 1 and sources.get(id(b))]
+    for path in paths:
+        rect = path["rect"]
+        if (path["type"] != "s" or len(path["items"]) != 1 or path["items"][0][0] != "l"
+                or rect.width < 20 or rect.height > 1):
+            continue
+        heads = [head["rect"] for head in paths if head["type"] == "f"
+                 and len(head["items"]) == 3 and all(item[0] == "l" for item in head["items"])
+                 and head["rect"].x0 <= rect.x1 <= head["rect"].x1
+                 and head["rect"].y0 <= rect.y0 <= head["rect"].y1]
+        if len(heads) != 1:
+            continue
+        head = heads[0]
+        mid = (rect.x0 + head.x1) / 2
+        candidates = [b for b in available if b.choice is None]
+        left = [b for b in candidates if 0 <= rect.x0 - b.box[2] <= 15
+                and b.box[1] <= rect.y0 <= b.box[3]]
+        right = [b for b in candidates if 0 <= b.box[0] - head.x1 <= 15
+                 and b.box[1] <= rect.y0 <= b.box[3]]
+        if len(left) != 1 or len(right) != 1:
+            continue
+        left, right = left[0], right[0]
+        lhs, rhs = (script_text(lines[b.lines[0]]) for b in (left, right))
+        if not all(re.fullmatch(r"[A-Za-z0-9₀-₉\s+()]+", value) for value in (lhs, rhs)):
+            continue
+        if not any(char in SUBSCRIPTS for char in lhs + rhs):
+            continue
+        labels = [b for b in candidates if b not in (left, right)
+                  and abs(centre(b.box)[0] - mid) <= rect.width * .25
+                  and re.fullmatch(r"[A-Za-z]+(?:\s+[A-Za-z]+){0,3}", script_text(lines[b.lines[0]]))]
+        above = [b for b in labels if 0 <= rect.y0 - b.box[3] <= 15]
+        below = [b for b in labels if 0 <= b.box[1] - rect.y0 <= 15]
+        if len(above) > 1 or len(below) > 1 or not (above or below):
+            continue
+        top = script_text(lines[above[0].lines[0]]) if above else ""
+        bottom = script_text(lines[below[0].lines[0]]) if below else ""
+        arrow = r"\xrightarrow" + (rf"[\text{{{bottom}}}]" if bottom else "") + rf"{{\text{{{top}}}}}"
+        text = f"{lhs} → {rhs} (" + "; ".join(value for value in (top, bottom) if value) + ")"
+        latex = chemical_latex(lhs) + " " + arrow + " " + chemical_latex(rhs)
+        items = [left, right, *above, *below]
+        anchors = [glyph for block in items for glyph in sources[id(block)] if not glyph[0].isspace()]
+        yield items, formula_block(page, None, (n for block in items for n in block.lines),
+                                   anchors, text, latex, (tuple(rect), tuple(head)))
+
+
 def merge_composite_math(layout, lines, glyphs, page):
     sources = {
         id(block): block_glyphs(block, lines, glyphs, spaces=True) for block in layout
@@ -261,8 +309,14 @@ def merge_composite_math(layout, lines, glyphs, page):
     consumed = set()
     replacements = []
     rendered = {}
+    for inputs, (block, record) in annotated_reactions(page, layout, lines, sources, paths):
+        if any(id(item) in consumed for item in inputs):
+            continue
+        consumed.update(map(id, inputs))
+        replacements.append(block)
+        rendered[id(block)] = record
     arrows = [path for path in paths if is_outline_arrow(path)]
-    for inputs, (block, record) in decay_equations(page, layout, lines, glyphs, arrows):
+    for inputs, (block, record) in decay_equations(page, [b for b in layout if id(b) not in consumed], lines, glyphs, arrows):
         consumed.update(map(id, inputs))
         replacements.append(block)
         rendered[id(block)] = record
@@ -395,6 +449,32 @@ def merge_stacked(layout, lines, glyphs, page):
     return [block for block in layout if id(block) not in consumed] + blocks, synthetic
 
 
+def split_offset_diagram_glyphs(layout, lines, glyphs, rendered):
+    """Retain individual positions for offset glyphs joined in one PDF line."""
+    result = []
+    for block in layout:
+        if block.kind != "text" or block.owner is None or len(block.lines) != 1:
+            result.append(block)
+            continue
+        raw = block_glyphs(block, lines, glyphs, spaces=True)
+        visible = [g for g in raw if not g[0].isspace()]
+        if len(visible) != 2 or not all(re.fullmatch(r"[A-Za-z]", g[0]) for g in visible):
+            result.append(block)
+            continue
+        first, second = visible
+        size = max(first[4], second[4])
+        if (not any(g[0].isspace() for g in raw[raw.index(first) + 1:raw.index(second)])
+                or second[1][0] - first[1][2] < .3 * size
+                or abs(first[2][1] - second[2][1]) < .3 * size):
+            result.append(block)
+            continue
+        for glyph in visible:
+            fragment = Block("text", tuple(glyph[1]), block.lines, block.choice, block.owner)
+            rendered[id(fragment)] = (glyph[0], [])
+            result.append(fragment)
+    return result
+
+
 def expressions(layout, lines, glyphs, page):
     layout, composite = merge_composite_math(layout, lines, glyphs, page)
     pending = [block for block in layout if id(block) not in composite]
@@ -446,6 +526,7 @@ def expressions(layout, lines, glyphs, page):
         if geometry and geometry[0][:2] == (0, len(text)):
             block.kind = "equation"
         rendered[id(block)] = text, geometry
+    layout = split_offset_diagram_glyphs(layout, lines, glyphs, rendered)
     return sorted(layout, key=reading_position), rendered
 
 
