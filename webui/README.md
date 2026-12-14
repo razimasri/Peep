@@ -40,7 +40,7 @@ and use the left and right arrows. Explorer and materials can be collapsed.
 
 The question preview starts with the syllabus catalogue font when available; otherwise
 extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
-button in the top-right corner cycles between serif, automatic and sans serif. The choice stays in effect while browsing in the tab, and leaves the
+switch in the top-right corner selects serif, automatic or sans serif. The choice stays in effect while browsing in the tab, and leaves the
 rest of the interface unchanged. Serif text uses STIX Two Text, mathematics uses
 STIX Two Math, and programming and pseudocode use Nimbus Mono PS. Automatic
 maths styling follows source font evidence when available; the font button also
