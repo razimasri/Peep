@@ -15,7 +15,7 @@ export function installWhiskers({ busy, refresh }) {
   let bank, timer, running = false, paused = false, updated = 0;
   let candidates = [], activity = 'Waiting for library', clock = 0, activeName = '';
   let diagnostic = '', issue = '', renderedFailures = '';
-  let planned = false;
+  let planKey, plannedClock;
   let activeId;
   let extracting = false, skippable = false, interruption = '', phaseLabel = '';
   let switchSuspended = false;
@@ -121,9 +121,9 @@ export function installWhiskers({ busy, refresh }) {
     if (!/^[a-f0-9]{64}$/.test(sha256) || sha256 === client.sourceHash) return;
     client.cancel();
     client.sourceHash = sha256;
-    if (planned) {
+    if (planKey) {
       activity = 'New extractor found. Checking library…';
-      planned = false;
+      planKey = undefined;
       render();
     }
   }
@@ -155,10 +155,10 @@ export function installWhiskers({ busy, refresh }) {
       skippable = true;
       render();
       const checkSkipped = () => { if (interruption === 'skip' || interruption === 'switch') throw new Error('Stopped by user.'); };
-      const document = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
-      if (!document) throw new Error('This document changed. Refresh the catalogue and try again.');
+      const sourceDocument = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
+      if (!sourceDocument) throw new Error('This document changed. Refresh the catalogue and try again.');
       stage = 'Reading the original PDF';
-      let source = await original(document);
+      let source = await original(sourceDocument);
       checkSkipped();
       let scheme = null, prior = null, options = candidate.options;
       if (candidate.kind === 'mark_scheme') {
@@ -204,10 +204,11 @@ export function installWhiskers({ busy, refresh }) {
       phaseLabel = 'Saving to library';
       render();
       stage = 'Saving the extraction';
-      await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
+      const warning = await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
       updated++;
-      stage = 'Refreshing the library';
-      await refresh();
+      if (warning) issue = warning;
+      try { await refresh(true); }
+      catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
     } catch (error) {
       const name = error.name && error.name !== 'Error' ? `${error.name}: ` : '';
       throw new Error(`${stage}: ${name}${error.message}`, { cause: error });
@@ -238,7 +239,24 @@ export function installWhiskers({ busy, refresh }) {
     render();
   };
   async function plan(jobs = []) {
-    return client.planMaintenance(await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer(), accessed, jobs.map(job => job.id));
+    let file = await bank.dbHandle.getFile();
+    const ids = jobs.map(job => job.id);
+    // Access order only matters while there is work to prioritise.
+    const signature = () => JSON.stringify([file.size, file.lastModified, client.sourceHash, ids]);
+    if (signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure && !c.blocked))) {
+      return candidates;
+    }
+    let retry = false;
+    const snapshot = await readFileSnapshot(async () => {
+      if (retry) file = await bank.dbHandle.getFile();
+      retry = true;
+      return file;
+    }, 'library database');
+    const observed = clock;
+    const result = await client.planMaintenance(await snapshot.arrayBuffer(), accessed, ids);
+    planKey = signature();
+    plannedClock = observed;
+    return result;
   }
   async function tick() {
     if (running || !bank?.dbHandle || paused) return;
@@ -256,7 +274,6 @@ export function installWhiskers({ busy, refresh }) {
         if (paused) return;
         const jobs = queuedRequests();
         candidates = await plan(jobs);
-        planned = true;
         if (jobs.length !== queuedRequests().length || jobs.some((job, i) => queuedRequests()[i] !== job)) {
           activity = 'Updating queue…';
           return;
@@ -303,6 +320,7 @@ export function installWhiskers({ busy, refresh }) {
         }
         if (request) setRequest(request, 'Extracting');
         try {
+          planKey = undefined;
           await run(candidate);
           if (request) setRequest(request, 'Saved to library');
         } catch (error) {
@@ -342,7 +360,9 @@ export function installWhiskers({ busy, refresh }) {
       diagnostic = '';
       render();
       for (const resolve of stopped.splice(0)) resolve();
-      if (!paused) schedule(queuedRequests().length || candidates.some(c => !c.manual && !skipped.has(c.document_id) && !c.failure && !c.blocked) ? 1500 : 15000);
+      const pending = queuedRequests().length || candidates.some(c => !c.manual && !skipped.has(c.document_id) && !c.failure && !c.blocked);
+      if (paused || !pending) client.cancel();
+      if (!paused) schedule(pending ? 1500 : 15000);
     }
   }
   render();
@@ -352,7 +372,7 @@ export function installWhiskers({ busy, refresh }) {
       client.cancel();
       bank = next; paused = false; updated = 0; candidates = [];
       switchSuspended = false;
-      planned = false;
+      planKey = undefined;
       requests.clear(); requestList.replaceChildren();
       skipped.clear(); interruption = '';
       diagnostic = ''; issue = '';

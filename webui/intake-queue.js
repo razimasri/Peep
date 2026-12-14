@@ -1,6 +1,7 @@
 /** Disposable browser queue. Only the verified SQLite publication establishes completion. */
 export async function openIntake(bank) {
   const response = await fetch(new URL("./runtime/source-manifest.json", import.meta.url), { cache: "no-cache" });
+  if (!response.ok) throw new Error(`Could not load runtime manifest (HTTP ${response.status}).`);
   const { sha256 } = await response.json();
   if (!sha256 || !bank.id) throw new Error("Missing runtime or library identity");
   const db = await new Promise((resolve, reject) => {
@@ -26,17 +27,22 @@ export async function openIntake(bank) {
     rows, sha256, close: () => db.close(),
     write(changes, removed = []) {
       return new Promise((resolve, reject) => {
+        const updates = structuredClone(changes);
+        const deletions = [...removed];
         const tx = db.transaction("sources", "readwrite");
-        tx.oncomplete = resolve;
+        tx.oncomplete = () => {
+          for (const row of updates) rows.set(row.path, row);
+          for (const path of deletions) rows.delete(path);
+          resolve();
+        };
         tx.onabort = () => reject(tx.error);
         const store = tx.objectStore("sources");
-        for (const row of changes) {
-          rows.set(row.path, row);
-          store.put({ ...row, bank: bank.id });
-        }
-        for (const path of removed) {
-          rows.delete(path);
-          store.delete([bank.id, path]);
+        try {
+          for (const row of updates) store.put({ ...row, bank: bank.id });
+          for (const path of deletions) store.delete([bank.id, path]);
+        } catch (error) {
+          tx.abort();
+          reject(error);
         }
       });
     },

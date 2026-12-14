@@ -607,7 +607,13 @@ $("copy-earlier-imports").onclick = async () => {
   if (intake.isBusy()) { status.textContent = "Finish the current import before recovering earlier imports."; return; }
   copyingEarlierImports = true;
   $("copy-earlier-imports").disabled = true;
-  const client = new ExtractionClient();
+  async function recover(...args) {
+    const warning = await publishImport(saved, databaseClient, ...args);
+    count++;
+    if (warning) issues.push(warning);
+    try { await publishChange(true); }
+    catch (error) { issues.push("Saved. Reopen the library to refresh the view. " + error.message); }
+  }
   let count = 0;
   const issues = [];
   try {
@@ -622,9 +628,7 @@ $("copy-earlier-imports").onclick = async () => {
           if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.state)) continue;
           if (!source) throw new Error("Missing original paper.");
           const scheme = await legacyDocument(id, paper.scheme);
-          await publishImport(saved, client, source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));
-          await publishChange();
-          count++;
+          await recover(source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));
         } catch (error) { issues.push(status.textContent + ": " + error.message); }
       }
       for await (const source of legacyRecords(id, "documents")) {
@@ -634,16 +638,13 @@ $("copy-earlier-imports").onclick = async () => {
           stored.source_path === origin.source_path && stored.member_path === (origin.member_path ?? "") &&
           stored.container_sha256 === origin.container_sha256 && stored.original_filename === origin.original_filename))) continue;
         try {
-          await publishImport(saved, client, source, null, null, undefined, await legacyContainers(id, [source]));
-          await publishChange();
-          count++;
+          await recover(source, null, null, undefined, await legacyContainers(id, [source]));
         } catch (error) { issues.push(source.name + ": " + error.message); }
       }
     }
     status.textContent = `${count} ${count === 1 ? "import" : "imports"} recovered. Earlier browser records retained. ${issues.join(" ")}`;
   } catch (error) { status.textContent = "Recovery stopped. " + error.message; }
   finally {
-    client.cancel();
     copyingEarlierImports = false;
     $("copy-earlier-imports").disabled = false;
   }

@@ -1,4 +1,4 @@
-"""Focused Chrome smoke test with synthetic handles and no extraction or publication."""
+"""Focused Chrome smoke test with synthetic handles and simulated publication."""
 import argparse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,13 +14,94 @@ SCRIPT = """
 <script type="module">
 const {installImport} = await import("./python-extraction.js");
 const {ExtractionClient} = await import("./extraction-client.js");
-const {SchemeQueue} = await import("./intake-queue.js");
+const {SchemeQueue, openIntake} = await import("./intake-queue.js");
 const $ = id => document.getElementById(id);
 const assert = (ok, message) => { if (!ok) throw Error(message); };
 const finish = body => fetch("/result", {method:"POST", body});
 window.onunhandledrejection = event => finish(event.reason.stack);
 window.onerror = message => finish(message);
 try {
+  const originalFetch = window.fetch;
+  window.fetch = async () => new Response("{}", {status:503});
+  const unavailable = await openIntake({id:"missing"}).catch(error => error);
+  window.fetch = originalFetch;
+  assert(unavailable.message.includes("503"), "manifest HTTP error");
+  const inventory = await openIntake({id:"transactions"});
+  const row = {path:"first", state:"pending"};
+  const writing = inventory.write([row]);
+  row.state = "changed";
+  assert(!inventory.rows.size, "uncommitted row visible");
+  await writing;
+  assert(inventory.rows.get("first").state === "pending", "record alias");
+  await inventory.write([{path:"second"}, {}]).then(() => assert(false, "invalid key accepted"), () => {});
+  assert(!inventory.rows.has("second"), "aborted row visible");
+  inventory.close();
+
+  const {installWhiskers} = await import("./whiskers.js");
+  const {publishImport} = await import("./library-storage.js");
+  const {digest} = await import("./ui.js");
+  const timeout = window.setTimeout;
+  let tick, reads = 0, plans = 0, modified = 1;
+  window.setTimeout = (fn, ...args) => {
+    if (fn.name === "tick") { tick = fn; return; }
+    return timeout(fn, ...args);
+  };
+  ExtractionClient.prototype.planMaintenance = async () => { plans++; return []; };
+  const library = {id:"planning", handle:{queryPermission:async () => "granted"},
+    dbHandle:{getFile:async () => ({size:1, lastModified:modified,
+      arrayBuffer:async () => { reads++; return new ArrayBuffer(1); }})}};
+  let now = 0;
+  performance.now = () => now;
+  const maintenance = installWhiskers({busy:()=>false});
+  maintenance.open(library);
+  await tick();
+  await tick();
+  assert(reads === 1 && plans === 1, "idle maintenance reread database");
+  modified++;
+  await tick();
+  assert(reads === 2 && plans === 2, "missed database change");
+  now = 16000;
+  window.fetch = async () => Response.json({sha256:"a".repeat(64)});
+  await tick();
+  window.fetch = originalFetch;
+  delete performance.now;
+  assert(plans === 3, "missed extractor change");
+  let release, terminated = false;
+  window.setTimeout = fn => { release = fn; };
+  const idle = new ExtractionClient();
+  idle.worker = {terminate() { terminated = true; }};
+  idle.pending.set(1, {});
+  idle.releaseWhenIdle();
+  assert(!release, "scheduled termination during work");
+  idle.pending.clear();
+  idle.releaseWhenIdle();
+  release();
+  assert(terminated && !idle.worker, "idle worker retained");
+  window.setTimeout = timeout;
+
+  const file = new File(["original"], "test.pdf");
+  const sha256 = await digest(file);
+  const source = {file, sha256, name:file.name, repository_path:file.name};
+  const repo = {getFileHandle:async () => ({getFile:async () => file,
+    createWritable:async () => ({abort:async () => {}})})};
+  library.handle.getDirectoryHandle = async () => repo;
+  library.dbDirectory = {getFileHandle:async () => { throw new DOMException("", "NotFoundError"); }};
+  library.files = {repositoryFile:async () => null};
+  const client = {prepareLibrary:async () => ({image:new Uint8Array([2]), paths:{[sha256]:file.name}})};
+  for (const outcome of ["saved", "unchanged", "conflict", "reload"]) {
+    let db = new Blob(["before"]), reloads = 0;
+    library.reload = async () => { reloads++; if (outcome === "reload") throw Error("offline"); };
+    library.dbHandle = {name:"bank.sqlite", getFile:async () => db, createWritable:async () => ({
+      write:async () => {}, abort:async () => {}, close:async () => {
+        if (outcome !== "unchanged") db = new Blob([new Uint8Array([outcome === "conflict" ? 3 : 2])]);
+        if (outcome !== "reload") throw Error("close failed");
+      }
+    })};
+    const result = await publishImport(library, client, source).catch(error => error);
+    if (outcome === "saved") assert(result === "" && reloads === 1, "ambiguous commit " + result);
+    if (outcome === "reload") assert(typeof result === "string" && result.includes("offline"), "lost save");
+    if (outcome === "unchanged" || outcome === "conflict") assert(result instanceof Error && !reloads, "false save");
+  }
   const queue = new SchemeQueue();
   for (let i = 0; i < 250; i++) {
     assert(!queue.take([{classification:{kind:"mark_scheme",paper:[i]}}], new Set(), false).length, "early scheme");

@@ -436,7 +436,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const old = inventory?.rows.get(item.path);
           if (inventory && !item.containers) {
             item.record = old?.key === cacheKey && old.runtime === inventory.sha256
-              ? old : { key: cacheKey, path: item.path, runtime: inventory.sha256, state: "pending" };
+              ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, state: "pending" };
           }
           let cached = inspections.get(cacheKey) ?? (item.record?.classification ? item.record : null);
           if (cached?.classification) restored++;
@@ -501,7 +501,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             await inspectItem(item, checker);
           }
         }));
-        await checkpoint(eligible.slice(start, end).filter(item => item.record && inventory.rows.get(item.path) !== item.record));
+        await checkpoint(eligible.slice(start, end).filter(({ record }) => {
+          if (!record) return false;
+          const prior = inventory.rows.get(record.path);
+          return !prior || prior.key !== record.key || prior.runtime !== record.runtime ||
+            prior.error !== record.error || (!prior.classification && record.classification);
+        }));
         return end;
       }
       let offset = 0;
@@ -565,6 +570,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       $("retry-review").hidden = false;
     } finally {
+      for (const checker of checkClients) checker.cancel();
       discovery = undefined;
       checking = false;
       streaming = false;
@@ -785,7 +791,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       () => interrupted, containers, priorRecords);
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
-    await refresh();
+    try { await refresh(); }
+    catch (error) { job.message += " Reopen the library to refresh the view. " + error.message; }
   }
 
   async function startImport({ incremental = false, finalChunk = true } = {}) {
@@ -1095,6 +1102,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reset() {
       clearTimeout(timer);
       cancelWorkers();
+      for (const checker of checkClients) checker.cancel();
       discovery = undefined;
       checking = false; streaming = false;
       paused = false;

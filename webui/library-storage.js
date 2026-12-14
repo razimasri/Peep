@@ -96,11 +96,23 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
       if (await digest(await readFileSnapshot(() => handle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during saving. Reopen it and retry.");
       if (cancelled()) throw new Error("Save cancelled.");
       stage = 'publishing the library update';
-      await writer.close();
-      stage = 'verifying the published library';
-      if (await digest(await readFileSnapshot(() => handle.getFile(), 'saved library database')) !== expected) throw new Error("Could not confirm the saved library. Reopen it before retrying.");
-      stage = 'reloading the published library';
-      await bank.reload();
+      let closeError;
+      try { await writer.close(); }
+      catch (error) {
+        closeError = error;
+        await writer.abort().catch(() => {});
+        await checkSidecars(bank.dbDirectory, handle.name);
+      }
+      writer = null;
+      const current = await digest(await readFileSnapshot(() => handle.getFile(), 'saved library database'));
+      if (current !== expected) {
+        if (closeError && current === baseline) throw closeError;
+        throw new Error("Could not confirm the saved library. Reopen it before retrying.", { cause: closeError });
+      }
+      try { await bank.reload(); }
+      catch (error) {
+        return " Library saved. Reopen it to refresh the view. Intake cleanup pending. " + error.message;
+      }
       for (const item of documents) {
         const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
         if (stored) bank.matches.set(item.sha256, stored);

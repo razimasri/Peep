@@ -17,6 +17,7 @@ export class ExtractionClient {
       const pending = this.pending.get(data.id);
       if (!pending) return;
       this.pending.delete(data.id);
+      this.releaseWhenIdle();
       if (data.type === "error") {
         const error = new Error(data.message);
         if (data.error_name) error.name = data.error_name;
@@ -26,13 +27,23 @@ export class ExtractionClient {
     this.worker.onerror = (event) => this.cancel(event.message || "Python worker failed to load.");
   }
 
+  releaseWhenIdle() {
+    if (this.pending.size) return;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.worker?.terminate();
+      this.worker = null;
+    }, 30000);
+  }
+
   request(type, fields = {}, transfers = []) {
+    clearTimeout(this.idleTimer);
     this.start();
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       try { this.worker.postMessage({ api_version: 1, id, type, ...fields }, transfers); }
-      catch (error) { this.pending.delete(id); reject(error); }
+      catch (error) { this.pending.delete(id); this.releaseWhenIdle(); reject(error); }
     });
   }
 
@@ -57,6 +68,7 @@ export class ExtractionClient {
       schemeData ? [data, schemeData] : [data]);
   }
   cancel(message = "Extraction cancelled. The next request will start a fresh Python worker.") {
+    clearTimeout(this.idleTimer);
     this.generation++;
     this.worker?.terminate();
     this.worker = null;
