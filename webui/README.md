@@ -210,7 +210,10 @@ one background maintenance job at a time. Activity brings imports, library check
 and library updates together. Library updates shows plain-language progress,
 documents remaining, documents updated this session, items needing attention and
 Pause/Resume. Filenames, processing phases and full error messages are available
-under **Technical details**. Pause finishes the current document; closing the tab
+under **Technical details**. The active document has an indeterminate progress
+bar and processing phase; a reliable percentage is not yet available. Requesting
+another document interrupts an active extraction and returns it to the queue.
+Saving finishes before the requested document starts. Pause finishes the current document; closing the tab
 stops work. Imports take priority between maintenance documents.
 Automatic intake checks yield between checks to maintenance. Replacements
 rejected by an older publisher can retry once after a publisher activation fix;

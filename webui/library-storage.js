@@ -1,5 +1,6 @@
 import { cleanupIntake, publish, sourcePath } from "./repository.js";
 import { digest } from "./ui.js";
+import { originalSnapshot } from "./bank-files.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -39,7 +40,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
     for (const file of result.records.local_file) {
       if (!blobs.has(file.sha256)) {
         const existing = bank.documents.find(doc => doc.sha256 === file.sha256);
-        const original = existing && (bank.matches.get(file.sha256) ?? await bank.files.repositoryFile(existing.path));
+        const original = existing && await originalSnapshot(bank, existing);
         if (original && await digest(original) === file.sha256) {
           blobs.set(file.sha256, original);
           sources.push({ sha256: existing.sha256, relative_path: existing.path, media_type: existing.media_type,

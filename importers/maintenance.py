@@ -163,6 +163,11 @@ def record_failure(conn, candidate, message='', state='failed'):
         raise ValueError('Maintenance inputs changed; scan again.')
     old = conn.execute('SELECT signature,attempts FROM whiskers_job WHERE document_id=?', (candidate['document_id'],)).fetchone()
     attempts = old[1] if old and old[0] == candidate['signature'] else 0
+    if state == 'interrupted':
+        # A deliberate priority preemption is not a crash or a failed attempt.
+        conn.execute('DELETE FROM whiskers_job WHERE document_id=? AND signature=? AND state=\'running\'',
+                     (candidate['document_id'], candidate['signature']))
+        return
     if state == 'running':
         if current['failure'] or current['blocked']:
             raise ValueError('Maintenance job is failed or waiting for its question paper.')

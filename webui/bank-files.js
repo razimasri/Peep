@@ -1,3 +1,23 @@
+import { digest } from './ui.js';
+
+// File objects from a folder can become unreadable when a sync client changes
+// the underlying file. Reopen the repository copy and retain stable bytes for
+// the entire extraction/publication, which can take several minutes.
+export async function originalSnapshot(bank, source) {
+  const direct = await bank.files.repositoryFile(source.path);
+  const cached = bank.matches.get(source.sha256);
+  for (const file of [direct, cached]) {
+    if (!file) continue;
+    try {
+      const snapshot = new Blob([await file.arrayBuffer()], { type: file.type });
+      if (await digest(snapshot) === source.sha256) return snapshot;
+    } catch (error) {
+      if (error.name !== 'NotReadableError' && error.name !== 'InvalidStateError') throw error;
+    }
+  }
+  throw new Error(`Original missing, changed, or unavailable: ${source.name}. Allow the library folder to finish syncing, then retry.`);
+}
+
 // Recorded paths identify bytes stored in the selected bank database.
 function pathParts(path) {
   const parts = path.split("/");

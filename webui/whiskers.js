@@ -1,7 +1,8 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
-import { digest, element, setActivityCount } from './ui.js';
+import { element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
+import { originalSnapshot } from './bank-files.js';
 
 // One document at a time in the existing canonical Python execution worker.
 // A separate named lock prevents two tabs maintaining the same library.
@@ -15,12 +16,16 @@ export function installWhiskers({ busy, refresh }) {
   let diagnostic = '', issue = '', renderedFailures = '';
   let planned = false;
   let activeId;
+  let extracting = false, preempted = false, phaseLabel = '';
   const requests = new Map();
   const requestList = document.getElementById('whiskers-requests');
   let lastSourceCheck = -Infinity;
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
     if (!running) return;
+    phaseLabel = ({ loading_runtime: 'Loading extraction engine', loading_dependencies: 'Loading extraction tools',
+      ready: 'Preparing document', classifying: 'Identifying document', extracting: 'Extracting document',
+      serializing: 'Preparing extracted content' })[phase] || phase.replaceAll('_', ' ');
     diagnostic = [activeName, phase.replaceAll('_', ' ')].filter(Boolean).join(' · ');
     render();
   });
@@ -33,6 +38,10 @@ export function installWhiskers({ busy, refresh }) {
     const queued = queuedRequests();
     setActivityCount('updates', (activeName ? 1 : 0) + queued.length);
     document.getElementById('whiskers-active').textContent = activeName ? `Processing ${activeName}` : '';
+    document.getElementById('whiskers-progress').hidden = !activeName;
+    const phase = document.getElementById('whiskers-phase');
+    phase.hidden = !activeName;
+    phase.textContent = phaseLabel || 'Preparing document';
     const ready = candidates.filter(c => !c.manual && !c.failure && !c.blocked).length;
     const waiting = candidates.filter(c => !c.manual && !c.failure && c.blocked).length;
     const failures = candidates.filter(c => !c.manual && c.failure);
@@ -100,8 +109,7 @@ export function installWhiskers({ busy, refresh }) {
     }
   }
   async function original(source) {
-    const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
-    if (!file || await digest(file) !== source.sha256) throw new Error(`Original missing or changed: ${source.name}`);
+    const file = await originalSnapshot(bank, source);
     return { ...source, repository_path: source.path,
       // Source filenames, rather than repository collision suffixes, drive routing.
       file: new File([file], source.name, { type: 'application/pdf' }), origins: [] };
@@ -110,6 +118,7 @@ export function installWhiskers({ busy, refresh }) {
     activeId = candidate.document_id;
     activeName = candidate.name;
     activity = 'Updating library…';
+    phaseLabel = 'Preparing document';
     diagnostic = candidate.name;
     render();
     await publishMaintenanceState(bank, client, candidate, 'running');
@@ -143,7 +152,10 @@ export function installWhiskers({ busy, refresh }) {
     }
     diagnostic = `Updating ${candidate.name}`;
     render();
-    const result = await client.extract(source.file, scheme?.file ?? null, options);
+    let result;
+    extracting = true;
+    try { result = await client.extract(source.file, scheme?.file ?? null, options); }
+    finally { extracting = false; }
     const pendingScheme = candidate.kind === 'mark_scheme' && result.status === 'needs_review' &&
       result.runs?.every(run => run.state === 'succeeded');
     if (result.status !== 'succeeded' && !pendingScheme) {
@@ -154,6 +166,7 @@ export function installWhiskers({ busy, refresh }) {
         `Replacement requires extraction review.${reasons.length ? ' ' + reasons.join('; ') : ''}`);
     }
     diagnostic = `Saving ${candidate.name}`;
+    phaseLabel = 'Saving to library';
     render();
     await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
     updated++;
@@ -227,8 +240,18 @@ export function installWhiskers({ busy, refresh }) {
           await run(candidate);
           if (request) setRequest(request, 'Saved to library');
         } catch (error) {
-          if (request) setRequest(request, 'Needs attention', error.message);
-          await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
+          if (preempted) {
+            preempted = false;
+            if (request) {
+              setRequest(request, 'Queued', 'Interrupted by a newer request');
+              requests.delete(request.id);
+              requests.set(request.id, request);
+            }
+            await publishMaintenanceState(bank, client, candidate, 'interrupted');
+          } else {
+            if (request) setRequest(request, 'Needs attention', error.message);
+            await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
+          }
         }
         candidates = await plan();
         activity = candidates.some(c => !c.failure && !c.blocked) ? 'Automatic updates queued'
@@ -277,6 +300,16 @@ export function installWhiskers({ busy, refresh }) {
       requestList.prepend(row);
       requests.set(source.id, job);
       setRequest(job, 'Queued');
+      if (extracting) {
+        // Put the new request ahead of any previously queued requests.
+        const older = [...requests.entries()].filter(([id]) => id !== source.id);
+        requests.clear();
+        requests.set(source.id, job);
+        for (const [id, queued] of older) requests.set(id, queued);
+        preempted = true;
+        phaseLabel = 'Switching to requested document';
+        client.cancel('Interrupted for a requested extraction.');
+      }
       render();
       if (!running && !paused) schedule(0);
       return '';
