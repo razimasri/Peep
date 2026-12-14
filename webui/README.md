@@ -3,14 +3,14 @@
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme,
-examiner report and original PDF. The Source catalogue lists original documents and
-their extraction state. The Assessments workspace reserves a place for worksheet and
-exam construction.
+examiner report and original PDF. The Catalogue shows corpus coverage and document
+processing, with a secondary document list for inspection. The Assessments workspace
+reserves a place for worksheet and exam construction.
 
 ## Application architecture
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
-switch between Questions, Source catalogue, Assessments and Settings. `app.js`
+switch between Questions, Catalogue, Assessments and Settings. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
@@ -71,8 +71,8 @@ has no classification evidence.
   and focus styles from `desk.css`. Keep controls compact and question content
   readable in the central preview.
 - Use the shared toolbar for global actions, filters adjacent to the list they
-  affect, and the question split view for related materials. Use the catalogue
-  table for document-level information and status.
+  affect, and the question split view for related materials. Use the Catalogue coverage matrix for corpus status and its contextual inspector
+  for document-level information.
 - Use links to navigate, buttons to make changes, and labelled inputs for filters
   and review. Use a dialog for choosing files or opening a library. Show background
   work and its outcomes in Activity.
@@ -204,7 +204,7 @@ hashes, extraction results, diagnostics and provenance. The repository keeps ori
 
 The library SQLite file records document identity and occurrences, including ZIP
 container relationships and source paths. Earlier repository JSON files remain
-untouched for compatibility; Peep no longer depends on them. Source catalogue
+untouched for compatibility; Peep no longer depends on them. Catalogue
 diagnostics read run history directly from SQLite. Recover older browser imports through Settings.
 
 ## Whiskers background maintenance
@@ -229,3 +229,38 @@ jobs do not retry automatically. Approved/manual work, annotated questions,
 changed question identities and replacements needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
+
+## Catalogue coverage
+
+Catalogue defaults to compact matrices grouped by syllabus and document role.
+Paper components and variants run down; years run across with narrow session
+subcolumns derived from recorded metadata. Symbols and tooltips show processing
+status; the inspector holds the full detail. Document-role filters include question
+papers, mark schemes, reports, thresholds, syllabuses and other supported resources.
+Syllabus editions, year-wide and session-wide resources occupy their own shared rows.
+Redundant session membership of a component original does not create another copy.
+Components come from recorded identities. Unrecorded year/session intersections
+remain unknown; neighbouring years and sessions never define expected coverage.
+
+An absent question-paper original is **Missing** only when a canonical paper entry
+establishes that paper. Other absent resources have **Coverage unknown**. Shared
+resources show **Not applicable** for component. Unknown coverage is not counted as
+incomplete. Incomplete counts cover recorded missing originals, unfinished runs,
+failures, review requirements, outdated content and unknown extraction versions.
+These counts describe recorded coverage, not a percentage of the entire examination
+corpus. Available originals and successful extraction are separate indicators.
+Repeated source occurrences and competing originals are flagged for inspection;
+different bytes at the same scope are not asserted to be byte-identical duplicates.
+
+Select a cell to inspect originals, associated resources at their actual scopes,
+extractor versions, diagnostics and run history. Whiskers' canonical read-only
+maintenance planner assesses component and alignment age, including unknown
+provenance; the catalogue does not maintain its own extraction-version rules.
+If that assessment fails, the error is shown and stored extraction states remain
+available. The document list is a secondary view using the same filters.
+
+Focused verification (optional local library paths stay private):
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/test_catalogue.py --library database/bank.sqlite
+```
