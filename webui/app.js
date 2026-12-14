@@ -125,12 +125,25 @@ async function refreshLibrary() {
   return !storageError;
 }
 
+let indexedBank, indexedDocuments, sourceIndex;
 function existing() {
   const bank = saved;
-  return {
+  if (indexedBank === bank && indexedDocuments === bank.documents) return sourceIndex;
+  indexedBank = bank;
+  indexedDocuments = bank.documents;
+  const documents = bank.documents;
+  const schemesByPaper = new Map();
+  for (const doc of documents) {
+    if (doc.kind !== "mark_scheme") continue;
+    for (const key of doc.papers) {
+      if (!schemesByPaper.has(key)) schemesByPaper.set(key, []);
+      schemesByPaper.get(key).push(doc);
+    }
+  }
+  return sourceIndex = {
     hashes: new Set(documents.map((source) => source.sha256)),
     origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
-    reusable: new Set(documents.filter((source) => !source.state && !source.papers.some((key) =>
+    reusable: new Set(documents.filter((source) => (!source.state || source.state === "failed") && !source.papers.some((key) =>
       source.kind === "question_paper" && bank.identities.has(key))).map((source) => source.sha256)),
     keys: bank.identities,
     async paperRecord(key) {
@@ -142,7 +155,7 @@ function existing() {
     },
     async schemes(paperGroups) {
       const results = [];
-      for (const source of bank.documents.filter((doc) => doc.kind === "mark_scheme" && doc.papers.some((key) => paperGroups.has(key)))) {
+      for (const source of new Set([...paperGroups.keys()].flatMap(key => schemesByPaper.get(key) ?? []))) {
         const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
         if (!file) continue;
         for (const key of new Set(source.papers.filter((key) => paperGroups.has(key)))) {
@@ -508,13 +521,14 @@ document.querySelectorAll("[data-material]").forEach((control) => {
   };
 });
 
-async function publishChange() {
+async function publishChange(alreadyLoaded = false) {
   if (saved?.id) changes?.postMessage(saved.id);
-  await refreshLibrary();
+  if (alreadyLoaded) rebuildBank();
+  else await refreshLibrary();
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: publishChange, blocked: () => copyingEarlierImports,
+  bank: () => saved, refresh: () => publishChange(true), blocked: () => copyingEarlierImports,
   async reload() {
     const refreshed = await refreshLibrary();
     if (refreshed && !$("sources").hidden) renderSources(true);

@@ -170,7 +170,15 @@
         <ul id="whiskers-failures" class="item-list"></ul>
       </details>
     </section>
-    <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="cancel-import">Cancel remaining</button></div>
+    <section class="dialog-body" aria-label="Initial imports">
+      <h3>Initial imports</h3>
+      <p id="inventory-summary" class="muted"></p>
+      <p id="queue-next" class="muted"></p>
+      <p id="queue-summary" class="muted"></p>
+      <details id="queue-groups"><summary>Progress by syllabus and document type</summary><ul id="queue-breakdown" class="item-list"></ul></details>
+      <p id="queue-warning" role="status"></p>
+    </section>
+    <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="pause-import">Pause</button><button type="button" id="cancel-import">Cancel remaining</button></div>
     <section id="library-watch" class="dialog-body" aria-label="Library checks" hidden>
       <p id="watch-status" class="muted" role="status" tabindex="0">Watching the library for changes.</p>
       <div class="actions"><button type="button" id="review-intake">Review import folder</button><button type="button" id="pause-watch">Pause watching</button></div>
@@ -185,7 +193,7 @@
     <header class="panel-header"><h2 id="import-title">Import folder</h2><div class="actions"><button type="button" id="start-import" class="primary" disabled>Import all</button><button type="button" data-close-dialog>Close</button></div></header>
     <div class="dialog-body">
       <p id="import-location"></p>
-      <div class="actions"><button type="button" id="refresh-import">Check for new PDFs</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="add-archive">Copy an archive folder</button><input type="file" id="archive-files" webkitdirectory multiple hidden><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
+      <div class="actions"><button type="button" id="refresh-import">Refresh inventory</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="add-archive">Copy an archive folder</button><input type="file" id="archive-files" webkitdirectory multiple hidden><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
       <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
       <p id="intake-status" class="muted" role="status"></p>
       <p id="import-status" class="muted" role="status"></p>
@@ -194,7 +202,7 @@
         <button type="button" id="cancel-review" hidden>Cancel check</button>
         <button type="button" id="retry-review" hidden>Try check again</button>
       </div>
-      <details id="import-options"><summary>Files and options</summary><ul id="import-review" class="item-list"></ul></details>
+      <details id="import-options"><summary>Files and options</summary><div class="actions"><button type="button" id="review-prev">Previous</button><span id="review-page"></span><button type="button" id="review-next">Next</button></div><ul id="import-review" class="item-list"></ul></details>
     </div>
   </dialog>
 

@@ -251,6 +251,7 @@ export function installWhiskers({ busy, refresh }) {
       }
       await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
         if (!lock) { activity = 'Extraction running in another tab'; return; }
+        if (busy()) { activity = 'Waiting for import'; return; }
         await checkExtractor();
         if (paused) return;
         const jobs = queuedRequests();
