@@ -1,0 +1,354 @@
+import { button, documentTypes, element, sessionLabel } from './ui.js';
+
+export const statusLabels = {
+  available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
+  failed: 'Failed', missing: 'Missing', duplicated: 'Duplicated', unknown: 'Coverage unknown',
+  not_applicable: 'Not applicable', review: 'Review required', provenance: 'Version unknown',
+};
+const statusDescriptions = {
+  available: 'An original is registered in the library. Open or locate it to verify access.',
+  extracted: 'The latest extraction run succeeded.',
+  pending: 'An extraction run started but has not finished.',
+  outdated: 'Whiskers reports outdated components or alignment inputs.',
+  failed: 'Extraction or a recorded maintenance attempt failed. Inspect diagnostics.',
+  missing: 'A recorded paper entry has no associated question-paper original.',
+  duplicated: 'Repeated byte-identical occurrences or competing originals share this role and scope. Inspect before treating different originals as duplicates.',
+  unknown: 'The library does not establish whether this document is expected.',
+  not_applicable: 'A shared resource has no paper component at this scope.',
+  review: 'The latest extraction requires review.',
+  provenance: 'Whiskers cannot establish extraction component provenance.',
+};
+
+export function documentStates(source, assessment) {
+  const states = ['available'];
+  if (source.state === 'succeeded') states.push('extracted');
+  if (source.state === 'started') states.push('pending');
+  if (source.state === 'failed' || assessment?.failure) states.push('failed');
+  if (source.state === 'needs_review') states.push('review');
+  if (source.origins?.length > 1) states.push('duplicated');
+  if (assessment?.unknown) states.push('provenance');
+  if (assessment && (!assessment.unknown || assessment.distance > 0)) states.push('outdated');
+  return states;
+}
+
+// Only observed placements and recorded paper entries define the corpus. Never
+// extrapolate components, sessions or expected resource types from neighbours.
+export function coverageRows(documents, identities = new Set(), assessments = new Map()) {
+  const rows = new Map();
+  function rowFor(placement) {
+    const p = Array.from({length: 9}, (_, i) => placement[i] === '' || placement[i] == null ? null : placement[i]);
+    const key = JSON.stringify(p);
+    if (!rows.has(key)) rows.set(key, { key, placement: p, cells: new Map(), expected: new Set() });
+    return rows.get(key);
+  }
+  for (const identity of identities) rowFor(JSON.parse(identity)).expected.add('question_paper');
+  for (const source of documents) {
+    const placements = source.placements?.length ? source.placements
+      : source.papers?.length ? source.papers.map(JSON.parse)
+      : source.series?.length ? source.series.map(JSON.parse) : [[]];
+    for (const placement of placements) {
+      const row = rowFor(placement);
+      if (!row.cells.has(source.kind)) row.cells.set(source.kind, []);
+      if (!row.cells.get(source.kind).includes(source)) row.cells.get(source.kind).push(source);
+    }
+  }
+  for (const row of rows.values()) {
+    row.states = new Map();
+    for (const kind of new Set([...Object.keys(documentTypes), ...row.cells.keys()])) {
+      const sources = row.cells.get(kind) ?? [];
+      const states = new Set(sources.flatMap(s => documentStates(s, assessments.get(s.id))));
+      if (!sources.length) states.add(row.expected.has(kind) ? 'missing' : 'unknown');
+      // Different originals sharing one role and placement are competing resources.
+      if (new Set(sources.map(s => s.sha256)).size > 1) states.add('duplicated');
+      row.states.set(kind, [...states]);
+    }
+  }
+  return [...rows.values()].sort((a, b) => {
+    for (let i = 0; i < 7; i++) {
+      const order = String(a.placement[i] ?? '').localeCompare(String(b.placement[i] ?? ''), undefined, {numeric: true});
+      if (order) return i === 2 ? -order : order;
+    }
+    return 0;
+  });
+}
+
+const $ = id => document.getElementById(id);
+const incomplete = states => states.some(s => ['missing', 'pending', 'failed', 'review', 'provenance', 'outdated'].includes(s));
+function scopeLabels(p) {
+  const [board, syllabus, year, session, component, variant, edition] = p;
+  return [syllabus ? `${board ?? ''} ${syllabus}`.trim() : 'Unclassified',
+    year ?? (edition || (syllabus ? 'Syllabus-wide' : 'Unknown year')), session ? sessionLabel(board, session) : (syllabus ? 'Shared / unspecified session' : 'Unknown session'),
+    component ? `${component}${variant ? ` · variant ${variant}` : ''}` : (syllabus ? 'Shared resources' : 'Unknown component')];
+}
+
+const compactStates = [
+  ['failed', '!'], ['missing', '−'], ['review', '!'], ['duplicated', '≡'],
+  ['pending', '◷'], ['outdated', '↻'], ['provenance', '?'], ['extracted', '✓'],
+  ['available', '●'], ['unknown', '·'], ['not_applicable', '×'],
+];
+
+// Pivot recorded component placements: papers down, years across, a narrow
+// subcolumn per observed session. Blank intersections remain unknown, including
+// components which may never have existed in that year. Shared documents stay
+// outside this Cartesian presentation at their actual scope.
+function renderMatrix({ rows, visible, roles, kinds, selectedRole, inspect, selection }) {
+  const sections = [];
+  const syllabuses = [...new Set(visible.map(({row}) => scopeLabels(row.placement)[0]))];
+  function control(row, kind) {
+    const states = row.states.get(kind) ?? ['unknown'];
+    const [state, symbol] = compactStates.find(([s]) => states.includes(s));
+    const node = button('', () => inspect(row, kind));
+    node.className = `coverage-cell coverage-${state}`;
+    node.dataset.scope = row.key; node.dataset.kind = kind;
+    const label = `${scopeLabels(row.placement).join(' / ')} · ${kinds.get(kind)}: ${states.map(s => statusLabels[s]).join(', ')}`;
+    node.setAttribute('aria-label', label); node.title = label;
+    node.setAttribute('aria-pressed', String(selection?.key === row.key && selection?.kind === kind));
+    const glyph = element('span', symbol); glyph.setAttribute('aria-hidden', 'true');
+    node.append(glyph, element('span', states.map(s => statusLabels[s]).join(', '), 'visually-hidden'));
+    return node;
+  }
+  for (const syllabus of syllabuses) {
+    const corpus = rows.filter(r => scopeLabels(r.placement)[0] === syllabus);
+    const matching = visible.filter(({row}) => scopeLabels(row.placement)[0] === syllabus);
+    const section = element('section', '', 'coverage-syllabus');
+    section.append(element('h2', syllabus));
+    for (const kind of roles) {
+      const matches = matching.filter(({cells}) => cells.includes(kind)).map(({row}) => row);
+      if (!matches.length || (!selectedRole && !$('catalogue-status').value && !corpus.some(r => r.cells.has(kind) || r.expected.has(kind)))) continue;
+      const paperRows = matches.filter(r => r.placement[4]);
+      const datedPaperRows = paperRows.filter(r => r.placement[2] != null && r.placement[3]);
+      const sharedRows = matches.filter(r => !r.placement[4] && r.cells.has(kind));
+      if (!paperRows.length && !sharedRows.length) continue;
+      const group = element('section', '', 'coverage-role');
+      group.append(element('h3', kinds.get(kind)));
+      if (datedPaperRows.length) {
+        const years = [...new Set(corpus.filter(r => r.placement[2] != null && r.placement[3]).map(r => r.placement[2]))].sort((a, b) => a - b);
+        const sessions = new Map(years.map(year => [year, [...new Set(corpus.filter(r => r.placement[2] === year && r.placement[3]).map(r => r.placement[3]))]
+          .sort((a, b) => sessionLabel(corpus[0].placement[0], a).localeCompare(sessionLabel(corpus[0].placement[0], b)))]));
+        const table = element('table', '', 'coverage-grid');
+        table.setAttribute('aria-label', `${syllabus} · ${kinds.get(kind)} coverage`);
+        const thead = element('thead'), yearHead = element('tr'), sessionHead = element('tr');
+        const paperHead = element('th', 'Paper'); paperHead.rowSpan = 2; paperHead.scope = 'col'; yearHead.append(paperHead);
+        for (const year of years) {
+          const th = element('th', String(year)); th.colSpan = sessions.get(year).length; th.scope = 'colgroup'; yearHead.append(th);
+          sessions.get(year).forEach((session, i) => {
+            const label = sessionLabel(corpus[0].placement[0], session);
+            const th = element('th', label.split('/').at(-1).slice(0, 3));
+            th.scope = 'col'; th.title = label; if (!i) th.className = 'year-start'; sessionHead.append(th);
+          });
+        }
+        thead.append(yearHead, sessionHead); table.append(thead);
+        const tbody = element('tbody');
+        const papers = [...new Map(datedPaperRows.map(r => [JSON.stringify(r.placement.slice(4, 6)), r.placement.slice(4, 6)])).values()]
+          .sort((a, b) => a.join('/').localeCompare(b.join('/'), undefined, {numeric: true}));
+        const byPlacement = new Map(corpus.filter(r => r.placement[4]).map(r => [JSON.stringify(r.placement.slice(2, 6)), r]));
+        const matched = new Set(matches.map(r => r.key));
+        for (const [component, variant] of papers) {
+          const tr = element('tr'), th = element('th', `${component}${variant ?? ''}`);
+          th.scope = 'row'; th.title = `Component ${component}${variant ? ` · variant ${variant}` : ''}`; tr.append(th);
+          for (const year of years) sessions.get(year).forEach((session, i) => {
+            const td = element('td', '', !i ? 'year-start' : '');
+            const known = byPlacement.get(JSON.stringify([year, session, component, variant]));
+            // A displayed intersection does not assert historical applicability.
+            const placement = [corpus[0].placement[0], corpus[0].placement[1], year, session, component, variant, null, null, null];
+            const row = known ?? {placement, key: JSON.stringify(placement), cells: new Map(), expected: new Set(), states: new Map([[kind, ['unknown']]])};
+            if ((known && matched.has(known.key)) || (!known && ['', 'unknown'].includes($('catalogue-status').value) && !$('source-search').value)) td.append(control(row, kind));
+            else { const filtered = element('span', '·', 'coverage-filtered'); filtered.title = 'Excluded by filters'; td.append(filtered); }
+            tr.append(td);
+          });
+          // Undated or session-unspecified component resources are not projected
+          // across every known year/session: show them once below the grid.
+          tbody.append(tr);
+        }
+        table.append(tbody);
+        const scroll = element('div', '', 'coverage-grid-scroll'); scroll.append(table); group.append(scroll);
+      }
+      const extras = [...sharedRows, ...paperRows.filter(r => r.placement[2] == null || !r.placement[3])];
+      if (extras.length) {
+        const list = element('div', '', 'coverage-shared');
+        for (const row of extras) {
+          const item = element('div');
+          item.append(control(row, kind), element('span', scopeLabels(row.placement).slice(1).join(' · ')));
+          if (!row.placement[4] && row.placement[1]) item.append(element('span', 'Component N/A', 'muted'));
+          list.append(item);
+        }
+        group.append(list);
+      }
+      section.append(group);
+    }
+    if (section.children.length > 1) sections.push(section);
+  }
+  $('coverage-body').replaceChildren(...sections);
+}
+
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions }) {
+  let selection, returnFocus, assessments = new Map(), scanned, scannedBank, scanError = '', scanning = false;
+  let inspectedKey, inspectionDocuments, inspectionAssessments;
+  function badge(state) {
+    const node = element('span', statusLabels[state], `catalogue-state state-${state}`);
+    node.title = statusDescriptions[state];
+    return node;
+  }
+  const legend = $('catalogue-legend');
+  legend.replaceChildren();
+  for (const state of Object.keys(statusLabels)) {
+    const entry = element('div');
+    const swatch = element('span', compactStates.find(([s]) => s === state)[1], `coverage-cell coverage-${state}`);
+    swatch.setAttribute('aria-hidden', 'true');
+    entry.append(swatch, badge(state), element('span', statusDescriptions[state])); legend.append(entry);
+  }
+  function markSelection() {
+    for (const cell of document.querySelectorAll('.coverage-cell')) cell.setAttribute('aria-pressed',
+      String(selection?.key === cell.dataset.scope && selection?.kind === cell.dataset.kind));
+  }
+  function inspect(row, kind, focus = true) {
+    const key = JSON.stringify([row.key, kind]);
+    if (!focus && inspectedKey === key && inspectionDocuments === getBank()?.documents && inspectionAssessments === assessments) {
+      markSelection(); return;
+    }
+    inspectedKey = key; inspectionDocuments = getBank()?.documents; inspectionAssessments = assessments;
+    if (focus && !$('catalogue-inspector').contains(document.activeElement)) returnFocus = document.activeElement;
+    selection = { key: row.key, kind };
+    const panel = $('catalogue-inspector');
+    panel.hidden = false;
+    const heading = element('h2', `${scopeLabels(row.placement).join(' / ')} · ${documentTypes[kind] ?? kind}`);
+    heading.tabIndex = -1;
+    const header = element('header', '', 'panel-header');
+    header.append(heading, button('Close inspector', () => {
+      const origin = [...document.querySelectorAll('button.coverage-cell')].find(cell => cell.dataset.scope === selection.key && cell.dataset.kind === selection.kind);
+      panel.hidden = true; selection = undefined; markSelection();
+      (returnFocus?.isConnected ? returnFocus : origin)?.focus();
+    }));
+    panel.replaceChildren(header);
+    const sources = row.cells.get(kind) ?? [];
+    if (!sources.length) panel.append(element('p', row.expected.has(kind)
+      ? 'Missing: a recorded paper entry has no associated question-paper original.'
+      : 'Coverage unknown. The library does not record whether this resource is expected.'));
+    if (!row.placement[4]) panel.append(element('p', row.placement[1]
+      ? 'Component: Not applicable — shared resources are recorded at this scope.'
+      : 'Component unknown: no syllabus or paper placement is recorded.', 'muted'));
+    for (const source of sources) {
+      const article = element('section', '', 'catalogue-document');
+      article.append(element('h3', source.name));
+      for (const state of documentStates(source, assessments.get(source.id))) article.append(badge(state));
+      if (row.states.get(kind)?.includes('duplicated') && !documentStates(source, assessments.get(source.id)).includes('duplicated')) article.append(badge('duplicated'));
+      article.append(sourceControl(source));
+      const paper = source.kind === 'question_paper' && source.papers?.find(hasPaper);
+      if (paper) {
+        const link = element('a', 'Browse questions'); link.href = '#questions';
+        link.onclick = event => { event.preventDefault(); showPaper(paper); }; article.append(link);
+      }
+      const latest = source.runs?.at(-1);
+      article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
+      const assessment = assessments.get(source.id);
+      if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
+      const details = element('details');
+      details.append(element('summary', 'Versions, diagnostics and history'),
+        element('pre', JSON.stringify(source.runs ?? [], null, 2)));
+      article.append(details);
+      const provenance = element('details');
+      provenance.append(element('summary', 'Identity and source occurrences'), element('pre', JSON.stringify({
+        sha256: source.sha256, identification: source.identification, placements: source.placements, origins: source.origins,
+      }, null, 2)));
+      article.append(provenance); panel.append(article);
+    }
+    // Associated resources stay at their recorded scope, never cloned into a paper.
+    const related = coverageRows(getDocuments(), getBank()?.identities, assessments).filter(other =>
+      other.key !== row.key && other.placement[0] === row.placement[0] && other.placement[1] === row.placement[1] &&
+      (other.placement[2] == null || other.placement[2] === row.placement[2]) &&
+      (!other.placement[6] || row.placement[2] == null ||
+        row.placement[2] >= other.placement[7] && row.placement[2] <= other.placement[8]) &&
+      (other.placement[3] == null || other.placement[3] === row.placement[3]) &&
+      (other.placement[4] == null || other.placement[4] === row.placement[4] && other.placement[5] === row.placement[5]));
+    const links = element('div', '', 'actions');
+    for (const other of [row, ...related]) for (const [role, docs] of other.cells) {
+      if (other === row && role === kind) continue;
+      links.append(button(`${scopeLabels(other.placement).slice(1).join(' / ')} · ${documentTypes[role] ?? role} (${docs.length})`, () => inspect(other, role)));
+    }
+    if (links.children.length) panel.append(element('h3', 'Associated resources'), links);
+    markSelection();
+    if (focus) heading.focus();
+  }
+  function render() {
+    const bank = getBank(), documents = getDocuments();
+    if (scanned !== bank?.documents) {
+      scanned = bank?.documents; assessments = new Map(); scanError = '';
+      if (scannedBank !== bank) { selection = undefined; $('catalogue-inspector').hidden = true; }
+      scannedBank = bank;
+      if (bank?.catalogueImage) {
+        scanning = true;
+        const snapshot = scanned;
+        assessVersions(bank.catalogueImage()).then(candidates => {
+          if (snapshot !== scanned) return;
+          assessments = new Map(candidates.map(c => [c.document_id, c])); scanning = false; render();
+        }).catch(error => { if (snapshot === scanned) { scanning = false; scanError = error.message; render(); } });
+      }
+    }
+    $('catalogue-version-status').textContent = scanning ? 'Checking extraction versions…'
+      : scanError ? `Version check unavailable: ${scanError}` : 'Versions assessed by Whiskers. Unknown provenance remains unknown.';
+    const rows = coverageRows(documents, bank?.identities, assessments);
+    const kinds = new Map(Object.entries(documentTypes));
+    for (const doc of documents) if (!kinds.has(doc.kind)) kinds.set(doc.kind, doc.kind);
+    const chosen = $('source-filter').value;
+    $('source-filter').replaceChildren(new Option('All document types', ''), ...[...kinds].map(([k, v]) => new Option(v, k)));
+    $('source-filter').value = chosen;
+    let syllabus = $('catalogue-syllabus').value;
+    const syllabuses = [...new Set(rows.map(r => scopeLabels(r.placement)[0]))];
+    $('catalogue-syllabus').replaceChildren(new Option('All syllabuses', ''), ...syllabuses.map(s => new Option(s, s)));
+    $('catalogue-syllabus').value = syllabuses.includes(syllabus) ? syllabus : '';
+    syllabus = $('catalogue-syllabus').value;
+    const role = $('source-filter').value, filter = $('catalogue-status').value;
+    const term = $('source-search').value.toLocaleLowerCase().trim();
+    const primaryRoles = ['question_paper', 'mark_scheme', 'examiner_report', 'grade_threshold', 'syllabus'];
+    const roles = role ? [role] : [...new Set([...primaryRoles, ...documents.map(d => d.kind)])];
+    const matchesState = states => !filter || (filter === 'incomplete' ? incomplete(states) : states.includes(filter));
+    const visible = rows.filter(row => (!syllabus || scopeLabels(row.placement)[0] === syllabus)).map(row => {
+      const cells = roles.filter(kind => {
+        const docs = row.cells.get(kind) ?? [];
+        return matchesState(row.states.get(kind) ?? ['unknown']) && (!term ||
+          [...scopeLabels(row.placement), ...docs.map(d => d.name)].join(' ').toLocaleLowerCase().includes(term));
+      });
+      return {row, cells};
+    }).filter(item => item.cells.length);
+    const summary = $('catalogue-summary');
+    summary.replaceChildren();
+    const summaryRows = rows.filter(row => (!syllabus || scopeLabels(row.placement)[0] === syllabus) &&
+      (!term || [...scopeLabels(row.placement), ...roles.flatMap(k => (row.cells.get(k) ?? []).map(d => d.name))].join(' ').toLocaleLowerCase().includes(term)));
+    const summaryDocs = [...new Set(summaryRows.flatMap(row => roles.flatMap(k => row.cells.get(k) ?? [])))];
+    const totals = {incomplete: summaryRows.filter(r => roles.some(k => incomplete(r.states.get(k) ?? []))).length,
+      failed: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('failed')).length,
+      outdated: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('outdated')).length};
+    for (const [value, label] of [['incomplete', 'incomplete scopes'], ['failed', 'failed documents'], ['outdated', 'outdated documents']]) {
+      const control = button(`${totals[value]} ${label}`, () => { $('catalogue-status').value = value; render(); });
+      if (value === 'outdated' && (scanning || scanError)) {
+        control.textContent = scanning ? 'Checking outdated content…' : 'Outdated content unavailable'; control.disabled = true;
+      }
+      summary.append(control);
+    }
+    const matchingDocs = new Set(visible.flatMap(({row, cells}) => cells.flatMap(k => row.cells.get(k) ?? [])));
+    $('catalogue-count').textContent = `${matchingDocs.size} documents · ${visible.length} scopes`;
+    const listView = $('catalogue-view').value === 'list';
+    $('catalogue-empty').hidden = listView ? matchingDocs.size > 0 : visible.length > 0;
+    $('catalogue-empty').textContent = documents.length ? 'No catalogue entries match these filters.' : 'Imported and linked source documents appear here.';
+    $('catalogue-table').hidden = !listView || !matchingDocs.size;
+    $('catalogue-matrix').hidden = listView || !visible.length;
+    renderMatrix({rows, visible, roles, kinds, selectedRole: role, inspect, selection});
+    $('source-list').replaceChildren(...[...matchingDocs].map(source => {
+      const tr = element('tr'), name = element('th'); name.scope = 'row';
+      const row = visible.find(({row, cells}) => cells.includes(source.kind) && row.cells.get(source.kind)?.includes(source)).row;
+      name.append(button(source.name, () => inspect(row, source.kind)));
+      const status = element('td');
+      for (const state of documentStates(source, assessments.get(source.id))) status.append(badge(state));
+      if (!documentStates(source, assessments.get(source.id)).includes('duplicated') && rows.some(r => r.cells.get(source.kind)?.includes(source) && r.states.get(source.kind)?.includes('duplicated'))) status.append(badge('duplicated'));
+      const original = element('td'); original.append(sourceControl(source));
+      tr.append(name, element('td', kinds.get(source.kind)), status, original); return tr;
+    }));
+    if (selection) {
+      const row = rows.find(r => r.key === selection.key);
+      if (row) inspect(row, selection.kind, false);
+    }
+  }
+  for (const id of ['source-filter', 'catalogue-syllabus', 'catalogue-status', 'catalogue-view']) $(id).onchange = render;
+  $('source-search').oninput = render;
+  return {render};
+}

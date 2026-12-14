@@ -131,6 +131,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         database = next;
       },
       ...contents, files: bankFiles(handle, entries),
+      catalogueImage: () => database.export().buffer,
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
       close() { generation++; database.close(); },

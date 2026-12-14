@@ -21,12 +21,15 @@ export function readBank(database) {
     FROM document d JOIN local_file f ON f.id = d.file_id
   `).map(([id, kind, name, sha256, size, path, media_type, metadata]) => [id, {
     id, kind, name, sha256, size, path, media_type, identification: JSON.parse(metadata),
-    origins: [], papers: [], series: [], saved: true,
+    origins: [], papers: [], series: [], placements: [], saved: true,
   }]));
   const paperOriginals = new Map();
   for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document ORDER BY document_id")) {
     const source = documents.get(document);
-    if (source) source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
+    if (source) {
+      source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
+      source.placements.push(...(identities.get(paper) ?? []).map(({ paper }) => paper));
+    }
     if (source?.kind === "question_paper" && !paperOriginals.has(paper)) paperOriginals.set(paper, source.sha256);
   }
   for (const [document, board, code, year, series] of rows(database, `
@@ -34,7 +37,12 @@ export function readBank(database) {
     JOIN syllabus_edition se ON se.id = sd.edition_id JOIN syllabus s ON s.id = se.syllabus_id
   `)) {
     documents.get(document)?.series.push(seriesKey([board, code, year, series]));
+    documents.get(document)?.placements.push([board, code, year, series]);
   }
+  for (const [document, board, code, first, last, version] of rows(database, `
+    SELECT se.document_id, s.awarding_body, s.code, se.first_exam_year, se.last_exam_year, se.publication_version
+    FROM syllabus_edition se JOIN syllabus s ON s.id=se.syllabus_id WHERE se.document_id IS NOT NULL
+  `)) documents.get(document)?.placements.push([board, code, null, null, null, null, `${first}–${last} ${version}`.trim(), first, last]);
   const tables = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name));
   if (tables.has("document_identity")) {
     for (const [id, board, code, year, series, component, variant] of rows(database, "SELECT * FROM document_identity")) {
@@ -42,7 +50,23 @@ export function readBank(database) {
       if (!source) continue;
       source.series.push(seriesKey([board, code, year, series]));
       if (component) source.papers.push(paperKey([board, code, year, series, component, variant]));
+      // An edition link supplies the syllabus document's scope; its printed
+      // publication identity must not narrow that edition to a single session.
+      if (!source.placements.some(p => p[6] && p[0] === board && p[1] === code)) {
+        source.placements.push([board, code, year, series, component, variant]);
+      }
     }
+  }
+  for (const source of documents.values()) {
+    const placements = [...new Map(source.placements.map(p => {
+      const normalized = Array.from({length: 9}, (_, i) => p[i] === '' || p[i] == null ? null : p[i]);
+      return [JSON.stringify(normalized), normalized];
+    })).values()];
+    // Publication also records series membership for component originals.
+    // Display their most specific placements, not another copy in a shared row.
+    source.placements = placements.filter(p => p[6] || !placements.some(other =>
+      other !== p && !other[6] && p.every((value, i) => value == null || value === other[i]) &&
+      other.some((value, i) => value != null && p[i] == null)));
   }
   if (tables.has("document_occurrence")) {
     for (const [id, original_filename, source_path, container, member_path, identification] of rows(database,
@@ -52,14 +76,14 @@ export function readBank(database) {
     }
   }
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
-  for (const [id, runId, state, components, diagnostics, configuration] of rows(database, `
-    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json
+  for (const [id, runId, state, components, diagnostics, configuration, importer, version] of rows(database, `
+    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json, er.importer_name, er.importer_version
     FROM extraction_run er ORDER BY er.id
   `)) {
     const source = documents.get(id);
     if (source) {
       source.runs ??= [];
-      source.runs.push({ id: runId, state, components: JSON.parse(components ?? '{}'),
+      source.runs.push({ id: runId, state, importer, version, components: JSON.parse(components ?? '{}'),
         diagnostics: JSON.parse(diagnostics), configuration: JSON.parse(configuration) });
       Object.assign(source, { state });
     }

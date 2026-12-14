@@ -1,3 +1,4 @@
+import { createCatalogue } from "./catalogue.js";
 import { appendTextFlow } from "./text-flow.js";
 import { responseRows, appendResponseRow, appendPartMarks } from "./response-flow.js";
 import { applyTypography, typographyBlocks } from "./question-typography.js";
@@ -11,13 +12,14 @@ import { ExtractionClient } from "./extraction-client.js";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
-import { button, documentTypes, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
+let catalogue;
 let documents = [];
 let questions = [];
 let selected;
@@ -74,12 +76,6 @@ $("activity").onkeydown = (event) => { if (event.key === "Escape") setActivity(f
 function notify(message) {
   $("bank-status").textContent = message;
   $("bank-status").hidden = !message;
-}
-
-function fillOptions(select, data, empty) {
-  const chosen = select.value;
-  select.replaceChildren(new Option(empty, ""), ...[...data].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => new Option(label, value)));
-  select.value = data.has(chosen) ? chosen : "";
 }
 
 function rebuildBank() {
@@ -170,6 +166,9 @@ function showPaper(key) {
 function showSources(name) {
   $("source-filter").value = "";
   $("source-search").value = name;
+  $("catalogue-view").value = "list";
+  $("catalogue-status").value = "";
+  $("catalogue-syllabus").value = "";
   navigate("sources");
 }
 
@@ -230,39 +229,10 @@ function sourceState(source) {
 }
 
 function renderSources() {
-  fillOptions($("source-filter"), new Map(Object.entries(documentTypes)), "All document types");
-  const term = $("source-search").value.toLocaleLowerCase().trim();
-  const kind = $("source-filter").value;
-  const matches = documents.filter((source) => (!kind || source.kind === kind) && source.name.toLocaleLowerCase().includes(term));
-  $("catalogue-count").textContent = `${matches.length} ${matches.length === 1 ? "document" : "documents"}`;
-  $("catalogue-empty").hidden = matches.length > 0;
-  $("catalogue-empty").textContent = documents.length ? "No source documents match these filters." : "Imported and linked source documents appear here.";
-  $("catalogue-table").hidden = !matches.length;
-  $("source-list").replaceChildren(...matches.map((source) => {
-    const row = element("tr");
-    const name = element("th", source.name);
-    name.scope = "row";
-    const key = source.kind === "question_paper" && source.papers.find((item) => explorer.hasPaper(item));
-    if (key) {
-      const link = element("a", "Browse questions", "source-paper-link");
-      link.href = "#questions";
-      link.onclick = (event) => { event.preventDefault(); showPaper(key); };
-      name.append(link);
-    }
-    const original = element("td");
-    original.append(sourceControl(source));
-    const status = element('td', sourceState(source));
-    if (source.runs?.length) {
-      const diagnostics = element('details');
-      diagnostics.append(element('summary', 'Extraction diagnostics'), element('pre', JSON.stringify(source.runs, null, 2)));
-      status.append(diagnostics);
-    }
-    row.append(name, element("td", documentTypes[source.kind] ?? "Other document"), status, original);
-    return row;
-  }));
+  catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, showPaper,
+    hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}) });
+  catalogue.render();
 }
-$("source-filter").onchange = renderSources;
-$("source-search").oninput = renderSources;
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
 function addBlocks(blocks, parent, image, sequence, context) {

@@ -275,7 +275,7 @@ def check_question_explorer(page, output):
     whole_bank.check()
     expect(count).to_have_text("1 question")
     expect(question).to_have_attribute("data-question-key", "saved:102")
-    page.get_by_role("link", name="Source catalogue", exact=True).click()
+    page.get_by_role("link", name="Catalogue", exact=True).click()
     page.get_by_role("link", name="Questions", exact=True).click()
     expect(search).to_have_value("spring field")
     expect(whole_bank).to_be_checked()
@@ -489,8 +489,8 @@ def check_workspace(page, output, data, written, scheme, portable):
     expect(page.locator("#material-content")).to_contain_text("B")
     page.get_by_role("button", name="Source", exact=True).click()
     expect(page.locator("#material-content").get_by_role("link", name="Open PDF", exact=False)).to_be_visible()
-    navigate("Source catalogue")
-    expect(page.locator("#catalogue-count")).to_have_text("3 documents")
+    navigate("Catalogue")
+    expect(page.locator("#catalogue-count")).to_contain_text("3 documents")
     navigate("Questions")
     expect(page.locator("#question-search")).to_have_value("temperature")
     expect(page.locator("#question-list [aria-current='true']")).to_have_attribute("data-question-key", selection)
@@ -558,7 +558,7 @@ def check_workspace(page, output, data, written, scheme, portable):
 
     # An external SQLite publication refreshes the catalogue without reopening
     # the bank. Restore the original filename before the remaining workflows.
-    navigate("Source catalogue")
+    navigate("Catalogue")
     page.locator("#source-search").fill("")
     original_db = read_bank_file(page, "database/bank.sqlite")
     with closing(sqlite3.connect(":memory:")) as external:
@@ -630,8 +630,8 @@ def check_import_recovery(page):
     expect(page.locator("#job-list [data-status='queued']")).to_contain_text(reference["name"])
     page.wait_for_function("typeof window.releaseFileRead === 'function'")
     page.locator("#close-activity").click()
-    page.get_by_role("link", name="Source catalogue", exact=True).click()
-    expect(page.locator("#catalogue-count")).to_have_text("3 documents")
+    page.get_by_role("link", name="Catalogue", exact=True).click()
+    expect(page.locator("#catalogue-count")).to_contain_text("3 documents")
     page.get_by_role("link", name="Questions", exact=True).click()
     expect(page.locator("#question-count")).to_have_text("2 questions")
     page.get_by_role("button", name="Activity", exact=True).click()
@@ -681,7 +681,7 @@ def check_import_recovery(page):
     expect(page.locator("#job-list [data-status='catalogued']")).to_contain_text(reference["name"])
     expect(page.locator("#question-count")).to_have_text("2 questions")
     page.locator("#job-list [data-status='catalogued']").get_by_role("link", name="View source").click()
-    expect(page.locator("#source-list")).to_contain_text("Source only")
+    expect(page.locator("#source-list")).to_contain_text("Available")
     expect(page.locator("#source-list").get_by_role("link", name="Open PDF")).to_be_visible()
 
 
@@ -717,7 +717,7 @@ def check_moving_and_recovery(page, portable, written, result):
             reader.close()
         open_copy(portable, "Moved library")
         expect(page.locator("#question-count")).to_have_text("3 questions")
-        page.get_by_role("link", name="Source catalogue", exact=True).click()
+        page.get_by_role("link", name="Catalogue", exact=True).click()
         expect(page.locator("#source-list")).to_contain_text(source.name)
 
         native = archive / "native"
@@ -783,6 +783,9 @@ def check_moving_and_recovery(page, portable, written, result):
 def check_archive_catalogue(page):
     """Real review/publication, followed by a loose-file duplicate import."""
     from playwright.sync_api import expect
+    with closing(sqlite3.connect(':memory:')) as before:
+        before.deserialize(read_bank_file(page, 'database/bank.sqlite'))
+        document_count = before.execute('SELECT count(*) FROM document').fetchone()[0]
     archive, pre, notice = resource_archive()
     write_bank_file(page, 'import/resources.ZIP', archive)
     button = page.locator('.toolbar').get_by_role('button', name='Import folder')
@@ -801,7 +804,11 @@ def check_archive_catalogue(page):
     expect(page.locator('#import-review')).to_contain_text('Pre-release material')
     expect(page.locator('#import-status')).to_contain_text('5 files ready to import')
     page.locator('#start-import').click()
-    expect(page.locator('#job-list [data-status=catalogued]').filter(has_text='resources.ZIP')).to_have_count(5, timeout=120000)
+    expect(page.locator('#job-list [data-status=catalogued]').filter(has_text='resources.ZIP!/')).to_have_count(4, timeout=120000)
+    # A member can publish its container before the archive's own turn. That
+    # turn may then be skipped; verify stored documents rather than job count.
+    container = page.locator('#job-list li.activity-row').filter(has=page.get_by_text('import/resources.ZIP', exact=True))
+    expect(container).to_have_attribute('data-status', re.compile('^(catalogued|skipped)$'), timeout=120000)
     page.locator('#close-activity').click()
     page.reload()
     self_hash = inspect_document(pre, "1234_M20_PM_22.PDF")["sha256"]
@@ -819,6 +826,7 @@ def check_archive_catalogue(page):
             return count, origins
 
     count, origins = stored_occurrences()
+    assert count == document_count + 5, 'Archive publication lost or duplicated a document'
     assert origins == [(archive_hash, "materials/1234_M20_PM_22.PDF", "import/resources.ZIP")]
     write_bank_file(page, 'import/1234_M20_PM_22.PDF', pre)
     button.click()
