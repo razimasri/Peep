@@ -6,12 +6,63 @@ from unittest.mock import patch
 import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
-from cambridge_mcq_math import fenced_fraction_choices
+from cambridge_mcq_math import fenced_fraction_choices, inline_fractions, standalone_fraction_choices
 from importers.cambridge.layout_common import Block
-from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_layout, question_lines, table_drawing
+from importers.cambridge.mcq_layout import arrowhead_owner, choice_captions, choice_connectors, illustrated_choice_table, leader_owner, link_multiline_labels, link_unscaled_axis_caption, question_layout, question_lines, table_drawing
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_inline_fraction_preserves_prose_and_punctuation(self):
+        top = Block("text", (40, 10, 52, 21), ("1",))
+        bottom = Block("text", (0, 15, 46, 35), ("2",))
+        sources = {id(top): [("v", (40, 10, 44, 21), (40, 20), "Arial", 11),
+                            (".", (48, 10, 52, 21), (48, 20), "Arial", 11)],
+                   id(bottom): [("x", (0, 15, 5, 26), (0, 25), "Arial", 11),
+                                (" ", (5, 15, 8, 26), (5, 25), "Arial", 11),
+                                ("2", (40, 24, 46, 35), (40, 33), "Arial", 11)]}
+        with patch("cambridge_mcq_math.math_bounds", return_value=(40, 10, 46, 35)):
+            result = list(inline_fractions(None, [top, bottom], sources, [pymupdf.Rect(39, 22, 47, 22)]))
+        self.assertEqual(result[0][1][1][0], "x v/2.")
+        self.assertEqual(result[0][1][1][1][0][:3], (2, 5, r"\frac{v}{2}"))
+
+    def test_centred_continuation_is_one_figure_label(self):
+        figure = Block("figure", (220, 270, 350, 380))
+        first = Block("text", (154, 376, 222, 387), ("1",), owner=figure)
+        second = Block("text", (165, 390, 211, 401), ("2",))
+        lines = {"1": {"spans": [{"text": "magnetic field", "font": "Arial"}]},
+                 "2": {"spans": [{"text": "into page", "font": "Arial"}]}}
+        blocks = [figure, first, second]
+        link_multiline_labels(figure, blocks, lines)
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[1].lines, ("1", "2"))
+        self.assertIs(blocks[1].owner, figure)
+
+    def test_standalone_fraction_requires_a_rule_between_the_glyphs(self):
+        upper = Block("text", (10, 10, 18, 21), ("1",), "A")
+        lower = Block("text", (11, 24, 17, 35), ("2",), "A")
+        sources = {id(upper): [("R", upper.box, (10, 20), "Arial", 11)],
+                   id(lower): [("4", lower.box, (11, 33), "Arial", 11)]}
+        with patch("cambridge_mcq_math.formula_block", return_value=("equation", "record")) as formula:
+            result = list(standalone_fraction_choices(None, [upper, lower], sources,
+                                                      [pymupdf.Rect(9, 22, 19, 22)]))
+            self.assertEqual(result[0][0], [upper, lower])
+            self.assertEqual(formula.call_args.args[4:6], ("R/4", r"\frac{R}{4}"))
+            self.assertEqual(list(standalone_fraction_choices(None, [upper, lower], sources, [])), [])
+
+    def test_unscaled_graph_links_multiline_axis_title(self):
+        figure = Block("figure", (230, 515, 435, 680))
+        words = [("oxygen", (161, 557, 197, 568)),
+                 ("concentration", (161, 570, 227, 581)),
+                 ("of the water", (161, 584, 219, 595))]
+        lines = {str(i): {"spans": [{"text": text, "font": "Arial"}]} for i, (text, _) in enumerate(words)}
+        blocks = [Block("text", box, (str(i),)) for i, (_, box) in enumerate(words)]
+        p = pymupdf.Point
+        paths = [{"type": "s", "items": [("l", p(235, 524), p(235, 653)),
+                                          ("l", p(235, 653), p(427, 653))]}]
+        link_unscaled_axis_caption(figure, blocks, lines, paths)
+        self.assertEqual(figure.kind, "graph")
+        self.assertTrue(all(block.owner is figure for block in blocks))
+
     def test_question_aligned_sentences_do_not_become_figure_labels(self):
         def line(text, box):
             return {"text": text, "bbox": box, "direction": (1, 0),

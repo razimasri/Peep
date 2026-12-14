@@ -6,6 +6,7 @@ import json
 #import pdfplumber
 import debug
 from .unicode_map import UNICODE_REPLACEMENTS
+from importers.pdf_structure import visible_drawings
 
 def manual_data():
 	print("if one document is relevant to multiple syllabi and years. please only pick one. reimport it again for the other instances of relevance")
@@ -286,7 +287,7 @@ def get_elements(pymu_page,plumber_page,page_data=None):
 			for line in block.get("lines", []):
 				line["spans"] = [s for s in line["spans"]
 				                 if (tuple(s["origin"]), s["font"], s["text"]) not in excluded]
-	drawings = pymu_page.get_drawings()
+	drawings = visible_drawings(pymu_page)
 	images = pymu_page.get_image_info(xrefs=True)
 	tables = plumber_page.find_tables()
 

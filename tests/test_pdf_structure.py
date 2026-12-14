@@ -10,12 +10,26 @@ from importers.cambridge.evidence import page_evidence
 from importers.cambridge.mark_scheme import extract_scheme
 from importers.cambridge.mcq_layout import scheme_rows
 from importers.cambridge.cambridge import get_elements, question_markers
-from importers.pdf_structure import content_lines, tagged_rows
+from importers.pdf_structure import content_lines, tagged_rows, visible_drawings
 from importers.browser_api import extract_document
 from tagged_pdf import tagged_scheme_pdf, tagged_question_pdf
 
 
 class PDFStructureTests(unittest.TestCase):
+    def test_fully_clipped_paths_are_not_considered_visible_drawings(self):
+        rect = pymupdf.Rect
+        class Page:
+            def get_drawings(self, extended=False):
+                paths = [
+                    {"type": "s", "seqno": 1, "rect": rect(10, 10, 20, 10), "width": 1, "level": 1},
+                    {"type": "s", "seqno": 2, "rect": rect(90, 90, 110, 90), "width": 1, "level": 1},
+                    {"type": "s", "seqno": 3, "rect": rect(110, 110, 120, 120), "width": 1, "level": 1},
+                    {"type": "s", "seqno": 4, "rect": rect(110, 110, 120, 120), "width": 1, "level": 0},
+                ]
+                return ([{"type": "clip", "level": 0, "scissor": rect(0, 0, 100, 100)}, *paths]
+                        if extended else paths)
+        self.assertEqual([p["seqno"] for p in visible_drawings(Page())], [1, 2, 4])
+
     def test_tagged_table_overrides_staggered_geometry_and_keeps_source(self):
         with pymupdf.open(stream=tagged_scheme_pdf(), filetype='pdf') as pdf:
             data = page_evidence(pdf[0])

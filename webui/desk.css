@@ -251,6 +251,12 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 .math { font-size: 1em; }
 .math math { font-family: math; }
+/* Upright text in formulae follows the question font; mathematical variables
+   and operators retain the browser's math font and layout. */
+.math mi[mathvariant="normal"],
+.math :is(msub, msup, msubsup):has(mi[mathvariant="normal"]) > mn {
+  font-family: "Peep Exam Sans", sans-serif;
+}
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }

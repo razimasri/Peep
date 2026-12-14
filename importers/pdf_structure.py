@@ -16,6 +16,27 @@ from pdfminer.pdftypes import PDFObjRef, resolve1
 from pdfminer.psparser import PSLiteral, PSException, literal_name
 
 
+def visible_drawings(page):
+    """Exclude paths whose PDF clipping bounds prove they cannot paint the page."""
+    invisible = set()
+    clips = {}
+    for path in page.get_drawings(extended=True):
+        level = path.get("level", 0)
+        clips = {depth: rect for depth, rect in clips.items() if depth < level}
+        if path["type"] == "clip":
+            clips[level] = pymupdf.Rect(path["scissor"])
+            continue
+        if "seqno" not in path or "rect" not in path or not clips:
+            continue
+        rect = pymupdf.Rect(path["rect"])
+        # Straight strokes can have zero area even though their paint is visible.
+        pad = max((path.get("width") or 0) / 2, .01)
+        rect += (-pad, -pad, pad, pad)
+        if any(clip.is_empty or not rect.intersects(clip) for clip in clips.values()):
+            invisible.add(path["seqno"])
+    return [path for path in page.get_drawings() if path.get("seqno") not in invisible]
+
+
 def name(value):
     value = resolve1(value)
     return literal_name(value) if isinstance(value, PSLiteral) else None

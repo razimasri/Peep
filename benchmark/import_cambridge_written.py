@@ -14,7 +14,7 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cambridge_store import CambridgeStore, SCHEMA
 from importers.cambridge.evidence import page_evidence, extraction_document
-from importers.pdf_structure import content_lines
+from importers.pdf_structure import content_lines, visible_drawings
 from importers.cambridge.cambridge import meta_data_check, set_exam_data
 from importers.cambridge.layout_common import centre, union
 from importers.cambridge.written_layout import WrittenLayout, examiner_margin, page_artwork, reference_page, response_kind
@@ -80,7 +80,7 @@ class WrittenImporter(CambridgeStore):
                 self.insert("resource_source", resource_id=resource, position=0, region_id=region)
                 continue
             glyphs = glyphs_for(page)
-            paths = page.get_drawings()
+            paths = visible_drawings(page)
             margin = examiner_margin(source, paths)
             boundaries, lines = model.page(page.number, source, glyphs, margin)
             if any(owner is not None for _, owner in boundaries):
