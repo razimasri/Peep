@@ -180,7 +180,15 @@ export async function* importEntries(bank) {
     if (error.name === "NotFoundError") return;
     throw error;
   }
-  yield* folderFiles(folder, "import/");
+  // Stream directory handles instead of sorting an entire flat archive first.
+  async function* walk(directory, prefix) {
+    for await (const entry of directory.values()) {
+      const path = prefix + entry.name;
+      if (entry.kind === "directory") yield* walk(entry, path + "/");
+      else yield { path, file: await entry.getFile() };
+    }
+  }
+  yield* walk(folder, "import/");
 }
 
 export async function copyToImport(bank, file, directories = []) {

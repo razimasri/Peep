@@ -98,16 +98,21 @@ has no classification evidence.
    preserving their folder hierarchy. You can also copy files into `import/` yourself.
    In the same view, **Add a PDF to the folder** copies one file into `import/`.
    Peep preserves the original file and any different file already at that path.
-   **Process first** puts the added PDF at the front of the next batch.
-   While the tab remains open, Peep checks the import folder and database every ten
-   seconds, including subfolders, without opening the dialog. Changed files prepare
-   a review using the Python worker; unchanged files reuse their identity checks.
+   **Process first** moves a reviewed document to the front of the next batch.
+   Use **Refresh inventory** after changing files. Automatic checks normally run
+   every ten seconds when idle, or every ten minutes for 1,000 or more files.
+   Folder access requires enumeration to detect changes. The browser keeps a
+   disposable IndexedDB queue for this library, keyed by path, size, modification
+   time, router and Python bundle. It remembers checks, exclusions, scheme choices
+   and failures. Reopen the library and approve the remaining review to resume.
+   SQLite and verified originals determine what was published. Clearing site
+   data loses the queue and requires fresh identification.
    Activity shows one overall progress bar and a completed/total count for checks,
    imports and library updates. Checks show the number checked out of the files
    found, queued jobs and the current import. The import dialog also shows check progress and can be closed
    while checking continues. **Pause watching** stops automatic checks; cancelling
    a check also pauses watching until **Resume watching** is selected. Failed
-   folder/database checks retry with backoff up to two minutes.
+   folder/database checks retry with backoff.
    Failed document checks wait for a changed file or **Try check again**, so an
    unreadable file does not repeatedly consume the worker.
    Use the import button pinned in the dialog header to ingest the folder. It can
@@ -126,10 +131,13 @@ has no classification evidence.
    evidence and scheme choices. Peep still checks the printed cover against the
    filename using the canonical Python rules. A uniquely matching scheme is
    attached automatically; ambiguous choices can be resolved in Files and options.
-4. Choose the import button in the header. The Activity drawer shows each queued
-   document, the overall progress and each document's final state. Close the drawer to browse
-   elsewhere while processing continues. Reopen it from the toolbar to retry or
-   cancel unfinished work.
+4. Choose the import button in the header. Activity shows the next document,
+   job totals, progress by syllabus and type, and the latest 40 jobs. A paired
+   paper and scheme count as one job. Pause finishes the current document.
+   Cancel stops remaining work. After refreshing, review failed files under
+   **Files and options** and select them to retry. Review pages show 50 files.
+   Streaming uses discovery order with newer files first within ready batches.
+   Wait for checking to finish for library-wide selection and ordering.
 5. Imported questions appear in Questions after Peep verifies the saved
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.

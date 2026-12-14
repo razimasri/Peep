@@ -614,10 +614,14 @@ def check_import_recovery(page):
     def review():
         button.click()
         if not page.get_by_role("checkbox", name="import/reference.pdf", exact=True).count():
-            page.get_by_role("button", name="Check for new PDFs", exact=True).click()
-        expect_import_ready(page)
+            page.get_by_role("button", name="Refresh inventory", exact=True).click()
+        # A restart preserves exclusions and failed jobs require explicit retry.
         open_import_options(page)
-        page.get_by_role("checkbox", name="import/reference.pdf", exact=True).check()
+        reference_check = page.get_by_role("checkbox", name="import/reference.pdf", exact=True)
+        expect(reference_check).to_be_enabled(timeout=120000)
+        reference_check.check()
+        page.get_by_role("checkbox", name="import/" + broken["name"], exact=True).check()
+        expect_import_ready(page)
 
     review()
     # Hold the active file read long enough to click Cancel. The worker and the
@@ -794,7 +798,7 @@ def check_archive_catalogue(page):
     write_bank_file(page, 'import/resources.ZIP', archive)
     button = page.locator('.toolbar').get_by_role('button', name='Import folder')
     button.click()
-    page.get_by_role('button', name='Check for new PDFs', exact=True).click()
+    page.get_by_role('button', name='Refresh inventory', exact=True).click()
     expect_import_ready(page)
     open_import_options(page)
     expect(page.locator('#import-review')).to_contain_text('import/resources.ZIP!/data/input.csv', timeout=120000)
