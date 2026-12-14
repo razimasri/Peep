@@ -310,7 +310,7 @@ function renderParts(parts, parent, image, sequence, context) {
       section.classList.add("labelled-part");
     }
     addBlocks(part.blocks, section, image, sequence, context);
-    const visibleChoices = part.choices.filter(choice => !choiceInTable(choice,
+    const visibleChoices = part.choices.filter(choice => !(choice.blocks.length && choice.blocks.every(block => context.hidden.has(block.id))) && !choiceInTable(choice,
       part.blocks.filter(block => !context.hidden.has(block.id))));
     if (visibleChoices.length) {
       const choices = element("ul", "", "choice-list");

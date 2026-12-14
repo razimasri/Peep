@@ -8,10 +8,41 @@ import pymupdf
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 from cambridge_mcq_math import fenced_fraction_choices
 from importers.cambridge.layout_common import Block
-from importers.cambridge.mcq_layout import choice_connectors, leader_owner, question_lines
+from importers.cambridge.mcq_layout import choice_captions, choice_connectors, illustrated_choice_table, leader_owner, question_lines, table_drawing
 
 
 class McqLayoutTests(unittest.TestCase):
+    def test_table_edge_rule_just_outside_detected_grid(self):
+        grid = (10, 10, 100, 100)
+        self.assertTrue(table_drawing(grid, {"bbox": (101.5, 20, 102, 40)}))
+        self.assertFalse(table_drawing(grid, {"bbox": (101.5, 20, 106, 40)}))
+        self.assertFalse(table_drawing(grid, {"bbox": (104, 20, 104.5, 40)}))
+
+    def test_centred_caption_lines_below_option_figure_stay_together(self):
+        figure = Block("figure", (10, 20, 100, 90), choice="A")
+        markers = {"A": ("a", (50, 5, 60, 15))}
+        lines = {"1": {"bbox": (25, 100, 85, 110)},
+                 "2": {"bbox": (20, 112, 90, 122)}}
+        assigned = set()
+        captions = choice_captions([figure], lines, markers, assigned)
+        self.assertEqual(captions[0].lines, ("1", "2"))
+        self.assertIsNone(captions[0].owner)
+        self.assertEqual(assigned, {"1", "2"})
+        lines["2"]["bbox"] = (120, 112, 190, 122)
+        self.assertEqual(choice_captions([figure], lines, markers, set()), [])
+
+    def test_choice_table_retains_cell_artwork_and_labels(self):
+        table = {"bbox": (0, 0, 100, 100), "cell_boxes": [[(0, 0, 50, 50), (50, 0, 100, 50)]]}
+        line = {"bbox": (60, 20, 68, 30)}
+        markers = {"A": ("a", (5, 20, 10, 30))}
+        drawings = [{"bbox": (65, 32, 80, 32)}]
+        figure, labels = illustrated_choice_table(table, markers, {"h": line}, drawings, [])
+        self.assertEqual(figure.kind, "figure")
+        self.assertIs(labels[0].owner, figure)
+        self.assertEqual(labels[0].choice, "A")
+        self.assertIsNone(illustrated_choice_table(table, markers, {"h": line},
+                                                [{"bbox": (50, 0, 50, 50)}], []))
+
     def test_terminal_legal_footer_is_removed_at_its_printed_scale(self):
         def line(value, top, size):
             return {"text": value, "bbox": (50, top, 200, top + size),
