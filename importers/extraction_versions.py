@@ -24,7 +24,7 @@ COMPONENTS = {
     "mcq_layout": Component(22, dependencies=("page_text", "classification")),  # retain a bounded viewport gutter around artwork
     "written_layout": Component(15, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
-    "written_notation": Component(9, dependencies=("written_layout", "glyphs")),  # source-aligned column addition/subtraction
+    "written_notation": Component(10, dependencies=("written_layout", "glyphs")),  # separate place-value and operator columns
     "mcq_typography": Component(6, dependencies=("mcq_notation",)),
     "written_typography": Component(6, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.

@@ -43,6 +43,28 @@ originals by filename and SHA-256. The linked reports retain earlier findings.
 | Table rules leaking into retained artwork | Cambridge 0654_s11_qp_11 Q22, PDF page 9; source digest as Q6 above | Header divider between pH and temperature appears in the apparatus asset. Layout removes table rules, but capture replays the original page and recaptures rules inside the neighbouring illustration viewport. Carry thin-rule source bounds from recognised tables into artwork capture and exclude matching paints, rather than cropping overlapping apparatus. MCQ artwork revision 2. | Focused original-page retained-paint inspection; manual verification pending. Preserve the full apparatus and native table/header divider, with no duplicated rule in the image. |
 | Inline fractions | Same paper Q23 | The denominator was attached to prose and the numerator to punctuation. Require a centred pair around a painted rule. Preserve 1/10 and the final full stop in both adapters. | test_q23_inline_fraction |
 
+### Wrapped checkbox options — 0478_m25_qp_12 Q1(c)
+
+The supplied HTML placed A/B's checkbox between the two lines of its option
+text, while C/D formed proper rows. A square vertically centred beside wrapped
+text overlaps both source lines; the response composer misread it as an embedded
+blank. Exclude box-shaped responses from fill-in paragraph grouping, and merge
+vertically adjacent, left-aligned text fragments into one cell beside the square.
+Keep the option letter separate and retain existing inline dotted blanks.
+Presentation-only fix: no extraction component bump or re-extraction required.
+Manual review pending: all four options should have one square to the right of
+their complete text, with A/B wrapping naturally and C/D unchanged.
+
+### Column arithmetic follow-up — 0478_m25_qp_12 Q1(b)
+
+Manual review rejected revision 9's tightly packed operands and attached plus
+sign. Revision 10 uses one column per digit and a separate operator column,
+with explicit inter-column spacing and a rule across the full array. This
+preserves the place-value layout needed for binary addition without introducing
+a paper-specific rule or supplying the answer. Verify digit alignment, leading
+zeros, operator separation and full-width rule manually; the previous visual
+expectation was not met and approval remains pending.
+
 ## Running the checks
 
 From the repository root with the project environment, run both commands

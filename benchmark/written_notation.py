@@ -482,11 +482,20 @@ def column_arithmetic(page, lines, parts, paths, glyphs):
                 continue
             top = re.sub(r"\s+", "", part.text_overrides[id(upper)])
             bottom = re.sub(r"\s+", "", value).replace("−", "-")
+            # Place-value arithmetic needs individual digit columns, not two
+            # right-aligned strings: leading zeros and the operator must remain
+            # visibly separate, with the rule spanning every column.
+            columns = max(len(top), len(bottom) - 1)
+            spec = r"@{}r" + r"@{\;}c" * columns + r"@{}"
+            top_row = " & ".join([""] + [""] * (columns - len(top)) + list(top))
+            bottom_row = " & ".join([bottom[0]] + [""] * (columns - len(bottom) + 1) + list(bottom[1:]))
+            latex = (r"\begin{array}{" + spec + "}" + top_row + r"\\" + bottom_row
+                     + r"\\\hline\end{array}")
             blocks.remove(upper)
             blocks.remove(lower)
             record_math(part, page.number, union((box, tuple(rules[0]["rect"]))),
                         upper.lines + lower.lines, top + "\n" + bottom,
-                        r"\begin{array}{r}" + top + r"\\" + bottom + r"\\\hline\end{array}",
+                        latex,
                         font=line["spans"][0]["font"], size=size)
             excluded.add(rules[0]["seqno"])
     return excluded

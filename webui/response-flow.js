@@ -9,7 +9,8 @@ export function responseRows(blocks) {
   for (let index = 0; index < blocks.length; index++) {
     // A sequence of wrapped prose with multiple embedded blanks should reflow
     // as a paragraph, rather than as independent rigid source-line grids.
-    const eligible = b => ['text', 'equation', 'response_space'].includes(b.kind) && !b.asset && !b.table && region(b);
+    const eligible = b => ['text', 'equation', 'response_space'].includes(b.kind) &&
+      !(b.kind === 'response_space' && b.response_shape === 'box') && !b.asset && !b.table && region(b);
     if (eligible(blocks[index])) {
       let end = index + 1;
       while (end < blocks.length && eligible(blocks[end])) {
@@ -44,8 +45,37 @@ export function responseRows(blocks) {
     const rowEligible = b => ['text', 'equation', 'response_space'].includes(b.kind) && !b.asset && !b.table;
     while (output.length && rowEligible(output.at(-1)) && sameLine(region(output.at(-1)), source)) row.unshift(output.pop());
     while (index + 1 < blocks.length && rowEligible(blocks[index + 1]) && sameLine(region(blocks[index + 1]), source)) row.push(blocks[++index]);
+    const previous = region(blocks[index - row.length]);
+    if (block.response_shape === 'box') {
+      // A square centred beside wrapped option text overlaps both source lines.
+      // Keep those lines in one prose cell, not separate grid columns or an
+      // inline fill-in paragraph with the square inserted between sentences.
+      const labels = row.filter(b => b.kind === 'text').sort((a, b) => region(a).box[1] - region(b).box[1]);
+      for (const label of labels) {
+        if (!row.includes(label)) continue;
+        const first = region(label), group = [label];
+        let last = first;
+        for (const next of labels) {
+          if (next === label || !row.includes(next)) continue;
+          const r = region(next), height = first.box[3] - first.box[1];
+          if (samePage(first, r) && Math.abs(r.box[0] - first.box[0]) <= height * .3 &&
+              r.box[1] >= last.box[3] - height * .15 && r.box[1] - last.box[3] <= height * .8) {
+            group.push(next); last = r;
+          }
+        }
+        if (group.length < 2) continue;
+        const box = [Math.min(...group.map(b => region(b).box[0])), first.box[1],
+          Math.max(...group.map(b => region(b).box[2])), last.box[3]];
+        const runs = group.flatMap((b, i) => i ? [{text:' '}, ...b.runs] : b.runs);
+        const merged = {...label, runs, regions:[{...first, box}],
+          typography:group.flatMap(b => b.typography ?? [])};
+        const position = row.indexOf(label);
+        row.splice(position, 1, merged);
+        for (const continuation of group.slice(1)) row.splice(row.indexOf(continuation), 1);
+      }
+    }
     row.sort((a, b) => region(a).box[0] - region(b).box[0]);
-    output.push({kind: 'response_row', blocks: row, runs: [], previous: region(blocks[index - row.length])});
+    output.push({kind: 'response_row', blocks: row, runs: [], previous});
   }
   return output;
 }
