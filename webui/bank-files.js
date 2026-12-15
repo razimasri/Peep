@@ -26,7 +26,7 @@ function pathParts(path) {
   return parts;
 }
 
-export function bankFiles(handle, entries = [], database = () => null) {
+export function bankFiles(handle, entries = [], readAsset = async () => null) {
   const files = new Map(entries.map(({ path, file }) => [path, file]));
   async function read(path) {
     const parts = pathParts(path);
@@ -42,12 +42,10 @@ export function bankFiles(handle, entries = [], database = () => null) {
   }
   return {
     read,
-    repositoryFile: (relativePath) => {
+    repositoryFile: async (relativePath) => {
       pathParts(relativePath);
-      const result = database()?.exec(`SELECT f.media_type,c.content FROM local_file f
-        JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [relativePath]);
-      const value = result?.[0]?.values?.[0];
-      return value ? Promise.resolve(new Blob([value[1]], {type: value[0]})) : read(`repository/${relativePath}`);
+      const asset = await readAsset(relativePath);
+      return asset ? new Blob([asset.image], {type: asset.mediaType}) : read(`repository/${relativePath}`);
     },
   };
 }

@@ -112,11 +112,11 @@ When evaluating explicit requests or validating an existing candidate, the
 planner selects those documents and any required question papers. Automatic
 maintenance still scans the bank in year, access and revision order.
 
-Each worker has one private LibrarySession. It can reuse its SQLite connection
-only for the same SHA-256. The client reads the current bank and hashes it
-before omitting an unchanged transfer. An absent or different worker digest
-requires a fresh image. Failed transactions discard the connection. An
-unpublished candidate can only be reused if the selected file matches it.
+The library worker serves browse queries against a read-only published snapshot.
+It closes that connection before opening a fresh image for a publication or
+maintenance request that requires the current disk state. Unpublished candidates
+are closed before the next request; only the verified folder state is used for
+browsing. PDF workers do not own the bank database.
 The folder remains authoritative. The exclusive writer still checks for
 sidecars and verifies hashes before close and after publication. Same-sized
 checkpoints can update changed 64 KiB ranges of a staged copy. The browser

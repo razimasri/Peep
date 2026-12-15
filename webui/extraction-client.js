@@ -12,7 +12,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "question-debug-pdf");
+    url.searchParams.set("transport", "library-owner");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
@@ -20,7 +20,6 @@ export class ExtractionClient {
       const pending = this.pending.get(data.id);
       if (!pending) return;
       this.pending.delete(data.id);
-      if (data.libraryDigest !== undefined) this.libraryDigest = data.libraryDigest;
       this.releaseWhenIdle();
       if (data.type === "error") {
         const error = new Error(data.message);
@@ -37,7 +36,6 @@ export class ExtractionClient {
     this.idleTimer = setTimeout(() => {
       this.worker?.terminate();
       this.worker = null;
-      this.libraryDigest = undefined;
     }, 30000);
   }
 
@@ -52,18 +50,17 @@ export class ExtractionClient {
     });
   }
 
-  libraryRequest(type, image, fields, baseline) {
-    const reuse = baseline && baseline === this.libraryDigest && this.worker;
-    return this.request(type, { ...fields, baseline, image: reuse ? null : image }, reuse ? [] : [image]);
-  }
   prepareLibrary(image, publication, baseline) {
-    return this.libraryRequest("prepare_library", image, { publication }, baseline);
+    return this.request("prepare_library", { image, publication, baseline }, [image]);
+  }
+  browseLibrary(file, generation, view, fields = {}) {
+    return this.request("browse_library", { file, generation, view, ...fields });
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }
   catalogueReferences(placements) { return this.request("catalogue_references", { placements }); }
-  planMaintenance(image, accessed, requested = [], baseline) {
-    return this.libraryRequest("plan_maintenance", image, { accessed, requested }, baseline);
+  planMaintenance(image, accessed, requested = []) {
+    return this.request("plan_maintenance", { image, accessed, requested }, [image]);
   }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
   async debugPdf(image, file, documentId, revisionId) {
@@ -119,7 +116,6 @@ export class ExtractionClient {
     this.nativeRequest?.abort();
     clearTimeout(this.idleTimer);
     this.generation++;
-    this.libraryDigest = undefined;
     this.worker?.terminate();
     this.worker = null;
     for (const { reject } of this.pending.values()) reject(new Error(message));

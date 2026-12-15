@@ -266,7 +266,9 @@ duplicates**. Identical loose files staged for import can be removed with
 The hosted site and the default local server use browser Python. Whiskers
 keeps its worker warm while a writable bank is open. Opening a different
 bank, skipping an active browser extraction or updating the engine may
-require another startup. Keeping a worker and SQLite copy resident costs memory.
+require another startup. A separate library worker handles both browsing and
+publication, opening either the published snapshot or a candidate database at
+one time. These operations still load a whole database image.
 
 For native PDF extraction, install the project's Python dependencies and
 build the browser runtime as described above. Start the local server with

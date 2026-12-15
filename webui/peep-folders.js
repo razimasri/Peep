@@ -1,5 +1,5 @@
-﻿import { readBank, readQuestion } from "./browse-questions.js";
-import { bankFiles } from "./bank-files.js";
+﻿import { bankFiles } from "./bank-files.js";
+import { ExtractionClient } from "./extraction-client.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
@@ -8,9 +8,9 @@ import { readFileSnapshot } from "./file-snapshot.js";
 const $ = (id) => document.getElementById(id);
 let sqlite;
 
-export async function savedExtraction(bank, client, source) {
+export async function savedExtraction(bank, source) {
   const image = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
-  const result = await client.documentResult(image, source.id);
+  const result = await bank.databaseClient.documentResult(image, source.id);
   if (!result) return null;
   for (const asset of result.assets) {
     const file = await readFileSnapshot(() => bank.files.repositoryFile(asset.path), `database asset ${asset.path}`);
@@ -92,7 +92,6 @@ function chooseDatabase(entries) {
 }
 
 async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries) }) {
-  const SQL = await openSqlite();
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -105,43 +104,47 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
     throw new Error("Close the library in its original application before copying it.");
   }
-  let database = new SQL.Database(new Uint8Array(await (dbHandle ? await dbHandle.getFile() : file).arrayBuffer()));
+  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
+  let snapshot;
+  let generation = 0;
+  let closed = false;
+  const browse = (view, fields) => {
+    if (closed) throw new Error("Library is closed.");
+    return databaseClient.browseLibrary(snapshot.file, snapshot.generation, view, fields);
+  };
   try {
-    database.run("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON;");
-    if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'")[0]?.values.length) {
-      throw new Error("This library uses separate files. Create a new library and re-import the sources.");
-    }
-    const contents = readBank(database);
+    snapshot = { file: dbHandle ? await dbHandle.getFile() : file, generation };
+    const contents = await browse("bank");
     let id;
     let storageIssue;
     if (handle) {
       try { id = await browserLibrary(handle); }
       catch (error) { id = crypto.randomUUID(); storageIssue = "Could not remember this library. " + error.message; }
     }
-    let generation = 0;
     return {
-      id, name, handle, dbDirectory, dbHandle, storageIssue,
+      id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       async reload() {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        const next = new SQL.Database(new Uint8Array(await (await readFileSnapshot(() => dbHandle.getFile(), 'saved library database')).arrayBuffer()));
-        try {
-          next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-          if (requested !== generation) { next.close(); return; }
-          Object.assign(this, readBank(next));
-        } catch (error) { next.close(); throw error; }
-        database.close();
-        database = next;
+        const next = await dbHandle.getFile();
+        if (requested !== generation || closed) return;
+        const contents = await databaseClient.browseLibrary(next, requested, "bank");
+        if (requested !== generation || closed) return;
+        snapshot = { file: next, generation: requested };
+        Object.assign(this, contents);
       },
-      ...contents, files: bankFiles(handle, entries, () => database),
-      catalogueImage: () => database.export().buffer,
+      updateSnapshot(file) {
+        if (!closed) snapshot = { file, generation: ++generation };
+      },
+      ...contents, files: bankFiles(handle, entries, path => browse("asset", { path })),
+      assessVersions: () => browse("maintenance"),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
-      readQuestion: (revision) => readQuestion(database, revision),
-      close() { generation++; database.close(); },
+      readQuestion: (revision) => browse("question", { revision }),
+      close() { closed = true; databaseClient.cancel(); },
     };
   } catch (error) {
-    database.close();
+    databaseClient.cancel();
     throw new Error("Could not open " + file.name + " as a Peep library. " + error.message);
   }
 }

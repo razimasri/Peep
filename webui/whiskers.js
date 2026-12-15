@@ -1,6 +1,6 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
-import { digest, element, setActivityCount } from './ui.js';
+import { element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
 import { originalSnapshot } from './bank-files.js';
 import { readFileSnapshot } from './file-snapshot.js';
@@ -147,12 +147,12 @@ export function installWhiskers({ busy, refresh }) {
     render();
     let stage = 'Starting maintenance checkpoint';
     try {
-      await publishMaintenanceState(bank, client, candidate, 'running');
+      await publishMaintenanceState(bank, candidate, 'running');
       if (candidate.action === 'align') {
         stage = 'Aligning the mark scheme';
         diagnostic = `Aligning ${candidate.name}`;
         render();
-        await publishMaintenanceState(bank, client, candidate, 'align');
+        await publishMaintenanceState(bank, candidate, 'align');
         updated++;
         await refresh();
         return;
@@ -174,7 +174,7 @@ export function installWhiskers({ busy, refresh }) {
         const qp = bank.documents.find(d => candidate.dependencies.includes(d.id));
         if (qp) {
           stage = 'Reading the saved question paper';
-          prior = await savedExtraction(bank, client, qp);
+          prior = await savedExtraction(bank, qp);
           checkSkipped();
           if (!prior) throw new Error('Question-paper extraction needs review before scheme maintenance.');
           scheme = source;
@@ -211,7 +211,7 @@ export function installWhiskers({ busy, refresh }) {
       phaseLabel = 'Saving to library';
       render();
       stage = 'Saving the extraction';
-      const warning = await publishImport(bank, client, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
+      const warning = await publishImport(bank, source, { result }, scheme, () => false, [], prior?.records ?? null, candidate);
       updated++;
       if (warning) issue = warning;
       try { await refresh(true); }
@@ -260,8 +260,7 @@ export function installWhiskers({ busy, refresh }) {
       return file;
     }, 'library database', { bytes: true });
     const observed = clock;
-    const baseline = client.libraryDigest ? await digest(snapshot) : undefined;
-    const result = await client.planMaintenance(snapshot, accessed, ids, baseline);
+    const result = await bank.databaseClient.planMaintenance(snapshot, accessed, ids);
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
     return result;
@@ -354,12 +353,12 @@ export function installWhiskers({ busy, refresh }) {
                 requests.set(request.id, request);
               }
             }
-            await publishMaintenanceState(bank, client, candidate, 'interrupted');
+            await publishMaintenanceState(bank, candidate, 'interrupted');
             if (reason === 'switch') return;
           } else {
             if (request) setRequest(request, 'Needs attention', error.message);
             if (error.cause?.checkpointUnavailable) throw error;
-            await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
+            await publishMaintenanceState(bank, candidate, 'failed', error.message);
           }
         }
         // Replan once on the next tick, with the latest manual requests.

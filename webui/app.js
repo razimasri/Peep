@@ -173,7 +173,7 @@ function existing() {
 }
 
 async function savedResult(bank, source) {
-  return savedExtraction(bank, databaseClient, source);
+  return savedExtraction(bank, source);
 }
 
 function showPaper(key) {
@@ -225,7 +225,7 @@ function debuggerOverlayControl(source, question) {
       let file = source.file ?? bank?.matches.get(source.sha256);
       if (!file && bank) file = await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable.");
-      const detail = bank.readQuestion(question.revision);
+      const detail = await bank.readQuestion(question.revision);
       const regions = [];
       function collect(parts) {
         for (const part of parts) {
@@ -349,10 +349,10 @@ function extractionControl(source) {
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
-    showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}),
+    showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
     removeDuplicates: async ({ keepId, removeIds, hashes }) => {
-      await publishRemovedDocuments(saved, databaseClient, keepId, removeIds, hashes);
+      await publishRemovedDocuments(saved, keepId, removeIds, hashes);
       await refreshLibrary();
     } });
   if (refresh) void catalogue.refresh();
@@ -485,7 +485,7 @@ function clearPreview() {
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
 }
 
-function preview(question) {
+async function preview(question) {
   whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
   if (questionDetail?.question.key === question.key) question = questionDetail.question;
@@ -514,7 +514,8 @@ function preview(question) {
   content.replaceChildren();
   try {
     const bank = saved;
-    const detail = spatialQuestion(bank.readQuestion(question.revision));
+    const detail = spatialQuestion(await bank.readQuestion(question.revision));
+    if (sequence !== renderSequence || bank !== saved) return;
     questionDetail = { question, detail };
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {
@@ -532,6 +533,7 @@ function preview(question) {
       content.append(element("p", status, "muted"));
     }
   } catch (error) {
+    if (sequence !== renderSequence) return;
     questionDetail = { question, detail: {} };
     content.append(element("p", `Could not read this question. ${error.message}`, "muted"));
   }
@@ -718,7 +720,7 @@ $("copy-earlier-imports").onclick = async () => {
   copyingEarlierImports = true;
   $("copy-earlier-imports").disabled = true;
   async function recover(...args) {
-    const warning = await publishImport(saved, databaseClient, ...args);
+    const warning = await publishImport(saved, ...args);
     count++;
     if (warning) issues.push(warning);
     try { await publishChange(true); }

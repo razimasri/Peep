@@ -763,7 +763,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (interrupted) return;
       if (result.status === "failed" || (!result.questions?.length && document.classification.kind !== "mark_scheme")) {
         const message = result.errors?.map(({ message }) => message).join(" ");
-        await publishImport(getBank(), client, mcqScheme ? publicationScheme : source, null, null, () => interrupted,
+        await publishImport(getBank(), mcqScheme ? publicationScheme : source, null, null, () => interrupted,
           (document.containers ?? []).map(catalogueRecord), null, null, {
             importer_name: document.classification.route?.includes('mcq') ? 'cambridge-heuristic-mcq' : 'cambridge-heuristic-written',
             diagnostics: result.errors?.length ? result.errors : [{ reason: 'No questions were extracted.' }],
@@ -788,7 +788,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Saving to the library";
     renderActivity();
     const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
-    const warning = await publishImport(getBank(), client, source, paper, publicationScheme,
+    const warning = await publishImport(getBank(), source, paper, publicationScheme,
       () => interrupted, containers, priorRecords);
     job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
     job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;

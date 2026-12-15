@@ -13,7 +13,7 @@ export async function checkSidecars(directory, name) {
   }
 }
 
-export async function publishImport(bank, client, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null, failure = null) {
+export async function publishImport(bank, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null, failure = null) {
   if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
     throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
   }
@@ -79,7 +79,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
         file_blobs[sha256] = btoa(binary);
       }
       stage = 'preparing the library update';
-      const { image, paths } = await client.prepareLibrary(bytes, {
+      const { image, paths } = await bank.databaseClient.prepareLibrary(bytes, {
         records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure, file_blobs,
       }, baseline);
       for (const sha256 of sourceHashes) {
@@ -131,7 +131,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
   });
 }
 
-export async function publishRemovedDocuments(bank, client, keepId, removeIds, hashes) {
+export async function publishRemovedDocuments(bank, keepId, removeIds, hashes) {
     if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
         throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
     }
@@ -145,7 +145,7 @@ export async function publishRemovedDocuments(bank, client, keepId, removeIds, h
             const bytes = await readFileSnapshot(() => bank.dbHandle.getFile(), "library database", { bytes: true });
             const baseline = await digest(bytes);
             stage = "preparing source removal";
-            const { image, paths } = await client.prepareLibrary(bytes, {
+            const { image, paths } = await bank.databaseClient.prepareLibrary(bytes, {
                 remove_documents: { keepId, removeIds, hashes },
             }, baseline);
             const expected = await digest(image);
@@ -203,8 +203,16 @@ async function writeCheckpoint(writer, bytes, image) {
 
 // Checkpoints use the same lock, private image preparation and verified commit
 // as imports. A failed extraction never publishes replacement content.
-export async function publishMaintenanceState(bank, client, candidate, state, message = "") {
+export async function publishMaintenanceState(bank, candidate, state, message = "") {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
+    async function inspectPublished(description) {
+      let file;
+      const snapshot = await readFileSnapshot(async () => {
+        file = await bank.dbHandle.getFile();
+        return file;
+      }, description);
+      return { file, hash: await digest(snapshot) };
+    }
     for (let attempt = 0; ; attempt++) {
       await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
       let stage = 'opening the library for a maintenance checkpoint';
@@ -215,7 +223,7 @@ export async function publishMaintenanceState(bank, client, candidate, state, me
         const bytes = await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database', { bytes: true });
         baseline = await digest(bytes);
         stage = 'preparing a maintenance checkpoint';
-        const { image } = await client.prepareLibrary(bytes, state === 'align'
+        const { image } = await bank.databaseClient.prepareLibrary(bytes, state === 'align'
           ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } }, baseline);
         expected = await digest(image);
         stage = 'writing a maintenance checkpoint';
@@ -226,7 +234,9 @@ export async function publishMaintenanceState(bank, client, candidate, state, me
         stage = 'publishing a maintenance checkpoint';
         await writer.close();
         stage = 'verifying the maintenance checkpoint';
-        if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'saved library database')) !== expected) throw new Error("Could not verify maintenance checkpoint.");
+        const published = await inspectPublished('saved library database');
+        if (published.hash !== expected) throw new Error("Could not verify maintenance checkpoint.");
+        bank.updateSnapshot(published.file);
         return;
       } catch (error) {
         await writer?.abort().catch(() => {});
@@ -234,9 +244,12 @@ export async function publishMaintenanceState(bank, client, candidate, state, me
           // A failed close can have an uncertain outcome. Verify before retrying;
           // never overwrite a different database or skip the publisher checks.
           await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-          const current = await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database after checkpoint failure'));
-          if (current === expected) return;
-          if (current !== baseline) throw new Error('Library changed while publishing a maintenance checkpoint. Reopen it before retrying.', { cause: error });
+          const published = await inspectPublished('library database after checkpoint failure');
+          if (published.hash === expected) {
+            bank.updateSnapshot(published.file);
+            return;
+          }
+          if (published.hash !== baseline) throw new Error('Library changed while publishing a maintenance checkpoint. Reopen it before retrying.', { cause: error });
           if (attempt < 2) {
             await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
             continue;

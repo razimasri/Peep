@@ -214,7 +214,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, inspect, se
   return sections;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, getReferences, extractionControl, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, getReferences, extractionControl, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
@@ -405,7 +405,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     status.textContent = 'Refreshing catalogue…';
     let candidates = [], errorMessage = '';
     try {
-      if (bank?.catalogueImage && documents.length) candidates = await assessVersions(bank.catalogueImage());
+      if (bank?.assessVersions && documents.length) candidates = await bank.assessVersions();
     } catch (error) {
       errorMessage = error.message;
     }
