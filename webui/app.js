@@ -205,14 +205,22 @@ function pdfLink(file, label, page = null) {
 
 function debuggerOverlayControl(source, question) {
   const bank = saved;
-  if (source.kind !== "question_paper" || !bank?.dbHandle || !source.id || !question?.revision) return;
+  if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
   const wrap = element("div", "", "source-link actions-inline");
-  const state = element("span", "", "muted");
-  state.setAttribute("role", "status");
   const label = `Show debugger for question ${question.label}`;
   const control = button("\u{1F41B}", async () => {
     control.disabled = true;
+    const dialog = element("dialog", "", "debugger-dialog");
+    dialog.setAttribute("aria-label", label);
+    const header = element("header", "", "panel-header");
+    header.append(element("h2", `Debugger · question ${question.label}`), button("Close", () => dialog.close()));
+    const state = element("div", "", "dialog-body");
+    state.setAttribute("role", "status");
     state.textContent = "Loading debugger…";
+    dialog.append(header, state);
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
     try {
       let file = source.file ?? bank?.matches.get(source.sha256);
       if (!file && bank) file = await findOriginal(bank, source);
@@ -266,7 +274,7 @@ function debuggerOverlayControl(source, question) {
   });
   control.setAttribute("aria-label", label);
   control.title = label;
-  wrap.append(control, state);
+  wrap.append(control);
   return wrap;
 }
 

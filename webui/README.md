@@ -255,9 +255,8 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 ## Choosing a local extraction engine
 
 In a question's **Source** panel, use the bug icon beside **Open PDF** to
-generate a debugger PDF. It crops the original to the selected question's
-saved regions, including continuation pages. Open or download the PDF when
-the links appear.
+open the debugger view. It displays the original pages with the selected
+question's saved block regions outlined, including continuation pages.
 
 In **Catalogue**, select **Review duplicates**, open a document in a competing
 source group, choose which original to keep, and select **Delete selected

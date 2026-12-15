@@ -312,6 +312,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .actions-inline { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .actions-inline .source-link { display: contents; }
 .actions-inline .source-link button { margin: 0; }
+.debugger-dialog { width: min(90vw, 900px); max-height: 90vh; }
+.debugger-dialog canvas { display: block; }
 .extraction-version-row {
   display: inline-flex;
   align-items: center;
