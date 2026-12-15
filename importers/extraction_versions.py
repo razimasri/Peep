@@ -20,9 +20,9 @@ COMPONENTS = {
     "classification": Component(6, dependencies=("metadata",)),  # recognise calculator and investigation headings
     "glyphs": Component(4),  # recover known CFF symbols under opaque subset names
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(9, dependencies=("glyphs", "pdf_structure")),  # capture source text matrices
+    "page_text": Component(11, dependencies=("glyphs", "pdf_structure")),  # exclude response leaders from font-pitch measurement
     "mcq_layout": Component(22, dependencies=("page_text", "classification")),  # retain a bounded viewport gutter around artwork
-    "written_layout": Component(15, dependencies=("page_text", "classification")),
+    "written_layout": Component(16, dependencies=("page_text", "classification")),  # quoted flowchart decision values
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(10, dependencies=("written_layout", "glyphs")),  # separate place-value and operator columns
     "mcq_typography": Component(6, dependencies=("mcq_notation",)),

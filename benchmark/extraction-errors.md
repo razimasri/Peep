@@ -43,6 +43,65 @@ originals by filename and SHA-256. The linked reports retain earlier findings.
 | Table rules leaking into retained artwork | Cambridge 0654_s11_qp_11 Q22, PDF page 9; source digest as Q6 above | Header divider between pH and temperature appears in the apparatus asset. Layout removes table rules, but capture replays the original page and recaptures rules inside the neighbouring illustration viewport. Carry thin-rule source bounds from recognised tables into artwork capture and exclude matching paints, rather than cropping overlapping apparatus. MCQ artwork revision 2. | Focused original-page retained-paint inspection; manual verification pending. Preserve the full apparatus and native table/header divider, with no duplicated rule in the image. |
 | Inline fractions | Same paper Q23 | The denominator was attached to prose and the numerator to punctuation. Require a centred pair around a painted rule. Preserve 1/10 and the final full stop in both adapters. | test_q23_inline_fraction |
 
+### Lost bold in merged-font HTML typography — 0478_m25_qp_22 Q9 (unresolved)
+
+Source: PDF page 10, same SHA-256 as Q7 below. Reported expression:
+`Z = (A NAND B) XOR (NOT (NOT B NAND C))`. The user confirms that the PDF
+debugger displays its weight correctly while HTML does not. Exact tracing finds
+one AllAndNone span with flags 4 (serif only), so capture_typography stores
+`bold: false` and HTML faithfully emits no strong element. This is not an
+HTML CSS-weight failure: the anonymous merged font retains different glyph
+outlines but has lost per-face weight metadata in the extracted span.
+
+The expression uses two distinct A glyphs: variable A is glyph 90, operator A
+is glyph 20. Embedded outline areas/bounds corroborate Arial Bold and Arial
+Regular respectively against installed reference fonts (normalised to 1000 em):
+glyph 90 area 228766, bounds (0,0,718,716); Arial Bold area 229424, bounds
+(0,0,718.26,715.82). Glyph 20 area 154753, bounds (-2,0,669,716); Arial Regular
+area 154028, bounds (-1.46,0,668.46,715.82). The native debugger can therefore
+show the distinction through source outlines while span flags cannot recover it.
+
+Unfixed: recover verified per-glyph weight evidence, including mixed weights
+inside one span, and carry it into canonical typography. Do not bold the whole
+expression, map AllAndNone globally, or hard-code logic keywords. No component
+bump or fix is claimed for this investigation. Manual review remains pending.
+
+### Dotted leaders obscuring label typography — 0478_m25_qp_22 Q8
+
+Source: PDF pages 8–9, same SHA-256 as Q7 below. In (a), `Fields` and in (b),
+`Reason` incorrectly became monospace; in (d), `SELECT` incorrectly stayed sans
+serif. Each label and its long dotted answer leader share one anonymous source
+span. Repeated dots dominated the fixed-pitch estimator's 95% agreement, hiding
+the label's actual spacing. Measure only the text preceding the first dotted
+response leader. Preserve source spans and the existing response-space handling;
+do not assign families based on these words or a font-wide substitution.
+Page-text revision 11 invalidates dependent typography in both pipelines.
+Expected: Fields/Reason use proportional sans-serif; SELECT uses monospace.
+Manual review remains pending, including Q7's previously corrected flowchart.
+
+### Quoted flowchart decisions and short monospace labels — 0478_m25_qp_22 Q7
+
+Source: PDF page 6, SHA-256
+`b11e7365d885f0b67ab327dc723ef63dc8f352a6a6d50b5dd17c36a0d13c3bc5`.
+The quoted decision continuations `'Y' ?`, `'A' ?`, `'S' ?`, `'M' ?` remained
+question text because diagram-label ownership rejected question marks except
+numeric decision values. Accept short quoted literals followed by a question
+mark inside the figure, preserving normal prose-question exclusions.
+
+The anonymous AllAndNone font is shared by proportional prose and fixed-pitch
+diagram text. Longer labels established a 6.6-point advance at size 11, but short
+labels lacked enough distinct characters for independent identification. Validate
+their own consecutive horizontal glyph advances against a unique measured pitch
+from the same page/font/size. Do not globally mark that font as monospace or
+override spans whose measured advances disagree. Written layout revision 16;
+page-text revision 10 (dependent typography/artwork invalidated).
+
+Focused original-page inspection attached all four quoted labels to the figure
+and found no non-monospace flowchart labels. All 31 existing typography and
+written-layout tests passed. Manual review remains pending: quoted decisions
+must stay in their diamonds; START/STOP, INPUT/OUTPUT, variables, decisions and
+Yes/No branches must use consistent monospace without changing surrounding prose.
+
 ### Wrapped checkbox options — 0478_m25_qp_12 Q1(c)
 
 The supplied HTML placed A/B's checkbox between the two lines of its option

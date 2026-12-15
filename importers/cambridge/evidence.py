@@ -1,5 +1,6 @@
 """Canonical PDF page text, glyph decoding and source geometry."""
 import pymupdf
+import re
 from contextlib import contextmanager
 from io import BytesIO
 from statistics import median
@@ -10,6 +11,12 @@ from unicode_registry import unicode_registry
 
 def fixed_pitch_evidence(chars):
     """Identify a fixed advance from varied consecutive PDF glyph origins."""
+    # Response leaders are repeated punctuation, not evidence of the label's
+    # font. A long dotted tail can otherwise overwhelm proportional letters
+    # (or hide a fixed-pitch SQL keyword) under the outlier allowance below.
+    leader = re.search(r"(?:[.\u2026]\s*){5,}", ''.join(c['c'] for c in chars))
+    if leader:
+        chars = chars[:leader.start()]
     if (len(chars) < 8 or len({c['c'] for c in chars if not c['c'].isspace()}) < 5
             or sum(c['c'].isalpha() for c in chars) < 2):
         return None
@@ -166,6 +173,27 @@ def page_evidence(page, plumber_page=None):
                 "spans": spans,
             }
             lines.extend(split_offset_digits(item, raw_lines.get(item["bbox"], [])))
+    # Anonymous merged fonts need measured evidence, not a page-wide family
+    # substitution. Validate short labels against an already established pitch
+    # at the same font/size, using each label's own horizontal glyph advances.
+    pitches = {}
+    for line in lines:
+        for span in line['spans']:
+            if pitch := span.get('fixed_pitch'):
+                pitches.setdefault((span['font'], span['size']), set()).add(pitch['advance'])
+    for line in lines:
+        for span in line['spans']:
+            if span.get('fixed_pitch'):
+                continue
+            known = pitches.get((span['font'], span['size']), ())
+            chars = raw_spans.get((tuple(span['origin']), span['font']), [])
+            if len(chars) < 2 or len(known) != 1:
+                continue
+            advance = next(iter(known))
+            if all(abs(b['origin'][0] - a['origin'][0] - advance) <= advance * .03
+                   and abs(b['origin'][1] - a['origin'][1]) <= span['size'] * .03
+                   for a, b in zip(chars, chars[1:])):
+                span['fixed_pitch'] = {'advance': advance, 'samples': len(chars) - 1}
     lines.sort(key=lambda line: (round(line["bbox"][1] / 3), line["bbox"][0]))
     # Text and drawing coordinates are unrotated even when the PDF viewer is
     # instructed to rotate the page. Store dimensions in that same space.

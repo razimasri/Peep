@@ -339,7 +339,8 @@ def store_group(part, page_index, box, members, kind, leaders=()):
     candidates = []
     for block in blocks:
         value = part.text_overrides.get(id(block), "")
-        decision_value = bool(re.fullmatch(r"[\d\s.+*/<>=!()−–-]+\?", value))
+        decision_value = bool(re.fullmatch(
+            r'''(?:[\d\s.+*/<>=!()−–-]+|"[^"\r\n]{1,30}"|'[^'\r\n]{1,30}')\s*\?''', value))
         if (block.kind == "text" and len(value) <= 62
                 and (not value.endswith(("?", ":")) or decision_value)
                 and not FIGURE_CAPTION.fullmatch(value)):
