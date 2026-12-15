@@ -1,8 +1,8 @@
-import { button, diagnosticDetails, documentTypes, element, sessionLabel } from './ui.js';
+import { button, diagnosticDetails, documentTypes, element, extractionRecordDetails, sessionLabel } from './ui.js';
 
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
-  failed: 'Failed', missing: 'Missing', duplicated: 'Duplicated', unknown: 'Coverage unknown',
+  failed: 'Failed', missing: 'Missing', duplicated: 'Conflict', unknown: 'Coverage unknown',
   not_applicable: 'Not applicable', review: 'Review required', provenance: 'Version unknown',
 };
 const statusDescriptions = {
@@ -12,7 +12,7 @@ const statusDescriptions = {
   outdated: 'Whiskers reports outdated components or alignment inputs.',
   failed: 'Extraction or a recorded maintenance attempt failed. Inspect diagnostics.',
   missing: 'A recorded paper entry has no associated question-paper original.',
-  duplicated: 'Repeated byte-identical occurrences or competing originals share this role and scope. Inspect before treating different originals as duplicates.',
+  duplicated: 'Competing originals or repeated occurrences share this role and scope. Inspect them before deciding whether they conflict.',
   unknown: 'The library does not establish whether this document is expected.',
   not_applicable: 'A shared resource has no paper component at this scope.',
   review: 'The latest extraction requires review.',
@@ -214,7 +214,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, inspect, se
   return sections;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, getReferences, extractionControl, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
@@ -236,6 +236,14 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
   function markSelection() {
     for (const cell of document.querySelectorAll('.coverage-cell')) cell.setAttribute('aria-pressed',
       String(selection?.key === cell.dataset.scope && selection?.kind === cell.dataset.kind));
+  }
+  function resetOverview() {
+    for (const id of ['source-search', 'source-filter', 'catalogue-syllabus', 'catalogue-year', 'catalogue-status']) $(id).value = '';
+    $('catalogue-view').value = 'matrix';
+    selection = undefined;
+    $('catalogue-inspector').hidden = true;
+    render();
+    $('sources-title').focus();
   }
   function inspect(row, kind, focus = true) {
     const key = JSON.stringify([row.key, kind]);
@@ -299,6 +307,22 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       article.append(element('p', latest ? `Extractor: ${latest.importer} ${latest.version}` : 'Extractor version: unknown; no extraction run recorded.'));
       const assessment = assessments.get(source.id);
       if (assessment) article.append(element('p', `${assessment.unknown ? 'Unknown provenance' : 'Outdated components'}: ${assessment.components.join(', ')}${assessment.failure ? ` · ${assessment.failure}` : ''}`));
+      const latestRecord = source.runs?.at(-1);
+      if (latestRecord) {
+        const report = {
+          profile: latestRecord.profile, profile_version: latestRecord.profileVersion,
+          importer: latestRecord.importer, importer_version: latestRecord.version,
+          state: latestRecord.state, components: latestRecord.components,
+          configuration: latestRecord.configuration, diagnostics: latestRecord.diagnostics,
+        };
+        const record = extractionRecordDetails('Extraction record', report);
+        article.append(record);
+        if (getComponentVersions) void getComponentVersions().then(currentComponents => {
+          if (article.isConnected) {
+            record.replaceWith(extractionRecordDetails('Extraction record', report, currentComponents));
+          }
+        }).catch(() => {});
+      }
       const details = diagnosticDetails('Versions, diagnostics and history', {
         source: source.name, kind: source.kind, placements: source.placements,
         papers: source.papers, runs: source.runs ?? [],
@@ -312,7 +336,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     }
     if (sources.length > 1 && removeDuplicates && getBank()?.dbHandle) {
       const duplicateGroup = element('section', '', 'catalogue-duplicate-choice');
-      duplicateGroup.append(element('h3', 'Duplicate resolution'));
+      duplicateGroup.append(element('h3', 'Conflict resolution'));
       const list = element('div', '', 'actions');
       const keepInputs = [];
       const removeInputs = [];
@@ -339,7 +363,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         if (remove.checked) keepInputs[index].checked = false;
       }));
       const status = element('span', '', 'muted'); status.setAttribute('role', 'status');
-      const removeButton = button('Delete selected duplicates', async () => {
+      const removeButton = button('Delete selected conflicting sources', async () => {
         const keep = keepInputs.find(input => input.checked);
         const removeIds = removeInputs.filter(input => input.checked).map(input => Number(input.value));
         if (!keep || !removeIds.length) {
@@ -484,7 +508,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       summary.append(control);
     }
     if (allRows.some(row => [...row.states.values()].some(states => states.includes('duplicated')))) {
-      summary.append(button('Review duplicates', () => {
+      summary.append(button('Review conflicts', () => {
         for (const id of ['source-search', 'source-filter', 'catalogue-syllabus', 'catalogue-year']) $(id).value = '';
         $('catalogue-status').value = 'duplicated';
         $('catalogue-view').value = 'list';
@@ -492,6 +516,14 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         $('source-list').querySelector('button')?.focus();
       }));
     }
+    const reset = $('reset-catalogue');
+    reset.hidden = !$('source-search').value.trim() &&
+      !$('source-filter').value && !$('catalogue-syllabus').value &&
+      !$('catalogue-year').value && !$('catalogue-status').value &&
+      $('catalogue-view').value === 'matrix' && !selection;
+    reset.textContent = $('catalogue-status').value === 'duplicated'
+      ? 'Close conflict review'
+      : 'Return to overview';
     const matchingDocs = new Set(visible.flatMap(({row, cells}) => cells.flatMap(k => row.cells.get(k) ?? [])));
     $('catalogue-count').textContent = `${matchingDocs.size} documents · ${visible.length} scopes`;
     const listView = $('catalogue-view').value === 'list';
@@ -527,5 +559,6 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
   for (const id of ['source-filter', 'catalogue-syllabus', 'catalogue-year', 'catalogue-status', 'catalogue-view']) $(id).onchange = render;
   $('source-search').oninput = render;
   $('refresh-catalogue').onclick = refresh;
+  $('reset-catalogue').onclick = resetOverview;
   return { open() { if (snapshotBank !== getBank()) void refresh(); }, refresh };
 }

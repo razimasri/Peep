@@ -365,6 +365,7 @@ function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
+    getComponentVersions: ensureComponentVersions,
     removeDuplicates: async ({ keepId, removeIds, hashes }) => {
       await publishRemovedDocuments(saved, keepId, removeIds, hashes);
       await refreshLibrary();
@@ -483,7 +484,13 @@ function renderPartControls(parts) {
     controls.push([control, key]);
     parent.append(control);
   };
-  addControl("All", "", nav, "Show whole question");
+  const title = $("question-title");
+  const titleText = title.textContent;
+  const titleControl = button(titleText, () => selectPart(""));
+  titleControl.className = "question-title-control";
+  titleControl.setAttribute("aria-controls", "question-content");
+  titleControl.setAttribute("aria-label", `${titleText}: show whole question`);
+  title.replaceChildren(titleControl);
   const addParts = (items, parent, trail = "") => {
     for (const [index, part] of items.entries()) {
       const key = `${trail}/${index}`;

@@ -249,6 +249,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 #question-detail > header { padding-right: 6rem; border-bottom: 1px solid var(--line); padding-bottom: .9rem; margin-bottom: 1rem; }
 .question-header-row { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .55rem; }
 .question-preview h2 { font-size: 1.4rem; margin: 0; }
+.question-title-control { min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; }
+.question-title-control:hover:not(:disabled) { background: transparent; border: 0; text-decoration: underline; text-underline-offset: .16em; }
 #question-paper { margin: 0; font-size: .86rem; }
 #question-parts { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0; }
 .part-control-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem; padding: .2rem; border: 1px solid var(--line); border-radius: .2rem; background: var(--warm); }
