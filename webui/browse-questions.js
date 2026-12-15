@@ -76,15 +76,16 @@ export function readBank(database) {
     }
   }
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
-  for (const [id, runId, state, components, diagnostics, configuration, importer, version] of rows(database, `
-    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json, er.importer_name, er.importer_version
+  for (const [id, runId, state, components, diagnostics, configuration, importer, version, profile, profileVersion] of rows(database, `
+    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json, er.importer_name, er.importer_version, er.profile_key, er.profile_version
     FROM extraction_run er ORDER BY er.id
   `)) {
     const source = documents.get(id);
     if (source) {
       source.runs ??= [];
       source.runs.push({ id: runId, state, importer, version, components: JSON.parse(components ?? '{}'),
-        diagnostics: JSON.parse(diagnostics), configuration: JSON.parse(configuration) });
+        diagnostics: JSON.parse(diagnostics), configuration: JSON.parse(configuration),
+        profile, profileVersion });
       Object.assign(source, { state });
     }
   }
