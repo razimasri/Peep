@@ -62,6 +62,18 @@ which can decide how to present them alongside a table or illustration.
 
 ## Output boundaries
 
+Inline typography stays separate from canonical plain text and LaTeX math.
+Source spans may retain `style_ranges` with source-relative character offsets
+when one merged PDF span contains different styles. Typography projects those
+per-character styles through text normalisation into the existing styled runs;
+the original span and ranges remain evidence. Consumers must not infer one font
+or weight for an entire anonymous span from one inline fragment. Unknown weight
+remains unknown: a range container does not establish missing glyph evidence.
+Verified CFF outline fingerprints can supply per-glyph bold/regular evidence
+even when anonymous source-span flags discard that distinction. The shared
+catalogue is bundled for native and browser extraction; unknown outlines keep
+their existing metadata. No installed reference font is needed at runtime.
+
 Presentation consumers can use native document text or HTML, translate canonical
 LaTeX into MathML, SVG or OMML, and build native tables from cells. Future consumers
 own typography, wrapping, alignment, and pagination. Worksheet composition can

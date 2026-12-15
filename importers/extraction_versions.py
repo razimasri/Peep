@@ -20,13 +20,13 @@ COMPONENTS = {
     "classification": Component(6, dependencies=("metadata",)),  # recognise calculator and investigation headings
     "glyphs": Component(4),  # recover known CFF symbols under opaque subset names
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(11, dependencies=("glyphs", "pdf_structure")),  # exclude response leaders from font-pitch measurement
+    "page_text": Component(14, dependencies=("glyphs", "pdf_structure")),  # inline code tolerates proportional separator spaces
     "mcq_layout": Component(22, dependencies=("page_text", "classification")),  # retain a bounded viewport gutter around artwork
     "written_layout": Component(16, dependencies=("page_text", "classification")),  # quoted flowchart decision values
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
     "written_notation": Component(11, dependencies=("written_layout", "glyphs")),  # renderer-compatible digit-column arrays
-    "mcq_typography": Component(6, dependencies=("mcq_notation",)),
-    "written_typography": Component(6, dependencies=("written_notation",)),
+    "mcq_typography": Component(7, dependencies=("mcq_notation",)),  # preserve source-local style ranges
+    "written_typography": Component(7, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
     "mcq_artwork": Component(2, dependencies=("mcq_layout", "figure_capture")),  # exclude neighbouring semantic table rules from replay
     "written_artwork": Component(2, dependencies=("written_notation", "figure_capture")),

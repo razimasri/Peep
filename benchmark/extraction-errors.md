@@ -43,7 +43,32 @@ originals by filename and SHA-256. The linked reports retain earlier findings.
 | Table rules leaking into retained artwork | Cambridge 0654_s11_qp_11 Q22, PDF page 9; source digest as Q6 above | Header divider between pH and temperature appears in the apparatus asset. Layout removes table rules, but capture replays the original page and recaptures rules inside the neighbouring illustration viewport. Carry thin-rule source bounds from recognised tables into artwork capture and exclude matching paints, rather than cropping overlapping apparatus. MCQ artwork revision 2. | Focused original-page retained-paint inspection; manual verification pending. Preserve the full apparatus and native table/header divider, with no duplicated rule in the image. |
 | Inline fractions | Same paper Q23 | The denominator was attached to prose and the numerator to punctuation. Require a centred pair around a painted rule. Preserve 1/10 and the final full stop in both adapters. | test_q23_inline_fraction |
 
-### Lost bold in merged-font HTML typography — 0478_m25_qp_22 Q9 (unresolved)
+### Inline font lost inside a merged span — 0478_s25_qp_21 Q3
+
+Source: PDF page 3, SHA-256
+`d32afc1d844e0d9bdd32a8ede6015204b0cf8221cca0ec69cbb9a307d2903882`.
+The prose ending `them in the array Names[]` arrived as one AllAndNone span,
+flags 4, despite the last seven glyphs having a measured 6.6-point fixed advance.
+Whole-span font detection therefore discarded the inline font distinction before
+storage; HTML string matching was not the initiating failure for this example.
+
+Preserve source-relative `style_ranges` within unchanged spans. Recognise
+word-bounded inline fixed-pitch fragments only when their own glyph widths and
+horizontal advances match an independently established page/font/size pitch.
+Require varied multi-character evidence; never select variable names or infer a
+whole anonymous font's family. Typography projects those ranges per character
+through existing normalisation into styled runs, retaining source ranges for
+inspection. The range representation accepts bold/italic as well as font family,
+but does not invent missing weight evidence for the unresolved case below.
+Canonical plain text plus style runs remains authoritative; Markdown/LaTeX are
+not introduced as text-storage formats.
+
+Page-text revision 12, MCQ/written typography revision 7. Focused original-page
+capture yields proportional `them in the array ` plus monospace `Names[]`, with
+unchanged text; all ten existing typography tests pass. Manual HTML verification
+pending, including surrounding prose and previously reported Q7/Q8 font cases.
+
+### Lost bold in merged-font HTML typography — 0478_m25_qp_22 Q9
 
 Source: PDF page 10, same SHA-256 as Q7 below. Reported expression:
 `Z = (A NAND B) XOR (NOT (NOT B NAND C))`. The user confirms that the PDF
@@ -61,10 +86,24 @@ glyph 90 area 228766, bounds (0,0,718,716); Arial Bold area 229424, bounds
 area 154028, bounds (-1.46,0,668.46,715.82). The native debugger can therefore
 show the distinction through source outlines while span flags cannot recover it.
 
-Unfixed: recover verified per-glyph weight evidence, including mixed weights
-inside one span, and carry it into canonical typography. Do not bold the whole
-expression, map AllAndNone globally, or hard-code logic keywords. No component
-bump or fix is claimed for this investigation. Manual review remains pending.
+Implemented: expand embedded CFF outlines and match exact drawing fingerprints
+against `importers/font_outline_weights.json`. Its 203 entries (70 bold) were
+verified against installed Arial, Courier New and Times New Roman regular,
+italic, bold and bold-italic reference outlines, normalised to 1000 em. Catalogue
+verification required bidirectional contour distance and bounds within 2.5
+units at 1000 units/em and area difference at most 3%; ambiguous weight matches were omitted.
+Those comparison tolerances and installed fonts are not runtime dependencies.
+Normal extraction uses exact hashes only, independent of subset names, glyph
+IDs or source words. Unknown shapes retain existing flags; never infer a global
+AllAndNone weight. Both verified regular and bold weights remain distinct inside
+one source span via `style_ranges` with `verified_outline` evidence.
+
+Page-text revision 13. The focused expression projects bold Z/A/B/B/C with
+regular operators and punctuation. All 14 existing typography/symbol tests
+passed. Native/browser source bundles include the same catalogue. Future
+catalogue changes require a page-text behaviour revision. Full-paper bold
+coverage and HTML visual approval remain pending; 20 inspected ASCII outlines
+did not meet catalogue verification and were deliberately left unchanged.
 
 ### Dotted leaders obscuring label typography — 0478_m25_qp_22 Q8
 

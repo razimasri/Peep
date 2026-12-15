@@ -25,7 +25,7 @@ def capture_typography(lines, text, formulas=(), *, prose=True):
         fixed_fonts = {span.get('font') for span in line['spans'] if span.get('fixed_pitch')}
         for span in line['spans']:
             evidence.append({'line_id': line_id, **{key: span[key] for key in
-                ('text', 'font', 'flags', 'size', 'bbox', 'fixed_pitch', 'text_matrix') if key in span},
+                ('text', 'font', 'flags', 'size', 'bbox', 'fixed_pitch', 'text_matrix', 'style_ranges') if key in span},
                 **({'decoded_text': span['decoded_text']} if 'decoded_text' in span else {})})
             value = normalize({'spans': [span]})
             # Keep span boundary whitespace for matching source words faithfully.
@@ -48,8 +48,27 @@ def capture_typography(lines, text, formulas=(), *, prose=True):
                 style['font_family'] = family
             if family == 'monospace':
                 style['monospace'] = True
+            # Source spans can contain multiple faces under one anonymous font.
+            # Keep per-character styles before normalisation and text matching;
+            # never replace the whole span's family with an inline code fragment.
+            raw_styles = [style.copy() for _ in raw]
+            for fragment in span.get('style_ranges', ()):
+                if len(raw) != len(span['text']):
+                    # Source-relative offsets cannot be reused after a glyph
+                    # expands to multiple decoded characters without a map.
+                    continue
+                start, end = fragment.get('start'), fragment.get('end')
+                if not isinstance(start, int) or not isinstance(end, int) or not 0 <= start < end <= len(raw):
+                    continue
+                overrides = {key: fragment[key] for key in
+                             ('bold', 'italic', 'monospace', 'font_family') if key in fragment}
+                for position in range(start, end):
+                    raw_styles[position].update(overrides)
+            value_styles = [style.copy() for _ in value]
+            for match in SequenceMatcher(None, raw, value, autojunk=False).get_matching_blocks():
+                value_styles[match.b:match.b + match.size] = raw_styles[match.a:match.a + match.size]
             characters.extend(value)
-            styles.extend([style] * len(value))
+            styles.extend(value_styles)
         characters.append('\n'); styles.append({})
     source = ''.join(characters)
     mappings = []

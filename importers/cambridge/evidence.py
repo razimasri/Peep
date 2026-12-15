@@ -6,6 +6,7 @@ from io import BytesIO
 from statistics import median
 from pdf_symbols import DOT_FONT, MATH_FONT, SUBSET_FONT, SYMBOL_FONT, decoded_spans
 from importers.pdf_structure import annotate
+from importers.font_styles import glyph_weights
 from unicode_registry import unicode_registry
 
 
@@ -25,6 +26,42 @@ def fixed_pitch_evidence(chars):
     if pitch <= 0 or sum(abs(step - pitch) <= pitch * .03 for step in steps) < len(steps) * .95:
         return None
     return {'advance': round(pitch, 3), 'samples': len(steps)}
+
+
+def inline_fixed_pitch(chars, advances):
+    """Find word-bounded fixed-pitch fragments inside a merged PDF span.
+
+    Require an independently measured page/font/size pitch and each glyph's
+    own advance. Never infer code from spelling, a font name or a width shared
+    by only a few proportional letters.
+    """
+    if len(advances) != 1:
+        return []
+    advance = next(iter(advances))
+    text = ''.join(char['c'] for char in chars)
+    runs, start = [], None
+    for index in range(len(chars) + 1):
+        char = chars[index] if index < len(chars) else None
+        matches = (char is not None and (char['c'].isspace() or
+                   abs(char['bbox'][2] - char['bbox'][0] - advance) <= advance * .03))
+        if matches and index and start is not None:
+            previous = chars[index - 1]
+            matches = ((previous['c'].isspace() or
+                        abs(char['origin'][0] - previous['origin'][0] - advance) <= advance * .03)
+                       and abs(char['origin'][1] - previous['origin'][1]) <= advance * .03)
+        if matches:
+            if start is None:
+                start = index
+            continue
+        if start is not None:
+            value = text[start:index]
+            if (len(value.strip()) >= 4 and len(set(value.strip())) >= 3
+                    and (start == 0 or not text[start-1].isalnum())
+                    and (index == len(text) or not text[index].isalnum())):
+                runs.append({'start': start, 'end': index, 'monospace': True,
+                             'font_family': 'monospace', 'advance': advance})
+            start = None
+    return runs
 
 
 def split_offset_digits(line, chars):
@@ -122,6 +159,7 @@ def page_evidence(page, plumber_page=None):
                      for block in raw["blocks"] for line in block.get("lines", [])}
     raw_spans = {(tuple(span['origin']), span['font']): span['chars']
                  for block in raw['blocks'] for line in block.get('lines', []) for span in line['spans']}
+    weights = glyph_weights(page)
     matrices = {}
     if plumber_page is not None:
         # PDF text matrices retain shear that line direction and bounding boxes
@@ -141,6 +179,20 @@ def page_evidence(page, plumber_page=None):
                 for span in line["spans"]
             ]
             for span in spans:
+                chars = raw_spans.get((tuple(span['origin']), span['font']), [])
+                if ''.join(char['c'] for char in chars) == span['text']:
+                    ranges = []
+                    for index, char in enumerate(chars):
+                        weight = weights.get((span['font'], char['origin']))
+                        if weight is None:
+                            continue
+                        if ranges and ranges[-1]['end'] == index and ranges[-1]['bold'] == weight:
+                            ranges[-1]['end'] = index + 1
+                        else:
+                            ranges.append({'start': index, 'end': index + 1, 'bold': weight,
+                                           'evidence': 'verified_outline'})
+                    if ranges:
+                        span['style_ranges'] = ranges
                 if (span["font"], span["origin"]) in cff_symbols:
                     span["decoded_text"] = cff_symbols[span["font"], span["origin"]]
                 key = (round(span['origin'][0], 1), round(span['origin'][1], 1), span['text'][:1])
@@ -187,6 +239,12 @@ def page_evidence(page, plumber_page=None):
                 continue
             known = pitches.get((span['font'], span['size']), ())
             chars = raw_spans.get((tuple(span['origin']), span['font']), [])
+            # Preserve offsets against the unchanged source span. Decoded text
+            # with different character counts requires its own explicit map.
+            if ''.join(c['c'] for c in chars) == span['text'] and not span.get('decoded_text'):
+                fragments = inline_fixed_pitch(chars, known)
+                if fragments:
+                    span.setdefault('style_ranges', []).extend(fragments)
             if len(chars) < 2 or len(known) != 1:
                 continue
             advance = next(iter(known))

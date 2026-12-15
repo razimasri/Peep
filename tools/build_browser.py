@@ -21,6 +21,7 @@ PURE = {"pdfplumber": "0.11.7", "pdfminer.six": "20250506", "svgelements": "1.9.
 SOURCES = (
     "unicode_registry.py",
     "importers/text_styles.py",
+    "importers/font_styles.py", "importers/font_outline_weights.json",
     "importers/pdf_structure.py",
     "peep_objects.py", "debug.py", "presentation.py", "question_content.py",
     "importers/__init__.py", "importers/routing.py", "importers/browser_api.py",
