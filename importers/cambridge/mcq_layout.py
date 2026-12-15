@@ -401,6 +401,11 @@ def graphic_blocks(bounds, paths, images, markers, regular):
             box = intersection(slot, cluster)
             if box[2] - box[0] < 13 or box[3] - box[1] < 7:
                 continue
+            # A viewport on the exact painted edge can cut stroke joins and
+            # antialiasing at fractional SVG/CSS scales. Leave a small gutter,
+            # without extending into another question or option's slot.
+            box = intersection(slot, (box[0] - 1.25, box[1] - 1.25,
+                                      box[2] + 1.25, box[3] + 1.25))
             matched_images = tuple(image for image in local_images if within(box, image["bbox"]))
             figures.append(Block("figure", box, choice=choice, rasters=matched_images))
     return figures
@@ -517,21 +522,23 @@ def link_left_axis_caption(graph, layout, lines, labels):
 
 
 def link_unscaled_axis_caption(figure, layout, lines, paths):
-    """Attach a multi-line title beside an explicitly drawn, unscaled y axis."""
+    """Attach a title beside an explicitly drawn pair of graph axes."""
     axes = []
-    for path in paths:
-        if path["type"] not in {"s", "fs"}:
+    # Axes may be painted independently and extend slightly past their crossing.
+    segments = [item[1:] for path in paths if path["type"] in {"s", "fs"}
+                for item in path["items"] if item[0] == "l"
+                and within(figure.box, (*item[1], *item[2]), 2)]
+    for a, b in segments:
+        if abs(a.x - b.x) > 1 or abs(a.y - b.y) < 30:
             continue
-        segments = [item[1:] for item in path["items"] if item[0] == "l"]
-        for a, b in segments:
-            if abs(a.x - b.x) > 1 or abs(a.y - b.y) < 30:
-                continue
-            if not within(figure.box, (a.x, a.y, b.x, b.y), 2):
-                continue
-            if any(abs(c.y - d.y) <= 1 and abs(c.x - d.x) >= 30
-                   and any(p.distance_to(q) <= 2 for p in (a, b) for q in (c, d))
-                   for c, d in segments):
-                axes.append((a.x, min(a.y, b.y), max(a.y, b.y)))
+        top, bottom = sorted((a.y, b.y))
+        if any(abs(c.y - d.y) <= 1 and abs(c.x - d.x) >= 30
+               and min(c.x, d.x) - 2 <= a.x <= max(c.x, d.x) + 2
+               and top - 2 <= c.y <= bottom + 2
+               and abs(bottom - c.y) <= max(2, (bottom - top) * .1)
+               and abs(min(c.x, d.x) - a.x) <= max(2, abs(c.x - d.x) * .1)
+               for c, d in segments):
+            axes.append((a.x, top, bottom))
     if len(axes) != 1:
         return
     x, top, bottom = axes[0]
@@ -549,7 +556,9 @@ def link_unscaled_axis_caption(figure, layout, lines, paths):
             groups[-1].append(block)
         else:
             groups.append([block])
-    eligible = [group for group in groups if len(group) >= 2
+    eligible = [group for group in groups if (len(group) >= 2 or
+                re.fullmatch(r"[^\W\d_]+(?:\s+[^\W\d_]+){0,3}\s*/\s*[\w°%]+",
+                             normalize(lines[group[0].lines[0]])))
                 and 0 <= x - max(block.box[2] for block in group)
                 <= 2 * max(block.box[3] - block.box[1] for block in group)]
     if len(eligible) == 1:
@@ -653,6 +662,14 @@ def question_layout(bounds, lines, drawings, images, tables):
         assigned.update(number for cell in cells for number in cell.lines)
         available = [drawing for drawing in available if not table_drawing(box, drawing)]
     figures = graphic_blocks(bounds, available, images, markers, regular)
+    # Capture replays the original page, not `available`. Preserve exclusions
+    # for thin table rules that can overlap a neighbouring figure's viewport.
+    table_rules = tuple(tuple(drawing["bbox"]) for drawing in drawings
+                        if drawing not in available
+                        and min(drawing["bbox"][2] - drawing["bbox"][0],
+                                drawing["bbox"][3] - drawing["bbox"][1]) <= 1)
+    for figure in figures:
+        figure.excluded_paints = table_rules
     layout.extend(figures)
     if regular:
         layout.extend(choice_captions(figures, lines, markers, assigned))

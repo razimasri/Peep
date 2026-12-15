@@ -428,6 +428,70 @@ def stacked_numeric_fractions(page, lines, parts, paths):
     return excluded
 
 
+def column_arithmetic(page, lines, parts, paths, glyphs):
+    """Recognise aligned numeric operands above a printed arithmetic rule."""
+    excluded = set()
+    for part in parts.values():
+        blocks = part.blocks[page.number]
+        candidates = [b for b in blocks if b.kind == "text" and b.owner is None
+                      and len(b.lines) == 1 and
+                      re.fullmatch(r"[+−-]?\s*\d(?:\s*\d)*",
+                                   part.text_overrides.get(id(b), "").strip())]
+        for lower in candidates:
+            if lower not in blocks:
+                continue
+            value = part.text_overrides[id(lower)].strip()
+            if value[:1] not in "+−-":
+                continue
+            line = lines[lower.lines[0]]
+            size = max(s["size"] for s in line["spans"])
+            lower_digits = [g for g in glyphs.get(tuple(line["bbox"]), ()) if g[0].isdigit()]
+            if not lower_digits:
+                continue
+            uppers = []
+            for upper in candidates:
+                if upper is lower or upper not in blocks:
+                    continue
+                top = part.text_overrides[id(upper)].strip()
+                if not re.fullmatch(r"\d(?:\s*\d)*", top):
+                    continue
+                if not 0 <= lower.box[1] - upper.box[3] <= size:
+                    continue
+                digits = [g for g in glyphs.get(tuple(lines[upper.lines[0]]["bbox"]), ()) if g[0].isdigit()]
+                if not digits:
+                    continue
+                count = min(len(digits), len(lower_digits))
+                if all(abs(a[2][0] - b[2][0]) <= size * .2
+                       for a, b in zip(digits[-count:], lower_digits[-count:])):
+                    uppers.append(upper)
+            if len(uppers) != 1:
+                continue
+            upper = uppers[0]
+            box = union((upper.box, lower.box))
+            rules = [path for path in paths if path["type"] == "s"
+                     and len(path["items"]) == 1 and path["items"][0][0] == "l"
+                     and abs(path["rect"].height) <= 1
+                     and 0 <= path["rect"].y0 - lower.box[3] <= size
+                     and abs(path["rect"].x0 - box[0]) <= size
+                     and abs(path["rect"].x1 - box[2]) <= size]
+            if len(rules) != 1:
+                continue
+            if any(b not in (upper, lower) and b.kind in ("text", "equation")
+                   and box[0] < centre(b.box)[0] < box[2]
+                   and box[1] < centre(b.box)[1] < box[3] for b in blocks):
+                continue
+            top = re.sub(r"\s+", "", part.text_overrides[id(upper)])
+            bottom = re.sub(r"\s+", "", value).replace("−", "-")
+            blocks.remove(upper)
+            blocks.remove(lower)
+            record_math(part, page.number, union((box, tuple(rules[0]["rect"]))),
+                        upper.lines + lower.lines, top + "\n" + bottom,
+                        r"\begin{array}{r}" + top + r"\\" + bottom + r"\\\hline\end{array}",
+                        font=line["spans"][0]["font"], size=size)
+            excluded.add(rules[0]["seqno"])
+    return excluded
+
+
 def split_arithmetic(page, lines, parts, glyphs=None):
     """Read interleaved number and operator spans in printed order."""
     for part in parts.values():
@@ -549,6 +613,7 @@ def page_notation(page, lines, glyphs, boundaries, paths):
     excluded.update(assignment_arrows(page, boundaries, paths))
     arrow_equations(page, lines, glyphs, boundaries, arrows, excluded)
     parts = {id(part): part for _, part in boundaries if part is not None}
+    excluded.update(column_arithmetic(page, lines, parts, paths, glyphs))
     excluded.update(stacked_numeric_fractions(page, lines, parts, paths))
     excluded.update(embedded_radicals(page, lines, glyphs, parts, paths))
     split_arithmetic(page, lines, parts, glyphs)

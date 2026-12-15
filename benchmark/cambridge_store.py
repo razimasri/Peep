@@ -130,7 +130,7 @@ class CambridgeStore(LocalStore):
             transform = image.get("transform")
             paint_box = tuple(pymupdf.Rect(0, 0, 1, 1) * pymupdf.Matrix(transform)) if transform else None
             rasters.append(Raster(tuple(image["bbox"]), blob, media, paint_box))
-        svg, paints = capture_region(native, block.box, rasters)
+        svg, paints = capture_region(native, block.box, rasters, block.excluded_paints)
         if svg is None:
             return
         asset = self.asset("figures", svg, "svg", "image/svg+xml")
@@ -140,7 +140,7 @@ class CambridgeStore(LocalStore):
         artwork_position = 0
         if any(paint["kind"] == "vector" for paint in paints):
             if any(paint["kind"] == "raster" for paint in paints):
-                vectors, _ = capture_region(native, block.box, ())
+                vectors, _ = capture_region(native, block.box, (), block.excluded_paints)
                 vector_asset = self.asset("vectors", vectors, "svg", "image/svg+xml")
             else:
                 vector_asset = asset

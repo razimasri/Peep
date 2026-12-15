@@ -76,3 +76,4 @@ class Block:
     header_rows: list | None = None
     math_layout: tuple = ()
     response_shape: str | None = None
+    excluded_paints: tuple = ()

@@ -18,17 +18,17 @@ class Component:
 COMPONENTS = {
     "metadata": Component(3),  # optional syllabus enrichment, including unlisted codes
     "classification": Component(6, dependencies=("metadata",)),  # recognise calculator and investigation headings
-    "glyphs": Component(3),  # registry, embedded outlines and positioned glyphs
+    "glyphs": Component(4),  # recover known CFF symbols under opaque subset names
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
     "page_text": Component(9, dependencies=("glyphs", "pdf_structure")),  # capture source text matrices
-    "mcq_layout": Component(20, dependencies=("page_text", "classification")),  # shared scale-note ownership
+    "mcq_layout": Component(22, dependencies=("page_text", "classification")),  # retain a bounded viewport gutter around artwork
     "written_layout": Component(15, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
-    "written_notation": Component(8, dependencies=("written_layout", "glyphs")),
+    "written_notation": Component(9, dependencies=("written_layout", "glyphs")),  # source-aligned column addition/subtraction
     "mcq_typography": Component(6, dependencies=("mcq_notation",)),
     "written_typography": Component(6, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
-    "mcq_artwork": Component(dependencies=("mcq_layout", "figure_capture")),
+    "mcq_artwork": Component(2, dependencies=("mcq_layout", "figure_capture")),  # exclude neighbouring semantic table rules from replay
     "written_artwork": Component(2, dependencies=("written_notation", "figure_capture")),
     "figure_capture": Component(2),  # distinguish nearby raster placements by source geometry
     "mcq_scheme": Component(2, dependencies=("page_text", "metadata")),

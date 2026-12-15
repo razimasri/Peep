@@ -79,6 +79,14 @@ def extraction_document(path):
 def page_evidence(page, plumber_page=None):
     flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     blocks = page.get_text("dict", flags=flags, sort=False)["blocks"]
+    # Opaque subset names cannot establish a character mapping. Decode only
+    # known embedded CFF outlines in spans with unmapped control characters.
+    cff_symbols = {}
+    fonts = {span["font"] for block in blocks for line in block.get("lines", ())
+             for span in line["spans"] if any(ord(c) < 32 for c in span["text"])}
+    for font in fonts:
+        cff_symbols.update({(font, origin): value
+                            for origin, value in decoded_spans(page, font, cff=True).items()})
     symbols = decoded_spans(page) if any(
         span["font"] == SYMBOL_FONT
         for block in blocks for line in block.get("lines", ()) for span in line["spans"]
@@ -126,6 +134,8 @@ def page_evidence(page, plumber_page=None):
                 for span in line["spans"]
             ]
             for span in spans:
+                if (span["font"], span["origin"]) in cff_symbols:
+                    span["decoded_text"] = cff_symbols[span["font"], span["origin"]]
                 key = (round(span['origin'][0], 1), round(span['origin'][1], 1), span['text'][:1])
                 matches = matrices.get(key, [])
                 if matches and all(m == matches[0] for m in matches):

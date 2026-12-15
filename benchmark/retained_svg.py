@@ -59,7 +59,7 @@ def bounds(node, transform, path=None):
     return pymupdf.Rect(coords) + (-.01, -.01, .01, .01) if coords else None
 
 
-def capture_region(root, region, rasters):
+def capture_region(root, region, rasters, excluded_paints=()):
     """Store the accepted paints and their unchanged ancestor drawing-state groups."""
     region = pymupdf.Rect(region)
     allowed = region + (-1.25, -1.25, 1.25, 1.25)
@@ -117,6 +117,10 @@ def capture_region(root, region, rasters):
             if box is None:
                 return None
             source_box = pymupdf.Rect(box)
+            if name != "image" and any(
+                    max(abs(a - b) for a, b in zip(source_box, excluded)) <= .75
+                    for excluded in excluded_paints):
+                return None
             if active_clip is not None:
                 box &= active_clip
             if box.is_empty or box.is_infinite:
