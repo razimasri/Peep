@@ -14,6 +14,7 @@ let documents = [];
 let questions = [];
 let selected;
 let questionDetail;
+let focusedPart = "";
 let material = "mark_scheme";
 let loaded = false;
 let storageError = "";
@@ -347,9 +348,11 @@ function addBlocks(blocks, parent, image, sequence) {
   }
 }
 
-function renderParts(parts, parent, image, sequence) {
-  for (const part of parts) {
+function renderParts(parts, parent, image, sequence, trail = "") {
+  for (const [index, part] of parts.entries()) {
     const section = element("section", "", "question-part");
+    const key = `${trail}/${index}`;
+    section.dataset.partKey = key;
     if (part.path) section.append(element("h3", part.path));
     if (part.marks != null) section.append(element("p", `${part.marks} ${part.marks === 1 ? "mark" : "marks"}`, "part-marks muted"));
     addBlocks(part.blocks, section, image, sequence);
@@ -364,9 +367,45 @@ function renderParts(parts, parent, image, sequence) {
       }
       section.append(choices);
     }
-    renderParts(part.parts, section, image, sequence);
+    renderParts(part.parts, section, image, sequence, key);
     parent.append(section);
   }
+}
+
+function renderPartControls(parts) {
+  const nav = $("question-parts");
+  nav.replaceChildren();
+  const controls = [];
+  const selectPart = (key) => {
+    focusedPart = key;
+    for (const [control, value] of controls) control.setAttribute("aria-pressed", String(value === key));
+    for (const section of $("question-content").querySelectorAll("[data-part-key]")) {
+      const value = section.dataset.partKey;
+      section.hidden = Boolean(key && value !== key && !value.startsWith(`${key}/`) && !key.startsWith(`${value}/`));
+    }
+  };
+  const addControl = (label, key, parent, title) => {
+    const control = button(label, () => selectPart(key));
+    control.setAttribute("aria-label", title);
+    control.setAttribute("aria-controls", "question-content");
+    controls.push([control, key]);
+    parent.append(control);
+  };
+  addControl("All", "", nav, "Show whole question");
+  const addParts = (items, parent, trail = "") => {
+    for (const [index, part] of items.entries()) {
+      const key = `${trail}/${index}`;
+      if (!part.path && !part.label) { addParts(part.parts, parent, key); continue; }
+      const group = element("span", "", "part-control-group");
+      const tokens = (part.path || part.label).match(/[^()\s.]+/g);
+      addControl(tokens?.at(-1) || part.label, key, group, `Focus part ${part.path || part.label}`);
+      addParts(part.parts, group, key);
+      parent.append(group);
+    }
+  };
+  addParts(parts, nav);
+  nav.hidden = controls.length === 1;
+  selectPart(controls.some(([, key]) => key === focusedPart) ? focusedPart : "");
 }
 
 let imageURLs = [];
@@ -375,15 +414,17 @@ function clearPreview() {
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   questionDetail = undefined;
+  focusedPart = "";
+  $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
 }
 
 function preview(question) {
+  if (selected !== question.key) focusedPart = "";
   if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
-  $("question-paper").textContent = question.entries.map(({ paper }) => paperLabel(paper)).join(" / ") || question.name;
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
@@ -394,6 +435,7 @@ function preview(question) {
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   content.replaceChildren();
+  $("question-parts").replaceChildren();
   try {
     const bank = saved;
     const detail = question.detail ?? bank.readQuestion(question.revision);
@@ -411,6 +453,7 @@ function preview(question) {
         imageURLs.push(url);
         return url;
       }, sequence);
+      renderPartControls(detail.parts);
     } else {
       const status = question.runState === "failed" ? "Question extraction failed."
         : question.revision == null ? "No question revision is available." : "No question content is recorded for this revision.";
