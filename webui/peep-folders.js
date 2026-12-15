@@ -1,5 +1,6 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { readBank, readQuestion } from "./browse-questions.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
@@ -92,6 +93,7 @@ function chooseDatabase(entries) {
 }
 
 async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries) }) {
+  const SQL = await openSqlite();
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -105,16 +107,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     throw new Error("Close the library in its original application before copying it.");
   }
   const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
-  let snapshot;
+  let snapshot = dbHandle ? await dbHandle.getFile() : file;
+  let database;
   let generation = 0;
   let closed = false;
-  const browse = (view, fields) => {
-    if (closed) throw new Error("Library is closed.");
-    return databaseClient.browseLibrary(snapshot.file, snapshot.generation, view, fields);
-  };
   try {
-    snapshot = { file: dbHandle ? await dbHandle.getFile() : file, generation };
-    const contents = await browse("bank");
+    database = new SQL.Database(new Uint8Array(await snapshot.arrayBuffer()));
+    database.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+    if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length) {
+      throw new Error("This library uses separate files. Create a new library and re-import the sources.");
+    }
+    const contents = readBank(database);
     let id;
     let storageIssue;
     if (handle) {
@@ -127,24 +130,43 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        const next = await dbHandle.getFile();
+        let published;
+        const bytes = await readFileSnapshot(async () => {
+          published = await dbHandle.getFile();
+          return published;
+        }, "saved library database", { bytes: true });
         if (requested !== generation || closed) return;
-        const contents = await databaseClient.browseLibrary(next, requested, "bank");
-        if (requested !== generation || closed) return;
-        snapshot = { file: next, generation: requested };
-        Object.assign(this, contents);
+        const next = new SQL.Database(new Uint8Array(bytes));
+        try {
+          next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+          Object.assign(this, readBank(next));
+        } catch (error) { next.close(); throw error; }
+        database.close();
+        database = next;
+        snapshot = published;
       },
       updateSnapshot(file) {
-        if (!closed) snapshot = { file, generation: ++generation };
+        if (!closed) {
+          snapshot = file;
+          generation++;
+        }
       },
-      ...contents, files: bankFiles(handle, entries, path => browse("asset", { path })),
-      assessVersions: () => browse("maintenance"),
+      ...contents, files: bankFiles(handle, entries, path => {
+        if (closed) return null;
+        const value = database.exec(`SELECT f.media_type,c.content FROM local_file f
+          JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0]?.values?.[0];
+        return value ? { mediaType: value[0], image: value[1] } : null;
+      }),
+      assessVersions: async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
-      readQuestion: (revision) => browse("question", { revision }),
-      close() { closed = true; databaseClient.cancel(); },
+      readQuestion: (revision) => readQuestion(database, revision),
+      debugQuestion: (original, documentId, revisionId) =>
+        databaseClient.debugQuestion(snapshot, original, documentId, revisionId),
+      close() { closed = true; database.close(); databaseClient.cancel(); },
     };
   } catch (error) {
     databaseClient.cancel();
+    database?.close();
     throw new Error("Could not open " + file.name + " as a Peep library. " + error.message);
   }
 }

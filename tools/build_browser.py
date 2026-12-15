@@ -32,6 +32,7 @@ SOURCES = (
     "importers/cambridge/mcq_layout.py", "benchmark/import_cambridge_mcq.py",
     "benchmark/cambridge_store.py", "benchmark/local_store.py", "benchmark/retained_svg.py",
     "benchmark/pdf_vectors.py", "benchmark/pdf_symbols.py", "benchmark/cambridge_notation.py",
+    "benchmark/render_0654_m25_overlay.py",
     "benchmark/cambridge_mcq_math.py", "benchmark/store_paper12_math.py",
     "importers/cambridge/evidence.py", "schema/question_bank.sql",
     "benchmark/import_cambridge_written.py", "benchmark/written_notation.py",

@@ -254,10 +254,12 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 ## Choosing a local extraction engine
 
-In a question's **Source** panel, use the bug icon beside **Open PDF** to
-open the debugger view. It displays the original pages with the selected
-question's saved block regions outlined, including continuation pages. Saved
-SVG artwork is redrawn in orange at its recorded position.
+In a question's **Source** panel, use the bug icon beside **Open PDF** to open
+the printed-overlay debugger. It replays the selected revision over a faded
+original, including blue question text and marks, purple choices, typeset
+maths, response spaces, saved artwork, and continuation pages. Turn off
+**Show extracted overlay** to compare with the original, or download the
+layered PDF.
 
 In **Catalogue**, select **Review duplicates**, open a document in a competing
 source group, choose which original to keep, and select **Delete selected
@@ -267,9 +269,10 @@ duplicates**. Identical loose files staged for import can be removed with
 The hosted site and the default local server use browser Python. Whiskers
 keeps its worker warm while a writable bank is open. Opening a different
 bank, skipping an active browser extraction or updating the engine may
-require another startup. A separate library worker handles both browsing and
-publication, opening either the published snapshot or a candidate database at
-one time. These operations still load a whole database image.
+require another startup. Browsing uses a read-only sql.js snapshot so that
+question selection does not wait for worker jobs. The library worker handles
+publication and diagnostics and closes its SQLite connection after each job.
+Those jobs can still load a second whole database image temporarily.
 
 For native PDF extraction, install the project's Python dependencies and
 build the browser runtime as described above. Start the local server with

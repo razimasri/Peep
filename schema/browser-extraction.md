@@ -112,11 +112,11 @@ When evaluating explicit requests or validating an existing candidate, the
 planner selects those documents and any required question papers. Automatic
 maintenance still scans the bank in year, access and revision order.
 
-The library worker serves browse queries against a read-only published snapshot.
-It closes that connection before opening a fresh image for a publication or
-maintenance request that requires the current disk state. Unpublished candidates
-are closed before the next request; only the verified folder state is used for
-browsing. PDF workers do not own the bank database.
+The browser's sql.js reader keeps a read-only snapshot of the published bank.
+The library worker handles publication, maintenance planning and debugger jobs
+and closes its SQLite connection after each request. Browsing does not wait
+on that worker and never sees an unpublished candidate. PDF extraction workers
+do not own the bank database.
 The folder remains authoritative. The exclusive writer still checks for
 sidecars and verifies hashes before close and after publication. Same-sized
 checkpoints can update changed 64 KiB ranges of a staged copy. The browser

@@ -26,12 +26,9 @@ from peep_objects import TextItem
 from question_content import QUESTION_BLOCKS
 from importers.cambridge.written_layout import DOTS
 
-from continuations_0654_m25 import record_continuations
-from extract_0654_m25 import DATABASE, LIBRARY, REVIEW, WORK
 from pdf_vectors import clipped_svg, contained_paths, place_paths, vector_page, write_svg
 
 
-OVERLAYS = REVIEW / "overlaid"
 COLORS = {
     "question": (.03, .21, .79),
     "choice": IMAGE_COLOUR,
@@ -103,7 +100,7 @@ def region(row):
     return (row["x0"], row["y0"], row["x1"], row["y1"])
 
 
-def rows_for_document(conn, document_id):
+def rows_for_document(conn, document_id, revision_id=None):
     painted = defaultdict(list)
     expressions = defaultdict(list)
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_math'").fetchone():
@@ -111,7 +108,10 @@ def rows_for_document(conn, document_id):
             """SELECT m.block_id,m.char_start,m.char_end,m.latex,m.font_family,m.font_size,
                       sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
                FROM content_math m JOIN source_region sr ON sr.id=m.source_region_id
-               WHERE sr.document_id=? ORDER BY m.char_start""", (document_id,),
+               JOIN content_block b ON b.id=m.block_id
+               JOIN question_part p ON p.id=b.part_id
+               WHERE sr.document_id=? AND (? IS NULL OR p.revision_id=?)
+               ORDER BY m.char_start""", (document_id, revision_id, revision_id),
         ):
             expressions[math["block_id"], math["page_index"]].append(math)
     for row in conn.execute(
@@ -119,7 +119,9 @@ def rows_for_document(conn, document_id):
             SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1, b.*
             FROM blocks b JOIN extraction_run er ON er.id=b.extraction_run_id
             JOIN block_source bs ON bs.block_id=b.block_id JOIN source_region sr ON sr.id=bs.region_id
-            WHERE er.document_id=? ORDER BY sr.page_index, sr.y0, sr.x0, b.position""", (document_id,),
+            WHERE er.document_id=? AND sr.document_id=? AND (? IS NULL OR b.revision_id=?)
+            ORDER BY sr.page_index, sr.y0, sr.x0, b.position""",
+        (document_id, document_id, revision_id, revision_id),
     ):
         payload = json.loads(row["payload_json"])
         color = "choice" if row["label"] else "visual" if row["kind"] in VISUALS else "question"
@@ -132,6 +134,8 @@ def rows_for_document(conn, document_id):
             math_layout=tuple(payload.get("math_layout", ())),
             response_shape=payload.get("response_shape"),
         ))
+    if revision_id is not None:
+        return painted
     for row in conn.execute(
         """SELECT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1,
                   me.printed_label, me.maximum_marks, me.answer_text, me.rules_json
@@ -637,7 +641,7 @@ def paint_text(page, item, sources, typography, fonts, oc, drawn, *, masked=(), 
     return count
 
 
-def paint_visuals(page, items, layer, vector_dir, original, *, clip_vectors=False, library=LIBRARY,
+def paint_visuals(page, items, layer, vector_dir, original, *, clip_vectors=False, library=None,
                   components=None):
     drawings = original.get_drawings()
     images = [block for block in original.get_text("dict")["blocks"] if block["type"] == 1]
@@ -718,11 +722,15 @@ def paint_stored_figures(page, items, layer, library, replays):
 
 
 def render_document(source, destination, evidence, painted, labels, numbers, continuations, fonts,
-                    *, clip_vectors=False, library=LIBRARY, components=None, stored_replays=None,
-                    label_owners=None):
+                    *, clip_vectors=False, library=None, components=None, stored_replays=None,
+                    label_owners=None, paint_saved_visuals=None):
     actual = defaultdict(int)
     focus = {item.page - 1: item for item in continuations}
-    with pymupdf.open(source) as pdf, pymupdf.open(source) as original:
+    def open_source():
+        return pymupdf.open(stream=source, filetype="pdf") if isinstance(source, bytes) else pymupdf.open(source)
+
+    selected = []
+    with open_source() as pdf, open_source() as original:
         layer = pdf.add_ocg("Peep extracted information", on=True)
         for page in pdf:
             page_index = page.number
@@ -730,15 +738,21 @@ def render_document(source, destination, evidence, painted, labels, numbers, con
             parts = labels.get(page_index, [])
             label = focus.get(page_index)
             root_numbers = numbers.get(page_index, [])
-            if not items and not parts and not root_numbers and label is None:
+            if destination is None:
+                if str(page_index + 1) not in evidence:
+                    continue
+            elif not items and not parts and not root_numbers and label is None:
                 continue
+            selected.append(page_index)
             typography = original_typography(page)
             lines = evidence[str(page_index + 1)]["lines"]
             visual_items = [item for item in items if item.kind in VISUALS and item.block_id is not None]
             page.draw_rect(page.rect, color=None, fill=(1, 1, 1), fill_opacity=.53, width=0, overlay=True, oc=layer)
             fonts.paint(page, (13, 14), "PEEP EXTRACTED OVERLAY", COLORS["reference"], 6, layer, bold=True)
-            if visual_items:
-                if stored_replays is not None:
+            if visual_items or paint_saved_visuals is not None:
+                if paint_saved_visuals is not None:
+                    visual_counts = paint_saved_visuals(page, layer)
+                elif stored_replays is not None:
                     visual_counts = paint_stored_figures(page, visual_items, layer, library, stored_replays)
                 else:
                     visual_counts = paint_visuals(
@@ -814,15 +828,19 @@ def render_document(source, destination, evidence, painted, labels, numbers, con
                 stamp = f"CONTINUED: {label.label} FROM PDF PAGE {label.page - 1}"
                 fonts.paint(page, (page.rect.width - 179, 14), stamp, COLORS["continuation"], 7.1, layer, bold=True)
                 actual["continuations"] += 1
+        if destination is None:
+            pdf.select(selected)
         if hasattr(pdf, "subset_fonts"):
             pdf.subset_fonts()
+        if destination is None:
+            return pdf.tobytes(garbage=3, deflate=True)
         temporary = destination.with_suffix(".build.pdf")
         pdf.save(temporary, garbage=3, deflate=True)
     temporary.replace(destination)
     return dict(actual)
 
 
-def write_index(documents, statistics, continuation_map):
+def write_index(documents, statistics, continuation_map, REVIEW):
     links = []
     for name in documents:
         stem = Path(name).stem
@@ -865,6 +883,10 @@ correction in chat or in a PDF comment.</p>
 
 
 def main():
+    from continuations_0654_m25 import record_continuations
+    from extract_0654_m25 import DATABASE, LIBRARY, REVIEW, WORK
+
+    OVERLAYS = REVIEW / "overlaid"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--document", help="Render one document by its filename stem.")
     args = parser.parse_args()
@@ -894,7 +916,7 @@ def main():
             labels = part_labels(conn, document["id"])
             statistics[stem] = render_document(
                 source, OVERLAYS / f"{stem}-overlay.pdf", spec["pages"], painted,
-                labels, mcq_numbers(conn, document["id"]), continuation_map.get(stem, []), fonts,
+                labels, mcq_numbers(conn, document["id"]), continuation_map.get(stem, []), fonts, library=LIBRARY,
             )
             print(stem, json.dumps(statistics[stem], ensure_ascii=True), flush=True)
         if conn.execute("PRAGMA foreign_key_check").fetchall():
@@ -902,7 +924,7 @@ def main():
     if args.document and not statistics:
         parser.error("Document was not found.")
     if not args.document:
-        write_index([doc["original_filename"] for doc in documents], statistics, continuation_map)
+        write_index([doc["original_filename"] for doc in documents], statistics, continuation_map, REVIEW)
     print(f"Font placeholders for unsupported characters: {fonts.unavailable}", flush=True)
     print(f"Overlays: {OVERLAYS}", flush=True)
 

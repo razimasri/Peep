@@ -7,7 +7,6 @@ import base64
 from contextlib import closing
 import hashlib
 import importlib.metadata
-from itertools import groupby
 import json
 from pathlib import Path
 import sqlite3
@@ -156,56 +155,101 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
     return result
 
 
-def debug_pdf(data, image, document_id, revision_id):
-    """Render the saved question's source regions over cropped original pages."""
-    import pymupdf
+def debug_pdf(conn, data, document_id, revision_id):
+    """Render a saved revision with the same painter as the printed review."""
+    from collections import defaultdict
+    from types import SimpleNamespace
 
-    with closing(sqlite3.connect(":memory:")) as conn:
-        conn.deserialize(image)
-        source = conn.execute(
-            """SELECT f.sha256 FROM document d JOIN local_file f ON f.id=d.file_id
-               WHERE d.id=? AND d.kind='question_paper'""", (document_id,),
-        ).fetchone()
-        if source is None or source[0] != hashlib.sha256(data).hexdigest():
-            raise ValueError("The PDF does not match the recorded question paper.")
-        regions = conn.execute(
-            """WITH parts AS (SELECT id FROM question_part WHERE revision_id=?),
-                      regions AS (
-                          SELECT ps.region_id, 'part' AS kind FROM part_source ps JOIN parts p ON p.id=ps.part_id
-                          UNION
-                          SELECT bs.region_id, b.kind FROM block_source bs
-                          JOIN content_block b ON b.id=bs.block_id JOIN parts p ON p.id=b.part_id
-                      )
-               SELECT DISTINCT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1, r.kind
-               FROM regions r JOIN source_region sr ON sr.id=r.region_id
-               WHERE sr.document_id=? ORDER BY sr.page_index""", (revision_id, document_id),
-        ).fetchall()
-    if not regions:
+    import pymupdf
+    from debug import draw_svg_region
+    from importers.cambridge.evidence import page_evidence
+    from render_0654_m25_overlay import OverlayFonts, render_document, rows_for_document
+    from retained_svg import tonal_svg
+
+    source = conn.execute(
+        """SELECT f.sha256 FROM document d JOIN local_file f ON f.id=d.file_id
+           WHERE d.id=? AND d.kind='question_paper'""", (document_id,),
+    ).fetchone()
+    if source is None or source[0] != hashlib.sha256(data).hexdigest():
+        raise ValueError("The PDF does not match the recorded question paper.")
+
+    row_factory = conn.row_factory
+    try:
+        conn.row_factory = sqlite3.Row
+        painted = rows_for_document(conn, document_id, revision_id)
+    finally:
+        conn.row_factory = row_factory
+
+    labels, numbers, visuals, owners = (defaultdict(list), defaultdict(list), defaultdict(list), defaultdict(dict))
+    pages = set(painted)
+    question = None
+    for index, y, question, path, marks, position in conn.execute(
+        """SELECT sr.page_index,sr.y0,q.printed_label,p.part_path,p.maximum_marks,ps.position
+           FROM question_part p JOIN question_revision qr ON qr.id=p.revision_id
+           JOIN question q ON q.id=qr.question_id JOIN part_source ps ON ps.part_id=p.id
+           JOIN source_region sr ON sr.id=ps.region_id
+           WHERE p.revision_id=? AND sr.document_id=? ORDER BY sr.page_index,sr.y0""",
+        (revision_id, document_id),
+    ):
+        pages.add(index)
+        if not path and position == 0:
+            numbers[index].append((y, question))
+        if marks is not None:
+            suffix = "".join(f"({part})" for part in path.split("/") if part)
+            labels[index].append((y, f"{question}{suffix}", str(marks)))
+
+    if conn.execute("SELECT 1 FROM sqlite_schema WHERE name='figure_component'").fetchone():
+        for index, *row in conn.execute(
+            """SELECT sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1,fc.kind,
+                      fc.label_block_id,fc.figure_block_id,f.media_type,c.content
+               FROM figure_component fc JOIN source_region sr ON sr.id=fc.source_region_id
+               JOIN content_block b ON b.id=fc.figure_block_id JOIN question_part p ON p.id=b.part_id
+               LEFT JOIN local_file f ON f.id=fc.asset_file_id LEFT JOIN file_content c ON c.file_id=f.id
+               WHERE p.revision_id=? AND sr.document_id=? ORDER BY fc.position""",
+            (revision_id, document_id),
+        ):
+            box, kind, label, block, media_type, asset = tuple(row[:4]), *row[4:]
+            if kind == "label" and label is not None:
+                owners[index][label] = block
+            if asset is not None:
+                pages.add(index)
+                visuals[index].append((box, block, media_type, asset))
+
+    # Older revisions can store a single composed figure asset instead of components.
+    for index, x0, y0, x1, y1, block, media_type, asset in conn.execute(
+        """SELECT sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1,b.id,f.media_type,c.content
+           FROM content_block b JOIN question_part p ON p.id=b.part_id
+           JOIN block_source bs ON bs.block_id=b.id JOIN source_region sr ON sr.id=bs.region_id
+           JOIN local_file f ON f.id=b.asset_file_id JOIN file_content c ON c.file_id=f.id
+           WHERE p.revision_id=? AND sr.document_id=?
+             AND (SELECT count(*) FROM block_source WHERE block_id=b.id)=1""",
+        (revision_id, document_id),
+    ):
+        if not any(item[1] == block for item in visuals[index]):
+            pages.add(index)
+            visuals[index].append(((x0, y0, x1, y1), block, media_type, asset))
+
+    if not pages:
         raise ValueError("This question has no saved source regions in this PDF.")
-    with pymupdf.open(stream=data, filetype="pdf") as source, pymupdf.open() as output:
-        layer = output.add_ocg("Peep source regions")
-        for index, rows in groupby(regions, key=lambda row: row[0]):
-            original = source[index]
-            original.set_rotation(0)  # Stored geometry uses unrotated page coordinates.
-            crop = pymupdf.Rect()
-            boxes = []
-            for _, x0, y0, x1, y1, kind in rows:
-                box = pymupdf.Rect(x0, y0, x1, y1) & original.rect
-                if not box.is_empty:
-                    crop |= box
-                    boxes.append((box, kind))
-            if not boxes:
-                continue
-            crop = (crop + (-6, -6, 6, 6)) & original.rect
-            page = output.new_page(width=crop.width, height=crop.height)
-            page.show_pdf_page(page.rect, source, index, clip=crop)
-            for box, kind in boxes:
-                local = box - (crop.x0, crop.y0, crop.x0, crop.y0)
-                color = (0.2, 0.45, 0.8) if kind == "part" else (0.8, 0.2, 0)
-                page.draw_rect(local, color=color, width=0.65, oc=layer)
-        if not len(output):
-            raise ValueError("The saved source regions fall outside the PDF pages.")
-        return output.tobytes(garbage=3, deflate=True)
+
+    def paint_saved_visuals(page, layer):
+        for box, _, media_type, asset in visuals[page.number]:
+            if media_type == "image/svg+xml":
+                draw_svg_region(page, tonal_svg(asset), box, layer=layer)
+            elif media_type in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
+                page.insert_image(pymupdf.Rect(box), stream=asset, keep_proportion=False, oc=layer)
+        return {}
+
+    with pymupdf.open(stream=data, filetype="pdf") as original:
+        evidence = {str(index + 1): page_evidence(original[index]) for index in sorted(pages)}
+    continuations = [
+        SimpleNamespace(page=index + 1, label=question)
+        for index in sorted(pages) if question is not None and index - 1 in pages
+    ]
+    return render_document(
+        data, None, evidence, painted, labels, numbers, continuations, OverlayFonts(),
+        paint_saved_visuals=paint_saved_visuals, label_owners=owners,
+    )
 
 
 def _restore_result(conn, library, prior):

@@ -1,4 +1,4 @@
-import { createCatalogue } from "./catalogue.js";
+﻿import { createCatalogue } from "./catalogue.js";
 import { appendTextFlow } from "./text-flow.js";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
@@ -203,29 +203,6 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
-async function drawDebuggerVector(context, bank, asset, box, scale) {
-  const file = await bank.files.repositoryFile(asset.path);
-  if (!file) throw new Error(`Saved SVG unavailable: ${asset.path}`);
-  const url = URL.createObjectURL(new Blob([file], { type: "image/svg+xml" }));
-  try {
-    const svg = new Image();
-    svg.src = url;
-    await svg.decode();
-    const [x0, y0, x1, y1] = box;
-    const width = (x1 - x0) * scale, height = (y1 - y0) * scale;
-    if (width <= 0 || height <= 0) return;
-    const overlay = element("canvas");
-    overlay.width = Math.ceil(width);
-    overlay.height = Math.ceil(height);
-    const ink = overlay.getContext("2d");
-    ink.drawImage(svg, 0, 0, overlay.width, overlay.height);
-    ink.globalCompositeOperation = "source-in";
-    ink.fillStyle = "#f06400";
-    ink.fillRect(0, 0, overlay.width, overlay.height);
-    context.drawImage(overlay, x0 * scale, y0 * scale, width, height);
-  } finally { URL.revokeObjectURL(url); }
-}
-
 function debuggerOverlayControl(source, question) {
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
@@ -237,85 +214,75 @@ function debuggerOverlayControl(source, question) {
     dialog.setAttribute("aria-label", label);
     const header = element("header", "", "panel-header");
     header.append(element("h2", `Debugger · question ${question.label}`), button("Close", () => dialog.close()));
-    const state = element("div", "", "dialog-body");
-    state.setAttribute("role", "status");
-    state.textContent = "Loading debugger…";
-    dialog.append(header, state);
-    document.body.append(dialog);
-    dialog.addEventListener("close", () => dialog.remove(), { once: true });
-    dialog.showModal();
-    try {
-      let file = source.file ?? bank?.matches.get(source.sha256);
-      if (!file && bank) file = await findOriginal(bank, source);
-      if (!file) throw new Error("Original unavailable.");
-      const detail = await bank.readQuestion(question.revision);
-      const regions = [];
-      const vectors = new Map();
-      function addVector(asset, region) {
-        if (asset?.media_type !== "image/svg+xml" || region?.document !== source.id) return;
-        vectors.set(JSON.stringify([asset.path, region.page, region.box]), { asset, ...region });
-      }
-      function collect(parts) {
-        for (const part of parts) {
-          for (const block of [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)]) {
-            for (const region of block.regions ?? []) {
-              if (region.document === source.id) regions.push(region);
-            }
-            const components = (block.components ?? []).filter(component =>
-              component.kind === "vector" && component.asset?.media_type === "image/svg+xml");
-            for (const { asset, region } of components) addVector(asset, region);
-            if (!components.length && block.regions?.length === 1) addVector(block.asset, block.regions[0]);
-          }
-          collect(part.parts);
-        }
-      }
-      collect(detail.parts);
-      const pages = [...new Set([...regions, ...vectors.values()].map(region => region.page))].sort((a, b) => a - b);
-      if (!pages.length) throw new Error("No saved source regions for this question.");
-      const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
-      const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
-      try {
-        const pdf = await loadingTask.promise;
-        const view = element("div");
-        const failures = [];
-        const scale = 1.5;
-        for (const index of pages) {
-          if (!dialog.open) return;
-          const page = await pdf.getPage(index + 1);
-          const viewport = page.getViewport({ scale, rotation: 0 });
-          const canvas = element("canvas");
-          canvas.width = Math.ceil(viewport.width);
-          canvas.height = Math.ceil(viewport.height);
-          canvas.style.maxWidth = "100%";
-          canvas.style.height = "auto";
-          const context = canvas.getContext("2d");
-          await page.render({ canvasContext: context, viewport }).promise;
-          context.strokeStyle = "#cc3300";
-          context.lineWidth = 1.5;
-          for (const { box: [x0, y0, x1, y1] } of regions.filter(region => region.page === index)) {
-            context.strokeRect(x0 * scale, y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale);
-          }
-          for (const { asset, box, page } of vectors.values()) {
-            if (page !== index) continue;
-            try { await drawDebuggerVector(context, bank, asset, box, scale); }
-            catch (error) { failures.push(error.message); }
-          }
-          view.append(element("p", `Page ${index + 1}`), canvas);
-        }
-        const legend = vectors.size
-          ? "Captured SVG artwork is redrawn in orange."
-          : "No captured SVG artwork is stored for this question.";
-        view.prepend(element("p", legend));
-        for (const message of failures) view.prepend(element("p", `Could not redraw SVG: ${message}`));
-        state.replaceChildren(view);
-      } finally {
-        await loadingTask.destroy();
-      }
-    } catch (error) {
-      state.textContent = `Could not load debugger: ${error.message}`;
-    } finally {
+    const body = element("div", "", "dialog-body");
+    const status = element("p", "Rendering extracted content…");
+    status.setAttribute("role", "status");
+    dialog.append(header, body);
+    body.append(status);
+    let loadingTask, downloadURL;
+    dialog.addEventListener("close", () => {
+      void loadingTask?.destroy().catch(() => {});
+      if (downloadURL) URL.revokeObjectURL(downloadURL);
+      dialog.remove();
       control.disabled = false;
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+
+    try {
+      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
+      if (!file) throw new Error("Original unavailable.");
+      const { pdf: bytes } = await bank.debugQuestion(file, source.id, question.revision);
+      if (!dialog.open) return;
+      downloadURL = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const download = element("a", "Download debugger PDF");
+      download.href = downloadURL;
+      download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
+      body.append(download);
+      const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
+      if (!dialog.open) return;
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
+      loadingTask = pdfjs.getDocument({ data: bytes });
+      const pdf = await loadingTask.promise;
+      const config = await pdf.getOptionalContentConfig();
+      const overlay = [...config].find(([, group]) => group.name === "Peep extracted information");
+      const toggle = element("input");
+      toggle.type = "checkbox";
+      toggle.checked = true;
+      const toggleLabel = element("label");
+      toggleLabel.append(toggle, " Show extracted overlay");
+      if (overlay) body.append(toggleLabel);
+      body.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
+      const view = element("div");
+      body.append(view);
+
+      async function render() {
+        toggle.disabled = true;
+        status.textContent = "Rendering pages…";
+        try {
+          if (overlay) config.setVisibility(overlay[0], toggle.checked);
+          const pages = document.createDocumentFragment();
+          for (let number = 1; number <= pdf.numPages && dialog.open; number++) {
+            const page = await pdf.getPage(number);
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = element("canvas");
+            canvas.width = Math.ceil(viewport.width);
+            canvas.height = Math.ceil(viewport.height);
+            canvas.style.maxWidth = "100%";
+            canvas.style.height = "auto";
+            await page.render({ canvas, viewport, optionalContentConfigPromise: Promise.resolve(config) }).promise;
+            pages.append(canvas);
+          }
+          view.replaceChildren(pages);
+          status.textContent = "";
+        } catch (error) {
+          if (dialog.open) status.textContent = `Could not display debugger: ${error.message}`;
+        } finally { toggle.disabled = false; }
+      }
+      toggle.addEventListener("change", () => void render());
+      await render();
+    } catch (error) {
+      if (dialog.open) status.textContent = `Could not load debugger: ${error.message}`;
     }
   });
   control.setAttribute("aria-label", label);
@@ -531,7 +498,7 @@ function clearPreview() {
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
 }
 
-async function preview(question) {
+function preview(question) {
   whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
   if (questionDetail?.question.key === question.key) question = questionDetail.question;
@@ -560,7 +527,7 @@ async function preview(question) {
   content.replaceChildren();
   try {
     const bank = saved;
-    const detail = spatialQuestion(await bank.readQuestion(question.revision));
+    const detail = spatialQuestion(bank.readQuestion(question.revision));
     if (sequence !== renderSequence || bank !== saved) return;
     questionDetail = { question, detail };
     if (detail.parts.length) {

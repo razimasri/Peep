@@ -12,7 +12,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "library-owner");
+    url.searchParams.set("transport", "printed-overlay-local-reader");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
@@ -53,8 +53,8 @@ export class ExtractionClient {
   prepareLibrary(image, publication, baseline) {
     return this.request("prepare_library", { image, publication, baseline }, [image]);
   }
-  browseLibrary(file, generation, view, fields = {}) {
-    return this.request("browse_library", { file, generation, view, ...fields });
+  debugQuestion(file, original, documentId, revisionId) {
+    return this.request("debug_question", { file, original, documentId, revisionId });
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }
@@ -63,11 +63,6 @@ export class ExtractionClient {
     return this.request("plan_maintenance", { image, accessed, requested }, [image]);
   }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
-  async debugPdf(image, file, documentId, revisionId) {
-    const data = await file.arrayBuffer();
-    const result = await this.request("debug_pdf", { image, data, documentId, revisionId }, [image, data]);
-    return new Blob([result.pdf], { type: "application/pdf" });
-  }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) {
