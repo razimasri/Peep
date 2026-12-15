@@ -21,7 +21,6 @@ installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
-let debuggerURL;
 let saved;
 let catalogue;
 let documents = [];
@@ -210,30 +209,53 @@ function debuggerOverlayControl(source, question) {
   const wrap = element("div", "", "source-link actions-inline");
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
-  const label = `Generate debugger PDF for question ${question.label}`;
+  const label = `Show debugger for question ${question.label}`;
   const control = button("\u{1F41B}", async () => {
     control.disabled = true;
-    state.textContent = "Generating debugger PDF…";
+    state.textContent = "Loading debugger…";
     try {
       let file = source.file ?? bank?.matches.get(source.sha256);
       if (!file && bank) file = await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable.");
-      const image = await (await bank.dbHandle.getFile()).arrayBuffer();
-      const pdf = await databaseClient.debugPdf(image, file, source.id, question.revision);
-      if (!wrap.isConnected) return;
-      if (debuggerURL) URL.revokeObjectURL(debuggerURL);
-      debuggerURL = URL.createObjectURL(pdf);
-      const open = element("a", "Open debugger PDF");
-      open.href = debuggerURL;
-      open.target = "_blank";
-      open.rel = "noopener";
-      const download = element("a", "Download");
-      download.href = debuggerURL;
-      download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
-      state.replaceChildren(open, " · ", download);
-      open.focus();
+      const detail = bank.readQuestion(question.revision);
+      const regions = [];
+      function collect(parts) {
+        for (const part of parts) {
+          for (const block of [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)]) {
+            for (const region of block.regions ?? []) {
+              if (region.document === source.id) regions.push(region);
+            }
+          }
+          collect(part.parts);
+        }
+      }
+      collect(detail.parts);
+      if (!regions.length) throw new Error("No saved source regions for this question.");
+      const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
+      pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      const view = element("div");
+      for (const index of [...new Set(regions.map(region => region.page))].sort((a, b) => a - b)) {
+        const page = await pdf.getPage(index + 1);
+        const viewport = page.getViewport({ scale: 1.5, rotation: 0 });
+        const canvas = element("canvas");
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        canvas.style.maxWidth = "100%";
+        canvas.style.height = "auto";
+        const context = canvas.getContext("2d");
+        await page.render({ canvasContext: context, viewport }).promise;
+        context.strokeStyle = "#cc3300";
+        context.lineWidth = 1.5;
+        for (const { box } of regions.filter(region => region.page === index)) {
+          context.strokeRect(box[0] * 1.5, box[1] * 1.5, (box[2] - box[0]) * 1.5, (box[3] - box[1]) * 1.5);
+        }
+        view.append(element("p", `Page ${index + 1}`), canvas);
+      }
+      await pdf.destroy();
+      state.replaceChildren(view);
     } catch (error) {
-      state.textContent = `Could not generate debugger PDF: ${error.message}`;
+      state.textContent = `Could not load debugger: ${error.message}`;
     } finally {
       control.disabled = false;
     }
