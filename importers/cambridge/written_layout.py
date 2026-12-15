@@ -89,6 +89,16 @@ def split_examiner_heading(data):
     return set()
 
 
+def positioned_text(line, candidates):
+    """Keep glyph boxes when a decoded symbol replaces one source character."""
+    source = "".join(glyph[0] for glyph in candidates)
+    if any("decoded_text" in s for s in line.get("spans", ())):
+        decoded = "".join(normalize(line).split())
+        if len(decoded) == len(source) and source == "".join(line["text"].split()):
+            return decoded
+    return source
+
+
 def glyph_fragment(line, raw, text):
     """Trim printed markers and marks without changing the physical text anchor."""
     characters = raw.get(tuple(line["bbox"]), ())
@@ -96,7 +106,7 @@ def glyph_fragment(line, raw, text):
     if not characters or not token:
         return tuple(line["bbox"])
     candidates = [glyph for glyph in characters if not glyph[0].isspace()]
-    value = "".join(glyph[0] for glyph in candidates)
+    value = positioned_text(line, candidates)
     # A rewritten or Unicode-normalised fragment may still use the original line extent.
     at = value.find(token)
     if at < 0:
@@ -108,7 +118,7 @@ def line_blocks(number, line, text, raw, dots_source):
     if not dots_source:
         return [(Block("text", glyph_fragment(line, raw, text), (number,)), text)] if text else []
     candidates = [glyph for glyph in raw.get(tuple(line["bbox"]), ()) if not glyph[0].isspace()]
-    glyph_text = "".join(glyph[0] for glyph in candidates)
+    glyph_text = positioned_text(line, candidates)
     glyph_cursor = 0
 
     def fragment_box(fragment):

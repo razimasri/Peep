@@ -5,6 +5,7 @@ positive integers, independent of application, schema and importer release versi
 """
 from dataclasses import dataclass
 import json
+from unicode_registry import unicode_registry
 
 
 @dataclass(frozen=True)
@@ -17,13 +18,13 @@ class Component:
 COMPONENTS = {
     "metadata": Component(3),  # optional syllabus enrichment, including unlisted codes
     "classification": Component(6, dependencies=("metadata",)),  # recognise calculator and investigation headings
-    "glyphs": Component(),  # pdf_symbols / store_paper12_math.glyphs_for
+    "glyphs": Component(3),  # registry, embedded outlines and positioned glyphs
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
-    "page_text": Component(8, dependencies=("glyphs", "pdf_structure")),  # capture source text matrices
+    "page_text": Component(9, dependencies=("glyphs", "pdf_structure")),  # capture source text matrices
     "mcq_layout": Component(20, dependencies=("page_text", "classification")),  # shared scale-note ownership
-    "written_layout": Component(13, dependencies=("page_text", "classification")),
+    "written_layout": Component(14, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
-    "written_notation": Component(4, dependencies=("written_layout", "glyphs")),
+    "written_notation": Component(7, dependencies=("written_layout", "glyphs")),
     "mcq_typography": Component(6, dependencies=("mcq_notation",)),
     "written_typography": Component(6, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.
@@ -67,9 +68,14 @@ def applicable(pipeline, registry=None):
 
 def snapshot(pipeline, registry=None):
     registry = COMPONENTS if registry is None else registry
-    return {name: {"version": registry[name].version,
-                   "inputs": {dep: registry[dep].version for dep in registry[name].dependencies}}
-            for name in applicable(pipeline, registry)}
+    result = {
+        name: {"version": registry[name].version,
+               "inputs": {dep: registry[dep].version for dep in registry[name].dependencies}}
+        for name in applicable(pipeline, registry)
+    }
+    if "glyphs" in result and (digest := unicode_registry.fingerprint()):
+        result["glyphs"]["annotations_sha256"] = digest
+    return result
 
 
 def ensure_provenance_schema(conn):
@@ -103,6 +109,8 @@ def assess(provenance, pipeline, registry=None):
         inputs = {dep: registry[dep].version for dep in component.dependencies}
         invalidated = [dep for dep in component.dependencies if results[dep]["stale"]]
         input_changed = saved.get("inputs") != inputs
+        if name == "glyphs" and saved.get("annotations_sha256") != unicode_registry.fingerprint():
+            input_changed = True
         stale = not known or version != component.version or input_changed or bool(invalidated)
         results[name] = {
             "stored_version": version, "current_version": component.version,

@@ -341,7 +341,7 @@ def stacked_numeric_fractions(page, lines, parts, paths):
     excluded = set()
     for path in paths:
         box = path["rect"]
-        if not (box.width >= 6 and box.height <= 1.5 and box.width >= 6 * max(box.height, .1)):
+        if not (box.width >= 4 and box.height <= 1.5 and box.width >= 6 * max(box.height, .1)):
             continue
         for part in parts.values():
             blocks = part.blocks[page.number]
@@ -383,6 +383,121 @@ def stacked_numeric_fractions(page, lines, parts, paths):
     return excluded
 
 
+def split_arithmetic(page, lines, parts, glyphs=None):
+    """Read interleaved number and operator spans in printed order."""
+    for part in parts.values():
+        blocks = part.blocks[page.number]
+        rows = defaultdict(list)
+        for block in blocks:
+            if block.kind != "text" or block.owner is not None or len(block.lines) != 1:
+                continue
+            line = lines[block.lines[0]]
+            value = part.text_overrides.get(id(block), "").strip()
+            if value != normalize(line) or not re.fullmatch(r"[\d+\-\u2212\u00d7\u00f7\s]+", value):
+                continue
+            spans = line["spans"]
+            baseline = round(spans[0]["origin"][1], 1)
+            if all(round(span["origin"][1], 1) == baseline for span in spans):
+                rows[baseline].append(block)
+        for row in rows.values():
+            if len(row) < 3:
+                continue
+            bounds = union([b.box for b in row])
+            # Never join across skipped parentheses, variables or other notation.
+            if any(b.kind in ("text", "equation") and b not in row
+                   and bounds[0] < centre(b.box)[0] < bounds[2]
+                   and bounds[1] < centre(b.box)[1] < bounds[3] for b in blocks):
+                continue
+            # One span may contain both operators around a separately painted
+            # operand. MuPDF versions differ in how they group these spans.
+            spans = []
+            for block in row:
+                line = lines[block.lines[0]]
+                anchors = glyphs.get(tuple(line["bbox"])) if glyphs else None
+                if anchors:
+                    spans.extend(dict(text=char, decoded_text=char, bbox=box, origin=origin, font=font, size=size)
+                                 for char, box, origin, font, size in anchors if char.strip())
+                else:
+                    spans.extend(s for s in line["spans"] if s["text"].strip())
+            spans.sort(key=lambda s: s["origin"][0])
+            size = max(s["size"] for s in spans)
+            if any(b["bbox"][0] - a["bbox"][2] > size * .6 for a, b in zip(spans, spans[1:])):
+                continue
+            text = "".join(normalize({"spans": [s]}) for s in spans).replace("-", "\u2212")
+            if not re.fullmatch(r"[+\u2212]?\d+(?:[+\u2212\u00d7\u00f7][+\u2212]?\d+)+", text):
+                continue
+            if not re.search(r"[\u00d7\u00f7]", text):
+                continue
+            latex = text.replace("\u2212", "-").replace("\u00d7", r" \times ").replace("\u00f7", r" \div ")
+            blocks[:] = [block for block in blocks if block not in row]
+            record_math(part, page.number, bounds, [b.lines[0] for b in row],
+                        text, latex, font=spans[0]["font"], size=size)
+
+
+def join_raised_powers(blocks, lines, glyphs, text):
+    """Attach separately painted exponents after fractions and scripts are resolved."""
+    candidates = [b for b in blocks if b.kind == "text" and b.owner is None
+                  and len(b.lines) == 1 and text.get(id(b))]
+    consumed = set()
+    powers = str.maketrans({v: k for k, v in SUPERSCRIPTS.items()})
+    for raised in sorted(candidates, key=lambda b: b.box[0]):
+        if id(raised) in consumed or len(raised.lines) != 1:
+            continue
+        spans = lines[raised.lines[0]]["spans"]
+        first = spans[0]
+        exponent = first["text"].strip()
+        if not re.fullmatch(r"[+-]?[0-9]+", exponent):
+            continue
+        styled = exponent.translate(powers)
+        tail = text[id(raised)]
+        if tail == exponent:
+            tail = styled
+        elif not tail.startswith(styled):
+            continue
+        for base in candidates:
+            if base is raised or id(base) in consumed or len(base.lines) != 1 or base.choice != raised.choice:
+                continue
+            value = text[id(base)]
+            if not re.search(r"[\w)]$", value):
+                continue
+            line = lines[base.lines[0]]
+            normal = line["spans"][-1]
+            size = normal["size"]
+            baseline = normal["origin"][1]
+            if not (-.1 * size <= first["origin"][0] - base.box[2] <= .23 * size
+                    and .45 * size <= first["size"] < .85 * size
+                    and .22 * size <= baseline - first["origin"][1] <= .72 * size):
+                continue
+            # A quantity may be painted separately in the gap before its unit.
+            # Only insert it when the original glyph boxes leave a real gap.
+            unit = re.search(r"\b(?:[cmkµ]?m)$", value)
+            if unit:
+                if re.match(r"[A-Za-z]{2}", tail[len(styled):]):
+                    tail = styled + " " + tail[len(styled):]
+                ink = [g for g in glyphs.get(tuple(line["bbox"]), ()) if not g[0].isspace()]
+                n = len(unit[0])
+                if len(ink) > n and "".join(g[0] for g in ink[-n:]) == unit[0]:
+                    left, right = ink[-n-1][1][2], ink[-n][1][0]
+                    amounts = [b for b in candidates if id(b) not in consumed and b.choice == base.choice
+                               and left <= b.box[0] < b.box[2] <= right
+                               and re.fullmatch(r"\d+(?:\.\d+)?", text[id(b)])
+                               and abs(lines[b.lines[0]]["spans"][0]["origin"][1] - baseline) < .1 * size]
+                    if len(amounts) == 1:
+                        amount = amounts[0]
+                        value = value[:unit.start()] + text[id(amount)] + " " + unit[0]
+                        base.lines += amount.lines
+                        consumed.add(id(amount))
+            text[id(base)] = value + tail
+            base.lines += raised.lines
+            base.box = union([base.box, raised.box])
+            consumed.add(id(raised))
+            break
+    blocks[:] = [b for b in blocks if id(b) not in consumed]
+    # Later artwork blocks may reuse the object IDs of removed fragments.
+    for key in consumed:
+        text.pop(key, None)
+
+
 def page_notation(page, lines, glyphs, boundaries, paths):
     arrows = [path for path in paths if is_outline_arrow(path)]
     excluded = tick_options(page.number, boundaries, paths, arrows)
@@ -391,6 +506,7 @@ def page_notation(page, lines, glyphs, boundaries, paths):
     parts = {id(part): part for _, part in boundaries if part is not None}
     excluded.update(stacked_numeric_fractions(page, lines, parts, paths))
     excluded.update(embedded_radicals(page, lines, glyphs, parts, paths))
+    split_arithmetic(page, lines, parts, glyphs)
     displayed_notation(page, lines, glyphs, parts, paths)
     embedded_nuclides(page, lines, glyphs, parts)
     embedded_assignment_arrows(page, lines, glyphs, parts, paths)
@@ -408,4 +524,5 @@ def page_notation(page, lines, glyphs, boundaries, paths):
                         part.text_overrides[id(block)] = styled[start:start + len(value)]
                     elif value == original:
                         part.text_overrides[id(block)] = styled
+        join_raised_powers(part.blocks[page.number], lines, glyphs, part.text_overrides)
     return excluded

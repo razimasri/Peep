@@ -8,6 +8,11 @@ lay out the stored content independently. [Presentation architecture](../schema/
 
 ## Paper review cycle
 
+Before changing a rule, follow the [extraction error register](extraction-errors.md).
+It connects error categories to prior questions and executable checks.
+Keep those checks even when the original paper is still in review. They
+supplement the approved corpus and the local paper register below.
+
 1. Start with contemporary papers. Choose a target component and use the local
    register to exclude papers already tested. Randomly select from the
    remaining candidates in that component and record the eligible set and

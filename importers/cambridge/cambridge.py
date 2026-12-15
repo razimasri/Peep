@@ -3,7 +3,7 @@ import pymupdf
 import peep_objects
 #import pdfplumber
 import debug
-from .unicode_map import UNICODE_REPLACEMENTS
+from unicode_registry import unicode_registry
 from importers.pdf_structure import visible_drawings
 
 def manual_data():
@@ -128,17 +128,7 @@ def parse_text(text, page):
 				# Cambridge private-use Unicode
 				# -------------------------------------------------
 
-				font_map = UNICODE_REPLACEMENTS.get(
-					span["font"],
-					{}
-				)
-
-				if font_map:
-
-					txt = "".join(
-						font_map.get(char, char)
-						for char in txt
-					)
+				txt = unicode_registry.normalise(txt, span["font"])
 
 				# -------------------------------------------------
 				# Create text item

@@ -81,7 +81,7 @@ class WrittenImporter(CambridgeStore):
                 region = self.region(document, page.number, (0, 0, source["width"], source["height"]))
                 self.insert("resource_source", resource_id=resource, position=0, region_id=region)
                 continue
-            glyphs = glyphs_for(page)
+            glyphs = glyphs_for(page, source["lines"])
             paths = visible_drawings(page)
             margin = examiner_margin(source, paths)
             boundaries, lines = model.page(page.number, source, glyphs, margin)

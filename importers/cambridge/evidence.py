@@ -3,8 +3,9 @@ import pymupdf
 from contextlib import contextmanager
 from io import BytesIO
 from statistics import median
-from pdf_symbols import DOT_FONT, MATH_FONT, SYMBOL_FONT, decoded_spans
+from pdf_symbols import DOT_FONT, MATH_FONT, SUBSET_FONT, SYMBOL_FONT, decoded_spans
 from importers.pdf_structure import annotate
+from unicode_registry import unicode_registry
 
 
 def fixed_pitch_evidence(chars):
@@ -22,6 +23,22 @@ def fixed_pitch_evidence(chars):
 def split_offset_digits(line, chars):
     """Separate same-size digits that PDF text extraction joined across baselines."""
     spans = line["spans"]
+    # A small fraction numerator can share a PDF line with the next list
+    # item. Require a change of baseline and a wide gap between ink boxes.
+    if (len(spans) == 2 and all(s["text"].strip().isdigit() for s in spans)
+            and spans[0]["size"] < .85 * spans[1]["size"]
+            and spans[1]["origin"][1] - spans[0]["origin"][1] > .4 * spans[0]["size"]
+            and "".join(c["c"] for c in chars) == "".join(s["text"] for s in spans)):
+        cut = len(spans[0]["text"])
+        groups = [[c for c in group if not c["c"].isspace()] for group in (chars[:cut], chars[cut:])]
+        if groups[1][0]["bbox"][0] - groups[0][-1]["bbox"][2] > spans[1]["size"]:
+            result = []
+            for span, group in zip(spans, groups):
+                box = tuple(round(v, 2) for v in (*group[0]["bbox"][:2], *group[-1]["bbox"][2:]))
+                value = span["text"].strip()
+                trimmed = {**span, "text": value, "origin": group[0]["origin"], "bbox": box}
+                result.append({**line, "text": value, "bbox": box, "spans": [trimmed]})
+            return result
     if (len(spans) != 1 or len(chars) != 2 or len(spans[0]["text"]) != 2
             or not spans[0]["text"].isdigit()
             or "".join(char["c"] for char in chars) != spans[0]["text"]):
@@ -74,6 +91,10 @@ def page_evidence(page, plumber_page=None):
         span["font"] == MATH_FONT
         for block in blocks for line in block.get("lines", ()) for span in line["spans"]
     ) else {}
+    subset_symbols = decoded_spans(page, SUBSET_FONT) if any(
+        span["font"] == SUBSET_FONT
+        for block in blocks for line in block.get("lines", ()) for span in line["spans"]
+    ) else {}
     traced = {}
     if any(span["text"] == "\ufffd" for block in blocks for line in block.get("lines", ()) for span in line["spans"]):
         traced = {(trace["font"], origin): chr(code) for trace in page.get_texttrace()
@@ -118,9 +139,14 @@ def page_evidence(page, plumber_page=None):
                     span["decoded_text"] = dots[span["origin"]]
                 if span["font"] == MATH_FONT and span["origin"] in math_symbols:
                     span["decoded_text"] = math_symbols[span["origin"]]
+                if span["font"] == SUBSET_FONT and span["origin"] in subset_symbols:
+                    span["decoded_text"] = subset_symbols[span["origin"]]
                 key = span["font"], span["origin"]
                 if span["text"] == "\ufffd" and key in traced:
-                    span.setdefault("decoded_text", traced[key])
+                    span.setdefault("decoded_text", unicode_registry.normalise(traced[key], span["font"]))
+                decoded = unicode_registry.span_text(span)
+                if decoded != span["text"]:
+                    span["decoded_text"] = decoded
             if not any(span["text"].strip() for span in spans):
                 continue
             item = {

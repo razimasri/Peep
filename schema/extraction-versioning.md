@@ -62,6 +62,14 @@ syllabus or report ingestion pipeline.
 
 ## Storage and invalidation
 
+Glyph revision 3 resolves shipped mappings, confirmed Unicode registry entries
+and embedded outline evidence for native and browser extraction. A nonempty
+confirmed mapping set adds annotations_sha256 to the glyphs snapshot. The
+digest covers the sorted effective annotation CSV used by the browser build,
+excluding notes and observations. Adding, editing or removing a mapping
+invalidates glyphs and its dependants through assessment and the maintenance
+target signature. Empty sets omit the field. Keep original snapshots intact.
+
 `extraction_run.components_json` stores a snapshot such as
 `{"mcq_notation":{"version":1,"inputs":{"mcq_layout":1,"glyphs":1}}}`.
 The snapshot includes the complete applicable dependency closure, even when a

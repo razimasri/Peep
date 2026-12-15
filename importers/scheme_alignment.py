@@ -13,7 +13,8 @@ def question_structure(conn, paper):
     rows = conn.execute("""SELECT p.id, q.printed_label, p.part_path, p.maximum_marks,
         p.parent_id, r.id, r.extraction_run_id, er.components_json, er.state, er.diagnostics_json
         FROM question q JOIN question_revision r ON r.id=coalesce(q.active_revision_id,
-          (SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1))
+          (SELECT id FROM question_revision WHERE question_id=q.id AND review_state IN ('approved', 'draft')
+           ORDER BY review_state='approved' DESC, revision_number DESC LIMIT 1))
         JOIN question_part p ON p.revision_id=r.id
         LEFT JOIN extraction_run er ON er.id=r.extraction_run_id
         WHERE q.paper_id=? ORDER BY q.id,p.position,p.id""", (paper,))
@@ -114,7 +115,9 @@ def paper_for_metadata(conn, metadata):
     # Tagged page evidence describes the original, not its exam identity. A QP
     # and scheme retain different structure evidence for the same paper.
     def identity(value):
-        return {k: v for k, v in value.items() if k not in {"type", "pdf_structure"}}
+        if isinstance(value.get("metadata"), dict):
+            value = value["metadata"]
+        return tuple(value.get(k) for k in ("syllabus", "session", "year", "paper", "timezone"))
     expected = identity(metadata)
     matches = {paper for paper, raw in conn.execute("SELECT pd.paper_id,d.metadata_json FROM paper_document pd JOIN document d ON d.id=pd.document_id WHERE d.kind='question_paper'")
                if identity(json.loads(raw)) == expected}

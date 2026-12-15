@@ -1,6 +1,9 @@
 import csv
+from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
+from importers.cambridge.unicode_map import UNICODE_REPLACEMENTS
 
 
 # Local user-generated Unicode data.
@@ -16,6 +19,7 @@ CATALOGUE_PATH = (
 	UNICODE_DATA_DIRECTORY
 	/ "unicode_catalogue.csv"
 )
+LEGACY_CATALOGUE_PATH = Path(__file__).parent / "import" / "unicode_symbol_catalogue.csv"
 
 ANNOTATIONS_PATH = (
 	UNICODE_DATA_DIRECTORY
@@ -69,19 +73,38 @@ def parse_code(code):
 
 class UnicodeRegistry:
 
-	def __init__(self):
+	def __init__(self, *, annotations_path=None, load_catalogue=True):
 
-		self.catalogue = {}
+		self._catalogue = None if load_catalogue else {}
 		self.annotations = {}
 		self.replacements = {}
 
 		self.dirty = False
 
-		self.load_catalogue()
-		self.load_annotations()
+		self.load_annotations(annotations_path or ANNOTATIONS_PATH)
+
+	@property
+	def catalogue(self):
+		# Extraction and browser packaging need no access to local PDF examples.
+		if self._catalogue is None:
+			self.load_catalogue()
+		return self._catalogue
 
 	def load_catalogue(self):
 		"""Load previously observed font and PUA combinations."""
+
+		self._catalogue = {}
+		# Earlier scans stored observations under import/. Never treat a
+		# suspected symbol as a confirmed replacement or sum repeat scans.
+		if LEGACY_CATALOGUE_PATH.is_file():
+			with LEGACY_CATALOGUE_PATH.open(encoding="utf-8-sig", newline="") as file:
+				for row in csv.DictReader(file):
+					key = row["font"], parse_code(row["code"])
+					self.catalogue[key] = {
+						"font": key[0], "code": row["code"], "raw_character": row["character"],
+						"occurrences": int(row.get("count") or 1), "example_pdf": row["pdf"],
+						"example_page": row["page"], "bbox": row["bbox"],
+					}
 
 		if not CATALOGUE_PATH.exists():
 			return
@@ -108,16 +131,19 @@ class UnicodeRegistry:
 
 				self.catalogue[key] = row
 
-	def load_annotations(self):
+	def load_annotations(self, path=None):
 		"""Load user-confirmed glyph information and replacements."""
 
-		if not ANNOTATIONS_PATH.exists():
+		path = path or ANNOTATIONS_PATH
+		self.annotations.clear()
+		self.replacements.clear()
+		if not path.exists():
 			return
 
 		with open(
-			ANNOTATIONS_PATH,
+			path,
 			"r",
-			encoding="utf-8",
+			encoding="utf-8-sig",
 			newline="",
 		) as file:
 
@@ -130,6 +156,8 @@ class UnicodeRegistry:
 					parse_code(row["code"]),
 				)
 
+				if key in self.annotations:
+					raise ValueError(f"Duplicate Unicode annotation for {key!r}")
 				self.annotations[key] = row
 
 				confirmed = (
@@ -141,8 +169,22 @@ class UnicodeRegistry:
 
 				replacement = row.get("replacement", "")
 
-				if confirmed and replacement:
+				# A font/code pair cannot disambiguate a merged PDF subset.
+				# Printable characters there need the actual embedded outline.
+				if confirmed and replacement and key[0] and not key[0].split("+")[-1].startswith("AllAndNone"):
 					self.replacements[key] = replacement
+
+	def confirmed_csv(self):
+		"""Portable mapping only. Never distribute catalogue evidence or notes."""
+		output = StringIO()
+		writer = csv.writer(output, lineterminator="\n")
+		writer.writerow(["font", "code", "replacement", "confirmed"])
+		for (font, code), value in sorted(self.replacements.items()):
+			writer.writerow([font, format_code(chr(code)), value, "yes"])
+		return output.getvalue().encode("utf-8")
+
+	def fingerprint(self):
+		return sha256(self.confirmed_csv()).hexdigest() if self.replacements else None
 
 	def observe(
 		self,
@@ -190,15 +232,15 @@ class UnicodeRegistry:
 			self.dirty = True
 
 	def normalise(self, text, font):
-		"""Apply only confirmed replacements loaded from annotations."""
+		"""Resolve once, with confirmed annotations preceding shipped defaults."""
+		defaults = UNICODE_REPLACEMENTS.get(font, {})
+		return "".join(self.replacements.get((font, ord(c)), defaults.get(c, c)) for c in text)
 
-		return "".join(
-			self.replacements.get(
-				(font, ord(character)),
-				character,
-			)
-			for character in text
-		)
+	def span_text(self, span):
+		"""A verified outline takes precedence over the encoded character."""
+		if "decoded_text" in span:
+			return span["decoded_text"]
+		return self.normalise(span["text"], span["font"])
 
 	def get_annotation(self, font, character):
 		"""Return any annotation for an exact font-character pair."""

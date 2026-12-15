@@ -22,8 +22,12 @@ API_VERSION = 1
 
 
 def _check_basename(filename):
-    if not filename or Path(filename).name != filename or any(c in filename for c in "/\\"):
-        raise ValueError("Submit a PDF basename, not a filesystem path.")
+    from importers.catalogue import check_basename
+
+    try:
+        check_basename(filename)
+    except ValueError:
+        raise ValueError("Submit a PDF basename, not a filesystem path.") from None
 
 
 def _read_cover(data, *, require_pdf=False):
@@ -52,10 +56,16 @@ def catalogue_references(placements):
 
 
 def versions():
+    def package_version(name):
+        try:
+            return importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            return "unavailable"
+
     from importers.extraction_versions import COMPONENTS
     dependencies = {}
     for name in ("PyMuPDF", "pdfplumber", "pdfminer.six", "Pillow", "matplotlib", "fonttools", "svgelements"):
-        dependencies[name] = importlib.metadata.version(name)
+        dependencies[name] = package_version(name)
     return {"api_version": API_VERSION, "components": {key: value.version for key, value in COMPONENTS.items()},
             "dependencies": dependencies}
 

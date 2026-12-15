@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import io
 import json
+import sys
 from pathlib import Path
 import urllib.request
 import zipfile
@@ -18,6 +19,7 @@ INDEX = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
 PACKAGES = ("pymupdf", "matplotlib", "pillow", "fonttools", "sqlite3", "micropip", "cryptography", "charset-normalizer")
 PURE = {"pdfplumber": "0.11.7", "pdfminer.six": "20250506", "svgelements": "1.9.6"}
 SOURCES = (
+    "unicode_registry.py",
     "importers/text_styles.py",
     "importers/pdf_structure.py",
     "peep_objects.py", "debug.py", "presentation.py", "question_content.py",
@@ -51,12 +53,18 @@ def digest(data):
 
 
 def source_bundle():
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from unicode_registry import UnicodeRegistry
+    registry = UnicodeRegistry(load_catalogue=False)
     DEST.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
     hashes = {}
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name in SOURCES:
-            data = (ROOT / name).read_bytes().replace(b"\r\n", b"\n")
+        annotations = "data/unicode/unicode_annotations.csv"
+        for name in (*SOURCES, annotations):
+            data = (registry.confirmed_csv() if name == annotations
+                    else (ROOT / name).read_bytes().replace(b"\r\n", b"\n"))
             entry = zipfile.ZipInfo(name, (2020, 1, 1, 0, 0, 0))
             entry.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(entry, data)

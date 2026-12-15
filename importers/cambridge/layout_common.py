@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import re
 
-from .unicode_map import UNICODE_REPLACEMENTS
+from unicode_registry import unicode_registry
 
 
 def union(boxes):
@@ -61,14 +61,10 @@ def link_scale_notes(blocks, text):
 
 
 def normalize(line):
-    return "".join(
-        "".join(UNICODE_REPLACEMENTS.get(span["font"], {}).get(char, char)
-                for char in span.get("decoded_text", span["text"]))
-        for span in line["spans"]
-    ).strip()
+    return "".join(unicode_registry.span_text(span) for span in line["spans"]).strip()
 
 
-@dataclass
+@dataclass(eq=False)
 class Block:
     kind: str
     box: tuple

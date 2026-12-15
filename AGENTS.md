@@ -31,6 +31,11 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
 
 Read [the extraction architecture and maintenance contract](schema/extraction-versioning.md)
 and [the review workflow](benchmark/DEVELOPMENT.md) before changing extraction.
+Read the [extraction error register](benchmark/extraction-errors.md) first for
+the affected categories and their dependencies. Trace existing fixes before
+adding rules. Record new examples and run the earlier question checks for
+every affected category across boards, including cases awaiting review.
+Report missing evidence explicitly. Never claim a skipped case passed.
 
 - Components in `importers/extraction_versions.py` have independent positive integer
   behaviour revisions. Increment affected components for meaningful output changes;

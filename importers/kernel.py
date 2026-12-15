@@ -19,8 +19,12 @@ class ExtractionRoute:
 
 def resolve_route(source, cover, *, router_path="auto", edition=None):
     matches, metadata = meta_data_check(source, cover)
-    if not matches or metadata["type"] not in {"qp", "ms"} or metadata['session'] == 'y':
-        raise ValueError("The question-paper filename and cover do not match.")
+    if not matches:
+        raise ValueError("The filename and cover do not match.")
+    if metadata["type"] not in {"qp", "ms"}:
+        raise ValueError("Expected a question paper or mark scheme.")
+    if metadata['session'] == 'y':
+        raise ValueError("Specimen papers and mark schemes are unsupported.")
     try:
         profile = identify(source, cover)
     except ValueError:
@@ -29,7 +33,7 @@ def resolve_route(source, cover, *, router_path="auto", edition=None):
     if path == "auto":
         path = "cambridge/scheme" if metadata['type'] == 'ms' else "cambridge/mcq" if "MULTIPLE CHOICE" in cover.upper() else "cambridge/written"
     if path not in {"cambridge/mcq", "cambridge/written", "cambridge/scheme"}:
-        raise ValueError("Unknown router path. Use auto, cambridge/mcq or cambridge/written.")
+        raise ValueError("Unknown router path. Use auto, cambridge/mcq, cambridge/written or cambridge/scheme.")
     if edition is not None and (not isinstance(edition, (list, tuple)) or len(edition) != 2
                                or any(type(year) is not int for year in edition) or edition[0] > edition[1]):
         raise ValueError("Supply the first and last syllabus exam years.")
@@ -65,7 +69,7 @@ def extract_into(conn, source, library, route, *, scheme=None, router_path="auto
         # again by the same QP route before any extraction or association.
         if sibling != source and sibling.is_file():
             with pymupdf.open(sibling) as pdf:
-                qp_route = resolve_route(sibling, pdf[0].get_text(), edition=route.edition)
+                qp_route = resolve_route(sibling, pdf[0].get_text(), edition=None if route.provisional_edition else route.edition)
                 qp_valid, qp_metadata = meta_data_check(sibling, pdf[0].get_text())
             if not qp_valid or {**qp_metadata, 'type':'ms'} != metadata:
                 raise ValueError("The local question paper does not match the mark scheme.")

@@ -4,6 +4,7 @@ WINGDINGS_MARKS = {"\uf0fc": "✓", "\xfc": "✓", "\uf0fb": "✗", "\xfb": "✗
 UNICODE_REPLACEMENTS = {
     "Wingdings": WINGDINGS_MARKS,
     "Wingdings-Regular": WINGDINGS_MARKS,
+    "Wingdings2": {"\uf050": "✓", "\uf04f": "✗"},
 
     "Symbol": {
 
@@ -106,6 +107,7 @@ IGNORED_PUA_FONTS = {
     "BC39ShortHR",
 }
 
+# Font-agnostic: \uf0fb/\uf0fc collide with Wingdings cross/tick. Never filter on this set without checking the source font.
 CONSTRUCTION_GLYPHS = {
     # Left parenthesis pieces
     "\uf0e6",

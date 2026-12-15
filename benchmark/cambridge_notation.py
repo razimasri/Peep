@@ -12,7 +12,7 @@ except ImportError:  # Pyodide's pinned matplotlib exposes FreeType flags as con
 import pymupdf
 
 from importers.cambridge.layout_common import centre, normalize, union
-from importers.cambridge.unicode_map import UNICODE_REPLACEMENTS
+from unicode_registry import unicode_registry
 from store_paper12_math import OPERATORS, SUBSCRIPTS, SUPERSCRIPTS, chemical_latex
 
 SCRIPT = {
@@ -24,15 +24,14 @@ SCRIPT = {
 def script_fragments(line):
     normal = max(line["spans"], key=lambda span: span["size"])
     for span in line["spans"]:
-        source = span.get("decoded_text", span["text"])
+        source = unicode_registry.span_text(span)
         text = normalize({"spans": [span]})
         shift = normal["origin"][1] - span["origin"][1]
         if span["size"] < normal["size"] * .85 and abs(shift) >= 1.1 and re.fullmatch(r"[\d+-]+", text):
             text = text.translate(SCRIPT[1 if shift > 0 else -1])
             text = source.replace(source.strip(), text)
         else:
-            mapping = UNICODE_REPLACEMENTS.get(span["font"], {})
-            text = "".join(mapping.get(char, char) for char in source)
+            text = source
         yield text, span["flags"]
 
 
@@ -55,7 +54,7 @@ def block_glyphs(block, lines, glyphs, *, spaces=False):
         line = lines[number]
         for char, box, origin, font, size in glyphs.get(tuple(line["bbox"]), ()):
             if line.get("content_box", line["bbox"])[0] - .1 <= origin[0] and (spaces or not char.isspace()):
-                output.append((UNICODE_REPLACEMENTS.get(font, {}).get(char, char), box, origin, font, size))
+                output.append((char, box, origin, font, size))
     return output
 
 
@@ -86,7 +85,6 @@ def source_ink(page):
         if font is None or not span["size"]:
             continue
         font.set_size(span["size"], 72)
-        mapping = UNICODE_REPLACEMENTS.get(family, {})
         for codepoint, glyph_id, (x, y), _ in span["chars"]:
             original = chr(codepoint)
             if original.isspace() or not 0 <= glyph_id < font.num_glyphs:
@@ -94,13 +92,16 @@ def source_ink(page):
             glyph = font.load_glyph(glyph_id, flags=NO_HINTING)
             left, bottom, right, top = (coordinate / 64 for coordinate in glyph.bbox)
             if left < right and bottom < top:
-                boxes[glyph_key(mapping.get(original, original), (x, y))] = (x + left, y - top, x + right, y - bottom)
+                bounds = (x + left, y - top, x + right, y - bottom)
+                boxes[glyph_key(unicode_registry.normalise(original, family), (x, y))] = bounds
+                boxes[glyph_key(None, (x, y))] = bounds
     return boxes
 
 
 def math_bounds(page, anchors, extra_boxes=()):
     ink = source_ink(page)
-    return union([*(ink.get(glyph_key(char, origin), box) for char, box, origin, *_ in anchors), *extra_boxes])
+    return union([*(ink.get(glyph_key(char, origin), ink.get(glyph_key(None, origin), box))
+                    for char, box, origin, *_ in anchors), *extra_boxes])
 
 
 def left_script(glyphs, base, above):

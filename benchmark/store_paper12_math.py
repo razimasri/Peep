@@ -99,12 +99,30 @@ def math_candidates(row, chemical_questions):
     return []
 
 
-def glyphs_for(page):
+def glyphs_for(page, lines=None):
+    """Keep one anchor per PDF character, including decoded outline symbols."""
+    from unicode_registry import unicode_registry
+    decoded = {(span["font"], tuple(span["origin"])): span["decoded_text"]
+               for line in (lines or {}).values() for span in line["spans"]
+               if "decoded_text" in span}
+
+    def positioned(span):
+        font = span["font"]
+        value = decoded.get((font, tuple(span["origin"])))
+        chars = span["chars"]
+        for i, char in enumerate(chars):
+            if value is not None and len(value) == len(chars):
+                symbol = value[i]
+            elif value is not None and len(chars) == 1:
+                symbol = value
+            else:
+                symbol = unicode_registry.normalise(char["c"], font)
+            yield symbol, char["bbox"], char["origin"], font, span["size"]
+
     flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     return {
         tuple(round(value, 2) for value in line["bbox"]): [
-            (char["c"], char["bbox"], char["origin"], span["font"], span["size"])
-            for span in line["spans"] for char in span["chars"]
+            glyph for span in line["spans"] for glyph in positioned(span)
         ]
         for block in page.get_text("rawdict", flags=flags)["blocks"] for line in block.get("lines", [])
     }

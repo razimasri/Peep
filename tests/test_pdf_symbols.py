@@ -10,12 +10,26 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
-from pdf_symbols import cff_symbol_ids, symbol_ids
+from pdf_symbols import SUBSET_FONT, cff_symbol_ids, decoded_spans, symbol_ids
 from cambridge_notation import script_text
 from importers.cambridge.layout_common import normalize
 
 
 class PdfSymbolTests(unittest.TestCase):
+    def test_same_encoded_character_can_have_different_outlines(self):
+        source = "rr11\ue001\ue001"
+        chars = [(ord(ch), gid, (i, 10), ()) for i, (ch, gid) in
+                 enumerate(zip(source, [2, 3, 4, 5, 6, 7]))]
+        span = {"font": SUBSET_FONT, "origin": (0, 10),
+                "chars": [{"origin": origin, "c": chr(code)} for code, _, origin, _ in chars]}
+        page = SimpleNamespace(
+            get_fonts=lambda full: [(8, "cid", "Type0", SUBSET_FONT)],
+            parent=SimpleNamespace(extract_font=lambda ref: (None, None, None, b"font")),
+            get_texttrace=lambda: [{"font": SUBSET_FONT, "chars": chars}],
+            get_text=lambda *args, **kwargs: {"blocks": [{"lines": [{"spans": [span]}]}]})
+        with patch("pdf_symbols.cff_symbol_ids", return_value={3: "\u03c0", 5: "<", 6: "\u00d7"}):
+            self.assertEqual(decoded_spans(page, SUBSET_FONT), {(0, 10): "r\u03c01<\u00d7\ue001"})
+
     def test_cff_mapping_uses_glyph_program_not_printable_character_name(self):
         program = [680, 34, 533, "hstem", 74, 532, "vstem", 570, 34, "rmoveto",
                    36, 36, -230, 230, 230, 230, -36, 36, -230, -230, -230, 231,

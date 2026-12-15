@@ -122,7 +122,7 @@ _candidate, _paths = prepare_library(bytes(_image), json.loads(_publication))
           }
         }
       } else throw new Error("Unknown extraction request.");
-      postMessage({ api_version: 1, id, type: "result", result }, result.image ? [result.image.buffer] : []);
+      postMessage({ api_version: 1, id, type: "result", result }, result?.image ? [result?.image.buffer] : []);
     } catch (error) {
       postMessage({ api_version: 1, id, type: "error", error_name: error.name,
         message: `Python extraction unavailable: ${error.message}` });

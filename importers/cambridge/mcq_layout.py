@@ -31,7 +31,9 @@ def choice_markers(lines):
     options = defaultdict(list)
     bold = defaultdict(list)
     for number, line in lines.items():
-        lead = next(span for span in line["spans"] if span["text"].strip())
+        lead = next((span for span in line["spans"] if span["text"].strip()), None)
+        if lead is None:
+            continue
         value = lead["text"].strip()
         if len(value) == 1 and value in "ABCD":
             options[value].append((number, tuple(lead["bbox"])))

@@ -5,12 +5,17 @@ from io import BytesIO
 from fontTools.ttLib import TTFont, TTLibError
 from fontTools.cffLib import CFFFontSet
 import pymupdf
+from unicode_registry import unicode_registry
 
 
 SYMBOL_FONT = "MonotypeSorts"
 DOT_FONT = "Arial"
 MATH_FONT = "MMBinary"
+SUBSET_FONT = "AllAndNone"
 MATH_OUTLINES = {
+    "4d03775819919c34d5d9f00ee4aff9109b4546868aa0de2dbffd61108da31a7a": "\u03c0",
+    "806232a1e8ca023db8facf2f39d48f28a40ee063cdf8d94a68c0aac127a899c1": "<",
+    "aedc34067eff95606b7e62f7cfcad3e5fd21b20babba1721d443f03939b7ba44": "\u00d7",
     "7b0b1f4f49e2504876d890c24bfd1236d9e285256445e969e2860f639d7bd008": "\u00d7",
 }
 # Outline fingerprints of the Monotype Sorts check and ballot cross. PDF
@@ -73,14 +78,15 @@ def decoded_spans(page, font=SYMBOL_FONT):
         return {}
     outlines = DOT_OUTLINES if font == DOT_FONT else SYMBOL_OUTLINES
     data = page.parent.extract_font(next(iter(refs)))[3]
-    symbols = cff_symbol_ids(data) if font == MATH_FONT else symbol_ids(data, outlines)
+    symbols = cff_symbol_ids(data) if font in (MATH_FONT, SUBSET_FONT) else symbol_ids(data, outlines)
     if not symbols:
         return {}
     by_origin = {
         origin: symbols[gid]
         for span in page.get_texttrace() if span["font"] == font
         for code, gid, origin, _ in span["chars"]
-        if gid in symbols and (font == MATH_FONT or code < 32 or code == 0xFFFD or 0xE000 <= code <= 0xF8FF)
+        if gid in symbols and (font in (MATH_FONT, SUBSET_FONT)
+                               or code < 32 or code == 0xFFFD or 0xE000 <= code <= 0xF8FF)
     }
     flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES
     decoded = {}
@@ -91,6 +97,7 @@ def decoded_spans(page, font=SYMBOL_FONT):
                     continue
                 if any(char["origin"] in by_origin for char in span["chars"]):
                     decoded[span["origin"]] = "".join(
-                        by_origin.get(char["origin"], char["c"]) for char in span["chars"]
+                        by_origin.get(char["origin"], unicode_registry.normalise(char["c"], font))
+                        for char in span["chars"]
                     )
     return decoded

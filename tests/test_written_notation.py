@@ -7,11 +7,96 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "benchmark"))
 from importers.cambridge.layout_common import Block
+from importers.cambridge.evidence import split_offset_digits
 from importers.cambridge.written_layout import Part
-from written_notation import assignment_arrows, embedded_nuclides, embedded_radicals, stacked_numeric_fractions
+from written_notation import (assignment_arrows, embedded_nuclides, embedded_radicals,
+                              join_raised_powers, split_arithmetic, stacked_numeric_fractions)
 
 
 class WrittenNotationTests(unittest.TestCase):
+    def test_unit_power_and_separately_painted_quantity(self):
+        blocks = [Block("text", box, (i,)) for i, box in enumerate(
+            [(10, 12, 40, 22), (20, 12, 25, 22), (41, 10, 65, 22)])]
+        text = dict(zip(map(id, blocks), ["a cm", "1", "²grid."]))
+        lines = {i: {"bbox": b.box, "spans": [{"origin": (b.box[0], y), "size": size, "text": value}]}
+                 for i, (b, y, size, value) in enumerate(zip(blocks, [20, 20, 16], [10, 10, 7],
+                                                            ["a cm", "1", "2"]))}
+        glyphs = {blocks[0].box: [(c, (x, 12, x + 5, 22)) for c, x in zip("acm", [10, 28, 35])]}
+        join_raised_powers(blocks, lines, glyphs, text)
+        base, = blocks
+        self.assertEqual(text[id(base)], "a 1 cm² grid.")
+        self.assertEqual(set(text), {id(base)})
+        self.assertEqual(base.lines, (0, 1, 2))
+        self.assertEqual(base.box, (10, 10, 65, 22))
+
+    def test_power_requires_small_raised_adjacent_digits(self):
+        for x, y, size, expected in [(21, 16, 7, "x¹²"), (21, 20, 7, "x"),
+                                     (21, 16, 10, "x"), (26, 16, 7, "x"), (21, 24, 7, "x")]:
+            with self.subTest(x=x, y=y, size=size):
+                base = Block("text", (15, 12, 20, 22), (0,))
+                power = Block("text", (x, y-6, x+7, y+1), (1,))
+                lines = {0: {"spans": [{"origin": (15, 20), "size": 10, "text": "x"}]},
+                         1: {"spans": [{"origin": (x, y), "size": size, "text": "12"}]}}
+                text = {id(base): "x", id(power): "12"}
+                blocks = [power, base]
+                join_raised_powers(blocks, lines, {}, text)
+                self.assertEqual(text[id(base)], expected)
+                self.assertEqual(len(blocks), 2 if expected == "x" else 1)
+
+    def test_narrow_fraction_next_to_separate_integer(self):
+        spans = [{"text": "1", "origin": (10, 20), "size": 8},
+                 {"text": " 3", "origin": (14, 25), "size": 11}]
+        chars = [{"c": c, "bbox": (x, y-6, x+4, y+1), "origin": (x, y)}
+                 for c, x, y in [("1", 10, 20), (" ", 14, 25), ("3", 40, 25)]]
+        numerator, integer = split_offset_digits({"spans": spans}, chars)
+        self.assertEqual(integer["bbox"], (40, 19, 44, 26))
+        part = Part("8", "")
+        lines = {0: numerator, 1: integer, 2: {"text": "3", "bbox": (10, 23, 14, 30),
+                                               "spans": [{"origin": (10, 29), "size": 8}]}}
+        for key, line in lines.items():
+            block = Block("text", line["bbox"], (key,))
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = line["text"]
+        path = {"rect": pymupdf.Rect(9.5, 22, 14.5, 22.4), "seqno": 1}
+        stacked_numeric_fractions(SimpleNamespace(number=0), lines, {1: part}, [path])
+        self.assertEqual([part.text_overrides[id(b)] for b in part.blocks[0]], ["3", "1/3"])
+
+    def test_interleaved_operators_follow_printed_positions(self):
+        part = Part("7", "")
+        lines = {}
+        for key, tokens in enumerate([[(10, "-")], [(18, "6")], [(34, "-"), (50, "+")],
+                                      [(42, "3")], [(58, "7")], [(74, "2")], [(82, ".")],
+                                      [(26, "#")], [(66, "#")]]):
+            spans = [dict(text=value, font="AllAndNone", size=11, origin=(x, 90),
+                          bbox=(x, 80, x + 6, 92)) for x, value in tokens]
+            if spans[0]["text"] == "#":
+                spans[0]["decoded_text"] = "\u00d7"
+            lines[key] = {"spans": spans}
+            block = Block("text", (tokens[0][0], 80, tokens[-1][0] + 6, 92), (key,))
+            part.blocks[0].append(block)
+            part.text_overrides[id(block)] = "".join(s.get("decoded_text", s["text"]) for s in spans)
+        bracket = Block("text", (48, 80, 50, 92), (99,))
+        lines[99] = {"spans": [{"font": "AllAndNone", "text": ")"}]}
+        part.text_overrides[id(bracket)] = ")"
+        part.blocks[0].append(bracket)
+        split_arithmetic(SimpleNamespace(number=0), lines, {1: part})
+        self.assertFalse(part.formulas)
+        part.blocks[0].remove(bracket)
+        # The browser can group both operators into a single PDF span.
+        glyphs = {}
+        for block in part.blocks[0]:
+            line = lines[block.lines[0]]
+            line["bbox"] = block.box
+            glyphs[block.box] = [(s.get("decoded_text", s["text"]), s["bbox"], s["origin"],
+                                  s["font"], s["size"]) for s in line["spans"]]
+        lines[2]["spans"] = [dict(lines[2]["spans"][0], text="- +", bbox=lines[2]["bbox"])]
+        part.text_overrides[id(part.blocks[0][2])] = "- +"
+        split_arithmetic(SimpleNamespace(number=0), lines, {1: part}, glyphs)
+        punctuation, equation = part.blocks[0]
+        self.assertEqual(part.text_overrides[id(punctuation)], ".")
+        self.assertEqual(part.formulas[id(equation)][0][2], r"-6 \times -3+7 \times 2")
+        self.assertEqual(equation.box, (10, 80, 80, 92))
+
     def test_fraction_bar_joins_positioned_numeric_expression(self):
         part = Part("8", "")
         lines = {}
