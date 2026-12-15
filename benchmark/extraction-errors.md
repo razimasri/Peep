@@ -124,6 +124,17 @@ a paper-specific rule or supplying the answer. Verify digit alignment, leading
 zeros, operator separation and full-width rule manually; the previous visual
 expectation was not met and approval remains pending.
 
+Renderer regression: revision 10 used `@{...}` array column spacing unsupported
+by bundled KaTeX, causing literal LaTeX in HTML. Matplotlib MathText also rejects
+all array environments, crashing debugger generation. Revision 11 emits plain
+`r`/`c` columns, verified with bundled KaTeX's MathML renderer. The debugger
+recognises numeric arrays, draws their cells and rule individually, and accepts
+the older spacing spec for saved revisions. Both old and new numeric-array
+formats rendered into an in-memory debugger PDF; all nine existing written
+notation tests passed. Reload and re-extract for the corrected HTML expression;
+saved numeric arrays must no longer crash the debugger. Visual spacing review
+remains pending. No general MathText support for arbitrary LaTeX arrays is claimed.
+
 ## Running the checks
 
 From the repository root with the project environment, run both commands
