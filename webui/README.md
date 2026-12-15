@@ -55,9 +55,18 @@ Otherwise the breadcrumbs retain the scope while the new tree stays available.
 
 ### Navigation model
 
-The SQLite reader supplies question IDs, summaries and metadata placements.
-The same question retains its library ID across grouping changes. The preview
-loads the selected revision and its linked materials on demand.
+The question preview defaults to the whole question. Nested square part controls
+in its header mirror the recorded part hierarchy. Select a part or subpart to
+isolate it and its children, retaining ancestor wording for context; **All**
+restores the whole question. Focus is retained when the same question is rendered
+again and resets when selecting a different question. Original filenames remain
+available in the results and Source panel.
+
+The SQLite reader and browser result adapter both give the explorer a question ID,
+list summary and metadata placements from the existing paper identities. The result
+ID uses the stored question ID and its bank origin. Changing a grouping or reaching
+the same question through another placement reuses that ID. Full SQLite question
+content and related material are queried when the preview needs them.
 
 `question-hierarchy.js` defines dimension selectors, display labels and ordered
 presets. It builds a compact placement index and groups only expanded or explicitly

@@ -248,6 +248,10 @@ h1:focus, h2:focus, main:focus { outline: none; }
 #question-detail { position: relative; }
 #question-detail > header { padding-right: 6rem; border-bottom: 1px solid var(--line); padding-bottom: .9rem; margin-bottom: 1rem; }
 .question-preview h2 { font-size: 1.4rem; margin: .22rem 0; }
+#question-parts { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-block: .55rem; }
+.part-control-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .2rem; padding: .2rem; border: 1px solid var(--line); border-radius: .2rem; background: var(--warm); }
+#question-parts button { min-width: 1.9rem; min-height: 1.9rem; padding: .15rem .4rem; font-size: .85rem; border-radius: .15rem; }
+#question-parts button[aria-pressed="true"] { color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash); }
 .question-content { font-size: 1.08rem; line-height: 1.55; overflow-wrap: anywhere; }
 .preview-font-toggle { position: absolute; top: 0; right: 0; border: 0; margin: 0; padding: 0; width: 5.25rem; }
 .font-auto-label { display: none; height: .62rem; text-align: center; color: var(--ink); font-size: .52rem; line-height: 1; cursor: pointer; }
