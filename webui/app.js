@@ -233,7 +233,9 @@ function debuggerOverlayControl(source, question) {
       if (!regions.length) throw new Error("No saved source regions for this question.");
       const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
-      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
+      try {
+      const pdf = await loadingTask.promise;
       const view = element("div");
       for (const index of [...new Set(regions.map(region => region.page))].sort((a, b) => a - b)) {
         const page = await pdf.getPage(index + 1);
@@ -252,8 +254,10 @@ function debuggerOverlayControl(source, question) {
         }
         view.append(element("p", `Page ${index + 1}`), canvas);
       }
-      await pdf.destroy();
       state.replaceChildren(view);
+      } finally {
+        await loadingTask.destroy();
+      }
     } catch (error) {
       state.textContent = `Could not load debugger: ${error.message}`;
     } finally {
