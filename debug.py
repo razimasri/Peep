@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from io import BytesIO
 from math import atan2, degrees
@@ -237,6 +238,8 @@ def _latex_pdf(latex, colour, font_family, size):
 
 def draw_latex(page, latex, bbox, colour, *, font_family="Arial", size=11, layer=0):
     """Place vector typesetting on the printed source ink bounds."""
+    if _draw_numeric_array(page, latex, bbox, colour, font_family, size, layer):
+        return
     data, native_ink, crop = _latex_pdf(latex, tuple(colour), font_family, size)
     clip, ink, target = pymupdf.Rect(crop), pymupdf.Rect(native_ink), pymupdf.Rect(bbox)
     sx, sy = target.width / ink.width, target.height / ink.height
@@ -246,6 +249,49 @@ def draw_latex(page, latex, bbox, colour, *, font_family="Arial", size=11, layer
     )
     with pymupdf.open(stream=data, filetype="pdf") as equation:
         page.show_pdf_page(placement, equation, 0, clip=clip, keep_proportion=False, overlay=True, oc=layer)
+
+
+def _draw_numeric_array(page, latex, bbox, colour, font_family, size, layer):
+    """Draw column arithmetic without sending an array to MathText.
+
+    Accept the older @{...} column spacing as well as plain column specs, so
+    previously saved arithmetic revisions remain debuggable.
+    """
+    prefix, suffix = r"\begin{array}{", r"\end{array}"
+    if not latex.startswith(prefix) or not latex.endswith(suffix):
+        return False
+    depth, end = 1, len(prefix)
+    while end < len(latex) and depth:
+        depth += (latex[end] == '{') - (latex[end] == '}')
+        end += 1
+    if depth:
+        return False
+    spec = re.sub(r"@\{[^{}]*\}", "", latex[len(prefix):end-1])
+    if not re.fullmatch(r"[lcr]+", spec):
+        return False
+    body = latex[end:-len(suffix)]
+    ruled = body.endswith(r"\\\hline")
+    if ruled:
+        body = body[:-len(r"\\\hline")]
+    rows = [[cell.strip() for cell in row.split('&')] for row in body.split(r"\\")]
+    if not rows or any(len(row) != len(spec) or
+                       any(not re.fullmatch(r"[+\-]?\d*", cell) for cell in row) for row in rows):
+        return False
+    target = pymupdf.Rect(bbox)
+    step_x, step_y = target.width / len(spec), target.height / len(rows)
+    for row_index, row in enumerate(rows):
+        for column, cell in enumerate(row):
+            if not cell:
+                continue
+            left = target.x0 + column * step_x
+            top = target.y0 + row_index * step_y
+            draw_latex(page, cell, (left + step_x * .15, top, left + step_x * .85,
+                                   top + step_y * .72), colour,
+                       font_family=font_family, size=size, layer=layer)
+    if ruled:
+        page.draw_line((target.x0, target.y1), (target.x1, target.y1),
+                       color=colour, width=.5, overlay=True, oc=layer)
+    return True
 
 
 def draw_svg_region(page, svg, bbox, *, layer=0):

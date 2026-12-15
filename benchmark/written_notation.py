@@ -486,7 +486,9 @@ def column_arithmetic(page, lines, parts, paths, glyphs):
             # right-aligned strings: leading zeros and the operator must remain
             # visibly separate, with the rule spanning every column.
             columns = max(len(top), len(bottom) - 1)
-            spec = r"@{}r" + r"@{\;}c" * columns + r"@{}"
+            # KaTeX's array parser accepts l/c/r columns, not LaTeX's @{...}
+            # inter-column material. Keep the canonical form within that subset.
+            spec = "r" + "c" * columns
             top_row = " & ".join([""] + [""] * (columns - len(top)) + list(top))
             bottom_row = " & ".join([bottom[0]] + [""] * (columns - len(bottom) + 1) + list(bottom[1:]))
             latex = (r"\begin{array}{" + spec + "}" + top_row + r"\\" + bottom_row
