@@ -456,12 +456,20 @@ def ensure_catalogue(conn):
         migrate_catalogue_schema(conn)
 
 
-def remove_documents(conn, keep_id, remove_ids):
+def remove_documents(conn, keep_id, remove_ids, hashes=None):
     """Remove selected documents and database rows owned by those documents."""
     keep_id = int(keep_id)
     remove_ids = {int(document_id) for document_id in remove_ids}
     if keep_id in remove_ids:
         raise ValueError("A source cannot both be kept and removed.")
+    if hashes is not None:
+        for document_id in remove_ids | {keep_id}:
+            source = conn.execute(
+                "SELECT f.sha256 FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.id=?",
+                (document_id,),
+            ).fetchone()
+            if source is None or source[0] != hashes.get(str(document_id)):
+                raise ValueError("A selected source changed. Refresh the catalogue and try again.")
     tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
     document_ids = set()
     for document_id in remove_ids:
@@ -594,7 +602,7 @@ class LibrarySession:
                 files = {}
             elif "remove_documents" in publication:
                 removal = publication["remove_documents"]
-                files = remove_documents(conn, removal["keepId"], removal["removeIds"])
+                files = remove_documents(conn, removal["keepId"], removal["removeIds"], removal.get("hashes"))
             else:
                 publication = dict(publication)
                 blobs = publication.pop("file_blobs", {})

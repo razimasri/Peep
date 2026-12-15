@@ -204,43 +204,60 @@ function pdfLink(file, label, page = null) {
 }
 
 function debuggerOverlayControl(source, page = null) {
-  if (source.kind !== "question_paper" || new URL(location.href).searchParams.get("engine") !== "native") return;
+  const native = location.hostname === "127.0.0.1" && new URLSearchParams(location.search).get("engine") === "native";
+  const bank = saved;
+  if (source.kind !== "question_paper" || (!native && (!bank?.dbHandle || !source.id))) return;
   const wrap = element("div", "", "source-link actions-inline");
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
-  const label = page ? `Debug page ${page}` : "Debug PDF";
-  const control = button(label, async () => {
+  const label = `Open debugger PDF for ${source.name}${page ? ` page ${page}` : ""}`;
+  const control = button("\u{1F41B}", async () => {
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) {
+      state.textContent = "Allow pop-ups to open the debugger PDF.";
+      return;
+    }
+    tab.opener = null;
     control.disabled = true;
     state.textContent = "Generating debugger PDF…";
     try {
-      let file = source.file ?? saved?.matches.get(source.sha256);
-      if (!file && saved) file = await findOriginal(saved, source);
-      if (!file) {
-        state.textContent = "Original unavailable.";
+      let file = source.file ?? bank?.matches.get(source.sha256);
+      if (!file && bank) file = await findOriginal(bank, source);
+      if (!file) throw new Error("Original unavailable.");
+      let pdf;
+      if (native) {
+        const response = await fetch("/_peep/debug-overlay", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/pdf",
+            "X-Peep-API": "1",
+            "X-Peep-Filename": source.name,
+          },
+          body: file,
+        });
+        if (!response.ok) throw new Error(await response.text());
+        pdf = await response.blob();
+      } else {
+        const image = await (await bank.dbHandle.getFile()).arrayBuffer();
+        pdf = await databaseClient.debugPdf(image, file, source.id);
+      }
+      if (tab.closed) {
+        state.textContent = "Debugger tab closed.";
         return;
       }
-      const response = await fetch("/_peep/debug-overlay", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/pdf",
-          "X-Peep-API": "1",
-          "X-Peep-Filename": source.name,
-        },
-        body: file,
-      });
-      if (!response.ok) throw new Error(await response.text());
-      const pdf = await response.blob();
       const url = URL.createObjectURL(pdf);
-      window.open(url + (page ? `#page=${page}` : ""), "_blank", "noopener");
+      tab.location.replace(url + (page ? `#page=${page}` : ""));
       state.textContent = "Debugger PDF opened.";
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
+      tab.close();
       state.textContent = `Could not generate debugger PDF: ${error.message}`;
     } finally {
       control.disabled = false;
     }
   });
-  control.setAttribute("aria-label", `Generate debugger overlay for ${source.name}${page ? ` page ${page}` : ""}`);
+  control.setAttribute("aria-label", label);
+  control.title = label;
   wrap.append(control, state);
   return wrap;
 }
@@ -318,9 +335,8 @@ function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}),
     getReferences: placements => databaseClient.catalogueReferences(placements),
-    removeDuplicates: async ({ keepId, removeIds }) => {
-      const removedPaths = [...new Set(documents.filter(source => removeIds.includes(source.id)).map(source => source.path).filter(Boolean))];
-      await publishRemovedDocuments(saved, databaseClient, keepId, removeIds, removedPaths);
+    removeDuplicates: async ({ keepId, removeIds, hashes }) => {
+      await publishRemovedDocuments(saved, databaseClient, keepId, removeIds, hashes);
       await refreshLibrary();
     } });
   if (refresh) void catalogue.refresh();

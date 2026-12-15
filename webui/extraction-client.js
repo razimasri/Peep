@@ -64,6 +64,11 @@ export class ExtractionClient {
     return this.libraryRequest("plan_maintenance", image, { accessed, requested }, baseline);
   }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
+  async debugPdf(image, file, documentId) {
+    const data = await file.arrayBuffer();
+    const result = await this.request("debug_pdf", { image, data, documentId }, [image, data]);
+    return new Blob([result.pdf], { type: "application/pdf" });
+  }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) {

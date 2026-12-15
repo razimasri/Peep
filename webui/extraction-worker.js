@@ -86,6 +86,20 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         } finally {
           for (const name of ["_pdf", "_filename", "_options"]) python.globals.delete(name);
         }
+      } else if (request.type === "debug_pdf") {
+        python.globals.set("_image", new Uint8Array(request.image));
+        python.globals.set("_pdf", new Uint8Array(request.data));
+        python.globals.set("_document_id", request.documentId);
+        try {
+          python.runPython("from importers.browser_api import debug_pdf\n_overlay = debug_pdf(bytes(_pdf), bytes(_image), _document_id)");
+          const overlay = python.globals.get("_overlay");
+          try { result = { pdf: overlay.toJs() }; }
+          finally { overlay.destroy(); }
+        } finally {
+          for (const name of ["_image", "_pdf", "_document_id", "_overlay"]) {
+            if (python.globals.has(name)) python.globals.delete(name);
+          }
+        }
       } else if (request.type === "document_result") {
         python.globals.set("_image", new Uint8Array(request.image));
         python.globals.set("_document_id", request.documentId);
@@ -121,7 +135,8 @@ json.dumps(extract_document(bytes(_pdf), _filename,
           }
         }
       } else throw new Error("Unknown extraction request.");
-      postMessage({ api_version: 1, id, type: "result", result, libraryDigest }, result?.image ? [result.image.buffer] : []);
+      const binary = result?.image ?? result?.pdf;
+      postMessage({ api_version: 1, id, type: "result", result, libraryDigest }, binary ? [binary.buffer] : []);
     } catch (error) {
       postMessage({ api_version: 1, id, type: "error", libraryDigest: null, error_name: error.name,
         message: `Python extraction unavailable: ${error.message}` });

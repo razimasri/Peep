@@ -254,6 +254,15 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 ## Choosing a local extraction engine
 
+Use the bug icon beside **Open PDF** to open a debugger PDF at the source page.
+The browser draws the question paper's saved source regions on a copy of the
+original. Native mode uses the full extraction debugger.
+
+In **Catalogue**, select **Review duplicates**, open a document in a competing
+source group, choose which original to keep, and select **Delete selected
+duplicates**. Identical loose files staged for import can be removed with
+**Remove identical copy** under **Import folder → Files and options**.
+
 The hosted site and the default local server use browser Python. Whiskers
 keeps its worker warm while a writable bank is open. Opening a different
 bank, skipping an active browser extraction or updating the engine may

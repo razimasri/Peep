@@ -155,6 +155,31 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
     return result
 
 
+def debug_pdf(data, image, document_id):
+    """Draw the library's recorded source regions onto a copy of the original."""
+    import pymupdf
+
+    with closing(sqlite3.connect(":memory:")) as conn:
+        conn.deserialize(image)
+        source = conn.execute(
+            """SELECT f.sha256 FROM document d JOIN local_file f ON f.id=d.file_id
+               WHERE d.id=? AND d.kind='question_paper'""", (document_id,),
+        ).fetchone()
+        if source is None or source[0] != hashlib.sha256(data).hexdigest():
+            raise ValueError("The PDF does not match the recorded question paper.")
+        regions = conn.execute(
+            """SELECT DISTINCT page_index, x0, y0, x1, y1 FROM source_region
+               WHERE document_id=? ORDER BY page_index""", (document_id,),
+        ).fetchall()
+    if not regions:
+        raise ValueError("This question paper has no saved source regions. Extract it first.")
+    with pymupdf.open(stream=data, filetype="pdf") as pdf:
+        layer = pdf.add_ocg("Peep source regions")
+        for index, *bounds in regions:
+            pdf[index].draw_rect(pymupdf.Rect(bounds), color=(0.8, 0.2, 0), width=0.65, oc=layer)
+        return pdf.tobytes(garbage=3, deflate=True)
+
+
 def _restore_result(conn, library, prior):
     """Restore the bank's canonical envelope for incremental worker requests.
 

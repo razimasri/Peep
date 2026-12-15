@@ -131,7 +131,7 @@ export async function publishImport(bank, client, source, paper, scheme, cancell
   });
 }
 
-export async function publishRemovedDocuments(bank, client, keepId, removeIds, removedPaths) {
+export async function publishRemovedDocuments(bank, client, keepId, removeIds, hashes) {
     if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
         throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
     }
@@ -145,8 +145,8 @@ export async function publishRemovedDocuments(bank, client, keepId, removeIds, r
             const bytes = await readFileSnapshot(() => bank.dbHandle.getFile(), "library database", { bytes: true });
             const baseline = await digest(bytes);
             stage = "preparing source removal";
-            const { image } = await client.prepareLibrary(bytes, {
-                remove_documents: { keepId, removeIds },
+            const { image, paths } = await client.prepareLibrary(bytes, {
+                remove_documents: { keepId, removeIds, hashes },
             }, baseline);
             const expected = await digest(image);
             stage = "writing source removal";
@@ -164,7 +164,10 @@ export async function publishRemovedDocuments(bank, client, keepId, removeIds, r
             }
             await bank.reload();
             const repository = await bank.handle.getDirectoryHandle("repository");
-            for (const path of removedPaths) await removeSource(repository, path);
+            for (const [sha256, path] of Object.entries(paths)) {
+                const file = await bank.files.repositoryFile(path);
+                if (file && await digest(file) === sha256) await removeSource(repository, path);
+            }
         } catch (error) {
             await writer?.abort().catch(() => {});
             throw error;

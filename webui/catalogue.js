@@ -281,6 +281,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     if (!row.placement[4]) panel.append(element('p', row.placement[1]
       ? 'Component: Not applicable — shared resources are recorded at this scope.'
       : 'Component unknown: no syllabus or paper placement is recorded.', 'muted'));
+    const firstSource = panel.childElementCount;
     for (const source of sources) {
       const article = element('section', '', 'catalogue-document');
       article.append(element('h3', source.name));
@@ -309,19 +310,25 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       }, null, 2)));
       article.append(provenance); panel.append(article);
     }
-    if (sources.length > 1 && removeDuplicates) {
+    if (sources.length > 1 && removeDuplicates && getBank()?.dbHandle) {
       const duplicateGroup = element('section', '', 'catalogue-duplicate-choice');
       duplicateGroup.append(element('h3', 'Duplicate resolution'));
       const list = element('div', '', 'actions');
       const keepInputs = [];
       const removeInputs = [];
       for (const source of sources) {
-        const sourceRow = element('label', '', 'catalogue-duplicate-source');
+        const sourceRow = element('div', '', 'catalogue-duplicate-source');
         const keep = element('input'); keep.type = 'radio'; keep.name = 'catalogue-keep-document';
         keep.value = String(source.id); keepInputs.push(keep);
         const remove = element('input'); remove.type = 'checkbox';
         remove.value = String(source.id); removeInputs.push(remove);
-        sourceRow.append(keep, element('span', 'Keep'), remove, element('span', 'Remove'), element('span', source.name));
+        const keepLabel = element('label');
+        keepLabel.append(keep, ' Keep');
+        keep.setAttribute('aria-label', `Keep ${source.name}`);
+        const removeLabel = element('label');
+        removeLabel.append(remove, ' Remove');
+        remove.setAttribute('aria-label', `Remove ${source.name}`);
+        sourceRow.append(keepLabel, removeLabel, element('span', source.name));
         list.append(sourceRow);
       }
       keepInputs[0].checked = true;
@@ -332,7 +339,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         if (remove.checked) keepInputs[index].checked = false;
       }));
       const status = element('span', '', 'muted'); status.setAttribute('role', 'status');
-      const removeButton = button('Remove selected duplicates', async () => {
+      const removeButton = button('Delete selected duplicates', async () => {
         const keep = keepInputs.find(input => input.checked);
         const removeIds = removeInputs.filter(input => input.checked).map(input => Number(input.value));
         if (!keep || !removeIds.length) {
@@ -341,11 +348,13 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         }
         const keptSource = sources.find(source => source.id === Number(keep.value));
         const removedNames = sources.filter(source => removeIds.includes(source.id)).map(source => source.name);
-        if (!window.confirm(`Keep ${keptSource.name} and remove ${removedNames.join(', ')}?`)) return;
+        if (!window.confirm(`Keep ${keptSource.name} and delete ${removedNames.join(', ')}? This also removes their records from the library.`)) return;
         removeButton.disabled = true;
         status.textContent = 'Removing selected sources…';
         try {
-          await removeDuplicates({ keepId: Number(keep.value), removeIds });
+          const hashes = Object.fromEntries(sources.filter(source => source === keptSource || removeIds.includes(source.id))
+            .map(source => [source.id, source.sha256]));
+          await removeDuplicates({ keepId: keptSource.id, removeIds, hashes });
           status.textContent = 'Selected sources removed.';
         } catch (error) {
           status.textContent = `Could not remove selected sources: ${error.message}`;
@@ -354,7 +363,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         }
       });
       duplicateGroup.append(list, removeButton, status);
-      panel.append(duplicateGroup);
+      panel.insertBefore(duplicateGroup, panel.children[firstSource] ?? null);
     }
     // Associated resources stay at their recorded scope, never cloned into a paper.
     const related = coverageRows(snapshotDocuments, identities, assessments).filter(other =>
@@ -473,6 +482,15 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         control.textContent = 'Outdated content unavailable'; control.disabled = true;
       }
       summary.append(control);
+    }
+    if (allRows.some(row => [...row.states.values()].some(states => states.includes('duplicated')))) {
+      summary.append(button('Review duplicates', () => {
+        for (const id of ['source-search', 'source-filter', 'catalogue-syllabus', 'catalogue-year']) $(id).value = '';
+        $('catalogue-status').value = 'duplicated';
+        $('catalogue-view').value = 'list';
+        render();
+        $('source-list').querySelector('button')?.focus();
+      }));
     }
     const matchingDocs = new Set(visible.flatMap(({row, cells}) => cells.flatMap(k => row.cells.get(k) ?? [])));
     $('catalogue-count').textContent = `${matchingDocs.size} documents · ${visible.length} scopes`;
