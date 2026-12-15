@@ -534,6 +534,7 @@ function clearPreview() {
   imageURLs = [];
   questionDetail = undefined;
   focusedPart = "";
+  $("question-paper").textContent = "";
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
@@ -547,6 +548,7 @@ function preview(question) {
   if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
+  $("question-paper").textContent = question.entries.map(({paper}) => paperLabel(paper)).join(" / ") || question.name;
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
