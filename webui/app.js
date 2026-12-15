@@ -21,6 +21,7 @@ installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
+let debuggerURL;
 let saved;
 let catalogue;
 let documents = [];
@@ -203,54 +204,35 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
-function debuggerOverlayControl(source, page = null) {
-  const native = location.hostname === "127.0.0.1" && new URLSearchParams(location.search).get("engine") === "native";
+function debuggerOverlayControl(source, question) {
   const bank = saved;
-  if (source.kind !== "question_paper" || (!native && (!bank?.dbHandle || !source.id))) return;
+  if (source.kind !== "question_paper" || !bank?.dbHandle || !source.id || !question?.revision) return;
   const wrap = element("div", "", "source-link actions-inline");
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
-  const label = `Open debugger PDF for ${source.name}${page ? ` page ${page}` : ""}`;
+  const label = `Generate debugger PDF for question ${question.label}`;
   const control = button("\u{1F41B}", async () => {
-    const tab = window.open("about:blank", "_blank");
-    if (!tab) {
-      state.textContent = "Allow pop-ups to open the debugger PDF.";
-      return;
-    }
-    tab.opener = null;
     control.disabled = true;
     state.textContent = "Generating debugger PDF…";
     try {
       let file = source.file ?? bank?.matches.get(source.sha256);
       if (!file && bank) file = await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable.");
-      let pdf;
-      if (native) {
-        const response = await fetch("/_peep/debug-overlay", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/pdf",
-            "X-Peep-API": "1",
-            "X-Peep-Filename": source.name,
-          },
-          body: file,
-        });
-        if (!response.ok) throw new Error(await response.text());
-        pdf = await response.blob();
-      } else {
-        const image = await (await bank.dbHandle.getFile()).arrayBuffer();
-        pdf = await databaseClient.debugPdf(image, file, source.id);
-      }
-      if (tab.closed) {
-        state.textContent = "Debugger tab closed.";
-        return;
-      }
-      const url = URL.createObjectURL(pdf);
-      tab.location.replace(url + (page ? `#page=${page}` : ""));
-      state.textContent = "Debugger PDF opened.";
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const image = await (await bank.dbHandle.getFile()).arrayBuffer();
+      const pdf = await databaseClient.debugPdf(image, file, source.id, question.revision);
+      if (!wrap.isConnected) return;
+      if (debuggerURL) URL.revokeObjectURL(debuggerURL);
+      debuggerURL = URL.createObjectURL(pdf);
+      const open = element("a", "Open debugger PDF");
+      open.href = debuggerURL;
+      open.target = "_blank";
+      open.rel = "noopener";
+      const download = element("a", "Download");
+      download.href = debuggerURL;
+      download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
+      state.replaceChildren(open, " · ", download);
+      open.focus();
     } catch (error) {
-      tab.close();
       state.textContent = `Could not generate debugger PDF: ${error.message}`;
     } finally {
       control.disabled = false;
@@ -262,7 +244,7 @@ function debuggerOverlayControl(source, page = null) {
   return wrap;
 }
 
-function sourceControl(source, page = null) {
+function sourceControl(source, page = null, question = null) {
   const isPdf = !source.media_type || source.media_type === "application/pdf";
   const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
   const file = source.file ?? saved?.matches.get(source.sha256);
@@ -271,7 +253,7 @@ function sourceControl(source, page = null) {
     const link = pdfLink(file, label, page);
     if (!isPdf) link.download = source.name;
     wrap.append(link);
-    const debuggerOverlay = debuggerOverlayControl(source, page);
+    const debuggerOverlay = debuggerOverlayControl(source, question);
     if (debuggerOverlay) wrap.append(debuggerOverlay);
     return wrap;
   }
@@ -288,7 +270,7 @@ function sourceControl(source, page = null) {
         if (!isPdf) link.download = source.name;
         wrap.classList.add("actions-inline");
         wrap.replaceChildren(link);
-        const debuggerOverlay = debuggerOverlayControl(source, page);
+        const debuggerOverlay = debuggerOverlayControl(source, question);
         if (debuggerOverlay) wrap.append(debuggerOverlay);
         link.focus();
       } else {
@@ -544,12 +526,12 @@ function renderMaterial() {
   const paperIds = question.entries.map(({ paper }) => paperKey(paper));
   const series = question.entries.map(({ paper }) => seriesKey(paper));
   const associated = (source) => source.papers.some((key) => paperIds.includes(key));
-  const showSources = (sources, page = null, includeState = false) => {
+  const showSources = (sources, page = null, includeState = false, debugQuestion = null) => {
     for (const source of sources) {
       const item = element("div", "", "material-source");
       item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
-      item.append(sourceControl(source, page));
+      item.append(sourceControl(source, page, debugQuestion));
       const extraction = extractionControl(source);
       if (extraction) item.append(extraction);
       panel.append(item);
@@ -558,7 +540,7 @@ function renderMaterial() {
   if (material === "source") {
     const original = documents.find((source) => source.sha256 === question.original);
     const sources = original ? [original] : documents.filter((source) => source.kind === "question_paper" && associated(source));
-    if (sources.length) showSources(sources, original ? detail.page : null);
+    if (sources.length) showSources(sources, original ? detail.page : null, false, original ? question : null);
     else panel.append(element("p", "No original is linked to this question.", "muted"));
     if (detail.run) {
       const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;

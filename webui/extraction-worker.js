@@ -90,13 +90,14 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         python.globals.set("_image", new Uint8Array(request.image));
         python.globals.set("_pdf", new Uint8Array(request.data));
         python.globals.set("_document_id", request.documentId);
+        python.globals.set("_revision_id", request.revisionId);
         try {
-          python.runPython("from importers.browser_api import debug_pdf\n_overlay = debug_pdf(bytes(_pdf), bytes(_image), _document_id)");
+          python.runPython("from importers.browser_api import debug_pdf\n_overlay = debug_pdf(bytes(_pdf), bytes(_image), _document_id, _revision_id)");
           const overlay = python.globals.get("_overlay");
           try { result = { pdf: overlay.toJs() }; }
           finally { overlay.destroy(); }
         } finally {
-          for (const name of ["_image", "_pdf", "_document_id", "_overlay"]) {
+          for (const name of ["_image", "_pdf", "_document_id", "_revision_id", "_overlay"]) {
             if (python.globals.has(name)) python.globals.delete(name);
           }
         }

@@ -7,6 +7,7 @@ import base64
 from contextlib import closing
 import hashlib
 import importlib.metadata
+from itertools import groupby
 import json
 from pathlib import Path
 import sqlite3
@@ -155,8 +156,8 @@ def extract_document(data, filename, *, scheme_data=None, scheme_filename=None, 
     return result
 
 
-def debug_pdf(data, image, document_id):
-    """Draw the library's recorded source regions onto a copy of the original."""
+def debug_pdf(data, image, document_id, revision_id):
+    """Render the saved question's source regions over cropped original pages."""
     import pymupdf
 
     with closing(sqlite3.connect(":memory:")) as conn:
@@ -168,16 +169,43 @@ def debug_pdf(data, image, document_id):
         if source is None or source[0] != hashlib.sha256(data).hexdigest():
             raise ValueError("The PDF does not match the recorded question paper.")
         regions = conn.execute(
-            """SELECT DISTINCT page_index, x0, y0, x1, y1 FROM source_region
-               WHERE document_id=? ORDER BY page_index""", (document_id,),
+            """WITH parts AS (SELECT id FROM question_part WHERE revision_id=?),
+                      regions AS (
+                          SELECT ps.region_id, 'part' AS kind FROM part_source ps JOIN parts p ON p.id=ps.part_id
+                          UNION
+                          SELECT bs.region_id, b.kind FROM block_source bs
+                          JOIN content_block b ON b.id=bs.block_id JOIN parts p ON p.id=b.part_id
+                      )
+               SELECT DISTINCT sr.page_index, sr.x0, sr.y0, sr.x1, sr.y1, r.kind
+               FROM regions r JOIN source_region sr ON sr.id=r.region_id
+               WHERE sr.document_id=? ORDER BY sr.page_index""", (revision_id, document_id),
         ).fetchall()
     if not regions:
-        raise ValueError("This question paper has no saved source regions. Extract it first.")
-    with pymupdf.open(stream=data, filetype="pdf") as pdf:
-        layer = pdf.add_ocg("Peep source regions")
-        for index, *bounds in regions:
-            pdf[index].draw_rect(pymupdf.Rect(bounds), color=(0.8, 0.2, 0), width=0.65, oc=layer)
-        return pdf.tobytes(garbage=3, deflate=True)
+        raise ValueError("This question has no saved source regions in this PDF.")
+    with pymupdf.open(stream=data, filetype="pdf") as source, pymupdf.open() as output:
+        layer = output.add_ocg("Peep source regions")
+        for index, rows in groupby(regions, key=lambda row: row[0]):
+            original = source[index]
+            original.set_rotation(0)  # Stored geometry uses unrotated page coordinates.
+            crop = pymupdf.Rect()
+            boxes = []
+            for _, x0, y0, x1, y1, kind in rows:
+                box = pymupdf.Rect(x0, y0, x1, y1) & original.rect
+                if not box.is_empty:
+                    crop |= box
+                    boxes.append((box, kind))
+            if not boxes:
+                continue
+            crop = (crop + (-6, -6, 6, 6)) & original.rect
+            page = output.new_page(width=crop.width, height=crop.height)
+            page.show_pdf_page(page.rect, source, index, clip=crop)
+            for box, kind in boxes:
+                local = box - (crop.x0, crop.y0, crop.x0, crop.y0)
+                color = (0.2, 0.45, 0.8) if kind == "part" else (0.8, 0.2, 0)
+                page.draw_rect(local, color=color, width=0.65, oc=layer)
+        if not len(output):
+            raise ValueError("The saved source regions fall outside the PDF pages.")
+        return output.tobytes(garbage=3, deflate=True)
 
 
 def _restore_result(conn, library, prior):
