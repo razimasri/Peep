@@ -203,6 +203,29 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
+async function drawDebuggerVector(context, bank, asset, box, scale) {
+  const file = await bank.files.repositoryFile(asset.path);
+  if (!file) throw new Error(`Saved SVG unavailable: ${asset.path}`);
+  const url = URL.createObjectURL(new Blob([file], { type: "image/svg+xml" }));
+  try {
+    const svg = new Image();
+    svg.src = url;
+    await svg.decode();
+    const [x0, y0, x1, y1] = box;
+    const width = (x1 - x0) * scale, height = (y1 - y0) * scale;
+    if (width <= 0 || height <= 0) return;
+    const overlay = element("canvas");
+    overlay.width = Math.ceil(width);
+    overlay.height = Math.ceil(height);
+    const ink = overlay.getContext("2d");
+    ink.drawImage(svg, 0, 0, overlay.width, overlay.height);
+    ink.globalCompositeOperation = "source-in";
+    ink.fillStyle = "#f06400";
+    ink.fillRect(0, 0, overlay.width, overlay.height);
+    context.drawImage(overlay, x0 * scale, y0 * scale, width, height);
+  } finally { URL.revokeObjectURL(url); }
+}
+
 function debuggerOverlayControl(source, question) {
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
@@ -227,42 +250,65 @@ function debuggerOverlayControl(source, question) {
       if (!file) throw new Error("Original unavailable.");
       const detail = await bank.readQuestion(question.revision);
       const regions = [];
+      const vectors = new Map();
+      function addVector(asset, region) {
+        if (asset?.media_type !== "image/svg+xml" || region?.document !== source.id) return;
+        vectors.set(JSON.stringify([asset.path, region.page, region.box]), { asset, ...region });
+      }
       function collect(parts) {
         for (const part of parts) {
           for (const block of [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)]) {
             for (const region of block.regions ?? []) {
               if (region.document === source.id) regions.push(region);
             }
+            const components = (block.components ?? []).filter(component =>
+              component.kind === "vector" && component.asset?.media_type === "image/svg+xml");
+            for (const { asset, region } of components) addVector(asset, region);
+            if (!components.length && block.regions?.length === 1) addVector(block.asset, block.regions[0]);
           }
           collect(part.parts);
         }
       }
       collect(detail.parts);
-      if (!regions.length) throw new Error("No saved source regions for this question.");
+      const pages = [...new Set([...regions, ...vectors.values()].map(region => region.page))].sort((a, b) => a - b);
+      if (!pages.length) throw new Error("No saved source regions for this question.");
       const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
       const loadingTask = pdfjs.getDocument({ data: await file.arrayBuffer() });
       try {
-      const pdf = await loadingTask.promise;
-      const view = element("div");
-      for (const index of [...new Set(regions.map(region => region.page))].sort((a, b) => a - b)) {
-        const page = await pdf.getPage(index + 1);
-        const viewport = page.getViewport({ scale: 1.5, rotation: 0 });
-        const canvas = element("canvas");
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        canvas.style.maxWidth = "100%";
-        canvas.style.height = "auto";
-        const context = canvas.getContext("2d");
-        await page.render({ canvasContext: context, viewport }).promise;
-        context.strokeStyle = "#cc3300";
-        context.lineWidth = 1.5;
-        for (const { box } of regions.filter(region => region.page === index)) {
-          context.strokeRect(box[0] * 1.5, box[1] * 1.5, (box[2] - box[0]) * 1.5, (box[3] - box[1]) * 1.5);
+        const pdf = await loadingTask.promise;
+        const view = element("div");
+        const failures = [];
+        const scale = 1.5;
+        for (const index of pages) {
+          if (!dialog.open) return;
+          const page = await pdf.getPage(index + 1);
+          const viewport = page.getViewport({ scale, rotation: 0 });
+          const canvas = element("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          canvas.style.maxWidth = "100%";
+          canvas.style.height = "auto";
+          const context = canvas.getContext("2d");
+          await page.render({ canvasContext: context, viewport }).promise;
+          context.strokeStyle = "#cc3300";
+          context.lineWidth = 1.5;
+          for (const { box: [x0, y0, x1, y1] } of regions.filter(region => region.page === index)) {
+            context.strokeRect(x0 * scale, y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale);
+          }
+          for (const { asset, box, page } of vectors.values()) {
+            if (page !== index) continue;
+            try { await drawDebuggerVector(context, bank, asset, box, scale); }
+            catch (error) { failures.push(error.message); }
+          }
+          view.append(element("p", `Page ${index + 1}`), canvas);
         }
-        view.append(element("p", `Page ${index + 1}`), canvas);
-      }
-      state.replaceChildren(view);
+        const legend = vectors.size
+          ? "Captured SVG artwork is redrawn in orange."
+          : "No captured SVG artwork is stored for this question.";
+        view.prepend(element("p", legend));
+        for (const message of failures) view.prepend(element("p", `Could not redraw SVG: ${message}`));
+        state.replaceChildren(view);
       } finally {
         await loadingTask.destroy();
       }

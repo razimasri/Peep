@@ -256,7 +256,8 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
 In a question's **Source** panel, use the bug icon beside **Open PDF** to
 open the debugger view. It displays the original pages with the selected
-question's saved block regions outlined, including continuation pages.
+question's saved block regions outlined, including continuation pages. Saved
+SVG artwork is redrawn in orange at its recorded position.
 
 In **Catalogue**, select **Review duplicates**, open a document in a competing
 source group, choose which original to keep, and select **Delete selected
