@@ -10,7 +10,7 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
 import { publishImport, publishRemovedDocuments } from "./library-storage.js";
-import { ExtractionClient } from "./extraction-client.js";
+import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";

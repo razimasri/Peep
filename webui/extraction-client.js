@@ -11,6 +11,8 @@ export class ExtractionClient {
   start() {
     if (this.worker) return;
     const url = new URL("./extraction-worker.js", import.meta.url);
+    // Refresh the worker script when the client and worker message contract changes.
+    url.searchParams.set("transport", "question-debug-pdf");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
