@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 from importers.browser_api import extract_document
 from importers.extraction_versions import COMPONENTS
-from importers.library import append_import, prepare_image
-from importers.maintenance import scan, record_failure
+from importers.library import LibrarySession, append_import, prepare_image
+from importers.maintenance import scan, record_failure, plan_image, current_candidate
 from synthetic_paper import question_pdf, scheme_pdf, written_pdf
 from test_scheme_lifecycle import structured_question_pdf, historical_scheme_pdf
 from tagged_pdf import tagged_question_pdf
@@ -49,6 +49,48 @@ class MaintenanceTests(unittest.TestCase):
             append_import(conn, result['records'], sources, record_times=result['record_times'])
             conn.execute("UPDATE extraction_run SET components_json='{}'")
         return conn, sources
+
+    def test_targeted_plan_includes_required_paper_but_not_unrelated_schemes(self):
+        conn, _ = self.bank(pair=True)
+        ids = {c['kind']: c['document_id'] for c in scan(conn)}
+        paper, scheme = ids['question_paper'], ids['mark_scheme']
+        plan = plan_image(conn.serialize(), requested=[scheme])
+        self.assertEqual(plan, scan(conn, requested=[scheme]))
+        self.assertTrue(next(c for c in plan if c['manual'])['blocked'])
+        # A full scan would parse this unrelated invalid run configuration.
+        conn.execute("UPDATE extraction_run SET configuration_json='[]' WHERE document_id=?", (scheme,))
+        candidate, = plan_image(conn.serialize(), requested=[paper])
+        self.assertEqual(candidate['document_id'], paper)
+        self.assertEqual(current_candidate(conn, candidate), candidate)
+
+    def test_session_reuse_external_change_and_unpublished_checkpoint(self):
+        conn, _ = self.bank()
+        original = conn.serialize()
+        with closing(LibrarySession()) as session:
+            session.load(original)
+            before = session.digest
+            connection = session.conn
+            session.load(None, before)
+            candidate, = session.plan({}, [])
+            checkpoint, _ = session.prepare(dict(maintenance_failure=dict(candidate=candidate, state="running")))
+            self.assertIs(session.conn, connection)
+            self.assertNotEqual(before, session.digest)
+            with self.assertRaisesRegex(ValueError, 'expired'):
+                session.load(None, before)
+            # Failed filesystem publication leaves the old image authoritative.
+            session.load(original)
+            self.assertEqual(before, session.digest)
+            self.assertIsNot(connection, session.conn)
+            with self.assertRaisesRegex(ValueError, 'hash mismatch'):
+                session.load(checkpoint, before)
+            session.load(checkpoint)
+            self.assertEqual(session.conn.execute("SELECT state FROM whiskers_job").fetchone(), ('running',))
+            with self.assertRaisesRegex(ValueError, 'inputs changed'):
+                session.prepare(dict(maintenance_failure=dict(candidate=dict(candidate, signature='stale'))))
+            self.assertIsNone(session.conn)
+            self.assertIsNone(session.digest)
+            session.load(original)
+            self.assertEqual(session.plan({}, []), [candidate])
 
     def test_success_retains_ids_and_old_revisions_and_survives_reopen(self):
         conn, sources = self.bank()

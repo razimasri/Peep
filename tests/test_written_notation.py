@@ -14,6 +14,28 @@ from written_notation import (assignment_arrows, embedded_nuclides, embedded_rad
 
 
 class WrittenNotationTests(unittest.TestCase):
+    def test_fraction_between_prose_and_punctuation(self):
+        for suffix in (" .", "  ."):
+            with self.subTest(suffix=suffix):
+                part = Part("1", "")
+                lines = {}
+                for i, spans in enumerate([
+                        [("The chance is ", 10, 80, 20, 11), ("10", 82, 90, 24, 8)],
+                        [("1", 84, 88, 15, 8), (suffix, 91, 97, 20, 11)]]):
+                    lines[i] = {"spans": [dict(text=t, font="Demo", size=size, origin=(x, y),
+                                                bbox=(x, y-size*.8, end, y+size*.2))
+                                           for t, x, end, y, size in spans]}
+                    block = Block("text", (spans[0][1], 9, spans[-1][2], 26), (i,))
+                    part.blocks[0].append(block)
+                    part.text_overrides[id(block)] = "".join(s[0] for s in spans)
+                bar = {"rect": pymupdf.Rect(81, 17, 91, 17.4), "seqno": 1}
+                self.assertEqual(stacked_numeric_fractions(SimpleNamespace(number=0), lines, {1: part}, []), set())
+                self.assertEqual(len(part.blocks[0]), 2)
+                self.assertEqual(stacked_numeric_fractions(SimpleNamespace(number=0), lines, {1: part}, [bar]), {1})
+                block, = part.blocks[0]
+                self.assertEqual(part.text_overrides[id(block)], "The chance is 1/10.")
+                self.assertEqual(part.formulas[id(block)][0][:3], (14, 18, r"\frac{1}{10}"))
+
     def test_unit_power_and_separately_painted_quantity(self):
         blocks = [Block("text", box, (i,)) for i, box in enumerate(
             [(10, 12, 40, 22), (20, 12, 25, 22), (41, 10, 65, 22)])]

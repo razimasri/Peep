@@ -33,6 +33,13 @@ class Part:
     formulas: dict = field(default_factory=dict)
     choices: tuple = ()
 
+    def discard_removed_content(self):
+        """Retire identity keys before artwork can reuse a consumed block's ID."""
+        live = {id(block) for page in self.blocks.values() for block in page}
+        for mapping in (self.text_overrides, self.formulas):
+            for key in mapping.keys() - live:
+                del mapping[key]
+
 
 def reference_page(data):
     lines = [line["text"] for line in data["lines"].values()]
@@ -604,6 +611,7 @@ def page_artwork(page, plumber_page, boundaries, lines, paths, excluded=(), marg
                 table_has_leaders and set(item.lines).intersection(ids) and within(box, item.box)
             )) or (item.kind != "response_space" and not set(item.lines).intersection(ids))
         ] + [block]
+        part.discard_removed_content()
         part.text_overrides[id(block)] = "\n".join(normalize(lines[n]) for n in ids)
 
     graphics = defaultdict(list)

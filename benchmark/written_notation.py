@@ -336,6 +336,48 @@ def embedded_radicals(page, lines, glyphs, parts, paths):
     return excluded
 
 
+def prose_fraction(part, blocks, lines, bar):
+    """Recover a fraction whose two halves are embedded in separate prose runs."""
+    above, below = [], []
+    for block in blocks:
+        if (block.kind != "text" or block.owner or len(block.lines) != 1
+                or id(block) in part.formulas or not block.box[1] <= bar.y0 <= block.box[3]):
+            continue
+        spans = lines[block.lines[0]]["spans"]
+        if len(spans) != 2:
+            continue
+        value = part.text_overrides.get(id(block), "").strip()
+        for number, neighbour in (spans, spans[::-1]):
+            digits = number["text"].strip()
+            if not digits.isdecimal() or number["size"] >= .85 * neighbour["size"]:
+                continue
+            box = number["bbox"]
+            if not (bar.x0 - 1 <= box[0] < box[2] <= bar.x1 + 1
+                    and abs(centre(box)[0] - centre(bar)[0]) < number["size"] * .25):
+                continue
+            y = number["origin"][1]
+            if (bar.y0 - number["size"] < y < bar.y0 and number is spans[0]
+                    and re.fullmatch(r"\d+\s*[.,;:!?]", value)):
+                above.append((block, number, digits, value[-1]))
+            if (bar.y1 < y < bar.y1 + number["size"] * 1.5 and number is spans[1]
+                    and value.endswith(digits) and re.search(r"[^\W\d_]\s+$", value[:-len(digits)])):
+                below.append((block, number, digits, value[:-len(digits)]))
+    if len(above) != 1 or len(below) != 1:
+        return False
+    tail, top, numerator, punctuation = above[0]
+    base, bottom, denominator, prefix = below[0]
+    fraction = numerator + "/" + denominator
+    area = union([top["bbox"], bottom["bbox"], tuple(bar)])
+    base.box = union([base.box, tail.box])
+    base.lines += tail.lines
+    blocks.remove(tail)
+    part.text_overrides.pop(id(tail))
+    part.text_overrides[id(base)] = prefix + fraction + punctuation
+    part.formulas[id(base)] = [(len(prefix), len(prefix) + len(fraction),
+                               rf"\frac{{{numerator}}}{{{denominator}}}", area, top["font"], top["size"])]
+    return True
+
+
 def stacked_numeric_fractions(page, lines, parts, paths):
     """Reconstruct numeric expressions separated by a painted fraction bar."""
     excluded = set()
@@ -345,6 +387,9 @@ def stacked_numeric_fractions(page, lines, parts, paths):
             continue
         for part in parts.values():
             blocks = part.blocks[page.number]
+            if prose_fraction(part, blocks, lines, box):
+                excluded.add(path["seqno"])
+                break
             rows = [[], []]
             for block in blocks:
                 if block.kind != "text" or block.owner is not None or len(block.lines) != 1:
@@ -525,4 +570,5 @@ def page_notation(page, lines, glyphs, boundaries, paths):
                     elif value == original:
                         part.text_overrides[id(block)] = styled
         join_raised_powers(part.blocks[page.number], lines, glyphs, part.text_overrides)
+        part.discard_removed_content()
     return excluded

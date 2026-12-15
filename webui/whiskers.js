@@ -1,6 +1,6 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
-import { element, setActivityCount } from './ui.js';
+import { digest, element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
 import { originalSnapshot } from './bank-files.js';
 import { readFileSnapshot } from './file-snapshot.js';
@@ -27,12 +27,14 @@ export function installWhiskers({ busy, refresh }) {
   const accessed = {};
   const client = new ExtractionClient(({ phase }) => {
     if (!running || interruption) return;
-    phaseLabel = ({ loading_runtime: 'Loading extraction engine', loading_dependencies: 'Loading extraction tools',
-      ready: 'Preparing document', classifying: 'Identifying document', extracting: 'Extracting document',
+    phaseLabel = ({ native_extraction: 'Extracting with local Python',
+      loading_runtime: 'Loading extraction engine', loading_dependencies: 'Loading extraction tools',
+      ready: activeName ? 'Preparing document' : 'Planning library updates',
+      classifying: 'Identifying document', extracting: 'Extracting document',
       serializing: 'Preparing extracted content' })[phase] || phase.replaceAll('_', ' ');
     diagnostic = [activeName, phase.replaceAll('_', ' ')].filter(Boolean).join(' · ');
     render();
-  });
+  }, { keepAlive: true });
   function render() {
     const changeBank = document.getElementById('change-bank');
     const blocksSwitch = running && (!skippable || !!interruption);
@@ -47,6 +49,9 @@ export function installWhiskers({ busy, refresh }) {
     }
     for (const job of requests.values()) {
       const position = queued.indexOf(job);
+      if (job.state === 'Running' && job.id === activeId) job.note.textContent = phaseLabel;
+      if (position >= 0 && !activeName) job.note.textContent = paused ? 'Queued · Updates paused'
+        : position === 0 && running ? phaseLabel || activity : 'Queued';
       job.up.disabled = position <= 0;
       job.down.disabled = position < 0 || position === queued.length - 1;
       job.controls.hidden = position < 0;
@@ -59,7 +64,7 @@ export function installWhiskers({ busy, refresh }) {
     document.getElementById('whiskers-active').textContent = activeName ? `Processing ${activeName}` : '';
     document.getElementById('whiskers-progress').hidden = !activeName;
     const phase = document.getElementById('whiskers-phase');
-    phase.hidden = !activeName;
+    phase.hidden = !activeName && !(running && phaseLabel);
     phase.textContent = phaseLabel || 'Preparing document';
     const ready = candidates.filter(c => !c.manual && !skipped.has(c.document_id) && !c.failure && !c.blocked).length;
     const waiting = candidates.filter(c => !c.manual && !c.failure && c.blocked).length;
@@ -137,7 +142,7 @@ export function installWhiskers({ busy, refresh }) {
     activeId = candidate.document_id;
     activeName = candidate.name;
     activity = 'Updating library…';
-    phaseLabel = 'Preparing document';
+    phaseLabel = 'Saving extraction checkpoint';
     diagnostic = candidate.name;
     render();
     let stage = 'Starting maintenance checkpoint';
@@ -158,6 +163,8 @@ export function installWhiskers({ busy, refresh }) {
       const sourceDocument = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
       if (!sourceDocument) throw new Error('This document changed. Refresh the catalogue and try again.');
       stage = 'Reading the original PDF';
+      phaseLabel = stage;
+      render();
       let source = await original(sourceDocument);
       checkSkipped();
       let scheme = null, prior = null, options = candidate.options;
@@ -243,7 +250,7 @@ export function installWhiskers({ busy, refresh }) {
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
     const signature = () => JSON.stringify([file.size, file.lastModified, client.sourceHash, ids]);
-    if (signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure && !c.blocked))) {
+    if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure && !c.blocked))) {
       return candidates;
     }
     let retry = false;
@@ -251,35 +258,46 @@ export function installWhiskers({ busy, refresh }) {
       if (retry) file = await bank.dbHandle.getFile();
       retry = true;
       return file;
-    }, 'library database');
+    }, 'library database', { bytes: true });
     const observed = clock;
-    const result = await client.planMaintenance(await snapshot.arrayBuffer(), accessed, ids);
-    planKey = signature();
+    const baseline = client.libraryDigest ? await digest(snapshot) : undefined;
+    const result = await client.planMaintenance(snapshot, accessed, ids, baseline);
+    planKey = ids.length ? undefined : signature();
     plannedClock = observed;
     return result;
   }
   async function tick() {
     if (running || !bank?.dbHandle || paused) return;
     running = true;
+    let replan = false;
+    phaseLabel = queuedRequests().length ? 'Waiting for the current document' : '';
     render();
     try {
       if (await bank.handle.queryPermission({ mode: 'readwrite' }) !== 'granted') {
         activity = 'Write access required';
         return;
       }
-      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: true }, async lock => {
+      // Join the same FIFO document lock as intake. An explicit request
+      // gets the next safe boundary, even during a long streaming import.
+      const manual = queuedRequests().length > 0;
+      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual }, async lock => {
         if (!lock) { activity = 'Extraction running in another tab'; return; }
-        if (busy()) { activity = 'Waiting for import'; return; }
+        if (busy(manual)) { activity = 'Waiting for import'; return; }
+        phaseLabel = 'Checking extraction engine';
+        render();
         await checkExtractor();
         if (paused) return;
         const jobs = queuedRequests();
+        phaseLabel = jobs.length ? 'Checking requested documents and dependencies' : 'Checking library';
+        render();
         candidates = await plan(jobs);
         if (jobs.length !== queuedRequests().length || jobs.some((job, i) => queuedRequests()[i] !== job)) {
           activity = 'Updating queue…';
+          replan = true;
           return;
         }
         if (paused) return;
-        if (busy()) { activity = 'Waiting for import'; return; }
+        if (busy(jobs.length > 0)) { activity = 'Waiting for import'; return; }
         const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
         const pending = new Map();
         for (const job of jobs) {
@@ -318,7 +336,7 @@ export function installWhiskers({ busy, refresh }) {
           activity = candidates.some(c => !c.manual && !skipped.has(c.document_id)) ? 'Needs attention' : 'Up to date for this session';
           return;
         }
-        if (request) setRequest(request, 'Extracting');
+        if (request) setRequest(request, 'Running');
         try {
           planKey = undefined;
           await run(candidate);
@@ -331,7 +349,7 @@ export function installWhiskers({ busy, refresh }) {
             if (request) {
               if (reason === 'skip') setRequest(request, 'Skipped', 'Skipped for this library session');
               else {
-                setRequest(request, 'Queued', reason === 'switch' ? 'Stopped to change library' : 'Interrupted by a newer request');
+                setRequest(request, 'Queued', 'Stopped to change library');
                 requests.delete(request.id);
                 requests.set(request.id, request);
               }
@@ -344,9 +362,9 @@ export function installWhiskers({ busy, refresh }) {
             await publishMaintenanceState(bank, client, candidate, 'failed', error.message);
           }
         }
-        candidates = await plan();
-        activity = candidates.some(c => !skipped.has(c.document_id) && !c.failure && !c.blocked) ? 'Automatic updates queued'
-          : candidates.some(c => !skipped.has(c.document_id)) ? 'Needs attention' : 'Up to date for this session';
+        // Replan once on the next tick, with the latest manual requests.
+        replan = true;
+        activity = 'Checking remaining updates';
       });
     } catch (error) {
       issue = error.message;
@@ -357,12 +375,12 @@ export function installWhiskers({ busy, refresh }) {
       skippable = false;
       activeId = undefined;
       activeName = '';
+      phaseLabel = '';
       diagnostic = '';
       render();
       for (const resolve of stopped.splice(0)) resolve();
       const pending = queuedRequests().length || candidates.some(c => !c.manual && !skipped.has(c.document_id) && !c.failure && !c.blocked);
-      if (paused || !pending) client.cancel();
-      if (!paused) schedule(pending ? 1500 : 15000);
+      if (!paused) schedule(replan && queuedRequests().length ? 0 : replan || pending ? 1500 : 15000);
     }
   }
   render();
@@ -379,7 +397,7 @@ export function installWhiskers({ busy, refresh }) {
       document.getElementById('whiskers-diagnostics').open = false;
       for (const key of Object.keys(accessed)) delete accessed[key];
       activity = next.dbHandle ? 'Checking library' : 'Read-only library';
-      render(); schedule();
+      render(); schedule(0);
     },
     request(source) {
       const current = bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
@@ -421,16 +439,7 @@ export function installWhiskers({ busy, refresh }) {
       requestList.prepend(row);
       requests.set(source.id, job);
       setRequest(job, 'Queued');
-      if (extracting && !interruption) {
-        // Put the new request ahead of any previously queued requests.
-        const older = [...requests.entries()].filter(([id]) => id !== source.id);
-        requests.clear();
-        requests.set(source.id, job);
-        for (const [id, queued] of older) requests.set(id, queued);
-        interruption = 'priority';
-        phaseLabel = 'Switching to requested document';
-        client.cancel('Interrupted for a requested extraction.');
-      }
+      if (activeName) setRequest(job, 'Queued', 'Waiting for ' + activeName);
       render();
       if (!running && !paused) schedule(0);
       return '';

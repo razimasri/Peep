@@ -1,6 +1,7 @@
 // Transport only. All extraction and classification belongs to Python.
 export class ExtractionClient {
-  constructor(onProgress = () => {}) {
+  constructor(onProgress = () => {}, { keepAlive = false } = {}) {
+    this.keepAlive = keepAlive;
     this.onProgress = onProgress;
     this.sequence = 0;
     this.generation = 0;
@@ -17,6 +18,7 @@ export class ExtractionClient {
       const pending = this.pending.get(data.id);
       if (!pending) return;
       this.pending.delete(data.id);
+      if (data.libraryDigest !== undefined) this.libraryDigest = data.libraryDigest;
       this.releaseWhenIdle();
       if (data.type === "error") {
         const error = new Error(data.message);
@@ -28,11 +30,12 @@ export class ExtractionClient {
   }
 
   releaseWhenIdle() {
-    if (this.pending.size) return;
+    if (this.keepAlive || this.pending.size) return;
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => {
       this.worker?.terminate();
       this.worker = null;
+      this.libraryDigest = undefined;
     }, 30000);
   }
 
@@ -47,18 +50,56 @@ export class ExtractionClient {
     });
   }
 
-  prepareLibrary(image, publication) {
-    return this.request("prepare_library", { image, publication }, [image]);
+  libraryRequest(type, image, fields, baseline) {
+    const reuse = baseline && baseline === this.libraryDigest && this.worker;
+    return this.request(type, { ...fields, baseline, image: reuse ? null : image }, reuse ? [] : [image]);
+  }
+  prepareLibrary(image, publication, baseline) {
+    return this.libraryRequest("prepare_library", image, { publication }, baseline);
   }
   initialize() { return this.request("initialize"); }
+  versions() { return this.request("versions"); }
   catalogueReferences(placements) { return this.request("catalogue_references", { placements }); }
-  planMaintenance(image, accessed, requested = []) {
-    return this.request("plan_maintenance", { image, accessed, requested }, [image]);
+  planMaintenance(image, accessed, requested = [], baseline) {
+    return this.libraryRequest("plan_maintenance", image, { accessed, requested }, baseline);
   }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
-  extract(file, scheme = null, options = {}) { return this.sendFile("extract", file, scheme, options); }
+  extract(file, scheme = null, options = {}) {
+    if (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('engine') === 'native') {
+      return this.nativeExtract(file, scheme, options);
+    }
+    return this.sendFile("extract", file, scheme, options);
+  }
+  async nativeExtract(file, scheme, options) {
+    const controller = new AbortController();
+    this.nativeRequest = controller;
+    this.onProgress({ phase: "native_extraction" });
+    try {
+      const source = this.sourceHash || (await (await fetch(new URL('./runtime/source-manifest.json', import.meta.url),
+        { signal: controller.signal, cache: 'no-cache' })).json()).sha256;
+      const header = new TextEncoder().encode(JSON.stringify({
+        filename: file.name, size: file.size, schemeFilename: scheme?.name, options, source,
+      }));
+      const length = new ArrayBuffer(4);
+      new DataView(length).setUint32(0, header.length);
+      const response = await fetch("/_peep/extract", {
+        method: "POST", mode: "same-origin", redirect: "error", signal: controller.signal,
+        headers: { "X-Peep-API": "1" },
+        body: new Blob([length, header, file, ...(scheme ? [scheme] : [])], { type: "application/octet-stream" }),
+      });
+      if (response.status === 409) throw new Error("Extractor versions changed. Restart the native server and refresh Peep.");
+      if (!response.ok) throw new Error(response.status === 404
+        ? "Start the local Peep server with --native or reopen without ?engine=native."
+        : "Local extraction failed (HTTP " + response.status + ").");
+      const result = await response.json();
+      if (result.api_version !== 1) throw new Error("Incompatible local extraction service.");
+      return result;
+    } finally {
+      if (this.nativeRequest === controller) this.nativeRequest = null;
+    }
+  }
   async sendFile(type, file, scheme, options) {
     const generation = this.generation;
     const data = await file.arrayBuffer();
@@ -68,8 +109,10 @@ export class ExtractionClient {
       schemeData ? [data, schemeData] : [data]);
   }
   cancel(message = "Extraction cancelled. The next request will start a fresh Python worker.") {
+    this.nativeRequest?.abort();
     clearTimeout(this.idleTimer);
     this.generation++;
+    this.libraryDigest = undefined;
     this.worker?.terminate();
     this.worker = null;
     for (const { reject } of this.pending.values()) reject(new Error(message));

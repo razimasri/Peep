@@ -38,7 +38,7 @@ try {
   inventory.close();
 
   const {installWhiskers} = await import("./whiskers.js");
-  const {publishImport} = await import("./library-storage.js");
+  const {publishImport, publishMaintenanceState} = await import("./library-storage.js");
   const {digest} = await import("./ui.js");
   const timeout = window.setTimeout;
   let tick, reads = 0, plans = 0, modified = 1;
@@ -77,6 +77,10 @@ try {
   idle.releaseWhenIdle();
   release();
   assert(terminated && !idle.worker, "idle worker retained");
+  release = null;
+  const warm = new ExtractionClient(undefined, {keepAlive:true});
+  warm.releaseWhenIdle();
+  assert(!release, "maintenance VM scheduled for idle termination");
   window.setTimeout = timeout;
 
   const file = new File(["original"], "test.pdf");
@@ -88,6 +92,30 @@ try {
   library.dbDirectory = {getFileHandle:async () => { throw new DOMException("", "NotFoundError"); }};
   library.files = {repositoryFile:async () => null};
   const client = {prepareLibrary:async () => ({image:new Uint8Array([2]), paths:{[sha256]:file.name}})};
+  for (const conflict of [false, true]) {
+    const original = new Uint8Array(4 * 65536).fill(8);
+    const image = original.slice();
+    image[0] = 1;
+    image[image.length - 1] = 2;
+    let db = new Blob([original]), written = 0, offset = 0, closed = false, aborted = false;
+    library.dbHandle = {name:"bank.sqlite", getFile:async () => db, createWritable:async options => {
+      assert(options.keepExistingData && options.mode === "exclusive", "unsafe checkpoint stream");
+      const staged = original.slice();
+      return {
+        seek:async pos => { offset = pos; }, truncate:async () => {},
+        write:async data => {
+          staged.set(data, offset); written += data.length;
+          if (conflict) db = new Blob(["external"]);
+        },
+        abort:async () => { aborted = true; },
+        close:async () => { closed = true; db = new Blob([staged]); },
+      };
+    }};
+    const error = await publishMaintenanceState(library, {prepareLibrary:async () => ({image})}, {}, "running").catch(e => e);
+    assert(written === 2 * 65536, "unchanged checkpoint chunks rewritten");
+    if (conflict) assert(error && aborted && !closed && await db.text() === "external", "external update lost");
+    else assert(!error && closed && await digest(db) === await digest(image), "checkpoint publication failed");
+  }
   for (const outcome of ["saved", "unchanged", "conflict", "reload"]) {
     let db = new Blob(["before"]), reloads = 0;
     library.reload = async () => { reloads++; if (outcome === "reload") throw Error("offline"); };

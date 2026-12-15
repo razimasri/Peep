@@ -9,12 +9,12 @@ import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
-import { publishImport } from "./library-storage.js";
+import { publishImport, publishRemovedDocuments } from "./library-storage.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
-import { button, diagnosticDetails, digest, element, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
@@ -32,6 +32,8 @@ let loaded = false;
 let storageError = "";
 let refreshSequence = 0;
 let renderSequence = 0;
+let currentComponentVersions;
+let componentVersionsPromise;
 let shownWorkspace;
 let copyingEarlierImports = false;
 const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("peep-question-bank") : null;
@@ -201,6 +203,47 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
+function debuggerOverlayControl(source) {
+  if (source.kind !== "question_paper" || new URL(location.href).searchParams.get("engine") !== "native") return;
+  const wrap = element("div", "", "source-link");
+  const state = element("span", "", "muted");
+  state.setAttribute("role", "status");
+  const control = button("Temporary debugger PDF", async () => {
+    control.disabled = true;
+    state.textContent = "Generating debugger PDF…";
+    try {
+      let file = source.file ?? saved?.matches.get(source.sha256);
+      if (!file && saved) file = await findOriginal(saved, source);
+      if (!file) {
+        state.textContent = "Original unavailable.";
+        return;
+      }
+      const response = await fetch("/_peep/debug-overlay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/pdf",
+          "X-Peep-API": "1",
+          "X-Peep-Filename": source.name,
+        },
+        body: file,
+      });
+      if (!response.ok) throw new Error(await response.text());
+      const pdf = await response.blob();
+      const url = URL.createObjectURL(pdf);
+      window.open(url, "_blank", "noopener");
+      state.textContent = "Debugger PDF opened.";
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (error) {
+      state.textContent = `Could not generate debugger PDF: ${error.message}`;
+    } finally {
+      control.disabled = false;
+    }
+  });
+  control.setAttribute("aria-label", `Generate temporary debugger PDF for ${source.name}`);
+  wrap.append(control, state);
+  return wrap;
+}
+
 function sourceControl(source, page = null) {
   const isPdf = !source.media_type || source.media_type === "application/pdf";
   const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
@@ -266,7 +309,12 @@ function extractionControl(source) {
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key), assessVersions: image => databaseClient.planMaintenance(image, {}),
-    getReferences: placements => databaseClient.catalogueReferences(placements) });
+    getReferences: placements => databaseClient.catalogueReferences(placements),
+    removeDuplicates: async ({ keepId, removeIds }) => {
+      const removedPaths = [...new Set(documents.filter(source => removeIds.includes(source.id)).map(source => source.path).filter(Boolean))];
+      await publishRemovedDocuments(saved, databaseClient, keepId, removeIds, removedPaths);
+      await refreshLibrary();
+    } });
   if (refresh) void catalogue.refresh();
   else catalogue.open();
 }
@@ -450,6 +498,20 @@ function preview(question) {
   renderMaterial();
 }
 
+function ensureComponentVersions() {
+  if (currentComponentVersions) return Promise.resolve(currentComponentVersions);
+  if (!componentVersionsPromise) {
+    componentVersionsPromise = databaseClient.versions().then((result) => {
+      currentComponentVersions = result.components ?? {};
+      return currentComponentVersions;
+    }).catch((error) => {
+      componentVersionsPromise = undefined;
+      throw error;
+    });
+  }
+  return componentVersionsPromise;
+}
+
 function renderMaterial() {
   const panel = $("material-content");
   panel.replaceChildren();
@@ -464,6 +526,8 @@ function renderMaterial() {
       item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
       item.append(sourceControl(source, page));
+      const debuggerOverlay = debuggerOverlayControl(source);
+      if (debuggerOverlay) item.append(debuggerOverlay);
       const extraction = extractionControl(source);
       if (extraction) item.append(extraction);
       panel.append(item);
@@ -476,10 +540,16 @@ function renderMaterial() {
     else panel.append(element("p", "No original is linked to this question.", "muted"));
     if (detail.run) {
       const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;
-      const record = diagnosticDetails("Extraction record", {
+      const recordReport = {
         profile: profile_key, importer_version, components: JSON.parse(components_json ?? "{}"),
         diagnostics: JSON.parse(diagnostics_json),
-      }, "Copy extraction record");
+      };
+      const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);
+      if (!currentComponentVersions) {
+        void ensureComponentVersions().then(() => {
+          if (questionDetail?.detail === detail) renderMaterial();
+        }).catch(() => {});
+      }
       panel.append(record);
     }
     return;
@@ -534,7 +604,9 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
   },
   maintenanceActive: () => whiskers.isBusy() });
 const explorer = createQuestionExplorer({ preview, clearPreview });
-const whiskers = installWhiskers({ busy: () => intake.isForegroundBusy() || copyingEarlierImports, refresh: publishChange });
+const whiskers = installWhiskers({
+  busy: manual => copyingEarlierImports || (!manual && intake.isForegroundBusy()), refresh: publishChange,
+});
 manageSavedBank({
   notify,
   canSwitch: () => !intake.isBusy() && !copyingEarlierImports && whiskers.canSwitch(),
