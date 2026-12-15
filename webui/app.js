@@ -203,12 +203,13 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
-function debuggerOverlayControl(source) {
+function debuggerOverlayControl(source, page = null) {
   if (source.kind !== "question_paper" || new URL(location.href).searchParams.get("engine") !== "native") return;
-  const wrap = element("div", "", "source-link");
+  const wrap = element("div", "", "source-link actions-inline");
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
-  const control = button("Temporary debugger PDF", async () => {
+  const label = page ? `Debug page ${page}` : "Debug PDF";
+  const control = button(label, async () => {
     control.disabled = true;
     state.textContent = "Generating debugger PDF…";
     try {
@@ -230,7 +231,7 @@ function debuggerOverlayControl(source) {
       if (!response.ok) throw new Error(await response.text());
       const pdf = await response.blob();
       const url = URL.createObjectURL(pdf);
-      window.open(url, "_blank", "noopener");
+      window.open(url + (page ? `#page=${page}` : ""), "_blank", "noopener");
       state.textContent = "Debugger PDF opened.";
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
@@ -239,7 +240,7 @@ function debuggerOverlayControl(source) {
       control.disabled = false;
     }
   });
-  control.setAttribute("aria-label", `Generate temporary debugger PDF for ${source.name}`);
+  control.setAttribute("aria-label", `Generate debugger overlay for ${source.name}${page ? ` page ${page}` : ""}`);
   wrap.append(control, state);
   return wrap;
 }
@@ -249,9 +250,13 @@ function sourceControl(source, page = null) {
   const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
   const file = source.file ?? saved?.matches.get(source.sha256);
   if (file) {
+    const wrap = element("div", "", "source-link actions-inline");
     const link = pdfLink(file, label, page);
     if (!isPdf) link.download = source.name;
-    return link;
+    wrap.append(link);
+    const debuggerOverlay = debuggerOverlayControl(source, page);
+    if (debuggerOverlay) wrap.append(debuggerOverlay);
+    return wrap;
   }
   if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
   const bank = saved;
@@ -264,7 +269,10 @@ function sourceControl(source, page = null) {
       if (match) {
         const link = pdfLink(match, label, page);
         if (!isPdf) link.download = source.name;
+        wrap.classList.add("actions-inline");
         wrap.replaceChildren(link);
+        const debuggerOverlay = debuggerOverlayControl(source, page);
+        if (debuggerOverlay) wrap.append(debuggerOverlay);
         link.focus();
       } else {
         state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
@@ -526,8 +534,6 @@ function renderMaterial() {
       item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
       item.append(sourceControl(source, page));
-      const debuggerOverlay = debuggerOverlayControl(source);
-      if (debuggerOverlay) item.append(debuggerOverlay);
       const extraction = extractionControl(source);
       if (extraction) item.append(extraction);
       panel.append(item);
