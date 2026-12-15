@@ -7,6 +7,7 @@ import { button, diagnosticDetails, digest, documentTypes, element, paperKey, pa
 
 const $ = (id) => document.getElementById(id);
 const phases = {
+  native_extraction: "Extracting with local Python",
   loading_runtime: "Starting Python runtime",
   loading_dependencies: "Waiting for extraction dependencies",
   ready: "Python runtime ready",

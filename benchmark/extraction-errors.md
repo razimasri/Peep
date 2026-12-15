@@ -35,6 +35,8 @@ originals by filename and SHA-256. The linked reports retain earlier findings.
 | Glyphs, fractions and responses | Same paper Q8 | Preserve π, both fractions, the standalone integer and five blanks separated by four less-than signs. | test_q8_glyphs_fractions_response |
 | Grids and powers | Same paper Q10 | Preserve the drawn shape, the quantity before cm² and the answer unit. Check the diagonal in the overlay. | test_q10_grids_powers |
 | Powers | Same paper Q12(a) | Attach detached exponents to letters and numbers in both differences of squares. | test_q12_powers |
+| Table and figure ownership | Same paper Q18(a) | A discarded table cell supplied a stray minus one to a later figure. Retain the value only in the table. | test_q18_table_label_ownership |
+| Inline fractions | Same paper Q23 | The denominator was attached to prose and the numerator to punctuation. Require a centred pair around a painted rule. Preserve 1/10 and the final full stop in both adapters. | test_q23_inline_fraction |
 
 ## Running the checks
 

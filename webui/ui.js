@@ -81,6 +81,53 @@ export function button(label, action) {
   return node;
 }
 
+export function extractionRecordDetails(summary, report, currentComponents, copyLabel = "Copy extraction record") {
+  const details = diagnosticDetails(summary, report, copyLabel);
+  if (!currentComponents) return details;
+
+  const saved = report.components ?? {};
+  const states = new Map();
+  function assess(name) {
+    if (states.has(name)) return states.get(name);
+    const component = saved[name] ?? {};
+    const savedVersion = component.version;
+    const currentVersion = currentComponents[name];
+    const known = Number.isInteger(savedVersion) && savedVersion > 0;
+    const incompatible = known && currentVersion !== undefined && savedVersion > currentVersion;
+    const directBehind = known && currentVersion !== undefined && savedVersion < currentVersion;
+    const inputChanged = Object.entries(component.inputs ?? {}).some(([input, version]) =>
+      currentComponents[input] !== undefined && version !== currentComponents[input]);
+    const invalidatedBy = Object.keys(component.inputs ?? {}).filter((input) => assess(input).stale);
+    const stale = !known || incompatible || directBehind || inputChanged || invalidatedBy.length > 0;
+    const state = {
+      stale,
+      status: incompatible || !known ? "invalidated" : invalidatedBy.length || inputChanged ? "invalidated" : directBehind ? "behind" : "current",
+      savedVersion,
+      currentVersion,
+      invalidatedBy,
+    };
+    states.set(name, state);
+    return state;
+  }
+
+  const row = element("span", "", "extraction-version-row");
+  row.setAttribute("aria-label", "Extraction component versions");
+  for (const [name, component] of Object.entries(saved)) {
+    const state = assess(name);
+    const box = element("span", String(component.version ?? "?"), `extraction-version extraction-version-${state.status}`);
+    box.tabIndex = 0;
+    const current = state.currentVersion === undefined ? "unknown" : String(state.currentVersion);
+    const stored = state.savedVersion === undefined ? "unknown" : String(state.savedVersion);
+    const detail = state.invalidatedBy.length ? `invalidated by ${state.invalidatedBy.join(", ")}`
+      : state.status === "behind" ? `${current - stored} revision(s) behind` : state.status;
+    box.dataset.tooltip = `${name} · stored ${stored} · current ${current}${detail === "current" ? "" : ` · ${detail}`}`;
+    row.append(box);
+  }
+  const summaryNode = details.querySelector("summary");
+  summaryNode.append(row);
+  return details;
+}
+
 export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics") {
   const details = element("details");
   const text = JSON.stringify(report, null, 2);
@@ -99,6 +146,7 @@ export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics
 }
 
 export async function digest(file) {
-  const hash = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+  const hash = await crypto.subtle.digest("SHA-256", file instanceof ArrayBuffer || ArrayBuffer.isView(file)
+    ? file : await file.arrayBuffer());
   return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

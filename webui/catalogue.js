@@ -202,8 +202,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, inspect, se
         const list = element('div', '', 'coverage-shared');
         for (const row of extras) {
           const item = element('div');
-          item.append(control(row, kind), element('span', scopeLabels(row.placement).slice(1).join(' · ')));
-          if (!row.placement[4] && row.placement[1]) item.append(element('span', 'Component N/A', 'muted'));
+          item.append(control(row, kind), element('span', scopeLabels(row.placement)[1]));
           list.append(item);
         }
         group.append(list);
@@ -215,7 +214,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, inspect, se
   return sections;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, getReferences, extractionControl }) {
+export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, assessVersions, getReferences, extractionControl, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
@@ -309,6 +308,53 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         sha256: source.sha256, identification: source.identification, placements: source.placements, origins: source.origins,
       }, null, 2)));
       article.append(provenance); panel.append(article);
+    }
+    if (sources.length > 1 && removeDuplicates) {
+      const duplicateGroup = element('section', '', 'catalogue-duplicate-choice');
+      duplicateGroup.append(element('h3', 'Duplicate resolution'));
+      const list = element('div', '', 'actions');
+      const keepInputs = [];
+      const removeInputs = [];
+      for (const source of sources) {
+        const sourceRow = element('label', '', 'catalogue-duplicate-source');
+        const keep = element('input'); keep.type = 'radio'; keep.name = 'catalogue-keep-document';
+        keep.value = String(source.id); keepInputs.push(keep);
+        const remove = element('input'); remove.type = 'checkbox';
+        remove.value = String(source.id); removeInputs.push(remove);
+        sourceRow.append(keep, element('span', 'Keep'), remove, element('span', 'Remove'), element('span', source.name));
+        list.append(sourceRow);
+      }
+      keepInputs[0].checked = true;
+      keepInputs.forEach((keep, index) => keep.addEventListener('change', () => {
+        removeInputs[index].checked = false;
+      }));
+      removeInputs.forEach((remove, index) => remove.addEventListener('change', () => {
+        if (remove.checked) keepInputs[index].checked = false;
+      }));
+      const status = element('span', '', 'muted'); status.setAttribute('role', 'status');
+      const removeButton = button('Remove selected duplicates', async () => {
+        const keep = keepInputs.find(input => input.checked);
+        const removeIds = removeInputs.filter(input => input.checked).map(input => Number(input.value));
+        if (!keep || !removeIds.length) {
+          status.textContent = 'Choose one source to keep and at least one source to remove.';
+          return;
+        }
+        const keptSource = sources.find(source => source.id === Number(keep.value));
+        const removedNames = sources.filter(source => removeIds.includes(source.id)).map(source => source.name);
+        if (!window.confirm(`Keep ${keptSource.name} and remove ${removedNames.join(', ')}?`)) return;
+        removeButton.disabled = true;
+        status.textContent = 'Removing selected sources…';
+        try {
+          await removeDuplicates({ keepId: Number(keep.value), removeIds });
+          status.textContent = 'Selected sources removed.';
+        } catch (error) {
+          status.textContent = `Could not remove selected sources: ${error.message}`;
+        } finally {
+          removeButton.disabled = false;
+        }
+      });
+      duplicateGroup.append(list, removeButton, status);
+      panel.append(duplicateGroup);
     }
     // Associated resources stay at their recorded scope, never cloned into a paper.
     const related = coverageRows(snapshotDocuments, identities, assessments).filter(other =>

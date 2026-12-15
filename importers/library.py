@@ -8,7 +8,6 @@ import json
 import hashlib
 from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
 
 from importers.catalogue import record_occurrence
 from importers.catalogue_schema import migrate_catalogue_schema
@@ -457,13 +456,131 @@ def ensure_catalogue(conn):
         migrate_catalogue_schema(conn)
 
 
-def prepare_image(image, publication):
-    """Worker adapter. Only the filesystem adapter can publish these candidate bytes."""
-    with TemporaryDirectory(prefix="peep-library-") as folder:
-        path = Path(folder) / "working.sqlite"
-        path.write_bytes(image)
-        with closing(sqlite3.connect(path)) as conn, conn:
+def remove_documents(conn, keep_id, remove_ids):
+    """Remove selected documents and database rows owned by those documents."""
+    keep_id = int(keep_id)
+    remove_ids = {int(document_id) for document_id in remove_ids}
+    if keep_id in remove_ids:
+        raise ValueError("A source cannot both be kept and removed.")
+    tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    document_ids = set()
+    for document_id in remove_ids:
+        if conn.execute("SELECT 1 FROM document WHERE id=?", (document_id,)).fetchone():
+            document_ids.add(document_id)
+    if not document_ids:
+        raise ValueError("The selected source is no longer in the library.")
+    keep_exists = conn.execute("SELECT 1 FROM document WHERE id=?", (keep_id,)).fetchone()
+    if not keep_exists:
+        raise ValueError("The source selected to keep is no longer in the library.")
+
+    selected = {'document': {(document_id,) for document_id in document_ids}}
+    discovery = ['document']
+    changed = True
+    while changed:
+        changed = False
+        for table in tables:
+            if table not in selected:
+                continue
+            selected_keys = selected[table]
+            if not selected_keys:
+                continue
+            pk_rows = list(conn.execute(f'PRAGMA table_info("{table}")'))
+            pk_cols = [row[1] for row in sorted(pk_rows, key=lambda row: row[5]) if row[5]]
+            for child in tables:
+                for fk in conn.execute(f'PRAGMA foreign_key_list("{child}")'):
+                    parent_table, to_col, from_col = fk[2], fk[4], fk[3]
+                    if parent_table != table or to_col not in pk_cols:
+                        continue
+                    pk_index = pk_cols.index(to_col)
+                    where_values = []
+                    for key in selected_keys:
+                        if pk_index < len(key):
+                            where_values.append(key[pk_index])
+                    if not where_values:
+                        continue
+                    placeholders = ','.join('?' for _ in where_values)
+                    rows = conn.execute(f'SELECT * FROM "{child}" WHERE "{from_col}" IN ({placeholders})', where_values).fetchall()
+                    if not rows:
+                        continue
+                    child_pk_rows = list(conn.execute(f'PRAGMA table_info("{child}")'))
+                    child_pk_cols = [row[1] for row in sorted(child_pk_rows, key=lambda row: row[5]) if row[5]]
+                    if not child_pk_cols:
+                        continue
+                    child_columns = [row[1] for row in conn.execute(f'PRAGMA table_info("{child}")')]
+                    child_keys = set()
+                    for row in rows:
+                        key = tuple(row[child_columns.index(column)] for column in child_pk_cols)
+                        child_keys.add(key)
+                    if child_keys - selected.get(child, set()):
+                        selected.setdefault(child, set()).update(child_keys)
+                        if child not in discovery:
+                            discovery.append(child)
+                        changed = True
+
+    removed = {}
+    removed_file_ids = set()
+    for document_id in document_ids:
+        row = conn.execute("SELECT f.id, f.sha256, f.relative_path FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.id=?", (document_id,)).fetchone()
+        if row:
+            removed_file_ids.add(row[0])
+            removed[row[1]] = row[2]
+    for table in reversed(discovery):
+        if table == 'sqlite_sequence' or table not in selected:
+            continue
+        pk_rows = list(conn.execute(f'PRAGMA table_info("{table}")'))
+        pk_cols = [row[1] for row in sorted(pk_rows, key=lambda row: row[5]) if row[5]]
+        if not pk_cols:
+            continue
+        for key in selected[table]:
+            placeholders = ' AND '.join(f'"{column}"=?' for column in pk_cols)
+            conn.execute(f'DELETE FROM "{table}" WHERE {placeholders}', key)
+    for file_id in removed_file_ids:
+        conn.execute("DELETE FROM file_content WHERE file_id=?", (file_id,))
+        conn.execute("DELETE FROM local_file WHERE id=?", (file_id,))
+    return removed
+
+
+class LibrarySession:
+    """One private working copy per worker. Only the folder writer can publish."""
+
+    def __init__(self):
+        self.conn = None
+        self.digest = None
+
+    def close(self):
+        if self.conn is not None:
+            self.conn.close()
+        self.conn = self.digest = None
+
+    def load(self, image, baseline=None):
+        if image is None:
+            if not baseline or baseline != self.digest:
+                raise ValueError("Library snapshot expired. Refresh the library.")
+            return
+        digest = hashlib.sha256(image).hexdigest()
+        if baseline and baseline != digest:
+            raise ValueError("Library snapshot hash mismatch.")
+        if self.digest == digest:
+            return
+        self.close()
+        conn = sqlite3.connect(":memory:")
+        try:
+            conn.deserialize(image)
             conn.execute("PRAGMA foreign_keys=ON")
+        except Exception:
+            conn.close()
+            raise
+        self.conn, self.digest = conn, digest
+
+    def plan(self, accessed, requested):
+        from importers.maintenance import scan
+        return scan(self.conn, accessed, requested, only=requested or None)
+
+    def prepare(self, publication):
+        conn = self.conn
+        # A failed migration or validation must also invalidate the cached copy.
+        self.digest = None
+        try:
             configure_image_connection(conn)
             ensure_catalogue(conn)
             conn.execute("BEGIN IMMEDIATE")
@@ -475,13 +592,30 @@ def prepare_image(image, publication):
                 from importers.maintenance import realign
                 realign(conn, publication["maintenance_alignment"])
                 files = {}
+            elif "remove_documents" in publication:
+                removal = publication["remove_documents"]
+                files = remove_documents(conn, removal["keepId"], removal["removeIds"])
             else:
+                publication = dict(publication)
                 blobs = publication.pop("file_blobs", {})
                 files = append_import(conn, **publication)
                 store_file_content(conn, blobs)
             if conn.execute("PRAGMA foreign_key_check").fetchone() or conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
                 raise ValueError("Library integrity validation failed")
-        return path.read_bytes(), files
+            conn.commit()
+            image = conn.serialize()
+            self.digest = hashlib.sha256(image).hexdigest()
+            return image, files
+        except Exception:
+            self.close()
+            raise
+
+
+def prepare_image(image, publication):
+    """One-shot adapter for callers without a long-lived worker."""
+    with closing(LibrarySession()) as session:
+        session.load(image)
+        return session.prepare(publication)
 
 
 def store_file_content(conn, blobs):

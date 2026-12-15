@@ -101,6 +101,43 @@ interrupt or cross-origin-isolation headers are required. Runtime/dependency
 failures are visible; there is no fallback extractor. This worker does not
 monitor user activity or schedule background maintenance.
 
+## Warm maintenance and native extraction
+
+Whiskers schedules a check on writable bank open and keeps its Python worker
+alive across empty queues. The two intake checkers and other short-lived
+clients keep their idle timeout. Manual requests wait on the same browser
+document lock as intake and run at a document boundary. Automatic work yields
+to foreground imports. Earlier requests retain FIFO order unless reordered.
+When evaluating explicit requests or validating an existing candidate, the
+planner selects those documents and any required question papers. Automatic
+maintenance still scans the bank in year, access and revision order.
+
+Each worker has one private LibrarySession. It can reuse its SQLite connection
+only for the same SHA-256. The client reads the current bank and hashes it
+before omitting an unchanged transfer. An absent or different worker digest
+requires a fresh image. Failed transactions discard the connection. An
+unpublished candidate can only be reused if the selected file matches it.
+The folder remains authoritative. The exclusive writer still checks for
+sidecars and verifies hashes before close and after publication. Same-sized
+checkpoints can update changed 64 KiB ranges of a staged copy. The browser
+may internally copy the entire file. Imports and extraction replacements
+still publish full images. Serialization, integrity checks and reading and
+hashing the file still scale with bank size.
+
+The optional loopback service in tools/serve_browser.py uses the same
+browser_api.extract_document call as the worker. Both server opt-in and
+the local engine query parameter are required. POST /_peep/extract accepts
+an API v1 same-origin binary request up to 512 MiB. A four-byte big-endian
+length precedes UTF-8 JSON metadata, PDF bytes and optional scheme bytes.
+The header names the sources, paper length, engine hash and extraction options.
+The server serializes extraction, rejects other origins and never opens the
+bank. There is no automatic network fallback. The hosted site uses Pyodide.
+
+Run tools/test_whiskers_browser.py with --database and --repository for a
+disposable copy of an outdated paper bank. Add --manual to verify two warm
+requests and --native to test the local adapter. Click-to-dispatch times
+exclude PDF processing and publication. They depend on the chosen bank.
+
 ## Runtime pins and compatibility
 
 The committed `tools/browser-dependencies.json` locks URLs and SHA-256 hashes,

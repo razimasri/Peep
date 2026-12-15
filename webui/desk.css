@@ -309,6 +309,47 @@ h1:focus, h2:focus, main:focus { outline: none; }
 
 .source-tools { margin-bottom: .65rem; }
 .source-link { display: grid; gap: .3rem; justify-items: start; }
+.extraction-version-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 7px;
+  vertical-align: middle;
+}
+.extraction-version {
+  position: relative;
+  display: inline-grid;
+  width: 13px;
+  height: 14px;
+  place-items: center;
+  border: 1px solid;
+  border-radius: 2px;
+  font: 700 8px/12px "Courier New", monospace;
+  cursor: default;
+}
+.extraction-version-current { color: #3f7f52; border-color: #cfe1d2; background: #edf6ef; }
+.extraction-version-behind { color: #9a7418; border-color: #eadb98; background: #fff5c9; }
+.extraction-version-invalidated { color: #a84438; border-color: #efcbc4; background: #fdebe7; }
+.materials details pre { max-height: min(240px, 40dvh); overflow: auto; }
+.extraction-version:hover::after,
+.extraction-version:focus-visible::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  width: max-content;
+  max-width: 220px;
+  transform: translateX(-50%);
+  border: 1px solid #bbb4a5;
+  border-radius: 4px;
+  background: #282923;
+  color: #fff;
+  padding: 6px 7px;
+  font: 11px/1.35 Georgia, "Times New Roman", serif;
+  white-space: normal;
+  box-shadow: 0 5px 12px rgb(40 41 35 / 18%);
+}
 .source-paper-link { display: block; font-size: .87rem; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; text-align: left; background: var(--paper); }
@@ -366,7 +407,7 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
   max-height: calc(100dvh - 4.75rem);
   overflow: auto;
 }
-.activity-drawer > .panel-header:first-child { position: sticky; top: 0; }
+.activity-drawer > .panel-header:first-child { position: sticky; top: 0; z-index: 2; }
 #activity-progress { border-bottom: 1px solid var(--line); }
 #activity-progress .actions { justify-content: space-between; }
 #overall-progress-count { font-variant-numeric: tabular-nums; }

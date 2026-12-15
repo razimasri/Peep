@@ -92,6 +92,16 @@ class Cambridge0580(ReportedPaper):
         self.assertTrue(json.loads(rows[1]["paint_manifest_json"]))
         self.assertIn("cm²", [r["plain_text"] for r in self.question(10, "a")])
 
+    def test_q18_table_label_ownership(self):
+        figures = [r for r in self.question(18, "a") if r["kind"] == "figure"]
+        self.assertTrue(all(not r["plain_text"] for r in figures))
+        self.assertTrue(any("-1" in r["plain_text"] for r in self.question(18, "a") if r["kind"] == "table"))
+
+    def test_q23_inline_fraction(self):
+        self.assertTrue(all(not r["plain_text"] for r in self.question(23) if r["kind"] == "figure"))
+        self.assertTrue(any(r["latex"] == r"\frac{1}{10}" and r["plain_text"].endswith("is 1/10.")
+                            for r in self.question(23)))
+
     def test_q12_powers(self):
         text = "".join(r["plain_text"] or "" for r in self.question(12, "a"))
         for expression in ("a²-b²", "17²-13²"):

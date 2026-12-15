@@ -48,17 +48,40 @@ def ensure_job_schema(conn):
     ) STRICT""")
 
 
-def scan(conn, accessed=None, requested=()):
-    """Read-only full scan. Rank newest exam years before access and distance.
+def scan(conn, accessed=None, requested=(), *, only=None):
+    """Read-only scan. Rank newest exam years before access and distance.
 
     Unknown stays unknown. Never sum shared dependency distances or downgrade
     future revisions. Explicit requests include selected PDFs even without a run.
     """
-    jobs = {r[0]: r[1:] for r in conn.execute('SELECT document_id,signature,state,attempts,message FROM whiskers_job')} if conn.execute(
+    scope = ""
+    params = ()
+    if only is not None:
+        ids = set(only)
+        if not ids:
+            return []
+        # A scheme cannot run before a stale paper. Include its papers in
+        # assessment without forcing a fresh extraction of current papers.
+        marks = ",".join("?" for _ in ids)
+        papers = conn.execute(f"""SELECT qp.document_id FROM paper_document ms
+            JOIN document scheme ON scheme.id=ms.document_id AND scheme.kind='mark_scheme'
+            JOIN paper_document qp ON qp.paper_id=ms.paper_id
+            JOIN document paper ON paper.id=qp.document_id AND paper.kind='question_paper'
+            WHERE ms.document_id IN ({marks})""", tuple(ids))
+        ids.update(row[0] for row in papers)
+        params = tuple(ids)
+        scope = " IN (" + ",".join("?" for _ in params) + ")"
+    job_sql = 'SELECT document_id,signature,state,attempts,message FROM whiskers_job'
+    if scope:
+        job_sql += ' WHERE document_id' + scope
+    jobs = {r[0]: r[1:] for r in conn.execute(job_sql, params)} if conn.execute(
         "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").fetchone() else {}
     candidates = []
-    for doc, kind, name, sha, path in conn.execute("""SELECT d.id,d.kind,d.original_filename,f.sha256,f.relative_path
-        FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf' ORDER BY d.id"""):
+    documents = """SELECT d.id,d.kind,d.original_filename,f.sha256,f.relative_path
+        FROM document d JOIN local_file f ON f.id=d.file_id WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf'"""
+    if scope:
+        documents += ' AND d.id' + scope
+    for doc, kind, name, sha, path in conn.execute(documents + ' ORDER BY d.id', params):
         latest = conn.execute('SELECT id,importer_name,configuration_json FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1', (doc,)).fetchone()
         manual = doc in requested
         if not latest and not manual:
@@ -141,7 +164,7 @@ def extraction_pipeline(kind, importer, provenance):
 
 def current_candidate(conn, candidate):
     document = candidate['document_id']
-    return next((c for c in scan(conn, requested=[document] if candidate.get('manual') else [])
+    return next((c for c in scan(conn, requested=[document] if candidate.get('manual') else [], only=[document])
                  if c['document_id'] == document), None)
 
 
@@ -153,7 +176,7 @@ def is_initial_capture(conn, candidate):
 def plan_image(image, accessed=None, requested=()):
     with closing(sqlite3.connect(':memory:')) as conn:
         conn.deserialize(image)
-        return scan(conn, accessed, requested)
+        return scan(conn, accessed, requested, only=requested or None)
 
 
 def record_failure(conn, candidate, message='', state='failed'):

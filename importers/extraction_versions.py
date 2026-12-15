@@ -22,9 +22,9 @@ COMPONENTS = {
     "pdf_structure": Component(),  # explicit marked content, roles and pagination
     "page_text": Component(9, dependencies=("glyphs", "pdf_structure")),  # capture source text matrices
     "mcq_layout": Component(20, dependencies=("page_text", "classification")),  # shared scale-note ownership
-    "written_layout": Component(14, dependencies=("page_text", "classification")),
+    "written_layout": Component(15, dependencies=("page_text", "classification")),
     "mcq_notation": Component(3, dependencies=("mcq_layout", "glyphs")),
-    "written_notation": Component(7, dependencies=("written_layout", "glyphs")),
+    "written_notation": Component(8, dependencies=("written_layout", "glyphs")),
     "mcq_typography": Component(6, dependencies=("mcq_notation",)),
     "written_typography": Component(6, dependencies=("written_notation",)),
     # Written artwork excludes notation paths; MCQ artwork does not.

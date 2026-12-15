@@ -37,7 +37,7 @@ async function initialize(id) {
     python.unpackArchive(archive, "zip", { extractDir: "/peep" });
     python.runPython("import sys; sys.path.insert(0, '/peep')");
     // Import/API probes fail visibly; no substitute extractor is used.
-    python.runPython("from importers.browser_api import extract_document, inspect_document, expand_archive, versions");
+    python.runPython("from importers.browser_api import extract_document, inspect_document, expand_archive, versions, LibrarySession\n_library = LibrarySession()");
     progress(id, "ready");
     return python;
   })().catch((error) => { runtime = null; throw error; });
@@ -52,7 +52,7 @@ self.onmessage = ({ data: request }) => {
     try {
       if (request.api_version !== 1) throw new Error("Unsupported extraction interface version.");
       const python = await initialize(id);
-      let result;
+      let result, libraryDigest;
       if (request.type === "initialize" || request.type === "versions") {
         result = JSON.parse(python.runPython("__import__('json').dumps(versions())"));
       } else if (["inspect", "expand", "extract"].includes(request.type)) {
@@ -97,34 +97,33 @@ json.dumps(extract_document(bytes(_pdf), _filename,
         try {
           result = JSON.parse(python.runPython("import json; from importers.browser_api import catalogue_references; json.dumps(catalogue_references(json.loads(_placements)))"));
         } finally { python.globals.delete("_placements"); }
-      } else if (request.type === "plan_maintenance") {
-        python.globals.set("_image", new Uint8Array(request.image));
-        python.globals.set("_accessed", JSON.stringify([request.accessed ?? {}, request.requested ?? []]));
+      } else if (request.type === "plan_maintenance" || request.type === "prepare_library") {
+        const planning = request.type === "plan_maintenance";
+        python.globals.set("_image", request.image ? new Uint8Array(request.image) : null);
+        python.globals.set("_baseline", request.baseline ?? "");
+        python.globals.set("_payload", JSON.stringify(planning ? [request.accessed ?? {}, request.requested ?? []] : request.publication));
         try {
-          result = JSON.parse(python.runPython("import json; from importers.maintenance import plan_image; json.dumps(plan_image(bytes(_image), *json.loads(_accessed)))"));
-        } finally { python.globals.delete("_image"); python.globals.delete("_accessed"); }
-      } else if (request.type === "prepare_library") {
-        python.globals.set("_image", new Uint8Array(request.image));
-        python.globals.set("_publication", JSON.stringify(request.publication));
-        try {
-          python.runPython(`
-import json
-from importers.browser_api import prepare_library
-_candidate, _paths = prepare_library(bytes(_image), json.loads(_publication))
-`);
-          const candidate = python.globals.get("_candidate");
-          try {
-            result = { image: candidate.toJs(), paths: JSON.parse(python.runPython("json.dumps(_paths)")) };
-          } finally { candidate.destroy(); }
+          python.runPython(request.image ? "import json; _library.load(bytes(_image), _baseline)"
+                                         : "import json; _library.load(None, _baseline)");
+          if (planning) {
+            result = JSON.parse(python.runPython("json.dumps(_library.plan(*json.loads(_payload)))"));
+          } else {
+            python.runPython("_candidate, _paths = _library.prepare(json.loads(_payload))");
+            const candidate = python.globals.get("_candidate");
+            try {
+              result = { image: candidate.toJs(), paths: JSON.parse(python.runPython("json.dumps(_paths)")) };
+            } finally { candidate.destroy(); }
+          }
+          libraryDigest = python.runPython("_library.digest");
         } finally {
-          for (const name of ["_image", "_publication", "_candidate", "_paths"]) {
+          for (const name of ["_image", "_baseline", "_payload", "_candidate", "_paths"]) {
             if (python.globals.has(name)) python.globals.delete(name);
           }
         }
       } else throw new Error("Unknown extraction request.");
-      postMessage({ api_version: 1, id, type: "result", result }, result?.image ? [result?.image.buffer] : []);
+      postMessage({ api_version: 1, id, type: "result", result, libraryDigest }, result?.image ? [result.image.buffer] : []);
     } catch (error) {
-      postMessage({ api_version: 1, id, type: "error", error_name: error.name,
+      postMessage({ api_version: 1, id, type: "error", libraryDigest: null, error_name: error.name,
         message: `Python extraction unavailable: ${error.message}` });
     }
   });

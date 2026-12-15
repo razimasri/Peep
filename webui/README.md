@@ -227,15 +227,17 @@ and library updates together. Library updates shows plain-language progress,
 documents remaining, documents updated this session, items needing attention and
 Pause/Resume. Filenames, processing phases and full error messages are available
 under **Technical details**. The active document has an indeterminate progress
-bar and processing phase; a reliable percentage is not yet available. Requesting
-another document interrupts an active extraction and returns it to the queue.
+bar and processing phase. A reliable percentage is not yet available. Requesting
+another document leaves the active document running and joins the document
+lock at the next opportunity. The queue shows preparation and saving stages.
 Use Move up and Move down to reorder requested documents, or Remove to take one
 out of the queue. Skip current file stops an active extraction. Removed and
 skipped files are excluded from automatic updates until the library is reopened;
 requesting one again makes it eligible immediately. A scheme still waits for its
 question paper, even if it is higher in the queue.
 Saving finishes before the requested document starts. Pause finishes the current document; closing the tab
-stops work. Imports take priority between maintenance documents.
+stops browser work. Explicit requests can run between import documents.
+Foreground imports take priority over automatic maintenance.
 Automatic intake checks yield between checks to maintenance. Replacements
 rejected by an older publisher can retry once after a publisher activation fix;
 other unchanged failures remain stopped.
@@ -249,6 +251,29 @@ jobs do not retry automatically. Approved/manual work, annotated questions,
 changed question identities and replacements needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
+
+## Choosing a local extraction engine
+
+The hosted site and the default local server use browser Python. Whiskers
+keeps its worker warm while a writable bank is open. Opening a different
+bank, skipping an active browser extraction or updating the engine may
+require another startup. Keeping a worker and SQLite copy resident costs memory.
+
+For native PDF extraction, install the project's Python dependencies and
+build the browser runtime as described above. Start the local server with
+
+```powershell
+.\.venv\Scripts\python.exe -B tools/serve_browser.py --native
+```
+
+Open `http://127.0.0.1:8000/?engine=native`. Use the same bank and close
+other writers first. To switch back, reopen `http://127.0.0.1:8000/`.
+The local server receives each requested PDF, optional scheme and any
+required previous extraction records. The browser still handles checks,
+maintenance planning and publication through the selected folder. Python in
+the browser is still required. Cancelling discards the result, although a
+native job may finish computing before the server accepts another extraction.
+Restart the server after engine changes.
 
 ## Catalogue coverage
 

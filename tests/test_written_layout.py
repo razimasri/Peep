@@ -10,6 +10,18 @@ from importers.cambridge.written_layout import (
 
 
 class WrittenLayoutTests(unittest.TestCase):
+    def test_consumed_text_and_math_cannot_supply_later_figure_labels(self):
+        part = Part("8", "")
+        earlier, removed = Block("text", (10, 10, 20, 20)), Block("text", (12, 8, 16, 10))
+        part.blocks[0].append(earlier)
+        part.blocks[1].append(removed)
+        part.text_overrides.update({id(earlier): "Keep", id(removed): "1"})
+        part.formulas[id(removed)] = ["retired"]
+        part.blocks[1].clear()
+        part.discard_removed_content()
+        self.assertEqual(part.text_overrides, {id(earlier): "Keep"})
+        self.assertFalse(part.formulas)
+
     def test_grid_artwork_survives_table_detection(self):
         class Table:
             bbox = (100, 100, 200, 200)
