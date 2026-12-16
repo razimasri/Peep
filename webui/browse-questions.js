@@ -201,6 +201,7 @@ export function readQuestion(database, revision, debugDocument = null) {
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
     const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
     const parsedPayload = JSON.parse(payload);
+    if (debugDocument != null && parsedPayload.choice_marker === true) block.choice_marker = true;
     const typography = parsedPayload.typography;
     if (Array.isArray(typography)) block.typography = typography;
     if (Array.isArray(parsedPayload.source_spans)) block.source_spans = parsedPayload.source_spans;
@@ -223,23 +224,34 @@ export function readQuestion(database, revision, debugDocument = null) {
       (blocks.get(id).formulas ??= []).push({ latex, region: { document: debugDocument, page, box } });
     }
   }
-  for (const [id, document, page, ...box] of rows(database, `
-    SELECT bs.block_id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
+  for (const [id, regionId, document, page, ...box] of rows(database, `
+    SELECT bs.block_id,sr.id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
     FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id
     JOIN content_block b ON b.id=bs.block_id JOIN question_part p ON p.id=b.part_id
     WHERE p.revision_id=? ORDER BY bs.position`, [revision])) {
     const block = blocks.get(id);
-    (block.regions ??= []).push({ document, page, box });
+    const region = { document, page, box };
+    if (debugDocument != null) region.id = regionId;
+    (block.regions ??= []).push(region);
   }
   if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='figure_component'").length) {
-    for (const [id, kind, block_id, path, media_type, document, page, ...box] of rows(database, `
+    for (const [id, kind, block_id, path, media_type, regionId, document, page, ...box] of rows(database, `
       SELECT fc.figure_block_id,fc.kind,fc.label_block_id,f.relative_path,f.media_type,
-             sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
+             sr.id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
       FROM figure_component fc JOIN source_region sr ON sr.id=fc.source_region_id
       JOIN content_block b ON b.id=fc.figure_block_id JOIN question_part p ON p.id=b.part_id
       LEFT JOIN local_file f ON f.id=fc.asset_file_id
       WHERE p.revision_id=? ORDER BY fc.position`, [revision])) {
       const component = { kind, region: { document, page, box } };
+      if (debugDocument != null) {
+        component.region.id = regionId;
+        // Shared source_region: retain both links but number the label only once.
+        const labelRegion = kind === "label" && blocks.get(block_id)?.regions?.find(r => r.id === regionId);
+        if (labelRegion) {
+          (labelRegion.figureOwners ??= []).push(id);
+          component.sharedRegion = true;
+        }
+      }
       if (block_id != null) { component.block_id = block_id; blocks.get(block_id).spatial_runs = blocks.get(block_id).runs; }
       if (path) component.asset = { path, media_type };
       (blocks.get(id).components ??= []).push(component);

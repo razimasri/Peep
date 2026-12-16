@@ -240,3 +240,11 @@ Source → bug icon now opens Saved question revision in the existing PDF.js lay
 One disposable OPFS workflow: imported 0478_m25_qp_12, opened Q1 revision ID 1 (pages 2–4), 55 saved regions on page 2, saved text present, Original only cleared the key and switching back restored it. Server logged JS worker and PDF.js inspector, no Python worker or Pyodide. No visual parity claim; continuation pages, MCQ choices and artwork need manual review. No schema, publication, version or dependency changes.
 
 **Next — Astra 6.3 Medium:** check one disposable 0654 MCQ import through the saved debugger. Trace choice, table and artwork evidence from the selected revision to the overlay and HTML. Fix concrete display/association gaps only, document missing stored evidence, and leave extraction heuristics, publication and defaults alone.
+
+### MCQ saved debugger — Sol handover
+
+One disposable 0654_w25_qp_21 import (40 questions), Q1 revision 1, page 2: SQLite figure #2 retained SVG, label #3 shared source_region 5 with the component, table #9 held the matrix and the choices stored separate markers and text. The debugger now numbers that shared label once, identifies its owner and exposes block IDs, media types, saved marker flags and choice/table text matches. Reopened the same disposable bank: 22 regions, five HTML table rows, no duplicate choice list, SVG image and “light” label present. HTML needed no change. No extraction, publication or schema changes.
+
+Limits: matrix cells have no stored cell rectangles or direct choice-to-cell foreign keys; matches use the existing HTML content matcher, not inferred geometry. Q1 has no separate header span metadata or per-paint replay manifest. No visual parity claim.
+
+**Next — Sol 6.1 Medium:** make the existing saved debugger key easier to use on dense pages: selecting a numbered key item should highlight its exact saved box, and switching page/layer should clear selection. Reuse existing canvas and controls, keyboard accessible, no new extraction or DB work. One disposable check only.

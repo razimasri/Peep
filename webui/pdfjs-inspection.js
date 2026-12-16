@@ -1,5 +1,6 @@
 import { semanticPreview } from "./whiskers/semantic-preview.js";
 import { openPdfjsEvidence } from "./pdfjs-evidence.js";
+import { choiceInTable } from "./question-layout.js";
 
 // Regions are stored in unrotated points with zero-based page indices.
 function savedRegions(revision) {
@@ -16,18 +17,30 @@ function savedRegions(revision) {
     const name = part.path || "Q" + part.label;
     add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8");
     function blockRegion(block, choice) {
-      const title = [name, choice, block.kind, block.response_shape].filter(Boolean).join(" · ");
+      const title = [name, choice, block.choice_marker ? "choice marker" : block.kind,
+        "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
       const text = block.runs.map(run => run.text ?? run.latex).join("");
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
-      add(block.regions, text ? title + ": " + text : title, color);
-      for (const component of block.components ?? [])
-        add([component.region], name + " · " + component.kind, "#a02862");
+      const caption = text ? title + ": " + text : title;
+      if (!block.regions?.length) missing.push(title);
+      for (const region of block.regions ?? []) {
+        const owners = region.figureOwners;
+        add([region], owners ? caption + " · label for #" + owners.join(", #") : caption, color);
+      }
+      for (const component of block.components ?? []) {
+        if (component.kind === "label" && component.sharedRegion) continue;
+        add([component.region], title + " · " + component.kind, "#a02862");
+      }
       for (const formula of block.formulas ?? [])
-        add([formula.region], name + " · " + formula.latex, "#a02862");
+        add([formula.region], title + " · " + formula.latex, "#a02862");
     }
     for (const block of part.blocks) blockRegion(block);
-    for (const choice of part.choices)
-      for (const block of choice.blocks) blockRegion(block, choice.label);
+    for (const choice of part.choices) {
+      const table = part.blocks.find(block => block.table && choiceInTable(choice, [block]));
+      const label = table ? choice.label + " · matches table #" + table.id : choice.label;
+      if (!choice.blocks.length) missing.push(name + " · choice " + label);
+      for (const block of choice.blocks) blockRegion(block, label);
+    }
     part.parts.forEach(visit);
   }
   revision.parts.forEach(visit);
