@@ -15,6 +15,7 @@ import { questionMarkers, choiceMarkers } from "./mcq-boundaries.js";
 import { within } from "./geometry.js";
 import { applyWrittenScripts } from "./scripts.js";
 import { captureTypography, textRuns } from "./text-styles.js";
+import { vectorAsset } from "./assets.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -22,18 +23,21 @@ export async function reconstructDocument(
   document,
   filename,
   onProgress = () => {},
+  options = {},
 ) {
   const first = await document.page(1);
   const cover = Object.values(first.evidence.pageText.lines)
     .map((line) => line.text)
     .join("\n");
-  const route = resolveRoute(filename, cover);
+  const route = resolveRoute(filename, cover, options);
   const written = new WrittenLayout(),
     questions = [],
     references = [],
     missing = new Set(),
     excludedPaints = {},
-    tablePlacements = {};
+    tablePlacements = {},
+    assets = new Map();
+  let assetMs = 0;
   if (route.path === "cambridge/scheme")
     throw new Error("Mark-scheme reconstruction has not been ported.");
   for (let number = 1; number <= document.pageCount; number++) {
@@ -87,6 +91,32 @@ export async function reconstructDocument(
           kind: item.kind,
         }));
         for (const part of parts) {
+          if (options.captureArtwork) {
+            for (const block of part.blocks.get(number) ?? []) {
+              if (!["figure", "graph", "matching"].includes(block.kind))
+                continue;
+              const started = performance.now();
+              try {
+                const labels = (part.blocks.get(number) ?? [])
+                  .filter((label) => label.owner === block)
+                  .map((label) => label.box);
+                const asset = await vectorAsset(document, number, block.box, {
+                  excludedPaints: [...excluded],
+                  excludedTextRegions: labels,
+                });
+                assets.set(asset.path, asset);
+                block.asset = {
+                  path: asset.path,
+                  media_type: asset.media_type,
+                };
+              } catch (error) {
+                missing.add(
+                  "Vector capture page " + number + ": " + error.message,
+                );
+              }
+              assetMs += performance.now() - started;
+            }
+          }
           for (const block of part.blocks.get(number) ?? []) {
             if (!["text", "equation"].includes(block.kind)) continue;
             const text = part.text_overrides.get(block) ?? "";
@@ -151,6 +181,8 @@ export async function reconstructDocument(
     missing: [...missing],
     excluded_paints: excludedPaints,
     table_placements: tablePlacements,
+    assets: [...assets.values()],
+    timings: { asset_generation_ms: assetMs },
     not_extracted: [
       "full notation pipeline",
       "artwork",

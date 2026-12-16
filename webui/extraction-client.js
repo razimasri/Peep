@@ -66,6 +66,10 @@ export class ExtractionClient {
   }
   documentResult(image, documentId) { return this.request("document_result", { image, documentId }, [image]); }
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
+  reconstruct(file, options = {}) {
+    if (this.engine !== "javascript") throw new Error("Shared JS reconstruction requires the JavaScript engine.");
+    return this.sendFile("reconstruct", file, null, options);
+  }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) {
     if (this.engine === 'python' && location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('engine') === 'native') {

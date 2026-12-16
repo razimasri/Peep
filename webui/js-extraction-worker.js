@@ -1,7 +1,9 @@
 // JavaScript extraction transport: shared rules live under whiskers/.
 import { inspectDocument } from "./whiskers/catalogue.js";
 import { expandArchive } from "./whiskers/archive.js";
-import { readCover } from "./whiskers/pdfjs-source.js";
+import { reconstructDocument } from "./whiskers/kernel.js";
+const readCover = async (data) =>
+  (await import("./whiskers/pdfjs-source.js")).readCover(data);
 
 let index;
 let queue = Promise.resolve();
@@ -32,7 +34,12 @@ self.onmessage = ({ data: request }) => {
           api_version: 1,
           engine: "whiskers-js",
           components: { metadata: 1, classification: 1 },
-          capabilities: { inspect: true, expand: true, extract: false },
+          capabilities: {
+            inspect: true,
+            expand: true,
+            reconstruct: true,
+            extract: false,
+          },
         };
       } else if (type === "inspect" || type === "expand") {
         postMessage({
@@ -47,6 +54,34 @@ self.onmessage = ({ data: request }) => {
           { readCover, syllabusIndex: await references() },
           request.options,
         );
+      } else if (type === "reconstruct") {
+        if (request.options?.provider !== "mupdf") {
+          throw new Error(
+            "Worker reconstruction requires explicit provider: mupdf. PDF.js rendering is currently available in the page debugger.",
+          );
+        }
+        const { openMupdfEvidence } =
+          await import("./whiskers/mupdf-evidence.js");
+        const document = openMupdfEvidence(new Uint8Array(request.data));
+        try {
+          result = await reconstructDocument(
+            document,
+            request.filename,
+            (page, pages) => {
+              postMessage({
+                api_version: 1,
+                id,
+                type: "progress",
+                phase: "reconstructing",
+                page,
+                pages,
+              });
+            },
+            request.options,
+          );
+        } finally {
+          await document.close();
+        }
       } else {
         throw new Error(
           "JavaScript " +
