@@ -55,6 +55,14 @@ export class ExtractionClient {
   prepareLibrary(image, publication, baseline) {
     return this.request("prepare_library", { image, publication, baseline }, [image]);
   }
+  async preparePrivateAppend(image, file, options = {}) {
+    if (this.engine !== "javascript") throw new Error("Private append requires the JavaScript engine.");
+    const generation = this.generation;
+    const copy = image instanceof ArrayBuffer ? image.slice(0) : new Uint8Array(image).slice().buffer;
+    const data = await file.arrayBuffer();
+    if (generation !== this.generation) throw new Error("Operation cancelled.");
+    return this.request("prepare_private_append", { image: copy, data, filename: file.name, options }, [copy, data]);
+  }
   debugQuestion(image, original, documentId, revisionId) {
     return this.request("debug_question", { image, original, documentId, revisionId }, [image.buffer]);
   }

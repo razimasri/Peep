@@ -172,3 +172,11 @@ Scope: current canonical schema only, with optional reference whiskers_job defin
 Focused temporary in-memory check: appended 0478_m25_qp_12 then 0654_w25_qp_21 to the resulting image. Reopened output retained 7 and 40 questions under distinct documents, one occurrence each, metadata revision 2 and both needs_review states. Integrity ok, zero foreign-key errors. Retrying the first source yielded AppendHeld. No live bank or new tests; different-byte identity collisions and protected bank variants were not exercised.
 
 **Next: Sol 6.1 Medium, browser transport only.** Expose this operation through a separate explicit JS client/worker request. Reuse existing JS adapter initialization; transfer disposable buffers without detaching caller bank bytes. Preserve AppendHeld and return the candidate buffer via transfer. Do not route normal imports, enable publication or change defaults. Use a disposable in-memory image for one focused browser check. Commit/push, then hand back to Astra for publication and revision safety.
+
+## Browser private-append transport complete
+
+ExtractionClient.preparePrivateAppend(image, file, options) now sends an explicit prepare_private_append request only on the JS engine. It copies bank bytes before transfer, transfers the file buffer once, checks cancellation generation, and receives candidate image bytes by transfer. The worker reuses the existing SQL/schema/reference/provider initialization and preserves AppendHeld through the existing error-name transport. No normal import or publication route was changed.
+
+One focused browser check used a disposable canonical-schema in-memory bank and 0478_m25_qp_12: candidate reopened with 7 questions; the caller's original 385,024-byte bank buffer remained attached; retrying returned AppendHeld; publication eligibility stayed false. No new tests or broad parity were added.
+
+Next: Astra 6.3 Medium for the publication boundary and revision safety. Review candidate validation, source repository verification, baseline/concurrency checks and failure behavior before considering any opt-in durable writes. Keep defaults and guards intact until that bounded design is implemented; do not expand into schemes or merge the branch.

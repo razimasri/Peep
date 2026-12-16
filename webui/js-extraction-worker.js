@@ -56,7 +56,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract") {
+      } else if (type === "extract" || type === "prepare_private_append") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -84,7 +84,15 @@ self.onmessage = ({ data: request }) => {
             schema = null;
             throw error;
           });
-        result = await extractDocument(
+        const adapters = {
+          SQL, createDocument: openMupdfEvidence, createDatabase: () => new SQL.Database(),
+          schema: await schema, syllabusIndex, provider: "mupdf-1.28.6",
+        };
+        if (type === "prepare_private_append") {
+          const { preparePrivateAppend } = await import("./whiskers/private-append.js");
+          result = await preparePrivateAppend(new Uint8Array(request.image), new Uint8Array(request.data),
+            request.filename, adapters, request.options);
+        } else result = await extractDocument(
           new Uint8Array(request.data),
           request.filename,
           {
@@ -139,7 +147,7 @@ self.onmessage = ({ data: request }) => {
             " is not implemented. Select the Python reference explicitly.",
         );
       }
-      postMessage({ api_version: 1, id, type: "result", result });
+      postMessage({ api_version: 1, id, type: "result", result }, result?.image ? [result.image.buffer] : []);
     } catch (error) {
       postMessage({
         api_version: 1,
