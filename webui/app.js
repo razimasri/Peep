@@ -204,7 +204,7 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
-function debuggerOverlayControl(source, question) {
+function debuggerOverlayControl(source, question, originalPage) {
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
   const wrap = element("div", "", "source-link actions-inline");
@@ -219,9 +219,41 @@ function debuggerOverlayControl(source, question) {
     const status = element("p", "Rendering extracted content…");
     status.setAttribute("role", "status");
     dialog.append(header, body);
-    body.append(status);
+    const pythonView = element("div");
+    pythonView.append(status);
+    let inspection;
+    const switchMode = button("Inspect original with PDF.js", async () => {
+      if (inspection) {
+        const showExperiment = inspection.panel.hidden;
+        inspection.panel.hidden = !showExperiment;
+        pythonView.hidden = showExperiment;
+        switchMode.textContent = showExperiment ? "Show Python overlay" : "Inspect original with PDF.js";
+        return;
+      }
+      switchMode.disabled = true;
+      try {
+        const file = await original;
+        const { pdfjsInspection } = await import("./pdfjs-inspection.js");
+        if (!dialog.open) return;
+        inspection = pdfjsInspection(file, originalPage);
+        body.append(inspection.panel);
+        pythonView.hidden = true;
+        switchMode.textContent = "Show Python overlay";
+      } catch (error) {
+        if (dialog.open) modeStatus.textContent = error.message;
+      } finally { switchMode.disabled = false; }
+    });
+    const modeStatus = element("p");
+    modeStatus.setAttribute("role", "status");
+    body.append(switchMode, modeStatus, pythonView);
+    const original = (async () => {
+      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
+      if (!file) throw new Error("Original unavailable.");
+      return file;
+    })();
     let loadingTask, downloadURL;
     dialog.addEventListener("close", () => {
+      inspection?.close();
       void loadingTask?.destroy().catch(() => {});
       if (downloadURL) URL.revokeObjectURL(downloadURL);
       dialog.remove();
@@ -231,15 +263,14 @@ function debuggerOverlayControl(source, question) {
     dialog.showModal();
 
     try {
-      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
-      if (!file) throw new Error("Original unavailable.");
+      const file = await original;
       const { pdf: bytes } = await bank.debugQuestion(file, source.id, question.revision);
       if (!dialog.open) return;
       downloadURL = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       const download = element("a", "Download debugger PDF");
       download.href = downloadURL;
       download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
-      body.append(download);
+      pythonView.append(download);
       const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
       if (!dialog.open) return;
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
@@ -252,10 +283,10 @@ function debuggerOverlayControl(source, question) {
       toggle.checked = true;
       const toggleLabel = element("label");
       toggleLabel.append(toggle, " Show extracted overlay");
-      if (overlay) body.append(toggleLabel);
-      body.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
+      if (overlay) pythonView.append(toggleLabel);
+      pythonView.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
       const view = element("div");
-      body.append(view);
+      pythonView.append(view);
 
       async function render() {
         toggle.disabled = true;
@@ -301,7 +332,7 @@ function sourceControl(source, page = null, question = null) {
     const link = pdfLink(file, label, page);
     if (!isPdf) link.download = source.name;
     wrap.append(link);
-    const debuggerOverlay = debuggerOverlayControl(source, question);
+    const debuggerOverlay = debuggerOverlayControl(source, question, page);
     if (debuggerOverlay) wrap.append(debuggerOverlay);
     return wrap;
   }
@@ -318,7 +349,7 @@ function sourceControl(source, page = null, question = null) {
         if (!isPdf) link.download = source.name;
         wrap.classList.add("actions-inline");
         wrap.replaceChildren(link);
-        const debuggerOverlay = debuggerOverlayControl(source, question);
+        const debuggerOverlay = debuggerOverlayControl(source, question, page);
         if (debuggerOverlay) wrap.append(debuggerOverlay);
         link.focus();
       } else {

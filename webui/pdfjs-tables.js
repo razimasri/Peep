@@ -1,0 +1,284 @@
+// Adapted from pdfplumber 0.11.10 table.py and utils/{clustering,geometry,text}.py.
+// See pdfplumber-LICENSE.txt. Input is positional evidence, not PDF content.
+const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
+const key = (x, y) => x + "," + y;
+const corners = ([x, y, r, b]) => [key(x, y), key(x, b), key(r, y), key(r, b)];
+const edge = (orientation, x0, top, x1, bottom, type) => ({ orientation, x0, top, x1, bottom, type });
+const bounds = objects => objects.reduce(([x, y, r, b], o) => [
+  Math.min(x, o.x0), Math.min(y, o.top), Math.max(r, o.x1), Math.max(b, o.bottom),
+], [Infinity, Infinity, -Infinity, -Infinity]);
+const overlap = (a, b) => Math.min(a[2], b[2]) >= Math.max(a[0], b[0]) &&
+  Math.min(a[3], b[3]) >= Math.max(a[1], b[1]);
+
+function cluster(items, value, tolerance) {
+  const groups = [];
+  let previous = -Infinity;
+  for (const item of [...items].sort((a, b) => value(a) - value(b))) {
+    const current = value(item);
+    if (current > previous + tolerance) groups.push([]);
+    groups.at(-1).push(item);
+    previous = current;
+  }
+  return groups;
+}
+
+function wordEdges(words, orientation, threshold) {
+  if (orientation === "h") {
+    const rows = cluster(words, w => w.top, 1).filter(group => group.length >= threshold).map(bounds);
+    if (!rows.length) return [];
+    const x = Math.min(...rows.map(r => r[0]));
+    const r = Math.max(...rows.map(r => r[2]));
+    return rows.flatMap(([, top, , bottom]) => [edge("h", x, top, r, top), edge("h", x, bottom, r, bottom)]);
+  }
+  const groups = [w => w.x0, w => w.x1, w => (w.x0 + w.x1) / 2]
+    .flatMap(value => cluster(words, value, 1)).sort((a, b) => b.length - a.length);
+  const boxes = [];
+  for (const group of groups) {
+    if (group.length < threshold) break;
+    const box = bounds(group);
+    if (!boxes.some(other => overlap(box, other))) boxes.push(box);
+  }
+  if (!boxes.length) return [];
+  boxes.sort(compare);
+  const top = Math.min(...boxes.map(b => b[1]));
+  const bottom = Math.max(...boxes.map(b => b[3]));
+  const right = Math.max(...boxes.map(b => b[2]));
+  return [...boxes.map(b => b[0]), right].map(x => edge("v", x, top, x, bottom));
+}
+
+function merge(edges, orientation, snap, join) {
+  const [axis, other, start, end] = orientation === "h" ?
+    ["top", "bottom", "x0", "x1"] : ["x0", "x1", "top", "bottom"];
+  const snapped = cluster(edges, e => e[axis], snap).flatMap(group => {
+    const position = group.reduce((sum, e) => sum + e[axis], 0) / group.length;
+    return group.map(e => ({ ...e, [axis]: position, [other]: e[other] + position - e[axis] }));
+  });
+  return cluster(snapped, e => e[axis], 0).flatMap(group => {
+    const joined = [];
+    for (const e of group.sort((a, b) => a[start] - b[start])) {
+      const last = joined.at(-1);
+      if (!last || e[start] > last[end] + join) joined.push(e);
+      else last[end] = Math.max(last[end], e[end]);
+    }
+    return joined;
+  });
+}
+
+function intersectionsToCells(horizontal, vertical, xTolerance, yTolerance) {
+  const points = new Map();
+  for (const v of vertical) {
+    for (const h of horizontal) {
+      const x = v.x0, y = h.top;
+      if (y < v.top - yTolerance || y > v.bottom + yTolerance ||
+          x < h.x0 - xTolerance || x > h.x1 + xTolerance) continue;
+      const id = key(x, y);
+      if (!points.has(id)) points.set(id, { x, y, v: new Set(), h: new Set() });
+      const point = points.get(id);
+      point.v.add(JSON.stringify([v.x0, v.top, v.x1, v.bottom]));
+      point.h.add(JSON.stringify([h.x0, h.top, h.x1, h.bottom]));
+    }
+  }
+  const connects = (a, b, axis) => [...a[axis]].some(id => b[axis].has(id));
+  const sorted = [...points.values()].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cells = [];
+  for (const p of sorted) {
+    const right = sorted.filter(q => q.y === p.y && q.x > p.x && connects(p, q, "h"));
+    const below = sorted.filter(q => q.x === p.x && q.y > p.y && connects(p, q, "v"));
+    search: for (const b of below) {
+      for (const r of right) {
+        const br = points.get(key(r.x, b.y));
+        if (br && connects(br, r, "v") && connects(br, b, "h")) {
+          cells.push([p.x, p.y, r.x, b.y]);
+          break search;
+        }
+      }
+    }
+  }
+  return { points, cells };
+}
+
+function groupCells(cells) {
+  let remaining = [...cells];
+  const groups = [];
+  while (remaining.length) {
+    const current = [remaining.shift()];
+    const touching = new Set(corners(current[0]));
+    let count;
+    do {
+      count = current.length;
+      remaining = remaining.filter(cell => {
+        const vertices = corners(cell);
+        if (!vertices.some(p => touching.has(p))) return true;
+        current.push(cell);
+        vertices.forEach(p => touching.add(p));
+        return false;
+      });
+    } while (current.length > count);
+    if (current.length > 1) groups.push(current);
+  }
+  const firstCorner = group => group.map(c => [c[1], c[0]]).sort(compare)[0];
+  return groups.sort((a, b) => compare(firstCorner(a), firstCorner(b)));
+}
+
+function cellGroups(cells, axis) {
+  const other = 1 - axis;
+  const positions = [...new Set(cells.map(c => c[axis]))].sort((a, b) => a - b);
+  return cluster(cells, c => c[other], 0).map(group => {
+    const index = new Map(group.map(c => [c[axis], c]));
+    return { cells: positions.map(p => index.get(p) ?? null), bbox: cellBounds(group) };
+  });
+}
+
+const cellBounds = cells => bounds(cells.map(([x0, top, x1, bottom]) => ({ x0, top, x1, bottom })));
+const inside = (c, [x, y, r, b]) => {
+  const midX = (c.x0 + c.x1) / 2, midY = (c.top + c.bottom) / 2;
+  return x <= midX && midX < r && y <= midY && midY < b;
+};
+
+function textRows(chars, xTolerance, yTolerance) {
+  return cluster(chars, c => c.top, yTolerance).map(line => {
+    const words = [];
+    let word = [];
+    let prior;
+    for (const c of line.sort((a, b) => a.x0 - b.x0)) {
+      if (!c.text.trim() || (prior && (c.x0 < prior.x0 || c.x0 > prior.x1 + xTolerance))) {
+        if (word.length) words.push(word);
+        word = [];
+      }
+      if (c.text.trim()) word.push(c);
+      prior = c;
+    }
+    if (word.length) words.push(word);
+    return words;
+  });
+}
+
+export function findTables({ edges, chars, width, height }, settings = {}) {
+  for (const [name, value] of Object.entries(settings)) {
+    if ((name.includes("tolerance") || name.startsWith("edge_min_length") || name.startsWith("min_words_")) &&
+        (!Number.isFinite(value) || value < 0)) throw new Error("Invalid table setting: " + name);
+  }
+  const tolerance = (name, axis) => settings[name + "_" + axis + "_tolerance"] ?? settings[name + "_tolerance"] ?? 3;
+  const xText = settings.text_x_tolerance ?? settings.text_tolerance ?? 3;
+  const yText = settings.text_y_tolerance ?? settings.text_tolerance ?? 3;
+  const words = ["horizontal", "vertical"].some(axis => settings[axis + "_strategy"] === "text") ?
+    textRows(chars, xText, yText).flat().map(word => {
+      const [x0, top, x1, bottom] = bounds(word);
+      return { x0, top, x1, bottom };
+    }) : [];
+  function axisEdges(axis, orientation, along, across) {
+    const strategy = settings[axis + "_strategy"] ?? "lines";
+    const explicit = settings["explicit_" + axis + "_lines"] ?? [];
+    const length = e => orientation === "h" ? e.x1 - e.x0 : e.bottom - e.top;
+    let base;
+    switch (strategy) {
+      case "lines":
+      case "lines_strict":
+        base = edges.filter(e => e.orientation === orientation && length(e) >= (settings.edge_min_length_prefilter ?? 1) &&
+          (strategy === "lines" || e.type === "line"));
+        break;
+      case "text":
+        base = wordEdges(words, orientation, settings["min_words_" + axis] ?? (orientation === "h" ? 1 : 3));
+        break;
+      case "explicit":
+        if (explicit.length < 2) throw new Error("Explicit strategy requires two or more lines");
+        base = [];
+        break;
+      default: throw new Error("Unknown table strategy: " + strategy);
+    }
+    const extras = explicit.map(item => typeof item !== "number" ? item :
+      orientation === "h" ? edge("h", 0, item, width, item) : edge("v", item, 0, item, height));
+    return merge([...base, ...extras.filter(e => e.orientation === orientation)], orientation,
+      tolerance("snap", across), tolerance("join", along)).filter(e => length(e) >= (settings.edge_min_length ?? 3));
+  }
+  const horizontal = axisEdges("horizontal", "h", "x", "y");
+  const vertical = axisEdges("vertical", "v", "y", "x");
+  const { points, cells } = intersectionsToCells(horizontal, vertical, tolerance("intersection", "x"), tolerance("intersection", "y"));
+  const tables = groupCells(cells).map(cells => {
+    const rows = cellGroups(cells, 0);
+    const columns = cellGroups(cells, 1);
+    const values = rows.map(row => row.cells.map(cell => cell === null ? null :
+      textRows(chars.filter(c => inside(c, cell)), xText, yText)
+        .map(words => words.map(word => word.map(c => c.text).join("")).join(" ")).join("\n")));
+    return { cells, bbox: cellBounds(cells), rows, columns, cell_boxes: rows.map(row => row.cells), values };
+  });
+  return { edges: [...horizontal, ...vertical], intersections: [...points.values()].map(p => [p.x, p.y]), cells, tables };
+}
+
+function subpaths(commands) {
+  const paths = [];
+  let points;
+  for (let index = 0; index < commands.length;) {
+    const op = commands[index++];
+    if (op === 0) {
+      points = [];
+      paths.push(points);
+    }
+    if (!points) return [];
+    if (op === 4) {
+      points.push(points[0]);
+      continue;
+    }
+    const count = [2, 2, 6, 4][op];
+    if (!count || index + count > commands.length) return [];
+    index += count;
+    points.push(commands.slice(index - 2, index));
+  }
+  return paths;
+}
+
+const point = ([x, y], [a, b, c, d, e, f]) => [a * x + c * y + e, b * x + d * y + f];
+
+function pathEdges(path) {
+  if (path.paint === "endPath") return [];
+  const paths = subpaths(path.commands);
+  return paths.flatMap(points => {
+    const placed = points.map(p => point(p, path.matrix));
+    const closed = placed.length > 1 && placed[0].every((v, i) => v === placed.at(-1)[i]);
+    const straight = paths.length === 1 && path.commands.length === 6 && path.commands[3] === 1;
+    const segments = placed.slice(1).map((p, i) => [placed[i], p]);
+    const aligned = ([a, b]) => Math.abs(a[0] - b[0]) <= 1e-5 || Math.abs(a[1] - b[1]) <= 1e-5;
+    const rectangle = closed && segments.length === 4 && segments.every(aligned);
+    return segments.filter(aligned).map(([[x, y], [r, b]]) => edge(
+      Math.abs(y - b) <= 1e-5 ? "h" : "v", Math.min(x, r), Math.min(y, b),
+      Math.max(x, r), Math.max(y, b), straight ? "line" : rectangle ? "rect_edge" : "curve_edge",
+    ));
+  });
+}
+
+// Use actual glyph ink metrics when present. For outline rendering, retain
+// a conservative control-point hull; do not substitute an entire font bbox.
+export function outlineBounds(commands, matrix) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let index = 0; index < commands.length;) {
+    const count = [2, 2, 6, 4, 0][commands[index++]];
+    if (count === undefined || index + count > commands.length) return null;
+    const end = index + count;
+    while (index < end) {
+      const [x, y] = point(commands.slice(index, index + 2), matrix);
+      index += 2;
+      left = Math.min(left, x); top = Math.min(top, y);
+      right = Math.max(right, x); bottom = Math.max(bottom, y);
+    }
+  }
+  return Number.isFinite(left) ? [left, top, right, bottom] : null;
+}
+
+export function tableInputs(evidence) {
+  const chars = [];
+  for (const run of evidence.textRuns) {
+    const mapping = new Map();
+    for (const source of run.source) {
+      if (typeof source === "number") continue;
+      const prior = mapping.get(source.fontChar);
+      mapping.set(source.fontChar, prior === undefined || prior === source.text ? source.text : null);
+    }
+    for (const glyph of run.glyphs) {
+      const text = mapping.get(glyph.fontChar);
+      if (!text || !glyph.bbox) continue;
+      const [x0, top, x1, bottom] = glyph.bbox;
+      chars.push({ text, x0, top, x1, bottom });
+    }
+  }
+  return { edges: evidence.paths.flatMap(pathEdges), chars, width: evidence.width, height: evidence.height };
+}
