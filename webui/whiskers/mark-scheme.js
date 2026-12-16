@@ -1,0 +1,307 @@
+// Conservative marking-group capture ported from mark_scheme.py at 1ba451e.
+// Entries are source groups, not independently awardable points.
+import { union } from "./geometry.js";
+import { contentLines } from "./written-layout.js";
+import { answerTableRows } from "./scheme-structure.js";
+import { columnEntries, outlineEntries } from "./scheme-fallbacks.js";
+import { markingCodeLegend, semanticRules } from "./scheme-semantics.js";
+const labelPattern = /^\d+(?:\([a-zivx]+\))*$/i;
+const normalize = (line) =>
+  line.spans
+    .map((span) => span.decoded_text ?? span.text)
+    .join("")
+    .trim();
+const usedKey = (page, line) => JSON.stringify([page, line]);
+function readingCoordinates(data) {
+  const rotation = ((data.rotation % 360) + 360) % 360;
+  if (!rotation) return data;
+  const result = structuredClone(data);
+  if (rotation === 90 || rotation === 270)
+    [result.width, result.height] = [data.height, data.width];
+  const point = ([x, y]) =>
+    rotation === 90
+      ? [data.height - y, x]
+      : rotation === 180
+        ? [data.width - x, data.height - y]
+        : [y, data.width - x];
+  const box = (bounds) =>
+    union(
+      [bounds[0], bounds[2]].flatMap((x) =>
+        [bounds[1], bounds[3]].map((y) => {
+          const [px, py] = point([x, y]);
+          return [px, py, px, py];
+        }),
+      ),
+    );
+  for (const line of Object.values(result.lines)) {
+    line.bbox = box(line.bbox);
+    for (const span of line.spans) {
+      span.bbox = box(span.bbox);
+      span.origin = point(span.origin);
+    }
+  }
+  result.lines = Object.fromEntries(
+    Object.entries(result.lines).sort(
+      ([, a], [, b]) =>
+        Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
+        a.bbox[0] - b.bbox[0],
+    ),
+  );
+  return result;
+}
+function entryFor(label, answer, marking, guidance, simple, source, bbox) {
+  const maximum = /^\d+$/.test(marking) ? Number(marking) : null,
+    unresolved = simple ? [] : ["marking_logic_not_interpreted"];
+  if (maximum === null)
+    unresolved.push("non_scalar_or_missing_mark_allocation");
+  const rules = {
+    schema_version: 1,
+    kind: simple ? "choice" : "marking_group",
+    allocation_text: marking,
+    unresolved,
+    source,
+  };
+  if (simple) rules.correct_choice = answer;
+  return {
+    printed_label: label,
+    maximum_marks: maximum,
+    answer_text: answer,
+    guidance_text: guidance || null,
+    rules,
+    bbox,
+  };
+}
+export function extractScheme(evidence, questionStructure = []) {
+  let entries = [];
+  const used = new Set(),
+    issues = [];
+  for (let page = 0; page < evidence.length; page++) {
+    const data = readingCoordinates(evidence[page]),
+      lines = contentLines(data.lines);
+    let tagged = answerTableRows(data);
+    const taggedIds = new Set(tagged.flatMap((row) => row.line_ids));
+    if (
+      tagged.length &&
+      Object.values(lines).some((line) => line.text.trim() === "Question")
+    ) {
+      const tops = tagged.flatMap((row) =>
+        row.line_ids
+          .filter((key) => lines[key])
+          .map((key) => lines[key].bbox[1]),
+      );
+      if (
+        tops.length &&
+        Object.entries(lines).some(
+          ([key, line]) =>
+            !taggedIds.has(key) &&
+            Math.min(...tops) <= line.bbox[1] &&
+            line.bbox[1] < data.height * 0.92 &&
+            line.bbox[0] > data.width * 0.12 &&
+            !["Question", "Answer", "Mark", "Marks"].includes(line.text.trim()),
+        )
+      )
+        tagged = [];
+    }
+    for (const row of tagged) {
+      const {
+        question: label,
+        answer,
+        marks: marking,
+        guidance = "",
+      } = row.values;
+      if (!labelPattern.test(label) || !answer) continue;
+      const simple =
+        /^[ABCD]$/.test(answer) &&
+        /^\d+$/.test(marking) &&
+        Number(marking) === 1 &&
+        !guidance;
+      entries.push(
+        entryFor(
+          label,
+          answer,
+          marking,
+          guidance,
+          simple,
+          {
+            page_index: page,
+            line_ids: row.line_ids,
+            region_coordinates: "displayed_page",
+            method: "pdf_structure",
+            table_id: row.table,
+            row_id: row.row,
+          },
+          union(row.line_ids.map((key) => lines[key].bbox)),
+        ),
+      );
+      for (const key of row.line_ids) used.add(usedKey(page, key));
+    }
+    const headers = [];
+    for (const line of Object.values(lines)) {
+      if (line.text.trim() !== "Question") continue;
+      const peers = Object.values(lines).filter(
+        (other) => Math.abs(other.bbox[1] - line.bbox[1]) < 3,
+      );
+      const answer = peers.find((other) => other.text.trim() === "Answer"),
+        marks = peers.find((other) =>
+          ["Mark", "Marks"].includes(other.text.trim()),
+        );
+      if (
+        answer &&
+        marks &&
+        line.bbox[0] < answer.bbox[0] &&
+        answer.bbox[0] < marks.bbox[0]
+      ) {
+        const guidance = peers.find((other) =>
+          ["Guidance", "Partial Marks", "Additional Guidance"].includes(
+            other.text.trim(),
+          ),
+        );
+        headers.push([line, marks, guidance]);
+      }
+    }
+    for (let h = 0; h < headers.length; h++) {
+      const [header, marks, guidance] = headers[h],
+        top = header.bbox[3],
+        bottom =
+          h + 1 < headers.length
+            ? headers[h + 1][0].bbox[1]
+            : data.height * 0.92;
+      const labelRight = header.bbox[2] + 2;
+      const candidates = Object.entries(lines)
+        .filter(
+          ([, line]) =>
+            top < line.bbox[1] &&
+            line.bbox[1] < bottom &&
+            line.bbox[0] < labelRight &&
+            labelPattern.test(line.text.trim()),
+        )
+        .sort(([, a], [, b]) => a.bbox[1] - b.bbox[1]);
+      for (let index = 0; index < candidates.length; index++) {
+        const [key, label] = candidates[index];
+        if (used.has(usedKey(page, key))) continue;
+        const y0 = label.bbox[1] - 2,
+          y1 =
+            index + 1 < candidates.length
+              ? candidates[index + 1][1].bbox[1] - 2
+              : bottom;
+        const owned = Object.entries(lines).filter(
+          ([id, line]) =>
+            y0 <= line.bbox[1] &&
+            line.bbox[1] < y1 &&
+            line.bbox[0] >= header.bbox[0] - 3 &&
+            !used.has(usedKey(page, id)),
+        );
+        const answers = [],
+          allocations = [],
+          guides = [];
+        for (const [id, line] of owned) {
+          if (id === key) continue;
+          const cells = [[], [], []];
+          for (const span of line.spans) {
+            if (!span.text.trim()) continue;
+            const x = span.bbox[0];
+            if (
+              guidance &&
+              x >= marks.bbox[2] + (marks.bbox[3] - marks.bbox[1]) * 0.5
+            )
+              cells[2].push(span);
+            else if (x >= marks.bbox[0] - 3) cells[1].push(span);
+            else if (x > labelRight) cells[0].push(span);
+          }
+          for (let column = 0; column < 3; column++)
+            if (cells[column].length)
+              [answers, allocations, guides][column].push({
+                spans: cells[column],
+              });
+        }
+        const answer = answers.map(normalize).join("\n");
+        let marking = allocations.map(normalize).join("\n"),
+          guidanceText = guides.map(normalize).join("\n");
+        const combined = guidance
+          ? marking.match(/^(\d+)\s+((?:[MAB]\d+|FT|SC\d+)\b[^\n]*)$/)
+          : null;
+        if (combined) {
+          marking = combined[1];
+          guidanceText = combined[2] + (guidanceText ? " " + guidanceText : "");
+        }
+        const simple =
+          /^[ABCD]$/.test(answer) &&
+          /^\d+$/.test(marking) &&
+          Number(marking) === 1 &&
+          !guides.length;
+        entries.push(
+          entryFor(
+            label.text.trim(),
+            answer,
+            marking,
+            guidanceText,
+            simple,
+            {
+              page_index: page,
+              line_ids: owned.map(([id]) => id),
+              region_coordinates: "displayed_page",
+            },
+            union(owned.map(([, line]) => line.bbox)),
+          ),
+        );
+        for (const [id] of owned) used.add(usedKey(page, id));
+      }
+    }
+  }
+  let variant = entries.length ? "answer_table" : "unresolved_source";
+  const fallback = () =>
+    evidence.map((data) => ({ ...data, lines: contentLines(data.lines) }));
+  if (!entries.length) {
+    const captured = columnEntries(fallback());
+    entries = captured.entries;
+    for (const key of captured.used) used.add(key);
+    if (entries.length) variant = "scoped_answer_columns";
+  }
+  if (!entries.length) {
+    const captured = outlineEntries(fallback(), questionStructure);
+    entries = captured.entries;
+    for (const key of captured.used) used.add(key);
+    if (entries.length) variant = "indented_outline";
+  }
+  if (!entries.length)
+    issues.push({
+      reason: "No supported mark-scheme layout; source structure unresolved",
+    });
+  if (entries.some((entry) => entry.rules.unresolved.length))
+    issues.push({
+      reason: "Marking groups preserved; some scoring logic remains unresolved",
+    });
+  const legend = markingCodeLegend(evidence);
+  for (const entry of entries) {
+    entry.rules.semantics = semanticRules(entry, legend);
+    const label = entry.printed_label;
+    const targets = questionStructure.filter(
+      (part) =>
+        part.label === label &&
+        (!entry.paper_scope || part.paper_scope === entry.paper_scope),
+    );
+    entry.rules.associations = targets.map((part) => ({
+      label: part.label,
+      state: "proposed",
+      scope: questionStructure.some((other) =>
+        other.label.startsWith(label + "("),
+      )
+        ? "subtree"
+        : "part",
+    }));
+  }
+  const unassigned = evidence.map((data, page) => ({
+    page_index: page,
+    line_ids: Object.keys(data.lines).filter(
+      (key) => !used.has(usedKey(page, key)),
+    ),
+  }));
+  return {
+    schema_version: 1,
+    variant,
+    entries,
+    pages: evidence,
+    unassigned,
+    issues,
+  };
+}

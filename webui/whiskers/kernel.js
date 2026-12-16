@@ -18,6 +18,7 @@ import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
+import { extractScheme } from "./mark-scheme.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -40,8 +41,30 @@ export async function reconstructDocument(
     tablePlacements = {},
     assets = new Map();
   let assetMs = 0;
-  if (route.path === "cambridge/scheme")
-    throw new Error("Mark-scheme reconstruction has not been ported.");
+  if (route.path === "cambridge/scheme") {
+    const evidence = [];
+    for (let number = 1; number <= document.pageCount; number++) {
+      onProgress(number, document.pageCount);
+      const page = await document.page(number);
+      try {
+        evidence.push(page.evidence.pageText);
+        for (const issue of page.evidence.missing) missing.add(issue);
+      } finally {
+        document.release(number);
+      }
+    }
+    return {
+      status: "partial",
+      route,
+      parts: [],
+      questions: [],
+      assets: [],
+      references: [],
+      mark_scheme: extractScheme(evidence, options.question_structure ?? []),
+      missing: [...missing],
+      not_extracted: ["persistent scheme alignment", "database publication"],
+    };
+  }
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const page = await document.page(number);
