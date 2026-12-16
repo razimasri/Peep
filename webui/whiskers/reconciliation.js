@@ -1,6 +1,7 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. No finish_replacement: a review candidate is not activation.
 import { rows } from "./records.js";
+import { verifiedPipeline } from "./versions.js";
 
 function hold(message) {
   const error = new Error(message);
@@ -43,6 +44,52 @@ export function revisionTarget(db, hash, filename) {
     LIMIT 1`, [paperId]).length)
     hold("Protected revision, annotation or approved scheme mapping requires review.");
   return { documentId, paperId, questions };
+}
+
+// Called only with a freshly prepared worker result and the locked, hash-
+// matched baseline. This checks policy, never authorizes caller-supplied bytes.
+export function checkRevisionActivation(SQL, baseline, candidate, source) {
+  const proof = candidate.verification;
+  const current = new SQL.Database(new Uint8Array(baseline));
+  let target;
+  try {
+    current.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+    target = revisionTarget(current, source.sha256, source.name);
+    if (target.documentId !== source.id || candidate.documentId !== source.id ||
+        !rows(current, `SELECT 1 FROM document d JOIN local_file f ON d.file_id=f.id
+          WHERE d.id=? AND f.relative_path=? AND f.byte_count=?`, [source.id, source.path, source.size]).length ||
+        rows(current, "SELECT 1 FROM extraction_run WHERE id=?", [proof.runId]).length)
+      hold("Original or extraction history changed.");
+  } finally { current.close(); }
+
+  const proposed = new SQL.Database(candidate.image);
+  try {
+    proposed.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+    const [run] = rows(proposed, "SELECT * FROM extraction_run WHERE id=? AND document_id=?",
+      [proof.runId, source.id]);
+    if (!run || run.state !== candidate.extractionStatus || run.profile_key !== proof.profile ||
+        !proof.pipeline || verifiedPipeline(run, proof.provider) !== proof.pipeline)
+      hold("Replacement run or provenance does not match the candidate.");
+
+    const next = rows(proposed, `SELECT q.id,q.source_key,q.printed_label,q.active_revision_id,
+        r.id AS revision,r.revision_number,r.review_state,r.derivation_run_id
+      FROM question_revision r JOIN question q ON q.id=r.question_id
+      WHERE r.extraction_run_id=? AND q.paper_id=?`, [run.id, target.paperId]);
+    const mappings = new Map(proof.revisions.map(m => [m.questionId, m]));
+    const byQuestion = new Map(next.map(r => [r.id, r]));
+    const count = target.questions.length;
+    if (proof.questionCount !== count || proof.revisions.length !== count || next.length !== count ||
+        target.questions.some(q => {
+          const link = mappings.get(q.id), row = byQuestion.get(q.id);
+          return !link || !row || link.previousRevisionId !== q.previous ||
+            row.active_revision_id !== q.previous || row.revision !== link.candidateRevisionId ||
+            row.revision_number !== q.revision_number + 1 || row.review_state !== "draft" ||
+            row.derivation_run_id !== null || row.source_key !== q.source_key ||
+            row.printed_label !== q.printed_label;
+        })) hold("Active question revisions or proposed mappings changed.");
+    if (run.state !== "succeeded")
+      hold("Replacement requires extraction review; previous content kept.");
+  } finally { proposed.close(); }
 }
 
 export function reconcile(db, target, records) {

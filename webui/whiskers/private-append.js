@@ -3,7 +3,7 @@
 import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
-import { componentSnapshot, versions } from "./versions.js";
+import { verifiedPipeline } from "./versions.js";
 import { reconcile, revisionTarget } from "./reconciliation.js";
 
 const order = [
@@ -342,15 +342,8 @@ function validateAppend(db, documentId, snapshot, provider, target, runId) {
     target ? [documentId, runId] : [documentId]);
   if (runs.length !== 1) hold("Expected a single new extraction run.");
   const run = runs[0];
-  const config = JSON.parse(run.configuration_json);
-  const pipeline = config.resolved_path?.split("/").at(-1);
-  const current = versions();
-  if (!["mcq", "written"].includes(pipeline) ||
-      config.resolved_path !== "cambridge/" + pipeline ||
-      config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
-      config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
-      run.state !== snapshot.status || run.profile_key !== snapshot.profile ||
-      run.components_json !== JSON.stringify(componentSnapshot(pipeline))) {
+  const pipeline = verifiedPipeline(run, provider);
+  if (!pipeline || run.state !== snapshot.status || run.profile_key !== snapshot.profile) {
     hold("Appended extraction provenance is missing or inconsistent.");
   }
   const revisions = rows(db,
@@ -367,7 +360,7 @@ function validateAppend(db, documentId, snapshot, provider, target, runId) {
         row.derivation_run_id !== null)) {
     hold("Expected new draft revisions only; existing content must not be replaced.");
   }
-  const proof = { runId: run.id, provider, pipeline, questionCount: count };
+  const proof = { runId: run.id, provider, pipeline, profile: run.profile_key, questionCount: count };
   if (target) proof.revisions = revisions.map(row => ({
     questionId: row.id, previousRevisionId: row.active_revision_id, candidateRevisionId: row.revision,
   }));

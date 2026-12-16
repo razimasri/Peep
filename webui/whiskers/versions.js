@@ -54,6 +54,18 @@ export function componentSnapshot(pipeline) {
   for (const name of pipelines[pipeline]) visit(name);
   return snapshot;
 }
+export function verifiedPipeline(run, provider) {
+  const config = JSON.parse(run.configuration_json);
+  const pipeline = config.resolved_path?.split("/").at(-1);
+  const current = versions();
+  if (!["mcq", "written"].includes(pipeline) ||
+      config.resolved_path !== "cambridge/" + pipeline ||
+      config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
+      config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
+      run.components_json !== JSON.stringify(componentSnapshot(pipeline))) return null;
+  return pipeline;
+}
+
 export function versions() {
   return {
     api_version: 1,

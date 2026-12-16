@@ -26,7 +26,7 @@ export async function savedExtraction(bank, source) {
   return result;
 }
 
-function openSqlite() {
+export function openSqlite() {
   sqlite ??= window.initSqlJs({
     locateFile: (name) => new URL("./vendor/sql.js/" + name, import.meta.url).href,
   }).catch((error) => {
