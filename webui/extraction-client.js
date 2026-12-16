@@ -14,7 +14,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL(this.engine === "javascript" ? "./js-extraction-worker.js" : "./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "printed-overlay-local-reader");
+    url.searchParams.set("transport", "printed-overlay-compact-snapshot");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url, this.engine === "javascript" ? { type: "module" } : {});
     this.worker.onmessage = ({ data }) => {
@@ -55,8 +55,8 @@ export class ExtractionClient {
   prepareLibrary(image, publication, baseline) {
     return this.request("prepare_library", { image, publication, baseline }, [image]);
   }
-  debugQuestion(file, original, documentId, revisionId) {
-    return this.request("debug_question", { file, original, documentId, revisionId });
+  debugQuestion(image, original, documentId, revisionId) {
+    return this.request("debug_question", { image, original, documentId, revisionId }, [image.buffer]);
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }

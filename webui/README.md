@@ -270,6 +270,11 @@ maths, response spaces, saved artwork, and continuation pages. Turn off
 **Show extracted overlay** to compare with the original, or download the
 layered PDF.
 
+The debugger reads the selected revision and its required artwork from the same
+read-only sql.js snapshot as the HTML preview. Only that disposable SQLite subset
+and the original PDF are sent to the Python painter, not the whole library. The
+subset is rendering input only and is never saved or published as a bank.
+
 In **Catalogue**, select **Review duplicates**, open a document in a competing
 source group, choose which original to keep, and select **Delete selected
 duplicates**. Identical loose files staged for import can be removed with

@@ -5,6 +5,7 @@ import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
 import { readFileSnapshot } from "./file-snapshot.js";
+import { debugSnapshot } from "./debug-snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 let sqlite;
@@ -161,7 +162,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
       debugQuestion: (original, documentId, revisionId) =>
-        databaseClient.debugQuestion(snapshot, original, documentId, revisionId),
+        databaseClient.debugQuestion(debugSnapshot(database, SQL, documentId, revisionId), original, documentId, revisionId),
       close() { closed = true; database.close(); databaseClient.cancel(); },
     };
   } catch (error) {
