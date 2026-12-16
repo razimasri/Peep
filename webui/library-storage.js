@@ -29,6 +29,9 @@ export async function publishImport(bank, source, paper, scheme, cancelled = () 
   }
   const result = paper?.result ?? source.extraction_result;
   if (result) {
+    if (result.publication?.eligible === false) {
+      throw new Error(result.publication.reason || "This diagnostic extraction cannot be published.");
+    }
     if (result?.api_version !== 1 || !["succeeded", "needs_review"].includes(result.status) ||
         result.source_sha256 !== source.sha256 || !result.records?.document?.length) {
       throw new Error("This stored extraction cannot be published. Its original browser record has been kept.");

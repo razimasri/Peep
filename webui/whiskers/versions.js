@@ -1,0 +1,71 @@
+// JavaScript behavior revisions. These describe executable JS stages; they
+// never claim that an unported Python component ran or that outputs have parity.
+export const components = Object.freeze({
+  metadata: { version: 1, dependencies: [] },
+  classification: { version: 1, dependencies: ["metadata"] },
+  glyphs: { version: 1, dependencies: [] },
+  page_text: { version: 1, dependencies: ["glyphs"] },
+  mcq_layout: { version: 1, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 1, dependencies: ["page_text", "classification"] },
+  mcq_notation: { version: 1, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 1, dependencies: ["written_layout", "glyphs"] },
+  mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
+  written_typography: { version: 1, dependencies: ["written_notation"] },
+  figure_capture: { version: 1, dependencies: [] },
+  mcq_artwork: { version: 1, dependencies: ["mcq_layout", "figure_capture"] },
+  written_artwork: {
+    version: 1,
+    dependencies: ["written_notation", "figure_capture"],
+  },
+});
+const pipelines = {
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
+  written: ["written_artwork", "written_typography"],
+};
+export function componentSnapshot(pipeline) {
+  if (!pipelines[pipeline])
+    throw new Error("Unsupported JS extraction pipeline: " + pipeline);
+  const snapshot = {},
+    visiting = new Set();
+  function visit(name) {
+    if (visiting.has(name))
+      throw new Error("Cyclic component dependency: " + name);
+    if (snapshot[name]) return;
+    const component = components[name];
+    if (
+      !component ||
+      !Number.isSafeInteger(component.version) ||
+      component.version < 1
+    )
+      throw new Error("Invalid extraction component: " + name);
+    visiting.add(name);
+    for (const dependency of component.dependencies) visit(dependency);
+    visiting.delete(name);
+    snapshot[name] = {
+      version: component.version,
+      inputs: Object.fromEntries(
+        component.dependencies.map((dependency) => [
+          dependency,
+          components[dependency].version,
+        ]),
+      ),
+    };
+  }
+  for (const name of pipelines[pipeline]) visit(name);
+  return snapshot;
+}
+export function versions() {
+  return {
+    api_version: 1,
+    engine: "whiskers-js",
+    engine_revision: 1,
+    components: Object.fromEntries(
+      Object.entries(components).map(([name, value]) => [name, value.version]),
+    ),
+    dependencies: {
+      "PDF.js": "6.5.438",
+      "MuPDF.js": "1.28.6",
+      "sql.js": "bundled",
+    },
+  };
+}

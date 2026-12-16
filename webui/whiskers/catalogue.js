@@ -9,6 +9,32 @@ export function checkBasename(filename) {
     throw new Error("Submit a source basename, not a filesystem path.");
   }
 }
+export function sourcePath(metadata) {
+  const codes = [...new Set(metadata.syllabus)].sort();
+  const name =
+    codes[0] +
+    "_" +
+    metadata.session +
+    metadata.year +
+    "_" +
+    metadata.type +
+    (metadata.paper ? "_" + metadata.paper + (metadata.timezone ?? "") : "") +
+    ".pdf";
+  const parts = [
+    "Cambridge",
+    "IGCSE",
+    codes.join("+"),
+    String(2000 + Number(metadata.year)),
+    name,
+  ];
+  if (
+    parts.some(
+      (part) => !part || [".", ".."].includes(part) || /[/\\:]/.test(part),
+    )
+  )
+    throw new Error("Invalid source repository identity.");
+  return parts.join("/");
+}
 
 export async function digest(data) {
   return Array.from(
@@ -105,23 +131,7 @@ export async function inspectDocument(
   }
   const m = result.metadata;
   if (cover.toUpperCase().includes("IGCSE") && m.year) {
-    const codes = [...new Set(m.syllabus)].sort();
-    const name =
-      codes[0] +
-      "_" +
-      m.session +
-      m.year +
-      "_" +
-      m.type +
-      (m.paper ? "_" + m.paper + (m.timezone ?? "") : "") +
-      ".pdf";
-    result.repository_path = [
-      "Cambridge",
-      "IGCSE",
-      codes.join("+"),
-      2000 + Number(m.year),
-      name,
-    ].join("/");
+    result.repository_path = sourcePath(m);
   }
   if (m.syllabus.length === 1 && m.year) {
     result.series = [

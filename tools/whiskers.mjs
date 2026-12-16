@@ -1,24 +1,60 @@
 #!/usr/bin/env node
 // Hosted/CLI adapter to the same shared kernel used by the browser worker.
-// The current reconstruct command emits an explicitly partial model to stdout;
-// it does not publish a bank or masquerade as the completed extract API.
+// Reconstruct emits a partial model; extract emits a validated API v1 snapshot.
+// Neither command merges a bank or claims the migration is complete.
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
+import { extractDocument } from "../webui/whiskers/extract.js";
 let referenceIndex;
+let sqlite;
+const referenceData = () =>
+  (referenceIndex ??= readFile(
+    new URL("../webui/whiskers/cambridge_syllabi.json", import.meta.url),
+    "utf8",
+  ).then(JSON.parse));
+async function sqliteModule() {
+  const initialize = createRequire(import.meta.url)(
+    "../webui/vendor/sql.js/sql-wasm.js",
+  );
+  return (sqlite ??= initialize({
+    locateFile: (name) =>
+      fileURLToPath(new URL("../webui/vendor/sql.js/" + name, import.meta.url)),
+  }));
+}
 
 export async function runDocument(
   data,
   filename,
   { command = "reconstruct", ...options } = {},
 ) {
-  if (!["inspect", "reconstruct"].includes(command))
+  if (!["inspect", "reconstruct", "extract"].includes(command))
     throw new Error(
-      "Use inspect or reconstruct; publication is not implemented.",
+      "Use inspect, reconstruct or extract; durable bank publication is not implemented.",
     );
+  if (command === "extract") {
+    const [schema, syllabusIndex, SQL] = await Promise.all([
+      readFile(new URL("../schema/question_bank.sql", import.meta.url), "utf8"),
+      referenceData(),
+      sqliteModule(),
+    ]);
+    return extractDocument(
+      data,
+      filename,
+      {
+        createDocument: openMupdfEvidence,
+        createDatabase: () => new SQL.Database(),
+        schema,
+        syllabusIndex,
+        provider: "mupdf-1.28.6",
+      },
+      options,
+    );
+  }
   const sourceHash = await digest(data),
     document = openMupdfEvidence(data);
   try {
@@ -32,13 +68,7 @@ export async function runDocument(
                 Object.values((await document.page(1)).evidence.pageText.lines)
                   .map((line) => line.text)
                   .join("\n"),
-              syllabusIndex: await (referenceIndex ??= readFile(
-                new URL(
-                  "../webui/whiskers/cambridge_syllabi.json",
-                  import.meta.url,
-                ),
-                "utf8",
-              ).then(JSON.parse)),
+              syllabusIndex: await referenceData(),
             },
             options,
           )
@@ -60,12 +90,13 @@ if (
     const [command, source, ...extra] = process.argv.slice(2);
     if (!source || extra.length)
       throw new Error(
-        "Usage: node tools/whiskers.mjs inspect|reconstruct SOURCE.pdf",
+        "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf",
       );
     const result = await runDocument(await readFile(source), basename(source), {
       command,
     });
     process.stdout.write(JSON.stringify(result) + "\n");
+    if (result.status === "failed") process.exitCode = 1;
   } catch (error) {
     process.stderr.write(error.message + "\n");
     process.exitCode = 1;

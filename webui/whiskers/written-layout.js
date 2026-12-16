@@ -314,22 +314,37 @@ export class WrittenLayout {
     return { boundaries, lines };
   }
   snapshot() {
-    return [...this.parts.values()].map((part) => ({
-      question: part.question,
-      path: part.path,
-      marks: part.marks,
-      printed_at: part.printed_at,
-      pages: Object.fromEntries(
-        [...part.blocks].map(([number, blocks]) => [
-          number,
-          blocks.map((block) => ({
+    return [...this.parts.values()].map((part) => {
+      const copies = new Map(
+        [...part.blocks.values()].flat().map((block) => [
+          block,
+          {
             ...block,
+            owner: null,
             text: part.text_overrides.get(block) ?? "",
             formulas: part.formulas.get(block) ?? [],
-          })),
+          },
         ]),
-      ),
-    }));
+      );
+      for (const [block, copy] of copies)
+        if (block.owner) {
+          if (!copies.has(block.owner))
+            throw new Error("Written figure owner is outside its part.");
+          copy.owner = copies.get(block.owner);
+        }
+      return {
+        question: part.question,
+        path: part.path,
+        marks: part.marks,
+        printed_at: part.printed_at,
+        pages: Object.fromEntries(
+          [...part.blocks].map(([number, blocks]) => [
+            number,
+            blocks.map((block) => copies.get(block)),
+          ]),
+        ),
+      };
+    });
   }
 }
 export function responseKind(part, descendants) {

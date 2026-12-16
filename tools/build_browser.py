@@ -60,6 +60,9 @@ def source_bundle():
     from unicode_registry import UnicodeRegistry
     registry = UnicodeRegistry(load_catalogue=False)
     DEST.mkdir(parents=True, exist_ok=True)
+    # Generated JS distribution data; the authoritative schema is not duplicated.
+    (DEST / "whiskers").mkdir(exist_ok=True)
+    (DEST / "whiskers" / "schema.sql").write_bytes((ROOT / "schema/question_bank.sql").read_bytes())
     buffer = io.BytesIO()
     hashes = {}
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:

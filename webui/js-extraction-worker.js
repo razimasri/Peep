@@ -2,10 +2,13 @@
 import { inspectDocument } from "./whiskers/catalogue.js";
 import { expandArchive } from "./whiskers/archive.js";
 import { reconstructDocument } from "./whiskers/kernel.js";
+import { extractDocument } from "./whiskers/extract.js";
+import { versions } from "./whiskers/versions.js";
 const readCover = async (data) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data);
 
 let index;
+let schema;
 let queue = Promise.resolve();
 async function references() {
   if (!index) {
@@ -31,14 +34,13 @@ self.onmessage = ({ data: request }) => {
       let result;
       if (type === "initialize" || type === "versions") {
         result = {
-          api_version: 1,
-          engine: "whiskers-js",
-          components: { metadata: 1, classification: 1 },
+          ...versions(),
           capabilities: {
             inspect: true,
             expand: true,
             reconstruct: true,
-            extract: false,
+            extract: true,
+            publish: false,
           },
         };
       } else if (type === "inspect" || type === "expand") {
@@ -53,6 +55,54 @@ self.onmessage = ({ data: request }) => {
           request.filename,
           { readCover, syllabusIndex: await references() },
           request.options,
+        );
+      } else if (type === "extract") {
+        if (request.schemeData)
+          throw new Error(
+            "Combined scheme publication is deferred; submit the question paper alone.",
+          );
+        if (request.options?.provider && request.options.provider !== "mupdf")
+          throw new Error(
+            "Worker extraction currently supports the MuPDF.js fidelity backend.",
+          );
+        const [{ openMupdfEvidence }, SQL, syllabusIndex] = await Promise.all([
+          import("./whiskers/mupdf-evidence.js"),
+          self.loadWhiskersSqlite(),
+          references(),
+        ]);
+        schema ??= fetch(
+          new URL("./runtime/whiskers/schema.sql", import.meta.url),
+        )
+          .then(async (response) => {
+            if (!response.ok)
+              throw new Error(
+                "Missing packaged schema. Run node tools/build_whiskers.mjs.",
+              );
+            return response.text();
+          })
+          .catch((error) => {
+            schema = null;
+            throw error;
+          });
+        result = await extractDocument(
+          new Uint8Array(request.data),
+          request.filename,
+          {
+            createDocument: openMupdfEvidence,
+            createDatabase: () => new SQL.Database(),
+            schema: await schema,
+            syllabusIndex,
+            provider: "mupdf-1.28.6",
+          },
+          request.options,
+          (phase, detail = {}) =>
+            postMessage({
+              api_version: 1,
+              id,
+              type: "progress",
+              phase,
+              ...detail,
+            }),
         );
       } else if (type === "reconstruct") {
         if (request.options?.provider !== "mupdf") {

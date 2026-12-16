@@ -29,7 +29,10 @@ export async function reconstructDocument(
   onProgress = () => {},
   options = {},
 ) {
+  const reconstructionStarted = performance.now(),
+    firstStarted = performance.now();
   const first = await document.page(1);
+  let evidenceMs = performance.now() - firstStarted;
   const cover = Object.values(first.evidence.pageText.lines)
     .map((line) => line.text)
     .join("\n");
@@ -40,7 +43,8 @@ export async function reconstructDocument(
     missing = new Set(),
     excludedPaints = {},
     tablePlacements = {},
-    assets = new Map();
+    assets = new Map(),
+    pages = [];
   let assetMs = 0;
   if (route.path === "cambridge/scheme") {
     const evidence = [];
@@ -68,17 +72,30 @@ export async function reconstructDocument(
   }
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
+    const evidenceStarted = performance.now();
     const page = await document.page(number);
+    evidenceMs += performance.now() - evidenceStarted;
     try {
       const data = page.evidence.pageText;
+      pages.push({
+        page_index: number - 1,
+        width: data.width,
+        height: data.height,
+        rotation: data.rotation,
+        printed_label: data.printed_label ?? null,
+      });
       const layouts = [];
       for (const issue of page.evidence.missing) missing.add(issue);
+      if (route.path === "cambridge/written" && number === 1) continue;
       const reference = referencePage(data);
       if (reference) {
         references.push({
           page: number,
           kind: reference[0],
           title: reference[1],
+          plain_text: Object.values(data.lines)
+            .map((line) => line.text)
+            .join("\n"),
         });
         continue;
       }
@@ -210,6 +227,9 @@ export async function reconstructDocument(
       for (const layout of layouts) {
         for (const block of layout.blocks) {
           block.text = layout.text.get(block) ?? "";
+          block.source_text = block.lines
+            .map((id) => layout.lines[id]?.text ?? "")
+            .join("\n");
           if (
             options.captureArtwork &&
             ["figure", "graph", "matching"].includes(block.kind)
@@ -279,6 +299,8 @@ export async function reconstructDocument(
   return {
     status: "partial",
     route,
+    cover,
+    pages,
     parts,
     questions,
     references,
@@ -286,12 +308,19 @@ export async function reconstructDocument(
     excluded_paints: excludedPaints,
     table_placements: tablePlacements,
     assets: [...assets.values()],
-    timings: { asset_generation_ms: assetMs },
+    timings: {
+      evidence_collection_ms: evidenceMs,
+      asset_generation_ms: assetMs,
+      semantic_reconstruction_ms: Math.max(
+        0,
+        performance.now() - reconstructionStarted - evidenceMs - assetMs,
+      ),
+    },
     not_extracted: [
       "full notation pipeline",
-      "artwork",
-      "mark schemes",
-      "database publication",
+      options.captureArtwork
+        ? "complete artwork paint manifests"
+        : "artwork assets",
     ],
   };
 }

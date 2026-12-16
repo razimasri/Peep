@@ -1,0 +1,523 @@
+// Relational projection of the shared model, following CambridgeStore and the
+// MCQ/written importers. The caller supplies a private, canonical-schema DB.
+import { digest, sourcePath } from "./catalogue.js";
+import { union, centre } from "./geometry.js";
+import { componentSnapshot } from "./versions.js";
+
+export function rows(database, sql, params = []) {
+  const result = database.exec(sql, params)[0];
+  return result
+    ? result.values.map((values) =>
+        Object.fromEntries(
+          result.columns.map((name, index) => [name, values[index]]),
+        ),
+      )
+    : [];
+}
+function insert(database, table, values) {
+  const entries = Object.entries(values).filter(
+    ([, value]) => value !== undefined,
+  );
+  if (
+    ![table, ...entries.map(([name]) => name)].every((name) =>
+      /^[a-z][a-z0-9_]*$/.test(name),
+    )
+  )
+    throw new Error("Invalid relational identifier.");
+  database.run(
+    'INSERT INTO "' +
+      table +
+      '" (' +
+      entries.map(([name]) => '"' + name + '"').join(",") +
+      ") VALUES (" +
+      entries.map(() => "?").join(",") +
+      ")",
+    entries.map(([, value]) => value),
+  );
+  return rows(database, "SELECT last_insert_rowid() AS id")[0].id;
+}
+function region(database, document, page, box) {
+  return insert(database, "source_region", {
+    document_id: document,
+    page_index: page,
+    ...Object.fromEntries(
+      ["x0", "y0", "x1", "y1"].map((name, index) => [
+        name,
+        Math.round(box[index] * 1000) / 1000,
+      ]),
+    ),
+  });
+}
+function decodeBase64(value) {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+function paperFormat(metadata, cover, pipeline) {
+  if (pipeline === "mcq") {
+    if (!cover.toUpperCase().includes("MULTIPLE CHOICE"))
+      throw new Error(
+        "This importer requires a Cambridge multiple-choice cover.",
+      );
+    return {
+      key: "cambridge-mcq",
+      description: "Cambridge multiple choice",
+      tier:
+        cover
+          .match(/Multiple Choice\s*\(?(Core|Extended)\b/i)?.[1]
+          .toLowerCase() ?? null,
+    };
+  }
+  let headings =
+    "Theory\\s*\\((Core|Extended)\\)|Alternative to Practical|Practical|(?:Non-calculator|Calculator|Investigation(?:\\s+and\\s+Modelling)?)\\s*\\((Core|Extended)\\)|\\((Core|Extended)\\)";
+  if (metadata.syllabus[0] === "0478")
+    headings += "|Computer Systems|Algorithms,\\s*Programming and Logic";
+  const match = cover.match(
+    new RegExp("\\bPaper \\d+\\s+(" + headings + ")", "i"),
+  );
+  if (!match)
+    throw new Error("The cover must identify a supported written component.");
+  return {
+    key: "cambridge-written",
+    description: match[1],
+    tier: match.slice(2).find(Boolean)?.toLowerCase() ?? "shared",
+  };
+}
+function addPartSources(database, document, partId, part, descendants) {
+  const byPage = new Map();
+  for (const owned of part.path ? [part] : [part, ...descendants]) {
+    for (const [page, box] of owned.printed_at ?? []) {
+      if (!byPage.has(page)) byPage.set(page, []);
+      byPage.get(page).push(box);
+    }
+    for (const [page, blocks] of Object.entries(owned.pages)) {
+      const number = Number(page);
+      if (!byPage.has(number)) byPage.set(number, []);
+      byPage.get(number).push(...blocks.map((block) => block.box));
+    }
+  }
+  let position = 0;
+  for (const [page, boxes] of [...byPage].sort((a, b) => a[0] - b[0]))
+    if (boxes.length) {
+      insert(database, "part_source", {
+        part_id: partId,
+        position: position++,
+        region_id: region(database, document, page - 1, union(boxes)),
+      });
+    }
+}
+function storeBlocks(
+  database,
+  document,
+  partId,
+  page,
+  blocks,
+  choices,
+  assets,
+  positions,
+  markers,
+) {
+  const stored = new Map();
+  for (const block of blocks) {
+    const text = block.text ?? "",
+      formulas = block.formulas ?? [];
+    const payload = {
+      source_text: block.source_text ?? text,
+      line_ids: block.lines,
+      source_page: page + 1,
+      source_spans: block.source_style_evidence ?? [],
+      typography: block.typography ?? [],
+    };
+    if (
+      markers &&
+      block.choice &&
+      block.lines[0] === markers[block.choice]?.[0]
+    )
+      payload.choice_marker = true;
+    for (const key of ["cells", "header_rows", "math_layout", "response_shape"])
+      if (block[key] != null) payload[key] = block[key];
+    const source = region(database, document, page, block.box),
+      choice = choices.get(block.choice) ?? null;
+    const position = positions.get(choice) ?? 0;
+    positions.set(choice, position + 1);
+    const file = block.asset ? assets.get(block.asset.path) : null;
+    if (block.asset && !file)
+      throw new Error("Missing captured asset: " + block.asset.path);
+    const id = insert(database, "content_block", {
+      part_id: partId,
+      choice_id: choice,
+      position,
+      kind: block.kind,
+      plain_text: text || null,
+      payload_json: JSON.stringify(payload),
+      asset_file_id: file ?? null,
+    });
+    insert(database, "block_source", {
+      block_id: id,
+      position: 0,
+      region_id: source,
+    });
+    for (const formula of formulas)
+      insert(database, "content_math", {
+        block_id: id,
+        char_start: formula.start,
+        char_end: formula.end,
+        latex: formula.latex,
+        source_region_id: region(database, document, page, formula.box),
+        font_family: formula.font_family,
+        font_size: formula.font_size,
+      });
+    if (file && ["figure", "graph", "matching"].includes(block.kind)) {
+      // No per-paint visibility manifest is fabricated from an SVG container.
+      insert(database, "figure_replay", {
+        figure_block_id: id,
+        source_region_id: source,
+        asset_file_id: file,
+        paint_manifest_json: "[]",
+      });
+    }
+    stored.set(block, { id, source });
+  }
+  const counts = new Map();
+  for (const block of blocks)
+    if (block.owner) {
+      const owner = stored.get(block.owner),
+        label = stored.get(block);
+      if (!owner)
+        throw new Error("Figure label owner is outside its source layout.");
+      const position = counts.get(owner.id) ?? 0;
+      counts.set(owner.id, position + 1);
+      insert(database, "figure_component", {
+        figure_block_id: owner.id,
+        position,
+        kind: "label",
+        source_region_id: label.source,
+        label_block_id: label.id,
+      });
+    }
+}
+export async function projectRecords(
+  database,
+  model,
+  metadata,
+  filename,
+  bytes,
+  syllabusIndex,
+  provider,
+) {
+  const pipeline = model.route.path.split("/").at(-1);
+  if (
+    !["mcq", "written"].includes(pipeline) ||
+    metadata.type !== "qp" ||
+    metadata.syllabus.length !== 1
+  )
+    throw new Error(
+      "Relational JS extraction currently supports single-syllabus question papers only.",
+    );
+  const year = 2000 + Number(metadata.year),
+    edition = model.route.edition;
+  if (!(edition[0] <= year && year <= edition[1]))
+    throw new Error(
+      "Exam year must fall within the supplied syllabus edition.",
+    );
+  const format = paperFormat(metadata, model.cover, pipeline),
+    reference = syllabusIndex[metadata.syllabus[0]];
+  const maximum = model.cover.match(
+    /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
+  );
+  const syllabus = insert(database, "syllabus", {
+    awarding_body: "Cambridge",
+    code: metadata.syllabus[0],
+    qualification: reference?.qualification ?? "IGCSE",
+    title: reference?.subject ?? metadata.syllabus[0],
+  });
+  const editionId = insert(database, "syllabus_edition", {
+    syllabus_id: syllabus,
+    first_exam_year: edition[0],
+    last_exam_year: edition[1],
+    publication_version: model.route.provisional_edition ? "unverified" : "1",
+  });
+  const form = insert(database, "assessment_format", {
+    format_key: format.key,
+    format_revision: "1",
+    description: format.description,
+  });
+  const paper = insert(database, "paper", {
+    exam_year: year,
+    series_code: metadata.session,
+    maximum_marks: maximum ? Number(maximum[1]) : null,
+  });
+  insert(database, "paper_entry", {
+    paper_id: paper,
+    edition_id: editionId,
+    exam_year: year,
+    series_code: metadata.session,
+    component_code: metadata.paper,
+    variant_code: metadata.timezone ?? "",
+    assessment_format_id: form,
+    tier: format.tier,
+  });
+  const sourceHash = await digest(bytes),
+    file = insert(database, "local_file", {
+      sha256: sourceHash,
+      relative_path: sourcePath(metadata),
+      media_type: "application/pdf",
+      byte_count: bytes.byteLength,
+    });
+  const document = insert(database, "document", {
+    file_id: file,
+    kind: "question_paper",
+    original_filename: filename,
+    metadata_json: JSON.stringify(metadata),
+  });
+  insert(database, "paper_document", {
+    paper_id: paper,
+    document_id: document,
+  });
+  for (const page of model.pages)
+    insert(database, "document_page", {
+      document_id: document,
+      page_index: page.page_index,
+      printed_label: page.printed_label,
+      width_pt: page.width,
+      height_pt: page.height,
+      rotation: page.rotation,
+    });
+  const configuration = {
+    engine: "whiskers-js",
+    engine_revision: 1,
+    evidence_provider: provider,
+    resolved_path: model.route.path,
+    edition,
+    edition_status: model.route.provisional_edition
+      ? "exam_year_only"
+      : "identified_or_supplied",
+  };
+  const diagnostics = [
+    ...model.missing.map((reason) => ({ reason })),
+    {
+      reason: "JavaScript migration is incomplete; manual review is required",
+      not_extracted: model.not_extracted,
+    },
+  ];
+  const components = componentSnapshot(pipeline);
+  const run = insert(database, "extraction_run", {
+    document_id: document,
+    importer_name: "whiskers-js-" + pipeline,
+    importer_version: "1",
+    profile_key: model.route.profile_key,
+    profile_version: "1",
+    configuration_json: JSON.stringify(configuration),
+    components_json: JSON.stringify(components),
+    state: "started",
+  });
+  const assets = new Map();
+  for (const asset of model.assets) {
+    const content = decodeBase64(asset.base64),
+      hash = await digest(content);
+    if (hash !== asset.sha256)
+      throw new Error("Captured asset checksum mismatch.");
+    let id = rows(database, "SELECT id FROM local_file WHERE sha256=?", [
+      hash,
+    ])[0]?.id;
+    if (!id)
+      id = insert(database, "local_file", {
+        sha256: hash,
+        relative_path: asset.path,
+        media_type: asset.media_type,
+        byte_count: content.byteLength,
+      });
+    insert(database, "file_content", { file_id: id, content });
+    assets.set(asset.path, id);
+  }
+  const revisions = new Map(),
+    partIds = new Map();
+  if (pipeline === "mcq") {
+    if (!model.questions.length)
+      throw new Error("No multiple-choice questions found.");
+    for (const question of model.questions) {
+      const id = insert(database, "question", {
+        origin: "paper",
+        paper_id: paper,
+        source_key: question.label,
+        printed_label: question.label,
+      });
+      const revision = insert(database, "question_revision", {
+        question_id: id,
+        revision_number: 1,
+        extraction_run_id: run,
+      });
+      revisions.set(question.label, revision);
+      const part = insert(database, "question_part", {
+        revision_id: revision,
+        part_path: "",
+        printed_label: question.label,
+        position: 0,
+        response_kind: "single_choice",
+      });
+      const choices = new Map(
+        Object.keys(question.choices)
+          .sort()
+          .map((label, position) => [
+            label,
+            insert(database, "question_choice", {
+              part_id: part,
+              label,
+              position,
+            }),
+          ]),
+      );
+      if (choices.size !== 4)
+        diagnostics.push({
+          question: question.label,
+          reason: "incomplete choice markers",
+          found: [...choices.keys()],
+        });
+      insert(database, "part_source", {
+        part_id: part,
+        position: 0,
+        region_id: region(database, document, question.page - 1, question.box),
+      });
+      storeBlocks(
+        database,
+        document,
+        part,
+        question.page - 1,
+        question.blocks,
+        choices,
+        assets,
+        new Map(),
+        question.choices,
+      );
+    }
+    if (maximum && model.questions.length !== Number(maximum[1]))
+      diagnostics.push({
+        reason: "question count differs from cover total",
+        printed: Number(maximum[1]),
+        extracted: model.questions.length,
+      });
+  } else {
+    if (!model.parts.some((part) => !part.path))
+      throw new Error("No written questions found.");
+    const siblings = new Map();
+    for (const part of model.parts) {
+      if (!part.path) {
+        const id = insert(database, "question", {
+          origin: "paper",
+          paper_id: paper,
+          source_key: part.question,
+          printed_label: part.question,
+        });
+        revisions.set(
+          part.question,
+          insert(database, "question_revision", {
+            question_id: id,
+            revision_number: 1,
+            extraction_run_id: run,
+          }),
+        );
+      }
+      const parentPath = part.path.includes("/")
+        ? part.path.slice(0, part.path.lastIndexOf("/"))
+        : "";
+      const parent = part.path
+        ? partIds.get(JSON.stringify([part.question, parentPath]))
+        : null;
+      if (part.path && !parent)
+        throw new Error("Missing printed parent part: " + part.path);
+      const siblingKey = JSON.stringify([part.question, parent]),
+        position = siblings.get(siblingKey) ?? 0;
+      siblings.set(siblingKey, position + 1);
+      const id = insert(database, "question_part", {
+        revision_id: revisions.get(part.question),
+        parent_id: parent,
+        part_path: part.path,
+        printed_label: part.path.split("/").at(-1) || part.question,
+        position,
+        response_kind: part.response_kind,
+        maximum_marks: part.marks,
+      });
+      partIds.set(JSON.stringify([part.question, part.path]), id);
+      const descendants = model.parts.filter(
+        (other) =>
+          other !== part &&
+          other.question === part.question &&
+          (!part.path || other.path.startsWith(part.path + "/")),
+      );
+      addPartSources(database, document, id, part, descendants);
+      const positions = new Map();
+      for (const [page, blocks] of Object.entries(part.pages).sort(
+        ([a], [b]) => Number(a) - Number(b),
+      )) {
+        const ordered = [...blocks].sort(
+          (a, b) =>
+            Math.round(centre(a.box)[1] / 3) -
+              Math.round(centre(b.box)[1] / 3) || a.box[0] - b.box[0],
+        );
+        storeBlocks(
+          database,
+          document,
+          id,
+          Number(page) - 1,
+          ordered,
+          new Map(),
+          assets,
+          positions,
+          null,
+        );
+      }
+    }
+    const leaves = model.parts.filter(
+      (part) =>
+        !model.parts.some(
+          (other) =>
+            other !== part &&
+            other.question === part.question &&
+            (!part.path || other.path.startsWith(part.path + "/")),
+        ),
+    );
+    const extracted = leaves.reduce(
+      (total, part) => total + (part.marks ?? 0),
+      0,
+    );
+    if (maximum && extracted !== Number(maximum[1]))
+      diagnostics.push({
+        reason: "part marks differ from cover total",
+        printed: Number(maximum[1]),
+        extracted,
+      });
+  }
+  for (const resource of model.references) {
+    const id = insert(database, "paper_resource", {
+      paper_id: paper,
+      kind: resource.kind,
+      title: resource.title,
+      plain_text: resource.plain_text,
+    });
+    const dimensions = model.pages[resource.page - 1];
+    insert(database, "resource_source", {
+      resource_id: id,
+      position: 0,
+      region_id: region(database, document, resource.page - 1, [
+        0,
+        0,
+        dimensions.width,
+        dimensions.height,
+      ]),
+    });
+  }
+  if (assets.size)
+    diagnostics.push({
+      reason:
+        "Per-paint replay manifests are not yet available; retained SVG assets and label associations are stored",
+    });
+  database.run(
+    "UPDATE extraction_run SET state='needs_review',diagnostics_json=? WHERE id=?",
+    [JSON.stringify(diagnostics), run],
+  );
+  return {
+    sourceHash,
+    configuration,
+    diagnostics,
+    run,
+    revisions: [...revisions.values()],
+  };
+}

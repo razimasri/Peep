@@ -144,3 +144,13 @@ Resume by inspecting and applying the exact stash recorded below, not blindly ap
 
 Next priority is the JS-native question-paper extraction/API/publication path while preserving mature question-paper logic. Matching the old mark-scheme behavior is explicitly NOT a priority or integration gate.
 Exact WIP stash commit: f3ad35fd30f964d353b5a6d1ed22acd536115f38
+
+## Current handover — private API v1 snapshots (supersedes both quota notes)
+
+The stash above was applied and its work is now on the branch. **Do not reapply it.** The JS worker and hosted CLI support extract for standalone question papers using MuPDF.js and bundled sql.js. Run `node tools/build_whiskers.mjs` for static browser schema packaging. The ordinary Python browser build also packages the same canonical schema. No live bank was touched.
+
+The shared projector writes an isolated database, checks integrity and foreign keys, and emits API v1 records, revision times, question views, diagnostics, assets and JS-specific component provenance. These are **needs_review** snapshots, not approved results. Publication eligibility is explicitly false and checked by the existing publisher. Normal imports, maintenance and saved-revision debugging still need production JS integration. Prior-result and paired-scheme requests are unsupported. Do not switch defaults or merge.
+
+Focused Node runs (single observations, ms: evidence / semantics / SVG assets / private DB projection including validation): 0478_m25_qp_12, 7 questions, 8 assets, 395 / 129 / 174 / 371; 0654_w25_qp_21, 40 questions, 28 assets, 204 / 193 / 1211 / 936. Browser worker smoke before final API view cleanup: 0478 returned needs_review, 7 questions and 8 assets. Not a full parity comparison or publication benchmark. Known evidence/notation gaps above remain; SVG paint manifests are incomplete.
+
+**Next bounded Sol 6.1 medium task:** port missing question-paper cover-code/source regions and MCQ tight part-source bounds from CambridgeStore.register and Importer.question. Preserve the existing page evidence and retain only cover-code geometry and each MCQ marker box in the model. Avoid reopening PDFs. Check those fields on the two papers above. Keep the nonpublication guard. Commit, push and stop. **Return to Astra for bank merge, validation, maintenance, retry and revision protection**, not a mechanical port. Mark-scheme parity remains deferred.
