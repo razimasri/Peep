@@ -69,3 +69,20 @@ Focused browser execution on 0478_m25_qp_12 found questions 1–7 and 44 part re
 Connected the canonical column-arithmetic, prose/numeric-fraction and interleaved-arithmetic rules to the shared written structure stage. Equations retain source line anchors, canonical LaTeX, and excluded paint IDs for later artwork ownership. Straight stroked rule evidence is currently supported; the complete page_notation sequence is not yet ported.
 
 The focused 0478_m25_qp_12 Q1(b) probe reconstructs 10011011 above +00010011, preserves the leading zeros and separate operator/digit array columns, and consumes PDF.js paint 25. No answer is invented. During this probe, fixed page-text normalization to separate disjoint text bands/orientations when hasEOL is absent and to compare non-space glyph text when PDF.js inserts synthetic spacing. The source glyph records remain unchanged. Other glyph associations may still be unresolved. Full notation, graphics ownership and publication remain pending.
+## Stage D checkpoint — table/grid ownership
+
+Ported written semantic table placement, coordinate-grid detection, illustrated-grid recognition, axis-label ownership and figure-caption exclusion windows. The existing table detector remains the evidence source; no second PDF parse or paper-specific rule was added. Consumed notation paints are excluded. General figure grouping, vector asset capture and MCQ artwork ownership are still pending.
+
+One focused browser run on 0580_m25_qp_12 produced questions 1–26; classified Q5(b) and Q10 illustrated grids as figures; retained Q14(c)/Q18(b) grids as graphs and Q17/Q18(a) as tables; and recovered Q23's 1/10 fraction. JSON serialization completed. This is partial reconstruction, not visual approval, full parity or a production-capable extraction result. Curve-bound and clipping equivalence still need the complete drawing adapter.
+
+## Handover — quota wrap-up
+
+Owner requested a clean stop at 88% of the five-hour quota. Do not treat the current branch as finished or ready to merge.
+
+- Branch: migration/whiskers-js; draft PR #53. Keep it draft; no merge approval.
+- Canonical reference list was relocated unchanged, not expanded: aggregate diff against main shows a rename with zero changed lines. Python reference loader and its source bundle read that same file.
+- Working JS: explicit client/worker identification and ZIP expansion; shared normalized evidence, Unicode/pitch helpers; debugger structure preview; written hierarchy/response spaces; numeric notation subset; written table/grid ownership.
+- Production extraction and all database publication still use Python by default. JS extract requests intentionally reject; no silent fallback. No JS-produced semantic result has been published to a bank.
+- Next implementation: complete the canonical notation/typography and artwork stages; fill the evidence gaps (verified font fingerprints, Form-scoped marked content, clipping/offscreen images); port MCQ reconstruction and schemes/alignment; implement the shared JS record/provenance/library writer and hosted adapter; then wire the selectable full engine into intake, maintenance and debugger.
+- The recent table checkpoint is deliberately partial. Preserve the existing source heuristics and canonical schema. Retire Python on eventual owner-approved integration; do not build a permanent parallel production pipeline.
+- Continue from this ledger and the source modules rather than repeating feasibility work. No new tests, full suites, archive-wide parity or automatic visual approval. Existing manual debugger verification remains with the owner.

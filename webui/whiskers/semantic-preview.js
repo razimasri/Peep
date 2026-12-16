@@ -1,3 +1,4 @@
+import { placeTables } from "./written-tables.js";
 import {
   columnArithmetic,
   stackedNumericFractions,
@@ -29,7 +30,8 @@ export async function semanticPreview(
     questions = [],
     references = [],
     missing = new Set(),
-    excludedPaints = {};
+    excludedPaints = {},
+    tablePlacements = {};
   if (route.path === "cambridge/scheme")
     throw new Error("Mark-scheme reconstruction has not been ported.");
   for (let number = 1; number <= document.pageCount; number++) {
@@ -68,6 +70,19 @@ export async function semanticPreview(
           excluded.add(id);
         splitArithmetic(number, lines, parts, data.raw);
         excludedPaints[number] = [...excluded];
+        tablePlacements[number] = placeTables(
+          number,
+          boundaries,
+          lines,
+          page.tables().tables,
+          page.evidence.paths,
+          excluded,
+        ).map((item) => ({
+          question: item.part.question,
+          path: item.part.path,
+          box: item.box,
+          kind: item.kind,
+        }));
       } else {
         const lines = contentLines(data.lines),
           markers = questionMarkers(lines);
@@ -116,6 +131,7 @@ export async function semanticPreview(
     references,
     missing: [...missing],
     excluded_paints: excludedPaints,
+    table_placements: tablePlacements,
     not_extracted: [
       "full notation pipeline",
       "artwork",

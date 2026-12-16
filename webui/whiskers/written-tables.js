@@ -1,0 +1,375 @@
+// Table/grid ownership rules ported from written_layout.py at 1ba451e.
+// Candidates come from the ported detector, never a second PDF parser.
+import { centre, union, within, transformPoint } from "./geometry.js";
+const normalize = (line) =>
+  line.spans
+    .map((span) => span.decoded_text ?? span.text)
+    .join("")
+    .trim();
+const gaps = (a, b) => [
+  Math.max(a[0] - b[2], b[0] - a[2], 0),
+  Math.max(a[1] - b[3], b[1] - a[3], 0),
+];
+export function ownedAt(boundaries, y) {
+  return [...boundaries].reverse().find(([top]) => top <= y + 1.5)?.[1] ?? null;
+}
+export function figureWindows(part, page) {
+  let lower = 48,
+    preceding = "";
+  const windows = [];
+  for (const block of [...(part.blocks.get(page) ?? [])].sort(
+    (a, b) => a.box[1] - b.box[1],
+  )) {
+    const value = part.text_overrides.get(block) ?? "";
+    if (/^Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$/i.test(value)) {
+      windows.push([
+        lower,
+        block.box[1],
+        /\b(?:graph|reaction pathway diagram)\b/i.test(preceding)
+          ? "graph"
+          : "figure",
+      ]);
+      lower = block.box[3];
+      preceding = "";
+    } else if (
+      block.kind === "text" &&
+      (/[.:]$/.test(value) || value.length > 75) &&
+      !/^\d+(?:\.\d+)?\s*[kmuµ]?V\s+(?:a\.c\.|d\.c\.)$/i.test(value)
+    ) {
+      lower = Math.max(lower, block.box[3]);
+      preceding = value;
+    }
+  }
+  return windows;
+}
+export function coordinateGrid(box, rows, blocks, text) {
+  if (rows.length < 3 || Math.max(0, ...rows.map((row) => row.length)) < 3)
+    return false;
+  const cells = rows.flat();
+  if (
+    cells.filter((cell) => String(cell || "").trim()).length >
+    cells.length / 2
+  )
+    return false;
+  const nearby = blocks
+    .filter((block) => {
+      if (block.kind !== "text" || block.owner) return false;
+      const height = block.box[3] - block.box[1],
+        [dx, dy] = gaps(box, block.box);
+      return height > 0 && dx <= 2 * height && dy <= 2 * height;
+    })
+    .map((block) => [
+      block,
+      (text.get(block) ?? "").trim(),
+      block.box[3] - block.box[1],
+    ]);
+  const [left, top, right, bottom] = box;
+  const xAxis = nearby.some(
+    ([block, value, height]) =>
+      value === "x" &&
+      block.box[0] >= right - height &&
+      Math.abs(centre(block.box)[1] - bottom) <= 2 * height,
+  );
+  const yAxis = nearby.some(
+    ([block, value, height]) =>
+      value === "y" &&
+      block.box[3] <= top + height &&
+      left <= centre(block.box)[0] &&
+      centre(block.box)[0] <= right,
+  );
+  const ticks = nearby.filter(([, value]) =>
+    /^[−–+\-]?\s*\d+(?:\.\d+)?$/.test(value),
+  );
+  return xAxis && yAxis && ticks.length >= 3;
+}
+function lineSegments(path) {
+  let current, first;
+  const result = [];
+  for (const [op, ...values] of path.segments) {
+    if (op === "M") current = first = transformPoint(values, path.matrix);
+    else if (op === "L" && current) {
+      const next = transformPoint(values, path.matrix);
+      result.push([current, next]);
+      current = next;
+    } else if (op === "Z" && current && first) {
+      result.push([current, first]);
+      current = first;
+    } else if (op === "C" || op === "Q")
+      current = transformPoint(values.slice(-2), path.matrix);
+  }
+  return result;
+}
+export function illustratedGrid(table, rows, paths, excluded) {
+  if (
+    rows.flat().some((value) => (value ?? "").trim()) ||
+    table.cells.length < 2
+  )
+    return false;
+  const [left, top, right, bottom] = table.bbox;
+  for (const path of paths) {
+    if (excluded.has(path.seqno) || !path.bbox) continue;
+    const bounds = path.bbox;
+    if (
+      !(
+        left - 1 <= bounds[0] &&
+        bounds[0] <= bounds[2] &&
+        bounds[2] <= right + 1 &&
+        top - 1 <= bounds[1] &&
+        bounds[1] <= bounds[3] &&
+        bounds[3] <= bottom + 1
+      )
+    )
+      continue;
+    if (
+      lineSegments(path).some(
+        ([a, b]) => Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) > 1,
+      )
+    )
+      return true;
+    if (!/fill/i.test(path.paint) || !/^#[0-9a-f]{6}$/i.test(path.fill ?? ""))
+      continue;
+    const channels = path.fill
+      .slice(1)
+      .match(/../g)
+      .map((value) => Number.parseInt(value, 16) / 255);
+    if (Math.min(...channels) >= 0.99) continue;
+    for (const cell of table.cells) {
+      const tolerance = 0.1 * Math.min(cell[2] - cell[0], cell[3] - cell[1]);
+      if (
+        bounds.every(
+          (value, index) => Math.abs(value - cell[index]) <= tolerance,
+        )
+      )
+        return true;
+    }
+  }
+  return false;
+}
+function gridLabels(box, blocks, text) {
+  const [left, top, right, bottom] = box,
+    ticks = [];
+  const candidates = blocks.filter(
+    (block) => block.kind === "text" && !block.owner,
+  );
+  for (const block of candidates) {
+    const value = (text.get(block) ?? "").trim(),
+      [x0, y0, x1, y1] = block.box;
+    const height = y1 - y0,
+      [x, y] = centre(block.box);
+    if (!/^[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || height <= 0)
+      continue;
+    if (
+      (0 <= left - x1 &&
+        left - x1 <= height &&
+        top - height <= y &&
+        y <= bottom + height) ||
+      (left - height <= x &&
+        x <= right + height &&
+        0 <= y0 - bottom &&
+        y0 - bottom <= height)
+    )
+      ticks.push(block);
+  }
+  if (ticks.length < 2) return [];
+  const labels = [...ticks],
+    leftTicks = ticks.filter((block) => block.box[2] <= left);
+  for (const block of candidates) {
+    if (labels.includes(block)) continue;
+    const value = (text.get(block) ?? "").trim(),
+      [x0, y0, x1, y1] = block.box;
+    const height = y1 - y0,
+      [x, y] = centre(block.box);
+    if (!value || value.length > 35 || /[?.:]$/.test(value) || height <= 0)
+      continue;
+    const tickLeft = Math.min(...leftTicks.map((tick) => tick.box[0]));
+    const leftTitle =
+      leftTicks.length &&
+      x1 <= tickLeft &&
+      tickLeft - x1 <= 2 * height &&
+      Math.abs(y - (top + bottom) / 2) <= 2 * height;
+    const bottomTitle =
+      left <= x && x <= right && 0 <= y0 - bottom && y0 - bottom <= 2 * height;
+    if (leftTitle || bottomTitle) labels.push(block);
+  }
+  const pending = [...labels];
+  while (pending.length) {
+    const label = pending.pop(),
+      height = label.box[3] - label.box[1];
+    if (height <= 0 || label.box[2] > left) continue;
+    for (const block of candidates) {
+      const value = (text.get(block) ?? "").trim(),
+        difference = centre(block.box)[1] - centre(label.box)[1];
+      if (
+        !labels.includes(block) &&
+        value &&
+        value.length <= 35 &&
+        !/[?.:]$/.test(value) &&
+        Math.abs(block.box[0] - label.box[0]) <= height * 0.3 &&
+        0 < difference &&
+        difference <= height * 1.5 &&
+        block.box[2] <= left
+      ) {
+        labels.push(block);
+        pending.push(block);
+      }
+    }
+  }
+  return labels;
+}
+export function placeTables(
+  page,
+  boundaries,
+  lines,
+  tables,
+  paths,
+  excluded,
+  margin = null,
+) {
+  const placed = [];
+  const parts = [
+    ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
+  ];
+  const windows = new Map(
+    parts.map((part) => [part, figureWindows(part, page)]),
+  );
+  for (const table of tables) {
+    let box = table.bbox;
+    if (
+      box[1] < 48 ||
+      box[3] > 788 ||
+      box[2] - box[0] < 30 ||
+      box[3] - box[1] < 16 ||
+      (margin !== null && box[2] >= margin)
+    )
+      continue;
+    const part = ownedAt(boundaries, centre(box)[1]);
+    if (!part) continue;
+    const rows = table.values.map((row) => [...row]);
+    for (let i = 0; i < table.rows.length; i++)
+      for (let j = 0; j < table.rows[i].cells.length; j++) {
+        const cell = table.rows[i].cells[j],
+          value = rows[i][j];
+        if (
+          cell &&
+          value &&
+          Array.from(value).length === 1 &&
+          value.codePointAt(0) > 127
+        ) {
+          const matches = Object.values(lines)
+            .filter(
+              (line) => line.text.trim() === value && within(cell, line.bbox),
+            )
+            .map(normalize);
+          if (matches.length === 1) rows[i][j] = matches[0];
+        }
+      }
+    const previous = part.blocks.get(page) ?? [],
+      smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
+    if (
+      windows
+        .get(part)
+        .some(
+          ([top, bottom]) => top <= centre(box)[1] && centre(box)[1] <= bottom,
+        )
+    )
+      continue;
+    const illustrated =
+      !smallGraph && illustratedGrid(table, rows, paths, excluded);
+    if (illustrated) {
+      const block = {
+        kind: "figure",
+        box,
+        lines: [],
+        owner: null,
+        choice: null,
+      };
+      previous.push(block);
+      part.blocks.set(page, previous);
+      placed.push({ part, box, kind: "figure" });
+      continue;
+    }
+    const graph = (rows.length >= 12 && rows[0].length >= 12) || smallGraph,
+      gridBox = box;
+    if (graph) {
+      const heights = previous
+        .filter(
+          (b) =>
+            b.kind === "text" &&
+            b.box[3] > b.box[1] &&
+            Math.max(...gaps(box, b.box)) <= 25,
+        )
+        .map((b) => b.box[3] - b.box[1]);
+      const padding = 2 * (heights.length ? Math.min(...heights) : 12);
+      const area = [
+        box[0] - padding,
+        box[1] - padding,
+        box[2] + padding,
+        box[3] + padding,
+      ];
+      const nearby = paths
+        .filter(
+          (path) =>
+            path.bbox &&
+            !excluded.has(path.seqno) &&
+            ownedAt(boundaries, centre(path.bbox)[1]) === part &&
+            area[0] <= path.bbox[0] &&
+            path.bbox[2] <= area[2] &&
+            area[1] <= path.bbox[1] &&
+            path.bbox[3] <= area[3],
+        )
+        .map((path) => path.bbox);
+      if (nearby.length) {
+        box = union([box, ...nearby]);
+        box = [box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1];
+      }
+    }
+    const ids = Object.keys(lines).filter((id) => within(box, lines[id].bbox));
+    const block = {
+      kind: graph ? "graph" : "table",
+      box,
+      lines: graph ? [] : ids,
+      cells: graph ? null : rows,
+      owner: null,
+      choice: null,
+    };
+    if (graph) {
+      const labels = previous.filter(
+        (b) =>
+          b.kind === "text" &&
+          !b.owner &&
+          within(box, b.box, smallGraph ? (b.box[3] - b.box[1]) * 0.5 : 0),
+      );
+      for (const label of gridLabels(gridBox, previous, part.text_overrides))
+        if (!labels.includes(label)) labels.push(label);
+      for (const label of labels) label.owner = block;
+      if (labels.length)
+        block.box = union([box, ...labels.map((label) => label.box)]);
+      part.blocks.set(page, [...previous, block]);
+    } else {
+      const leaders = rows
+        .flat()
+        .some((value) => /(?:[.\u2026]\s*){5,}/.test(value ?? ""));
+      const remaining = previous.filter((item) =>
+        item.kind === "response_space"
+          ? !(
+              leaders &&
+              item.lines.some((id) => ids.includes(id)) &&
+              within(box, item.box)
+            )
+          : !item.lines.some((id) => ids.includes(id)),
+      );
+      for (const item of previous)
+        if (!remaining.includes(item)) {
+          part.text_overrides.delete(item);
+          part.formulas.delete(item);
+        }
+      part.blocks.set(page, [...remaining, block]);
+      part.text_overrides.set(
+        block,
+        ids.map((id) => normalize(lines[id])).join("\n"),
+      );
+    }
+    placed.push({ part, box, kind: block.kind });
+  }
+  return placed;
+}
