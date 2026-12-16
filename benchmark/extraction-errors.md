@@ -21,6 +21,26 @@ must never select a production rule. A passing check only covers its assertions.
 
 ## Recorded cases
 
+### Flowchart label fitting — 0478_s25_qp_21 Q10
+
+Source PDF page 10, same source digest as Q3 below. `Grade ← "C"` was
+stored with correct text, assignment-arrow math and figure ownership, but HTML
+label fitting reduced its 11-point font to 1.95px. The inline MathML arrow
+inflated the line box; shrinking only font-size left fixed line-height intact.
+Render simple assignment arrows as inline glyphs within figure labels and fit
+the complete line box with a transform, retaining source shear. Other maths
+keeps its normal typesetting. Fixed-pitch labels use the source monospace family.
+
+`>= 40 ?` contained fixed-pitch glyphs interrupted by a proportional-width
+separator space. Permit whitespace inside an independently verified inline
+fixed-pitch range; still require the nonspace glyph widths and advances.
+Page-text revision 14 was already present in HEAD when this work resumed.
+Focused original-page typography confirms the entire comparison is monospace.
+Single-label Chromium DOM measurement now gives 11px with scale 0.916667,
+instead of 1.95px. All ten existing typography tests passed. No screenshots or
+broad browser suite. Manual review pending for all Grade assignments/arrows and
+40/60/80 comparisons, including at narrower preview widths.
+
 All cases below are in review. The test names in
 [check_reported_questions.py](check_reported_questions.py) identify the
 originals by filename and SHA-256. The linked reports retain earlier findings.
