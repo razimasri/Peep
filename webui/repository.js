@@ -20,6 +20,19 @@ async function optional(root, path) {
   catch (error) { if (error.name === "NotFoundError") return null; throw error; }
 }
 
+// A missing original previously registered in the bank needs recovery, not
+// an implicit overwrite. A new original may be staged later by the writer.
+export async function inspectOriginal(root, path, sha256, existingSource) {
+  const handle = await optional(root, path);
+  if (!handle) {
+    if (existingSource) throw new Error("Registered repository original is missing: " + path);
+    return "requires_copy";
+  }
+  const file = await readFileSnapshot(() => handle.getFile(), "repository file " + path);
+  if (await digest(file) !== sha256) throw new Error("Repository collision: " + path);
+  return "verified";
+}
+
 export async function publish(root, path, blob, sha256) {
   const handle = await at(root, path, true);
   const writer = await handle.createWritable({ mode: "exclusive" });

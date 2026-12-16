@@ -3,6 +3,7 @@
 import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
+import { componentSnapshot, versions } from "./versions.js";
 
 const order = [
   "local_file",
@@ -324,6 +325,37 @@ async function appendSnapshot(db, result, hash, size, filename) {
   return { documentId, paths };
 }
 
+// Validate the remapped rows, not just the extraction envelope. Initial
+// appends must never create a link to an existing question or revision.
+function validateAppend(db, documentId, snapshot, provider) {
+  const runs = rows(db, "SELECT * FROM extraction_run WHERE document_id=?", [documentId]);
+  if (runs.length !== 1) hold("Expected a single new extraction run.");
+  const run = runs[0];
+  const config = JSON.parse(run.configuration_json);
+  const pipeline = config.resolved_path?.split("/").at(-1);
+  const current = versions();
+  if (!["mcq", "written"].includes(pipeline) ||
+      config.resolved_path !== "cambridge/" + pipeline ||
+      config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
+      config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
+      run.state !== snapshot.status || run.profile_key !== snapshot.profile ||
+      run.components_json !== JSON.stringify(componentSnapshot(pipeline))) {
+    hold("Appended extraction provenance is missing or inconsistent.");
+  }
+  const revisions = rows(db,
+    "SELECT q.id,q.origin,q.active_revision_id,r.review_state,r.revision_number,r.derivation_run_id " +
+    "FROM paper_document pd JOIN question q ON q.paper_id=pd.paper_id " +
+    "JOIN question_revision r ON r.question_id=q.id AND r.extraction_run_id=? WHERE pd.document_id=?",
+    [run.id, documentId]);
+  const count = snapshot.records.question.length;
+  if (revisions.length !== count || new Set(revisions.map(row => row.id)).size !== count ||
+      revisions.some(row => row.origin !== "paper" || row.active_revision_id !== null ||
+        row.review_state !== "draft" || row.revision_number !== 1 || row.derivation_run_id !== null)) {
+    hold("Expected new draft revisions only; existing content must not be replaced.");
+  }
+  return { runId: run.id, provider, pipeline, questionCount: count };
+}
+
 export async function preparePrivateAppend(
   image,
   data,
@@ -350,12 +382,14 @@ export async function preparePrivateAppend(
   const { SQL, schema } = adapters;
   checkBasename(filename);
   const size = data.byteLength;
-  const hash = await digest(data);
-  const db = new SQL.Database(new Uint8Array(image));
+  const baseline = new Uint8Array(image);
+  const [hash, baselineSha256] = await Promise.all([digest(data), digest(baseline)]);
+  const db = new SQL.Database(baseline);
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
     requireSchema(db, SQL, schema);
     validate(db);
+    const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     if (
       rows(
         db,
@@ -371,11 +405,22 @@ export async function preparePrivateAppend(
     const snapshot = await extractDocument(data, filename, adapters, options);
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename);
+    const run = validateAppend(db, appended.documentId, snapshot, adapters.provider);
     validate(db);
     db.run("COMMIT");
+    const candidate = db.export();
     return {
       ...appended,
-      image: db.export(),
+      image: candidate,
+      verification: {
+        ...run,
+        baselineSha256,
+        candidateSha256: await digest(candidate),
+        sourceSha256: hash,
+        sourcePath: appended.paths[hash],
+        existingSource: Boolean(existingSource),
+        sourceSize: size,
+      },
       status: "candidate",
       extractionStatus: snapshot.status,
       publication: {
