@@ -1,0 +1,156 @@
+import { identifyDocument, resolveRoute } from "./identification.js";
+
+export function checkBasename(filename) {
+  if (
+    !filename ||
+    [".", ".."].includes(filename) ||
+    /[/\\:\0]/.test(filename)
+  ) {
+    throw new Error("Submit a source basename, not a filesystem path.");
+  }
+}
+
+export async function digest(data) {
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+export function syllabusReference(placement, index) {
+  const [board, code, year, session, paper, variant] = placement;
+  const record = board === "Cambridge" ? index[code] : null;
+  if (!record) return {};
+  const info = { subject: record.subject, qualification: record.qualification };
+  if (record.typography_default) info.typography = record.typography_default;
+  if (!year || session === "y") return info;
+  for (const edition of record.editions ?? []) {
+    if (
+      edition.exam_year_from > year ||
+      edition.exam_year_to < year ||
+      edition.components_status !== "verified_assessment_overview"
+    )
+      continue;
+    Object.assign(info, {
+      edition: edition.edition_id,
+      source: edition.source,
+    });
+    if (paper) {
+      const found = edition.components.find((c) => c.number === paper);
+      if (found) info.component = found;
+      else
+        info.advisory =
+          "Check paper " +
+          paper +
+          ": not listed in the " +
+          edition.edition_id +
+          " assessment overview.";
+    }
+    break;
+  }
+  const series = { s: "june", w: "november", m: "march" }[session];
+  for (const observation of record.timetable_observations ?? []) {
+    const value = observation.component_code.replace(/^0/, "");
+    if (
+      observation.exam_year === year &&
+      observation.series === series &&
+      paper &&
+      value[0] === paper &&
+      (value.slice(1) || null) === (variant || null)
+    ) {
+      (info.timetable ??= []).push(observation);
+    }
+  }
+  return info;
+}
+
+export async function inspectDocument(
+  data,
+  filename,
+  { readCover, syllabusIndex = {}, mediaType = () => null },
+  { router_path = "auto" } = {},
+) {
+  checkBasename(filename);
+  const result = {
+    sha256: await digest(data),
+    kind: "other",
+    media_type: "application/octet-stream",
+    capability: { state: "unsupported" },
+    extraction: { state: "not_attempted" },
+  };
+  if (/\.zip$/i.test(filename))
+    return { ...result, kind: "archive", media_type: "application/zip" };
+  if (
+    !/\.pdf$/i.test(filename) &&
+    new TextDecoder().decode(data.subarray(0, 5)) !== "%PDF-"
+  ) {
+    return {
+      ...result,
+      kind: "resource",
+      media_type: mediaType(filename) ?? "application/octet-stream",
+    };
+  }
+  const cover = await readCover(data);
+  Object.assign(result, identifyDocument(filename, cover), {
+    media_type: "application/pdf",
+  });
+  // These revisions identify the port itself, never pretend Python parity.
+  result.identification_components = { metadata: 1 };
+  result.identification_engine = "whiskers-js";
+  if (result.validation.state !== "verified") {
+    result.issue =
+      result.validation.issues.join(" ") +
+      " You can keep the source in the catalogue for reference.";
+    return result;
+  }
+  const m = result.metadata;
+  if (cover.toUpperCase().includes("IGCSE") && m.year) {
+    const codes = [...new Set(m.syllabus)].sort();
+    const name =
+      codes[0] +
+      "_" +
+      m.session +
+      m.year +
+      "_" +
+      m.type +
+      (m.paper ? "_" + m.paper + (m.timezone ?? "") : "") +
+      ".pdf";
+    result.repository_path = [
+      "Cambridge",
+      "IGCSE",
+      codes.join("+"),
+      2000 + Number(m.year),
+      name,
+    ].join("/");
+  }
+  if (m.syllabus.length === 1 && m.year) {
+    result.series = [
+      "Cambridge",
+      m.syllabus[0],
+      2000 + Number(m.year),
+      m.session,
+    ];
+    if (m.paper) result.paper = [...result.series, m.paper, m.timezone ?? ""];
+    const reference = syllabusReference(
+      result.paper ?? result.series,
+      syllabusIndex,
+    );
+    if (Object.keys(reference).length) result.syllabus_reference = reference;
+  }
+  if (
+    ["question_paper", "mark_scheme"].includes(result.kind) &&
+    !result.specimen &&
+    result.paper
+  ) {
+    try {
+      const route = resolveRoute(filename, cover, {
+        router_path: result.kind === "mark_scheme" ? "auto" : router_path,
+      });
+      result.route = route.path;
+      result.capability = { state: "candidate", route: route.path };
+    } catch (error) {
+      result.capability.reason = error.message;
+    }
+  }
+  return result;
+}

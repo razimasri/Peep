@@ -1,0 +1,291 @@
+// Faithful port of identification.py, routing.py and kernel.resolve_route at 1ba451e.
+const kinds = {
+  qp: "question_paper",
+  ms: "mark_scheme",
+  er: "examiner_report",
+  gt: "grade_threshold",
+  ci: "confidential_instructions",
+  eq: "erratum",
+  pm: "pre_release_material",
+  notice: "administrative_notice",
+  sy: "syllabus",
+};
+const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci" };
+const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy";
+const metadata = (values) => ({
+  syllabus: [],
+  session: null,
+  year: null,
+  type: null,
+  paper: null,
+  timezone: null,
+  ...values,
+});
+const stem = (name) =>
+  name
+    .split(/[\\/]/)
+    .at(-1)
+    .replace(/\.[^.]*$/, "");
+function component(code) {
+  const value = code?.startsWith("0") ? code.slice(1) : code;
+  return value ? [value[0], value.slice(1) || null] : [null, null];
+}
+export function parseFileName(filename) {
+  const name = stem(filename)
+    .toLowerCase()
+    .replace(/\s+\(\d+\)$/, "");
+  const head = name.match(/^(\d{4})_([smwy])(\d{2})_(.+)$/);
+  if (head) {
+    const notice = head[4].endsWith("_notice"),
+      tail = notice ? head[4].slice(0, -7) : head[4];
+    const conventional = tail.match(
+      new RegExp("^(" + roles + ")(?:_(\\d{1,2}))?$"),
+    );
+    const alternate = tail.match(new RegExp("^(\\d)_(\\d)_(" + roles + ")$"));
+    if (!conventional && !alternate) return null;
+    const rawRole = conventional ? conventional[1] : alternate[3],
+      type = aliases[rawRole] ?? rawRole;
+    let [paper, timezone] = conventional
+      ? component(conventional[2])
+      : [alternate[1], alternate[2]];
+    if (["er", "gt", "sy"].includes(type) && paper === "0" && timezone === "0")
+      paper = timezone = null;
+    return metadata({
+      syllabus: [head[1]],
+      session: head[2],
+      year: head[3],
+      type: notice ? "notice" : type,
+      paper,
+      timezone,
+    });
+  }
+  const member = name.match(
+    /^(\d{4})_(\d{1,2})_(?:pre_(20\d{2})|([smw])(\d{2})_pm_notice)$/,
+  );
+  if (member) {
+    const [paper, timezone] = component(member[2]);
+    return metadata({
+      syllabus: [member[1]],
+      paper,
+      timezone,
+      year: member[3]?.slice(-2) ?? member[5],
+      session: member[4] ?? null,
+      type: member[3] ? "pm" : "notice",
+    });
+  }
+  if (!name.includes("specimen")) return null;
+  const year = name.match(/(?<!\d)(20\d{2})(?!\d)/),
+    code = name.match(/paper[-_ ]+(\d{1,2})(?!\d)/);
+  const [paper, timezone] = component(code?.[1]);
+  const type = name.includes("confidential-instructions")
+    ? "ci"
+    : /pre[-_ ]?release/.test(name)
+      ? "pm"
+      : /mark[-_ ]?scheme/.test(name)
+        ? "ms"
+        : "qp";
+  return metadata({
+    session: "y",
+    year: year?.[1].slice(-2) ?? null,
+    type,
+    paper,
+    timezone,
+  });
+}
+export function parseFirstPage(text) {
+  const upper = text.toUpperCase().replaceAll("\x08", ""),
+    flat = upper.replace(/\s+/g, " ");
+  const codes = [...upper.matchAll(/\b(\d{4})\s*\/\s*(\d{1,2})\b/g)];
+  const result = metadata({ syllabus: [...new Set(codes.map((m) => m[1]))] });
+  const headings = [
+    ["notice", /^(?:IMPORTANT|ADMINISTRATIVE)\s+NOTICE\b/],
+    ["eq", /^ERRAT(?:UM|A)\b/],
+    ["pm", /^(?:SPECIMEN\s+)?PRE[- ]?RELEASE MATERIAL\b/],
+    ["ci", /^(?:SPECIMEN\s+)?(?:SPECIAL\s+)?CONFIDENTIAL INSTRUCTIONS\b/],
+    ["gt", /^GRADE THRESHOLDS?\b/],
+    ["er", /^(?:PRINCIPAL )?EXAMINER(?:S|’S|'S)? REPORT\b/],
+    ["ms", /^(?:SPECIMEN\s+)?MARK(?:ING)?\s*SCHEME\b/],
+  ];
+  for (const line of upper.split(/\r?\n/)) {
+    const found = headings
+      .filter(([, pattern]) => pattern.test(line.replace(/^[ \t]*/, "")))
+      .map(([type]) => type)
+      .sort();
+    if (found.length) {
+      result.type = found[0];
+      break;
+    }
+  }
+  if (!result.type) {
+    if (
+      /\bSYLLABUS\b/.test(flat) &&
+      !codes.length &&
+      flat.includes("FOR EXAMINATION")
+    )
+      result.type = "sy";
+    else if (
+      /\bQUESTION PAPER\b|\bSPECIMEN PAPER\b|READ THESE INSTRUCTIONS FIRST/.test(
+        flat,
+      )
+    )
+      result.type = "qp";
+  }
+  if (["gt", "sy"].includes(result.type)) {
+    let matches = [...flat.matchAll(/\bSYLLABUS\s+(\d{4})\b/g)];
+    if (!matches.length) matches = [...flat.matchAll(/\((\d{4})\)/g)];
+    result.syllabus = [...new Set(matches.map((m) => m[1]))];
+  }
+  if (/\bSPECIMEN\b/.test(flat)) {
+    result.session = "y";
+    const year = flat.match(
+      /\bFOR EXAMINATION(?:S)?\s+(?:FROM\s+|IN\s+)?(20\d{2})\b/,
+    );
+    if (year) result.year = year[1].slice(-2);
+  } else {
+    const date = flat.match(
+      /\b(FEBRUARY(?:\s*\/\s*MARCH)?|MARCH|MAY(?:\s*\/\s*JUNE)?|JUNE|OCTOBER(?:\s*\/\s*NOVEMBER)?|NOVEMBER)\s+(?:SESSION\s+)?(20\d{2})\b/,
+    );
+    if (date) {
+      result.session =
+        date[1].startsWith("F") || date[1] === "MARCH"
+          ? "m"
+          : /^[ON]/.test(date[1])
+            ? "w"
+            : "s";
+      result.year = date[2].slice(-2);
+    }
+  }
+  if (codes.length && !["er", "gt", "sy"].includes(result.type)) {
+    const components = new Map(
+      codes.map((m) => {
+        const pair = component(m[2]);
+        return [JSON.stringify(pair), pair];
+      }),
+    );
+    if (components.size === 1)
+      [result.paper, result.timezone] = [...components.values()][0];
+  }
+  return result;
+}
+export function identifyDocument(filename, text) {
+  const printed = parseFirstPage(text),
+    claims = parseFileName(filename),
+    issues = [];
+  if (
+    !/\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(
+      text.toUpperCase(),
+    )
+  )
+    issues.push(
+      "No Cambridge publisher or qualification evidence on the cover.",
+    );
+  for (const field of ["syllabus", "session", "year", "type"]) {
+    if (
+      !printed[field] ||
+      (Array.isArray(printed[field]) && !printed[field].length)
+    )
+      issues.push("Missing printed " + field + ".");
+  }
+  if (["qp", "pm", "ci", "notice"].includes(printed.type) && !printed.paper)
+    issues.push("Missing or ambiguous printed component.");
+  if (claims) {
+    for (const [field, value] of Object.entries(claims)) {
+      if (
+        value !== null &&
+        JSON.stringify(value) !== "[]" &&
+        JSON.stringify(value) !== JSON.stringify(printed[field])
+      )
+        issues.push("Filename " + field + " disagrees with the printed cover.");
+    }
+  } else if (/^\d{4}_[smwy]\d{2}_/i.test(stem(filename)))
+    issues.push(
+      "Unrecognised Cambridge filename structure; review its claims.",
+    );
+  return {
+    kind: kinds[printed.type] ?? "other",
+    metadata: printed,
+    filename_metadata: claims,
+    validation: { state: issues.length ? "unverified" : "verified", issues },
+    specimen: printed.session === "y",
+  };
+}
+export function resolveRoute(
+  filename,
+  cover,
+  { router_path = "auto", edition = null } = {},
+) {
+  const identity = identifyDocument(filename, cover),
+    m = identity.metadata;
+  if (identity.validation.state !== "verified")
+    throw new Error("The filename and cover do not match.");
+  if (!["qp", "ms"].includes(m.type))
+    throw new Error("Expected a question paper or mark scheme.");
+  if (m.session === "y")
+    throw new Error("Specimen papers and mark schemes are unsupported.");
+  let profile = null;
+  if (
+    /\bCambridge\s+IGCSE\b/i.test(cover) &&
+    m.syllabus.length === 1 &&
+    m.syllabus[0] === "0654" &&
+    m.type === "qp" &&
+    m.year === "25" &&
+    m.session === "m"
+  ) {
+    const registered = {
+      1: ["mcq", "mcq", /Multiple Choice\s*(?:\(Core\)|Core)/i],
+      2: ["mcq", "mcq", /Multiple Choice\s*(?:\(Extended\)|Extended)/i],
+      3: ["theory", "written", /Theory\s*\(Core\)/i],
+      4: ["theory", "written", /Theory\s*\(Extended\)/i],
+      6: ["alternative-practical", "written", /Alternative to Practical/i],
+    }[m.paper];
+    if (
+      registered &&
+      cover
+        .split(/\r?\n/)
+        .some((line) =>
+          new RegExp(
+            "^Paper\\s+" + m.paper + "\\s+" + registered[2].source + "$",
+            "i",
+          ).test(line.trim()),
+        )
+    ) {
+      profile = {
+        key: "cambridge-igcse-0654-2025-" + registered[0],
+        extractor: registered[1],
+        edition: [2025, 2027],
+      };
+    }
+  }
+  const path =
+    router_path === "auto"
+      ? m.type === "ms"
+        ? "cambridge/scheme"
+        : cover.toUpperCase().includes("MULTIPLE CHOICE")
+          ? "cambridge/mcq"
+          : "cambridge/written"
+      : router_path;
+  if (
+    !["cambridge/mcq", "cambridge/written", "cambridge/scheme"].includes(path)
+  )
+    throw new Error(
+      "Unknown router path. Use auto, cambridge/mcq, cambridge/written or cambridge/scheme.",
+    );
+  if (
+    edition !== null &&
+    (!Array.isArray(edition) ||
+      edition.length !== 2 ||
+      !edition.every(Number.isInteger) ||
+      edition[0] > edition[1])
+  )
+    throw new Error("Supply the first and last syllabus exam years.");
+  const year = 2000 + Number(m.year);
+  return {
+    path,
+    profile_key:
+      profile && path.endsWith(profile.extractor)
+        ? profile.key
+        : "cambridge-alpha-" + path.split("/").at(-1),
+    edition: edition ?? profile?.edition ?? [year, year],
+    provisional_edition: edition === null && !profile,
+  };
+}

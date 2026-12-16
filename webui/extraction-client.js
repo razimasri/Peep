@@ -1,6 +1,8 @@
-// Transport only. All extraction and classification belongs to Python.
+// Transport only. Rules belong to the explicitly selected shared engine.
 export class ExtractionClient {
-  constructor(onProgress = () => {}, { keepAlive = false } = {}) {
+  constructor(onProgress = () => {}, { keepAlive = false, engine = "python" } = {}) {
+    if (!["python", "javascript"].includes(engine)) throw new Error("Unknown extraction engine.");
+    this.engine = engine;
     this.keepAlive = keepAlive;
     this.onProgress = onProgress;
     this.sequence = 0;
@@ -10,11 +12,11 @@ export class ExtractionClient {
 
   start() {
     if (this.worker) return;
-    const url = new URL("./extraction-worker.js", import.meta.url);
+    const url = new URL(this.engine === "javascript" ? "./js-extraction-worker.js" : "./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
     url.searchParams.set("transport", "printed-overlay-local-reader");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
-    this.worker = new Worker(url);
+    this.worker = new Worker(url, this.engine === "javascript" ? { type: "module" } : {});
     this.worker.onmessage = ({ data }) => {
       if (data.type === "progress") { this.onProgress(data); return; }
       const pending = this.pending.get(data.id);
@@ -27,7 +29,7 @@ export class ExtractionClient {
         pending.reject(error);
       } else pending.resolve(data.result);
     };
-    this.worker.onerror = (event) => this.cancel(event.message || "Python worker failed to load.");
+    this.worker.onerror = (event) => this.cancel(event.message || "Extraction worker failed to load.");
   }
 
   releaseWhenIdle() {
@@ -66,7 +68,7 @@ export class ExtractionClient {
   inspect(file, options = {}) { return this.sendFile("inspect", file, null, options); }
   expand(file, options = {}) { return this.sendFile("expand", file, null, options); }
   extract(file, scheme = null, options = {}) {
-    if (location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('engine') === 'native') {
+    if (this.engine === 'python' && location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('engine') === 'native') {
       return this.nativeExtract(file, scheme, options);
     }
     return this.sendFile("extract", file, scheme, options);
@@ -107,7 +109,7 @@ export class ExtractionClient {
     return this.request(type, { filename: file.name, data, schemeFilename: scheme?.name, schemeData, options },
       schemeData ? [data, schemeData] : [data]);
   }
-  cancel(message = "Extraction cancelled. The next request will start a fresh Python worker.") {
+  cancel(message = "Extraction cancelled. The next request will start a fresh worker.") {
     this.nativeRequest?.abort();
     clearTimeout(this.idleTimer);
     this.generation++;
