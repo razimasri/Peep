@@ -10,7 +10,7 @@ import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
 import { extractDocument } from "../webui/whiskers/extract.js";
-import { preparePrivateAppend } from "../webui/whiskers/private-append.js";
+import { preparePrivateAppend, preparePrivateRevision } from "../webui/whiskers/private-append.js";
 let referenceIndex;
 let sqlite;
 const referenceData = () =>
@@ -58,6 +58,10 @@ export async function prepareBankCandidate(
     await extractionAdapters(),
     options,
   );
+}
+
+export async function prepareRevisionCandidate(image, data, filename, options = {}) {
+  return preparePrivateRevision(image, data, filename, await extractionAdapters(), options);
 }
 
 export async function runDocument(

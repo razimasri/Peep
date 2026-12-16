@@ -4,6 +4,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { componentSnapshot, versions } from "./versions.js";
+import { reconcile, revisionTarget } from "./reconciliation.js";
 
 const order = [
   "local_file",
@@ -180,7 +181,7 @@ function appendRow(db, table, row) {
   return insert(db, table, row);
 }
 
-async function appendSnapshot(db, result, hash, size, filename) {
+async function appendSnapshot(db, result, hash, size, filename, target) {
   const records = result.records;
   if (
     result.api_version !== 1 ||
@@ -228,10 +229,15 @@ async function appendSnapshot(db, result, hash, size, filename) {
   if (original[0].relative_path !== sourcePath(metadata))
     throw new Error("Source path does not match its identity.");
   const assets = new Map(result.assets.map((asset) => [asset.path, asset]));
-  const ids = new Map(),
+  const ids = target ? reconcile(db, target, records) : new Map(),
     paths = Object.create(null);
+  const prior = new Map(target?.questions.map(q => [q.id, q]));
+  const reusedRegions = new Set(target && [
+    ...records.document_cover_code.map(c => c.source_region_id),
+    ...records.resource_source.map(link => link.region_id),
+  ]);
   for (const table of order) {
-    if (!records[table]?.length) continue;
+    if (ids.has(table) || !records[table]?.length) continue;
     const references = new Map(
       rows(db, 'PRAGMA foreign_key_list("' + table + '")')
         .filter((key) => key.to === "id")
@@ -242,6 +248,7 @@ async function appendSnapshot(db, result, hash, size, filename) {
     ids.set(table, mapped);
     for (const originalRow of records[table]) {
       const { id, ...row } = originalRow;
+      if (table === "source_region" && reusedRegions.has(id)) continue;
       if (id != null && mapped.has(id))
         throw new Error("Duplicate snapshot ID in " + table);
       if (table === "question" && row.active_revision_id != null)
@@ -257,6 +264,8 @@ async function appendSnapshot(db, result, hash, size, filename) {
           throw new Error("Unmapped reference: " + table + "." + column);
         row[column] = resolved;
       }
+      if (target && table === "question_revision")
+        row.revision_number = prior.get(row.question_id).revision_number + 1;
       let newId;
       if (table === "local_file") {
         const asset = assets.get(row.relative_path);
@@ -293,6 +302,7 @@ async function appendSnapshot(db, result, hash, size, filename) {
     }
   }
   const documentId = ids.get("document").get(records.document[0].id);
+  if (target) return { documentId, paths, runId: ids.get("extraction_run").get(records.extraction_run[0].id) };
   // This entry point receives a basename, not an intake path or ZIP member.
   db.run(
     "INSERT OR IGNORE INTO document_occurrence " +
@@ -325,10 +335,11 @@ async function appendSnapshot(db, result, hash, size, filename) {
   return { documentId, paths };
 }
 
-// Validate the remapped rows, not just the extraction envelope. Initial
-// appends must never create a link to an existing question or revision.
-function validateAppend(db, documentId, snapshot, provider) {
-  const runs = rows(db, "SELECT * FROM extraction_run WHERE document_id=?", [documentId]);
+// Initial appends create new questions. Review candidates must instead
+// reference exactly the prior questions and leave their old revisions visible.
+function validateAppend(db, documentId, snapshot, provider, target, runId) {
+  const runs = rows(db, "SELECT * FROM extraction_run WHERE document_id=?" + (target ? " AND id=?" : ""),
+    target ? [documentId, runId] : [documentId]);
   if (runs.length !== 1) hold("Expected a single new extraction run.");
   const run = runs[0];
   const config = JSON.parse(run.configuration_json);
@@ -343,25 +354,41 @@ function validateAppend(db, documentId, snapshot, provider) {
     hold("Appended extraction provenance is missing or inconsistent.");
   }
   const revisions = rows(db,
-    "SELECT q.id,q.origin,q.active_revision_id,r.review_state,r.revision_number,r.derivation_run_id " +
+    "SELECT q.id,q.origin,q.active_revision_id,r.id AS revision,r.review_state,r.revision_number,r.derivation_run_id " +
     "FROM paper_document pd JOIN question q ON q.paper_id=pd.paper_id " +
     "JOIN question_revision r ON r.question_id=q.id AND r.extraction_run_id=? WHERE pd.document_id=?",
     [run.id, documentId]);
   const count = snapshot.records.question.length;
+  const prior = new Map(target?.questions.map(q => [q.id, q]));
   if (revisions.length !== count || new Set(revisions.map(row => row.id)).size !== count ||
-      revisions.some(row => row.origin !== "paper" || row.active_revision_id !== null ||
-        row.review_state !== "draft" || row.revision_number !== 1 || row.derivation_run_id !== null)) {
+      revisions.some(row => row.origin !== "paper" ||
+        row.active_revision_id !== (target ? prior.get(row.id)?.previous : null) ||
+        row.review_state !== "draft" || row.revision_number !== (target ? prior.get(row.id)?.revision_number + 1 : 1) ||
+        row.derivation_run_id !== null)) {
     hold("Expected new draft revisions only; existing content must not be replaced.");
   }
-  return { runId: run.id, provider, pipeline, questionCount: count };
+  const proof = { runId: run.id, provider, pipeline, questionCount: count };
+  if (target) proof.revisions = revisions.map(row => ({
+    questionId: row.id, previousRevisionId: row.active_revision_id, candidateRevisionId: row.revision,
+  }));
+  return proof;
 }
 
-export async function preparePrivateAppend(
+export function preparePrivateAppend(image, data, filename, adapters, options = {}) {
+  return prepareCandidate(image, data, filename, adapters, options, false);
+}
+
+export function preparePrivateRevision(image, data, filename, adapters, options = {}) {
+  return prepareCandidate(image, data, filename, adapters, options, true);
+}
+
+async function prepareCandidate(
   image,
   data,
   filename,
   adapters,
-  options = {},
+  options,
+  revision,
 ) {
   if (
     !(image instanceof Uint8Array) ||
@@ -376,7 +403,7 @@ export async function preparePrivateAppend(
     )
   ) {
     hold(
-      "Only initial question-paper append is supported; replacement and maintenance are held.",
+      "Only router_path and edition are supported for private question-paper candidates.",
     );
   }
   const { SQL, schema } = adapters;
@@ -390,7 +417,8 @@ export async function preparePrivateAppend(
     requireSchema(db, SQL, schema);
     validate(db);
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
-    if (
+    const target = revision ? revisionTarget(db, hash, filename) : null;
+    if (!revision &&
       rows(
         db,
         "SELECT 1 FROM document d JOIN local_file f ON f.id=d.file_id " +
@@ -404,8 +432,8 @@ export async function preparePrivateAppend(
     }
     const snapshot = await extractDocument(data, filename, adapters, options);
     db.run("BEGIN IMMEDIATE");
-    const appended = await appendSnapshot(db, snapshot, hash, size, filename);
-    const run = validateAppend(db, appended.documentId, snapshot, adapters.provider);
+    const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
+    const run = validateAppend(db, appended.documentId, snapshot, adapters.provider, target, appended.runId);
     validate(db);
     db.run("COMMIT");
     const candidate = db.export();
@@ -421,12 +449,12 @@ export async function preparePrivateAppend(
         existingSource: Boolean(existingSource),
         sourceSize: size,
       },
-      status: "candidate",
+      status: revision ? "revision_candidate" : "candidate",
       extractionStatus: snapshot.status,
       publication: {
         eligible: false,
         state: "not_attempted",
-        reason: "Private append candidate only.",
+        reason: revision ? "Private revision for review only. Previous revisions remain active." : "Private append candidate only.",
       },
     };
   } finally {
