@@ -129,7 +129,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
-      async reload(expectedDigest) {
+      async reload(expectedDigest, visibleQuestion) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
@@ -143,7 +143,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         const next = new SQL.Database(new Uint8Array(bytes));
         try {
           next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-          Object.assign(this, readBank(next));
+          const contents = readBank(next);
+          // Sample after asynchronous reads so intervening navigation wins.
+          // Verify the historical detail before retiring the old snapshot.
+          const pin = visibleQuestion?.();
+          if (pin) {
+            const owner = next.exec("SELECT question_id FROM question_revision WHERE id=?", [pin.revision])[0]?.values[0]?.[0];
+            if (pin.bank !== this || owner == null || pin.key !== "saved:" + owner)
+              throw new Error("The visible question revision no longer matches this library.");
+            readQuestion(next, pin.revision);
+          }
+          Object.assign(this, contents);
         } catch (error) { next.close(); throw error; }
         database.close();
         database = next;

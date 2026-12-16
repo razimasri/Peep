@@ -108,31 +108,7 @@ async function initialAppend(bank, client, source, options, signal, save) {
       throw error;
     }
 
-    // Once close starts, cancellation cannot imply rollback. Resolve even a
-    // rejected close against disk before reporting success or allowing retry.
-    let closeError;
-    try { await writer.close(); }
-    catch (error) {
-      closeError = error;
-      await writer.abort().catch(() => {});
-    }
-    // An uncertain commit must not enter the ordinary retry/cancel path.
-    function unknownOutcome(cause) {
-      const error = new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
-      error.name = "PublicationUnknown";
-      return error;
-    }
-    let current;
-    try {
-      current = await databaseHash();
-      await checkSidecars(dbDirectory, dbHandle.name);
-    } catch (cause) {
-      throw unknownOutcome(cause);
-    }
-    if (current !== proof.candidateSha256) {
-      if (closeError && current === proof.baselineSha256) throw closeError;
-      throw unknownOutcome(closeError);
-    }
+    await confirmJsPublication(writer, dbHandle, dbDirectory, proof);
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
@@ -153,6 +129,33 @@ async function initialAppend(bank, client, source, options, signal, save) {
     }
     return saved;
   });
+}
+
+// Called under the library lock after final checks. Once close starts even
+// cancellation or a rejected close must be resolved against the saved file.
+export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof) {
+  let closeError;
+  try { await writer.close(); }
+  catch (error) {
+    closeError = error;
+    await writer.abort().catch(() => {});
+  }
+  function unknownOutcome(cause) {
+    const error = new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
+    error.name = "PublicationUnknown";
+    return error;
+  }
+  let current;
+  try {
+    current = await digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
+    await checkSidecars(dbDirectory, dbHandle.name);
+  } catch (cause) {
+    throw unknownOutcome(cause);
+  }
+  if (current !== proof.candidateSha256) {
+    if (closeError && current === proof.baselineSha256) throw closeError;
+    throw unknownOutcome(closeError);
+  }
 }
 
 export async function publishImport(bank, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null, failure = null) {
