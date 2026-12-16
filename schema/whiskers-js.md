@@ -192,3 +192,11 @@ Focused disposable browser-storage run: 0478_m25_qp_12, seven questions, require
 **Next bounded step — Sol 6.1 Medium:** align the original verification helper with the existing staged-intake reader: reacquire the staged file when an intake path is available, compare digest to the selected original, preserve the standalone File path, and reject changed/missing intake. Keep preflight read-only; no UI/default changes. Use a disposable folder only. Then return to Astra for the exclusive writer.
 
 **Future writer contract:** a preflight result is not a save permit. Never accept arbitrary candidate bytes from callers. Recheck baseline, sidecars, selected bank and source under the per-bank lock and exclusive writer; verify the original in the repository before DB replacement; abort on cancellation/failure before close. Rehash after close (including ambiguous close failures), reload, and only then consider intake cleanup. Discard stale candidates and rebuild against fresh bytes. Keep replacements blocked until stable-ID reconciliation, manual/approved/annotated revision holds and pinned-view behavior are independently implemented.
+
+### Staged-original verification — read-only handover
+
+Private append now snapshots import/ via bank.files.read before extraction and reopens it under the bank lock after baseline verification. Both reads must match the selected SHA-256; no cached fallback. Selection includes intake path and reader identity. Standalone File handling remains in place.
+
+One disposable browser folder (0478_m25_qp_12): checked_not_saved; changing intake during preparation (reusing the same candidate) and removing it before preparation were both rejected. Database hash unchanged. Standalone path not rerun. No publication, schema, dependency or default changes.
+
+**Next — Astra 6.3 Medium:** implement the exclusive writer under the contract above, isolated from normal imports. Keep replacements held and exercise only disposable storage.

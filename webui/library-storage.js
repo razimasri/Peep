@@ -20,35 +20,47 @@ export async function checkSidecars(directory, name) {
 export async function preflightPrivateAppend(bank, client, source, options = {}, signal) {
   signal?.throwIfAborted();
   const { dbHandle, dbDirectory, handle, id } = bank;
-  const { file, sha256 } = source;
+  const { file, sha256, intake_path: intakePath } = source;
+  const files = bank.files;
   if (!dbHandle || !handle || !file || !sha256) throw new Error("Bank and identified original required.");
+  async function stagedOriginal() {
+    if (!intakePath.startsWith("import/")) throw new Error("Invalid intake path.");
+    const snapshot = await readFileSnapshot(() => files.read(intakePath), "intake PDF " + intakePath);
+    if (!snapshot) throw new Error("Intake PDF missing: " + intakePath);
+    if (await digest(snapshot) !== sha256) throw new Error("Intake PDF changed: " + intakePath);
+    return new File([snapshot], file.name, { type: snapshot.type });
+  }
   function checkSelection() {
     signal?.throwIfAborted();
     if (bank.handle !== handle || bank.dbHandle !== dbHandle || bank.dbDirectory !== dbDirectory ||
-        bank.id !== id || source.file !== file || source.sha256 !== sha256) {
+        bank.id !== id || bank.files !== files || source.intake_path !== intakePath ||
+        source.file !== file || source.sha256 !== sha256) {
       throw new Error("Selected library or original changed during preparation.");
     }
   }
   await checkSidecars(dbDirectory, dbHandle.name);
   const bytes = await readFileSnapshot(() => dbHandle.getFile(), "library database", { bytes: true });
   signal?.throwIfAborted();
-  const candidate = await client.preparePrivateAppend(bytes, file, options);
+  const input = intakePath != null ? await stagedOriginal() : file;
+  checkSelection();
+  const candidate = await client.preparePrivateAppend(bytes, input, options);
   signal?.throwIfAborted();
   const proof = candidate.verification;
   if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
-      !proof || proof.sourceSha256 !== sha256 || proof.sourceSize !== file.size ||
+      !proof || proof.sourceSha256 !== sha256 || proof.sourceSize !== input.size ||
       proof.sourcePath !== candidate.paths[sha256] || proof.candidateSha256 !== await digest(candidate.image)) {
     throw new Error("Candidate or original does not match the prepared append.");
   }
   const lock = "peep-library:" + id;
   return navigator.locks.request(lock, signal ? { signal } : {}, async () => {
     checkSelection();
-    if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
     const repository = await handle.getDirectoryHandle("repository");
     const original = await inspectOriginal(repository, proof.sourcePath, sha256, proof.existingSource);
     await checkSidecars(dbDirectory, dbHandle.name);
     const current = await readFileSnapshot(() => dbHandle.getFile(), "library database");
     if (await digest(current) !== proof.baselineSha256) throw new Error("Library changed; discard the candidate and retry.");
+    if (intakePath != null) await stagedOriginal();
+    else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
     await checkSidecars(dbDirectory, dbHandle.name);
     checkSelection();
     return { ...candidate, preflight: { original, state: "checked_not_saved" } };
