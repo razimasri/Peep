@@ -169,6 +169,7 @@ export function compositeFigure(block, parent, blocks, image, current) {
       // horizontal shear here when the baseline itself is horizontal.
       if (a > 0 && d > 0 && Math.abs(b) < a * .01 && Math.abs(c / d) > .02 && Math.abs(c / d) < 2) {
         text.style.transform = `skewX(${-Math.atan(c / d)}rad)`;
+        text.dataset.sourceTransform = text.style.transform;
         text.style.transformOrigin = 'left bottom';
       }
     }
@@ -178,7 +179,14 @@ export function compositeFigure(block, parent, blocks, image, current) {
     foreign.style.overflow = "visible";
     fittedLabels.push({text, size, width, height});
     text.style.width = "max-content";
-    appendBlockRuns(text, label, {runs, codeLines:false});
+    // Simple assignment arrows are inline glyphs in a source-positioned label.
+    // MathML adds its own line box, which can inflate the measured height and
+    // collapse the entire label when fitted into a single source line.
+    const labelRuns = runs.map(run => run.latex === '\\leftarrow' ? {text:'←'} : run);
+    appendBlockRuns(text, label, {runs:labelRuns, codeLines:false});
+    if (sourceSpans.length && sourceSpans.every(span => span.fixed_pitch)) {
+      text.style.fontFamily = '"Nimbus Mono PS", monospace';
+    }
     foreign.append(text);
     svg.append(foreign);
   }
@@ -196,7 +204,10 @@ export function compositeFigure(block, parent, blocks, image, current) {
       // Measure the rendered notation, including scripts and fractions.
       const scale = Math.min(1, width / Math.max(text.scrollWidth, 1),
         height / Math.max(text.scrollHeight, 1));
-      text.style.fontSize = `${size * scale}px`;
+      // Scale the whole line box, including its fixed source line-height and
+      // any embedded notation, rather than shrinking only the font within it.
+      text.style.transform = `${text.dataset.sourceTransform ?? ''} scale(${scale})`;
+      text.style.transformOrigin = 'left top';
     }
   };
   fitLabels();
