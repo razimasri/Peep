@@ -87,14 +87,16 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   });
   panel.append(label, " ", layer, " ", download, status, view);
   const key = document.createElement("ol");
+  key.setAttribute("aria-label", "Saved evidence regions");
   if (saved) panel.append(key);
 
   let pdf,
     evidence,
     canvas,
     preview,
-    stopped = false;
-  function draw() {
+    stopped = false,
+    selectedRegion = null;
+  function draw(rebuildKey = true) {
     if (!evidence) return;
     const ctx = overlay.getContext("2d");
     ctx.clearRect(0, 0, overlay.width, overlay.height);
@@ -104,7 +106,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     const box = ([x, y, right, bottom]) =>
       ctx.strokeRect(x, y, right - x, bottom - y);
     if (saved) {
-      key.replaceChildren();
+      if (rebuildKey) key.replaceChildren();
       const regions = saved.pages.get(evidence.number) ?? [];
       const overview = revision.run.importer_name + " · revision ID " + revision.revision +
         " · pages " + ([...saved.pages.keys()].sort((a,b) => a-b).join(", ") || "unavailable");
@@ -118,9 +120,32 @@ export function pdfjsInspection(file, initialPage, revision = null) {
           box(region.box);
           const [x, y] = region.box;
           ctx.fillText(String(index + 1), Math.max(0, x - 14), y + 8);
-          const item = document.createElement("li");
-          item.textContent = region.label;
-          key.append(item);
+          if (rebuildKey) {
+            const item = document.createElement("li");
+            const select = document.createElement("button");
+            select.type = "button";
+            select.textContent = region.label;
+            select.setAttribute("aria-label", "Highlight region " + (index + 1) + ": " + region.label);
+            select.addEventListener("click", () => {
+              selectedRegion = selectedRegion === index ? null : index;
+              draw(false);
+            });
+            item.append(select);
+            key.append(item);
+          }
+          key.children[index]?.firstChild.setAttribute("aria-pressed", String(selectedRegion === index));
+        }
+        const selected = regions[selectedRegion];
+        if (selected) {
+          ctx.save();
+          ctx.fillStyle = "rgba(255, 193, 7, 0.3)";
+          const [x, y, right, bottom] = selected.box;
+          ctx.fillRect(x, y, right - x, bottom - y);
+          ctx.strokeStyle = "#111";
+          ctx.lineWidth = 3;
+          box(selected.box);
+          ctx.restore();
+          status.textContent += " · Selected region " + (selectedRegion + 1) + ": " + selected.label;
         }
         return;
       }
@@ -197,6 +222,8 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   }
 
   async function inspect() {
+    selectedRegion = null;
+    key.replaceChildren();
     picker.disabled = download.disabled = true;
     evidence = null;
     view.replaceChildren();
@@ -249,6 +276,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
 
   picker.addEventListener("change", () => void inspect());
   layer.addEventListener("change", async () => {
+    selectedRegion = null;
     if (layer.value !== "structure" || preview || !pdf) {
       draw();
       return;

@@ -248,3 +248,11 @@ One disposable 0654_w25_qp_21 import (40 questions), Q1 revision 1, page 2: SQLi
 Limits: matrix cells have no stored cell rectangles or direct choice-to-cell foreign keys; matches use the existing HTML content matcher, not inferred geometry. Q1 has no separate header span metadata or per-paint replay manifest. No visual parity claim.
 
 **Next — Sol 6.1 Medium:** make the existing saved debugger key easier to use on dense pages: selecting a numbered key item should highlight its exact saved box, and switching page/layer should clear selection. Reuse existing canvas and controls, keyboard accessible, no new extraction or DB work. One disposable check only.
+
+### Selectable saved evidence key
+
+Numbered saved regions are native toggle buttons with aria-pressed. Activation highlights the exact saved box on the existing canvas, preserves keyboard focus and announces selection in the existing status. Page and layer changes clear selection. No extraction, schema or publication changes.
+
+One disposable 0654 browser workflow: imported 40 questions and opened Q1. Enter selected; Space cleared; focus remained; selected canvas output differed; Original only/back and page 3 cleared selection. Disposable bank removed. No new tests or visual parity claim.
+
+**Next substantive milestone — Astra 6.3 Medium:** port safe re-extraction/revision reconciliation from the canonical library behavior. Start with a private existing-bank candidate for the same source and unambiguous question/part identities; preserve stable IDs/history/provenance and hold split/merge, manual/approved/annotated/pinned content. Do not enable replacement publication until its validation boundary is implemented. Interactive forensic correction is a separate planned feature, not a reason for further minor debugger polishing.
