@@ -1,4 +1,4 @@
-import { cleanupIntake, inspectOriginal, publish, removeSource, sourcePath } from "./repository.js";
+import { cleanupIntake, cleanupSelectedIntake, inspectOriginal, publish, removeSource, sourcePath } from "./repository.js";
 import { digest } from "./ui.js";
 import { originalSnapshot } from "./bank-files.js";
 import { readFileSnapshot } from "./file-snapshot.js";
@@ -45,10 +45,13 @@ async function initialAppend(bank, client, source, options, signal, save) {
     if (await digest(snapshot) !== sha256) throw new Error("Intake PDF changed: " + intakePath);
     return new File([snapshot], file.name, { type: snapshot.type });
   }
+  function sameBank() {
+    return !bank.closed && bank.handle === handle && bank.dbHandle === dbHandle &&
+      bank.dbDirectory === dbDirectory && bank.id === id && bank.files === files;
+  }
   function checkSelection() {
     signal?.throwIfAborted();
-    if (bank.closed || bank.handle !== handle || bank.dbHandle !== dbHandle || bank.dbDirectory !== dbDirectory ||
-        bank.id !== id || bank.files !== files || source.intake_path !== intakePath ||
+    if (!sameBank() || source.intake_path !== intakePath ||
         source.file !== file || source.sha256 !== sha256) {
       throw new Error("Selected library or original changed during preparation.");
     }
@@ -113,32 +116,40 @@ async function initialAppend(bank, client, source, options, signal, save) {
       closeError = error;
       await writer.abort().catch(() => {});
     }
+    // An uncertain commit must not enter the ordinary retry/cancel path.
+    function unknownOutcome(cause) {
+      const error = new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
+      error.name = "PublicationUnknown";
+      return error;
+    }
     let current;
     try {
       current = await databaseHash();
       await checkSidecars(dbDirectory, dbHandle.name);
     } catch (cause) {
-      throw new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
+      throw unknownOutcome(cause);
     }
     if (current !== proof.candidateSha256) {
       if (closeError && current === proof.baselineSha256) throw closeError;
-      throw new Error("Could not confirm the saved library. Reopen before retrying.", { cause: closeError });
+      throw unknownOutcome(closeError);
     }
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
-      if (bank.handle !== handle || bank.dbHandle !== dbHandle || bank.closed ||
-          !await bank.reload(proof.candidateSha256)) throw new Error("Reopen the library to refresh the view.");
+      if (!sameBank() || !await bank.reload(proof.candidateSha256) || !sameBank()) {
+        throw new Error("Library closed, changed or reload superseded.");
+      }
       saved.reloaded = true;
       checkSelection();
       const stored = await files.read("repository/" + proof.sourcePath);
       if (!stored || await digest(stored) !== sha256) throw new Error("Stored PDF changed.");
       checkSelection();
       bank.matches.set(sha256, stored);
-      await cleanupIntake({ handle }, path => files.read("repository/" + path),
-        [{ sha256, intake_path: intakePath }], candidate.paths);
+      await cleanupSelectedIntake({ handle }, path => files.read("repository/" + path),
+        [{ sha256, intake_path: intakePath }], candidate.paths, checkSelection);
     } catch (error) {
-      saved.warning = "Library saved. Intake cleanup pending: " + error.message;
+      saved.warning = "Library saved. " + (saved.reloaded ? "" : "Reopen the library to refresh the view. ") +
+        "Intake cleanup incomplete: " + (error?.message ?? String(error));
     }
     return saved;
   });

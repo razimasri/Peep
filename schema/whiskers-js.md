@@ -208,3 +208,11 @@ publishInitialJsAppend(bank, source, options, signal) owns its JS client and pre
 One disposable browser OPFS run, 0478_m25_qp_12: saved, seven questions reopened via SQL.js/readBank in a disposable reload adapter, repository digest matched, intake present at reload and removed afterward. No live bank. Real folder reload wiring, cancellation, stale baseline and ambiguous close not exercised. No new dependencies or comparative timings.
 
 **Next — Astra 6.3 Medium:** harden the isolated writer's recovery path with one focused disposable cancellation or stale-baseline check. Review post-close reload/cleanup and selection changes; keep normal imports disconnected, revision holds and draft status intact. No live banks.
+
+### Initial append recovery — development integration handover
+
+Guarded cleanup checks the selected bank/source and cancellation immediately before removal, after verifying the resolved intake entry and hash. Reload checks bank identity on both sides. Verified commits remain saved with warnings on refresh/cleanup failure. PublicationUnknown means stop and reopen, never auto-retry; rejected close with unchanged baseline still propagates the close error. Stale baselines and cancellation before close abort the private stream. Revision holds and normal imports unchanged.
+
+Disposable 0478 selection change during cleanup: first attempt loaded an older cached cleanup module and removed the disposable intake. Added a distinct guarded export to fail closed on version mismatch. Same scenario after refresh: saved hash verified, reload succeeded, warning returned and intake digest retained. Cancellation, stale baseline and ambiguous close reviewed only. No live banks. External filesystem changes cannot be made atomic with browser deletion.
+
+**Next — Astra 6.3 Medium:** explicit development-only opt-in for standalone initial QPs in the existing serialized import workflow. Handle holds, saved warnings and unknown outcomes distinctly, no Python fallback, no changes to defaults or protected revisions. Disposable storage only.

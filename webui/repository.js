@@ -69,7 +69,18 @@ export async function sourcePath(root, preferred, sha256) {
   }
 }
 
-export async function cleanupIntake(bank, readStored, documents, paths) {
+export function cleanupIntake(bank, readStored, documents, paths) {
+  return removeIntake(bank, readStored, documents, paths);
+}
+
+// A distinct export prevents an older cached cleanup implementation from
+// silently ignoring the selection guard.
+export function cleanupSelectedIntake(bank, readStored, documents, paths, checkSelection) {
+  checkSelection();
+  return removeIntake(bank, readStored, documents, paths, checkSelection);
+}
+
+async function removeIntake(bank, readStored, documents, paths, checkSelection) {
   const intake = documents.map((doc) => ({ path: doc.intake_path, sha256: doc.sha256, repositoryPath: paths[doc.sha256] }));
   // Called only after the SQLite replacement has committed and been verified.
   for (const source of intake) {
@@ -78,7 +89,7 @@ export async function cleanupIntake(bank, readStored, documents, paths) {
     if (!stored || await digest(stored) !== source.sha256) throw new Error("Stored PDF changed; intake kept.");
     const original = await optional(bank.handle, source.path);
     if (!original) continue;
-    if (await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");
+    if (!checkSelection && await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");
     const names = parts(source.path);
     const name = names.pop();
     let directory = bank.handle;
@@ -87,10 +98,20 @@ export async function cleanupIntake(bank, readStored, documents, paths) {
       parents.push({ parent: directory, name: segment });
       directory = await directory.getDirectoryHandle(segment);
     }
+    // The selected source can change while resolving directories or hashing.
+    // For guarded appends, verify the entry in the actual removal directory.
+    if (checkSelection) {
+      const entry = await directory.getFileHandle(name);
+      if (!await entry.isSameEntry(original) || await digest(await entry.getFile()) !== source.sha256) {
+        throw new Error("Intake PDF changed; intake kept.");
+      }
+      checkSelection();
+    }
     await directory.removeEntry(name);
     // Remove only empty ancestors, preserving the bank's import directory.
     for (let index = parents.length - 1; index > 0; index--) {
       const { parent, name } = parents[index];
+      checkSelection?.();
       try { await parent.removeEntry(name); }
       catch (error) {
         if (error.name === "InvalidModificationError") break;
