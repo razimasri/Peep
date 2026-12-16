@@ -102,3 +102,9 @@ The alternate provider builds one display list per retained page and reuses it f
 The browser JS worker now supports an explicit reconstruct request with provider: mupdf; ExtractionClient.reconstruct forwards to the same shared kernel without Pyodide. This returns a partial model, not a publishable extract result. The hosted/CLI adapter uses that same kernel: node tools/whiskers.mjs inspect|reconstruct SOURCE.pdf. It emits transient JSON to stdout and never opens a bank. API v1 extraction publication remains unavailable.
 
 Focused execution on 0580_m25_qp_12 completed all pages in Node, produced three retained SVG assets, and recovered Q23's 1/10 expression. This is a functional adapter/capture check, not a full fidelity comparison or benchmark. Hosted inspection of 0478_m25_qp_12 returned the expected verified written-paper route. No new tests, broad parity or visual approval were performed.
+
+## Written general artwork grouping
+
+Ported the remaining written visual grouping/ownership pass: ordinary drawing/image regions, matching exercises, caption windows, completion diagrams, raster-tile answer leaders, leader-linked/multiline labels, number-line ticks, measured dimensions and scale notes. It runs after semantic tables using the pre-table caption windows, as in the reference. The same shared vector capture generates assets for those regions when requested; no raster crop substitutes for vector paths.
+
+A focused hosted run on 0478_m25_qp_12 produced eight SVG assets and retained Q1(b)'s binary addition across 44 part records. Native/helper versions and evidence differ, so this is not manual approval or end-to-end parity. Provider-supplied path bounds are used; exact curve-bound/clip behavior and unported notation remain outstanding. Production publication is still disabled.

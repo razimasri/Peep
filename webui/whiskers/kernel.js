@@ -1,4 +1,5 @@
-import { placeTables } from "./written-tables.js";
+import { placeTables, figureWindows } from "./written-tables.js";
+import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
   stackedNumericFractions,
@@ -77,19 +78,31 @@ export async function reconstructDocument(
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
         excludedPaints[number] = [...excluded];
-        tablePlacements[number] = placeTables(
+        const windows = new Map(
+          parts.map((part) => [part, figureWindows(part, number)]),
+        );
+        const placedTables = placeTables(
           number,
           boundaries,
           lines,
           page.tables().tables,
           page.evidence.paths,
           excluded,
-        ).map((item) => ({
+        );
+        tablePlacements[number] = placedTables.map((item) => ({
           question: item.part.question,
           path: item.part.path,
           box: item.box,
           kind: item.kind,
         }));
+        placeArtwork(
+          number,
+          page.evidence,
+          boundaries,
+          placedTables,
+          excluded,
+          windows,
+        );
         for (const part of parts) {
           if (options.captureArtwork) {
             for (const block of part.blocks.get(number) ?? []) {
