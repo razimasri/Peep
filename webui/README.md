@@ -24,6 +24,24 @@ folder's SQLite file. `browse-questions.js` supplies the list, revision details 
 materials. `browser-bank.js` reads earlier IndexedDB imports for explicit recovery
 in Settings. See the [library publication contract](../schema/library.md).
 
+## Development extraction corrections
+
+On loopback with `?devImport=javascript`, open a question's source debugger and
+expand **Extraction corrections · development only**. Choose saved objects or
+raw text/path/image evidence, select one or more objects (highlighted on the
+source page), and record classification, a group name, intended owner and/or
+inclusion/exclusion with a rationale. Selection spans object filters on one page;
+**Clear selection** deselects without deleting intent. Changing pages clears
+selection but retains recorded corrections across pages. Blank fields mean
+unchanged; remove selected corrections to reset them.
+
+The verbose diagnostics include original evidence, PDF identity, geometry,
+revision provenance and expected relationships. Download them before closing
+and share them with the development agent to drive generalisable engine fixes
+and the [difficult-case register](../benchmark/extraction-errors.md). These are
+session-only development drafts, not bank edits or approval. No SVG geometry or
+general document editing is provided.
+
 ## Question explorer
 
 - **By syllabus** groups by exam board, syllabus, year, session, component and variant.

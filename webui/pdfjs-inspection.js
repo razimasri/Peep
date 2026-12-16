@@ -1,21 +1,23 @@
 import { semanticPreview } from "./whiskers/semantic-preview.js";
 import { openPdfjsEvidence } from "./pdfjs-evidence.js";
 import { choiceInTable } from "./question-layout.js";
+import { jsImport } from "./development-engine.js";
+import { debugCorrections } from "./debug-corrections.js";
 
 // Regions are stored in unrotated points with zero-based page indices.
 function savedRegions(revision) {
   const pages = new Map(), missing = [];
-  function add(regions, label, color) {
+  function add(regions, label, color, identity = {}) {
     const selected = regions?.filter(r => r.document === revision.run.document_id);
     if (!selected?.length) missing.push(label);
-    for (const { page, box } of selected ?? []) {
+    for (const { page, box, id } of selected ?? []) {
       if (!pages.has(page + 1)) pages.set(page + 1, []);
-      pages.get(page + 1).push({ box, label, color });
+      pages.get(page + 1).push({ box, label, color, sourceRegionId: id ?? null, ...identity });
     }
   }
   function visit(part) {
     const name = part.path || "Q" + part.label;
-    add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8");
+    add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8", { partId: part.id, partPath: name, kind: "part" });
     function blockRegion(block, choice) {
       const title = [name, choice, block.choice_marker ? "choice marker" : block.kind,
         "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
@@ -25,14 +27,15 @@ function savedRegions(revision) {
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {
         const owners = region.figureOwners;
-        add([region], owners ? caption + " · label for #" + owners.join(", #") : caption, color);
+        add([region], owners ? caption + " · label for #" + owners.join(", #") : caption, color,
+          { partId: part.id, partPath: name, blockId: block.id, kind: block.kind, choice: choice ?? null, figureOwners: owners ?? [] });
       }
       for (const component of block.components ?? []) {
         if (component.kind === "label" && component.sharedRegion) continue;
-        add([component.region], title + " · " + component.kind, "#a02862");
+        add([component.region], title + " · " + component.kind, "#a02862", { partId: part.id, blockId: block.id, kind: component.kind });
       }
       for (const formula of block.formulas ?? [])
-        add([formula.region], title + " · " + formula.latex, "#a02862");
+        add([formula.region], title + " · " + formula.latex, "#a02862", { partId: part.id, blockId: block.id, kind: "formula", latex: formula.latex });
     }
     for (const block of part.blocks) blockRegion(block);
     for (const choice of part.choices) {
@@ -96,6 +99,21 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     preview,
     stopped = false,
     selectedRegion = null;
+  let correctionBoxes = [];
+  const corrections = jsImport ? debugCorrections(file, revision, boxes => {
+    correctionBoxes = boxes; draw(false);
+  }) : null;
+  if (corrections) panel.append(corrections.panel);
+  function drawCorrections(ctx) {
+    ctx.save(); ctx.strokeStyle = "#d02a75"; ctx.lineWidth = 3;
+    ctx.fillStyle = "rgba(208,42,117,0.15)";
+    for (const box of correctionBoxes) {
+      if (box.length !== 4 || !box.every(Number.isFinite)) continue;
+      const [x,y,right,bottom] = box;
+      ctx.fillRect(x,y,right-x,bottom-y); ctx.strokeRect(x,y,right-x,bottom-y);
+    }
+    ctx.restore();
+  }
   function draw(rebuildKey = true) {
     if (!evidence) return;
     const ctx = overlay.getContext("2d");
@@ -147,6 +165,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
           ctx.restore();
           status.textContent += " · Selected region " + (selectedRegion + 1) + ": " + selected.label;
         }
+        drawCorrections(ctx);
         return;
       }
     }
@@ -219,9 +238,11 @@ export function pdfjsInspection(file, initialPage, revision = null) {
         ctx.restore();
       }
     }
+    drawCorrections(ctx);
   }
 
   async function inspect() {
+    correctionBoxes = [];
     selectedRegion = null;
     key.replaceChildren();
     picker.disabled = download.disabled = true;
@@ -259,6 +280,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       canvas.style.maxWidth = "100%";
       canvas.style.height = "auto";
       view.replaceChildren(canvas, overlay);
+      corrections?.setPage(number, saved?.pages.get(number), result);
       status.textContent =
         "Unrotated source page. " +
         (result.missing.length
