@@ -29,7 +29,7 @@ const server = http.createServer(async (req, res) => {
     res.end("const refs = " + JSON.stringify(baseline.files) + ";\n(" + run.toString() + ")();"); return;
   }
   let file;
-  if (["/pdfjs-evidence.js", "/whiskers/document.js", "/whiskers/tables.js"].includes(req.url)) file = path.join(work, "webui", req.url);
+  if (["/pdfjs-evidence.js", "/whiskers/document.js", "/whiskers/tables.js", "/whiskers/text-evidence.js", "/whiskers/typography.js", "/whiskers/geometry.js", "/whiskers/unicode.js", "/whiskers/unicode-defaults.js", "/whiskers/catalogue.js", "/whiskers/identification.js", "/whiskers/page-text.js"].includes(req.url)) file = path.join(work, "webui", req.url);
   else if (/^\/vendor\/pdfjs-6\.5\.438\/pdf(?:\.worker)?\.min\.mjs$/.test(req.url)) file = path.join(work, "webui", req.url);
   else if (/^\/paper\/\d+$/.test(req.url)) file = papers[Number(req.url.split("/").pop())];
   if (!file) { res.writeHead(404).end(); return; }

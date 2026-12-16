@@ -1,6 +1,10 @@
 // Debugger-only observer, pinned to Peep's bundled PDF.js.
 import * as pdfjs from "./vendor/pdfjs-6.5.438/pdf.min.mjs";
 import { evidenceDocument } from "./whiskers/document.js";
+import { pageText } from "./whiskers/page-text.js";
+import { annotateTextRuns } from "./whiskers/text-evidence.js";
+import { unicodeRegistry } from "./whiskers/unicode.js";
+import unicodeDefaults from "./whiskers/unicode-defaults.js";
 
 const { OPS, Util } = pdfjs;
 const names = Object.fromEntries(Object.entries(OPS).map(([name, id]) => [id, name]));
@@ -68,7 +72,12 @@ function observe(gfx, evidence, scale) {
       width: item.width, accent: item.accent, verticalMetrics: item.vmetric,
     }));
     run = { seqno, font: id, size: fontSize, textMatrix: textMatrix ? Array.from(textMatrix) : null,
-      textRenderingMode, source, glyphs: [] };
+      textRenderingMode, source, glyphs: [],
+      textState: {
+        charSpacing: gfx.current.charSpacing, wordSpacing: gfx.current.wordSpacing,
+        horizontalScale: gfx.current.textHScale, rise: gfx.current.textRise,
+        fontDirection: gfx.current.fontDirection, fontMatrix: Array.from(gfx.current.fontMatrix),
+      } };
     evidence.textRuns.push(run);
     return previous;
   }, previous => {
@@ -174,7 +183,7 @@ async function collectPageEvidence(page, { canvas = document.createElement("canv
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
   const evidence = {
-    number: page.pageNumber,
+    number: page.pageNumber, userUnit: page.userUnit,
     width: viewport.width / scale, height: viewport.height / scale, rotation: page.rotate,
     textRuns: [], paths: [], images: [], fonts: Object.create(null), outlines: Object.create(null),
   };
@@ -203,7 +212,11 @@ async function collectPageEvidence(page, { canvas = document.createElement("canv
     page.getTextContent({ includeMarkedContent: true, disableNormalization: true }), page.getStructTree(),
   ]);
   evidence.pdfStructure = structure;
-  evidence.textContent = text;
+  const pageMatrix = page.getViewport({ scale: 1, rotation: 0 }).transform;
+  evidence.textContent = {
+    ...text,
+    items: text.items.map(item => item.transform ? { ...item, pageTransform: Util.transform(pageMatrix, item.transform) } : item),
+  };
   // The public operator-list call uses a separate intent/cache key.
   const { fnArray, argsArray } = task._internalRenderTask.operatorList;
   const bounds = page.recordedBBoxes;
@@ -266,12 +279,18 @@ export async function openPdfjsEvidence(data, createCanvas = () => document.crea
   const task = openEvidenceDocument(data);
   try {
     const pdf = await task.promise;
+    const registry = unicodeRegistry(unicodeDefaults);
+    const labels = pdf.getPageLabels();
     return evidenceDocument({
       pageCount: pdf.numPages,
       async readPage(number) {
         const page = await pdf.getPage(number);
         try {
-          return await collectPageEvidence(page, { canvas: createCanvas(number) });
+          const evidence = annotateTextRuns(await collectPageEvidence(page, { canvas: createCanvas(number) }), registry);
+          evidence.printed_label = (await labels)?.[number - 1] ?? null;
+          evidence.pageText = pageText(evidence, registry);
+          evidence.missing = [...new Set([...evidence.missing, ...evidence.pageText.missing])];
+          return evidence;
         } finally {
           page.cleanup();
         }

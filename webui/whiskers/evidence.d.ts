@@ -7,7 +7,7 @@ export interface Glyph {
   matrix: Matrix;
   text: string | null;
   bbox?: Box;
-  bboxKind?: "canvas-ink-metrics" | "outline-control-hull";
+  bboxKind?: "canvas-ink-metrics" | "outline-control-hull" | "layout";
   nextOriginDelta?: Point;
   outline?: string;
   outlineMatrix?: Matrix;
@@ -18,6 +18,16 @@ export interface TextRun {
   size: number;
   textMatrix: Matrix | null;
   glyphs: readonly Glyph[];
+  textState?: {
+    charSpacing: number;
+    wordSpacing: number;
+    horizontalScale: number;
+    rise: number;
+    fontDirection: number;
+    fontMatrix: Matrix;
+  };
+  fixed_pitch?: { advance: number; samples: number };
+  decoded_text?: string;
 }
 export type Command = readonly ["M" | "L", number, number] |
   readonly ["C", number, number, number, number, number, number] |
