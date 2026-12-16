@@ -264,3 +264,11 @@ Shared preparePrivateRevision and Node prepareRevisionCandidate accept bank byte
 Canonical activation requires succeeded; JS needs_review remains review-only. revision_candidate is ineligible for publication. In-memory 0478 written: 7 IDs / 14 revisions / 2 runs, all 7 previous revisions active. 0654 MCQ initially held shared resources; after exact resource reuse: 40 IDs / 80 revisions / 2 runs, 40 previous active; approved original held. No live banks. Legacy Python banks, annotation variants, splits and merges not exercised.
 
 **Next — Sol 6.1 Medium:** expose this existing private operation through explicit JS-only browser client/worker transport, preserving errors, verification mapping and caller bytes. One disposable in-memory check. No UI, activation, writer or maintenance changes. Return to Astra for activation policy and revision safety before durable publication.
+
+### Browser private revision transport
+
+ExtractionClient.preparePrivateRevision shares the private-append buffer-copy and cancellation path. Explicit prepare_private_revision worker dispatch reuses the same SQL.js/MuPDF.js adapters and transfers the returned image. Error names, provenance and revision mappings pass through unchanged. No UI, activation, writer, maintenance or default changes.
+
+One disposable in-memory browser run (0478_m25_qp_12): 7 stable questions / 14 revisions / 2 runs, all 7 previous active; seven mappings, source hash and provider intact, original Uint8Array length/hash unchanged. Approved bank supplied as ArrayBuffer returned RevisionHeld. Python client rejected before worker initialization. No live storage or new tests.
+
+**Next — Astra 6.3 Medium:** define and implement the first coherent revision activation/publication safety step. Preserve the canonical succeeded-only automatic activation rule; needs_review is not permission to replace. Revalidate original, baseline, protected links and prior active revision mapping under the existing writer boundary. Do not remove guards or enable UI/defaults merely to demonstrate publication. Use one disposable check and hand off routine implementation to Sol when the policy boundary is concrete.
