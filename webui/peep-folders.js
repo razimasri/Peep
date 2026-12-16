@@ -165,6 +165,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       assessVersions: jsImport ? null : async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
+      readDebugRevision: (documentId, revision) => readQuestion(database, revision, documentId),
       debugQuestion: (original, documentId, revisionId) =>
         databaseClient.debugQuestion(debugSnapshot(database, SQL, documentId, revisionId), original, documentId, revisionId),
       close() { closed = true; database.close(); databaseClient.cancel(); },

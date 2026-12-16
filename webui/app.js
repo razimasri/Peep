@@ -237,8 +237,29 @@ function debuggerOverlayControl(source, question, originalPage) {
         const file = await original;
         const { pdfjsInspection } = await import("./pdfjs-inspection.js");
         if (!dialog.open) return;
-        inspection = pdfjsInspection(file, originalPage);
+        if (jsImport && await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
+        if (!dialog.open) return;
+        const revision = jsImport ? bank.readDebugRevision(source.id, question.revision) : null;
+        inspection = pdfjsInspection(file, originalPage, revision);
         body.append(inspection.panel);
+        if (revision) {
+          const preview = element("details");
+          const content = element("div", "", "question-content");
+          preview.append(element("summary", "Saved question content"), content);
+          body.append(preview, diagnosticDetails("Saved run diagnostics and missing evidence",
+            JSON.parse(revision.run.diagnostics_json ?? "[]")));
+          const urls = [];
+          dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
+          if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
+          renderParts(revision.parts, content, async ({ path, media_type }) => {
+            const asset = await bank.files.repositoryFile(path);
+            if (!dialog.open || !asset) return null;
+            const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
+            urls.push(url);
+            return url;
+          }, renderSequence);
+          groupCodeParagraphs(content);
+        }
         pythonView.hidden = true;
         switchMode.textContent = "Show Python overlay";
       } catch (error) {

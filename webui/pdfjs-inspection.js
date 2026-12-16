@@ -1,12 +1,46 @@
 import { semanticPreview } from "./whiskers/semantic-preview.js";
 import { openPdfjsEvidence } from "./pdfjs-evidence.js";
 
-export function pdfjsInspection(file, initialPage) {
+// Regions are stored in unrotated points with zero-based page indices.
+function savedRegions(revision) {
+  const pages = new Map(), missing = [];
+  function add(regions, label, color) {
+    const selected = regions?.filter(r => r.document === revision.run.document_id);
+    if (!selected?.length) missing.push(label);
+    for (const { page, box } of selected ?? []) {
+      if (!pages.has(page + 1)) pages.set(page + 1, []);
+      pages.get(page + 1).push({ box, label, color });
+    }
+  }
+  function visit(part) {
+    const name = part.path || "Q" + part.label;
+    add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8");
+    function blockRegion(block, choice) {
+      const title = [name, choice, block.kind, block.response_shape].filter(Boolean).join(" · ");
+      const text = block.runs.map(run => run.text ?? run.latex).join("");
+      const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
+      add(block.regions, text ? title + ": " + text : title, color);
+      for (const component of block.components ?? [])
+        add([component.region], name + " · " + component.kind, "#a02862");
+      for (const formula of block.formulas ?? [])
+        add([formula.region], name + " · " + formula.latex, "#a02862");
+    }
+    for (const block of part.blocks) blockRegion(block);
+    for (const choice of part.choices)
+      for (const block of choice.blocks) blockRegion(block, choice.label);
+    part.parts.forEach(visit);
+  }
+  revision.parts.forEach(visit);
+  return { pages, missing };
+}
+
+export function pdfjsInspection(file, initialPage, revision = null) {
+  const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
   const picker = document.createElement("input");
   picker.type = "number";
   picker.min = "1";
-  picker.value = initialPage || 1;
+  picker.value = initialPage || saved?.pages.keys().next().value || 1;
   const label = document.createElement("label");
   label.append("Original PDF page ", picker);
   const layer = document.createElement("select");
@@ -17,10 +51,11 @@ export function pdfjsInspection(file, initialPage) {
     ["operations", "Recorded operation bounds"],
     ["images", "Image positions"],
     ["tables", "Table candidates"],
-    ["structure", "Partial JS question structure"],
+    revision ? ["saved", "Saved question revision"] : ["structure", "Partial JS question structure"],
     ["none", "Original only"],
   ])
     layer.add(new Option(title, value));
+  if (saved) layer.value = "saved";
   const download = document.createElement("button");
   download.textContent = "Download page evidence";
   const status = document.createElement("p");
@@ -38,6 +73,8 @@ export function pdfjsInspection(file, initialPage) {
     pointerEvents: "none",
   });
   panel.append(label, " ", layer, " ", download, status, view);
+  const key = document.createElement("ol");
+  if (saved) panel.append(key);
 
   let pdf,
     evidence,
@@ -53,6 +90,28 @@ export function pdfjsInspection(file, initialPage) {
     ctx.lineWidth = 0.75;
     const box = ([x, y, right, bottom]) =>
       ctx.strokeRect(x, y, right - x, bottom - y);
+    if (saved) {
+      key.replaceChildren();
+      const regions = saved.pages.get(evidence.number) ?? [];
+      const overview = revision.run.importer_name + " · revision ID " + revision.revision +
+        " · pages " + ([...saved.pages.keys()].sort((a,b) => a-b).join(", ") || "unavailable");
+      status.textContent = layer.value === "saved"
+        ? overview + (regions.length ? " · " + regions.length + " saved regions" : " · No saved regions on this page.") +
+          (saved.missing.length ? " Missing source bounds: " + saved.missing.join("; ") : "")
+        : "Unrotated source page. " + evidence.missing.join("; ");
+      if (layer.value === "saved") {
+        for (const [index, region] of regions.entries()) {
+          ctx.strokeStyle = ctx.fillStyle = region.color;
+          box(region.box);
+          const [x, y] = region.box;
+          ctx.fillText(String(index + 1), Math.max(0, x - 14), y + 8);
+          const item = document.createElement("li");
+          item.textContent = region.label;
+          key.append(item);
+        }
+        return;
+      }
+    }
     if (layer.value === "structure" && evidence.structure) {
       const number = Number(picker.value);
       for (const part of evidence.structure.parts) {
@@ -152,6 +211,7 @@ export function pdfjsInspection(file, initialPage) {
         ...page.evidence,
         tableCandidates: page.tables(),
         structure: preview,
+        savedRevision: revision ?? undefined,
       };
       evidence = result;
       overlay.width = canvas.width;
@@ -159,12 +219,12 @@ export function pdfjsInspection(file, initialPage) {
       canvas.style.maxWidth = "100%";
       canvas.style.height = "auto";
       view.replaceChildren(canvas, overlay);
-      draw();
       status.textContent =
         "Unrotated source page. " +
         (result.missing.length
           ? "Not captured: " + result.missing.join("; ")
           : "");
+      draw();
       download.disabled = false;
     } catch (error) {
       if (!stopped)

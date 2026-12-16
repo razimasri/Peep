@@ -141,7 +141,7 @@ export function readBank(database) {
 }
 
 // Project saved rows onto the same question presentation used by browser runs.
-export function readQuestion(database, revision) {
+export function readQuestion(database, revision, debugDocument = null) {
   const question = { parts: [], answers: [], page: null };
   if (revision == null) return question;
   const run = database.exec(`
@@ -159,6 +159,19 @@ export function readQuestion(database, revision) {
     parts.set(id, { id, parentId, path, label, marks, blocks: [], choices: [], parts: [] });
   }
   for (const part of parts.values()) (parts.get(part.parentId) ?? question).parts.push(part);
+  if (debugDocument != null) {
+    if (question.run?.document_id !== debugDocument) throw new Error("No matching extraction run for this revision and original.");
+    question.revision = revision;
+    for (const [id, response, page, ...box] of rows(database, `
+      SELECT p.id,p.response_kind,s.page_index,s.x0,s.y0,s.x1,s.y1 FROM question_part p
+      LEFT JOIN part_source ps ON ps.part_id=p.id
+      LEFT JOIN source_region s ON s.id=ps.region_id AND s.document_id=?
+      WHERE p.revision_id=? ORDER BY ps.position`, [debugDocument, revision])) {
+      const part = parts.get(id);
+      part.response = response;
+      if (page != null) (part.regions ??= []).push({ document: debugDocument, page, box });
+    }
+  }
 
   for (const [part, id, label] of rows(database, `
     SELECT c.part_id, c.id, c.label FROM question_choice c JOIN question_part p ON p.id = c.part_id
@@ -201,6 +214,15 @@ export function readQuestion(database, revision) {
   }
 
   const blocks = new Map([...parts.values()].flatMap(p => [...p.blocks, ...p.choices.flatMap(c => c.blocks)]).map(b => [b.id, b]));
+  if (debugDocument != null && math.size) {
+    for (const [id, latex, page, ...box] of rows(database, `
+      SELECT m.block_id,m.latex,s.page_index,s.x0,s.y0,s.x1,s.y1 FROM content_math m
+      JOIN source_region s ON s.id=m.source_region_id JOIN content_block b ON b.id=m.block_id
+      JOIN question_part p ON p.id=b.part_id WHERE p.revision_id=? AND s.document_id=?
+      ORDER BY m.char_start`, [revision, debugDocument])) {
+      (blocks.get(id).formulas ??= []).push({ latex, region: { document: debugDocument, page, box } });
+    }
+  }
   for (const [id, document, page, ...box] of rows(database, `
     SELECT bs.block_id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
     FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id

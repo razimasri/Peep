@@ -232,3 +232,11 @@ Loopback /?devImport=javascript now selects one page-wide engine. Bank open/relo
 One fresh-origin browser workflow with a disposable OPFS picker: real bank creation, intake review, publication/reload (0478_m25_qp_12, seven questions, needs review), catalogue and diagnostics. Server log showed JS bootstrap/worker and syllabus JSON, no Python worker, Pyodide or runtime manifest. Debugger and default mode not exercised. No schema, dependency or benchmark changes.
 
 **Next — Astra 6.3 Medium:** inspect JS debugger against the saved question/revision. Reuse the existing original-page inspection and stored SQLite records to expose saved JS semantic output without Python or a second semantic extraction. One disposable workflow; no publication changes or replacements.
+
+### Saved revision debugger — JS development mode
+
+Source → bug icon now opens Saved question revision in the existing PDF.js layer picker. The read-only SQLite question reader checks the selected revision's run/document and loads part and formula regions alongside existing block, choice and figure evidence. The original must match its digest. Numbered source boxes and a page key accompany the existing question renderer (Saved question content), saved diagnostics and evidence download. Missing bounds are reported, not inferred. No semantic preview rerun. This is a region overlay plus HTML content, not a typeset PDF replay. Default Python overlay unchanged.
+
+One disposable OPFS workflow: imported 0478_m25_qp_12, opened Q1 revision ID 1 (pages 2–4), 55 saved regions on page 2, saved text present, Original only cleared the key and switching back restored it. Server logged JS worker and PDF.js inspector, no Python worker or Pyodide. No visual parity claim; continuation pages, MCQ choices and artwork need manual review. No schema, publication, version or dependency changes.
+
+**Next — Astra 6.3 Medium:** check one disposable 0654 MCQ import through the saved debugger. Trace choice, table and artwork evidence from the selected revision to the overlay and HTML. Fix concrete display/association gaps only, document missing stored evidence, and leave extraction heuristics, publication and defaults alone.
