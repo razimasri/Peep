@@ -10,6 +10,7 @@ import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
 import { extractDocument } from "../webui/whiskers/extract.js";
+import { preparePrivateAppend } from "../webui/whiskers/private-append.js";
 let referenceIndex;
 let sqlite;
 const referenceData = () =>
@@ -27,6 +28,38 @@ async function sqliteModule() {
   }));
 }
 
+async function extractionAdapters() {
+  const [schema, syllabusIndex, SQL] = await Promise.all([
+    readFile(new URL("../schema/question_bank.sql", import.meta.url), "utf8"),
+    referenceData(),
+    sqliteModule(),
+  ]);
+  return {
+    SQL,
+    schema,
+    syllabusIndex,
+    createDatabase: () => new SQL.Database(),
+    createDocument: openMupdfEvidence,
+    provider: "mupdf-1.28.6",
+  };
+}
+
+// Bytes in, candidate bytes out. The adapter never accepts a bank path.
+export async function prepareBankCandidate(
+  image,
+  data,
+  filename,
+  options = {},
+) {
+  return preparePrivateAppend(
+    image,
+    data,
+    filename,
+    await extractionAdapters(),
+    options,
+  );
+}
+
 export async function runDocument(
   data,
   filename,
@@ -37,23 +70,7 @@ export async function runDocument(
       "Use inspect, reconstruct or extract; durable bank publication is not implemented.",
     );
   if (command === "extract") {
-    const [schema, syllabusIndex, SQL] = await Promise.all([
-      readFile(new URL("../schema/question_bank.sql", import.meta.url), "utf8"),
-      referenceData(),
-      sqliteModule(),
-    ]);
-    return extractDocument(
-      data,
-      filename,
-      {
-        createDocument: openMupdfEvidence,
-        createDatabase: () => new SQL.Database(),
-        schema,
-        syllabusIndex,
-        provider: "mupdf-1.28.6",
-      },
-      options,
-    );
+    return extractDocument(data, filename, await extractionAdapters(), options);
   }
   const sourceHash = await digest(data),
     document = openMupdfEvidence(data);

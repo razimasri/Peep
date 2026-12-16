@@ -14,7 +14,7 @@ export function rows(database, sql, params = []) {
       )
     : [];
 }
-function insert(database, table, values) {
+export function insert(database, table, values) {
   const entries = Object.entries(values).filter(
     ([, value]) => value !== undefined,
   );
