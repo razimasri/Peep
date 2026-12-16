@@ -1,6 +1,6 @@
 // Debugger-only observer, pinned to Peep's bundled PDF.js.
 import * as pdfjs from "./vendor/pdfjs-6.5.438/pdf.min.mjs";
-import { tableInputs, findTables, outlineBounds } from "./pdfjs-tables.js";
+import { evidenceDocument } from "./whiskers/document.js";
 
 const { OPS, Util } = pdfjs;
 const names = Object.fromEntries(Object.entries(OPS).map(([name, id]) => [id, name]));
@@ -12,7 +12,7 @@ function transformedBounds(box, placement) {
 
 const translate = (x, y) => [1, 0, 0, 1, x, y];
 
-export function openEvidenceDocument(data) {
+function openEvidenceDocument(data) {
   if (pdfjs.version !== "6.5.438") throw new Error("Unsupported PDF.js evidence adapter version");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
   return pdfjs.getDocument({ data, fontExtraProperties: true, disableFontFace: true });
@@ -76,6 +76,13 @@ function observe(gfx, evidence, scale) {
       if (run.glyphs.length < run.source.filter(item => typeof item !== "number").length) {
         missing.add("Some source glyphs have no observed paint position");
       }
+      const mapping = new Map();
+      for (const source of run.source) {
+        if (typeof source === "number") continue;
+        const prior = mapping.get(source.fontChar);
+        mapping.set(source.fontChar, prior === undefined || prior === source.text ? source.text : null);
+      }
+      for (const glyph of run.glyphs) glyph.text = mapping.get(glyph.fontChar) ?? null;
       for (let i = 1; i < run.glyphs.length; i++) {
         const prior = run.glyphs[i - 1];
         prior.nextOriginDelta = run.glyphs[i].origin.map((v, j) => v - prior.origin[j]);
@@ -138,7 +145,7 @@ function observe(gfx, evidence, scale) {
     evidence.paths.push({
       seqno, paint: names[paint] ?? paint, matrix: ctm,
       // Packed DrawOPS: M=0, L=1, C=2, Q=3, Z=4. Coordinates are local.
-      commands: Array.from(packed?.[0] ?? []),
+      segments: unpackPath(packed?.[0] ?? []),
       bbox: bounds ? transformedBounds(bounds, ctm) : null,
       clip: gfx.pendingClip ?? null, lineWidth: current.lineWidth,
       lineCap: ctx.lineCap, lineJoin: ctx.lineJoin, miterLimit: ctx.miterLimit,
@@ -161,12 +168,13 @@ function observe(gfx, evidence, scale) {
   return missing;
 }
 
-export async function collectPageEvidence(page, { canvas = document.createElement("canvas"), scale = 1 } = {}) {
+async function collectPageEvidence(page, { canvas = document.createElement("canvas"), scale = 1 } = {}) {
   const started = performance.now();
   const viewport = page.getViewport({ scale, rotation: 0 });
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
   const evidence = {
+    number: page.pageNumber,
     width: viewport.width / scale, height: viewport.height / scale, rotation: page.rotate,
     textRuns: [], paths: [], images: [], fonts: Object.create(null), outlines: Object.create(null),
   };
@@ -218,10 +226,60 @@ export async function collectPageEvidence(page, { canvas = document.createElemen
   return evidence;
 }
 
-export function detectEvidenceTables(evidence, settings) {
-  const result = findTables(tableInputs(evidence), settings);
-  // Cambridge position_tables consumes this plain representation, not the
-  // PDF reader's intermediate list of geometric cell rectangles.
-  result.whiskers = result.tables.map(({ bbox, values, cell_boxes }) => ({ bbox, cells: values, cell_boxes }));
-  return result;
+function unpackPath(commands) {
+  const segments = [];
+  for (let index = 0; index < commands.length;) {
+    const op = commands[index++];
+    const count = [2, 2, 6, 4, 0][op];
+    if (count === undefined || index + count > commands.length) throw new Error("Unsupported PDF.js path encoding");
+    segments.push(["MLCQZ"[op], ...commands.slice(index, index + count)]);
+    index += count;
+  }
+  return segments;
+}
+
+const point = ([x, y], [a, b, c, d, e, f]) => [a * x + c * y + e, b * x + d * y + f];
+
+// Use actual glyph ink metrics when present. For outline rendering, retain
+// a conservative control-point hull; do not substitute an entire font bbox.
+function outlineBounds(commands, matrix) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (let index = 0; index < commands.length;) {
+    const count = [2, 2, 6, 4, 0][commands[index++]];
+    if (count === undefined || index + count > commands.length) return null;
+    const end = index + count;
+    while (index < end) {
+      const [x, y] = point(commands.slice(index, index + 2), matrix);
+      index += 2;
+      left = Math.min(left, x); top = Math.min(top, y);
+      right = Math.max(right, x); bottom = Math.max(bottom, y);
+    }
+  }
+  return Number.isFinite(left) ? [left, top, right, bottom] : null;
+}
+
+/**
+ * Takes ownership of data. The optional canvas factory belongs to the caller;
+ * server adapters can implement the same document interface without DOM APIs.
+ */
+export async function openPdfjsEvidence(data, createCanvas = () => document.createElement("canvas")) {
+  const task = openEvidenceDocument(data);
+  try {
+    const pdf = await task.promise;
+    return evidenceDocument({
+      pageCount: pdf.numPages,
+      async readPage(number) {
+        const page = await pdf.getPage(number);
+        try {
+          return await collectPageEvidence(page, { canvas: createCanvas(number) });
+        } finally {
+          page.cleanup();
+        }
+      },
+      close: () => task.destroy(),
+    });
+  } catch (error) {
+    await task.destroy();
+    throw error;
+  }
 }

@@ -1,4 +1,4 @@
-import { collectPageEvidence, detectEvidenceTables, openEvidenceDocument } from "./pdfjs-evidence.js";
+import { openPdfjsEvidence } from "./pdfjs-evidence.js";
 
 export function pdfjsInspection(file, initialPage) {
   const panel = document.createElement("section");
@@ -27,7 +27,7 @@ export function pdfjsInspection(file, initialPage) {
   Object.assign(overlay.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none" });
   panel.append(label, " ", layer, " ", download, status, view);
 
-  let task, pdf, evidence, stopped = false;
+  let pdf, evidence, canvas, stopped = false;
   function draw() {
     if (!evidence) return;
     const ctx = overlay.getContext("2d");
@@ -45,20 +45,14 @@ export function pdfjsInspection(file, initialPage) {
       }
     } else if (layer.value === "paths") {
       for (const path of evidence.paths) {
-        const { commands } = path;
         const shape = new Path2D();
-        for (let i = 0; i < commands.length;) {
-          const op = commands[i++];
-          const count = [2, 2, 6, 4, 0][op];
-          if (count === undefined) break;
-          const coords = commands.slice(i, i + count);
-          i += count;
+        for (const [op, ...coords] of path.segments) {
           switch (op) {
-            case 0: shape.moveTo(...coords); break;
-            case 1: shape.lineTo(...coords); break;
-            case 2: shape.bezierCurveTo(...coords); break;
-            case 3: shape.quadraticCurveTo(...coords); break;
-            case 4: shape.closePath(); break;
+            case "M": shape.moveTo(...coords); break;
+            case "L": shape.lineTo(...coords); break;
+            case "C": shape.bezierCurveTo(...coords); break;
+            case "Q": shape.quadraticCurveTo(...coords); break;
+            case "Z": shape.closePath(); break;
           }
         }
         const placed = new Path2D();
@@ -89,17 +83,19 @@ export function pdfjsInspection(file, initialPage) {
       if (!pdf) {
         const data = new Uint8Array(await file.arrayBuffer());
         if (stopped) return;
-        task = openEvidenceDocument(data);
-        pdf = await task.promise;
-        picker.max = String(pdf.numPages);
+        pdf = await openPdfjsEvidence(data, () => {
+          canvas = document.createElement("canvas");
+          return canvas;
+        });
+        if (stopped) return await pdf.close();
+        picker.max = String(pdf.pageCount);
       }
-      const number = Math.max(1, Math.min(pdf.numPages, Math.trunc(picker.valueAsNumber) || 1));
+      const number = Math.max(1, Math.min(pdf.pageCount, Math.trunc(picker.valueAsNumber) || 1));
       picker.value = String(number);
-      const page = await pdf.getPage(number);
-      const canvas = document.createElement("canvas");
-      const result = await collectPageEvidence(page, { canvas });
+      const page = await pdf.page(number);
+      pdf.release(number);
       if (stopped) return;
-      result.tableCandidates = detectEvidenceTables(result);
+      const result = { ...page.evidence, tableCandidates: page.tables() };
       evidence = result;
       overlay.width = canvas.width;
       overlay.height = canvas.height;
@@ -109,7 +105,6 @@ export function pdfjsInspection(file, initialPage) {
       draw();
       status.textContent = "Unrotated source page. " + (result.missing.length ? "Not captured: " + result.missing.join("; ") : "");
       download.disabled = false;
-      page.cleanup();
     } catch (error) {
       if (!stopped) status.textContent = "PDF.js inspection failed: " + error.message;
     } finally { picker.disabled = false; }
@@ -127,5 +122,5 @@ export function pdfjsInspection(file, initialPage) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   void inspect();
-  return { panel, close() { stopped = true; void task?.destroy().catch(() => {}); } };
+  return { panel, close() { stopped = true; void pdf?.close().catch(() => {}); } };
 }

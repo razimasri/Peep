@@ -29,7 +29,7 @@ const server = http.createServer(async (req, res) => {
     res.end("const refs = " + JSON.stringify(baseline.files) + ";\n(" + run.toString() + ")();"); return;
   }
   let file;
-  if (["/pdfjs-evidence.js", "/pdfjs-tables.js"].includes(req.url)) file = path.join(work, "webui", req.url);
+  if (["/pdfjs-evidence.js", "/whiskers/document.js", "/whiskers/tables.js"].includes(req.url)) file = path.join(work, "webui", req.url);
   else if (/^\/vendor\/pdfjs-6\.5\.438\/pdf(?:\.worker)?\.min\.mjs$/.test(req.url)) file = path.join(work, "webui", req.url);
   else if (/^\/paper\/\d+$/.test(req.url)) file = papers[Number(req.url.split("/").pop())];
   if (!file) { res.writeHead(404).end(); return; }
@@ -57,12 +57,11 @@ async function run() {
   try {
     const inputs = await Promise.all(refs.map(async (_, i) => new Uint8Array(await (await fetch("/paper/" + i)).arrayBuffer())));
     const start = performance.now();
-    const { openEvidenceDocument, collectPageEvidence, detectEvidenceTables } = await import("/pdfjs-evidence.js");
+    const { openPdfjsEvidence } = await import("/pdfjs-evidence.js");
     const loaded = performance.now();
-    const coldTask = openEvidenceDocument(inputs[0].slice());
-    await coldTask.promise;
+    const coldTask = await openPdfjsEvidence(inputs[0].slice());
     const firstOpen = performance.now() - loaded;
-    await coldTask.destroy();
+    await coldTask.close();
     const files = [];
     for (let i = 0; i < inputs.length; i++) {
       const rounds = [];
@@ -71,17 +70,16 @@ async function run() {
         const data = inputs[i].slice();
         const canvas = document.createElement("canvas");
         const start = performance.now();
-        const task = openEvidenceDocument(data);
-        const pdf = await task.promise;
+        const pdf = await openPdfjsEvidence(data, () => canvas);
         const open = performance.now() - start;
         const pages = [];
-        for (let n = 1; n <= pdf.numPages; n++) {
+        for (let n = 1; n <= pdf.pageCount; n++) {
           const tick = performance.now();
-          const page = await pdf.getPage(n);
-          const evidence = await collectPageEvidence(page, { canvas });
+          const page = await pdf.page(n);
+          const { evidence } = page;
           const ms = performance.now() - tick;
           const tableStart = performance.now();
-          const tables = detectEvidenceTables(evidence).tables;
+          const tables = page.tables().tables;
           pages.push({
             ms, render: evidence.timings.renderAndObserveMs, tableMs: performance.now() - tableStart,
             tables: tables.map(t => [t.bbox, t.cells.length, t.values]),
@@ -99,11 +97,11 @@ async function run() {
             }
             matches[n] = [within, refs[i].points[n].length];
           }
-          page.cleanup();
+          pdf.release(n);
         }
         const total = open + pages.reduce((sum, p) => sum + p.ms, 0);
         rounds.push({ open, pages, total });
-        await task.destroy();
+        await pdf.close();
       }
       files.push({ name: refs[i].name, rounds, matches });
     }

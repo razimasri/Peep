@@ -1,5 +1,5 @@
 // Adapted from pdfplumber 0.11.10 table.py and utils/{clustering,geometry,text}.py.
-// See pdfplumber-LICENSE.txt. Input is positional evidence, not PDF content.
+// See ../pdfplumber-LICENSE.txt. Input is positional evidence, not PDF content.
 const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
 const key = (x, y) => x + "," + y;
 const corners = ([x, y, r, b]) => [key(x, y), key(x, b), key(r, y), key(r, b)];
@@ -205,24 +205,16 @@ export function findTables({ edges, chars, width, height }, settings = {}) {
   return { edges: [...horizontal, ...vertical], intersections: [...points.values()].map(p => [p.x, p.y]), cells, tables };
 }
 
-function subpaths(commands) {
+function subpaths(segments) {
   const paths = [];
   let points;
-  for (let index = 0; index < commands.length;) {
-    const op = commands[index++];
-    if (op === 0) {
+  for (const segment of segments) {
+    if (segment[0] === "M") {
       points = [];
       paths.push(points);
     }
     if (!points) return [];
-    if (op === 4) {
-      points.push(points[0]);
-      continue;
-    }
-    const count = [2, 2, 6, 4][op];
-    if (!count || index + count > commands.length) return [];
-    index += count;
-    points.push(commands.slice(index - 2, index));
+    points.push(segment[0] === "Z" ? points[0] : segment.slice(-2));
   }
   return paths;
 }
@@ -231,11 +223,11 @@ const point = ([x, y], [a, b, c, d, e, f]) => [a * x + c * y + e, b * x + d * y 
 
 function pathEdges(path) {
   if (path.paint === "endPath") return [];
-  const paths = subpaths(path.commands);
+  const paths = subpaths(path.segments);
   return paths.flatMap(points => {
     const placed = points.map(p => point(p, path.matrix));
     const closed = placed.length > 1 && placed[0].every((v, i) => v === placed.at(-1)[i]);
-    const straight = paths.length === 1 && path.commands.length === 6 && path.commands[3] === 1;
+    const straight = paths.length === 1 && path.segments.length === 2 && path.segments[1][0] === "L";
     const segments = placed.slice(1).map((p, i) => [placed[i], p]);
     const aligned = ([a, b]) => Math.abs(a[0] - b[0]) <= 1e-5 || Math.abs(a[1] - b[1]) <= 1e-5;
     const rectangle = closed && segments.length === 4 && segments.every(aligned);
@@ -246,35 +238,12 @@ function pathEdges(path) {
   });
 }
 
-// Use actual glyph ink metrics when present. For outline rendering, retain
-// a conservative control-point hull; do not substitute an entire font bbox.
-export function outlineBounds(commands, matrix) {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (let index = 0; index < commands.length;) {
-    const count = [2, 2, 6, 4, 0][commands[index++]];
-    if (count === undefined || index + count > commands.length) return null;
-    const end = index + count;
-    while (index < end) {
-      const [x, y] = point(commands.slice(index, index + 2), matrix);
-      index += 2;
-      left = Math.min(left, x); top = Math.min(top, y);
-      right = Math.max(right, x); bottom = Math.max(bottom, y);
-    }
-  }
-  return Number.isFinite(left) ? [left, top, right, bottom] : null;
-}
-
+/** @param {import("./evidence.js").PageEvidence} evidence */
 export function tableInputs(evidence) {
   const chars = [];
   for (const run of evidence.textRuns) {
-    const mapping = new Map();
-    for (const source of run.source) {
-      if (typeof source === "number") continue;
-      const prior = mapping.get(source.fontChar);
-      mapping.set(source.fontChar, prior === undefined || prior === source.text ? source.text : null);
-    }
     for (const glyph of run.glyphs) {
-      const text = mapping.get(glyph.fontChar);
+      const { text } = glyph;
       if (!text || !glyph.bbox) continue;
       const [x0, top, x1, bottom] = glyph.bbox;
       chars.push({ text, x0, top, x1, bottom });
