@@ -120,6 +120,23 @@ export function pageText(evidence, registry) {
     };
     const decoded = registry.normalise(item.str, name);
     if (decoded !== item.str) span.decoded_text = decoded;
+    const measuredRuns = evidence.textRuns.filter(
+      (run) =>
+        run.font === item.fontName &&
+        run.glyphs.length &&
+        run.glyphs.every((glyph) => glyph.text !== null) &&
+        run.glyphs.map((glyph) => glyph.text).join("") === item.str &&
+        Math.hypot(
+          run.glyphs[0].origin[0] - baseline[0],
+          run.glyphs[0].origin[1] - baseline[1],
+        ) < 0.1,
+    );
+    if (measuredRuns.length === 1) {
+      if (measuredRuns[0].fixed_pitch)
+        span.fixed_pitch = measuredRuns[0].fixed_pitch;
+      if (measuredRuns[0].style_ranges)
+        span.style_ranges = measuredRuns[0].style_ranges;
+    }
     if (spans.length) {
       const previous = spans.at(-1);
       const dot =

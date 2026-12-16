@@ -86,3 +86,9 @@ Owner requested a clean stop at 88% of the five-hour quota. Do not treat the cur
 - Next implementation: complete the canonical notation/typography and artwork stages; fill the evidence gaps (verified font fingerprints, Form-scoped marked content, clipping/offscreen images); port MCQ reconstruction and schemes/alignment; implement the shared JS record/provenance/library writer and hosted adapter; then wire the selectable full engine into intake, maintenance and debugger.
 - The recent table checkpoint is deliberately partial. Preserve the existing source heuristics and canonical schema. Retire Python on eventual owner-approved integration; do not build a permanent parallel production pipeline.
 - Continue from this ledger and the source modules rather than repeating feasibility work. No new tests, full suites, archive-wide parity or automatic visual approval. Existing manual debugger verification remains with the owner.
+
+## Resumed — shared kernel and typography
+
+Owner resumed after the quota reset. The independent debugger-snapshot change at d8cc477 is retained. Reconstruction now lives in kernel.js; semantic-preview.js is only a compatibility export for the debugger, not a separate rule pipeline.
+
+Ported source script fragments, raised-power attachment, unit-gap quantities and typography capture from the Python reference. Canonical text/math run slicing and code-point style offsets preserve inline overrides, measured monospace, emphasis and soft-break variants. The required matching-block subset of CPython v3.14.0 difflib is ported with isjunk=None/autojunk=False; its upstream Python licence is retained. The existing mixed-emphasis fixture was inspected through the JS port and retained bold only on 'three'. Syntax checks passed; no new tests or full suites were added. Font outline identity/weight evidence and the rest of the notation pipeline remain unresolved.

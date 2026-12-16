@@ -1,0 +1,187 @@
+// Script/chemistry helpers from cambridge_notation.py, store_paper12_math.py,
+// and written_notation.join_raised_powers at 1ba451e.
+import { union } from "./geometry.js";
+
+const normalDigits = "0123456789+-";
+const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
+const subscripts = "₀₁₂₃₄₅₆₇₈₉₊₋";
+const translate = (text, from, to) =>
+  Array.from(text, (char) => {
+    const index = from.indexOf(char);
+    return index < 0 ? char : to[index];
+  }).join("");
+const normalize = (line) =>
+  line.spans
+    .map((span) => span.decoded_text ?? span.text)
+    .join("")
+    .trim();
+export function scriptFragments(line) {
+  const normal = line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+  return line.spans.map((span) => {
+    const source = span.decoded_text ?? span.text,
+      text = normalize({ spans: [span] });
+    const shift = normal.origin[1] - span.origin[1];
+    if (
+      span.size < normal.size * 0.85 &&
+      Math.abs(shift) >= 1.1 &&
+      /^[\d+-]+$/.test(text)
+    ) {
+      return [
+        source.replace(
+          source.trim(),
+          translate(text, normalDigits, shift > 0 ? superscripts : subscripts),
+        ),
+        span.flags,
+      ];
+    }
+    return [source, span.flags];
+  });
+}
+export function scriptText(line) {
+  return scriptFragments(line)
+    .map(([text]) => text)
+    .join("")
+    .replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])/g, "")
+    .trim();
+}
+export function scriptLatex(text, symbols, operator) {
+  return text.replace(
+    new RegExp("[" + symbols + "]+", "g"),
+    (value) => operator + "{" + translate(value, symbols, normalDigits) + "}",
+  );
+}
+export function chemicalLatex(text) {
+  const source = text
+    .replace(/(?<=[A-Za-z)])\d+/g, (value) =>
+      translate(value, normalDigits, subscripts),
+    )
+    .replace(/[A-Za-z]+/g, (word) => "\\mathrm{" + word + "}");
+  return scriptLatex(source, subscripts, "_")
+    .replaceAll("×", "\\times ")
+    .replaceAll("÷", "\\div ")
+    .replaceAll("−", "-")
+    .replaceAll("–", "-")
+    .replaceAll("→", "\\rightarrow ");
+}
+export function applyWrittenScripts(page, lines, raw, parts) {
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [];
+    for (const block of blocks) {
+      if (block.kind !== "text" || block.lines.length !== 1) continue;
+      const line = lines[block.lines[0]],
+        original = normalize(line),
+        value = part.text_overrides.get(block);
+      if (!value || original.split(value).length !== 2) continue;
+      const start = original.indexOf(value),
+        styled = scriptText(line);
+      if (Array.from(styled).length === Array.from(original).length)
+        part.text_overrides.set(
+          block,
+          styled.slice(start, start + value.length),
+        );
+      else if (value === original) part.text_overrides.set(block, styled);
+    }
+    joinRaisedPowers(blocks, lines, raw, part.text_overrides);
+    const live = new Set([...part.blocks.values()].flat());
+    for (const mapping of [part.text_overrides, part.formulas]) {
+      for (const block of mapping.keys())
+        if (!live.has(block)) mapping.delete(block);
+    }
+  }
+}
+function joinRaisedPowers(blocks, lines, raw, text) {
+  const candidates = blocks.filter(
+    (block) =>
+      block.kind === "text" &&
+      !block.owner &&
+      block.lines.length === 1 &&
+      text.get(block),
+  );
+  const consumed = new Set();
+  for (const raised of [...candidates].sort((a, b) => a.box[0] - b.box[0])) {
+    if (consumed.has(raised) || raised.lines.length !== 1) continue;
+    const first = lines[raised.lines[0]].spans[0],
+      exponent = first.text.trim();
+    if (!/^[+-]?[0-9]+$/.test(exponent)) continue;
+    const styled = translate(exponent, normalDigits, superscripts);
+    let tail = text.get(raised);
+    if (tail === exponent) tail = styled;
+    else if (!tail.startsWith(styled)) continue;
+    for (const base of candidates) {
+      if (
+        base === raised ||
+        consumed.has(base) ||
+        base.lines.length !== 1 ||
+        base.choice !== raised.choice
+      )
+        continue;
+      let value = text.get(base);
+      if (!/[\p{L}\p{N}_)]$/u.test(value)) continue;
+      const line = lines[base.lines[0]],
+        normal = line.spans.at(-1),
+        size = normal.size,
+        baseline = normal.origin[1];
+      const gap = first.origin[0] - base.box[2],
+        shift = baseline - first.origin[1];
+      if (
+        !(
+          gap >= -0.1 * size &&
+          gap <= 0.23 * size &&
+          0.45 * size <= first.size &&
+          first.size < 0.85 * size &&
+          0.22 * size <= shift &&
+          shift <= 0.72 * size
+        )
+      )
+        continue;
+      const unit = value.match(/\b(?:[cmkµ]?m)$/);
+      if (unit) {
+        if (/^[A-Za-z]{2}/.test(tail.slice(styled.length)))
+          tail = styled + " " + tail.slice(styled.length);
+        const ink = (raw[base.lines[0]] ?? []).filter((glyph) =>
+            glyph.c.trim(),
+          ),
+          n = unit[0].length;
+        if (
+          ink.length > n &&
+          ink
+            .slice(-n)
+            .map((glyph) => glyph.c)
+            .join("") === unit[0]
+        ) {
+          const left = ink[ink.length - n - 1].bbox[2],
+            right = ink[ink.length - n].bbox[0];
+          const amounts = candidates.filter(
+            (block) =>
+              !consumed.has(block) &&
+              block.choice === base.choice &&
+              left <= block.box[0] &&
+              block.box[0] < block.box[2] &&
+              block.box[2] <= right &&
+              /^\d+(?:\.\d+)?$/.test(text.get(block)) &&
+              Math.abs(lines[block.lines[0]].spans[0].origin[1] - baseline) <
+                0.1 * size,
+          );
+          if (amounts.length === 1) {
+            const amount = amounts[0];
+            value =
+              value.slice(0, unit.index) + text.get(amount) + " " + unit[0];
+            base.lines.push(...amount.lines);
+            consumed.add(amount);
+          }
+        }
+      }
+      text.set(base, value + tail);
+      base.lines.push(...raised.lines);
+      base.box = union([base.box, raised.box]);
+      consumed.add(raised);
+      break;
+    }
+  }
+  blocks.splice(
+    0,
+    blocks.length,
+    ...blocks.filter((block) => !consumed.has(block)),
+  );
+  for (const block of consumed) text.delete(block);
+}
