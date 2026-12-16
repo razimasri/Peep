@@ -12,8 +12,9 @@ import {
   referencePage,
   responseKind,
 } from "./written-layout.js";
-import { questionMarkers, choiceMarkers } from "./mcq-boundaries.js";
-import { within } from "./geometry.js";
+import { questionMarkers } from "./mcq-boundaries.js";
+import { questionLines, questionLayout } from "./mcq-layout.js";
+import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -46,6 +47,7 @@ export async function reconstructDocument(
     const page = await document.page(number);
     try {
       const data = page.evidence.pageText;
+      const layouts = [];
       for (const issue of page.evidence.missing) missing.add(issue);
       const reference = referencePage(data);
       if (reference) {
@@ -104,50 +106,24 @@ export async function reconstructDocument(
           windows,
         );
         for (const part of parts) {
-          if (options.captureArtwork) {
-            for (const block of part.blocks.get(number) ?? []) {
-              if (!["figure", "graph", "matching"].includes(block.kind))
-                continue;
-              const started = performance.now();
-              try {
-                const labels = (part.blocks.get(number) ?? [])
-                  .filter((label) => label.owner === block)
-                  .map((label) => label.box);
-                const asset = await vectorAsset(document, number, block.box, {
-                  excludedPaints: [...excluded],
-                  excludedTextRegions: labels,
-                });
-                assets.set(asset.path, asset);
-                block.asset = {
-                  path: asset.path,
-                  media_type: asset.media_type,
-                };
-              } catch (error) {
-                missing.add(
-                  "Vector capture page " + number + ": " + error.message,
-                );
-              }
-              assetMs += performance.now() - started;
-            }
-          }
-          for (const block of part.blocks.get(number) ?? []) {
-            if (!["text", "equation"].includes(block.kind)) continue;
-            const text = part.text_overrides.get(block) ?? "";
-            const formulas = part.formulas.get(block) ?? [];
-            const sources = block.lines
-              .filter((id) => lines[id])
-              .map((id) => [id, lines[id]]);
-            const captured = captureTypography(sources, text, formulas, {
-              prose: block.kind === "text",
-            });
-            block.source_style_evidence = captured.evidence;
-            block.typography = captured.mappings;
-            block.runs = textRuns(text, formulas, block.kind === "text");
-          }
+          layouts.push({
+            blocks: part.blocks.get(number) ?? [],
+            lines,
+            text: part.text_overrides,
+            formulas: part.formulas,
+            excluded: [...excluded],
+          });
         }
       } else {
         const lines = contentLines(data.lines),
           markers = questionMarkers(lines);
+        const drawings = layoutDrawings(page.evidence);
+        const tables = page.tables({ snap_x_tolerance: 1 }).whiskers;
+        const contains = (outer, inner) =>
+          outer[0] <= inner[0] &&
+          outer[1] <= inner[1] &&
+          inner[2] <= outer[2] &&
+          inner[3] <= outer[3];
         for (let index = 0; index < markers.length; index++) {
           const marker = markers[index];
           const box = [
@@ -158,15 +134,85 @@ export async function reconstructDocument(
               ? 790
               : Math.round(markers[index + 1].bbox[1]) - 15,
           ];
-          const selected = Object.fromEntries(
-            Object.entries(lines).filter(([, line]) => within(box, line.bbox)),
+          const selected = questionLines(lines, box, marker, data.raw);
+          const result = questionLayout(
+            box,
+            selected,
+            drawings.paths.filter((path) => contains(box, path.bbox)),
+            drawings.images.filter((image) => contains(box, image.bbox)),
+            tables.filter((table) => contains(box, table.bbox)),
           );
+          const text = new Map(
+            result.blocks.map((block) => [
+              block,
+              block.lines
+                .map((id) =>
+                  result.lines[id].spans
+                    .map((span) => span.decoded_text ?? span.text)
+                    .join("")
+                    .trim(),
+                )
+                .join("\n"),
+            ]),
+          );
+          layouts.push({
+            blocks: result.blocks,
+            lines: result.lines,
+            text,
+            formulas: new Map(),
+            excluded: [],
+          });
           questions.push({
             label: marker.text.trim(),
             page: number,
             box,
-            choices: choiceMarkers(selected),
+            choices: result.markers,
+            blocks: result.blocks,
           });
+        }
+      }
+      for (const layout of layouts) {
+        for (const block of layout.blocks) {
+          block.text = layout.text.get(block) ?? "";
+          if (
+            options.captureArtwork &&
+            ["figure", "graph", "matching"].includes(block.kind)
+          ) {
+            const started = performance.now();
+            try {
+              const labels = layout.blocks
+                .filter((label) => label.owner === block)
+                .map((label) => label.box);
+              const asset = await vectorAsset(document, number, block.box, {
+                excludedPaints: [
+                  ...new Set([
+                    ...layout.excluded,
+                    ...(block.excluded_paints ?? []),
+                  ]),
+                ],
+                excludedTextRegions: labels,
+              });
+              assets.set(asset.path, asset);
+              block.asset = { path: asset.path, media_type: asset.media_type };
+            } catch (error) {
+              missing.add(
+                "Vector capture page " + number + ": " + error.message,
+              );
+            }
+            assetMs += performance.now() - started;
+          }
+          if (!["text", "equation"].includes(block.kind)) continue;
+          const formulas = layout.formulas.get(block) ?? [];
+          const sources = block.lines
+            .filter((id) => layout.lines[id])
+            .map((id) => [id, layout.lines[id]]);
+          const captured = captureTypography(sources, block.text, formulas, {
+            prose: block.kind === "text",
+          });
+          block.formulas = formulas;
+          block.source_style_evidence = captured.evidence;
+          block.typography = captured.mappings;
+          block.runs = textRuns(block.text, formulas, block.kind === "text");
         }
       }
     } finally {

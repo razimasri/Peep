@@ -108,3 +108,9 @@ Focused execution on 0580_m25_qp_12 completed all pages in Node, produced three 
 Ported the remaining written visual grouping/ownership pass: ordinary drawing/image regions, matching exercises, caption windows, completion diagrams, raster-tile answer leaders, leader-linked/multiline labels, number-line ticks, measured dimensions and scale notes. It runs after semantic tables using the pre-table caption windows, as in the reference. The same shared vector capture generates assets for those regions when requested; no raster crop substitutes for vector paths.
 
 A focused hosted run on 0478_m25_qp_12 produced eight SVG assets and retained Q1(b)'s binary addition across 44 part records. Native/helper versions and evidence differ, so this is not manual approval or end-to-end parity. Provider-supplied path bounds are used; exact curve-bound/clip behavior and unported notation remain outstanding. Production publication is still disabled.
+
+## MCQ layout, tables and artwork
+
+Ported the existing question-line/boilerplate handling, answer-table and numbered-table interpretation, illustrated choice tables, option artwork slots, disconnected strokes, captions/connectors, stem-versus-label ownership, leader/arrow-tip association, graph axes, multiline captions and keys/legends. The geometric drawing adapter preserves Béziers and renderer IDs; MCQ tables retain snap_x_tolerance=1. Thin table-rule paint IDs are carried into vector replay. Written and MCQ layouts share typography/asset finalization rather than debugger-specific logic.
+
+One focused hosted run on 0654_w25_qp_21 produced 40 question records with A–D markers in all 40, seven semantic tables and 28 captured SVG assets. The result remains partial: MCQ notation, verified glyph outlines, raw tagged associations, semantic clip visibility, schemes and relational publication are not certified by those counts. No new tests, archive parity or visual approval were performed.
