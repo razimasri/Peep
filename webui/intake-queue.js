@@ -1,8 +1,14 @@
 /** Disposable browser queue. Only the verified SQLite publication establishes completion. */
-export async function openIntake(bank) {
-  const response = await fetch(new URL("./runtime/source-manifest.json", import.meta.url), { cache: "no-cache" });
-  if (!response.ok) throw new Error(`Could not load runtime manifest (HTTP ${response.status}).`);
-  const { sha256 } = await response.json();
+export async function openIntake(bank, engine = "python") {
+  let sha256;
+  if (engine === "javascript") {
+    const { components } = await import("./whiskers/versions.js");
+    sha256 = `js:${components.metadata.version}:${components.classification.version}`;
+  } else {
+    const response = await fetch(new URL("./runtime/source-manifest.json", import.meta.url), { cache: "no-cache" });
+    if (!response.ok) throw new Error(`Could not load runtime manifest (HTTP ${response.status}).`);
+    ({ sha256 } = await response.json());
+  }
   if (!sha256 || !bank.id) throw new Error("Missing runtime or library identity");
   const db = await new Promise((resolve, reject) => {
     const request = indexedDB.open("peep-intake", 1);
