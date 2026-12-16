@@ -281,6 +281,13 @@ export async function projectRecords(
       height_pt: page.height,
       rotation: page.rotation,
     });
+  for (const { code, box } of model.cover_codes) {
+    insert(database, "document_cover_code", {
+      document_id: document,
+      printed_code: code,
+      source_region_id: region(database, document, 0, box),
+    });
+  }
   const configuration = {
     engine: "whiskers-js",
     engine_revision: 1,
@@ -374,7 +381,15 @@ export async function projectRecords(
       insert(database, "part_source", {
         part_id: part,
         position: 0,
-        region_id: region(database, document, question.page - 1, question.box),
+        region_id: region(
+          database,
+          document,
+          question.page - 1,
+          union([
+            question.marker_box,
+            ...question.blocks.map((block) => block.box),
+          ]),
+        ),
       });
       storeBlocks(
         database,

@@ -36,6 +36,16 @@ export async function reconstructDocument(
   const cover = Object.values(first.evidence.pageText.lines)
     .map((line) => line.text)
     .join("\n");
+  const coverLines = Object.values(first.evidence.pageText.lines);
+  const codes = new Set(
+    coverLines.flatMap((line) =>
+      [...line.text.matchAll(/\b\d{4}\/\d{2}\b/g)].map((match) => match[0]),
+    ),
+  );
+  const coverCodes = [...codes].sort().map((code) => ({
+    code,
+    box: [...coverLines.find((line) => line.text.includes(code)).bbox],
+  }));
   const route = resolveRoute(filename, cover, options);
   const written = new WrittenLayout(),
     questions = [],
@@ -219,6 +229,7 @@ export async function reconstructDocument(
             label: marker.text.trim(),
             page: number,
             box,
+            marker_box: [...marker.bbox],
             choices: result.markers,
             blocks: math.blocks,
           });
@@ -300,6 +311,7 @@ export async function reconstructDocument(
     status: "partial",
     route,
     cover,
+    cover_codes: coverCodes,
     pages,
     parts,
     questions,

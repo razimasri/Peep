@@ -1,11 +1,11 @@
 // JavaScript behavior revisions. These describe executable JS stages; they
 // never claim that an unported Python component ran or that outputs have parity.
 export const components = Object.freeze({
-  metadata: { version: 1, dependencies: [] },
+  metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 1, dependencies: [] },
   page_text: { version: 1, dependencies: ["glyphs"] },
-  mcq_layout: { version: 1, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 2, dependencies: ["page_text", "classification"] },
   written_layout: { version: 1, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 1, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 1, dependencies: ["written_layout", "glyphs"] },
