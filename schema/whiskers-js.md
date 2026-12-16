@@ -130,3 +130,17 @@ Matching the immature Python mark-scheme implementation is not a migration prior
 Ported numeric/operator fractions, standalone/inline/fenced fraction choices, geometric nuclides, directly printed algebra/chemistry and quantity expressions. Raw anchors now retain font/size and apply canonical Unicode normalization without losing source geometry. The MuPDF structured-text options now match the reference's preservation of ligatures/whitespace without forcing every font span onto a separate line. This allows inline style/script analysis to see the source spans together.
 
 The selected 0654_w25_qp_21 run still yields 40 questions and complete A–D markers; the port recovers the isotope stem and quantity expressions. Composite option isotope assembly remains unresolved, alongside annotated reactions and the remaining stacked/radical/nuclide assemblies. Formula bounds explicitly say glyph_boxes where exact glyph ink is unavailable; no equivalent ink data was invented. This checkpoint is partial, not a full-notation parity claim. Further investigation of that individual paper is deferred in favor of the extraction/API path.
+
+
+## Quota checkpoint — second clean break
+
+Owner requested a clean stop near 90% of the five-hour quota. Latest completed implementation commit before this handover: ba04f6e. Branch remains migration/whiskers-js; do not merge.
+
+Completed/pushed since the earlier handover: shared kernel with script/typography capture; explicit MuPDF.js fidelity fallback and native SVG capture; Node/browser reconstruction entry points; general written artwork grouping; MCQ tables/artwork/labels; conservative scheme capture (now deprioritized by owner); and a partial source-anchored MCQ notation port. Exact glyph fingerprints, raw tagged content, arbitrary-clip semantic visibility and the remaining notation assemblies are still unresolved.
+
+The last unfinished work was the API-v1 relational projection layer. It has NOT been verified and is NOT enabled in the working checkpoint. Its changes to the worker/bootstrap, client, CLI, schema packaging and kernel are preserved together in a named local Git stash, including new extract.js, records.js and versions.js modules. This stash is local only, not part of the pushed branch.
+
+Resume by inspecting and applying the exact stash recorded below, not blindly applying the newest stash. Do not pop/delete it until its work is safely committed. The WIP intends to construct a private canonical-schema SQLite snapshot and run foreign-key/integrity validation; it does not implement durable bank merge/publication, legacy prior-result restoration or automatic maintenance. It still needs code review, formatting and narrowly scoped entry-point verification. No tests or verification were run during this wrap-up.
+
+Next priority is the JS-native question-paper extraction/API/publication path while preserving mature question-paper logic. Matching the old mark-scheme behavior is explicitly NOT a priority or integration gate.
+Exact WIP stash commit: f3ad35fd30f964d353b5a6d1ed22acd536115f38
