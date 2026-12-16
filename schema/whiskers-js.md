@@ -200,3 +200,11 @@ Private append now snapshots import/ via bank.files.read before extraction and r
 One disposable browser folder (0478_m25_qp_12): checked_not_saved; changing intake during preparation (reusing the same candidate) and removing it before preparation were both rejected. Database hash unchanged. Standalone path not rerun. No publication, schema, dependency or default changes.
 
 **Next — Astra 6.3 Medium:** implement the exclusive writer under the contract above, isolated from normal imports. Keep replacements held and exercise only disposable storage.
+
+### Exclusive initial JS append — isolated writer
+
+publishInitialJsAppend(bank, source, options, signal) owns its JS client and prepares a fresh private candidate. Diagnostic preflight remains read-only. The per-bank lock and exclusive DB stream cover baseline, sidecar, selection and source checks, verified repository copy and final rechecks. Pre-close failure aborts the stream; a verified original may remain for reuse. After close (even on rejection), disk hash determines the outcome. Unknown outcomes require reopening, not blind retry. Verified saves report reload/cleanup problems as warnings; reload checks the expected digest and must complete before cleanup. No normal import wiring, schema/default changes or revision replacements.
+
+One disposable browser OPFS run, 0478_m25_qp_12: saved, seven questions reopened via SQL.js/readBank in a disposable reload adapter, repository digest matched, intake present at reload and removed afterward. No live bank. Real folder reload wiring, cancellation, stale baseline and ambiguous close not exercised. No new dependencies or comparative timings.
+
+**Next — Astra 6.3 Medium:** harden the isolated writer's recovery path with one focused disposable cancellation or stale-baseline check. Review post-close reload/cleanup and selection changes; keep normal imports disconnected, revision holds and draft status intact. No live banks.

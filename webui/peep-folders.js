@@ -127,7 +127,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     }
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
-      async reload() {
+      get closed() { return closed; },
+      async reload(expectedDigest) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
@@ -136,6 +137,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           published = await dbHandle.getFile();
           return published;
         }, "saved library database", { bytes: true });
+        if (expectedDigest && await digest(bytes) !== expectedDigest) throw new Error("Library changed before reload.");
         if (requested !== generation || closed) return;
         const next = new SQL.Database(new Uint8Array(bytes));
         try {
@@ -145,6 +147,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         database.close();
         database = next;
         snapshot = published;
+        return true;
       },
       updateSnapshot(file) {
         if (!closed) {

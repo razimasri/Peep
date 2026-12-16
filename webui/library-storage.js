@@ -2,6 +2,7 @@ import { cleanupIntake, inspectOriginal, publish, removeSource, sourcePath } fro
 import { digest } from "./ui.js";
 import { originalSnapshot } from "./bank-files.js";
 import { readFileSnapshot } from "./file-snapshot.js";
+import { ExtractionClient } from "./extraction-client.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -13,11 +14,25 @@ export async function checkSidecars(directory, name) {
   }
 }
 
-// Read-only preflight for an initial JS append. Always prepare in this call:
-// a digest supplied alongside arbitrary candidate bytes is not authentication.
-// No writer is acquired. A future writer must recheck under its exclusive
-// stream immediately before close; this result never authorizes publication.
-export async function preflightPrivateAppend(bank, client, source, options = {}, signal) {
+// A diagnostic candidate is never a save permit. Only the explicit writer
+// creates its own JS client; it accepts neither a candidate nor a transport.
+export function preflightPrivateAppend(bank, client, source, options = {}, signal) {
+  return initialAppend(bank, client, source, options, signal, false);
+}
+
+export async function publishInitialJsAppend(bank, source, options = {}, signal) {
+  const client = new ExtractionClient(undefined, { engine: "javascript" });
+  const cancel = () => client.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    return await initialAppend(bank, client, source, options, signal, true);
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    client.cancel();
+  }
+}
+
+async function initialAppend(bank, client, source, options, signal, save) {
   signal?.throwIfAborted();
   const { dbHandle, dbDirectory, handle, id } = bank;
   const { file, sha256, intake_path: intakePath } = source;
@@ -32,12 +47,13 @@ export async function preflightPrivateAppend(bank, client, source, options = {},
   }
   function checkSelection() {
     signal?.throwIfAborted();
-    if (bank.handle !== handle || bank.dbHandle !== dbHandle || bank.dbDirectory !== dbDirectory ||
+    if (bank.closed || bank.handle !== handle || bank.dbHandle !== dbHandle || bank.dbDirectory !== dbDirectory ||
         bank.id !== id || bank.files !== files || source.intake_path !== intakePath ||
         source.file !== file || source.sha256 !== sha256) {
       throw new Error("Selected library or original changed during preparation.");
     }
   }
+  checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
   const bytes = await readFileSnapshot(() => dbHandle.getFile(), "library database", { bytes: true });
   signal?.throwIfAborted();
@@ -51,19 +67,80 @@ export async function preflightPrivateAppend(bank, client, source, options = {},
       proof.sourcePath !== candidate.paths[sha256] || proof.candidateSha256 !== await digest(candidate.image)) {
     throw new Error("Candidate or original does not match the prepared append.");
   }
+  const databaseHash = async () => digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
+  async function recheck() {
+    checkSelection();
+    await checkSidecars(dbDirectory, dbHandle.name);
+    if (intakePath != null) await stagedOriginal();
+    else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
+    if (await databaseHash() !== proof.baselineSha256) throw new Error("Library changed; discard the candidate and retry.");
+    await checkSidecars(dbDirectory, dbHandle.name);
+    checkSelection();
+  }
   const lock = "peep-library:" + id;
   return navigator.locks.request(lock, signal ? { signal } : {}, async () => {
     checkSelection();
     const repository = await handle.getDirectoryHandle("repository");
-    const original = await inspectOriginal(repository, proof.sourcePath, sha256, proof.existingSource);
-    await checkSidecars(dbDirectory, dbHandle.name);
-    const current = await readFileSnapshot(() => dbHandle.getFile(), "library database");
-    if (await digest(current) !== proof.baselineSha256) throw new Error("Library changed; discard the candidate and retry.");
-    if (intakePath != null) await stagedOriginal();
-    else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
-    await checkSidecars(dbDirectory, dbHandle.name);
-    checkSelection();
-    return { ...candidate, preflight: { original, state: "checked_not_saved" } };
+    const inspect = (required) => inspectOriginal(repository, proof.sourcePath, sha256, required);
+    if (!save) {
+      const original = await inspect(proof.existingSource);
+      await recheck();
+      return { ...candidate, preflight: { original, state: "checked_not_saved" } };
+    }
+
+    const writer = await dbHandle.createWritable({ mode: "exclusive" });
+    try {
+      await recheck();
+      if (await inspect(proof.existingSource) === "requires_copy") {
+        checkSelection();
+        await publish(repository, proof.sourcePath, input, sha256);
+      }
+      checkSelection();
+      await writer.write(candidate.image);
+      await inspect(true);
+      await recheck();
+      checkSelection();
+    } catch (error) {
+      await writer.abort().catch(() => {});
+      throw error;
+    }
+
+    // Once close starts, cancellation cannot imply rollback. Resolve even a
+    // rejected close against disk before reporting success or allowing retry.
+    let closeError;
+    try { await writer.close(); }
+    catch (error) {
+      closeError = error;
+      await writer.abort().catch(() => {});
+    }
+    let current;
+    try {
+      current = await databaseHash();
+      await checkSidecars(dbDirectory, dbHandle.name);
+    } catch (cause) {
+      throw new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
+    }
+    if (current !== proof.candidateSha256) {
+      if (closeError && current === proof.baselineSha256) throw closeError;
+      throw new Error("Could not confirm the saved library. Reopen before retrying.", { cause: closeError });
+    }
+    const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
+      verification: proof, reloaded: false };
+    try {
+      if (bank.handle !== handle || bank.dbHandle !== dbHandle || bank.closed ||
+          !await bank.reload(proof.candidateSha256)) throw new Error("Reopen the library to refresh the view.");
+      saved.reloaded = true;
+      checkSelection();
+      const stored = await files.read("repository/" + proof.sourcePath);
+      if (!stored || await digest(stored) !== sha256) throw new Error("Stored PDF changed.");
+      checkSelection();
+      bank.matches.set(sha256, stored);
+      await cleanupIntake({ handle }, path => files.read("repository/" + path),
+        [{ sha256, intake_path: intakePath }], candidate.paths);
+    } catch (error) {
+      saved.warning = "Library saved. Intake cleanup pending: " + error.message;
+    }
+    return saved;
   });
 }
 
