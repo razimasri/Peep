@@ -59,3 +59,8 @@ Repeated the existing one-paper probe after integration: 16 pages, 13 table cand
 ## Reference ownership correction
 
 The migration relocates the unchanged syllabus reference list to the shared JS engine directory rather than maintaining a duplicate. Python reference tooling reads the same canonical file; its source bundle retains the corresponding path. No syllabus entries or assessment claims changed. The target remains replacement of Python/Pyodide on eventual integration, not a permanent dual implementation.
+## Stage D checkpoint — question structure in the debugger
+
+Ported written question/part hierarchy, printed marks, dotted response blocks, reference-page recognition and response-kind rules from written_layout.py; MCQ number/choice marker selection and aligned choice geometry from cambridge.py/mcq_layout.py; and the matched-pagination semantic text view. The existing PDF.js debugger now offers a Partial JS question structure overlay and includes the diagnostic structure in its downloaded evidence. This is not a publishable API v1 extraction result.
+
+Focused browser execution on 0478_m25_qp_12 found questions 1–7 and 44 part records; no native semantic parity or visual approval claimed. Glyph association remains incomplete on some logical text lines. The structure stage consumes the same document-owned evidence and releases scanned pages. Mathematics, table/artwork ownership, figure capture, typography projection, schemes and database publication remain unported.
