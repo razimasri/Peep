@@ -13,7 +13,7 @@ import re
 @lru_cache(maxsize=1)
 def syllabus_index():
     try:
-        return json.loads(Path(__file__).with_name('cambridge_syllabi.json').read_text(encoding='utf-8'))
+        return json.loads((Path(__file__).resolve().parents[2] / 'webui' / 'whiskers' / 'cambridge_syllabi.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
 

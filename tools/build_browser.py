@@ -28,7 +28,7 @@ SOURCES = (
     "importers/library.py", "importers/kernel.py", "importers/extraction_versions.py", "importers/cambridge/__init__.py",
     "importers/maintenance.py",
     "importers/catalogue.py", "importers/catalogue_schema.py", "importers/cambridge/identification.py",
-    "importers/cambridge/cambridge.py", "importers/cambridge/cambridge_syllabi.json",
+    "importers/cambridge/cambridge.py", "webui/whiskers/cambridge_syllabi.json",
     "importers/cambridge/unicode_map.py", "importers/cambridge/layout_common.py",
     "importers/cambridge/mcq_layout.py", "benchmark/import_cambridge_mcq.py",
     "benchmark/cambridge_store.py", "benchmark/local_store.py", "benchmark/retained_svg.py",
