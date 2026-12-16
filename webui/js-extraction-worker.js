@@ -1,5 +1,5 @@
 // JavaScript extraction transport: shared rules live under whiskers/.
-import { inspectDocument } from "./whiskers/catalogue.js";
+import { inspectDocument, syllabusReference } from "./whiskers/catalogue.js";
 import { expandArchive } from "./whiskers/archive.js";
 import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
@@ -42,6 +42,13 @@ self.onmessage = ({ data: request }) => {
             extract: true,
             publish: false,
           },
+        };
+      } else if (type === "catalogue_references") {
+        const index = await references();
+        const codes = new Set(request.placements.filter(([board, code]) => board === "Cambridge" && code).map(([, code]) => code));
+        result = {
+          references: request.placements.map(placement => syllabusReference(placement, index)),
+          timetables: Object.fromEntries([...codes].map(code => [code, index[code]?.timetable_observations ?? []])),
         };
       } else if (type === "inspect" || type === "expand") {
         postMessage({

@@ -1,5 +1,6 @@
 ﻿import { ExtractionClient } from './extraction-client.js';
 import { publishImport, publishMaintenanceState } from './library-storage.js';
+import { jsImport } from './development-engine.js';
 import { element, setActivityCount } from './ui.js';
 import { savedExtraction } from './peep-folders.js';
 import { originalSnapshot } from './bank-files.js';
@@ -10,6 +11,15 @@ import { readFileSnapshot } from './file-snapshot.js';
 export function installWhiskers({ busy, refresh }) {
   const status = document.getElementById('whiskers-status');
   const toggle = document.getElementById('whiskers-toggle');
+  if (jsImport) {
+    const message = 'Maintenance and re-extraction are unavailable in JavaScript development mode.';
+    status.textContent = message;
+    toggle.disabled = true;
+    return {
+      open() {}, observe() {}, prepareSwitch() {}, resumeAfterSwitch() {},
+      request: () => message, isBusy: () => false, canSwitch: () => true,
+    };
+  }
   const detail = document.getElementById('whiskers-detail');
   const notice = document.getElementById('whiskers-notice');
   let bank, timer, running = false, paused = false, updated = 0;

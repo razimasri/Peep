@@ -1,5 +1,6 @@
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { browserEngine, jsImport } from "./development-engine.js";
 import { publishImport, publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
@@ -39,8 +40,6 @@ function alreadyHasSource(item, bank) {
 }
 
 export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false }) {
-  const jsImport = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
-    new URLSearchParams(location.search).get("devImport") === "javascript";
   let appendController, reopenRequired = false;
   function supportedPaper(item) {
     const c = item.classification;
@@ -133,11 +132,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       active.message = message;
       renderActivity();
     }
-  });
+  }, { engine: browserEngine });
 
   const checkClients = Array.from({ length: 2 }, () => new ExtractionClient(({ phase }) => {
     if (checking && !completed) reportCheck(checkMessage(phase));
-  }, { engine: jsImport ? "javascript" : "python" }));
+  }, { engine: browserEngine }));
   function checkMessage(phase) {
     const progress = discovery ? `Discovering · ${entries.length} files found · ${completed} checked` : `Checked ${completed.toLocaleString()} of ${total.toLocaleString()} files`;
     const queued = Math.max(0, batchSize - done - Number(Boolean(active)));
@@ -1143,13 +1142,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("batch-status").textContent = "Cancelling unfinished work…";
     cancelWorkers();
   };
+  if (jsImport) $("check-runtime").closest("section").querySelector("p").textContent =
+    "Inspect JavaScript component versions. Python maintenance and recovery are unavailable.";
   $("check-runtime").onclick = async () => {
     setWorking("diagnostics");
     $("runtime-status").textContent = "Checking browser runtime…";
     $("runtime-versions").hidden = true;
     try {
       const versions = await client.initialize();
-      $("runtime-status").textContent = "Python runtime ready.";
+      $("runtime-status").textContent = jsImport ? "JavaScript component versions loaded." : "Python runtime ready.";
       $("runtime-versions").textContent = JSON.stringify(versions, null, 2);
       $("runtime-versions").hidden = false;
     } catch (error) {

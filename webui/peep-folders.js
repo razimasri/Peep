@@ -1,5 +1,6 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { browserEngine, jsImport } from "./development-engine.js";
 import { readBank, readQuestion } from "./browse-questions.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
@@ -107,7 +108,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
     throw new Error("Close the library in its original application before copying it.");
   }
-  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
+  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true, engine: browserEngine });
   let snapshot = dbHandle ? await dbHandle.getFile() : file;
   let database;
   let generation = 0;
@@ -161,7 +162,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0]?.values?.[0];
         return value ? { mediaType: value[0], image: value[1] } : null;
       }),
-      assessVersions: async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
+      assessVersions: jsImport ? null : async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
       debugQuestion: (original, documentId, revisionId) =>

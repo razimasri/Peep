@@ -446,10 +446,10 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     snapshotDocuments = documents;
     identities = currentIdentities;
     assessments = new Map(candidates.map(c => [c.document_id, c]));
-    scanError = errorMessage;
+    scanError = bank?.assessVersions === null ? "not supported in JavaScript development mode." : errorMessage;
     render();
     control.disabled = !bank;
-    status.textContent = scanError ? `Version check unavailable: ${scanError}` : referenceError;
+    status.textContent = [scanError && `Version check unavailable: ${scanError}`, referenceError].filter(Boolean).join(" ");
   }
   function render() {
     const documents = snapshotDocuments;

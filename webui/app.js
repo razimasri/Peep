@@ -14,11 +14,12 @@ import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
+import { browserEngine, jsImport } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
-const databaseClient = new ExtractionClient();
+const databaseClient = new ExtractionClient(undefined, { engine: browserEngine });
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
@@ -222,7 +223,8 @@ function debuggerOverlayControl(source, question, originalPage) {
     const pythonView = element("div");
     pythonView.append(status);
     let inspection;
-    const switchMode = button("Inspect original with PDF.js", async () => {
+    const switchMode = button("Inspect original with PDF.js", inspectOriginal);
+    async function inspectOriginal() {
       if (inspection) {
         const showExperiment = inspection.panel.hidden;
         inspection.panel.hidden = !showExperiment;
@@ -242,7 +244,7 @@ function debuggerOverlayControl(source, question, originalPage) {
       } catch (error) {
         if (dialog.open) modeStatus.textContent = error.message;
       } finally { switchMode.disabled = false; }
-    });
+    }
     const modeStatus = element("p");
     modeStatus.setAttribute("role", "status");
     body.append(switchMode, modeStatus, pythonView);
@@ -262,6 +264,12 @@ function debuggerOverlayControl(source, question, originalPage) {
     document.body.append(dialog);
     dialog.showModal();
 
+    if (jsImport) {
+      status.textContent = "Python overlay unavailable in JavaScript development mode.";
+      switchMode.hidden = true;
+      await inspectOriginal();
+      return;
+    }
     try {
       const file = await original;
       const { pdf: bytes } = await bank.debugQuestion(file, source.id, question.revision);
@@ -376,6 +384,7 @@ function sourceState(source) {
 }
 
 function extractionControl(source) {
+  if (jsImport) return;
   if (!saved?.dbHandle || source.media_type !== "application/pdf" ||
       !["question_paper", "mark_scheme"].includes(source.kind)) return;
   const actions = element("div", "", "actions");
@@ -396,8 +405,8 @@ function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
-    getComponentVersions: ensureComponentVersions,
-    removeDuplicates: async ({ keepId, removeIds, hashes }) => {
+    getComponentVersions: jsImport ? null : ensureComponentVersions,
+    removeDuplicates: jsImport ? null : async ({ keepId, removeIds, hashes }) => {
       await publishRemovedDocuments(saved, keepId, removeIds, hashes);
       await refreshLibrary();
     } });
@@ -681,7 +690,7 @@ function renderMaterial() {
         diagnostics: JSON.parse(diagnostics_json),
       };
       const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);
-      if (!currentComponentVersions) {
+      if (!jsImport && !currentComponentVersions) {
         void ensureComponentVersions().then(() => {
           if (questionDetail?.detail === detail) renderMaterial();
         }).catch(() => {});
@@ -768,7 +777,7 @@ manageSavedBank({
     $("source-tools").hidden = !saved.documents.length;
     if (!keepSelection) {
       $("earlier-imports").hidden = true;
-      if (bank.handle) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
+      if (bank.handle && !jsImport) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
         if (bank === saved && counts.some(Boolean)) {
           $("earlier-imports").hidden = false;
           const count = counts.reduce((a, b) => a + b, 0);
@@ -810,7 +819,7 @@ async function legacyContainers(id, sources) {
 }
 
 $("copy-earlier-imports").onclick = async () => {
-  if (!saved?.handle || copyingEarlierImports) return;
+  if (jsImport || !saved?.handle || copyingEarlierImports) return;
   const status = $("earlier-import-status");
   if (intake.isBusy()) { status.textContent = "Finish the current import before recovering earlier imports."; return; }
   copyingEarlierImports = true;

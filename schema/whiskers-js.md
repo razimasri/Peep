@@ -224,3 +224,11 @@ On loopback only, load /?devImport=javascript (hard refresh if cached). The exis
 Focused disposable OPFS workflow: stale browser modules and missing Python manifest surfaced during setup. With fresh modules, 0478_m25_qp_12 passed review and import, seven saved questions reopened, Activity reported partial/review required and intake cleared. Used the existing import controller and DOM with disposable bank/reload and Activity callbacks, not a real folder picker or live bank. No new dependencies, schema changes or timings. Streaming, cancellation and holds not exercised here.
 
 **Next — Astra 6.3 Medium:** review development-mode interaction with background Python maintenance and bank refresh. Isolate automatic maintenance from JS development imports without altering defaults; verify one disposable browser workflow and record remaining Python startup paths. Keep replacements and mark schemes deferred.
+
+### JS development runtime isolation
+
+Loopback /?devImport=javascript now selects one page-wide engine. Bank open/reload uses SQL.js; the JS intake queue and exclusive writer remain unchanged. Maintenance stops before scheduler/client creation. Catalogue and preview reuse JS syllabus/timetable references, diagnostics report JS versions, and the debugger opens PDF.js inspection without the Python overlay. No Python version comparisons, re-extraction, duplicate removal or legacy recovery in this mode. Default Python paths unchanged. Other tabs are independent; use a disposable bank.
+
+One fresh-origin browser workflow with a disposable OPFS picker: real bank creation, intake review, publication/reload (0478_m25_qp_12, seven questions, needs review), catalogue and diagnostics. Server log showed JS bootstrap/worker and syllabus JSON, no Python worker, Pyodide or runtime manifest. Debugger and default mode not exercised. No schema, dependency or benchmark changes.
+
+**Next — Astra 6.3 Medium:** inspect JS debugger against the saved question/revision. Reuse the existing original-page inspection and stored SQLite records to expose saved JS semantic output without Python or a second semantic extraction. One disposable workflow; no publication changes or replacements.
