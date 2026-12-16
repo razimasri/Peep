@@ -14,7 +14,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL(this.engine === "javascript" ? "./js-extraction-bootstrap.js" : "./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "printed-overlay-compact-snapshot");
+    url.searchParams.set("transport", "private-revision-activation");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
@@ -60,6 +60,9 @@ export class ExtractionClient {
   }
   preparePrivateRevision(image, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_revision", image, file, options);
+  }
+  preparePrivateRevisionActivation(image, file, options = {}) {
+    return this.preparePrivateCandidate("prepare_private_revision_activation", image, file, options);
   }
   async preparePrivateCandidate(type, image, file, options) {
     if (this.engine !== "javascript") throw new Error("Private candidates require the JavaScript engine.");

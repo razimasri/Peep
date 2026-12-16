@@ -63,7 +63,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "prepare_private_append" || type === "prepare_private_revision") {
+      } else if (type === "extract" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -95,9 +95,10 @@ self.onmessage = ({ data: request }) => {
           SQL, createDocument: openMupdfEvidence, createDatabase: () => new SQL.Database(),
           schema: await schema, syllabusIndex, provider: "mupdf-1.28.6",
         };
-        if (type === "prepare_private_append" || type === "prepare_private_revision") {
-          const { preparePrivateAppend, preparePrivateRevision } = await import("./whiskers/private-append.js");
-          const prepare = type === "prepare_private_revision" ? preparePrivateRevision : preparePrivateAppend;
+        if (type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
+          const { preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
+          const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
+            type === "prepare_private_revision" ? preparePrivateRevision : preparePrivateAppend;
           result = await prepare(new Uint8Array(request.image), new Uint8Array(request.data),
             request.filename, adapters, request.options);
         } else result = await extractDocument(
