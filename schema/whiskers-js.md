@@ -120,3 +120,13 @@ One focused hosted run on 0654_w25_qp_21 produced 40 question records with A–D
 Ported conservative answer tables, fully matched tagged table/row/cell consumption, displayed-coordinate analysis of rotated pages, scoped headerless columns, QP-constrained indented outlines, printed marking-code legends and the existing explicit scoring grammar. Every source page and unassigned line is retained. Unknown marking logic remains unresolved; printed method/accuracy codes are not summed into invented maxima. Exact label associations remain proposed, not approved. Raw tagged-content production and persistent alignment/history still need implementation.
 
 The shared hosted/browser reconstruction route now accepts mark schemes. Focused runs captured 40 choice entries from 0654_w25_ms_21 and 30 groups from 0478_m25_ms_12; the latter correctly retains unresolved marking-logic diagnostics. These counts do not establish scoring correctness or complete coverage. No new tests, broad checks or visual approval were performed; production database publication remains disabled.
+
+## Owner priority clarification
+
+Matching the immature Python mark-scheme implementation is not a migration priority or an integration-readiness gate. Retain the capture already ported, but defer deeper scheme parity, persistent alignment and scheme-specific redesign. Prioritize question-paper notation/glyph fidelity and the JavaScript-native extraction/publication path. Mark-scheme redesign is separate future work; unsupported capabilities must remain explicit.
+
+## MCQ source-anchored notation checkpoint
+
+Ported numeric/operator fractions, standalone/inline/fenced fraction choices, geometric nuclides, directly printed algebra/chemistry and quantity expressions. Raw anchors now retain font/size and apply canonical Unicode normalization without losing source geometry. The MuPDF structured-text options now match the reference's preservation of ligatures/whitespace without forcing every font span onto a separate line. This allows inline style/script analysis to see the source spans together.
+
+The selected 0654_w25_qp_21 run still yields 40 questions and complete A–D markers; the port recovers the isotope stem and quantity expressions. Composite option isotope assembly remains unresolved, alongside annotated reactions and the remaining stacked/radical/nuclide assemblies. Formula bounds explicitly say glyph_boxes where exact glyph ink is unavailable; no equivalent ink data was invented. This checkpoint is partial, not a full-notation parity claim. Further investigation of that individual paper is deferred in favor of the extraction/API path.

@@ -102,7 +102,7 @@ function quadBox(quad) {
 }
 function textEvidence(list, evidence, registry) {
   const structured = list.toStructuredText(
-    "preserve-whitespace,preserve-spans",
+    "preserve-ligatures,preserve-whitespace",
   );
   const lines = [],
     raw = new Map();
@@ -164,7 +164,7 @@ function textEvidence(list, evidence, registry) {
             origin: [...origin],
             bbox,
           });
-        chars.push({ c, origin: [...origin], bbox });
+        chars.push({ c, origin: [...origin], bbox, font: info.name, size });
         font.destroy();
       },
       endLine() {
@@ -217,7 +217,13 @@ function textEvidence(list, evidence, registry) {
       lines.map((value, index) => [String(index + 1), value]),
     ),
     raw: Object.fromEntries(
-      lines.map((value, index) => [String(index + 1), raw.get(value)]),
+      lines.map((value, index) => [
+        String(index + 1),
+        raw.get(value).map((char) => ({
+          ...char,
+          c: registry.normalise(char.c, char.font),
+        })),
+      ]),
     ),
     missing: [],
   };

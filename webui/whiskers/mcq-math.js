@@ -1,0 +1,597 @@
+// Fraction and directly printed notation rules from cambridge_mcq_math.py,
+// using provider-normalized anchors rather than reopening the PDF.
+import { centre, union } from "./geometry.js";
+import { nuclides } from "./nuclides.js";
+import {
+  blockGlyphs,
+  glyphBox,
+  mathBounds,
+  formulaBlock,
+  glyphsForFragment,
+} from "./math-glyphs.js";
+import {
+  scriptText,
+  scriptFragments,
+  scriptLatex,
+  superscripts,
+  subscripts,
+  superscript,
+  chemicalLatex,
+  operatorLatex,
+} from "./scripts.js";
+const normalize = (line) =>
+  line.spans
+    .map((span) => span.decoded_text ?? span.text)
+    .join("")
+    .trim();
+const width = (rule) => rule[2] - rule[0],
+  height = (rule) => rule[3] - rule[1];
+const boundsEvidence = (anchors) =>
+  anchors.every((glyph) => glyph.ink_bbox) ? "glyph_ink" : "glyph_boxes";
+function numericFraction(anchors, rule, baseline, size) {
+  const digits = anchors.filter(
+    (g) =>
+      /^\d$/.test(g.c) &&
+      g.size < 0.85 * size &&
+      rule[0] <= centre(g.bbox)[0] &&
+      centre(g.bbox)[0] <= rule[2] &&
+      Math.abs(g.origin[1] - baseline) <= 0.65 * size,
+  );
+  const upper = digits.filter((g) => g.origin[1] < rule[1]),
+    lower = digits.filter((g) => g.origin[1] > rule[1]);
+  return upper.length === 1 &&
+    lower.length === 1 &&
+    Math.abs(upper[0].origin[0] - lower[0].origin[0]) <= 1
+    ? [upper[0], lower[0]]
+    : null;
+}
+function* fractionChoices(layout, sources, rules) {
+  const choices = new Map();
+  for (const block of layout)
+    if (block.choice && sources.get(block)?.length) {
+      if (!choices.has(block.choice)) choices.set(block.choice, []);
+      choices.get(block.choice).push([block, sources.get(block)]);
+    }
+  for (const [choice, items] of choices) {
+    const anchors = items
+        .flatMap(([, glyphs]) => glyphs)
+        .filter((g) => g.c.trim()),
+      operator = anchors.find((g) => g.c === "×");
+    if (!operator) continue;
+    const baseline = operator.origin[1],
+      size = operator.size;
+    if (anchors.some((g) => Math.abs(g.origin[1] - baseline) > 0.65 * size))
+      continue;
+    const bars = rules
+      .filter(
+        (rule) => 2 <= width(rule) && width(rule) <= size && height(rule) < 0.8,
+      )
+      .flatMap((rule) => {
+        const pair = numericFraction(anchors, rule, baseline, size);
+        return pair ? [[rule, pair]] : [];
+      });
+    if (bars.length !== 1) continue;
+    const [bar, [top, bottom]] = bars[0];
+    const expression = anchors
+      .filter((g) => g !== bottom)
+      .sort((a, b) => a.origin[0] - b.origin[0])
+      .map((g) =>
+        g === top
+          ? g.c + "⁄" + bottom.c
+          : /^\d$/.test(g.c) &&
+              g.size < 0.85 * size &&
+              g.origin[1] < baseline - 1
+            ? superscript(g.c)
+            : g.c,
+      )
+      .join("");
+    if (
+      !/^[a-zA-Z\d⁄×()+\-²³]+$/.test(expression) ||
+      !/[A-Za-z]/.test(expression)
+    )
+      continue;
+    const text = expression.replaceAll("×", " × "),
+      latex = operatorLatex(scriptLatex(expression, superscripts, "^")).replace(
+        /(\d)⁄(\d)/g,
+        (_, a, b) => "\\frac{" + a + "}{" + b + "}",
+      );
+    yield [
+      items.map(([block]) => block),
+      formulaBlock(
+        choice,
+        items.flatMap(([block]) => block.lines),
+        anchors,
+        text,
+        latex,
+        [bar],
+      ),
+    ];
+  }
+}
+function* standaloneFractions(layout, sources, rules) {
+  const choices = new Map();
+  for (const block of layout) {
+    const glyphs = (sources.get(block) ?? []).filter((g) => g.c.trim());
+    if (!block.choice || !glyphs.length) continue;
+    if (!choices.has(block.choice)) choices.set(block.choice, []);
+    choices.get(block.choice).push([block, glyphs]);
+  }
+  for (const [choice, items] of choices) {
+    if (items.length !== 2) continue;
+    const [[top, numerator], [bottom, denominator]] = [...items].sort(
+      ([a], [b]) => centre(a.box)[1] - centre(b.box)[1],
+    );
+    const a = numerator.map((g) => g.c).join(""),
+      b = denominator.map((g) => g.c).join("");
+    if (!/^(?:[A-Za-z]|\d+)$/.test(a) || !/^(?:[A-Za-z]|\d+)$/.test(b))
+      continue;
+    const size = Math.max(...[...numerator, ...denominator].map((g) => g.size)),
+      upper = Math.max(...numerator.map((g) => g.origin[1])),
+      lower = Math.min(...denominator.map((g) => g.origin[1]));
+    if (lower - upper <= 0 || lower - upper > 2 * size) continue;
+    const bars = rules.filter(
+      (rule) =>
+        width(rule) > 0 &&
+        width(rule) <= 3 * size &&
+        height(rule) < 0.8 &&
+        upper < rule[1] &&
+        rule[1] < lower &&
+        [numerator, denominator].every(
+          (group) =>
+            rule[0] - 1 <= centre(glyphBox(group))[0] &&
+            centre(glyphBox(group))[0] <= rule[2] + 1,
+        ),
+    );
+    if (bars.length !== 1) continue;
+    yield [
+      [top, bottom],
+      formulaBlock(
+        choice,
+        [...top.lines, ...bottom.lines],
+        [...numerator, ...denominator],
+        a + "/" + b,
+        "\\frac{" + a + "}{" + b + "}",
+        [bars[0]],
+      ),
+    ];
+  }
+}
+function* inlineFractions(layout, sources, rules) {
+  const used = new Set();
+  for (const rule of rules) {
+    if (width(rule) < 2 || width(rule) > 30 || height(rule) >= 0.8) continue;
+    const hits = layout
+      .filter(
+        (block) => !used.has(block) && block.kind === "text" && !block.owner,
+      )
+      .flatMap((block) =>
+        (sources.get(block) ?? [])
+          .filter(
+            (g) =>
+              /^[A-Za-z0-9]$/.test(g.c) &&
+              rule[0] - 1 <= centre(g.bbox)[0] &&
+              centre(g.bbox)[0] <= rule[2] + 1 &&
+              Math.abs(g.origin[1] - rule[1]) <= g.size * 1.5,
+          )
+          .map((g) => [block, g]),
+      );
+    const upper = hits.filter(([, g]) => g.origin[1] < rule[1]),
+      lower = hits.filter(([, g]) => g.origin[1] > rule[1]);
+    if (upper.length !== 1 || lower.length !== 1) continue;
+    const [top, a] = upper[0],
+      [bottom, b] = lower[0];
+    if (
+      top === bottom ||
+      top.choice !== bottom.choice ||
+      width(rule) > 2 * Math.max(a.size, b.size)
+    )
+      continue;
+    const remainder = sources.get(top).filter((g) => g !== a && g.c.trim());
+    if (
+      remainder.some(
+        (g) => !".,;:!?".includes(g.c) || g.origin[0] < a.origin[0],
+      )
+    )
+      continue;
+    const base = sources.get(bottom),
+      at = base.indexOf(b),
+      prefix = base
+        .slice(0, at)
+        .map((g) => g.c)
+        .join("")
+        .trimStart(),
+      suffix = base
+        .slice(at + 1)
+        .map((g) => g.c)
+        .join("")
+        .trimEnd();
+    const text =
+      prefix + a.c + "/" + b.c + suffix + remainder.map((g) => g.c).join("");
+    const anchors = [...base, ...sources.get(top)].filter((g) => g.c.trim()),
+      box = union([glyphBox(anchors), rule]);
+    const block = {
+      kind: "text",
+      box,
+      lines: [...new Set([...bottom.lines, ...top.lines])],
+      choice: bottom.choice,
+      owner: null,
+    };
+    const start = Array.from(prefix).length;
+    used.add(top);
+    used.add(bottom);
+    yield [
+      [top, bottom],
+      {
+        block,
+        text,
+        formulas: [
+          {
+            start,
+            end: start + 3,
+            latex: "\\frac{" + a.c + "}{" + b.c + "}",
+            box: mathBounds([a, b], [rule]),
+            font_family: a.font.split(",")[0].replace(/MT$/, ""),
+            font_size: Math.max(a.size, b.size),
+            bounds_evidence: boundsEvidence([a, b]),
+          },
+        ],
+      },
+    ];
+  }
+}
+function* fencedFractions(layout, sources, rules) {
+  const pieces = ["\uf8eb\uf8ec\uf8ed", "\uf8f6\uf8f7\uf8f8"];
+  const candidates = layout
+    .map((block) => [
+      block,
+      (sources.get(block) ?? []).filter((g) => g.c.trim()),
+    ])
+    .filter(([, glyphs]) => glyphs.length);
+  const used = new Set();
+  for (const [seed, anchors] of candidates) {
+    if (
+      !seed.choice ||
+      anchors.length !== 1 ||
+      anchors[0].c !== pieces[0][0] ||
+      anchors[0].font !== "Symbol"
+    )
+      continue;
+    const size = anchors[0].size,
+      top = seed.box[1];
+    const sameChoice = candidates.filter(
+      ([block]) =>
+        block.choice === seed.choice &&
+        top - size / 4 <= block.box[1] &&
+        block.box[1] <= top + 2 * size,
+    );
+    const fences = [];
+    for (const spec of pieces) {
+      const fence = sameChoice
+        .filter(
+          ([, glyphs]) =>
+            glyphs.length === 1 &&
+            glyphs[0].font === "Symbol" &&
+            spec.includes(glyphs[0].c),
+        )
+        .sort(([a], [b]) => a.box[1] - b.box[1]);
+      if (
+        fence.map(([, glyphs]) => glyphs[0].c).join("") !== spec ||
+        Math.max(...fence.map(([block]) => block.box[0])) -
+          Math.min(...fence.map(([block]) => block.box[0])) >
+          size / 4
+      )
+        break;
+      fences.push(fence);
+    }
+    if (fences.length !== 2) continue;
+    const [left, right] = fences,
+      x0 = left[0][0].box[2],
+      x1 = right[0][0].box[0];
+    const fractions = sameChoice
+      .filter(
+        ([block, glyphs]) =>
+          x0 <= centre(block.box)[0] &&
+          centre(block.box)[0] <= x1 &&
+          glyphs.every((g) => /^\d$/.test(g.c)),
+      )
+      .sort(([a], [b]) => a.box[1] - b.box[1]);
+    if (fractions.length !== 2) continue;
+    const [[upper, numerator], [lower, denominator]] = fractions;
+    const bars = rules.filter(
+      (rule) =>
+        height(rule) <= size / 10 &&
+        x0 - 1 <= rule[0] &&
+        rule[0] < rule[2] &&
+        rule[2] <= x1 + 1 &&
+        numerator[0].origin[1] < rule[1] &&
+        rule[1] < denominator[0].origin[1] &&
+        rule[0] <= centre(upper.box)[0] &&
+        centre(upper.box)[0] <= rule[2] &&
+        rule[0] <= centre(lower.box)[0] &&
+        centre(lower.box)[0] <= rule[2],
+    );
+    if (bars.length !== 1) continue;
+    const unit = candidates.filter(
+      ([block, glyphs]) =>
+        !used.has(block) &&
+        right[0][0].box[2] <= block.box[0] &&
+        block.box[0] <= right[0][0].box[2] + size / 2 &&
+        Math.abs(glyphs[0].origin[1] - bars[0][1]) <= size / 2 &&
+        /^[A-Za-z]{1,3}$/.test(glyphs.map((g) => g.c).join("")),
+    );
+    if (unit.length > 1) continue;
+    const a = numerator.map((g) => g.c).join(""),
+      b = denominator.map((g) => g.c).join("");
+    let text = "(" + a + "/" + b + ")",
+      latex = "\\left(\\frac{" + a + "}{" + b + "}\\right)";
+    if (unit.length) {
+      const value = unit[0][1].map((g) => g.c).join("");
+      text += " " + value;
+      latex += "\\,\\mathrm{" + value + "}";
+    }
+    const items = [...left, ...right, ...fractions, ...unit];
+    if (items.some(([block]) => used.has(block))) continue;
+    for (const [block] of items) used.add(block);
+    yield [
+      items.map(([block]) => block),
+      formulaBlock(
+        seed.choice,
+        items.flatMap(([block]) => block.lines),
+        items.flatMap(([, glyphs]) => glyphs),
+        text,
+        latex,
+        [bars[0]],
+      ),
+    ];
+  }
+}
+function reactionLatex(line) {
+  return scriptFragments(line)
+    .map(([text, flags]) =>
+      flags & 2 && /^\p{L}+$/u.test(text.trim())
+        ? operatorLatex(
+            text.replace(/[A-Za-z]+/g, (word) => "\\mathit{" + word + "}"),
+          )
+        : chemicalLatex(text),
+    )
+    .join("")
+    .trim();
+}
+export function mcqExpressions(layout, lines, raw, paths) {
+  const sources = new Map(
+    layout
+      .filter(
+        (block) =>
+          block.kind === "text" &&
+          !block.owner &&
+          block.lines.length === 1 &&
+          (!block.choice || normalize(lines[block.lines[0]]) !== block.choice),
+      )
+      .map((block) => [block, blockGlyphs(block, lines, raw, true)]),
+  );
+  const rules = paths
+      .filter((path) => ["s", "fs"].includes(path.type))
+      .map((path) => path.bbox),
+    consumed = new Set(),
+    replacements = [],
+    rendered = new Map();
+  // Unported reaction/nuclide assemblies remain raw, not guessed.
+  for (const generator of [
+    fencedFractions,
+    fractionChoices,
+    standaloneFractions,
+    inlineFractions,
+  ]) {
+    for (const [inputs, replacement] of generator(
+      layout.filter((block) => !consumed.has(block)),
+      sources,
+      rules,
+    )) {
+      if (inputs.some((block) => consumed.has(block))) continue;
+      for (const block of inputs) consumed.add(block);
+      replacements.push(replacement.block);
+      rendered.set(replacement.block, replacement);
+    }
+  }
+  const byChoice = new Map();
+  for (const block of layout)
+    if (!consumed.has(block) && sources.get(block)?.length) {
+      if (!byChoice.has(block.choice)) byChoice.set(block.choice, []);
+      byChoice.get(block.choice).push(block);
+    }
+  for (const [choice, blocks] of byChoice) {
+    const anchors = blocks
+        .flatMap((block) => sources.get(block))
+        .filter((glyph) => glyph.c.trim()),
+      used = new Set();
+    for (const { group, text, latex } of nuclides(anchors)) {
+      if ([...group].some((glyph) => used.has(glyph))) continue;
+      for (const glyph of group) used.add(glyph);
+      const ids = blocks
+        .filter((block) => sources.get(block).some((glyph) => group.has(glyph)))
+        .flatMap((block) => block.lines);
+      const result = formulaBlock(
+        choice,
+        ids,
+        [...group].sort(
+          (a, b) => a.origin[0] - b.origin[0] || a.origin[1] - b.origin[1],
+        ),
+        text,
+        latex,
+      );
+      replacements.push(result.block);
+      rendered.set(result.block, result);
+    }
+    for (const block of blocks) {
+      const original = sources.get(block);
+      if (!original.some((glyph) => used.has(glyph))) continue;
+      consumed.add(block);
+      let fragment = [];
+      for (const glyph of [...original, null]) {
+        if (glyph && !used.has(glyph)) {
+          fragment.push(glyph);
+          continue;
+        }
+        const text = fragment
+          .map((g) => g.c)
+          .join("")
+          .trim();
+        if (text) {
+          const rest = {
+            kind: "text",
+            box: glyphBox(fragment.filter((g) => g.c.trim())),
+            lines: block.lines,
+            choice,
+            owner: null,
+          };
+          replacements.push(rest);
+          rendered.set(rest, { text, formulas: [] });
+        }
+        fragment = [];
+      }
+    }
+  }
+  layout = [...layout.filter((block) => !consumed.has(block)), ...replacements];
+  const optionCandidates = new Map(
+    layout
+      .filter(
+        (block) =>
+          block.choice &&
+          !block.owner &&
+          block.kind === "text" &&
+          block.lines.length === 1,
+      )
+      .flatMap((block) => {
+        const value = scriptText(lines[block.lines[0]]);
+        return /^(?:[A-Z][a-z]?|[()0-9₀-₉])+$/.test(value) &&
+          /[A-Z]/.test(value) &&
+          value !== block.choice
+          ? [[block.choice, value]]
+          : [];
+      }),
+  );
+  const chemicalOptions =
+    optionCandidates.size === 4 &&
+    [...optionCandidates.values()].some((value) =>
+      Array.from(value).some((char) => subscripts.includes(char)),
+    );
+  const quantityContext = Object.values(lines).some((line) =>
+    scriptText(line).includes("cm³"),
+  );
+  for (const block of layout) {
+    if (
+      rendered.has(block) ||
+      block.kind !== "text" ||
+      block.lines.length !== 1
+    )
+      continue;
+    const line = lines[block.lines[0]],
+      text = scriptText(line),
+      anchors = blockGlyphs(block, lines, raw),
+      matches = [];
+    if (block.owner) {
+      rendered.set(block, { text, formulas: [] });
+      continue;
+    }
+    const algebra = block.choice
+      ? text.match(/^([A-Z])\s*=\s*([A-Z])\s*([×÷−–*/+\-])\s*([A-Z])$/)
+      : null;
+    if (algebra)
+      matches.push([
+        0,
+        Array.from(text).length,
+        algebra[1] +
+          " = " +
+          algebra[2] +
+          " " +
+          operatorLatex(algebra[3]) +
+          " " +
+          algebra[4],
+      ]);
+    else if (
+      text.includes("→") &&
+      Array.from(text).some((char) => subscripts.includes(char))
+    )
+      matches.push([0, Array.from(text).length, reactionLatex(line)]);
+    else if (
+      chemicalOptions &&
+      block.choice &&
+      optionCandidates.get(block.choice) === text
+    )
+      matches.push([0, Array.from(text).length, chemicalLatex(text)]);
+    else if (quantityContext)
+      for (const match of text.matchAll(
+        /(?<![\p{L}\p{N}_])(\d+(?:\.\d+)?)\s*(g\s*\/\s*cm³|cm³|g)(?![\p{L}\p{N}_])/gu,
+      )) {
+        const unit = match[2].replace(/ /g, ""),
+          units = {
+            g: "\\mathrm{g}",
+            "cm³": "\\mathrm{cm}^{3}",
+            "g/cm³": "\\mathrm{g}/\\mathrm{cm}^{3}",
+          };
+        const start = Array.from(text.slice(0, match.index)).length;
+        matches.push([
+          start,
+          start + Array.from(match[0]).length,
+          match[1] + "\\," + units[unit],
+        ]);
+      }
+    const formulas = [];
+    for (const [start, end, latex] of matches) {
+      if (!anchors.length) continue;
+      let chosen;
+      try {
+        chosen =
+          start === 0 && end === Array.from(text).length
+            ? anchors
+            : glyphsForFragment(
+                anchors,
+                Array.from(text).slice(start, end).join(""),
+              );
+      } catch {
+        continue;
+      }
+      const families = new Map();
+      for (const glyph of chosen) {
+        const name = glyph.font.split(",")[0];
+        families.set(name, (families.get(name) ?? 0) + 1);
+      }
+      formulas.push({
+        start,
+        end,
+        latex,
+        box: mathBounds(chosen),
+        font_family: [...families].sort((a, b) => b[1] - a[1])[0][0],
+        font_size: Math.max(...chosen.map((g) => g.size)),
+        bounds_evidence: boundsEvidence(chosen),
+      });
+    }
+    if (
+      formulas.length &&
+      formulas[0].start === 0 &&
+      formulas[0].end === Array.from(text).length
+    )
+      block.kind = "equation";
+    rendered.set(block, { text, formulas });
+  }
+  const readingPosition = (block) => {
+    const group = block.owner ?? block;
+    return ["figure", "graph"].includes(group.kind)
+      ? [
+          Math.round(group.box[1] / 12) * 4,
+          group.box[0],
+          Number(Boolean(block.owner)),
+          Math.round(centre(block.box)[1] / 3),
+          block.box[0],
+        ]
+      : [Math.round(centre(block.box)[1] / 3), block.box[0], 0, 0, 0];
+  };
+  layout.sort((a, b) => {
+    const left = readingPosition(a),
+      right = readingPosition(b);
+    for (let index = 0; index < left.length; index++)
+      if (left[index] !== right[index]) return left[index] - right[index];
+    return 0;
+  });
+  return { blocks: layout, rendered };
+}

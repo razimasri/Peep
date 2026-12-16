@@ -30,7 +30,13 @@ export function pageText(evidence, registry) {
               g.origin[1] >= box[1] - 0.1 &&
               g.origin[1] <= box[3] + 0.1,
           )
-          .map((g) => ({ c: g.text, bbox: g.bbox, origin: g.origin })),
+          .map((g) => ({
+            c: g.text,
+            bbox: g.bbox,
+            origin: g.origin,
+            font: evidence.fonts[run.font]?.name ?? run.font,
+            size: run.size,
+          })),
       );
       const complete =
         glyphs
@@ -175,7 +181,17 @@ export function pageText(evidence, registry) {
     rotation: evidence.rotation,
     printed_label: evidence.printed_label ?? null,
     lines: Object.fromEntries(entries),
-    raw: Object.fromEntries(entries.map(([key, line]) => [key, raw.get(line)])),
+    raw: Object.fromEntries(
+      entries.map(([key, line]) => [
+        key,
+        raw
+          .get(line)
+          .map((glyph) => ({
+            ...glyph,
+            c: registry.normalise(glyph.c, glyph.font),
+          })),
+      ]),
+    ),
     missing: [...missing],
   };
 }

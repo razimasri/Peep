@@ -19,6 +19,7 @@ import { applyWrittenScripts } from "./scripts.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
 import { extractScheme } from "./mark-scheme.js";
+import { mcqExpressions } from "./mcq-math.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -165,24 +166,36 @@ export async function reconstructDocument(
             drawings.images.filter((image) => contains(box, image.bbox)),
             tables.filter((table) => contains(box, table.bbox)),
           );
+          const math = mcqExpressions(
+            result.blocks,
+            result.lines,
+            data.raw,
+            drawings.paths.filter((path) => contains(box, path.bbox)),
+          );
           const text = new Map(
-            result.blocks.map((block) => [
+            math.blocks.map((block) => [
               block,
-              block.lines
-                .map((id) =>
-                  result.lines[id].spans
-                    .map((span) => span.decoded_text ?? span.text)
-                    .join("")
-                    .trim(),
-                )
-                .join("\n"),
+              math.rendered.get(block)?.text ??
+                block.lines
+                  .map((id) =>
+                    result.lines[id].spans
+                      .map((span) => span.decoded_text ?? span.text)
+                      .join("")
+                      .trim(),
+                  )
+                  .join("\n"),
             ]),
           );
           layouts.push({
-            blocks: result.blocks,
+            blocks: math.blocks,
             lines: result.lines,
             text,
-            formulas: new Map(),
+            formulas: new Map(
+              [...math.rendered].map(([block, value]) => [
+                block,
+                value.formulas,
+              ]),
+            ),
             excluded: [],
           });
           questions.push({
@@ -190,7 +203,7 @@ export async function reconstructDocument(
             page: number,
             box,
             choices: result.markers,
-            blocks: result.blocks,
+            blocks: math.blocks,
           });
         }
       }
@@ -226,6 +239,15 @@ export async function reconstructDocument(
           }
           if (!["text", "equation"].includes(block.kind)) continue;
           const formulas = layout.formulas.get(block) ?? [];
+          if (
+            formulas.some(
+              (formula) => formula.bounds_evidence === "glyph_boxes",
+            )
+          ) {
+            missing.add(
+              "Some formula bounds use logical glyph boxes; exact ink bounds are unavailable",
+            );
+          }
           const sources = block.lines
             .filter((id) => layout.lines[id])
             .map((id) => [id, layout.lines[id]]);

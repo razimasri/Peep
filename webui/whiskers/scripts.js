@@ -3,8 +3,11 @@
 import { union } from "./geometry.js";
 
 const normalDigits = "0123456789+-";
-const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
-const subscripts = "₀₁₂₃₄₅₆₇₈₉₊₋";
+export const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
+export const subscripts = "₀₁₂₃₄₅₆₇₈₉₊₋";
+export const superscript = (text) =>
+  translate(text, normalDigits, superscripts);
+export const subscript = (text) => translate(text, normalDigits, subscripts);
 const translate = (text, from, to) =>
   Array.from(text, (char) => {
     const index = from.indexOf(char);
@@ -57,6 +60,14 @@ export function chemicalLatex(text) {
     )
     .replace(/[A-Za-z]+/g, (word) => "\\mathrm{" + word + "}");
   return scriptLatex(source, subscripts, "_")
+    .replaceAll("×", "\\times ")
+    .replaceAll("÷", "\\div ")
+    .replaceAll("−", "-")
+    .replaceAll("–", "-")
+    .replaceAll("→", "\\rightarrow ");
+}
+export function operatorLatex(text) {
+  return text
     .replaceAll("×", "\\times ")
     .replaceAll("÷", "\\div ")
     .replaceAll("−", "-")
