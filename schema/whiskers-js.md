@@ -280,3 +280,13 @@ Only a new succeeded run with current component/provider/profile provenance and 
 One disposable OPFS 0478_m25_qp_12 browser check returned RevisionHeld at the needs_review gate; DB and repository hashes unchanged. No successful activation exercised: JS currently always emits needs_review. Stale and annotation variants not exercised.
 
 **Next — Sol 6.1 Medium:** implement private transactional activation for a qualifying succeeded run only, following maintenance.py finish_replacement. Reuse the fresh internal mapping validation; compare-and-set every prior pointer, verify all new pointers and integrity, preserve historical records, and hold linked scheme work pending alignment support. No public arbitrary-byte activation API, durable writer or UI. Keep needs_review held; do not fake success. Hand back to Astra for publication integration.
+
+### Private transactional revision activation
+
+Shared preparePrivateRevisionActivation accepts only baseline/PDF bytes and extraction adapters, prepares its own candidate, and reuses checkRevisionActivation against the copied baseline. Only succeeded with exact current provenance and one-to-one mappings proceeds. A private transaction compare-and-sets every previous pointer, checks every final pointer plus integrity/foreign keys, and commits before export. Failure discards the private connection. Historical revisions/runs and stable question IDs are untouched. Result remains publication.eligible=false with a new digest; there is no worker/client dispatch, durable writer or UI wiring.
+
+Activation validation now holds linked scheme documents, paper alignment history and all historical part-mark links until alignment support exists. Current JS needs_review output remains held; no status promotion or success override was added. Existing private review candidates remain available.
+
+Verification: Node syntax checks and git diff --check passed. Activation SQL prepared against an empty disposable canonical-schema SQL.js image. No actual succeeded activation, compare-and-set rollback, PDF extraction or protected-bank workflow exercised; no live banks, new tests or broad parity checks.
+
+**Next — Astra 6.3 Medium:** review the private activation boundary and design publication integration under the existing exclusive writer. Decide the bounded approach to post-activation candidate validation/recovery and pinned-view handling before durable revision writes. Current extraction still always needs_review; never fabricate succeeded to demonstrate activation. Keep schemes, UI/defaults and maintenance disconnected. Resume from this ledger; do not reapply stashes.

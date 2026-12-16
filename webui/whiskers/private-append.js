@@ -4,7 +4,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { reconcile, revisionTarget } from "./reconciliation.js";
+import { checkRevisionActivation, reconcile, revisionTarget } from "./reconciliation.js";
 
 const order = [
   "local_file",
@@ -373,6 +373,45 @@ export function preparePrivateAppend(image, data, filename, adapters, options = 
 
 export function preparePrivateRevision(image, data, filename, adapters, options = {}) {
   return prepareCandidate(image, data, filename, adapters, options, true);
+}
+
+// Internal PDF-in/image-out boundary only: no caller-supplied candidates,
+// browser dispatch, filesystem writes or publication permission.
+export async function preparePrivateRevisionActivation(image, data, filename, adapters, options = {}) {
+  const baseline = new Uint8Array(image);
+  const candidate = await preparePrivateRevision(baseline, data, filename, adapters, options);
+  const proof = candidate.verification;
+  const target = checkRevisionActivation(adapters.SQL, baseline, candidate, {
+    id: candidate.documentId, name: filename, sha256: proof.sourceSha256,
+    path: proof.sourcePath, size: proof.sourceSize,
+  });
+  const db = new adapters.SQL.Database(candidate.image);
+  try {
+    db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+    for (const link of proof.revisions) {
+      db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
+        AND EXISTS (SELECT 1 FROM question_revision r JOIN extraction_run er ON er.id=r.extraction_run_id
+          WHERE r.id=? AND r.question_id=question.id AND r.review_state='draft'
+            AND er.id=? AND er.state='succeeded')`,
+      [link.candidateRevisionId, link.questionId, link.previousRevisionId, link.candidateRevisionId, proof.runId]);
+      if (db.getRowsModified() !== 1) throw new Error("Revision activation compare-and-set failed.");
+    }
+    const active = rows(db, "SELECT id,active_revision_id FROM question WHERE paper_id=?", [target.paperId]);
+    const expected = new Map(proof.revisions.map(link => [link.questionId, link.candidateRevisionId]));
+    if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
+      throw new Error("Revision activation pointer validation failed.");
+    validate(db);
+    db.run("COMMIT");
+    const activated = db.export();
+    return {
+      ...candidate, image: activated, status: "private_revision_activated",
+      verification: { ...proof, candidateSha256: await digest(activated) },
+      publication: { eligible: false, state: "not_attempted", reason: "Private activation only; not saved." },
+    };
+  } finally {
+    // Any failed update/check discards the entire private transaction.
+    db.close();
+  }
 }
 
 async function prepareCandidate(

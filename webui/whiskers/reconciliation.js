@@ -1,5 +1,5 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
-// reuse_record. No finish_replacement: a review candidate is not activation.
+// reuse_record. Review candidates alone never authorize activation.
 import { rows } from "./records.js";
 import { verifiedPipeline } from "./versions.js";
 
@@ -60,6 +60,15 @@ export function checkRevisionActivation(SQL, baseline, candidate, source) {
           WHERE d.id=? AND f.relative_path=? AND f.byte_count=?`, [source.id, source.path, source.size]).length ||
         rows(current, "SELECT 1 FROM extraction_run WHERE id=?", [proof.runId]).length)
       hold("Original or extraction history changed.");
+    // finish_replacement also realigns schemes. Until that is ported, neither
+    // linked scheme documents nor existing links to historical parts are safe.
+    if (rows(current, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
+        WHERE pd.paper_id=? AND d.kind='mark_scheme'
+      UNION ALL SELECT 1 FROM mark_scheme_alignment WHERE paper_id=?
+      UNION ALL SELECT 1 FROM part_mark_entry pm JOIN question_part p ON p.id=pm.part_id
+        JOIN question_revision r ON r.id=p.revision_id JOIN question q ON q.id=r.question_id
+        WHERE q.paper_id=? LIMIT 1`, [target.paperId, target.paperId, target.paperId]).length)
+      hold("Linked scheme work requires alignment support before activation.");
   } finally { current.close(); }
 
   const proposed = new SQL.Database(candidate.image);
@@ -89,6 +98,7 @@ export function checkRevisionActivation(SQL, baseline, candidate, source) {
         })) hold("Active question revisions or proposed mappings changed.");
     if (run.state !== "succeeded")
       hold("Replacement requires extraction review; previous content kept.");
+    return target;
   } finally { proposed.close(); }
 }
 
