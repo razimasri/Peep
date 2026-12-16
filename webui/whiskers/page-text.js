@@ -33,8 +33,14 @@ export function pageText(evidence, registry) {
           .map((g) => ({ c: g.text, bbox: g.bbox, origin: g.origin })),
       );
       const complete =
-        glyphs.map((g) => g.c).join("") ===
-        spans.map((span) => span.text).join("");
+        glyphs
+          .map((g) => g.c)
+          .join("")
+          .replace(/\s+/g, "") ===
+        spans
+          .map((span) => span.text)
+          .join("")
+          .replace(/\s+/g, "");
       if (!complete)
         missing.add(
           "Some logical text lines lack an exact observed glyph association",
@@ -114,6 +120,28 @@ export function pageText(evidence, registry) {
     };
     const decoded = registry.normalise(item.str, name);
     if (decoded !== item.str) span.decoded_text = decoded;
+    if (spans.length) {
+      const previous = spans.at(-1);
+      const dot =
+        previous.direction[0] * direction[0] +
+        previous.direction[1] * direction[1];
+      const normal = [-direction[1], direction[0]];
+      const interval = (bounds) => {
+        const values = [
+          [bounds[0], bounds[1]],
+          [bounds[2], bounds[1]],
+          [bounds[2], bounds[3]],
+          [bounds[0], bounds[3]],
+        ].map(([x, y]) => x * normal[0] + y * normal[1]);
+        return [Math.min(...values), Math.max(...values)];
+      };
+      const a = interval(previous.bbox),
+        b = interval(span.bbox);
+      // hasEOL is not emitted at every independent text-object boundary.
+      // Split physically disjoint bands/orientations, retaining overlapping
+      // superscript/subscript spans on their surrounding line.
+      if (dot < 0.999 || Math.min(a[1], b[1]) < Math.max(a[0], b[0])) flush();
+    }
     spans.push(span);
     if (item.hasEOL) flush();
   }

@@ -1,3 +1,8 @@
+import {
+  columnArithmetic,
+  stackedNumericFractions,
+  splitArithmetic,
+} from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
   WrittenLayout,
@@ -23,7 +28,8 @@ export async function semanticPreview(
   const written = new WrittenLayout(),
     questions = [],
     references = [],
-    missing = new Set();
+    missing = new Set(),
+    excludedPaints = {};
   if (route.path === "cambridge/scheme")
     throw new Error("Mark-scheme reconstruction has not been ported.");
   for (let number = 1; number <= document.pageCount; number++) {
@@ -41,8 +47,28 @@ export async function semanticPreview(
         });
         continue;
       }
-      if (route.path === "cambridge/written") written.page(number, data);
-      else {
+      if (route.path === "cambridge/written") {
+        const { boundaries, lines } = written.page(number, data);
+        const parts = [
+          ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
+        ];
+        const excluded = columnArithmetic(
+          number,
+          lines,
+          parts,
+          page.evidence.paths,
+          data.raw,
+        );
+        for (const id of stackedNumericFractions(
+          number,
+          lines,
+          parts,
+          page.evidence.paths,
+        ))
+          excluded.add(id);
+        splitArithmetic(number, lines, parts, data.raw);
+        excludedPaints[number] = [...excluded];
+      } else {
         const lines = contentLines(data.lines),
           markers = questionMarkers(lines);
         for (let index = 0; index < markers.length; index++) {
@@ -89,8 +115,9 @@ export async function semanticPreview(
     questions,
     references,
     missing: [...missing],
+    excluded_paints: excludedPaints,
     not_extracted: [
-      "mathematics",
+      "full notation pipeline",
       "artwork",
       "typography projection",
       "mark schemes",

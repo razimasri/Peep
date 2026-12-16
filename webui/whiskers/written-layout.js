@@ -325,6 +325,7 @@ export class WrittenLayout {
           blocks.map((block) => ({
             ...block,
             text: part.text_overrides.get(block) ?? "",
+            formulas: part.formulas.get(block) ?? [],
           })),
         ]),
       ),

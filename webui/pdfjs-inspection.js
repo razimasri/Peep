@@ -190,7 +190,7 @@ export function pdfjsInspection(file, initialPage) {
       if (stopped) return;
       evidence.structure = preview;
       status.textContent =
-        "Partial JS structure: mathematics, artwork and publication are not extracted.";
+        "Partial JS structure: full notation, artwork and publication remain unavailable.";
       draw();
     } catch (error) {
       if (!stopped)
