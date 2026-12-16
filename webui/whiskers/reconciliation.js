@@ -1,7 +1,7 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. Review candidates alone never authorize activation.
 import { rows } from "./records.js";
-import { verifiedPipeline } from "./versions.js";
+import { verifiedPipeline, versions } from "./versions.js";
 
 function hold(message) {
   const error = new Error(message);
@@ -49,9 +49,29 @@ export function revisionTarget(db, hash, filename) {
 // Called only with a freshly prepared worker result and the locked, hash-
 // matched baseline. This checks policy, never authorizes caller-supplied bytes.
 export function checkRevisionActivation(SQL, baseline, candidate, source) {
+  return checkRevisionImage(SQL, baseline, candidate, source, false);
+}
+
+// Read-only verification of the actual exported bytes, not a save permit.
+export function checkActivatedRevision(SQL, baseline, candidate, source) {
+  return checkRevisionImage(SQL, baseline, candidate, source, true);
+}
+
+function revisionHistory(db, target, excludedRun) {
+  const revisions = rows(db, `SELECT r.* FROM question_revision r JOIN question q ON q.id=r.question_id
+    WHERE q.paper_id=? AND r.extraction_run_id IS NOT ? ORDER BY r.id`, [target.paperId, excludedRun]);
+  const runs = rows(db, "SELECT * FROM extraction_run WHERE document_id=? AND id IS NOT ? ORDER BY id",
+    [target.documentId, excludedRun]);
+  return JSON.stringify([revisions, runs]);
+}
+
+function checkRevisionImage(SQL, baseline, candidate, source, activated) {
+  if (candidate.status !== (activated ? "private_revision_activated" : "revision_candidate") ||
+      candidate.publication?.eligible !== false)
+    hold("Unexpected revision candidate phase.");
   const proof = candidate.verification;
   const current = new SQL.Database(new Uint8Array(baseline));
-  let target;
+  let target, history;
   try {
     current.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
     target = revisionTarget(current, source.sha256, source.name);
@@ -69,6 +89,7 @@ export function checkRevisionActivation(SQL, baseline, candidate, source) {
         JOIN question_revision r ON r.id=p.revision_id JOIN question q ON q.id=r.question_id
         WHERE q.paper_id=? LIMIT 1`, [target.paperId, target.paperId, target.paperId]).length)
       hold("Linked scheme work requires alignment support before activation.");
+    if (activated) history = revisionHistory(current, target, null);
   } finally { current.close(); }
 
   const proposed = new SQL.Database(candidate.image);
@@ -76,14 +97,16 @@ export function checkRevisionActivation(SQL, baseline, candidate, source) {
     proposed.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
     const [run] = rows(proposed, "SELECT * FROM extraction_run WHERE id=? AND document_id=?",
       [proof.runId, source.id]);
-    if (!run || run.state !== candidate.extractionStatus || run.profile_key !== proof.profile ||
+    if (!run || run.state !== candidate.extractionStatus || !run.profile_key || run.profile_key !== proof.profile ||
+        run.profile_version !== "1" || run.importer_version !== "1" ||
+        proof.provider !== "mupdf-" + versions().dependencies["MuPDF.js"] ||
         !proof.pipeline || verifiedPipeline(run, proof.provider) !== proof.pipeline)
       hold("Replacement run or provenance does not match the candidate.");
 
-    const next = rows(proposed, `SELECT q.id,q.source_key,q.printed_label,q.active_revision_id,
+    const next = rows(proposed, `SELECT q.id,q.paper_id,q.origin,q.source_key,q.printed_label,q.active_revision_id,
         r.id AS revision,r.revision_number,r.review_state,r.derivation_run_id
       FROM question_revision r JOIN question q ON q.id=r.question_id
-      WHERE r.extraction_run_id=? AND q.paper_id=?`, [run.id, target.paperId]);
+      WHERE r.extraction_run_id=?`, [run.id]);
     const mappings = new Map(proof.revisions.map(m => [m.questionId, m]));
     const byQuestion = new Map(next.map(r => [r.id, r]));
     const count = target.questions.length;
@@ -91,13 +114,21 @@ export function checkRevisionActivation(SQL, baseline, candidate, source) {
         target.questions.some(q => {
           const link = mappings.get(q.id), row = byQuestion.get(q.id);
           return !link || !row || link.previousRevisionId !== q.previous ||
-            row.active_revision_id !== q.previous || row.revision !== link.candidateRevisionId ||
+            row.paper_id !== target.paperId || row.origin !== q.origin ||
+            row.active_revision_id !== (activated ? row.revision : q.previous) ||
+            row.revision !== link.candidateRevisionId ||
             row.revision_number !== q.revision_number + 1 || row.review_state !== "draft" ||
             row.derivation_run_id !== null || row.source_key !== q.source_key ||
             row.printed_label !== q.printed_label;
         })) hold("Active question revisions or proposed mappings changed.");
     if (run.state !== "succeeded")
       hold("Replacement requires extraction review; previous content kept.");
+    if (activated) {
+      const active = revisionTarget(proposed, source.sha256, source.name);
+      if (active.documentId !== target.documentId || active.paperId !== target.paperId ||
+          active.questions.length !== count || revisionHistory(proposed, target, run.id) !== history)
+        hold("Activated paper or prior revision history changed.");
+    }
     return target;
   } finally { proposed.close(); }
 }

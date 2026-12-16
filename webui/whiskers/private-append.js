@@ -4,7 +4,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { checkRevisionActivation, reconcile, revisionTarget } from "./reconciliation.js";
+import { checkActivatedRevision, checkRevisionActivation, reconcile, revisionTarget } from "./reconciliation.js";
 
 const order = [
   "local_file",
@@ -381,11 +381,13 @@ export async function preparePrivateRevisionActivation(image, data, filename, ad
   const baseline = new Uint8Array(image);
   const candidate = await preparePrivateRevision(baseline, data, filename, adapters, options);
   const proof = candidate.verification;
-  const target = checkRevisionActivation(adapters.SQL, baseline, candidate, {
+  const source = {
     id: candidate.documentId, name: filename, sha256: proof.sourceSha256,
     path: proof.sourcePath, size: proof.sourceSize,
-  });
+  };
+  const target = checkRevisionActivation(adapters.SQL, baseline, candidate, source);
   const db = new adapters.SQL.Database(candidate.image);
+  let activated;
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
     for (const link of proof.revisions) {
@@ -402,16 +404,18 @@ export async function preparePrivateRevisionActivation(image, data, filename, ad
       throw new Error("Revision activation pointer validation failed.");
     validate(db);
     db.run("COMMIT");
-    const activated = db.export();
-    return {
-      ...candidate, image: activated, status: "private_revision_activated",
-      verification: { ...proof, candidateSha256: await digest(activated) },
-      publication: { eligible: false, state: "not_attempted", reason: "Private activation only; not saved." },
-    };
+    activated = db.export();
   } finally {
     // Any failed update/check discards the entire private transaction.
     db.close();
   }
+  const result = {
+    ...candidate, image: activated, status: "private_revision_activated",
+    verification: { ...proof, candidateSha256: await digest(activated) },
+    publication: { eligible: false, state: "not_attempted", reason: "Private activation only; not saved." },
+  };
+  checkActivatedRevision(adapters.SQL, baseline, result, source);
+  return result;
 }
 
 async function prepareCandidate(
