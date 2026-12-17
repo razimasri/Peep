@@ -3,7 +3,7 @@ import { button, element } from "./ui.js";
 // Exploded view: the scope's children float as cards in islands (groups).
 // Drag a card to another island to move it, onto "New island" to split it off,
 // or drag an island's handle onto another island to combine them.
-export function explodeView({ scope, children, islands: initial, region, pageCanvas, scale, apply }) {
+export function explodeView({ scope, children, islands: initial, region, inkOf, apply }) {
   const dialog = element("dialog", "", "debug-explode");
   const body = element("div", "", "dialog-body");
   const board = element("div", "", "debug-islands");
@@ -11,11 +11,8 @@ export function explodeView({ scope, children, islands: initial, region, pageCan
   let dragging = null, fresh = 0;
   const cards = new Map(children.map(o => [o, card(o)]));
   function card(o) {
-    const [x0,y0,x1,y1] = region(o);
-    // A bare rendered chunk of the page; position is set per island in render().
+    // Transparent canvas redrawn from the overlay's vector ink in render().
     const node = element("canvas", "", "debug-chunk");
-    node.width = Math.max(1, (x1-x0)*scale); node.height = Math.max(1, (y1-y0)*scale);
-    node.getContext("2d").drawImage(pageCanvas, x0*scale, y0*scale, node.width, node.height, 0, 0, node.width, node.height);
     node.title = o.label || o.id;
     node.draggable = true;
     node.ondragstart = e => { dragging = { card:o }; e.dataTransfer.setData("text/plain",""); e.stopPropagation(); };
@@ -62,6 +59,11 @@ export function explodeView({ scope, children, islands: initial, region, pageCan
         const [x0,y0,x1,y1] = boxes[i], node = cards.get(o);
         Object.assign(node.style, { left: (x0-l)*k + "px", top: (y0-t)*k + "px",
           width: (x1-x0)*k + "px", height: (y1-y0)*k + "px" });
+        const d = k * devicePixelRatio * 2, ctx = node.getContext("2d");
+        node.width = Math.max(1, Math.ceil((x1-x0)*d)); node.height = Math.max(1, Math.ceil((y1-y0)*d));
+        ctx.setTransform(d,0,0,d,-x0*d,-y0*d);
+        ctx.beginPath(); ctx.rect(x0,y0,x1-x0,y1-y0); ctx.clip();
+        inkOf(o, ctx);
         items.append(node);
       });
       node.append(handle, items);

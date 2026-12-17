@@ -163,8 +163,7 @@ export function debugCorrections(file, revision, view, canvas) {
         if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
         island.members.push(o);
       }
-      explodeView({ scope, children, islands, region, pageCanvas: view.querySelector("canvas"),
-        scale: canvas.getContext("2d").getTransform().a, apply: final => applyIslands(children, final, region) });
+      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, apply: final => applyIslands(children, final, region) });
     },
     edit(o, overlaps, anchor) {
       if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);

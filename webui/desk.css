@@ -633,6 +633,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-island.over { border-color: #c2410c; transform: scale(1.03); background: #ffedd5; }
 .debug-island-cards { position: relative; }
 .debug-chunk { position: absolute; cursor: grab; border-radius: 2px; }
+.debug-chunk:hover { background: #c2410c14; }
 .debug-chunk:hover { outline: 2px solid #c2410c; outline-offset: 1px; }
 .debug-island-new { display: grid; place-items: center; min-height: 6rem; color: var(--muted); border-style: dashed; background: transparent; }
 .debug-islands.dragging .debug-chunk { pointer-events: none; }
