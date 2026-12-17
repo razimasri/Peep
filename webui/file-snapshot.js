@@ -9,7 +9,7 @@ export async function readFileSnapshot(getFile, description, { bytes = false } =
       return bytes ? data : new Blob([data], { type: file.type });
     } catch (error) {
       if (!['NotReadableError', 'InvalidStateError'].includes(error.name)) throw error;
-      if (attempt === 2) throw new Error(`Could not read ${description} because its disk state changed. Let the folder finish syncing and retry.`, { cause: error });
+      if (attempt === 4) throw new Error(`Could not read ${description} because its disk state changed. Let the folder finish syncing and retry.`, { cause: error });
       await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
     }
   }

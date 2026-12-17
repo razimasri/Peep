@@ -93,12 +93,15 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     throw new Error("Close the library in its original application before copying it.");
   }
   const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
-  let snapshot = dbHandle ? await dbHandle.getFile() : file;
+  let snapshot = file;
   let database;
   let generation = 0;
   let closed = false;
   try {
-    database = new SQL.Database(new Uint8Array(await snapshot.arrayBuffer()));
+    // Retry like reload(): a sync client may replace the file mid-read.
+    const opened = dbHandle ? await readFileSnapshot(async () => (snapshot = await dbHandle.getFile()),
+      "library database", { bytes: true }) : await snapshot.arrayBuffer();
+    database = new SQL.Database(new Uint8Array(opened));
     database.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
     if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length) {
       throw new Error("This library uses separate files. Create a new library and re-import the sources.");
