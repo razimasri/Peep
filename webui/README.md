@@ -21,7 +21,8 @@ a module worker (`js-extraction-worker.js`) runs Whiskers (`whiskers/`) for
 identification, extraction and private candidate preparation.
 `library-storage.js` and `revision-preflight.js` verify the repository and commit
 the selected folder's SQLite file. `whiskers.js` schedules background
-maintenance. `browse-questions.js` supplies the list, revision details and
+maintenance. `library-worker.js` owns the open database, through `library-client.js` on
+the page and `sqlite.js` for reading it in pieces. `browse-questions.js` supplies the list, revision details and
 materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
@@ -190,8 +191,8 @@ paper or series link.
 
 After **Saved to library**, the complete folder can be reopened by Peep.
 Finish jobs and close other writers before backing up, moving or switching apps.
-Copy `database/bank.sqlite` and `repository/` to back up the library. This storage format requires a
-new library; re-import source documents from older libraries. Use **Open existing
+Copy `database/bank.sqlite` and `repository/` together to back up the library:
+figures are files in `repository/assets/figures/`. Libraries that hold figures in the database still open. Use **Open existing
 library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.

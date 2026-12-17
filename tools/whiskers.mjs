@@ -4,29 +4,22 @@
 // Neither command merges a bank or claims the migration is complete.
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { pathToFileURL, fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+import { openSqlite } from "../webui/sqlite.js";
 import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
 import { extractDocument } from "../webui/whiskers/extract.js";
 import { preparePrivateAppend, preparePrivateRevision } from "../webui/whiskers/private-append.js";
 let referenceIndex;
-let sqlite;
 const referenceData = () =>
   (referenceIndex ??= readFile(
     new URL("../webui/whiskers/cambridge_syllabi.json", import.meta.url),
     "utf8",
   ).then(JSON.parse));
-async function sqliteModule() {
-  const initialize = createRequire(import.meta.url)(
-    "../webui/vendor/sql.js/sql-wasm.js",
-  );
-  return (sqlite ??= initialize({
-    locateFile: (name) =>
-      fileURLToPath(new URL("../webui/vendor/sql.js/" + name, import.meta.url)),
-  }));
-}
+const sqliteModule = async () => openSqlite({
+  wasm: await readFile(new URL("../webui/vendor/sqlite-wasm-3.55.0/sqlite3.wasm", import.meta.url)),
+});
 
 async function extractionAdapters() {
   const [schema, syllabusIndex, SQL] = await Promise.all([

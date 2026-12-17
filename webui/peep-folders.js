@@ -1,25 +1,11 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { scan } from "./whiskers/maintenance.js";
-import { readBank, readQuestion } from "./browse-questions.js";
+import { LibraryClient } from "./library-client.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
-import { readFileSnapshot } from "./file-snapshot.js";
 
 const $ = (id) => document.getElementById(id);
-let sqlite;
-
-export function openSqlite() {
-  sqlite ??= window.initSqlJs({
-    locateFile: (name) => new URL("./vendor/sql.js/" + name, import.meta.url).href,
-  }).catch((error) => {
-    sqlite = undefined;
-    throw error;
-  });
-  return sqlite;
-}
-
 function settings(key, value) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("peep", 1);
@@ -79,7 +65,6 @@ function chooseDatabase(entries) {
 }
 
 async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries) }) {
-  const SQL = await openSqlite();
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -93,23 +78,29 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     throw new Error("Close the library in its original application before copying it.");
   }
   const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
-  let snapshot = file;
-  // The file the open database was read from. A checkpoint moves snapshot only.
-  let loaded;
-  let database;
+  const library = new LibraryClient();
   let generation = 0;
   let closed = false;
-  try {
-    // Retry like reload(): a sync client may replace the file mid-read.
-    const opened = dbHandle ? await readFileSnapshot(async () => (snapshot = await dbHandle.getFile()),
-      "library database", { bytes: true }) : await snapshot.arrayBuffer();
-    database = new SQL.Database(new Uint8Array(opened));
-    loaded = snapshot;
-    database.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-    if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length) {
-      throw new Error("This library uses separate files. Create a new library and re-import the sources.");
+  // A sync client can replace the file between reads. Look again before failing.
+  async function settled(operation) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await operation(); }
+      catch (error) {
+        if (error.name !== "LibraryChanged" || !dbHandle || closed || attempt === 4) throw error;
+        await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+      }
     }
-    const contents = readBank(database);
+  }
+  const view = (type, request) => settled(async () => {
+    try { return await library.ask(type, request); }
+    catch (error) {
+      if (error.name === "LibraryChanged" && dbHandle && !closed) await library.ask("rebase", { file: await dbHandle.getFile() });
+      throw error;
+    }
+  });
+  try {
+    const contents = await settled(async () => library.ask("open", { file: dbHandle ? await dbHandle.getFile() : file }));
+    await library.ask("accept");
     let id;
     let storageIssue;
     if (handle) {
@@ -119,64 +110,42 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
-      // verified: the file and bytes a publisher has just read back and hashed.
-      async reload(expectedDigest, visibleQuestion, verified) {
+      // published: the file a publisher has just saved and checked.
+      async reload(visibleQuestion, published) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        let published = verified?.file;
-        const bytes = verified?.bytes ?? await readFileSnapshot(async () => {
-          published = await dbHandle.getFile();
-          return published;
-        }, "saved library database", { bytes: true });
-        if (expectedDigest && !verified && await digest(bytes) !== expectedDigest) throw new Error("Library changed before reload.");
+        const contents = await settled(async () => library.ask("open", { file: published ?? await dbHandle.getFile() }));
         if (requested !== generation || closed) return;
-        const next = new SQL.Database(new Uint8Array(bytes));
-        try {
-          next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-          const contents = readBank(next);
-          // Sample after asynchronous reads so intervening navigation wins.
-          // Verify the historical detail before retiring the old snapshot.
-          const pin = visibleQuestion?.();
-          if (pin) {
-            const owner = next.exec("SELECT question_id FROM question_revision WHERE id=?", [pin.revision])[0]?.values[0]?.[0];
-            if (pin.bank !== this || owner == null || pin.key !== "saved:" + owner)
-              throw new Error("The visible question revision no longer matches this library.");
-            readQuestion(next, pin.revision);
-          }
-          Object.assign(this, contents);
-        } catch (error) { next.close(); throw error; }
-        database.close();
-        database = next;
-        snapshot = loaded = published;
+        // Sample after the slow read so intervening navigation wins.
+        const pin = visibleQuestion?.();
+        if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
+        await library.ask("accept", { pin: pin && { key: pin.key, revision: pin.revision } });
+        Object.assign(this, contents);
         return true;
       },
-      updateSnapshot(file) {
-        if (!closed) {
-          snapshot = file;
-          generation++;
-        }
+      // A save that changed nothing on view.
+      rebase: file => library.ask("rebase", { file }),
+      ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
+      assessVersions: async () => (await view("plan", {})).candidates,
+      plan(file, options) {
+        let latest = file;
+        return settled(async () => {
+          const planned = latest ?? await dbHandle.getFile();
+          latest = undefined;
+          return library.ask("plan", { file: planned, options });
+        });
       },
-      ...contents, files: bankFiles(handle, entries, path => {
-        if (closed) return null;
-        const value = database.exec(`SELECT f.media_type,c.content FROM local_file f
-          JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0]?.values?.[0];
-        return value ? { mediaType: value[0], image: value[1] } : null;
-      }),
-      assessVersions: async () => scan(database),
-      // Runs a read against the open database if it still matches the saved file.
-      readCurrent(file, read) {
-        return !closed && loaded.size === file.size && loaded.lastModified === file.lastModified
-          ? { result: read(database) } : null;
-      },
+      prepareFailure: (file, candidate, message) => library.ask("fail", { file, candidate, message }),
+      prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
-      readQuestion: (revision) => readQuestion(database, revision),
-      readDebugRevision: (documentId, revision) => readQuestion(database, revision, documentId),
-      close() { closed = true; database.close(); databaseClient.cancel(); },
+      readQuestion: (revision) => view("question", { revision }),
+      readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),
+      close() { closed = true; library.close(); databaseClient.cancel(); },
     };
   } catch (error) {
     databaseClient.cancel();
-    database?.close();
+    library.close();
     throw new Error("Could not open " + file.name + " as a Peep library. " + error.message);
   }
 }
@@ -271,16 +240,12 @@ async function initializeFolder(folder) {
       }
     } else throw new Error("Choose an empty folder for a new library. This folder contains " + entry.name + ".");
   }
-  const [SQL, response] = await Promise.all([openSqlite(), fetch(new URL("./question_bank.sql", import.meta.url))]);
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
   if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const database = new SQL.Database();
+  const library = new LibraryClient();
   let contents;
-  try {
-    database.run(await response.text());
-    contents = database.export();
-  } finally {
-    database.close();
-  }
+  try { contents = await library.ask("create", { schema: await response.text() }); }
+  finally { library.close(); }
   await folder.getDirectoryHandle("import", { create: true });
   await folder.getDirectoryHandle("repository", { create: true });
   const directory = await folder.getDirectoryHandle("database", { create: true });

@@ -4,6 +4,7 @@ import { expandArchive } from "./whiskers/archive.js";
 import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
 import { versions } from "./whiskers/versions.js";
+import { fileSource, openSqlite } from "./sqlite.js";
 const readCover = async (data) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data);
 
@@ -74,7 +75,7 @@ self.onmessage = ({ data: request }) => {
           );
         const [{ openMupdfEvidence }, SQL, syllabusIndex] = await Promise.all([
           import("./whiskers/mupdf-evidence.js"),
-          self.loadWhiskersSqlite(),
+          openSqlite(),
           references(),
         ]);
         schema ??= fetch(
@@ -99,9 +100,7 @@ self.onmessage = ({ data: request }) => {
           const { preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
             type === "prepare_private_revision" ? preparePrivateRevision : preparePrivateAppend;
-          // Moving the buffer out frees it now, not at some later collection.
-          adapters.releaseImage = () => { structuredClone(request.image, { transfer: [request.image] }); };
-          result = await prepare(new Uint8Array(request.image), new Uint8Array(request.data),
+          result = await prepare(fileSource(request.library), new Uint8Array(request.data),
             request.filename, adapters, request.options, request.reviewed);
         } else result = await extractDocument(
           new Uint8Array(request.data),
@@ -158,7 +157,7 @@ self.onmessage = ({ data: request }) => {
             " is not implemented. Select the Python reference explicitly.",
         );
       }
-      postMessage({ api_version: 1, id, type: "result", result }, result?.image ? [result.image.buffer] : []);
+      postMessage({ api_version: 1, id, type: "result", result }, [...result?.changes?.ranges ?? [], ...result?.figures ?? []].map(({ bytes }) => bytes.buffer));
     } catch (error) {
       postMessage({
         api_version: 1,

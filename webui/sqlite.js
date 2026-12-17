@@ -1,0 +1,240 @@
+// SQLite over a library that is read in pieces, never loaded whole. Changes stay
+// in memory as whole pages until the host writes them to the saved file. Runs in
+// workers and Node; file access arrives as a source of bytes.
+import { t as initialize } from "./vendor/sqlite-wasm-3.55.0/sqlite3.mjs";
+
+const BLOCK = 65536;
+// Sequential reads fetch up to this many blocks at once.
+const AHEAD = 64;
+
+class PagedFile {
+  constructor({ size, read }, cacheBytes) {
+    this.readSource = read;
+    this.sourceSize = this.baseSize = this.size = size;
+    this.limit = Math.max(AHEAD * 2, Math.ceil(cacheBytes / BLOCK));
+    this.blocks = new Map();
+    this.pages = new Map();
+    this.pageSize = 0;
+    this.ahead = 1;
+    this.next = -1;
+  }
+  block(index) {
+    let block = this.blocks.get(index);
+    if (block) {
+      this.blocks.delete(index);
+      this.blocks.set(index, block);
+      return block;
+    }
+    const wanted = index;
+    if (this.whole) {
+      index -= index % AHEAD;
+      this.ahead = AHEAD;
+    } else {
+      this.ahead = index === this.next ? Math.min(this.ahead * 2, AHEAD) : 1;
+      this.next = index + this.ahead;
+    }
+    const start = index * BLOCK;
+    const length = Math.min(this.ahead * BLOCK, this.sourceSize - start);
+    const bytes = this.readSource(start, length);
+    if (bytes.length !== length) throw new Error("The library file could not be read completely.");
+    for (let i = 0; i * BLOCK < length; i++)
+      if (!this.blocks.has(index + i)) this.blocks.set(index + i,
+        // A view would keep its whole chunk alive; during a scan all of it is wanted.
+        this.whole ? bytes.subarray(i * BLOCK, (i + 1) * BLOCK) : bytes.slice(i * BLOCK, (i + 1) * BLOCK));
+    block = this.blocks.get(wanted);
+    const limit = this.whole ? Math.max(this.limit, AHEAD * 8) : this.limit;
+    for (const key of this.blocks.keys()) {
+      if (this.blocks.size <= limit) break;
+      if (key !== wanted) this.blocks.delete(key);
+    }
+    return block;
+  }
+  // Fills target; returns false when the request passes the end of the file.
+  read(target, offset) {
+    let done = 0;
+    while (done < target.length) {
+      const at = offset + done;
+      const start = this.pageSize ? at - at % this.pageSize : -1;
+      const page = this.pageSize ? this.pages.get(start) : undefined;
+      let part;
+      if (page) part = page.subarray(at - start);
+      else if (at < this.baseSize) {
+        const index = Math.floor(at / BLOCK);
+        const end = Math.min((index + 1) * BLOCK, this.baseSize, this.pageSize ? start + this.pageSize : Infinity);
+        part = this.block(index).subarray(at - index * BLOCK, end - index * BLOCK);
+      } else if (at < this.size) part = new Uint8Array(Math.min(this.size - at, target.length - done));
+      else { target.fill(0, done); return false; }
+      part = part.subarray(0, target.length - done);
+      target.set(part, done);
+      done += part.length;
+    }
+    return true;
+  }
+  write(bytes, offset) {
+    this.pageSize ||= bytes.length;
+    if (bytes.length !== this.pageSize || offset % this.pageSize) throw new Error("Unexpected partial page write.");
+    this.pages.set(offset, bytes.slice());
+    this.size = Math.max(this.size, offset + bytes.length);
+  }
+  truncate(size) {
+    for (const offset of this.pages.keys()) if (offset >= size) this.pages.delete(offset);
+    this.baseSize = Math.min(this.baseSize, size);
+    this.size = size;
+  }
+  // Changed ranges in file order, with neighbouring pages joined.
+  changes() {
+    const offsets = [...this.pages.keys()].sort((a, b) => a - b);
+    const ranges = [];
+    for (let i = 0; i < offsets.length;) {
+      let end = i + 1;
+      while (end < offsets.length && offsets[end] === offsets[end - 1] + this.pageSize && end - i < 2048) end++;
+      const bytes = new Uint8Array((end - i) * this.pageSize);
+      for (let j = i; j < end; j++) bytes.set(this.pages.get(offsets[j]), (j - i) * this.pageSize);
+      ranges.push({ offset: offsets[i], bytes });
+      i = end;
+    }
+    return { size: this.size, ranges };
+  }
+}
+
+// Databases use in-memory journals, so this VFS only ever opens library files.
+function installPagedVfs({ capi, wasm, vfs }) {
+  const named = new Map();
+  const opened = new Map();
+  const io = new capi.sqlite3_io_methods();
+  io.$iVersion = 1;
+  const methods = new capi.sqlite3_vfs();
+  const standard = new capi.sqlite3_vfs(capi.sqlite3_vfs_find(null));
+  methods.$iVersion = 2;
+  methods.$szOsFile = capi.sqlite3_file.structInfo.sizeof;
+  methods.$mxPathname = 512;
+  methods.$xRandomness = standard.$xRandomness;
+  methods.$xSleep = standard.$xSleep;
+  const guard = (code, operation) => (pointer, ...args) => {
+    const file = opened.get(pointer);
+    try { return operation(file, ...args) ?? 0; }
+    catch (error) { file.error = error; return code; }
+  };
+  const view = (pointer, length) => wasm.heap8u().subarray(Number(pointer), Number(pointer) + length);
+  vfs.installVfs({
+    io: { struct: io, methods: {
+      xClose: pointer => { opened.delete(pointer); return 0; },
+      xRead: guard(capi.SQLITE_IOERR_READ, (file, target, length, offset) =>
+        file.read(view(target, length), Number(offset)) ? 0 : capi.SQLITE_IOERR_SHORT_READ),
+      xWrite: guard(capi.SQLITE_IOERR_WRITE, (file, source, length, offset) => file.write(view(source, length), Number(offset))),
+      xTruncate: guard(capi.SQLITE_IOERR_TRUNCATE, (file, size) => file.truncate(Number(size))),
+      xSync: () => 0,
+      xFileSize: guard(capi.SQLITE_IOERR_FSTAT, (file, out) => { wasm.poke64(out, BigInt(file.size)); }),
+      xLock: () => 0,
+      xUnlock: () => 0,
+      xCheckReservedLock: (pointer, out) => { wasm.poke32(out, 0); return 0; },
+      xFileControl: () => capi.SQLITE_NOTFOUND,
+      xSectorSize: () => 4096,
+      xDeviceCharacteristics: () => 0,
+    } },
+    vfs: { struct: methods, name: "peep-paged", methods: {
+      xOpen(_, name, pointer, flags, outFlags) {
+        const file = name && named.get(wasm.cstrToJs(name));
+        if (!file) return capi.SQLITE_CANTOPEN;
+        const handle = new capi.sqlite3_file(pointer);
+        handle.$pMethods = io.pointer;
+        handle.dispose();
+        opened.set(pointer, file);
+        if (outFlags) wasm.poke32(outFlags, flags);
+        return 0;
+      },
+      xDelete: () => 0,
+      xAccess(_, name, flags, out) { wasm.poke32(out, named.has(wasm.cstrToJs(name)) ? 1 : 0); return 0; },
+      xFullPathname(_, name, size, out) { return wasm.cstrncpy(out, name, size) < size ? 0 : capi.SQLITE_CANTOPEN; },
+      xGetLastError: () => 0,
+    } },
+  });
+  return named;
+}
+
+let pending;
+// wasm: the engine's bytes, for hosts that cannot fetch it beside this module.
+export function openSqlite({ wasm } = {}) {
+  return pending ??= load(wasm).catch(error => { pending = undefined; throw error; });
+}
+
+async function load(wasm) {
+  const sqlite = await initialize({ print() {}, printErr() {}, ...(wasm && {
+    instantiateWasm: (imports, done) => {
+      WebAssembly.instantiate(wasm, imports).then(({ instance }) => done(instance));
+      return {};
+    },
+  }) });
+  const files = installPagedVfs(sqlite);
+  let sequence = 0;
+  // source: nothing for an empty private database, bytes, or { size, read }.
+  class Database {
+    constructor(source, { cacheBytes = 16 << 20 } = {}) {
+      if (source instanceof Uint8Array) {
+        const bytes = source;
+        source = { size: bytes.length, read: (offset, length) => bytes.subarray(offset, offset + length) };
+      }
+      if (source) {
+        this.name = "/library-" + ++sequence;
+        this.file = new PagedFile(source, cacheBytes);
+        files.set(this.name, this.file);
+      }
+      try {
+        this.db = new sqlite.oo1.DB({ filename: this.name ?? ":memory:", flags: "c", vfs: this.name ? "peep-paged" : undefined });
+        this.run("PRAGMA journal_mode=MEMORY; PRAGMA temp_store=MEMORY");
+      } catch (error) { this.close(); throw error; }
+    }
+    execute(options) {
+      if (this.file) this.file.error = undefined;
+      try { this.db.exec(options); }
+      catch (error) {
+        const cause = this.file?.error;
+        if (!cause) throw error;
+        const failure = new Error("The library file changed or could not be read. Try again.", { cause });
+        failure.name = "LibraryChanged";
+        throw failure;
+      }
+    }
+    run(sql, params) {
+      this.execute({ sql, bind: params?.length ? params : undefined });
+      return this;
+    }
+    // One entry per query that returned rows, as the shared readers expect.
+    exec(sql, params) {
+      const columns = [], values = [];
+      this.execute({ sql, bind: params?.length ? params : undefined, rowMode: "array", resultRows: values, columnNames: columns });
+      return values.length ? [{ columns, values }] : [];
+    }
+    // For checks that visit every page, though not in file order: many small
+    // reads are slow in a browser, so fetch large pieces while they run.
+    scan(operation) {
+      if (!this.file) return operation();
+      this.file.whole = true;
+      try { return operation(); }
+      finally {
+        this.file.whole = false;
+        this.file.blocks.clear();
+      }
+    }
+    getRowsModified() { return this.db.changes(); }
+    changes() { return this.file.changes(); }
+    export() {
+      if (!this.file) return sqlite.capi.sqlite3_js_db_export(this.db);
+      const image = new Uint8Array(this.file.size);
+      this.file.read(image, 0);
+      return image;
+    }
+    close() {
+      this.db?.close();
+      this.db = undefined;
+      files.delete(this.name);
+    }
+  }
+  return { Database };
+}
+
+// A File read on demand. Workers only: pages cannot read files synchronously.
+export function fileSource(file) {
+  const reader = new FileReaderSync();
+  return { size: file.size, read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length))) };
+}

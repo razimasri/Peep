@@ -218,7 +218,8 @@ function debuggerOverlayControl(source, question, originalPage) {
       if (!dialog.open) return;
       if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
       if (!dialog.open) return;
-      const revision = bank.readDebugRevision(source.id, question.revision);
+      const revision = await bank.readDebugRevision(source.id, question.revision);
+      if (!dialog.open) return;
       inspection = pdfjsInspection(file, originalPage, revision);
       body.append(inspection.panel);
       if (revision) {
@@ -556,7 +557,7 @@ function clearPreview() {
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
 }
 
-function preview(question) {
+async function preview(question) {
   whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
   if (questionDetail?.question.key === question.key) question = questionDetail.question;
@@ -587,7 +588,7 @@ function preview(question) {
   $("question-parts").replaceChildren();
   try {
     const bank = saved;
-    const detail = spatialQuestion(bank.readQuestion(question.revision));
+    const detail = spatialQuestion(await bank.readQuestion(question.revision));
     if (sequence !== renderSequence || bank !== saved) return;
     questionDetail = { question, detail };
     if (detail.parts.length) {

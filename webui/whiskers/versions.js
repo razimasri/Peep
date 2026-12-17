@@ -77,7 +77,7 @@ export function versions() {
     dependencies: {
       "PDF.js": "6.5.438",
       "MuPDF.js": "1.28.6",
-      "sql.js": "bundled",
+      "SQLite WASM": "3.55.0",
     },
   };
 }

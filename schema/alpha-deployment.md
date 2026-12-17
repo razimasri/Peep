@@ -9,7 +9,7 @@ the owner will adjust environment branch restrictions manually if needed.
 ## Build and paths
 
 Run `node tools/build_alpha.mjs`. It packages tracked browser assets (including
-the JS worker/bootstrap, MuPDF WASM, PDF.js worker, sql.js WASM, fonts, references
+the JS worker/bootstrap, MuPDF WASM, PDF.js worker, SQLite WASM, fonts, references
 and notices), copies the canonical schema to both browser schema locations,
 checks required assets and downloads/checks the pinned MuPDF corresponding source.
 For an offline build, pass `--mupdf-source /absolute/path/mupdf-1.28.6-source.tar.gz`.
@@ -62,7 +62,8 @@ Source and package references are in the retained vendor source notice. MuPDF's
 [official licensing FAQ](https://mupdfjs.readthedocs.io/en/latest/faq/index.html)
 explains the AGPL/commercial alternatives; Peep uses the AGPL route.
 
-PDF.js retains Apache-2.0 notices; sql.js, fflate and KaTeX retain MIT notices.
+PDF.js and the SQLite WASM package retain Apache-2.0 notices; fflate and KaTeX
+retain MIT notices. SQLite itself is public domain.
 STIX and Peep Exam Sans retain OFL notices. Nimbus retains AGPL/font-exception
 notices and its upstream source link. Unicode-derived data retains the PSF notice.
 The original vendor files/notices are copied, not minified or stripped by the build.

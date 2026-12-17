@@ -51,7 +51,7 @@ if (hash(wasm) !== "931bc5fd7bda904582289e4f1428d0c89d95a90d2bba0be99a773cdbb446
 // including build instructions, notices, canonical schema and font sources.
 execFileSync("git", ["archive", "--format=tar.gz", "--output=" + join(sourceDir, "peep.tar.gz"), commit], { cwd: root });
 for (const required of ["js-extraction-bootstrap.js", "js-extraction-worker.js", "debug-corrections.js",
-  "vendor/sql.js/sql-wasm.js", "vendor/sql.js/sql-wasm.wasm", "vendor/sql.js/LICENSE",
+  "library-worker.js", "vendor/sqlite-wasm-3.55.0/sqlite3.mjs", "vendor/sqlite-wasm-3.55.0/sqlite3.wasm", "vendor/sqlite-wasm-3.55.0/LICENSE.md",
   "vendor/mupdf-1.28.6/dist/mupdf.js", "vendor/mupdf-1.28.6/dist/mupdf-wasm.js",
   "vendor/mupdf-1.28.6/LICENSE", "vendor/mupdf-1.28.6/PEEP-SOURCE.md",
   "vendor/pdfjs-6.5.438/pdf.worker.min.mjs", "vendor/pdfjs-6.5.438/LICENSE",

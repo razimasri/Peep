@@ -12,7 +12,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./js-extraction-bootstrap.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "private-revision-activation");
+    url.searchParams.set("transport", "paged-library");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
@@ -50,22 +50,21 @@ export class ExtractionClient {
     });
   }
 
-  preparePrivateAppend(image, file, options = {}) {
-    return this.preparePrivateCandidate("prepare_private_append", image, file, options);
+  preparePrivateAppend(library, file, options = {}) {
+    return this.preparePrivateCandidate("prepare_private_append", library, file, options);
   }
-  preparePrivateRevision(image, file, options = {}) {
-    return this.preparePrivateCandidate("prepare_private_revision", image, file, options);
+  preparePrivateRevision(library, file, options = {}) {
+    return this.preparePrivateCandidate("prepare_private_revision", library, file, options);
   }
-  preparePrivateRevisionActivation(image, file, options = {}, reviewed = false) {
-    return this.preparePrivateCandidate("prepare_private_revision_activation", image, file, options, reviewed);
+  preparePrivateRevisionActivation(library, file, options = {}, reviewed = false) {
+    return this.preparePrivateCandidate("prepare_private_revision_activation", library, file, options, reviewed);
   }
-  // Takes ownership of an ArrayBuffer image: a library can be hundreds of megabytes.
-  async preparePrivateCandidate(type, image, file, options, reviewed = false) {
+  // library: the saved database File, which the worker reads in pieces.
+  async preparePrivateCandidate(type, library, file, options, reviewed = false) {
     const generation = this.generation;
-    const copy = image instanceof ArrayBuffer ? image : new Uint8Array(image).slice().buffer;
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
-    return this.request(type, { image: copy, data, filename: file.name, options, reviewed }, [copy, data]);
+    return this.request(type, { library, data, filename: file.name, options, reviewed }, [data]);
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }

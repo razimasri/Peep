@@ -9,6 +9,19 @@ function hold(message) {
   throw error;
 }
 
+// Figure bytes in older libraries are most of the file and are only ever
+// deleted. Unless this connection did so, their stored pages are untouched and
+// are left out; every other table and index is checked on each save.
+const figuresRemoved = new WeakSet();
+export function soundDatabase(db) {
+  const ok = check => JSON.stringify(db.exec(check)[0]?.values) === '[["ok"]]';
+  return db.scan(() => {
+    if (figuresRemoved.has(db) || !rows(db, "SELECT 1 FROM file_content LIMIT 1").length) return ok("PRAGMA integrity_check");
+    return rows(db, "SELECT name FROM main.sqlite_schema WHERE type='table' AND name<>'file_content'")
+      .every(({ name }) => ok(`PRAGMA integrity_check("${name}")`));
+  });
+}
+
 export function revisionTarget(db, hash, filename) {
   const matches = rows(db, `SELECT d.id,d.original_filename,pd.paper_id
     FROM local_file f JOIN document d ON d.file_id=f.id
@@ -51,24 +64,6 @@ export function revisionTarget(db, hash, filename) {
   return { documentId, paperId, questions };
 }
 
-// Called only with a freshly prepared worker result and the locked, hash-
-// matched baseline. This checks policy, never authorizes caller-supplied bytes.
-export function checkRevisionActivation(SQL, baseline, candidate, source) {
-  if (candidate.status !== "revision_candidate" || candidate.publication?.eligible !== false)
-    hold("Unexpected revision candidate phase.");
-  function inspect(image, read) {
-    const db = new SQL.Database(image instanceof Uint8Array ? image : new Uint8Array(image));
-    try {
-      db.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-      return read(db);
-    } finally { db.close(); }
-  }
-  const before = inspect(baseline, db => revisionBaseline(db, source));
-  if (candidate.documentId !== source.id) hold("Original or extraction history changed.");
-  inspect(candidate.image, db => checkRevision(db, before, candidate.verification, candidate.extractionStatus, source, false));
-  return before.target;
-}
-
 // Undo one replacement in an open private image. Only pointers move: both
 // revisions stay, and the run records that its result was rejected.
 export function revertActivation(db, proof) {
@@ -80,8 +75,7 @@ export function revertActivation(db, proof) {
   }
   db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_revert',json('true')) WHERE id=?",
     [proof.runId]);
-  if (db.getRowsModified() !== 1 || db.exec("PRAGMA foreign_key_check").length ||
-      JSON.stringify(db.exec("PRAGMA integrity_check")[0]?.values) !== '[["ok"]]')
+  if (db.getRowsModified() !== 1 || db.exec("PRAGMA foreign_key_check").length || !soundDatabase(db))
     throw new Error("Revert failed library validation.");
   db.run("COMMIT");
 }
@@ -137,9 +131,10 @@ export function pruneRevisions(db, proof) {
         WHERE media_type LIKE 'image/%' AND relative_path LIKE 'assets/figures/%');
       DELETE FROM old_file WHERE NOT (1${unused("local_file", "file_content")})`);
     figures = rows(db, `SELECT relative_path AS path FROM local_file WHERE id IN (SELECT id FROM old_file)
-      AND id NOT IN (SELECT file_id FROM file_content)`).map(row => row.path);
-    db.run(`DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file);
-      DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
+      AND NOT EXISTS (SELECT 1 FROM file_content WHERE file_id=local_file.id)`).map(row => row.path);
+    db.run("DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file)");
+    if (db.getRowsModified()) figuresRemoved.add(db);
+    db.run(`DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
       DROP TABLE old_file; DROP TABLE old_region; DROP TABLE old_block; DROP TABLE old_part`);
   }
   db.run("DROP TABLE old_revision; COMMIT; PRAGMA foreign_keys=ON");

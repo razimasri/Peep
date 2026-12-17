@@ -1,0 +1,29 @@
+// Page side of the library worker.
+export class LibraryClient {
+  constructor() {
+    this.sequence = 0;
+    this.pending = new Map();
+    this.worker = new Worker(new URL("./library-worker.js", import.meta.url), { type: "module" });
+    this.worker.onmessage = ({ data }) => {
+      const pending = this.pending.get(data.id);
+      this.pending.delete(data.id);
+      if (data.error) pending?.reject(Object.assign(new Error(data.error.message), { name: data.error.name }));
+      else pending?.resolve(data.result);
+    };
+    this.worker.onerror = event => this.close(event.message || "The library worker failed to load.");
+  }
+  ask(type, request = {}) {
+    if (this.closed) return Promise.reject(new Error(this.closed));
+    const id = ++this.sequence;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ id, type, ...request });
+    });
+  }
+  close(message = "The library was closed.") {
+    this.closed = message;
+    this.worker.terminate();
+    for (const { reject } of this.pending.values()) reject(new Error(message));
+    this.pending.clear();
+  }
+}

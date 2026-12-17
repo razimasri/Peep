@@ -32,24 +32,29 @@ All writes go through one of three guarded paths in `webui/`:
 
 Each follows the same steps:
 
-1. Hash the original and read the current database as the baseline.
-2. In the extraction worker, copy the baseline into a private image, check its
+1. Hash the original and note the saved database file as the baseline.
+2. In a worker, open the baseline and read it in pieces. Changes stay in memory
+   as private pages. Check its
    schema against the canonical schema, project the new records, and validate
    foreign keys and integrity. An unknown schema, conflicting identity or
    protected content stops here; the library is unchanged.
 3. Under the Web Lock `peep-library:<bank>`, open an exclusive writable stream,
-   check for SQLite sidecars, confirm the database still matches the baseline,
+   check for SQLite sidecars, confirm the file is still the baseline (same size and modification time),
    and re-verify the original in `repository/`.
-4. Save new figure files, which are harmless if the next step fails. Write the
-   candidate and close the stream (the commit point), then confirm
-   the saved bytes match the candidate. Only then remove the intake copy and
+4. Save new figure files, which are harmless if the next step fails. Write
+   only the changed pages and close the stream (the commit point), then read
+   those pages back and confirm they match. Only then remove the intake copy and
    reload the view. Figure files that only a removed revision used are then deleted.
 5. A failure before close leaves the previous database. If the outcome of
    close is uncertain, Peep reports it and requires reopening the library
    before further writes.
 
-Peep uses a user-selected folder as the durable location and a read-only
-sql.js snapshot for browsing; browsing never sees an unpublished candidate.
+Peep uses a user-selected folder as the durable location. `library-worker.js`
+holds the only open view and answers questions from the page; `sqlite.js` reads
+4 KB pages from the saved file as SQLite asks for them, with a small cache, so
+memory does not grow with the library. Extraction has its own worker, which
+opens the same file separately so it can be stopped at any time. Browsing never
+sees an unpublished candidate.
 The File System Access API stages replacement writes until close.
 [Writable file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable)
 
@@ -62,9 +67,9 @@ The File System Access API stages replacement writes until close.
 - Writing requires a secure browser with directory-picker and write access. A
   read-only selection can browse a copy. Remembered permission may expire;
   reopen the library to grant it again.
-- Browsing, candidate preparation and verification need memory and I/O
-  proportional to the database size. Measure large libraries before making
-  capacity promises.
+- The browser copies the database file on disk for each save, so save time still
+  grows with its size. Integrity checks cover every table on each save; figure
+  bytes held in older databases are included only when a save removes some.
 
 ## Identity, fidelity and maintenance
 

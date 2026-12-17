@@ -1,9 +1,6 @@
 import { publishMaintenanceFailure } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
-import { openSqlite } from './peep-folders.js';
-import { readFileSnapshot } from './file-snapshot.js';
-import { revertedUpdate, scan } from './whiskers/maintenance.js';
 
 // Attempts in progress, per library. Saving these in the library would rewrite
 // the whole file each time. An entry left behind means the tab stopped mid-update.
@@ -30,6 +27,8 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
   let candidates = [], planned = false, blockedBy = '', clock = 0, activeName = '', activeRequested = false;
   let issue = '';
   let planKey, plannedClock;
+  // Attempts in a row that another program's changes to the library interrupted.
+  let disturbed = 0;
   let activeId;
   let extracting = false, skippable = false, interruption = '', phaseLabel = '';
   let switchSuspended = false;
@@ -171,41 +170,19 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
     render();
   }
   async function plan(jobs = []) {
-    let file = await bank.dbHandle.getFile();
+    const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
     const signature = () => JSON.stringify([file.size, file.lastModified, ids]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
-    const assess = db => {
-      reverted = revertedUpdate(db);
-      return scan(db, { accessed, requested: ids, attempts: readAttempts(bank.id) });
-    };
-    // Reading the library again would hold two more copies of it in memory.
-    const open = bank.readCurrent(file, assess);
-    if (open) {
-      planKey = ids.length ? undefined : signature();
-      plannedClock = clock;
-      return open.result;
-    }
-    let retry = false;
-    const snapshot = await readFileSnapshot(async () => {
-      if (retry) file = await bank.dbHandle.getFile();
-      retry = true;
-      return file;
-    }, 'library database', { bytes: true });
     const observed = clock;
-    const SQL = await openSqlite();
-    const db = new SQL.Database(new Uint8Array(snapshot));
-    let result;
-    try {
-      db.run('PRAGMA trusted_schema=OFF; PRAGMA query_only=ON');
-      result = assess(db);
-    } finally { db.close(); }
+    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id) });
+    reverted = planned.reverted;
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
-    return result;
+    return planned.candidates;
   }
   async function tick() {
     if (running || !bank?.dbHandle || held()) return;
@@ -263,6 +240,7 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
           planKey = undefined;
           noteAttempt(id, candidate, true);
           await run(candidate);
+          disturbed = 0;
           noteAttempt(id, candidate, false);
           if (request) requests.delete(request.id);
         } catch (error) {
@@ -279,6 +257,15 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
             // A deliberate stop is not a crash or a failed attempt.
             noteAttempt(id, candidate, false);
             if (reason === 'switch') return;
+          } else if (error.cause?.name === 'LibraryChanged' && ++disturbed < 4) {
+            // Another program, such as a sync client, touched the library.
+            noteAttempt(id, candidate, false);
+            if (request) request.state = 'Queued';
+          } else if (error.cause?.name === 'LibraryChanged') {
+            noteAttempt(id, candidate, false);
+            if (request) request.state = 'Queued';
+            disturbed = 0;
+            throw error;
           } else {
             fail(candidate.document_id, candidate.name, error.message);
             await publishMaintenanceFailure(bank, candidate, error.message);

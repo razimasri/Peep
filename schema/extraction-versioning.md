@@ -94,9 +94,9 @@ Each job re-extracts the original through `publishJsRevision`
 (`webui/revision-preflight.js`). It extracts into a private image, checks it
 with `webui/whiskers/reconciliation.js`, and publishes under the library lock
 with an exclusive writer, sidecar checks, a check that the library is still the
-hashed baseline (read again only if its size or modification time moved) and
-post-publication verification. The worker checks the replacement in one open
-database against facts read before the change, not against a second copy. A failed or held job keeps the previous content.
+file the changes were prepared from, and a read-back of the changed pages. The
+worker checks the replacement against facts read before the change. If another
+program touches the library meanwhile, the job is retried, not marked failed. A failed or held job keeps the previous content.
 
 ## Revision safety
 
@@ -137,6 +137,6 @@ explicitly re-extracted. How the interface presents this is undecided.
 ## Limits
 
 Maintenance re-extracts whole documents; there is no per-stage rerun. Mark
-schemes are not maintained. Planning and publication copy the full SQLite
-image, so very large libraries are slower. Browser locks coordinate one
+schemes are not maintained. Publication copies the database
+file on disk, so very large libraries save more slowly. Browser locks coordinate one
 browser profile, not other browsers or external writers.

@@ -26,7 +26,7 @@ from the bank, including SVG where available.
 ## Presentation entry point
 
 `readQuestion(database, revisionId)` in `webui/browse-questions.js` reads
-one explicit revision from the read-only sql.js snapshot. The caller selects
+one explicit revision from the read-only library view. The caller selects
 the revision. Parts, choices and blocks within each owner follow their stored
 order. The question view (`app.js`, `question-composition.js`,
 `question-layout.js`, `text-flow.js`) renders the result.

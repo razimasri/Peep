@@ -5,7 +5,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
+import { soundDatabase, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
 
 // Content-addressed, so a path always names the same bytes.
 const FIGURE_PATH = /^assets\/figures\/[0-9a-f]{64}\.svg$/;
@@ -55,10 +55,7 @@ function hold(message) {
 }
 
 function validate(db) {
-  if (
-    rows(db, "PRAGMA foreign_key_check").length ||
-    JSON.stringify(db.exec("PRAGMA integrity_check")[0]?.values) !== '[["ok"]]'
-  ) {
+  if (rows(db, "PRAGMA foreign_key_check").length || !soundDatabase(db)) {
     throw new Error("Bank integrity or foreign-key validation failed.");
   }
 }
@@ -414,11 +411,10 @@ async function prepareCandidate(
   activation = null,
 ) {
   if (
-    !(image instanceof Uint8Array) ||
-    !image.length ||
+    !(image instanceof Uint8Array ? image.length : image?.read) ||
     !(data instanceof Uint8Array)
   ) {
-    throw new Error("Existing bank bytes and a standalone PDF are required.");
+    throw new Error("An existing library and a standalone PDF are required.");
   }
   if (
     Object.keys(options).some(
@@ -432,15 +428,11 @@ async function prepareCandidate(
   const { SQL, schema } = adapters;
   checkBasename(filename);
   const size = data.byteLength;
-  const [hash, baselineSha256] = await Promise.all([digest(data), digest(image)]);
+  const hash = await digest(data);
   const db = new SQL.Database(image);
-  // SQLite now has its own copy. A host that owns the input can free it here.
-  adapters.releaseImage?.();
-  let closed = false;
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
     requireSchema(db, SQL, schema);
-    validate(db);
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     const target = revision ? revisionTarget(db, hash, filename) : null;
     if (!revision &&
@@ -468,18 +460,13 @@ async function prepareCandidate(
       checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
       appended.removedFigures = activateRevision(db, run, target, activation.reviewed);
     }
-    const candidate = db.export();
-    // Export reopens the exact bytes it returned, so this checks what is saved.
     if (activation) checkRevision(db, before, run, snapshot.status, source, true, activation.reviewed);
-    db.close();
-    closed = true;
     return {
       ...appended,
-      image: candidate,
+      // A library read in pieces returns only the pages to save.
+      ...(image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() }),
       verification: {
         ...run,
-        baselineSha256,
-        candidateSha256: await digest(candidate),
         sourceSha256: hash,
         sourcePath: appended.paths[hash],
         existingSource: Boolean(existingSource),
@@ -495,6 +482,6 @@ async function prepareCandidate(
     };
   } finally {
     // Closing an uncommitted private connection rolls back every partial row.
-    if (!closed) db.close();
+    db.close();
   }
 }
