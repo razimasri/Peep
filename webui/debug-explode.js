@@ -6,8 +6,10 @@ import { button, element } from "./ui.js";
 // page position; dropped in open space it becomes its own group; a group dropped
 // on a group merges into it. Stacked text lines are linked as one label and move
 // together (double-click to unlink). Double-click a figure to break it into its
-// drawn parts. Drop anything on the bin to mark it for discard.
-export function explodeView({ scope, children, islands: initial, region, inkOf, contents, apply }) {
+// drawn parts; text leaking in from a label that is not the figure's own comes out
+// in red, and binning it reports the leak without discarding the label itself.
+// Drop anything else on the bin to discard it. Right-click a piece to add a note.
+export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, rationale, apply }) {
   const dialog = element("dialog", "", "debug-explode");
   const body = element("div", "", "dialog-body");
   const board = element("div", "", "debug-islands");
@@ -23,8 +25,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   const inside = ([l,t,r,b], [x,y], pad) => x >= l-pad && x <= r+pad && y >= t-pad && y <= b+pad;
   let fresh = 0, drag = null, frameId;
-  const binned = [], shattered = new Map();
-  const bin = element("div", "", "debug-bin");
+  const binned = [], leaked = [], notes = new Map(), shattered = new Map();
+  const bin = element("div", "", "debug-bin"), note = element("small");
+  note.setAttribute("role", "status");
 
   const groups = initial.map(island => {
     const [l,t,r,b] = bounds(island.members.map(region));
@@ -33,22 +36,26 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   });
   const groupOf = o => groups.find(g => g.members.includes(o));
   const pieces = new Map();
-  function makePiece(o, at) {
+  function makePiece(o, at, color) {
     const [x0,y0,x1,y1] = region(o);
     const node = element("canvas", "", "debug-chunk");
+    // Raw straight lines have no width or height: leave room for the stroke and a grip.
+    const pad = o.source === "saved" ? 0 : 3;
     // Redrawn at the zoom it will be shown at, so drilled-in ink stays sharp.
     node.paint = zoom => {
       const d = k * zoom * devicePixelRatio * 1.5, ctx = node.getContext("2d");
-      node.width = Math.max(1, Math.ceil((x1-x0)*d)); node.height = Math.max(1, Math.ceil((y1-y0)*d));
-      ctx.setTransform(d,0,0,d,-x0*d,-y0*d);
-      ctx.beginPath(); ctx.rect(x0,y0,x1-x0,y1-y0); ctx.clip();
-      inkOf(o, ctx);
+      node.width = Math.max(1, Math.ceil((x1-x0+2*pad)*d)); node.height = Math.max(1, Math.ceil((y1-y0+2*pad)*d));
+      ctx.setTransform(d,0,0,d,(pad-x0)*d,(pad-y0)*d);
+      ctx.beginPath(); ctx.rect(x0-pad,y0-pad,x1-x0+2*pad,y1-y0+2*pad); ctx.clip();
+      inkOf(o, ctx, color);
     };
     node.paint(z);
     node.title = o.label || o.id;
-    const piece = { o, node, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null };
+    const piece = { o, node, pad, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
     node.onpointerdown = e => start(e, { piece });
-    node.ondblclick = () => piece.link ? unlink(piece) : shatter(piece);
+    node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) : shatter(piece);
+    node.oncontextmenu = e => { e.preventDefault(); annotate(piece); };
+    node.classList.toggle("noted", !!rationale(o));
     pieces.set(o, piece);
     board.append(node);
     return piece;
@@ -76,25 +83,77 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (const p of pieces.values()) p.node.paint(z);
     back.hidden = !g;
   }
+  // A note travels with the corrections as the object's rationale.
+  function annotate(p) {
+    const subject = p.leak?.figure ?? p.o, input = element("input");
+    input.value = notes.get(subject) ?? rationale(subject) ?? "";
+    input.placeholder = "What did the extractor get wrong?";
+    const label = element("label", "Note on " + (subject.label || subject.id) + " ");
+    label.append(input);
+    input.oninput = () => {
+      notes.set(subject, input.value.trim());
+      p.node.classList.toggle("noted", !!input.value.trim());
+    };
+    input.onkeydown = e => {
+      if (e.key !== "Enter" && e.key !== "Escape") return;
+      e.preventDefault(); e.stopPropagation();
+      note.textContent = input.value.trim() ? "Note kept. Apply to record it." : "";
+    };
+    note.replaceChildren(label); input.focus();
+  }
   const unitOf = p => p.link ? [...p.link] : [p];
   function unlink(p) {
     p.link.delete(p);
     if (p.link.size < 2) for (const q of p.link) q.link = null;
     p.link = null;
   }
-  // Break a figure into the raw shapes and text inside it, in place.
+  // Break a figure into the raw shapes and text inside it. Parts spring away from
+  // its centre and rest apart; "burst" is display only and never exported.
   function shatter(p) {
-    const parts = (contents?.(p.o) ?? []).filter(o => !pieces.has(o));
-    if (parts.length < 2) return;
-    const g = groupOf(p.o), [fx,fy] = region(p.o);
+    const parts = (contents(p.o)).filter(o => !pieces.has(o));
+    const strays = p.o.original.kind === "figure" ? leaks(p.o).filter(leak => !pieces.has(leak.glyph)) : [];
+    if (!parts.length || parts.length + strays.length < 2) {
+      note.textContent = "The PDF draws this as a single shape, so there is nothing to take apart.";
+      return;
+    }
+    note.textContent = "Took apart " + parts.length + " pieces." + (strays.length ?
+      " Red text leaked in from another label: bin it to report that." : "");
+    const g = groupOf(p.o), [fx,fy,fr,fb] = region(p.o), mx = (fx+fr)/2, my = (fy+fb)/2;
     g.members = g.members.filter(o => o !== p.o);
     shattered.set(p.o, parts);
     p.node.remove(); pieces.delete(p.o);
-    for (const o of parts) {
-      const [x0,y0] = region(o);
-      makePiece(o, [p.x + x0 - fx, p.y + y0 - fy]);
+    const stray = new Map(strays.map(leak => [leak.glyph, leak.label]));
+    [...parts, ...stray.keys()].forEach((o, i) => {
+      const [x0,y0,x1,y1] = region(o), part = makePiece(o, [p.x + x0 - fx, p.y + y0 - fy],
+        stray.has(o) ? "#b91c1c" : o.source === "text" ? "#075ca8" : "#bd5312");
+      if (stray.has(o)) part.leak = { figure: p.o, label: stray.get(o) };
+      let dx = (x0+x1)/2 - mx, dy = (y0+y1)/2 - my, n = Math.hypot(dx, dy);
+      // Parts sharing the centre fan out instead of staying stacked.
+      if (n < 1) { const angle = i * 2.4; dx = Math.cos(angle); dy = Math.sin(angle); n = 1; }
+      const push = n * .5 + 14 / k;
+      part.burst = { figure: p.o, offset: [dx/n * push, dy/n * push] };
+      [part.nx, part.ny] = part.burst.offset;
       g.members.push(o);
+    });
+    // Letters leaking from one label move as a unit, at one shared offset.
+    for (const label of new Set(stray.values())) {
+      const link = new Set([...stray].filter(([,owner]) => owner === label).map(([o]) => pieces.get(o)));
+      const [first] = link;
+      for (const q of link) {
+        q.burst.offset = first.burst.offset; [q.nx, q.ny] = q.burst.offset;
+        if (link.size > 1) q.link = link;
+      }
     }
+    if (focused === g) focus(g);
+  }
+  // Pull a broken figure's parts in this group back into their page positions.
+  function regather(p) {
+    const g = groupOf(p.o), figure = p.burst.figure;
+    for (const o of g.members) {
+      const q = pieces.get(o);
+      if (q.burst?.figure === figure) { q.burst = null; q.nx = q.ny = 0; }
+    }
+    if (focused === g) focus(g);
   }
 
   // Where a piece wants to be (top-left, page units) and its box there.
@@ -108,6 +167,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // or failing that the one under the pointer. Touching counts as joining.
   const groupAt = (point, skip, without, box) => {
     const pad = 14/k;
+    if (box) box = [box[0]-.5, box[1]-.5, box[2]+.5, box[3]+.5]; // Flat lines need an area to overlap.
     let best = null, most = 0;
     for (const g of groups) {
       if (g === skip) continue;
@@ -161,9 +221,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const g = groupOf(o), p = pieces.get(o);
       if (g) g.members = g.members.filter(m => m !== o);
       p.link && unlink(p);
-      p.node.remove(); pieces.delete(o); binned.push(o);
+      p.node.remove(); pieces.delete(o);
+      if (p.leak) leaked.push({ ...p.leak, glyph: o }); else binned.push(o);
     }
-    bin.textContent = "🗑 Bin · " + binned.length;
+    bin.textContent = "🗑 Bin · " + (binned.length + leaked.length);
   }
   function end(e) {
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
@@ -181,11 +242,14 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const moveTo = g => { for (const p of unit) {
         const old = groupOf(p.o);
         if (old !== g) { old.members = old.members.filter(o => o !== p.o); g.members.push(p.o); }
-        p.nx = p.ny = 0;
+        // A burst part returned to its own group rests beside the other parts.
+        if (old !== g) p.burst = null;
+        [p.nx, p.ny] = p.burst?.offset ?? [0, 0];
       } };
       // Members sit as they do on the page, so joining reassembles the diagram.
       if (target) moveTo(target);
       else if (from.members.every(o => objects.includes(o))) {
+        for (const p of unit) p.burst = null;
         from.ox = dropped[0] - x0; from.oy = dropped[1] - y0; from.vx = vx; from.vy = vy; moveTo(from);
       } else {
         const g = { name: "New group " + ++fresh, members: [], ox: dropped[0] - x0, oy: dropped[1] - y0, vx, vy, node: null };
@@ -194,7 +258,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     } else {
       const target = groupAt(at, group, [], box);
       if (target) {
-        for (const o of group.members) { const p = pieces.get(o); p.nx = p.ny = 0; }
+        for (const o of group.members) { const p = pieces.get(o); p.burst = null; p.nx = p.ny = 0; }
         target.members.push(...group.members); group.members = [];
       } else { group.vx = vx; group.vy = vy; }
     }
@@ -248,8 +312,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const dx = hx - p.x, dy = hy - p.y;
       p.x += dx * .28; p.y += dy * .28;
       p.tilt += (Math.max(-9, Math.min(9, dx * k * .35)) - p.tilt) * .3;
-      const [sx, sy] = toScreen(p.x, p.y), [x0,y0,x1,y1] = region(p.o);
-      p.node.style.width = (x1-x0)*k*vz + "px"; p.node.style.height = (y1-y0)*k*vz + "px";
+      const [sx, sy] = toScreen(p.x - p.pad, p.y - p.pad), [x0,y0,x1,y1] = region(p.o);
+      p.node.style.width = (x1-x0+2*p.pad)*k*vz + "px"; p.node.style.height = (y1-y0+2*p.pad)*k*vz + "px";
       p.node.style.transform = `translate(${sx}px,${sy}px) rotate(${p.tilt}deg)`;
       p.node.classList.toggle("linked", !!p.link);
       p.node.classList.toggle("faded", !!focused && groupOf(p.o) !== focused);
@@ -273,20 +337,23 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   board.append(bin);
   const save = button("Apply", () => {
     // A broken-up figure belongs with most of its parts, or is discarded with them.
-    const islands = groups.map(g => ({ name: g.name, members: [...g.members] }));
+    // Leaked letters belong to their label, so they never join a group themselves.
+    const islands = groups.map(g => ({ name: g.name, members: g.members.filter(o => !pieces.get(o).leak) }))
+      .filter(g => g.members.length);
     for (const [figure, parts] of shattered) {
       const counts = islands.map(i => parts.filter(o => i.members.includes(o)).length);
       const best = counts.indexOf(Math.max(...counts));
       if (counts[best]) islands[best].members.push(figure); else binned.push(figure);
     }
-    const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))].map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, involved: [...children, ...[...shattered.values()].flat()] });
+    const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
+      .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
+    apply({ islands, binned, joins, leaked, notes, involved: [...children, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
   body.append(element("h2", "Exploded · " + (scope.label || scope.id)),
-    element("p", "Drag pieces anywhere; touching a group joins it. Drag a group's ⠿ name to move or merge it; double-click it to drill in. Double-click a figure to break it apart, or a linked label to unlink it. Drop on the bin to discard."),
-    board, save, button("Cancel", () => dialog.close()));
+    element("p", "Drag pieces anywhere; touching a group joins it. Drag a group's ⠿ name to move or merge it; double-click it to drill in. Double-click a figure to break it apart, a part to pull it back together, or a linked label to unlink it. Drop on the bin to discard. Right-click a piece to add a note for the extractor."),
+    board, note, save, button("Cancel", () => dialog.close()));
   dialog.append(body);
   dialog.onclose = () => { cancelAnimationFrame(frameId); dialog.remove(); };
   document.body.append(dialog);

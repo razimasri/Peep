@@ -166,10 +166,33 @@ export function debugCorrections(file, revision, view, canvas) {
       // Raw shapes and text runs inside a figure, for breaking it apart.
       const contents = o => {
         const [l,t,r,b] = region(o);
-        return current.filter(x => (x.source === "path" || x.source === "text") && x.box?.length === 4 &&
-          (x.box[0]+x.box[2])/2 >= l && (x.box[0]+x.box[2])/2 <= r && (x.box[1]+x.box[3])/2 >= t && (x.box[1]+x.box[3])/2 <= b);
+        const centred = ([x,y,u,v], [l,t,r,b]) => (x+u)/2 >= l && (x+u)/2 <= r && (y+v)/2 >= t && (y+v)/2 <= b;
+        const labels = children.filter(c => c !== o && c.source === "saved" && c.original.kind !== "figure").map(region);
+        return current.filter(x => {
+          if (!["path","text","image"].includes(x.source) || x.box?.length !== 4 || !x.box.every(Number.isFinite)) return false;
+          // Text already shown as its own label would otherwise appear twice.
+          if (x.source === "text") return centred(x.box, [l,t,r,b]) && !labels.some(box => centred(x.box, box));
+          const [x0,y0,x1,y1] = x.box;
+          // Keep shapes overhanging the edge, but not page-sized backgrounds.
+          return centred(x.box, [l,t,r,b]) || (x0 <= r && x1 >= l && y0 <= b && y1 >= t &&
+            x1-x0 <= r-l+2 && y1-y0 <= b-t+2);
+        });
       };
-      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, contents,
+      // Letters of labels the figure does not own that still fall inside its box.
+      const leaks = figure => {
+        const [l,t,r,b] = region(figure);
+        const others = children.filter(c => c.source === "saved" && !["figure","part"].includes(c.original.kind) &&
+          !c.original.figureOwners?.includes(figure.original.blockId));
+        return current.filter(x => x.source === "glyph" && x.label.trim() && x.box?.length === 4).flatMap(glyph => {
+          const [x0,y0,x1,y1] = glyph.box;
+          if (Math.min(x1,r) - Math.max(x0,l) < .3 || Math.min(y1,b) - Math.max(y0,t) < .3) return [];
+          const label = others.find(c => { const [a,c0,d,e] = region(c);
+            return (x0+x1)/2 >= a && (x0+x1)/2 <= d && (y0+y1)/2 >= c0 && (y0+y1)/2 <= e; });
+          return label ? [{ glyph, label }] : [];
+        });
+      };
+      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, contents, leaks,
+        rationale: o => state(o).rationale,
         apply: final => applyIslands(final, region) });
     },
     edit(o, overlaps, anchor) {
@@ -202,7 +225,7 @@ export function debugCorrections(file, revision, view, canvas) {
   }
   // One undoable step: group corrections for moved cards, and a combine for each
   // island that now spans more than one original group.
-  function applyIslands({ islands, binned, joins, involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, involved }, region) {
     const ids = new Set(involved.map(o => o.id));
     const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
     const changes = [], added = [];
@@ -218,6 +241,12 @@ export function debugCorrections(file, revision, view, canvas) {
           result: { id: "combine:" + crypto.randomUUID(), pageIndex: page, box: union(island.members.map(region)) } });
     }
     for (const o of binned) changes.push([o.id, { inclusion: "exclude" }]);
+    // Stray text in a figure is an artwork fault; the label itself stays correct.
+    for (const figure of new Set(leaked.map(leak => leak.figure)))
+      changes.push([figure.id, { textLeaks: leaked.filter(leak => leak.figure === figure).map(({ glyph, label }) =>
+        ({ glyphId: glyph.id, text: glyph.label, box: region(glyph), belongsTo: label.id })) }]);
+    for (const [o, text] of notes)
+      if (text !== (state(o).rationale ?? "")) changes.push([o.id, { rationale: text }]);
     for (const members of joins)
       added.push({ type: "join-label", sourceObjectIds: members.map(o => o.id),
         result: { id: "join:" + crypto.randomUUID(), pageIndex: page, box: union(members.map(region)) } });

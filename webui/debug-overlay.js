@@ -389,11 +389,11 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   };
   boxes.onchange = paint; raw.onchange = characters.onchange = refresh;
   // Draws one object's vector ink (paths, glyph outlines) into another context.
-  function inkOf(o, target) {
+  function inkOf(o, target, color) {
     const { roles } = state(o);
-    target.strokeStyle = target.fillStyle = roles.includes("mcq_answer") || roles.includes("choice_marker") ? "#7135ac" :
+    target.strokeStyle = target.fillStyle = color ?? (roles.includes("mcq_answer") || roles.includes("choice_marker") ? "#7135ac" :
       roles.includes("latex") || roles.includes("formula") ? "#007469" :
-      roles.includes("figure") ? "#bd5312" : o.source === "saved" ? "#075ca8" : "#657384";
+      roles.includes("figure") ? "#bd5312" : o.source === "saved" ? "#075ca8" : "#657384");
     target.lineWidth = .85;
     for (const mark of ink.get(o) ?? []) {
       if (mark.path) { if (mark.glyph) target.fill(mark.path); else target.stroke(mark.path); }

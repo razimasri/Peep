@@ -645,3 +645,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-chunk.faded, .debug-island.faded { opacity: .12; pointer-events: none; }
 .debug-back { position: absolute; left: 12px; bottom: 12px; }
 .debug-island.faded header { pointer-events: none; }
+.debug-chunk.noted { outline: 1.5px dotted #c2410c; outline-offset: 3px; }
