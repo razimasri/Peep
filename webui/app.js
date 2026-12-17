@@ -726,7 +726,7 @@ function renderMaterial() {
     if (detail.run) {
       const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;
       const recordReport = {
-        profile: profile_key, importer_version, components: JSON.parse(components_json ?? "{}"),
+        profile: profile_key, importer: detail.run.importer_name, importer_version, components: JSON.parse(components_json ?? "{}"),
         diagnostics: JSON.parse(diagnostics_json),
       };
       const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);

@@ -4,6 +4,9 @@ import { choiceInTable } from "./question-layout.js";
 import { developerMode } from "./development-engine.js";
 import { debugCorrections } from "./debug-corrections.js";
 
+// Only the backing pixels change. Geometry and correction exports stay in PDF points.
+const renderScale = 216 / 72;
+
 // Regions are stored in unrotated points with zero-based page indices.
 function savedRegions(revision) {
   const pages = new Map(), missing = [];
@@ -97,7 +100,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   let turn = 0;
   function resize() {
     if (!evidence) return;
-    const { width, height } = overlay;
+    const width = overlay.width / renderScale, height = overlay.height / renderScale;
     const scale = Number(zoom.value) / 100 || viewport.clientWidth / (turn % 2 ? height : width);
     const w = width * scale, h = height * scale;
     frame.style.width = (turn % 2 ? h : w) + "px";
@@ -215,8 +218,9 @@ export function pdfjsInspection(file, initialPage, revision = null) {
         if (stopped) return;
         pdf = await openPdfjsEvidence(data, () => {
           canvas = document.createElement("canvas");
+          canvas.dataset.pixelsPerPoint = renderScale;
           return canvas;
-        });
+        }, renderScale);
         if (stopped) return await pdf.close();
         picker.max = String(pdf.pageCount);
       }
@@ -237,6 +241,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       evidence = result;
       overlay.width = canvas.width;
       overlay.height = canvas.height;
+      overlay.getContext("2d").setTransform(renderScale,0,0,renderScale,0,0);
       view.replaceChildren(canvas, overlay, corrections.layer);
       turn = ((Math.round(result.rotation / 90) % 4) + 4) % 4;
       limitations = corrections.setPage(number, saved?.pages.get(number), result);

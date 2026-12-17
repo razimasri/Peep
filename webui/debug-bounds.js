@@ -20,14 +20,16 @@ export function editBounds({ source, initial, paper, evidence, apply }) {
   summary.setAttribute("role","status");
   const box = [...initial];
   const clamp = (n,max) => Math.max(0,Math.min(n,max));
-  const limits = [paper.width,paper.height,paper.width,paper.height];
+  const scale = Number(paper.dataset.pixelsPerPoint) || 1;
+  const width = paper.width / scale, height = paper.height / scale;
+  const limits = [width,height,width,height];
   const members = region => evidence.filter(o => insideRegion(region,o.box,o.source === "glyph"));
   const original = new Set(members(source.box));
   let delta;
   function update() {
     const [l,t,r,b] = box;
-    Object.assign(frame.style,{left:l/paper.width*100+"%",top:t/paper.height*100+"%",
-      width:(r-l)/paper.width*100+"%",height:(b-t)/paper.height*100+"%"});
+    Object.assign(frame.style,{left:l/width*100+"%",top:t/height*100+"%",
+      width:(r-l)/width*100+"%",height:(b-t)/height*100+"%"});
     const next = new Set(members(box));
     delta = {
       excluded: [...original].filter(o => !next.has(o)).map(o => o.id),
@@ -65,7 +67,7 @@ export function editBounds({ source, initial, paper, evidence, apply }) {
       if (!drag || !grip.hasPointerCapture(event.pointerId)) return;
       const rect = copy.getBoundingClientRect();
       for (const edge of edges) move(edge,drag.box[edge] + (edge%2 ?
-        (event.clientY-drag.y)*paper.height/rect.height : (event.clientX-drag.x)*paper.width/rect.width));
+        (event.clientY-drag.y)*height/rect.height : (event.clientX-drag.x)*width/rect.width));
       update();
     };
     grip.onlostpointercapture = () => { drag = null; };
@@ -90,5 +92,5 @@ export function editBounds({ source, initial, paper, evidence, apply }) {
   dialog.append(body);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog); update(); dialog.showModal();
-  viewport.scrollTop = (box[1]+box[3])/2/paper.height*copy.clientHeight - viewport.clientHeight/2;
+  viewport.scrollTop = (box[1]+box[3])/2/height*copy.clientHeight - viewport.clientHeight/2;
 }

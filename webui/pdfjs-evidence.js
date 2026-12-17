@@ -275,7 +275,7 @@ function outlineBounds(commands, matrix) {
  * Takes ownership of data. The optional canvas factory belongs to the caller;
  * server adapters can implement the same document interface without DOM APIs.
  */
-export async function openPdfjsEvidence(data, createCanvas = () => document.createElement("canvas")) {
+export async function openPdfjsEvidence(data, createCanvas = () => document.createElement("canvas"), scale = 1) {
   const task = openEvidenceDocument(data);
   try {
     const pdf = await task.promise;
@@ -286,7 +286,7 @@ export async function openPdfjsEvidence(data, createCanvas = () => document.crea
       async readPage(number) {
         const page = await pdf.getPage(number);
         try {
-          const evidence = annotateTextRuns(await collectPageEvidence(page, { canvas: createCanvas(number) }), registry);
+          const evidence = annotateTextRuns(await collectPageEvidence(page, { canvas: createCanvas(number), scale }), registry);
           evidence.printed_label = (await labels)?.[number - 1] ?? null;
           evidence.pageText = pageText(evidence, registry);
           evidence.missing = [...new Set([...evidence.missing, ...evidence.pageText.missing])];

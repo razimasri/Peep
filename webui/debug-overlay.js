@@ -104,10 +104,10 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
   const ctx = canvas.getContext("2d");
   const targets = new Map();
   const region = o => state(o).box ?? o.box;
-  let marks = [];
+  let marks = [], pageWidth, pageHeight;
   function position(node, [l,t,r,b]) {
-    Object.assign(node.style, { left: l/canvas.width*100+"%", top: t/canvas.height*100+"%",
-      width: (r-l)/canvas.width*100+"%", height: (b-t)/canvas.height*100+"%" });
+    Object.assign(node.style, { left: l/pageWidth*100+"%", top: t/pageHeight*100+"%",
+      width: (r-l)/pageWidth*100+"%", height: (b-t)/pageHeight*100+"%" });
   }
   function paint() {
     if (layer.hidden || !ink) return;
@@ -187,7 +187,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
     const rect = layer.getBoundingClientRect();
     const x = (event.clientX-rect.left)/rect.width, y = (event.clientY-rect.top)/rect.height;
     const [u,v] = [[x,y],[y,1-x],[1-x,1-y],[1-y,x]][Number(view.dataset.turn ?? 0)];
-    return [u*canvas.width,v*canvas.height].map((n,i) => Math.max(0, Math.min(n,i ? canvas.height : canvas.width)));
+    return [u*pageWidth,v*pageHeight].map((n,i) => Math.max(0, Math.min(n,i ? pageHeight : pageWidth)));
   }
   function refresh() {
     hover = null;
@@ -257,6 +257,8 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
   return {
     layer, tools, focus, refresh,
     setPage(current,evidence,selection) {
+      const scale = ctx.getTransform().a;
+      pageWidth = canvas.width / scale; pageHeight = canvas.height / scale;
       objects = current; selected = selection; ({ ink, marks } = geometry(objects,evidence));
       raw.checked = !objects.some(o => o.source === "saved");
       candidates.clear(); tracing(false); refresh();

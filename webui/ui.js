@@ -1,4 +1,5 @@
 import { developerMode } from "./development-engine.js";
+import { versions } from "./whiskers/versions.js";
 
 export const documentTypes = {
   question_paper: "Question paper",
@@ -85,6 +86,7 @@ export function button(label, action) {
 
 export function extractionRecordDetails(summary, report, currentComponents, copyLabel = "Copy extraction record") {
   const details = diagnosticDetails(summary, report, copyLabel);
+  if (report.importer?.startsWith("whiskers-js-")) currentComponents = versions().components;
   if (!currentComponents) return details;
 
   const saved = report.components ?? {};
@@ -123,6 +125,7 @@ export function extractionRecordDetails(summary, report, currentComponents, copy
     const detail = state.invalidatedBy.length ? `invalidated by ${state.invalidatedBy.join(", ")}`
       : state.status === "behind" ? `${current - stored} revision(s) behind` : state.status;
     box.dataset.tooltip = `${name} · stored ${stored} · current ${current}${detail === "current" ? "" : ` · ${detail}`}`;
+    box.setAttribute("aria-label", box.dataset.tooltip);
     row.append(box);
   }
   const summaryNode = details.querySelector("summary");

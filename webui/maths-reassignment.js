@@ -12,12 +12,13 @@ export function mathsReassignment({ source, glyphs, destinations, view, state, a
   const paper = view.querySelector('canvas');
   if (!paper || !source.box || !affected.length) return;
   const [l,t,r,b] = source.box;
-  const bounds = [Math.max(0,l-10), Math.max(0,t-10), Math.min(paper.width,r+10), Math.min(paper.height,b+10)];
+  const scale = Number(paper.dataset.pixelsPerPoint) || 1;
+  const bounds = [Math.max(0,l-10), Math.max(0,t-10), Math.min(paper.width/scale,r+10), Math.min(paper.height/scale,b+10)];
   const [x,y,right,bottom] = bounds, width = right-x, height = bottom-y;
   const snippet = element('div', '', 'maths-snippet');
   snippet.style.aspectRatio = width + ' / ' + height;
-  const image = element('canvas'); image.width = Math.ceil(width*2); image.height = Math.ceil(height*2);
-  image.getContext('2d').drawImage(paper,x,y,width,height,0,0,image.width,image.height);
+  const image = element('canvas'); image.width = Math.ceil(width*scale); image.height = Math.ceil(height*scale);
+  image.getContext('2d').drawImage(paper,x*scale,y*scale,width*scale,height*scale,0,0,image.width,image.height);
   snippet.append(image);
   const choices = element('div', '', 'maths-characters');
   const summary = element('p'); summary.setAttribute('role','status');
@@ -55,8 +56,8 @@ export function mathsReassignment({ source, glyphs, destinations, view, state, a
     targetPreview.hidden = !object?.box;
     if (object?.box) {
       const [a,c,d,e] = object.box;
-      targetPreview.width = Math.max(1,Math.ceil(d-a)); targetPreview.height = Math.max(1,Math.ceil(e-c));
-      targetPreview.getContext('2d').drawImage(paper,a,c,d-a,e-c,0,0,targetPreview.width,targetPreview.height);
+      targetPreview.width = Math.max(1,Math.ceil((d-a)*scale)); targetPreview.height = Math.max(1,Math.ceil((e-c)*scale));
+      targetPreview.getContext('2d').drawImage(paper,a*scale,c*scale,(d-a)*scale,(e-c)*scale,0,0,targetPreview.width,targetPreview.height);
     }
     refresh();
   };
