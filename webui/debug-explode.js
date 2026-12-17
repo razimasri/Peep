@@ -83,11 +83,14 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const dropped = [at[0]-grab[0], at[1]-grab[1]], [x0,y0] = region(piece.o);
       const from = groupOf(piece.o), target = groupAt(at, null, piece.o);
       if (target && target !== from) {
+        // Members sit as they do on the page, so joining reassembles the diagram.
         from.members = from.members.filter(o => o !== piece.o); target.members.push(piece.o);
-        piece.nx = dropped[0] - x0 - target.ox; piece.ny = dropped[1] - y0 - target.oy;
-      } else if (target === from || from.members.length === 1) {
-        piece.nx = dropped[0] - x0 - from.ox; piece.ny = dropped[1] - y0 - from.oy;
-        if (from.members.length === 1) { from.vx = vx; from.vy = vy; }
+        piece.nx = piece.ny = 0;
+      } else if (target === from) {
+        piece.nx = piece.ny = 0;
+      } else if (from.members.length === 1) {
+        from.ox = dropped[0] - x0; from.oy = dropped[1] - y0; from.vx = vx; from.vy = vy;
+        piece.nx = piece.ny = 0;
       } else {
         from.members = from.members.filter(o => o !== piece.o);
         groups.push({ name: "New group " + ++fresh, members: [piece.o], ox: dropped[0] - x0, oy: dropped[1] - y0,
@@ -97,10 +100,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     } else {
       const target = groupAt(at, group);
       if (target) {
-        for (const o of group.members) {
-          const p = pieces.get(o);
-          p.nx += group.ox - target.ox; p.ny += group.oy - target.oy;
-        }
+        for (const o of group.members) { const p = pieces.get(o); p.nx = p.ny = 0; }
         target.members.push(...group.members); group.members = [];
       } else { group.vx = vx; group.vy = vy; }
     }
@@ -121,6 +121,14 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (const g of groups) {
       if (drag?.group === g) continue;
       g.ox += g.vx; g.oy += g.vy; g.vx *= .86; g.vy *= .86;
+      // Keep the group's box on the board; bounce softly off the edges.
+      const box = groupBox(g);
+      if (!box) continue;
+      const [minX, minY] = toPage(12, 24), [maxX, maxY] = toPage(W - 12, H - 12);
+      const fix = (low, high, min, max) => low < min ? min - low : high > max ? Math.max(max - high, min - low) : 0;
+      const fx = fix(box[0], box[2], minX, maxX), fy = fix(box[1], box[3], minY, maxY);
+      if (fx) { g.ox += fx; g.vx *= -.4; }
+      if (fy) { g.oy += fy; g.vy *= -.4; }
     }
     // Soft repulsion keeps groups from settling on top of each other.
     const boxes = groups.map(g => groupBox(g));

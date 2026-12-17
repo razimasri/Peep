@@ -512,16 +512,22 @@ export function debugCorrections(file, revision, view, canvas) {
   identity.then(() => { copy.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
   });
-  overlay.tools.append(multi, merge, undo, copy, download, copyStatus);
+  overlay.tools.append(multi, merge, download);
   const legend = element("small","","debug-legend");
   for (const [title,color] of [["Text","#075ca8"],["Choices","#7135ac"],["Artwork","#bd5312"],
     ["Raw","#657384"],["Group · dashed","#995000"],["Selection · solid","#bd175e"],["× Discard","#995350"]]) {
     const entry = element("span",title);
     entry.style.color = color; legend.append(entry);
   }
-  toolbar.append(overlay.tools,legend,hint,mergedList,popup);
-  toolbar.hidden = true;
+  // Everyday controls stay visible; the older tools wait behind "More debug tools"
+  // until they are redesigned and brought back one at a time.
+  const main = element("div", "", "actions");
+  main.append(...overlay.primary, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
+  const more = element("details", "", "debug-more");
+  more.append(element("summary", "More debug tools"), overlay.tools, legend, mergedList, panel);
+  toolbar.append(main, hint, popup, more);
+  toolbar.hidden = true;
   const escape = event => {
     if (event.key !== "Escape") return;
     if (popup.matches(":popover-open")) closePopup();
@@ -534,7 +540,7 @@ export function debugCorrections(file, revision, view, canvas) {
     closePopup(); overlay.cancel(); selected.clear(); current = []; list.replaceChildren();
     toolbar.hidden = panel.hidden = true;
   }
-  return { panel, toolbar, layer:overlay.layer, clearPage, escape,
+  return { panel: element("div"), toolbar, layer:overlay.layer, clearPage, escape,
     show(on) {
       closePopup(); toolbar.hidden = panel.hidden = !on; overlay.show(on);
     },

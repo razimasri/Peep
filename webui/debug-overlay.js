@@ -401,7 +401,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     }
   }
   return {
-    layer, tools, focus, refresh, inkOf,
+    layer, tools, primary: [up, splitting], focus, refresh, inkOf,
     setPage(current,evidence,selection) {
       const scale = ctx.getTransform().a;
       pageWidth = canvas.width / scale; pageHeight = canvas.height / scale;
