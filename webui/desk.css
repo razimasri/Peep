@@ -625,14 +625,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }
 .debug-explode { width: min(1200px, 96vw); }
-.debug-islands { position: relative; margin: .5rem auto; max-width: 100%; }
-.debug-explode .dialog-body { max-height: 90vh; overflow: auto; }
-.debug-island { position: absolute; border: 1.5px dashed transparent; border-radius: 18px; }
-.debug-island:hover { border-color: var(--line); }
+.debug-islands { position: relative; margin: .5rem auto; overflow: hidden; touch-action: none; }
+.debug-explode .dialog-body { max-height: 92vh; overflow: auto; }
+.debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent; border-radius: 18px;
+  pointer-events: none; transition: border-color .15s, background .15s; }
+.debug-island:has(header:hover) { border-color: var(--line); }
 .debug-island header { position: absolute; top: -1.2rem; left: .3rem; font-size: .7rem; color: var(--muted);
-  cursor: grab; user-select: none; white-space: nowrap; }
+  cursor: grab; user-select: none; white-space: nowrap; pointer-events: auto; }
 .debug-island.over { border-color: #c2410c; background: #c2410c0d; }
-.debug-chunk { position: absolute; cursor: grab; }
-.debug-island-new { padding: .6rem; text-align: center; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 12px; }
-.debug-island-new.over { border-color: #c2410c; color: #c2410c; }
-.debug-islands.dragging .debug-chunk { pointer-events: none; }
+.debug-chunk { position: absolute; left: 0; top: 0; cursor: grab; transform-origin: center; touch-action: none; }
+.debug-chunk:hover { filter: drop-shadow(0 0 2px #c2410c88); }
+.debug-chunk.lifted { cursor: grabbing; z-index: 2; filter: drop-shadow(0 4px 6px #0003); }
