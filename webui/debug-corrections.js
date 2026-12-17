@@ -143,7 +143,7 @@ export function debugCorrections(file, revision, view, canvas) {
     view, canvas, state, recover, describe,
     isMerged: id => [...merges.values()].some(op => op.sourceObjectIds.includes(id)),
     structure: () => [...structures.values()].filter(op => op.result.pageIndex === page).map(op =>
-      ({ id: op.result.id, label: "Combined",
+      ({ id: op.result.id, label: op.type === "join-label" ? "One label" : "Combined",
         boxes: op.sourceObjectIds.map(id => state(objects.get(id)).box ?? objects.get(id).box) })),
     combine(a, b) {
       const existing = [...structures.values()].find(op => op.type === "combine" &&
@@ -157,13 +157,20 @@ export function debugCorrections(file, revision, view, canvas) {
       // Initial islands: current groups, joined by any drafted combine.
       const islands = [];
       for (const o of children) {
-        const op = [...structures.values()].find(op => op.sourceObjectIds.includes(o.id));
+        const op = [...structures.values()].find(op => op.type === "combine" && op.sourceObjectIds.includes(o.id));
         const key = op?.result.id ?? (state(o).group || o.id);
         let island = islands.find(i => i.key === key);
         if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
         island.members.push(o);
       }
-      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, apply: final => applyIslands(children, final, region) });
+      // Raw shapes and text runs inside a figure, for breaking it apart.
+      const contents = o => {
+        const [l,t,r,b] = region(o);
+        return current.filter(x => (x.source === "path" || x.source === "text") && x.box?.length === 4 &&
+          (x.box[0]+x.box[2])/2 >= l && (x.box[0]+x.box[2])/2 <= r && (x.box[1]+x.box[3])/2 >= t && (x.box[1]+x.box[3])/2 <= b);
+      };
+      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, contents,
+        apply: final => applyIslands(final, region) });
     },
     edit(o, overlaps, anchor) {
       if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);
@@ -195,8 +202,8 @@ export function debugCorrections(file, revision, view, canvas) {
   }
   // One undoable step: group corrections for moved cards, and a combine for each
   // island that now spans more than one original group.
-  function applyIslands(children, islands, region) {
-    const ids = new Set(children.map(o => o.id));
+  function applyIslands({ islands, binned, joins, involved }, region) {
+    const ids = new Set(involved.map(o => o.id));
     const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
     const changes = [], added = [];
     const used = new Set(islands.filter(i => i.members.length > 1).map(i => i.name));
@@ -210,6 +217,10 @@ export function debugCorrections(file, revision, view, canvas) {
         added.push({ type: "combine", sourceObjectIds: island.members.map(o => o.id),
           result: { id: "combine:" + crypto.randomUUID(), pageIndex: page, box: union(island.members.map(region)) } });
     }
+    for (const o of binned) changes.push([o.id, { inclusion: "exclude" }]);
+    for (const members of joins)
+      added.push({ type: "join-label", sourceObjectIds: members.map(o => o.id),
+        result: { id: "join:" + crypto.randomUUID(), pageIndex: page, box: union(members.map(region)) } });
     if (!changes.length && touched.length === added.length) return;
     const previous = changes.map(([id]) => [id, corrections.get(id)]);
     undoStack.push(() => {

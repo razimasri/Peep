@@ -628,12 +628,20 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-explode { width: min(1200px, 96vw); }
 .debug-islands { position: relative; margin: .5rem auto; overflow: hidden; touch-action: none; }
 .debug-explode .dialog-body { max-height: 92vh; overflow: auto; }
-.debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent; border-radius: 18px;
-  pointer-events: none; transition: border-color .15s, background .15s; }
+.debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent;
+  cursor: grab; transition: border-color .15s; }
+.debug-island:active { cursor: grabbing; }
 .debug-island:has(header:hover) { border-color: var(--line); }
 .debug-island header { position: absolute; top: -1.2rem; left: .3rem; font-size: .7rem; color: var(--muted);
   cursor: grab; user-select: none; white-space: nowrap; pointer-events: auto; }
-.debug-island.over { border-color: #c2410c; background: #c2410c0d; }
+.debug-island.over { border-color: #c2410c; }
 .debug-chunk { position: absolute; left: 0; top: 0; cursor: grab; transform-origin: center; touch-action: none; }
 .debug-chunk:hover { filter: drop-shadow(0 0 2px #c2410c88); }
 .debug-chunk.lifted { cursor: grabbing; z-index: 2; filter: drop-shadow(0 4px 6px #0003); }
+.debug-chunk.linked { filter: drop-shadow(0 0 1.5px #0074698c); }
+.debug-bin { position: absolute; right: 12px; bottom: 12px; padding: .8rem 1.1rem; border: 1.5px dashed var(--line);
+  border-radius: 14px; color: var(--muted); background: var(--paper, #fff); user-select: none; transition: transform .12s, border-color .12s; }
+.debug-bin.over { border-color: #b91c1c; color: #b91c1c; transform: scale(1.12); }
+.debug-chunk.faded, .debug-island.faded { opacity: .12; pointer-events: none; }
+.debug-back { position: absolute; left: 12px; bottom: 12px; }
+.debug-island.faded header { pointer-events: none; }
