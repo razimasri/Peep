@@ -624,11 +624,16 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 @media (max-width: 1050px) {
   .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }
-.debug-split { width: min(1100px, 95vw); }
-.debug-split-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
-.debug-split-board h3 { margin: 0 0 .3rem; font-size: .9rem; }
-.debug-split-column { position: relative; width: 100%; max-height: 60vh; background: white; border: 2px dashed var(--line); }
-.debug-split-column.over { border-color: var(--orange); background: var(--accent-wash); }
-.debug-split-column[data-side=middle] { background: var(--sidebar); }
-.debug-split-tile { position: absolute; cursor: grab; outline: 1px solid #075ca880; background: white; }
-.debug-split-tile:focus-visible { outline: 2px solid var(--orange); }
+.debug-explode { width: min(1200px, 96vw); }
+.debug-islands { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; padding: .75rem;
+  max-height: 70vh; overflow: auto; background: var(--sidebar); border-radius: 12px; }
+.debug-island { min-width: 9rem; padding: .5rem .6rem .7rem; border: 2px solid #c2410c55; border-radius: 22px 30px 18px 26px / 26px 18px 30px 22px;
+  background: #fff7ed; box-shadow: 0 2px 6px #0001; transition: transform .12s, border-color .12s; }
+.debug-island header { font-size: .8rem; font-weight: 700; color: #9a3412; margin-bottom: .35rem; cursor: grab; user-select: none; }
+.debug-island.over { border-color: #c2410c; transform: scale(1.03); background: #ffedd5; }
+.debug-island-cards { display: flex; flex-wrap: wrap; gap: .5rem; }
+.debug-island-new { display: grid; place-items: center; min-height: 6rem; color: var(--muted); border-style: dashed; background: transparent; }
+.debug-card { margin: 0; padding: .3rem; background: white; border-radius: 8px; box-shadow: 0 1px 4px #0002; cursor: grab; max-width: 230px; }
+.debug-card canvas { display: block; height: auto; max-width: 100%; }
+.debug-card figcaption { font-size: .72rem; color: var(--muted); margin-top: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debug-islands.dragging .debug-card { pointer-events: none; }

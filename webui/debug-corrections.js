@@ -1,7 +1,7 @@
 import { debugOverlay } from "./debug-overlay.js";
 import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
-import { splitBoard } from "./debug-split.js";
+import { explodeView } from "./debug-explode.js";
 import { mathElement } from "./math.js";
 import { button, digest, element } from "./ui.js";
 
@@ -142,9 +142,9 @@ export function debugCorrections(file, revision, view, canvas) {
   const overlay = debugOverlay({
     view, canvas, state, recover, describe,
     isMerged: id => [...merges.values()].some(op => op.sourceObjectIds.includes(id)),
-    structure: () => [...structures.values()].filter(op => op.result.pageIndex === page).flatMap(op =>
-      op.type === "combine" ? [{ box: op.result.box, label: "Combined" }] :
-        op.result.parts.map(part => ({ box: part.box, label: "Split · " + part.side }))),
+    structure: () => [...structures.values()].filter(op => op.result.pageIndex === page).map(op =>
+      ({ id: op.result.id, label: "Combined",
+        boxes: op.sourceObjectIds.map(id => state(objects.get(id)).box ?? objects.get(id).box) })),
     combine(a, b) {
       const existing = [...structures.values()].find(op => op.type === "combine" &&
         op.result.pageIndex === page && [a,b].some(o => op.sourceObjectIds.includes(o.id)));
@@ -153,12 +153,18 @@ export function debugCorrections(file, revision, view, canvas) {
         result: { id: existing?.result.id ?? "combine:" + crypto.randomUUID(), pageIndex: page,
           box: union(ids.map(id => state(objects.get(id)).box ?? objects.get(id).box)) } }, existing);
     },
-    split(scope, children, region) {
-      const pageCanvas = view.querySelector("canvas");
-      splitBoard({ scope, children, region, pageCanvas, scale: canvas.getContext("2d").getTransform().a,
-        apply: ({ left, right }) => structural({ type: "split", sourceObjectIds: [scope.id],
-          result: { id: "split:" + crypto.randomUUID(), pageIndex: page, parts: [["left",left],["right",right]]
-            .map(([side,items]) => ({ side, objectIds: items.map(o => o.id), box: union(items.map(region)) })) } }) });
+    explode(scope, children, region) {
+      // Initial islands: current groups, joined by any drafted combine.
+      const islands = [];
+      for (const o of children) {
+        const op = [...structures.values()].find(op => op.sourceObjectIds.includes(o.id));
+        const key = op?.result.id ?? (state(o).group || o.id);
+        let island = islands.find(i => i.key === key);
+        if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
+        island.members.push(o);
+      }
+      explodeView({ scope, children, islands, region, pageCanvas: view.querySelector("canvas"),
+        scale: canvas.getContext("2d").getTransform().a, apply: final => applyIslands(children, final, region) });
     },
     edit(o, overlaps, anchor) {
       if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);
@@ -188,14 +194,43 @@ export function debugCorrections(file, revision, view, canvas) {
     history.push({ action: operation.type, operation });
     changed();
   }
+  // One undoable step: group corrections for moved cards, and a combine for each
+  // island that now spans more than one original group.
+  function applyIslands(children, islands, region) {
+    const ids = new Set(children.map(o => o.id));
+    const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
+    const changes = [], added = [];
+    const used = new Set(islands.filter(i => i.members.length > 1).map(i => i.name));
+    for (const island of islands) {
+      for (const o of island.members) {
+        const target = island.members.length > 1 ? island.name :
+          used.has(state(o).group) ? "Separate " + o.id : state(o).group;
+        if ((target ?? "") !== (state(o).group ?? "")) changes.push([o.id, { group: target }]);
+      }
+      if (island.members.length > 1 && new Set(island.members.map(o => o.initial.group || o.id)).size > 1)
+        added.push({ type: "combine", sourceObjectIds: island.members.map(o => o.id),
+          result: { id: "combine:" + crypto.randomUUID(), pageIndex: page, box: union(island.members.map(region)) } });
+    }
+    if (!changes.length && touched.length === added.length) return;
+    const previous = changes.map(([id]) => [id, corrections.get(id)]);
+    undoStack.push(() => {
+      for (const [id, record] of previous) record ? corrections.set(id, record) : corrections.delete(id);
+      for (const op of added) structures.delete(op.result.id);
+      for (const op of touched) structures.set(op.result.id, op);
+    });
+    for (const op of touched) structures.delete(op.result.id);
+    for (const op of added) structures.set(op.result.id, op);
+    history.push({ action: "explode", operations: added });
+    recordChanges(changes, true);
+  }
   function record(ids, intent) {
     recordChanges(ids.map(id => [id,intent]));
   }
-  function recordChanges(changes) {
+  function recordChanges(changes, combined = false) {
     const ids = changes.map(([id]) => id);
-    if (!ids.length) return;
+    if (!ids.length) { changed(); return; }
     const previous = ids.map(id => [id, corrections.get(id)]);
-    undoStack.push(() => {
+    if (!combined) undoStack.push(() => {
       for (const [id, record] of previous) {
         if (record) corrections.set(id, record); else corrections.delete(id);
       }

@@ -87,7 +87,60 @@ function geometry(objects, evidence) {
   return { ink, marks };
 }
 
-export function debugOverlay({ view, canvas, state, edit, recover, describe, isMerged, combine, split, structure }) {
+// Sketchy group outline: each member box becomes a wobbly rounded blob, members are
+// bridged along a minimum spanning tree, and only the outer contour of the union is drawn.
+function seeded(text) {
+  let h = 2166136261;
+  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+}
+function blob(path, [l,t,r,b], pad, random) {
+  const points = [];
+  const edge = (x0,y0,x1,y1) => {
+    const n = Math.max(2, Math.round(Math.hypot(x1-x0,y1-y0) / 7));
+    for (let i = 0; i < n; i++) points.push([x0+(x1-x0)*i/n + (random()-.5)*2.2, y0+(y1-y0)*i/n + (random()-.5)*2.2]);
+  };
+  l -= pad; t -= pad; r += pad; b += pad;
+  edge(l,t,r,t); edge(r,t,r,b); edge(r,b,l,b); edge(l,b,l,t);
+  const mid = (a,c) => [(a[0]+c[0])/2,(a[1]+c[1])/2];
+  const start = mid(points.at(-1), points[0]);
+  path.moveTo(...start);
+  points.forEach((p,i) => path.quadraticCurveTo(...p, ...mid(p, points[(i+1) % points.length])));
+  path.closePath();
+}
+function bridges(boxes) {
+  const centre = b => [(b[0]+b[2])/2,(b[1]+b[3])/2];
+  const inTree = [0], pairs = [];
+  while (inTree.length < boxes.length) {
+    let best;
+    for (const i of inTree) boxes.forEach((b,j) => {
+      if (inTree.includes(j)) return;
+      const [x,y] = centre(boxes[i]), [u,v] = centre(b), d = Math.hypot(x-u,y-v);
+      if (!best || d < best[2]) best = [i,j,d];
+    });
+    inTree.push(best[1]); pairs.push([centre(boxes[best[0]]), centre(boxes[best[1]])]);
+  }
+  return pairs;
+}
+function sketchGroup(ctx, scratch, { id, boxes }, color) {
+  const random = seeded(id), shapes = new Path2D(), links = new Path2D();
+  for (const box of boxes) blob(shapes, box, 4, random);
+  for (const [[x,y],[u,v]] of bridges(boxes)) {
+    links.moveTo(x,y); links.quadraticCurveTo((x+u)/2 + (random()-.5)*6, (y+v)/2 + (random()-.5)*6, u, v);
+  }
+  scratch.width = ctx.canvas.width; scratch.height = ctx.canvas.height;
+  const s = scratch.getContext("2d");
+  s.setTransform(ctx.getTransform()); s.lineCap = s.lineJoin = "round";
+  s.strokeStyle = s.fillStyle = color;
+  s.lineWidth = 3.2; s.stroke(shapes); s.lineWidth = 9.2; s.stroke(links);
+  s.globalCompositeOperation = "destination-out";
+  s.fill(shapes); s.lineWidth = 6; s.stroke(links);
+  s.globalCompositeOperation = "source-over"; s.globalAlpha = .12;
+  s.fill(shapes); s.stroke(links);
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(scratch,0,0); ctx.restore();
+}
+
+export function debugOverlay({ view, canvas, state, edit, recover, describe, isMerged, combine, explode, structure }) {
   const layer = element("div", "", "debug-targets");
   const trace = element("div", "", "debug-trace");
   trace.hidden = true;
@@ -102,9 +155,9 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   // rest of the page is greyed and the view zooms to the scope.
   const up = button("↑ Up", () => enter(scopes.at(-2) ?? null));
   up.hidden = true;
-  const splitting = button("Split…", () => {
+  const splitting = button("Explode", () => {
     const scope = scopes.at(-1);
-    if (scope) split(scope, shown.filter(o => o !== scope), region);
+    if (scope) explode(scope, shown.filter(o => o !== scope), region);
   });
   splitting.hidden = true;
   tools.append(draw, up, splitting);
@@ -112,7 +165,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   let objects = [], visible = [], shown = [], ink, selected, hover, start, active = false;
   let scopes = [], parents = new Map();
   let candidates = new Set();
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d"), scratch = document.createElement("canvas");
   const targets = new Map();
   const region = o => state(o).box ?? o.box;
   let marks = [], pageWidth, pageHeight;
@@ -190,7 +243,14 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       }
     });
     // Drafted combines and splits: dashed outlines with their labels.
-    for (const { box, label } of structure()) {
+    for (const item of structure()) {
+      if (item.boxes) {
+        sketchGroup(ctx, scratch, item, "#c2410c");
+        const [l,t] = item.boxes.reduce((a,b) => [Math.min(a[0],b[0]),Math.min(a[1],b[1])]);
+        ctx.save(); ctx.fillStyle = "#c2410c"; ctx.fillText(item.label, l, Math.max(8,t-6)); ctx.restore();
+        continue;
+      }
+      const { box, label } = item;
       const [l,t,r,b] = box;
       ctx.save(); ctx.strokeStyle = ctx.fillStyle = "#995000"; ctx.lineWidth = 1.4;
       ctx.setLineDash([5,3]); ctx.strokeRect(l-1,t-1,r-l+2,b-t+2);
@@ -263,7 +323,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     const scope = scopes.at(-1) ?? null;
     up.hidden = !scope;
     shown = visible.filter(o => o === scope || parents.get(o) === scope || candidates.has(o));
-    splitting.hidden = !scope || shown.filter(o => o !== scope).length < 2;
+    splitting.hidden = !scope || !shown.some(o => o !== scope);
     for (const o of shown) {
       const target = button("", event => {
         if (active) return;
