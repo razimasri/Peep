@@ -1,38 +1,42 @@
 # Deterministic mark-scheme capture
 
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+## Status
 
-The existing MCQ importer continues to use `scheme_rows` and its established
-question/choice links. Written question-paper imports can now accept a matching
-scheme through `importers/kernel.py`, on native and browser platforms. Identity
-validation still uses the shared filename and cover checks. Verified standalone
-schemes can be captured pending QP alignment. Browser review offers matching
-written schemes and can add a later scheme to a browser-owned paper.
+Mark schemes are **not yet extracted or published** by Whiskers. Intake and
+maintenance hold them. Capture rules ported from the Python engine
+(`python-final`) exist in `webui/whiskers/mark-scheme.js`,
+`scheme-fallbacks.js`, `scheme-semantics.js` and `scheme-structure.js`, but no
+scheme pipeline or component is registered in `versions.js`, and there is no
+JS alignment. Existing banks may hold Python-captured schemes and alignments;
+they stay readable, with unknown provenance, and their papers are withheld
+from automatic re-extraction.
 
-`importers/cambridge/mark_scheme.py` recognizes observable Question / Answer /
-Mark(s) table headers, with optional Guidance or Partial Marks. Subject codes and
-years do not select the layout. Quarter-turn page rotation is normalized for
-analysis without changing the canonical PDF evidence or original file. A page
-without a recognized table can use the QP-constrained `indented_outline` variant
-or `scoped_answer_columns` for historical answer/allocation/guidance columns.
-Printed syllabus/paper headers preserve combined-document scopes. Unsupported
-content stays unresolved. Routing uses observable structure, not subject/year.
+This document is the target contract for the JS scheme pipeline. The storage
+contract below is part of the canonical schema and stays in force.
+
+## Recognition
+
+Recognize observable Question / Answer / Mark(s) table headers, with optional
+Guidance or Partial Marks; subject codes and years never select the layout.
+Normalize quarter-turn rotation for analysis without changing the evidence or
+original. A page without a recognized table can use the QP-constrained
+`indented_outline` variant or `scoped_answer_columns` for historical
+answer/allocation/guidance columns. Printed syllabus/paper headers preserve
+combined-document scopes. Unsupported content stays unresolved.
 
 ## Storage contract, version 1
 
-The additive `mark_scheme.structure_json` field defaults to `{}` for old rows,
-meaning unknown. `ensure_scheme_schema` migrates in the caller's transaction,
-does not commit, and never labels legacy content with current provenance.
-The canonical SQL and served SQL copies have the same column.
+The `mark_scheme.structure_json` field defaults to `{}` for old rows, meaning
+unknown. Never label legacy content with current provenance.
 
 A captured scheme structure contains:
 
 - `schema_version`: 1, independent of extraction behavior revisions.
 - `variant`: `answer_table`, `indented_outline`, `scoped_answer_columns` or
   `unresolved_source`.
-- `pages`: complete canonical text-layer evidence with lines, spans, fonts,
-  coordinates, directions, dimensions and rotation. Coordinates here retain
-  PyMuPDF's native unrotated text convention.
+- `pages`: complete text-layer evidence with lines, spans, fonts,
+  coordinates, directions, dimensions and rotation, in unrotated page
+  coordinates.
 - `unassigned`: page indices and line IDs not assigned to marking rows. These
   can include notices, general instructions, rubrics, continuation material,
   headers and footers. They must not be assumed to be disposable boilerplate.
@@ -80,45 +84,33 @@ PDF, not in this text-layer capture. Equation reconstruction, diagrams and rubri
 relationships require further development. Source coverage is not semantic
 interpretation or approval.
 
-## Provenance and execution
+## Provenance and execution (target)
 
-Written schemes use pipeline `written_mark_scheme` and component
-`written_scheme` (revision 3), depending on `page_text`, `metadata` and
-`written_layout`. Classification revision 4 supports known historical written
-covers without inventing a missing paper maximum. Snapshot closure and input versions are
-persisted on each scheme run. Unresolved written groups produce `needs_review`.
-No production AI, OCR, new dependencies or maintenance jobs are introduced.
+Register a scheme pipeline and component (for example `written_scheme`
+depending on `page_text`, `metadata` and `written_layout`, and `mcq_scheme`)
+in `versions.js` before storing scheme runs. Persist the snapshot closure on
+each run. Unresolved written groups produce `needs_review`. No production AI
+or OCR.
 
-## Alignment and ingestion lifecycle
+## Alignment (target)
 
-Pairs extract the QP first. Identical stored QPs reuse their exact revisions;
-different bytes claiming the same identity require an explicit revision import.
-Native scheme-led ingestion prioritizes a matching local sibling QP. Without a
-QP, a verified scheme is retained with pending alignment. Later ingestion calls
-`align_available` to propose associations without duplicating the hierarchy.
+Extract the QP first. Identical stored QPs reuse their exact revisions;
+different bytes claiming the same identity need explicit review. A verified
+scheme without its QP is retained with pending alignment and aligned when the
+QP arrives, without duplicating the hierarchy.
 
-The additive `mark_scheme_alignment` table records input signatures, exact QP
-parts/revisions and source component snapshots, component/input versions, state
-and result JSON. `scheme_alignment` revision 1 depends on `written_scheme` and
-`written_layout`. Reused input versions remain their actual saved versions;
-missing versions are unknown. Changed structure creates another audit row and
-marks old rows stale. Only unreviewed links owned by the aligner can be removed;
-approved relationships are retained and flagged for revalidation. Future revision
-activation adapters must call the explicit hook; there is no background worker.
+`mark_scheme_alignment` records input signatures, exact QP parts/revisions,
+source component snapshots, state and result JSON. A `scheme_alignment`
+component depends on the scheme and layout components. Changed structure
+creates another audit row and marks old rows stale. Only unreviewed links owned
+by the aligner can be removed; approved relationships are retained and flagged
+for revalidation. QP revision activation must revalidate alignments; until it
+does, `reconciliation.js` withholds papers with linked schemes.
 
 Missing parts, uncovered scored parts, incompatible allocations, suspicious
-printed allocation sums and uncertain group scope are explicit diagnostics.
-QP extraction diagnostics travel with its structure and prevent treating a
-reviewable extraction as infallible. Neither source is rewritten to force agreement.
+printed sums and uncertain scope are explicit diagnostics. Neither source is
+rewritten to force agreement.
 
-`extract_document(..., prior_result=...)` restores a canonical API envelope for
-incremental browser requests. Native `import_paper.py extract --append` uses a
-SQLite writer transaction. Browser-owned banks atomically publish an updated
-paper result with a compare-before-update guard. Browser SQLite banks remain
-read-only. Original source bytes, source-only envelopes and prior repository
-manifests remain available.
-
-See the [development log](../benchmark/mark-scheme-development.md) for tested
-documents, limits, verification scope and the next research steps. The
-[continued session log](../benchmark/mark-scheme-session2.md) records complete
-independent references and distinguishes capture, alignment and semantic results.
+See the [development log](../benchmark/mark-scheme-development.md) and the
+[continued session log](../benchmark/mark-scheme-session2.md) for documents
+tested with the Python engine and the research that informs the port.

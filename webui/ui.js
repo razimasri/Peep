@@ -34,7 +34,7 @@ export function setActivityProgress(source, update) {
   const { total = 0, completed = 0, active = false, indeterminate = false } =
     (showingImports ? imports : checks) ?? {};
   const preparing = active && indeterminate;
-  const title = showingImports ? "Import progress" : "Import folder checks";
+  const title = showingImports ? "Import progress" : "Scanning the import folder";
   const heading = document.getElementById("activity-progress-title");
   if (heading.textContent !== title) heading.textContent = title;
   const progress = document.getElementById("overall-progress");

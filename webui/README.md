@@ -1,7 +1,5 @@
 # Peep Web UI
 
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
-
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme,
@@ -18,13 +16,13 @@ the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
 document.
 
-`python-extraction.js` owns the import dialog and Activity. Through
-`extraction-client.js`, the worker runs the versioned Python browser API for
-identification and extraction. The worker passes canonical rows to the Python
-library writer. `library-storage.js` verifies the repository and commits the selected
-folder's SQLite file. `browse-questions.js` supplies the list, revision details and
-materials. `browser-bank.js` reads earlier IndexedDB imports for explicit recovery
-in Settings. See the [library publication contract](../schema/library.md).
+`intake.js` owns the import dialog and Activity. Through `extraction-client.js`,
+a module worker (`js-extraction-worker.js`) runs Whiskers (`whiskers/`) for
+identification, extraction and private candidate preparation.
+`library-storage.js` and `revision-preflight.js` verify the repository and commit
+the selected folder's SQLite file. `whiskers.js` schedules background
+maintenance. `browse-questions.js` supplies the list, revision details and
+materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
@@ -157,73 +155,42 @@ has no classification evidence.
    database. **Create a library** initializes an empty folder. Select it or make a
    new folder in the system picker. Peep adds `database/bank.sqlite`, `repository/` and `import/`
    and opens the Questions workspace.
-2. Choose **Import folder**, then **Copy an archive folder** to stage source files while
-   preserving their folder hierarchy. You can also copy files into `import/` yourself.
-   In the same view, **Add a PDF to the folder** copies one file into `import/`.
+2. Choose **Import**, then **Add a PDF…** or **Add a folder…** to copy files into
+   `import/` (folder hierarchy is preserved), or copy files there yourself.
    Peep preserves the original file and any different file already at that path.
-   **Process first** moves a reviewed document to the front of the next batch.
-   Use **Refresh inventory** after changing files. Automatic checks normally run
-   every ten seconds when idle, or every ten minutes for 1,000 or more files.
-   Folder access requires enumeration to detect changes. The browser keeps a
-   disposable IndexedDB queue for this library, keyed by path, size, modification
-   time, router and Python bundle. It remembers checks, exclusions, scheme choices
-   and failures. Reopen the library and approve the remaining review to resume.
-   SQLite and verified originals determine what was published. Clearing site
-   data loses the queue and requires fresh identification.
-   Activity shows one overall progress bar and a completed/total count for checks,
-   imports and library updates. Checks show the number checked out of the files
-   found, queued jobs and the current import. The import dialog also shows check progress and can be closed
-   while checking continues. **Pause watching** stops automatic checks; cancelling
-   a check also pauses watching until **Resume watching** is selected. Failed
-   folder/database checks retry with backoff.
-   Failed document checks wait for a changed file or **Try check again**, so an
-   unreadable file does not repeatedly consume the worker.
-   Use the import button pinned in the dialog header to ingest the folder. It can
-   start the import while checks continue; watching alone does not start an import.
-   Two Python workers check files concurrently in batches of 16. Once you approve
-   import, a separate extraction worker processes checked files while the next
-   batch is checked. Saving remains serialized. Schemes wait for matching question
-   papers or the end of checking, then reuse saved paper captures. Later competing
-   originals remain in import for review if their paper was already published.
-   Cancel stops checking and unfinished imports; completed publications remain.
-   External database changes refresh the question and source views.
-3. All eligible files are selected automatically, including readable unidentified
-   files kept as reference sources. Exact duplicates, unreadable files and competing
-   originals are skipped. The short summary shows the import and skipped counts.
-   **Files and options** opens the optional file list, selections, identification
-   evidence and scheme choices. Peep still checks the printed cover against the
-   filename using the canonical Python rules. A uniquely matching scheme is
-   attached automatically; ambiguous choices can be resolved in Files and options.
-4. Choose the import button in the header. Activity shows the next document,
-   job totals, progress by syllabus and type, and the latest 40 jobs. A paired
-   paper and scheme count as one job. Pause finishes the current document.
-   Cancel stops remaining work. After refreshing, review failed files under
-   **Files and options** and select them to retry. Review pages show 50 files.
-   Streaming uses discovery order with newer files first within ready batches.
-   Wait for checking to finish for library-wide selection and ordering.
+3. Import is automatic. While the library is open, Peep scans `import/` (every ten
+   seconds when idle, every ten minutes for 1,000 or more files, or on **Scan folder
+   now**) and imports supported question papers as soon as each batch is checked.
+   There is no confirmation step. **Pause automatic import** stops scanning and
+   importing; stopping a scan also pauses it. Two workers check files in batches
+   of 16 while one worker extracts and publishes, newest papers first.
+   A disposable IndexedDB queue remembers checks and failures by path, size and
+   modification time, so unchanged files are not re-identified. SQLite and
+   verified originals determine what was published.
+4. The import dialog summarises the folder rather than listing it:
+   **Imported**, **Importing**, **Needs attention** (failed or unreadable files,
+   several copies of one paper), **Already in library** and **Not importable yet**
+   (counts by document type, for files such as mark schemes that the current
+   engine cannot import; they stay in `import/` and are never counted as
+   remaining work). Each attention row has **Try again** or **Import this copy**;
+   identical copies of imported files can be removed. Activity shows the current
+   document, totals and the latest 40 jobs; Pause finishes the current document.
 5. Imported questions appear in Questions after Peep verifies the saved
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
 
-Exact source duplicates are recognised by SHA-256, including ZIP members later
-imported as loose files. Safe ZIPs are expanded for individual review; the original
-container, member paths and filenames remain in source provenance. Nested archives
-are retained without recursive expansion. Non-PDF resources can be catalogued
-without extraction. Pre-release material, notices and specimens are recognised
-as sources. See [identification and ingestion](../schema/cambridge-identification.md).
-A second original for an
-existing paper identity is skipped. If selected files present two new originals
-for one identity, select one in Files and options. Valid PDFs with unverified identity
-are included as reference sources without extraction. If Peep later identifies
-a catalogue-only PDF as a supported paper, it can add the questions to that same
-source. Unreadable PDFs and non-PDF files are reported in the review. Uncertain
-combined schemes, reports, thresholds and syllabuses can be kept as sources.
-Only supported scheme content is extracted. Associated PDFs appear next to the
-question when the library has a matching paper or series link.
+Exact source duplicates are recognised by SHA-256. A second original for an
+existing paper identity is held. Only verified standalone question papers are
+extracted; mark schemes, ZIP archives, reports, thresholds and syllabuses are
+held in `import/` until their pipelines exist. Pre-release material, notices
+and specimens are recognised as sources. See
+[identification and ingestion](../schema/cambridge-identification.md).
+Associated PDFs appear next to the question when the library has a matching
+paper or series link.
 
 ## Save, reconnect and move
 
-After **Saved to library**, the complete folder can be reopened by Peep or Python.
+After **Saved to library**, the complete folder can be reopened by Peep.
 Finish jobs and close other writers before backing up, moving or switching apps.
 Copy `database/bank.sqlite` and `repository/` to back up the library. This storage format requires a
 new library; re-import source documents from older libraries. Use **Open existing
@@ -231,26 +198,15 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
-Older browser-only imports are available under **Settings** in their original
-profile and site. Open the original library folder, then use **Copy earlier imports
-to this library**. The existing IndexedDB entries survive recovery. The result
-reports conflicts or missing files and can be retried after interruption.
-Settings shows a count and sample filenames of those browser records. They are
-separate from the selected folder: deleting or recreating a library does not erase
-them. Opening a new library does not show a recovery warning or copy old work.
-
 ## Run and verify
 
 ```powershell
-.\.venv\Scripts\python.exe -B tools/build_browser.py --dependencies
-.\.venv\Scripts\python.exe -B tools/serve_browser.py
+node tools/build_whiskers.mjs   # packages the SQLite schema into runtime/
+npx serve webui                 # or any static file server rooted at webui/
 ```
 
-Open `http://127.0.0.1:8000/`. See the [browser architecture and parity
-guide](../schema/browser-extraction.md) for the execution path, dependency pins,
-known limitations and tests. Pages deployment generates the same runtime assets
-and publishes `webui/`. Keep local PDFs, bank files and credentials out of the
-served directory.
+Keep local PDFs, bank files and credentials out of the served directory. See
+[alpha deployment](../schema/alpha-deployment.md) for the Pages build.
 
 In repository **Settings → Pages**, set the source to **GitHub Actions**. Each
 push to `main` runs **Deploy Peep Web UI** automatically. To redeploy manually,
@@ -264,7 +220,7 @@ Successful imports verify hashes and store original PDFs in `repository/`, and e
 graphics and records in SQLite. Only then are matching originals removed from
 `import/`. Failed imports remain in `import/`. Files outside it are never deleted.
 
-Canonical Python paths organise identified documents, for example:
+Peep organises identified documents, for example:
 
 ```text
 database/bank.sqlite
@@ -280,12 +236,14 @@ hashes, extraction results, graphics, diagnostics and provenance. The repository
 The library SQLite file records document identity and occurrences, including ZIP
 container relationships and source paths. Earlier repository JSON files remain
 untouched for compatibility; Peep no longer depends on them. Catalogue
-diagnostics read run history directly from SQLite. Recover older browser imports through Settings.
+diagnostics read run history directly from SQLite.
 
 ## Whiskers background maintenance
 
-Whiskers is Peep's canonical extraction engine. Opening a writable library starts
-one background maintenance job at a time. Activity brings imports, library checks
+Whiskers is Peep's only extraction engine. Opening a writable library starts
+one background maintenance job at a time, re-extracting question papers whose
+latest run is not from the current engine and component versions (including
+runs from the retired Python engine). Activity brings imports, library checks
 and library updates together. Library updates shows plain-language progress,
 documents remaining, documents updated this session, items needing attention and
 Pause/Resume. Filenames, processing phases and full error messages are available
@@ -296,67 +254,36 @@ lock at the next opportunity. The queue shows preparation and saving stages.
 Use Move up and Move down to reorder requested documents, or Remove to take one
 out of the queue. Skip current file stops an active extraction. Removed and
 skipped files are excluded from automatic updates until the library is reopened;
-requesting one again makes it eligible immediately. A scheme still waits for its
-question paper, even if it is higher in the queue.
+requesting one again makes it eligible immediately. Mark schemes are not
+maintained yet.
 Saving finishes before the requested document starts. Pause finishes the current document; closing the tab
 stops browser work. Explicit requests can run between import documents.
 Foreground imports take priority over automatic maintenance.
-Automatic intake checks yield between checks to maintenance. Replacements
-rejected by an older publisher can retry once after a publisher activation fix;
-other unchanged failures remain stopped.
+Replacements rejected by an older publisher can retry once after a publisher
+activation fix; other unchanged failures remain stopped.
 
-Browsing a question prioritises its outdated paper and dependent scheme. Idle
+Browsing a question prioritises its outdated paper. Idle
 work progressively handles the rest of the library, including unknown component
 provenance. Old revisions remain readable until successful replacement is saved;
 the visible question stays on its selected revision until another is selected.
 Completed updates and failed-job checkpoints survive reopening. Unchanged failed
 jobs do not retry automatically. Approved/manual work, annotated questions,
-changed question identities and replacements needing review are kept for review.
+changed question identities, papers with linked mark schemes and replacements
+needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
-## Choosing a local extraction engine
+## Debugger and re-extraction
 
-In a question's **Source** panel, use the bug icon beside **Open PDF** to open
-the printed-overlay debugger. It replays the selected revision over a faded
-original, including blue question text and marks, purple choices, typeset
-maths, response spaces, saved artwork, and continuation pages. Turn off
-**Show extracted overlay** to compare with the original, or download the
-layered PDF.
+In developer mode (`?developer=1`, the alpha default), a question's **Source**
+panel has a bug icon that opens the debugger. It loads the original PDF
+(checked against its saved hash) in the PDF.js inspector with the saved
+regions, run diagnostics and rendered question content, and offers the
+**Extraction corrections** tools described above.
 
-The debugger reads the selected revision and its required artwork from the same
-read-only sql.js snapshot as the HTML preview. Only that disposable SQLite subset
-and the original PDF are sent to the Python painter, not the whole library. The
-subset is rendering input only and is never saved or published as a bank.
-
-In **Catalogue**, select **Review duplicates**, open a document in a competing
-source group, choose which original to keep, and select **Delete selected
-duplicates**. Identical loose files staged for import can be removed with
-**Remove identical copy** under **Import folder → Files and options**.
-
-The hosted site and the default local server use browser Python. Whiskers
-keeps its worker warm while a writable bank is open. Opening a different
-bank, skipping an active browser extraction or updating the engine may
-require another startup. Browsing uses a read-only sql.js snapshot so that
-question selection does not wait for worker jobs. The library worker handles
-publication and diagnostics and closes its SQLite connection after each job.
-Those jobs can still load a second whole database image temporarily.
-
-For native PDF extraction, install the project's Python dependencies and
-build the browser runtime as described above. Start the local server with
-
-```powershell
-.\.venv\Scripts\python.exe -B tools/serve_browser.py --native
-```
-
-Open `http://127.0.0.1:8000/?engine=native`. Use the same bank and close
-other writers first. To switch back, reopen `http://127.0.0.1:8000/`.
-The local server receives each requested PDF, optional scheme and any
-required previous extraction records. The browser still handles checks,
-maintenance planning and publication through the selected folder. Python in
-the browser is still required. Cancelling discards the result, although a
-native job may finish computing before the server accepts another extraction.
-Restart the server after engine changes.
+**Re-extract for review** in the source material and Catalogue extracts the
+saved original again into a private candidate, shows the result, and can
+**Replace saved extraction** under the same safety checks as maintenance.
 
 ## Catalogue coverage
 
@@ -381,14 +308,8 @@ Repeated source occurrences and competing originals are flagged for inspection;
 different bytes at the same scope are not asserted to be byte-identical duplicates.
 
 Select a cell to inspect originals, associated resources at their actual scopes,
-extractor versions, diagnostics and run history. Whiskers' canonical read-only
-maintenance planner assesses component and alignment age, including unknown
+extractor versions, diagnostics and run history. The Whiskers maintenance planner
+(`whiskers/maintenance.js`) assesses component age, including unknown
 provenance; the catalogue does not maintain its own extraction-version rules.
 If that assessment fails, the error is shown and stored extraction states remain
 available. The document list is a secondary view using the same filters.
-
-Focused verification (optional local library paths stay private):
-
-```powershell
-.\.venv\Scripts\python.exe -B tools/test_catalogue.py --library database/bank.sqlite
-```

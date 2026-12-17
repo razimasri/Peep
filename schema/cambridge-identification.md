@@ -1,5 +1,3 @@
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
-
 Cambridge source identification and catalogue ingestion
 =====================================================
 
@@ -106,14 +104,10 @@ splitting, syllabus extraction or validation bypass was introduced.
 
 **Shared architecture and persistence**
 
-`importers/cambridge/identification.py` owns all filename and printed-cover rules.
-The historical Cambridge functions re-export it. `importers/catalogue.py` owns
-source inspection and ZIP expansion. The browser API re-exports the same
-inspection/expansion functions, and the native MCQ scanner uses that inspection
-before applying its own extractor scope. There was already a shared metadata
-parser; the native scanner's earlier filename prefilter and the browser's file
-type/default-selection gates were adapter differences, not separate classifiers.
-Neither adapter now maintains a competing classification algorithm.
+`webui/whiskers/identification.js` owns all filename and printed-cover rules
+and routing. `webui/whiskers/catalogue.js` owns source inspection and
+`webui/whiskers/archive.js` ZIP expansion. Intake and the CLI use these modules;
+no other code classifies documents.
 
 The API exposes category, validation issues, raw printed metadata, filename
 claims, verified identities, extraction capability and not-attempted extraction
@@ -125,10 +119,7 @@ not acquire fabricated extraction provenance.
 
 SQLite adds resource categories, `document_occurrence` for names/paths/container
 membership and `document_identity` for validated relationships independent of
-extracted papers or guessed syllabus editions. The explicit native migration
-preserves IDs, references, metadata, custom indexes/triggers and unknown historic
-provenance transactionally; unknown custom document columns are refused.
-Browser documents retain the equivalent occurrences and identification evidence.
+extracted papers or guessed syllabus editions. Documents retain their occurrences and identification evidence.
 Publication merges occurrences by digest, including a subsequent loose copy,
 without replacing original names or old evidence. A selected member publishes
 its original container as a dependency. Portable manifests retain the same
@@ -145,36 +136,13 @@ containers remain available for reference with a visible rejection reason.
 Non-PDF resources receive a MIME type from built-in mappings, independent of
 Windows registry overrides, and no unsupported extraction is attempted.
 
-**Reproduction and evidence**
+**Evidence**
 
-Run the Python suite with `python -B -m unittest discover -s tests`. The original
-synthetic fixtures exercise positive and conflicting metadata, both filename
-orders, specimens, resource headings, ZIP safety, transaction rollback, schema
-migration and both loose/archive duplicate orders.
-
-`tools/test_browser_parity.py` compares actual Python/Pyodide results and browser
-review/publication, persistence, duplicate occurrences, cancellation and failure
-recovery. Optional `--corpus <folder>` arguments compare every private local file
-and every ZIP member against the native result; PDFs stay on the local computer
-and are not served or submitted over HTTP. `tools/build_browser.py` generates
-the distribution from canonical sources.
-
-The saved browser reports record a pass for 461 distinct Computer Science paths
-and 1,544 distinct science paths, including the final 44 science comparisons
-after the 1,500-file progress line. Every comparison agreed with native source
-inspection. The 68 science PDFs listed above are identification exceptions shared
-by both runtimes. The completed private-corpus audits were reused for final review.
-
-The identification branch ran 66 Python tests with 3 skipped and exercised
-browser publication and recovery with synthetic fixtures. The final native ZIP
-fix retains a container with a malformed DEFLATE stream and records the error.
-A focused regression covers that case. The library consolidation verifies
-publication and migrations separately with synthetic fixtures. [Library verification](library.md)
-
-`tools/audit_identification.py <corpus> --output <local-json>` records per-file
-hashes, cover text, filename/printed metadata, classifications and duplicates.
-`tools/catalogue_sources.py <sources> --database <bank> --library <repository>`
-performs native catalogue ingestion and schema migration without content
-extraction or intake deletion. Use local/generated destinations for corpus work.
-The investigation's before/after JSON evidence is under
-`generated/identification/`; browser evidence is under `generated/browser-parity/`.
+The rules were validated with the Python engine before the port (tag
+`python-final`): synthetic fixtures for metadata conflicts, filename orders,
+specimens, resource headings and ZIP safety, and private-corpus audits that
+agreed for 461 Computer Science and 1,544 science paths. The JS port in
+`identification.js` and `archive.js` is a faithful port of that revision; the
+known differences (ZIP64, split archives and legacy non-UTF-8 member names are
+rejected) are recorded in those modules. Use `node tools/whiskers.mjs inspect`
+to check identification of a local file.

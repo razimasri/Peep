@@ -1,6 +1,9 @@
 # Extraction error register
 
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+> Cases recorded before the Python removal name Python modules, tests and
+> component revisions; those refer to the `python-final` tag. Their
+> expectations still apply to the JS engine in `webui/whiskers/`, but their
+> revision numbers do not match `webui/whiskers/versions.js`.
 
 Use this record across exam boards, syllabuses, sessions and adapters. Group
 reports by the behaviour that failed. A paper identifier locates evidence and
@@ -12,14 +15,14 @@ must never select a production rule. A passing check only covers its assertions.
    consumers in [component versioning](../schema/extraction-versioning.md).
    For a glyph change include arithmetic, fractions, scripts, responses and
    labels. For layout include ownership, notation and rendering.
-2. Read the linked reports, search code and tests for the previous solution,
-   and trace it from source evidence through the kernel, saved SQLite rows
-   and reader. Check what the browser build includes. If an existing rule is
-   bypassed, fix the call path instead of creating a second mapping.
-3. Run the prior checks to establish a baseline. Reproduce the new failure
-   on the original and add a small synthetic test that fails before the fix.
-   Include a similar case that must remain unchanged. Search beyond the
-   reported paper for examples across fonts, years, syllabuses and boards.
+2. Read the linked reports and search `webui/whiskers/` for the previous
+   solution. Trace it from source evidence through the kernel, the saved
+   SQLite rows and the reader. If an existing rule is bypassed, fix the call
+   path instead of creating a second mapping.
+3. Reproduce the failure on the original in the debugger (or with
+   `node tools/whiskers.mjs reconstruct`). Check a similar case that must stay
+   unchanged, and search beyond the reported paper for examples across fonts,
+   years, syllabuses and boards.
 
 ## Recorded cases
 
@@ -66,9 +69,9 @@ instead of 1.95px. All ten existing typography tests passed. No screenshots or
 broad browser suite. Manual review pending for all Grade assignments/arrows and
 40/60/80 comparisons, including at narrower preview widths.
 
-All cases below are in review. The test names in
-[check_reported_questions.py](check_reported_questions.py) identify the
-originals by filename and SHA-256. The linked reports retain earlier findings.
+All cases below are in review. The Check column names the evidence used when
+the case was recorded; Python test names refer to the `python-final` tag. The
+linked reports retain earlier findings.
 
 | Category | Original and question | Failure and behaviour to preserve | Check |
 | --- | --- | --- | --- |
@@ -219,59 +222,31 @@ notation tests passed. Reload and re-extract for the corrected HTML expression;
 saved numeric arrays must no longer crash the debugger. Visual spacing review
 remains pending. No general MathText support for arbitrary LaTeX arrays is claimed.
 
-## Running the checks
+## Checking a change
 
-From the repository root with the project environment, run both commands
-before and after related changes. The first uses synthetic fixtures. The
-second runs all recorded originals through the native adapter and canonical
-kernel in temporary libraries, then checks stored content and relationships.
+There is no automated regression suite for the JS engine. For each change,
+re-extract the reported original and the earlier cases in the same category,
+and compare them in the debugger against the original PDF. Originals stay under
+the ignored local `import/` folder; a missing original means the case is
+unverified, never passed. Run the [review cycle](DEVELOPMENT.md) for visual
+changes.
 
-```powershell
-.\.venv\Scripts\python.exe -B -m unittest tests.test_unicode_registry tests.test_pdf_symbols tests.test_written_notation tests.test_written_layout tests.test_extraction_versions
-.\.venv\Scripts\python.exe -B benchmark/check_reported_questions.py
-```
+## Symbol handling
 
-Originals stay under the ignored local import folder. A missing or changed
-original fails the local check. Record the affected cases as unverified and
-run the remaining checks. Never replace an expected digest just to get a pass.
-Run the [paper review cycle](DEVELOPMENT.md) for visual changes and the approved
-corpus. Verify the affected browser workflow when an adapter or reader changes.
-
-## Existing symbol work
-
-- [UnicodeRegistry](../unicode_registry.py) resolves both adapters. Its
-  catalogue reads legacy observations from import/unicode_symbol_catalogue.csv
-  and current rows from data/unicode/unicode_catalogue.csv. Neither source
-  authorizes a replacement. Local observations remain outside the browser build.
-- Put reviewed rows in data/unicode/unicode_annotations.csv using UTF-8 and
-  columns `font,code,replacement,classification,confirmed,notes`.
-  Use an exact font name, U+ hexadecimal code and an explicit yes, true or 1.
-  Use one row per font and code. A confirmed mapping overrides a shipped
-  default. A verified outline takes priority over both. AllAndNone subsets
-  require outline evidence even for confirmed entries.
-- Restart native extraction and run `python tools/build_browser.py` after edits.
-  The generated ZIP includes confirmed font/code/replacement triples and their
-  confirmation flags. Keep private notes and examples out of these fields.
-  A clean deployment cannot see ignored local annotations. Promote reusable
-  verified rules into the tracked mapping or outline tables with regression
-  tests and a glyph revision bump before deploying them to other users.
-- [unicode_map.py](../importers/cambridge/unicode_map.py) supplies stable
-  font and character mappings. [pdf_symbols.py](pdf_symbols.py) recognizes
-  embedded outlines. [evidence.py](../importers/cambridge/evidence.py) retains
-  raw spans and attaches decoded text. Check [notation](cambridge_notation.py)
-  consumers that read positioned raw glyphs as well as normalized spans.
-- AllAndNone can encode both ordinary letters and symbols as the same character
-  within one font. Verify the embedded outline. Preserve unknowns and test
-  genuine letters, digits, private-use collisions and renumbered glyphs.
-  Never promote an AI suggestion to a global character substitution.
+- `webui/whiskers/unicode.js` applies the Unicode registry precedence: a
+  verified embedded outline beats a confirmed font-specific mapping, which
+  beats a shipped default in `unicode-defaults.js`.
+- AllAndNone fonts can encode letters and symbols as the same character in one
+  font; require outline evidence. Preserve unknowns and check genuine letters,
+  digits, private-use collisions and renumbered glyphs.
+- Promote a verified rule into the tracked defaults with a `glyphs` revision
+  bump. Never promote an AI suggestion to a global character substitution.
 
 ## Adding or reopening a case
 
-Add a row with category, board, original, question and part, symptom, expected
-behaviour and test name. Add the source digest and a focused assertion to the
-runner, reusing the paper class or adding a new one. Extend the synthetic
-suite for the general rule and add its command here. Keep PDFs, generated
-data and review output local. Record baseline, affected component revisions,
+Add a row with category, board, original and SHA-256, question and part,
+symptom, expected behaviour, affected components and how it was checked. Keep
+PDFs, generated data and review output local. Record baseline, affected component revisions,
 results, visual review links and approval history in the local register.
 
 If an older case regresses, reopen it and preserve the previous expectation

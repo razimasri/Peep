@@ -1,12 +1,9 @@
 # Question content and presentation
 
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
-
-The question bank is the shared semantic representation. Importers populate
-revisions, parts, choices and ordered content blocks. The older
-`peep_objects.py` classes describe extracted page items, including their
-geometry. The SQLite question model supports authored questions and questions
-that span several source pages.
+The question bank is the shared semantic representation. Whiskers populates
+revisions, parts, choices and ordered content blocks (`webui/whiskers/records.js`).
+The SQLite question model supports authored questions and questions that span
+several source pages.
 
 ```mermaid
 flowchart TD
@@ -20,31 +17,19 @@ flowchart TD
     L -.-> O[Browser and document outputs]
 ```
 
-[`question_content.py`](../question_content.py) defines the common SQL projection.
-The PDF debugger adds its document and source-region joins to this projection.
-Its native fonts, source lines and positions, colours, classification overlays,
-MathText, and figure and table reconstruction stay in the diagnostic path.
-The source-specific asset replay, clipping, and tonal SVG utilities stay with
-source reconstruction. The presentation layer takes figure asset references
+`webui/browse-questions.js` defines the common SQL projection. The debugger
+(`pdfjs-inspection.js`, `debug-*.js`) adds its document and source-region data
+to this projection; source positions, overlays and correction tools stay in the
+diagnostic path. Asset replay and clipping stay with source reconstruction. The presentation layer takes figure asset references
 from the bank, including SVG where available.
 
 ## Presentation entry point
 
-`read_question_revision(connection, revision_id)` in
-[`presentation.py`](../presentation.py) reads one explicit revision into
-plain Python mappings and lists. The caller selects the revision. Parts,
-choices and blocks within each owner follow their stored order. The read uses
-a savepoint for a consistent view and preserves the caller's transaction
-and connection configuration.
-
-```python
-from presentation import read_question_revision
-
-question = read_question_revision(connection, revision_id)
-for part in question["parts"]:
-    for block in part["blocks"]:
-        print(block["kind"], block["runs"])
-```
+`readQuestion(database, revisionId)` in `webui/browse-questions.js` reads
+one explicit revision from the read-only sql.js snapshot. The caller selects
+the revision. Parts, choices and blocks within each owner follow their stored
+order. The question view (`app.js`, `question-composition.js`,
+`question-layout.js`, `text-flow.js`) renders the result.
 
 Text and LaTeX runs preserve their order. The reader slices math spans before
 treating single stored prose line breaks as spaces. It keeps blank lines as
@@ -86,20 +71,9 @@ math-engine selection, and output adapters for later work.
 
 ## Validation
 
-The unit tests use an in-memory canonical database and synthetic content.
-They cover revision selection, ordered choices and parts, mixed text and LaTeX,
-SVG references, invalid spans, table variants, and transaction behavior.
-
-```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s tests
-```
-
-Local validation read 994 revisions and accounted for all 300 table blocks
-across 35 SQLite snapshots. The reader exposed structured cells for 276 blocks.
-A local HTML probe displayed plain matrices, legacy headers and spanning headers
-as native tables in Chrome. Pixel comparisons matched all 28 pages of the
-diagnostic fixture with the default layers and with the overlay visible.
-The source PDFs, snapshots and inspection output are local.
+There is no automated presentation suite since the Python removal (the former
+reader tests are at the `python-final` tag). Check affected questions in the
+browser against the original PDF when changing the reader or layout.
 
 ## Browser spatial composition
 
@@ -127,8 +101,7 @@ from stored component links; the question itself is never fixed to a page-sized 
 Source glyph metrics are not fully present in the semantic projection. Label font
 size starts from recorded source size where available and is fitted to recorded
 bounds; exact source font/baseline fidelity remains separate presentation work. Unknown
-or multi-page geometry retains the sequential fallback. Synthetic Chromium checks:
-`python tools/test_question_layout.py` (Playwright and Chrome required).
+or multi-page geometry retains the sequential fallback.
 
 When glyph origins match between the PDF readers, source spans retain the PDF
 text matrix. Figure labels with a consistent horizontal-baseline shear or a

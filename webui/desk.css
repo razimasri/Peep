@@ -456,16 +456,16 @@ dialog::backdrop { background: #2c211b60; }
   background: var(--warm);
 }
 dialog .panel-header { position: sticky; top: 0; z-index: 1; }
-#import-review:empty, #import-status:empty, #folder-status:empty { display: none; }
-#import-options > summary { color: var(--muted); }
-#import-dialog > .panel-header .actions { flex-wrap: nowrap; }
-.import-check-actions:not(:has(button:not([hidden]))) { display: none; }
+#import-status:empty, #intake-status:empty, #folder-status:empty, #import-summary:empty { display: none; }
+#import-dialog .dialog-body > .actions:last-child { border-top: 1px solid var(--line); padding-top: .7rem; }
+.import-summary { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.import-summary > div { min-width: 7.5rem; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--warm); }
+.import-summary dt { font-size: .82rem; color: var(--muted); }
+.import-summary dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.import-group > summary { cursor: pointer; font-weight: 600; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
-.import-row p { margin-left: 1.55rem; overflow-wrap: anywhere; font-size: .9rem; }
-.import-priority { margin: .24rem 0 .1rem 1.55rem; min-height: 1.85rem; font-size: .87rem; }
-.import-priority[aria-pressed="true"] { color: var(--orange-dark); background: var(--accent-wash); }
-.review-file { display: flex; align-items: center; gap: .42rem; overflow-wrap: anywhere; }
-.scheme-picker { display: flex; flex-wrap: wrap; align-items: baseline; gap: .46rem; padding-left: 1.55rem; margin-top: .32rem; font-size: .89rem; }
+.import-row strong { overflow-wrap: anywhere; }
+.import-row p { margin: .15rem 0 .3rem; overflow-wrap: anywhere; font-size: .9rem; }
 .activity-drawer {
   position: fixed;
   top: 4rem;

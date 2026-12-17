@@ -1,81 +1,101 @@
 # The Peep library
 
-> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
-
-Peep distributes tools for constructing a private, reproducible corpus of examination content. Local evidence, semantic structure, coverage and review history are the product of an import. Assessment builders, revision tools, curriculum analysis and tutors can all consume that representation. Deterministic extraction is the routine path at corpus scale.
+Peep distributes tools for constructing a private, reproducible corpus of
+examination content. Local evidence, semantic structure, coverage and review
+history are the product of an import. Assessment builders, revision tools,
+curriculum analysis and tutors can all consume that representation.
+Deterministic extraction is the routine path at corpus scale.
 
 ## What to keep
 
 | Location | Responsibility and lifetime |
 | --- | --- |
-| The teacher's examination archive | Input. Copy selected material into the library. Direct native extraction also preserves the supplied files. |
-| `import/` | Managed intake. A failed import can be retried from these copies. Folder importers clean verified intake copies after the library commit. |
-| `database/bank.sqlite` | The catalogue, extracted content, figures and other extracted assets, diagnostics and revision history. Extracted bytes are keyed by `local_file` and stored in `file_content`. |
-| `repository/` | Original source documents and containers. Back up this folder along with the database. |
-| Worker memory and temporary files | The kernel builds a document independently. Publication prepares and validates a working image. Closing a tab abandons unfinished work. |
-| Browser profile | Reconnect handles and view preferences. Old IndexedDB papers and originals are recovery inputs. An explicit recovery in Settings copies them to the selected library and keeps the originals. |
-| Static website cache | Application code, fonts and pinned runtime packages. Local documents stay on the device. |
+| The teacher's examination archive | Input. Copy selected material into the library. |
+| `import/` | Managed intake. A failed import can be retried from these copies. Verified intake copies are removed after the library commit. |
+| `database/bank.sqlite` | Catalogue, extracted content, figures and other extracted assets, diagnostics, maintenance checkpoints and revision history. Extracted bytes are keyed by `local_file` and stored in `file_content`. |
+| `repository/` | Original source documents. Back up this folder with the database. |
+| Worker memory | Whiskers builds each document in a private SQLite image. Closing a tab abandons unfinished work. |
+| Browser profile | Reconnect handles, view preferences and the disposable intake check cache. |
+| Static website cache | Application code, fonts and vendored runtimes. Local documents stay on the device. |
+
+The schema is [question_bank.sql](question_bank.sql).
 
 ## Publication contract
 
-1. Inspect a staged original and record its SHA-256. The shared Python kernel produces a relational snapshot, components and diagnostics. A successful kernel return is ready for publication.
-2. `importers/library.py:append_import` runs inside a transaction. It resolves snapshot-local references through SQLite foreign keys, reuses files by checksum and shared syllabus/format rows by their declared keys, and allocates new IDs for imported records. An unknown populated table, incompatible source or conflicting paper stops the transaction. Existing questions, revisions, annotations and authored material retain their IDs.
-3. The browser takes a Web Lock and an exclusive writable stream for the selected database and prepares a candidate inside the Python worker. The native adapter uses a SQLite transaction. Extracted assets are checksum-verified and stored as BLOBs in the same transaction as their records. Original source files are stored separately in the repository.
-4. The browser validates the database, checks the original against its baseline and checks for SQLite sidecars. Closing the stream publishes the replacement. After verifying the saved database, matching successful intake files can be removed; failed imports remain in `import/`.
-5. A failure before replacement leaves the previous database available. If verification fails after close, reopen to determine the committed state before retrying.
+All writes go through one of three guarded paths in `webui/`:
 
-SQLite WASM offers efficient paged storage in OPFS. OPFS belongs to the site's origin and browser profile and is subject to site-data deletion. Keeping an OPFS library as well as a folder library would require explicit synchronization and conflict resolution. Peep uses a selected folder as the durable location and a read-only sql.js snapshot for browsing. The Pyodide library worker prepares candidates and closes its connection after each job; browsing never uses an unpublished candidate. The File System Access API stages replacement writes until close. [SQLite WASM persistence](https://sqlite.org/wasm/doc/trunk/persistence.md) · [Origin-private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) · [Writable file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable)
+| Operation | Path |
+| --- | --- |
+| Import a new question paper | `publishInitialJsAppend` (`library-storage.js`) with `preparePrivateAppend` (`whiskers/private-append.js`) |
+| Replace a paper's extraction (review dialog or maintenance) | `publishJsRevision` / `prepareJsRevisionReview` (`revision-preflight.js`) with `whiskers/reconciliation.js` |
+| Maintenance checkpoint (`whiskers_job`) | `publishMaintenanceState` (`library-storage.js`) with `whiskers/maintenance.js` |
+
+Each follows the same steps:
+
+1. Hash the original and read the current database as the baseline.
+2. In the extraction worker, copy the baseline into a private image, check its
+   schema against the canonical schema, project the new records, and validate
+   foreign keys and integrity. An unknown schema, conflicting identity or
+   protected content stops here; the library is unchanged.
+3. Under the Web Lock `peep-library:<bank>`, open an exclusive writable stream,
+   check for SQLite sidecars, confirm the database still matches the baseline,
+   and re-verify the original in `repository/`.
+4. Write the candidate and close the stream (the commit point), then confirm
+   the saved bytes match the candidate. Only then remove the intake copy and
+   reload the view.
+5. A failure before close leaves the previous database. If the outcome of
+   close is uncertain, Peep reports it and requires reopening the library
+   before further writes.
+
+Peep uses a user-selected folder as the durable location and a read-only
+sql.js snapshot for browsing; browsing never sees an unpublished candidate.
+The File System Access API stages replacement writes until close.
+[Writable file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable)
 
 ### Operating limits
 
-- Use one application at a time to write a library. Browser locks serialize cooperating tabs on the same origin. A user-selected file stream cannot participate in SQLite's native OS locking protocol. Sidecar and checksum checks detect many conflicts but cannot exclude a native or sync-client replacement racing the final close. Close native clients and allow sync to finish before switching writers. Recover a hot journal with native SQLite.
-- Creating or updating a folder requires a secure standalone browser with directory-picker and write access. A read-only folder selection can browse a copy. Remembered permission may expire. Reopen the library to grant it again.
-- Browsing, candidate preparation, export and verification currently require memory proportional to the database size. Matching the baseline and staging the replacement still requires whole-file I/O. Measure realistic large libraries before making capacity promises.
-- The pinned Pyodide SQLite predates the innocuous flag on JSON checks. With that runtime, the publisher admits the shipped schema and the known pre-component and migrated variants. An unrecognized schema stays available for inspection where supported. New schema releases must extend compatibility tests.
-- Legacy recovery needs the original origin, profile and, for folder-bound records, permission to the original folder. Recover there before moving the library. Conflicting source revisions stay in the browser store for reconciliation. Unknown provenance stays unknown. Closing the tab and reopening Settings resumes at the next unpublished record.
-
-## Verification
-
-`tools/test_browser_parity.py` runs Chromium and the deployed Pyodide worker against
-synthetic papers. For writable-directory tests it substitutes a deterministic picker
-with real Chromium filesystem handles backed by OPFS. It exercises archive selection,
-paper and scheme extraction, cancellation, denial of write permission, and reload
-after writing the replacement stream but before close. The interruption and denial
-checks compare the complete database bytes with the previous publication.
-
-ZIP tests verify container membership, non-PDF resources, and a second source occurrence when a member is subsequently imported loose.
-
-The test copies the committed SQLite file and repository to disk, opens the library
-using Python, verifies file hashes and source ownership, and appends another paper.
-A fresh browser page opens that physical folder with the read-only directory input.
-A separate Python-created library receives a legacy browser extraction. A second
-recovery verifies idempotence and the original unknown component and timestamp values.
-The explorer fixture exercises a cross-listed paper, associated materials, 20,003
-questions, and selectable scopes across all three hierarchy presets.
-
-These tests cover browser API failures and tab termination. Physical power loss,
-vendor-specific cloud synchronization and school-managed permission policies need
-testing on the target devices.
+- Use one application at a time to write a library. Browser locks serialize
+  tabs on the same origin and profile only. Sidecar and checksum checks detect
+  many conflicts but cannot exclude a sync client replacing the file during the
+  final close. Let sync finish before switching devices.
+- Writing requires a secure browser with directory-picker and write access. A
+  read-only selection can browse a copy. Remembered permission may expire;
+  reopen the library to grant it again.
+- Browsing, candidate preparation and verification need memory and I/O
+  proportional to the database size. Measure large libraries before making
+  capacity promises.
 
 ## Identity, fidelity and maintenance
 
-A document's portable evidence identity is its byte SHA-256. A paper placement uses awarding body, syllabus code, exam year, series, component and variant. A cross-listed paper can have multiple placements. A source-backed question is addressed by its original document hash and the stored `source_key`. Adding `part_path` addresses a part, including the empty root path. `importers/identities.py:part_references` resolves these tuples for a specific revision. These references survive copies and different local insertion orders. A revised source document or a changed segmentation needs explicit mapping. Local row IDs remain appropriate for foreign keys and revision-pinned assessments.
+A document's portable identity is its byte SHA-256. A paper placement uses
+awarding body, syllabus code, exam year, series, component and variant; a
+cross-listed paper can have several. A source-backed question is addressed by
+its original document hash and stored `source_key`; adding `part_path`
+addresses a part. These references survive copies and different insertion
+orders. Local row IDs serve foreign keys and revision-pinned assessments.
 
-Rendered output reads revisions and ordered content, including text, LaTeX, table cells, part structure and retained artwork. Source regions, incomplete structures, feature states and diagnostics travel with the extraction. Partial captures are reviewable drafts. Unsupported material remains available through the original document. A presentation fallback cannot mark a feature reconstructed or alter an extraction version.
+Rendered output reads revisions and ordered content: text, LaTeX, table cells,
+part structure and retained artwork. Source regions, feature states and
+diagnostics travel with the extraction. Unsupported material remains available
+through the original document; a presentation fallback never marks a feature
+as reconstructed.
 
-Future maintenance can plan jobs from component/input revisions and observed access. It must validate a candidate revision, reconcile part and question identities, preserve verified annotations and user assessments, and atomically activate a replacement while open viewers retain their pinned revision. Changed or ambiguous boundaries require review. Scheduling, re-extraction and automated deletion are deferred. [Maintenance contract](extraction-versioning.md)
+Whiskers maintenance re-extracts outdated question papers and activates new
+revisions only when identities and protected user content are preserved; see
+the [maintenance contract](extraction-versioning.md).
 
-## Module boundaries and distribution
+## Module boundaries
 
-| Responsibility | Interface or extension point |
+| Responsibility | Where |
 | --- | --- |
-| Identify and route | Source inspection produces document kind, paper placement and evidence. Kernel routing selects a supported document extractor. A paper can be extracted with unknown syllabus edition and without topic classification. |
-| Extract and reconstruct | Canonical Python stages produce source-linked semantic records and report independently versioned behaviour. Native and browser adapters call the same kernel. |
-| Ingest syllabuses | Future board/subject/edition adapters consume user-supplied official documents locally. An independently authored pack may declare applicability dates, component conventions, parsing rules, fixtures and validation logic. A local ingestion run should bind its rule version, edition and source hash to reconstructed nodes. Uncertain historical matches remain reviewable. |
-| Classify | A separate future consumer proposes links from parts to versioned syllabus nodes, concepts and objectives. Edition-scoped component definitions may inform route selection or validation when available. |
-| Persist | Python owns relational merge and provenance. The platform adapter owns committing SQLite and verifying repository bytes. Browser recovery consumes the original envelope without a fresh extraction. |
-| Render and consume | The persistent shell and native presentation readers project stored semantics. Other applications can read SQLite, resolve the repository and pin revisions independently. |
+| Identify and route | `whiskers/identification.js`, `whiskers/catalogue.js`: document kind, paper placement, route. Unknown syllabus editions stay unverified. |
+| Extract and reconstruct | `whiskers/kernel.js` and its stages: source-linked records with versioned components. |
+| Persist | `whiskers/records.js` projects records; `private-append.js` and `reconciliation.js` validate; `library-storage.js` and `revision-preflight.js` publish. |
+| Render and consume | The shell in `webui/index.html` and its readers. Other applications can read SQLite, resolve the repository and pin revisions. |
+| Ingest syllabuses, classify | Future work; see the [AI document contract](ai-document/README.md). |
 
-Public software includes engines, schemas, validation tools, synthetic fixtures and independently authored rules. A potential separate catalogue could exchange stable paper identifiers, independently generated classifications, factual metadata and original corrections after copyright and database-rights review. Local documents, reconstructed questions and answers, reports, syllabus content and associated assets belong in the private library. Publication rights for a rule pack do not grant rights to its input documents.
-
-A future contribution interface can prepare a reviewed, versioned annotation referring to stable identifiers for submission to a separately governed catalogue. It should support incremental releases and a teacher-facing workflow. AI-assisted discoveries can improve reusable heuristics or supply reviewable annotations. Public catalogue hosting, upload, AI classification, syllabus parsing, coverage matrices and an idle maintenance worker are deferred.
+Public software includes the engine, schemas and independently authored rules.
+Local documents, reconstructed questions, answers, reports, syllabus content and
+assets belong in the private library. Publication rights for a rule do not grant
+rights to its input documents. A shared catalogue of stable identifiers and
+reviewed annotations is deferred.

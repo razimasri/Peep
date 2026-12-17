@@ -45,7 +45,7 @@
         <div class="actions"><strong id="bank-name"></strong><span id="save-status" role="status" class="muted"></span><button type="button" id="change-bank">Change library</button></div>
         <div class="actions">
           <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="watch-summary" aria-hidden="true"></span><span id="active-count" class="count" aria-hidden="true" hidden></span></button>
-          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import folder</button>
+          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import</button>
         </div>
       </header>
       <p id="bank-status" class="notice" role="status" hidden></p>
@@ -167,8 +167,8 @@
 
   <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
     <header class="panel-header"><h2 id="activity-title" tabindex="-1">Activity</h2><button type="button" id="close-activity">Close</button></header>
-    <section id="activity-progress" class="dialog-body" aria-label="Import folder progress">
-      <div class="actions"><strong id="activity-progress-title">Import folder progress</strong><span id="overall-progress-count" class="muted">No work queued</span></div>
+    <section id="activity-progress" class="dialog-body" aria-label="Overall progress">
+      <div class="actions"><strong id="activity-progress-title">Progress</strong><span id="overall-progress-count" class="muted">No work queued</span></div>
       <progress id="overall-progress" aria-label="Import folder progress" max="1" value="0"></progress>
       <p id="overall-progress-status" class="muted">No import folder work in progress</p>
     </section>
@@ -189,8 +189,7 @@
       </details>
     </section>
     <section class="dialog-body" aria-label="Initial imports">
-      <h3>Initial imports</h3>
-      <p id="inventory-summary" class="muted"></p>
+      <h3>Imports</h3>
       <p id="queue-next" class="muted"></p>
       <p id="queue-summary" class="muted"></p>
       <details id="queue-groups"><summary>Progress by syllabus and document type</summary><ul id="queue-breakdown" class="item-list"></ul></details>
@@ -198,9 +197,9 @@
     </section>
     <div id="activity-controls" class="panel-header" hidden><p id="batch-status" role="status"></p><button type="button" id="pause-import">Pause</button><button type="button" id="cancel-import">Cancel remaining</button></div>
     <section id="library-watch" class="dialog-body" aria-label="Library checks" hidden>
-      <p id="watch-status" class="muted" role="status" tabindex="0">Watching the library for changes.</p>
-      <div class="actions"><button type="button" id="review-intake">Review import folder</button><button type="button" id="pause-watch">Pause watching</button></div>
-      <p class="muted">Checks continue while this tab is open. New files wait for your review before import.</p>
+      <p id="watch-status" class="muted" role="status" tabindex="0">Watching the import folder.</p>
+      <div class="actions"><button type="button" id="review-intake">Open import</button><button type="button" id="pause-watch">Pause automatic import</button></div>
+      <p class="muted">New PDFs in the import folder are imported automatically while this tab is open.</p>
     </section>
     <p id="activity-empty" class="muted">No import activity in this tab.</p>
     <ul id="job-list" class="item-list"></ul>
@@ -208,19 +207,29 @@
   <p id="job-announcement" class="visually-hidden" role="status"></p>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
-    <header class="panel-header"><h2 id="import-title">Import folder</h2><div class="actions"><button type="button" id="start-import" class="primary" disabled>Import all</button><button type="button" data-close-dialog>Close</button></div></header>
+    <header class="panel-header"><h2 id="import-title">Import documents</h2><button type="button" data-close-dialog>Close</button></header>
     <div class="dialog-body">
       <p id="import-location"></p>
-      <div class="actions"><button type="button" id="refresh-import">Refresh inventory</button><button type="button" id="add-import-pdf">Add a PDF to the folder</button><button type="button" id="add-archive">Copy an archive folder</button><input type="file" id="archive-files" webkitdirectory multiple hidden><button type="button" id="allow-import-write" hidden>Allow access and add PDF</button></div>
-      <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
-      <p id="intake-status" class="muted" role="status"></p>
-      <p id="import-status" class="muted" role="status"></p>
-      <progress id="import-progress" aria-label="Document check progress" hidden></progress>
-      <div class="actions import-check-actions">
-        <button type="button" id="cancel-review" hidden>Cancel check</button>
-        <button type="button" id="retry-review" hidden>Try check again</button>
+      <div class="actions">
+        <button type="button" class="primary" id="add-import-pdf">Add a PDF…</button>
+        <button type="button" id="add-archive">Add a folder…</button>
+        <button type="button" id="allow-import-write" hidden>Allow access and add PDF</button>
+        <input type="file" id="archive-files" webkitdirectory multiple hidden>
+        <input id="import-pdf" type="file" accept=".pdf,application/pdf" hidden>
       </div>
-      <details id="import-options"><summary>Files and options</summary><div class="actions"><button type="button" id="review-prev">Previous</button><span id="review-page"></span><button type="button" id="review-next">Next</button></div><ul id="import-review" class="item-list"></ul></details>
+      <p id="intake-status" class="muted" role="status"></p>
+      <p id="import-status" role="status"></p>
+      <progress id="import-progress" aria-label="Import folder scan progress" hidden></progress>
+      <dl id="import-summary" class="import-summary" aria-label="Import folder summary"></dl>
+      <details id="import-attention-box" class="import-group" open hidden><summary id="import-attention-title">Needs attention</summary><ul id="import-attention" class="item-list"></ul></details>
+      <details id="import-unsupported-box" class="import-group" hidden><summary id="import-unsupported-title">Not importable yet</summary><p class="muted">These files stay in the import folder. Peep will offer them again when it can import their document type.</p><ul id="import-unsupported" class="item-list"></ul></details>
+      <details id="import-duplicate-box" class="import-group" hidden><summary id="import-duplicate-title">Already in library</summary><p class="muted">These copies are already imported. You can remove them from the import folder.</p><ul id="import-duplicate" class="item-list"></ul></details>
+      <div class="actions">
+        <button type="button" id="refresh-import">Scan folder now</button>
+        <button type="button" id="pause-auto-import">Pause automatic import</button>
+        <button type="button" id="cancel-review" hidden>Stop scan</button>
+        <button type="button" id="retry-review" hidden>Retry failed scans</button>
+      </div>
     </div>
   </dialog>
 
