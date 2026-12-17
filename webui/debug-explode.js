@@ -47,7 +47,25 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const boxes = g.members.filter(o => o !== without).map(o => boxAt(pieces.get(o), home(pieces.get(o))));
     return boxes.length ? bounds(boxes) : null;
   };
-  const groupAt = (point, skip, without) => groups.find(g => g !== skip && (b => b && inside(b, point, 8/k))(groupBox(g, without)));
+  // Drop target: the group whose (padded) box overlaps the dragged box most,
+  // or failing that the one under the pointer. Touching counts as joining.
+  const groupAt = (point, skip, without, box) => {
+    const pad = 14/k;
+    let best = null, most = 0;
+    for (const g of groups) {
+      if (g === skip) continue;
+      const b = groupBox(g, without);
+      if (!b) continue;
+      if (box) {
+        const w = Math.min(box[2], b[2]+pad) - Math.max(box[0], b[0]-pad);
+        const h = Math.min(box[3], b[3]+pad) - Math.max(box[1], b[1]-pad);
+        if (w > 0 && h > 0 && w*h > most) { most = w*h; best = g; }
+      }
+      if (!best && inside(b, point, 8/k)) best = g;
+    }
+    return best;
+  };
+  const dragBox = () => drag.piece ? boxAt(drag.piece, [drag.at[0]-drag.grab[0], drag.at[1]-drag.grab[1]]) : groupBox(drag.group);
 
   function pointer(e) {
     const rect = board.getBoundingClientRect();
@@ -69,19 +87,20 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     drag.vx = drag.vx * .5 + (at[0] - drag.last[0]) * .5; drag.vy = drag.vy * .5 + (at[1] - drag.last[1]) * .5;
     drag.last = drag.at = at;
     if (drag.group) { drag.group.ox = at[0] - drag.grab[0]; drag.group.oy = at[1] - drag.grab[1]; }
-    const over = drag.piece ? groupAt(at, null, drag.piece.o) : groupAt(at, drag.group);
+    const over = drag.piece ? groupAt(at, null, drag.piece.o, dragBox()) : groupAt(at, drag.group, null, dragBox());
     for (const g of groups) g.node?.classList.toggle("over", g === over && g !== groupOf(drag.piece?.o));
   }
   function end(e) {
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
     if (!drag) return;
     const { piece, group, at, grab, vx, vy } = drag;
+    const box = dragBox();
     drag = null;
     for (const g of groups) g.node?.classList.remove("over");
     if (piece) {
       piece.node.classList.remove("lifted");
       const dropped = [at[0]-grab[0], at[1]-grab[1]], [x0,y0] = region(piece.o);
-      const from = groupOf(piece.o), target = groupAt(at, null, piece.o);
+      const from = groupOf(piece.o), target = groupAt(at, null, piece.o, box);
       if (target && target !== from) {
         // Members sit as they do on the page, so joining reassembles the diagram.
         from.members = from.members.filter(o => o !== piece.o); target.members.push(piece.o);
@@ -98,7 +117,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         piece.nx = piece.ny = 0;
       }
     } else {
-      const target = groupAt(at, group);
+      const target = groupAt(at, group, null, box);
       if (target) {
         for (const o of group.members) { const p = pieces.get(o); p.nx = p.ny = 0; }
         target.members.push(...group.members); group.members = [];
