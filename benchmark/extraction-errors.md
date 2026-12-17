@@ -23,7 +23,7 @@ must never select a production rule. A passing check only covers its assertions.
 
 ### Development debugger correction reports
 
-In loopback JS development mode, the PDF inspector's **Extraction corrections**
+In explicit developer mode (`?developer=1`), the PDF inspector's **Extraction corrections**
 panel records human expectations against saved regions or raw PDF.js text,
 paths and images. Select objects, set classification, a shared group name,
 intended question/part/choice/object owner and inclusion/exclusion, and explain

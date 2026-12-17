@@ -2,7 +2,7 @@ name: Deploy Peep Web UI
 
 on:
   push:
-    branches: [main]
+    branches: [migration/whiskers-js]
   workflow_dispatch:
 
 permissions:
@@ -16,28 +16,22 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/migration/whiskers-js'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-node@v6
         with:
-          python-version: '3.14'
-      - uses: actions/cache@v4
-        with:
-          path: webui/runtime
-          key: browser-runtime-${{ hashFiles('tools/browser-dependencies.json') }}
-      - name: Build canonical Python browser distribution
-        run: python tools/build_browser.py --dependencies
-      - name: Verify published schema
-        run: cmp schema/question_bank.sql webui/question_bank.sql
+          node-version: '22'
+      - name: Build JavaScript alpha and corresponding source
+        run: node tools/build_alpha.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: webui
+          path: generated/pages
           name: github-pages-${{ github.run_attempt }}
       - uses: actions/deploy-pages@v5
         id: deployment

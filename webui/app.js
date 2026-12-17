@@ -14,7 +14,7 @@ import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
-import { browserEngine, jsImport } from "./development-engine.js";
+import { browserEngine, jsImport, developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -206,6 +206,7 @@ function pdfLink(file, label, page = null) {
 }
 
 function debuggerOverlayControl(source, question, originalPage) {
+  if (!developerMode) return;
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
   const wrap = element("div", "", "source-link actions-inline");
@@ -769,6 +770,18 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
     return refreshed;
   },
   maintenanceActive: () => whiskers.isBusy() });
+$("developer-mode").checked = developerMode;
+$("developer-routing").hidden = !developerMode;
+$("developer-mode").onchange = () => {
+  if (intake.isBusy() || copyingEarlierImports) {
+    $("developer-mode").checked = developerMode;
+    notify("Finish the current import before changing developer mode."); return;
+  }
+  const url = new URL(location.href);
+  if ($("developer-mode").checked) url.searchParams.set("developer", "1");
+  else url.searchParams.delete("developer");
+  location.assign(url);
+};
 const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({
   busy: manual => copyingEarlierImports || (!manual && intake.isForegroundBusy()), refresh: publishChange,

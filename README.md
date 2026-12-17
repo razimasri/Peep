@@ -1,5 +1,16 @@
 # Peep
 
+## JavaScript alpha branch
+
+This branch deploys the JavaScript-native alpha from `migration/whiskers-js` to
+GitHub Pages. See [alpha deployment](schema/alpha-deployment.md) for building,
+developer mode, dependency redistribution and limitations. No browser Python
+runtime is packaged or loaded. Python instructions below describe reference/native
+tooling, not this alpha's browser workflow.
+
+Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
+Third-party code, data and fonts retain their own copyright and licence notices.
+
 Peep constructs private, source-linked libraries of examination content. Teachers can create,
 update and browse a library on the static website. Python tools open and update the same
 SQLite file and repository. Assessments and revision tools are downstream consumers.

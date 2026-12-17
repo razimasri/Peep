@@ -26,7 +26,7 @@ in Settings. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-On loopback with `?devImport=javascript`, open a question's source debugger and
+In **Settings → Developer mode** (or `?developer=1`), open a question's source debugger and
 expand **Extraction corrections · development only**. Choose saved objects or
 raw text/path/image evidence, select one or more objects (highlighted on the
 source page), and record classification, a group name, intended owner and/or

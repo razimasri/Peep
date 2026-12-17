@@ -12,7 +12,7 @@ export function installWhiskers({ busy, refresh }) {
   const status = document.getElementById('whiskers-status');
   const toggle = document.getElementById('whiskers-toggle');
   if (jsImport) {
-    const message = 'Maintenance and re-extraction are unavailable in JavaScript development mode.';
+    const message = 'Maintenance and re-extraction are unavailable in this JavaScript alpha.';
     status.textContent = message;
     toggle.disabled = true;
     return {

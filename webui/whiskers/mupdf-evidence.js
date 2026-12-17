@@ -1,4 +1,4 @@
-// Explicit fidelity fallback. One MuPDF display list per retained page serves
+// JavaScript alpha evidence provider. One MuPDF display list per retained page serves
 // structured text, vector/device evidence and native SVG replay on both hosts.
 import * as mupdf from "../vendor/mupdf-1.28.6/dist/mupdf.js";
 import { evidenceDocument } from "./document.js";

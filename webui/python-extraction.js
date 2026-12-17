@@ -1,6 +1,6 @@
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { browserEngine, jsImport } from "./development-engine.js";
+import { browserEngine, jsImport, developerMode } from "./development-engine.js";
 import { publishImport, publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
@@ -173,7 +173,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function openImport() {
     $("import-location").textContent = `Import from ${getBank().name}/import.`;
-    if (jsImport) $("import-location").textContent += " JavaScript development mode · standalone question papers only.";
+    if (jsImport) $("import-location").textContent += " JavaScript alpha · standalone question papers only; extraction requires review.";
     if (!dialog.open) dialog.showModal();
   }
 
@@ -201,7 +201,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     start.setAttribute("aria-busy", reviewBusy ? "true" : "false");
     start.disabled = reopenRequired || streaming || importRequested || (working ? !reviewBusy : !selected.length || conflict);
     start.textContent = importRequested ? "Import queued" : count ? `Import ${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}` : "Import all";
-    if (jsImport) start.textContent += " · JS dev";
+    if (jsImport) start.textContent += " · JS alpha";
     if (!working && review.length) {
       const skipped = review.filter(item => !item.include && !attachments.has(item.sha256)).length;
       $("import-status").textContent = conflict ? "Choose one version of each duplicated paper in Files and options."
@@ -1152,7 +1152,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const versions = await client.initialize();
       $("runtime-status").textContent = jsImport ? "JavaScript component versions loaded." : "Python runtime ready.";
       $("runtime-versions").textContent = JSON.stringify(versions, null, 2);
-      $("runtime-versions").hidden = false;
+      $("runtime-versions").hidden = !developerMode;
     } catch (error) {
       $("runtime-status").textContent = error.message;
     } finally {

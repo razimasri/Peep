@@ -1,6 +1,6 @@
 // Transport only. Rules belong to the explicitly selected shared engine.
 export class ExtractionClient {
-  constructor(onProgress = () => {}, { keepAlive = false, engine = "python" } = {}) {
+  constructor(onProgress = () => {}, { keepAlive = false, engine = "javascript" } = {}) {
     if (!["python", "javascript"].includes(engine)) throw new Error("Unknown extraction engine.");
     this.engine = engine;
     this.keepAlive = keepAlive;
@@ -11,6 +11,7 @@ export class ExtractionClient {
   }
 
   start() {
+    if (this.engine !== "javascript") throw new Error("Python extraction is unavailable in this alpha. No fallback is configured.");
     if (this.worker) return;
     const url = new URL(this.engine === "javascript" ? "./js-extraction-bootstrap.js" : "./extraction-worker.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.

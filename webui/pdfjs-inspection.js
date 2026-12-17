@@ -1,7 +1,7 @@
 import { semanticPreview } from "./whiskers/semantic-preview.js";
 import { openPdfjsEvidence } from "./pdfjs-evidence.js";
 import { choiceInTable } from "./question-layout.js";
-import { jsImport } from "./development-engine.js";
+import { developerMode } from "./development-engine.js";
 import { debugCorrections } from "./debug-corrections.js";
 
 // Regions are stored in unrotated points with zero-based page indices.
@@ -51,6 +51,7 @@ function savedRegions(revision) {
 }
 
 export function pdfjsInspection(file, initialPage, revision = null) {
+  if (!developerMode) throw new Error("Enable developer mode in Settings to inspect extraction evidence.");
   const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
   const picker = document.createElement("input");
@@ -100,7 +101,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     stopped = false,
     selectedRegion = null;
   let correctionBoxes = [];
-  const corrections = jsImport ? debugCorrections(file, revision, boxes => {
+  const corrections = developerMode ? debugCorrections(file, revision, boxes => {
     correctionBoxes = boxes; draw(false);
   }) : null;
   if (corrections) panel.append(corrections.panel);

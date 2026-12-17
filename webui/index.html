@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Peep · Questions</title>
+<title>Peep alpha · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
   <script defer src="./vendor/sql.js/sql-wasm.js"></script>
@@ -15,6 +15,8 @@
     <img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
     <h1 id="bank-start-title" tabindex="-1">Open your library</h1>
     <p>Select an existing Peep library folder, or set up an empty folder for a new library.</p>
+    <p>Peep JavaScript alpha · extraction requires manual fidelity review. Initial standalone question papers only; mark schemes, revision replacement and maintenance are unavailable. Local folder writes require a browser with directory access (desktop Chrome or Edge); other browsers can browse a folder copy.</p>
+    <p><a href="./alpha-notices.html">Alpha source and third-party licences</a></p>
     <div class="actions">
       <button type="button" class="primary" id="load-bank">Open existing library</button>
       <button type="button" id="new-bank">Create a library</button>
@@ -155,8 +157,9 @@
           <div class="settings-list">
             <section class="settings-row"><div><h2>Library storage</h2><p>Use one application at a time to update this library. To back up or move it, finish any imports, close Peep, and copy the entire folder. Open the copy from its new location.</p></div></section>
             <section class="settings-row" id="earlier-imports" hidden><div><h2>Imports stored in this browser</h2><p id="earlier-import-info"></p><details><summary>Sample stored filenames</summary><ul id="earlier-import-files"></ul></details></div><button type="button" id="copy-earlier-imports">Copy earlier imports to this library</button><p id="earlier-import-status" role="status"></p></section>
-            <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect the installed Python runtime and extraction component versions.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
-            <section class="settings-row"><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
+<section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect JavaScript extraction component versions. Python is unavailable.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
+            <section class="settings-row"><div><h2>Developer mode</h2><p>Expose the interactive extraction debugger, correction drafts, verbose diagnostic exports and routing overrides. Changing this reloads Peep; finish imports and download correction drafts first.</p></div><label><input type="checkbox" id="developer-mode"> Enable developer mode</label></section>
+            <section class="settings-row" id="developer-routing" hidden><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
         </section>
       </main>
