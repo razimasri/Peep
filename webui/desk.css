@@ -625,15 +625,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }
 .debug-explode { width: min(1200px, 96vw); }
-.debug-islands { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; padding: .75rem;
-  max-height: 70vh; overflow: auto; background: var(--sidebar); border-radius: 12px; }
-.debug-island { min-width: 9rem; padding: .5rem .6rem .7rem; border: 2px solid #c2410c55; border-radius: 22px 30px 18px 26px / 26px 18px 30px 22px;
-  background: #fff7ed; box-shadow: 0 2px 6px #0001; transition: transform .12s, border-color .12s; }
-.debug-island header { font-size: .8rem; font-weight: 700; color: #9a3412; margin-bottom: .35rem; cursor: grab; user-select: none; }
-.debug-island.over { border-color: #c2410c; transform: scale(1.03); background: #ffedd5; }
-.debug-island-cards { position: relative; }
-.debug-chunk { position: absolute; cursor: grab; border-radius: 2px; }
-.debug-chunk:hover { background: #c2410c14; }
-.debug-chunk:hover { outline: 2px solid #c2410c; outline-offset: 1px; }
-.debug-island-new { display: grid; place-items: center; min-height: 6rem; color: var(--muted); border-style: dashed; background: transparent; }
+.debug-islands { position: relative; margin: .5rem auto; max-width: 100%; }
+.debug-explode .dialog-body { max-height: 90vh; overflow: auto; }
+.debug-island { position: absolute; border: 1.5px dashed transparent; border-radius: 18px; }
+.debug-island:hover { border-color: var(--line); }
+.debug-island header { position: absolute; top: -1.2rem; left: .3rem; font-size: .7rem; color: var(--muted);
+  cursor: grab; user-select: none; white-space: nowrap; }
+.debug-island.over { border-color: #c2410c; background: #c2410c0d; }
+.debug-chunk { position: absolute; cursor: grab; }
+.debug-island-new { padding: .6rem; text-align: center; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 12px; }
+.debug-island-new.over { border-color: #c2410c; color: #c2410c; }
 .debug-islands.dragging .debug-chunk { pointer-events: none; }
