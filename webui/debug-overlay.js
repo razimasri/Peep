@@ -1,4 +1,5 @@
 import { unpackPath } from "./pdfjs-evidence.js";
+import { insideRegion } from "./debug-bounds.js";
 import { button, element } from "./ui.js";
 
 const valid = b => b?.length === 4 && b.every(Number.isFinite);
@@ -56,7 +57,7 @@ function vectorInk(original) {
   const ink = { box, path: shape(original.segments, original.matrix) };
   if (!curved && lines.length && /stroke/i.test(original.paint) && !/fill/i.test(original.paint))
     ink.lines = lines;
-  return ink;
+  return { ink, marks };
 }
 
 // Page-local drawing cache. Do not put Path2Ds or inferred spatial links in diagnostics.
@@ -83,13 +84,6 @@ function geometry(objects, evidence) {
     ink.set(o, parts);
     if (o.source !== "glyph") for (const part of parts) marks.push(part);
   }
-  // Saved regions have no stable PDF.js operation IDs. Project ink by position
-  // for display only; a parent part must never imply all its contents were kept.
-  for (const o of objects) {
-    if (o.source !== "saved" || !valid(o.box)) continue;
-    ink.set(o, marks.filter(({box:[l,t,r,b]}) =>
-      intersects(o.box, [(l+r)/2,(t+b)/2,(l+r)/2,(t+b)/2])));
-  }
   return ink;
 }
 
@@ -109,6 +103,8 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
   let candidates = new Set();
   const ctx = canvas.getContext("2d");
   const targets = new Map();
+  const region = o => state(o).box ?? o.box;
+  let marks = [];
   function position(node, [l,t,r,b]) {
     Object.assign(node.style, { left: l/canvas.width*100+"%", top: t/canvas.height*100+"%",
       width: (r-l)/canvas.width*100+"%", height: (b-t)/canvas.height*100+"%" });
@@ -128,7 +124,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
     ordered.forEach((items, emphasis) => {
       for (const o of items) {
         const { roles, inclusion } = state(o);
-        const [l,t,r,b] = o.box, w = r-l, h = b-t;
+        const [l,t,r,b] = region(o), w = r-l, h = b-t;
         const answer = roles.includes("response_space");
         const excluded = inclusion === "exclude";
         const color = emphasis === 2 ? "#bd175e" : emphasis ? "#ce7000" :
@@ -149,10 +145,10 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
           ctx.strokeRect(l,t,w,h);
         } else {
           if (boxes.checked) { ctx.setLineDash([3,2]); ctx.strokeRect(l,t,w,h); ctx.setLineDash([]); }
-          if (o.original.kind !== "part" || emphasis) {
+          if (o.original.kind !== "part" || selected.has(o.id)) {
             ctx.save();
             if (o.source === "saved") {
-              ctx.beginPath(); ctx.rect(l-1,t-1,w+2,h+2); ctx.clip();
+              ctx.beginPath(); ctx.rect(l,t,w,h); ctx.clip();
             }
             ctx.globalAlpha = emphasis ? 1 : excluded ? .42 : .8;
             if (excluded) ctx.setLineDash([2,2]);
@@ -197,17 +193,23 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
     hover = null;
     targets.clear(); layer.replaceChildren(trace);
     const placed = objects.filter(o => valid(o.box));
+    for (const o of placed) {
+      if (o.source !== "saved") continue;
+      const edited = state(o).box;
+      ink.set(o, marks.filter(mark => insideRegion(edited ?? o.box, mark.box, !edited || mark.glyph)));
+    }
     visible = placed.filter(o => (o.source === "glyph" ? characters.checked : o.source === "saved" || raw.checked) ||
-      state(o).inclusion || selected.has(o.id) || candidates.has(o)).sort((a,b) => area(b.box)-area(a.box));
+      state(o).inclusion || selected.has(o.id) || candidates.has(o)).sort((a,b) =>
+        Number(b.original.kind === "part") - Number(a.original.kind === "part") || area(region(b))-area(region(a)));
     for (const o of visible) {
       const target = button("", event => {
         if (active) return;
         const [x,y] = point(event);
-        const hit = event.detail ? [x-2,y-2,x+2,y+2] : o.box;
-        const choices = visible.filter(t => t !== o && intersects(t.box,hit)).reverse();
+        const hit = event.detail ? [x-2,y-2,x+2,y+2] : region(o);
+        const choices = visible.filter(t => t !== o && intersects(region(t),hit)).reverse();
         edit(o, choices, target);
       });
-      position(target,o.box);
+      position(target,region(o));
       target.setAttribute("aria-label",(o.source === "glyph" ? "Character: " : "") + (o.label || o.id));
       target.setAttribute("aria-pressed",selected.has(o.id));
       target.onpointerenter = target.onfocus = () => focus(o);
@@ -240,11 +242,12 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
     for (const o of objects) {
       const { inclusion } = state(o);
       if (o.source === "saved" ? inclusion !== "exclude" : inclusion === "include") continue;
-      if (!valid(o.box) || !intersects(o.box,region)) continue;
+      const box = state(o).box ?? o.box;
+      if (!valid(box) || !intersects(box,region)) continue;
       const parts = ink.get(o);
       if (o.source !== "saved" && parts.length && !parts.some(p => p.lines ?
         p.lines.some(([a,b]) => crosses(a,b,region)) : intersects(p.box,region))) continue;
-      const [l,t,r,b] = o.box;
+      const [l,t,r,b] = box;
       matches.push({ o, partial: l < region[0] || t < region[1] || r > region[2] || b > region[3],
         match: o.source === "path" && parts[0]?.lines ? "line" : o.source === "text" ? "glyph bounds" : "bounds" });
     }
@@ -254,7 +257,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
   return {
     layer, tools, focus, refresh,
     setPage(current,evidence,selection) {
-      objects = current; selected = selection; ink = geometry(objects,evidence);
+      objects = current; selected = selection; ({ ink, marks } = geometry(objects,evidence));
       raw.checked = !objects.some(o => o.source === "saved");
       candidates.clear(); tracing(false); refresh();
       const missing = objects.filter(o => !valid(o.box)).length;

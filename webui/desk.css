@@ -357,6 +357,18 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .debug-matches label { display: block; padding: .35rem; border-bottom: 1px solid var(--line); }
 .debug-matches label:hover, .debug-matches label:focus-within { background: var(--accent-wash); }
 .maths-reassignment { width: min(48rem, 96vw); }
+.bounds-editor { width: min(60rem, 96vw); max-height: 96dvh; }
+.bounds-editor .dialog-body { grid-template-columns: minmax(0,1fr); }
+.bounds-editor strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bounds-viewport { max-height: 55dvh; overflow: auto; padding: 14px; background: var(--sidebar); }
+.bounds-page { position: relative; isolation: isolate; }
+.bounds-page canvas { width: 100%; height: auto; display: block; }
+.bounds-frame { position: absolute; outline: 2px solid #007469; box-shadow: 0 0 0 200vmax #222b3055; }
+.bounds-frame button, .bounds-frame button:hover:not(:disabled) {
+  position: absolute; transform: translate(-50%,-50%); padding: 0; min-height: 0;
+  width: 16px; height: 16px; border: 2px solid #007469; background: white; touch-action: none;
+}
+.bounds-frame button:hover:not(:disabled), .bounds-frame button:focus-visible { background: #ffbd73; }
 .maths-reassignment label { display: grid; gap: .3rem; }
 .maths-reassignment textarea { width: 100%; font: 1rem monospace; }
 .maths-snippet { position: relative; width: 100%; max-height: 24rem; overflow: auto; background: white; }

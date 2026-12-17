@@ -1,4 +1,5 @@
 import { debugOverlay } from "./debug-overlay.js";
+import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
 import { button, digest, element } from "./ui.js";
 
@@ -175,7 +176,7 @@ export function debugCorrections(file, revision, view, canvas) {
     const draft = state(o);
     popup.replaceChildren(element("h3",o.label || o.id),element("small",o.id + " · " +
       (o.source === "saved" ? "Saved region" : "Raw PDF.js evidence") +
-      " · " + (o.box?.map(n => n.toFixed(1)).join(", ") ?? "No bounds")),
+      " · " + ((draft.box ?? o.box)?.map(n => n.toFixed(1)).join(", ") ?? "No bounds")),
       element("p","Original: " + o.initial.roles.map(key => roles.get(key) ?? key).join(" + ") +
         (o.initial.group ? " · " + o.initial.group : "")));
     if (overlaps.length) {
@@ -187,6 +188,17 @@ export function debugCorrections(file, revision, view, canvas) {
         editObject(next, choices.filter(item => item !== next), overlay.target(next));
       };
       popup.append(labelled("Objects here",chooser));
+    }
+    if (o.source === "saved" && o.box?.length === 4 && o.box.every(Number.isFinite)) {
+      const resize = button("Resize bounds…", () => {
+        closePopup();
+        editBounds({ source:o, initial:draft.box ?? o.box, paper:view.querySelector("canvas"),
+          evidence:current.filter(item => ["glyph","path","image"].includes(item.source) &&
+            item.box?.length === 4 && item.box.every(Number.isFinite)),
+          apply:intent => record([o.id],intent) });
+      });
+      resize.className = "primary";
+      popup.append(resize);
     }
     const fields = element("fieldset");
     fields.append(element("legend","Roles · choose any"));
