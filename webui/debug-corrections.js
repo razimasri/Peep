@@ -1,4 +1,5 @@
 import { debugOverlay } from "./debug-overlay.js";
+import { mathsReassignment } from "./maths-reassignment.js";
 import { button, digest, element } from "./ui.js";
 
 // Development intent records, never extraction records or publication input.
@@ -20,7 +21,7 @@ export function debugCorrections(file, revision, view, canvas) {
     for (const value of values) input.add(new Option(value || "Unchanged", value));
     return field(title, input);
   }
-  const scope = select("Objects", ["saved", "text", "path", "image"]);
+  const scope = select("Objects", ["saved", "text", "glyph", "path", "image"]);
   const filter = field("Find", document.createElement("input"));
   filter.type = "search";
   const list = document.createElement("ul");
@@ -28,7 +29,7 @@ export function debugCorrections(file, revision, view, canvas) {
   Object.assign(list.style, { maxHeight: "18rem", overflow: "auto" });
   const selection = document.createElement("p");
   const edit = document.createElement("div");
-  const role = select("Replace roles with", ["", "text", "formula", "table", "figure", "figure_label", "mcq_answer", "choice_marker", "response_space", "boilerplate", "other"]);
+  const role = select("Replace roles with", ["", "text", "formula", "latex", "table", "figure", "figure_label", "mcq_answer", "choice_marker", "response_space", "boilerplate", "other"]);
   const group = field("Group (blank = unchanged)", document.createElement("input"));
   const owner = field("Owner (blank = unchanged)", document.createElement("input"));
   const exclusion = select("Inclusion", ["", "include", "exclude"]);
@@ -89,7 +90,7 @@ export function debugCorrections(file, revision, view, canvas) {
   popup.setAttribute("aria-label","Source correction");
   const undoStack = [];
   const roles = new Map([
-    ["text","Text"], ["formula","Formula"], ["table","Table"], ["figure","Diagram"],
+    ["text","Text"], ["formula","Formula"], ["latex","LaTeX maths object"], ["table","Table"], ["figure","Diagram"],
     ["figure_label","Figure label"], ["mcq_answer","MCQ answer"], ["choice_marker","Choice marker"],
     ["response_space","Answer space"], ["boilerplate","Boilerplate"], ["part","Question part"],
     ["image","Image"], ["path","Vector path"], ["other","Other"],
@@ -97,7 +98,7 @@ export function debugCorrections(file, revision, view, canvas) {
   function initial(o) {
     const r = o.original;
     const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "figure_label" :
-      ({ label:"figure_label", artwork:"figure", equation:"formula" })[r.kind] ?? r.kind ?? o.source;
+      ({ label:"figure_label", artwork:"figure", equation:"formula" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
     const group = r.choice ? r.partPath + " · Choice " + r.choice :
       r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
       r.blockId != null ? "Block #" + r.blockId : "";
@@ -130,9 +131,13 @@ export function debugCorrections(file, revision, view, canvas) {
     status.textContent = corrections.size + " object corrections in this draft.";
   }
   function record(ids, intent) {
+    recordChanges(ids.map(id => [id,intent]));
+  }
+  function recordChanges(changes) {
+    const ids = changes.map(([id]) => id);
     if (!ids.length) return;
     undoStack.push(ids.map(id => [id, corrections.get(id)]));
-    for (const id of ids) {
+    for (const [id,intent] of changes) {
       if (!intent) { corrections.delete(id); continue; }
       const expected = { ...corrections.get(id)?.expected, ...intent };
       if (intent.recovery) {
@@ -143,7 +148,7 @@ export function debugCorrections(file, revision, view, canvas) {
       if (expected.roles) expected.classification = expected.roles.length === 1 ? expected.roles[0] : null;
       corrections.set(id, { object: objects.get(id), expected });
     }
-    history.push({ action: intent ? "record" : "remove", ids, intent });
+    history.push({ action: "record", changes });
     changed();
   }
   function closePopup() { if (popup.matches(":popover-open")) popup.hidePopover(); }
@@ -198,6 +203,26 @@ export function debugCorrections(file, revision, view, canvas) {
     membership.placeholder = "Ungrouped";
     const parent = element("input"); parent.value = draft.owner ?? ""; parent.placeholder = o.original.partPath ?? "Unchanged";
     const notes = element("input"); notes.value = draft.rationale ?? "";
+    const latex = element("input");
+    latex.value = draft.latex ?? o.original.latex ?? "";
+    latex.placeholder = "Optional: y = x^2 + x - 3";
+    const destinations = current.filter(item => item !== o && item.source !== "glyph" &&
+      item.original.kind !== "part" && state(item).inclusion !== "exclude");
+    destinations.sort((a,b) => Number(state(b).roles.some(r => ["latex","formula"].includes(r))) -
+      Number(state(a).roles.some(r => ["latex","formula"].includes(r))));
+    const reassign = button("Reassign characters to maths…", () => {
+      closePopup();
+      mathsReassignment({ source:o, glyphs:current.filter(item => item.source === "glyph"),
+        destinations, view, state, apply:(glyphs,destination,expression) => {
+          const target = state(destination), group = target.group || "Maths " + destination.id;
+          recordChanges([
+            [destination.id, { roles:[...new Set([...target.roles,"formula","latex"])],group,
+              ...(expression ? {latex:expression} : {}) }],
+            ...glyphs.map(glyph => [glyph.id, { owner:destination.id, roles:["formula","latex"],
+              group,inclusion:"include",detachedFrom:glyph.original.sourceObjects }]),
+          ]);
+        } });
+    });
     const disposition = element("select");
     for (const [key,title] of [["","Original status"],["include","Include"],["exclude","Mark for discard"]])
       disposition.add(new Option(title,key));
@@ -209,14 +234,19 @@ export function debugCorrections(file, revision, view, canvas) {
       if (values.length !== draft.roles.length || values.some(v => !draft.roles.includes(v))) intent.roles = values;
       for (const [key,input] of Object.entries({group:membership, owner:parent, rationale:notes, inclusion:disposition}))
         if (input.value.trim() !== (draft[key] ?? "")) intent[key] = input.value.trim();
+      if (latex.value.trim() !== (draft.latex ?? o.original.latex ?? "")) intent.latex = latex.value.trim();
+      if (intent.latex) intent.roles = [...new Set([...(intent.roles ?? draft.roles),"formula","latex"])];
+      const changes = [];
       closePopup();
-      if (Object.keys(intent).length) record([o.id],intent);
+      if (Object.keys(intent).length) changes.push([o.id,intent]);
+      if (changes.length) recordChanges(changes);
       overlay.target(o)?.focus({preventScroll:true});
     });
     save.className = "primary";
     actions.append(save,button("Cancel",closePopup));
     if (corrections.has(o.id)) actions.append(button("Reset", () => { closePopup(); record([o.id],null); }));
-    popup.append(fields, groups, labelled("Group · choose, type or clear",membership),
+    popup.append(reassign,fields, groups, labelled("Group · choose, type or clear",membership),
+      labelled("LaTeX expression",latex),
       labelled("Owner / part",parent), labelled("Inclusion",disposition), labelled("Reason (optional)",notes), actions);
     showPopup(rect);
   }
@@ -322,6 +352,22 @@ export function debugCorrections(file, revision, view, canvas) {
         return { ...run, label, box: boxes.length ? [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
           Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))] : null };
       }));
+      const glyphs = [];
+      for (const [runIndex,run] of (evidence.textRuns ?? []).entries()) {
+        for (const [glyphIndex,glyph] of run.glyphs.entries()) {
+          const box = glyph.bbox;
+          const sourceObjects = ["text:p" + page + ":" + runIndex];
+          if (box) {
+            const x = (box[0]+box[2])/2, y = (box[1]+box[3])/2;
+            for (const object of current.filter(item => item.source === "saved" && item.original.kind !== "part"))
+              if (object.box && x >= object.box[0] && x <= object.box[2] && y >= object.box[1] && y <= object.box[3])
+                sourceObjects.push(object.id);
+          }
+          glyphs.push({ glyphs:[glyph], label:glyph.text ?? "Unknown character", box,
+            runIndex, glyphIndex, sourceObjects });
+        }
+      }
+      add("glyph",glyphs);
       add("path", evidence.paths ?? []);
       add("image", (evidence.images ?? []).map(image => {
         const [a,b,c,d,e,f] = image.matrix;

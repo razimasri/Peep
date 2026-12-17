@@ -356,6 +356,15 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .debug-matches { max-height: 43vh; overflow: auto; }
 .debug-matches label { display: block; padding: .35rem; border-bottom: 1px solid var(--line); }
 .debug-matches label:hover, .debug-matches label:focus-within { background: var(--accent-wash); }
+.maths-reassignment { width: min(48rem, 96vw); }
+.maths-reassignment label { display: grid; gap: .3rem; }
+.maths-reassignment textarea { width: 100%; font: 1rem monospace; }
+.maths-snippet { position: relative; width: 100%; max-height: 24rem; overflow: auto; background: white; }
+.maths-snippet canvas { display: block; width: 100%; height: 100%; }
+.maths-snippet button { position: absolute; min-width: 3px; min-height: 3px; padding: 0; background: transparent; border: 1px solid #00746955; border-radius: 0; }
+.maths-characters { display: flex; flex-wrap: wrap; gap: .25rem; }
+.maths-reassignment button[aria-pressed=true] { background: #00746930; border: 2px solid #007469; }
+.maths-reassignment .dialog-body > canvas { max-width: 100%; height: auto; border: 1px solid var(--line); }
 .extraction-version-row {
   display: inline-flex;
   align-items: center;

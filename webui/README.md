@@ -48,6 +48,14 @@ owner, reason or discard intent. **Apply draft** records the change; Escape
 dismisses the popup. **Undo** reverses the last recorded change across pages.
 
 **Raw evidence** exposes individual PDF.js text runs, paths and images.
+Use **Select characters** for an individual glyph, or open a text object's
+**Reassign characters to maths…** editor. Its separate source snippet locks
+page selection while you choose exactly which characters to move. Select the
+receiving object, optionally enter the complete LaTeX expression, then confirm.
+This records the character's former source objects, its new owner, and a shared
+group; the target is marked **LaTeX maths object**. Undo reverses the whole move.
+The source PDF and bank content are unchanged.
+
 **Trace to recover** searches discarded regions and raw evidence even when hidden.
 Drag in either direction; partial intersections and edge contacts count. Review
 matches before including them: bounds can overmatch, and raw marks may already
