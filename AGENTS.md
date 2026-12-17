@@ -76,7 +76,7 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
   in the repository. JSON communication is transient; do not persist extraction
   envelopes or manifests beside the database. Preserve legacy data compatibility.
 - Intake uses two bounded checking workers and one extraction/publishing worker.
-  Approved imports stream from checked batches; keep publication serialized and
+  Imports stream automatically from checked batches (pausable, no confirmation step); keep publication serialized and
   recheck duplicates against the current library. Intake currently accepts
   verified standalone question papers; schemes and archives are held until the
   JS scheme pipeline and archive review exist.

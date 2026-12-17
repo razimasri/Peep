@@ -100,7 +100,7 @@ function rebuildBank() {
   $("bank-empty").hidden = !loaded || questions.length > 0;
   $("empty-title").textContent = storageError ? "Library access issue" : "Your library is empty";
   $("empty-copy").textContent = storageError ? "See the library status above."
-    : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import, then choose Import folder.`
+    : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import. Peep imports them automatically.`
     : "This library is open for browsing. Open it with direct folder access to import questions.";
   $("question-navigation").hidden = !questions.length;
   $("question-workbench").hidden = !questions.length;
