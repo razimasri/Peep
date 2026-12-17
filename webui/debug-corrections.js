@@ -49,21 +49,31 @@ export function debugCorrections(file, revision, view, canvas) {
   const identity = digest(file).then(sha256 => ({ filename: file.name, byteCount: file.size, sha256 }));
   // Attach rejection handling immediately; export reports the failure too.
   identity.catch(error => { status.textContent = "Source identity unavailable: " + error.message; });
-  function payload(includeHistory = false) {
+  // compact: clipboard form limited to evidence the corrections reference, without
+  // glyph outlines or indentation, so it fits chat paste limits. Download stays verbose.
+  function payload(includeHistory = false, compact = false) {
     const edits = [...corrections.values()];
     const operations = [...merges.values()];
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex)]);
-    return JSON.stringify({
+    const strings = new Set();
+    if (compact) JSON.stringify([edits, operations], (key, value) => {
+      if (typeof value === "string") strings.add(value);
+      return value;
+    });
+    const result = {
       format: "peep-extraction-intent", version: 3, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
       interpretation: "Human expectations, not approved extraction. Raw PDF.js IDs are local to this capture; locate by digest, page, geometry and original evidence. Do not generate paper-specific extraction rules.",
       corrections: edits, operations,
-      originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex)),
-      pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex)),
+      originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex) &&
+        (!compact || strings.has(object.id))),
+      pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex))
+        .map(capture => compact ? { ...capture, outlines: undefined } : capture),
       ...(includeHistory ? { history } : {}),
-    }, null, 2);
+    };
+    return compact ? JSON.stringify(result) : JSON.stringify(result, null, 2);
   }
   function update() { output.value = payload(); }
   let sourceIdentity;
@@ -414,8 +424,10 @@ export function debugCorrections(file, revision, view, canvas) {
   const copy = button("Copy all corrections", async () => {
     try {
       // Identity is already resolved before enabling the button, preserving the click gesture.
-      await navigator.clipboard.writeText(payload(includeHistory.firstChild.checked));
-      copyStatus.textContent = "Corrections copied.";
+      const text = payload(includeHistory.firstChild.checked, true);
+      await navigator.clipboard.writeText(text);
+      copyStatus.textContent = "Corrections copied (" + Math.ceil(text.length / 1024) + " KB" +
+        (text.length > 150 * 1024 ? "; still large, use Download" : "") + ").";
     } catch (error) {
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }
