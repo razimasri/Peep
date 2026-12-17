@@ -320,7 +320,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .actions-inline { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .actions-inline .source-link { display: contents; }
 .actions-inline .source-link button { margin: 0; }
-.debugger-dialog { width: min(90vw, 900px); max-height: 90vh; }
+.debugger-dialog { width: 100vw; height: 100vh; max-width: 100vw; max-height: 100vh; margin: 0; border-radius: 0; }
+.debugger-dialog .source-viewport { max-height: calc(100vh - 12rem); }
 .debugger-dialog canvas { display: block; }
 .debugger-dialog .dialog-body { grid-template-columns: minmax(0, 1fr); }
 .source-inspector { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
