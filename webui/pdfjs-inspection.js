@@ -18,9 +18,9 @@ function savedRegions(revision) {
       pages.get(page + 1).push({ box, label, color, sourceRegionId: id ?? null, ...identity });
     }
   }
-  function visit(part) {
+  function visit(part, parentPartId = null) {
     const name = part.path || "Q" + part.label;
-    add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8", { partId: part.id, partPath: name, kind: "part" });
+    add(part.regions, [name, part.response].filter(Boolean).join(" · "), "#075ca8", { partId: part.id, partPath: name, kind: "part", parentPartId });
     function blockRegion(block, choice) {
       const title = [name, choice, block.choice_marker ? "choice marker" : block.kind,
         "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
@@ -37,10 +37,10 @@ function savedRegions(revision) {
       }
       for (const component of block.components ?? []) {
         if (component.kind === "label" && component.sharedRegion) continue;
-        add([component.region], title + " · " + component.kind, "#a02862", { ...membership, kind: component.kind });
+        add([component.region], title + " · " + component.kind, "#a02862", { ...membership, kind: component.kind, component: true });
       }
       for (const formula of block.formulas ?? [])
-        add([formula.region], title + " · " + formula.latex, "#a02862", { ...membership, kind: "formula", latex: formula.latex });
+        add([formula.region], title + " · " + formula.latex, "#a02862", { ...membership, kind: "formula", latex: formula.latex, component: true });
     }
     for (const block of part.blocks) blockRegion(block);
     for (const choice of part.choices) {
@@ -49,7 +49,7 @@ function savedRegions(revision) {
       if (!choice.blocks.length) missing.push(name + " · choice " + label);
       for (const block of choice.blocks) blockRegion(block, label);
     }
-    part.parts.forEach(visit);
+    part.parts.forEach(child => visit(child, part.id));
   }
   revision.parts.forEach(visit);
   return { pages, missing };
@@ -101,7 +101,10 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   function resize() {
     if (!evidence) return;
     const width = overlay.width / renderScale, height = overlay.height / renderScale;
-    const scale = Number(zoom.value) / 100 || viewport.clientWidth / (turn % 2 ? height : width);
+    const [bw, bh] = focus ? [focus[2] - focus[0], focus[3] - focus[1]] : [];
+    const scale = focus ? Math.min(4, .9 * Math.min(viewport.clientWidth / (turn % 2 ? bh : bw),
+        (viewport.clientHeight || viewport.clientWidth) / (turn % 2 ? bw : bh))) :
+      Number(zoom.value) / 100 || viewport.clientWidth / (turn % 2 ? height : width);
     const w = width * scale, h = height * scale;
     frame.style.width = (turn % 2 ? h : w) + "px";
     frame.style.height = (turn % 2 ? w : h) + "px";
@@ -109,7 +112,10 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     view.dataset.turn = turn;
     view.style.transform = "translate(-50%, -50%) rotate(" + turn * 90 + "deg)";
   }
-  zoom.onchange = resize;
+  // The debugger zooms to the box being drilled into; choosing a zoom clears it.
+  let focus = null;
+  view.addEventListener("debug-scope", event => { focus = event.detail; resize(); });
+  zoom.onchange = () => { focus = null; resize(); };
   rotate.onclick = () => { turn = (turn + 1) % 4; resize(); };
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);

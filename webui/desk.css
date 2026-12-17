@@ -624,3 +624,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 @media (max-width: 1050px) {
   .catalogue-workbench:has(.catalogue-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 }
+.debug-split { width: min(1100px, 95vw); }
+.debug-split-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; align-items: start; }
+.debug-split-board h3 { margin: 0 0 .3rem; font-size: .9rem; }
+.debug-split-column { position: relative; width: 100%; max-height: 60vh; background: white; border: 2px dashed var(--line); }
+.debug-split-column.over { border-color: var(--orange); background: var(--accent-wash); }
+.debug-split-column[data-side=middle] { background: var(--sidebar); }
+.debug-split-tile { position: absolute; cursor: grab; outline: 1px solid #075ca880; background: white; }
+.debug-split-tile:focus-visible { outline: 2px solid var(--orange); }

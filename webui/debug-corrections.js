@@ -1,6 +1,7 @@
 import { debugOverlay } from "./debug-overlay.js";
 import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
+import { splitBoard } from "./debug-split.js";
 import { mathElement } from "./math.js";
 import { button, digest, element } from "./ui.js";
 
@@ -44,7 +45,9 @@ export function debugCorrections(file, revision, view, canvas) {
   output.setAttribute("aria-label", "Verbose correction diagnostics");
   output.style.width = "100%";
   const objects = new Map(), corrections = new Map(), selected = new Set(), history = [], captures = new Map();
-  const merges = new Map();
+  const merges = new Map(), structures = new Map();
+  const union = boxes => [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
+    Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   let page = null, current = [];
   const identity = digest(file).then(sha256 => ({ filename: file.name, byteCount: file.size, sha256 }));
   // Attach rejection handling immediately; export reports the failure too.
@@ -53,7 +56,7 @@ export function debugCorrections(file, revision, view, canvas) {
   // glyph outlines or indentation, so it fits chat paste limits. Download stays verbose.
   function payload(includeHistory = false, compact = false) {
     const edits = [...corrections.values()];
-    const operations = [...merges.values()];
+    const operations = [...merges.values(), ...structures.values()];
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex)]);
     const strings = new Set();
     if (compact) JSON.stringify([edits, operations], (key, value) => {
@@ -139,6 +142,24 @@ export function debugCorrections(file, revision, view, canvas) {
   const overlay = debugOverlay({
     view, canvas, state, recover, describe,
     isMerged: id => [...merges.values()].some(op => op.sourceObjectIds.includes(id)),
+    structure: () => [...structures.values()].filter(op => op.result.pageIndex === page).flatMap(op =>
+      op.type === "combine" ? [{ box: op.result.box, label: "Combined" }] :
+        op.result.parts.map(part => ({ box: part.box, label: "Split · " + part.side }))),
+    combine(a, b) {
+      const existing = [...structures.values()].find(op => op.type === "combine" &&
+        op.result.pageIndex === page && [a,b].some(o => op.sourceObjectIds.includes(o.id)));
+      const ids = [...new Set([...(existing?.sourceObjectIds ?? []), b.id, a.id])];
+      structural({ type: "combine", sourceObjectIds: ids,
+        result: { id: existing?.result.id ?? "combine:" + crypto.randomUUID(), pageIndex: page,
+          box: union(ids.map(id => state(objects.get(id)).box ?? objects.get(id).box)) } }, existing);
+    },
+    split(scope, children, region) {
+      const pageCanvas = view.querySelector("canvas");
+      splitBoard({ scope, children, region, pageCanvas, scale: canvas.getContext("2d").getTransform().a,
+        apply: ({ left, right }) => structural({ type: "split", sourceObjectIds: [scope.id],
+          result: { id: "split:" + crypto.randomUUID(), pageIndex: page, parts: [["left",left],["right",right]]
+            .map(([side,items]) => ({ side, objectIds: items.map(o => o.id), box: union(items.map(region)) })) } }) });
+    },
     edit(o, overlaps, anchor) {
       if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);
       if (selected.has(o.id)) selected.delete(o.id); else selected.add(o.id);
@@ -158,6 +179,14 @@ export function debugCorrections(file, revision, view, canvas) {
     undo.disabled = !undoStack.length;
     update(); render(); renderMerges(); overlay.refresh(); describe(null);
     status.textContent = corrections.size + " object corrections in this draft.";
+  }
+  // Combine and split drafts; undo restores the previous operation, if any.
+  function structural(operation, previous) {
+    const id = operation.result.id;
+    undoStack.push(() => previous ? structures.set(id, previous) : structures.delete(id));
+    structures.set(id, operation);
+    history.push({ action: operation.type, operation });
+    changed();
   }
   function record(ids, intent) {
     recordChanges(ids.map(id => [id,intent]));
@@ -200,6 +229,19 @@ export function debugCorrections(file, revision, view, canvas) {
   const mergedList = element("div", "", "debug-merged");
   function renderMerges() {
     mergedList.replaceChildren();
+    for (const op of structures.values()) {
+      if (op.result.pageIndex !== page) continue;
+      const name = id => objects.get(id)?.label || id;
+      const row = element("div", "", "actions");
+      row.append(element("span", op.type === "combine" ? "Combined: " + op.sourceObjectIds.map(name).join(" + ") :
+        "Split " + name(op.sourceObjectIds[0]) + ": " + op.result.parts.map(p => p.side + " " + p.objectIds.length).join(" / ")),
+        button("Remove", () => {
+          const previous = op;
+          undoStack.push(() => structures.set(previous.result.id, previous));
+          structures.delete(op.result.id); history.push({ action: "remove-" + op.type, id: op.result.id }); changed();
+        }));
+      mergedList.append(row);
+    }
     for (const op of merges.values()) {
       if (op.result.pageIndex !== page) continue;
       const row = element("div", "", "actions");
