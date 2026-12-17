@@ -15,13 +15,11 @@ checks required assets and downloads/checks the pinned MuPDF corresponding sourc
 For an offline build, pass `--mupdf-source /absolute/path/mupdf-1.28.6-source.tar.gz`.
 The optional archive must have the same pinned SHA-256.
 
-Each release lives under `releases/<commit>-<asset-hash>/`. The root launcher
-redirects there while preserving query parameters and hash navigation. All module,
-worker, data and WASM paths remain relative to that release; no site-root URLs,
-external runtime CDN or cross-origin isolation headers are needed. Immutable
-release paths avoid mixed cached assets. After a new deployment, reopen the Pages
-root URL (refresh if cached); an existing release tab intentionally stays on its
-old build. No service worker is installed. GitHub Pages controls HTTP cache headers.
+The app loads directly at the stable GitHub Pages project URL, `/Peep/`.
+Module, worker, data and WASM paths remain relative to the app. GitHub Pages
+controls HTTP cache headers; if a deployment is still cached, refresh the app.
+Old versioned entry links recover via the Pages 404 document, preserving query
+parameters and hash navigation. No service worker is installed.
 
 Local smoke can serve `generated` and open `/pages/` to exercise a repository-like
 prefix. Developer mode, including the debugger, is enabled by default for this

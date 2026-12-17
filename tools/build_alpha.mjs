@@ -25,7 +25,7 @@ digests["question_bank.sql"] = hash(canonical);
 digests["runtime/whiskers/schema.sql"] = hash(canonical);
 const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const release = commit + "-" + hash(JSON.stringify(digests)).slice(0, 12);
-const site = join(root, "generated/pages"), dest = join(site, "releases", release);
+const dest = join(root, "generated/pages");
 await mkdir(dest, { recursive: true });
 for (const path of files) {
   const target = join(dest, path.slice(6));
@@ -63,9 +63,16 @@ for (const required of ["js-extraction-bootstrap.js", "js-extraction-worker.js",
 }
 await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ version: "0.2.0-alpha", commit, release, engine: "javascript",
   schemaSha256: hash(canonical), mupdfSource: { url: sourceUrl, sha256: sourceHash }, assets: digests }, null, 2));
-const target = "releases/" + release + "/";
-await writeFile(join(site, "index.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Peep alpha</title>
-<p><a href="./${target}">Open Peep alpha</a></p>
-<script>const target=new URL(${JSON.stringify(target)},location.href);target.search=location.search;target.hash=location.hash;location.replace(target);</script></html>`);
-await writeFile(join(site, ".nojekyll"), "");
-console.log(JSON.stringify({ site, release, commit, engine: "javascript", assets: files.length }));
+// GitHub Pages serves this for retired release URLs, including stale launchers.
+await writeFile(join(dest, "404.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Page not found · Peep</title>
+<p>Page not found. <a href="/Peep/">Open Peep</a>.</p>
+<script>
+const url = new URL(location.href);
+if (/^\\/Peep\\/releases\\/[a-f0-9]{40}-[a-f0-9]{12}(?:\\/(?:index\\.html)?)?$/i.test(url.pathname)) {
+  url.pathname = "/Peep/";
+  url.searchParams.set("recovered", ${JSON.stringify(commit.slice(0, 12))});
+  location.replace(url);
+}
+</script></html>`);
+await writeFile(join(dest, ".nojekyll"), "");
+console.log(JSON.stringify({ site: dest, release, commit, engine: "javascript", assets: files.length }));
