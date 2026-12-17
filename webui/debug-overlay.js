@@ -57,7 +57,7 @@ function vectorInk(original) {
   const ink = { box, path: shape(original.segments, original.matrix) };
   if (!curved && lines.length && /stroke/i.test(original.paint) && !/fill/i.test(original.paint))
     ink.lines = lines;
-  return { ink, marks };
+  return ink;
 }
 
 // Page-local drawing cache. Do not put Path2Ds or inferred spatial links in diagnostics.
@@ -84,7 +84,7 @@ function geometry(objects, evidence) {
     ink.set(o, parts);
     if (o.source !== "glyph") for (const part of parts) marks.push(part);
   }
-  return ink;
+  return { ink, marks };
 }
 
 export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
