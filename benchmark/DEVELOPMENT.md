@@ -35,9 +35,10 @@ for the affected categories and trace earlier fixes.
    the versioning contract). Prefer relationships relative to font size,
    spacing or page scale over fixed coordinates. Keep printed values and
    wording, including deliberately wrong distractors. Do not add
-   paper-specific rules. Bump the affected component in
+   paper-specific rules; meet the register's
+   [generalisation standard](extraction-errors.md#generalisation-standard). Bump the affected component in
    `webui/whiskers/versions.js` and record the case in the error register.
-6. **Re-extract** the paper with **Re-extract for review** or let Whiskers
+6. **Re-extract** the paper with **Re-extract** or let Whiskers
    maintenance pick up the bumped component, then recheck the paper and the
    earlier cases in the same category.
 7. **Approve.** Only explicit human approval marks a paper approved. Record the

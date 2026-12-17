@@ -16,7 +16,7 @@ the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
 document.
 
-`intake.js` owns the import dialog and Activity. Through `extraction-client.js`,
+`intake.js` owns the import dialog and import jobs; `activity.js` owns Activity. Through `extraction-client.js`,
 a module worker (`js-extraction-worker.js`) runs Whiskers (`whiskers/`) for
 identification, extraction and private candidate preparation.
 `library-storage.js` and `revision-preflight.js` verify the repository and commit
@@ -26,11 +26,9 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.2 uses JavaScript on all hosts. Sources and Catalogue expose **Re-extract
-for review**: a private revision preview. **Replace saved extraction** explicitly
-commits that result while retaining prior revisions and its needs_review status.
-Closing without replacement discards it. Choose a question and, in developer mode, **Debug re-extracted
-question**. Identity/protected-revision holds remain explicit. Saved questions
+Alpha 0.2 uses JavaScript on all hosts. Sources and Catalogue expose
+**Re-extract**, which replaces the saved extraction in one step and then offers
+**Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
 
 The debugger is enabled by default in this testing alpha. Open a question's source
@@ -161,8 +159,8 @@ has no classification evidence.
 3. Import is automatic. While the library is open, Peep scans `import/` (every ten
    seconds when idle, every ten minutes for 1,000 or more files, or on **Scan folder
    now**) and imports supported question papers as soon as each batch is checked.
-   There is no confirmation step. **Pause automatic import** stops scanning and
-   importing; stopping a scan also pauses it. Two workers check files in batches
+   There is no confirmation step. **Pause activity** stops scanning and
+   importing after the current document. Two workers check files in batches
    of 16 while one worker extracts and publishes, newest papers first.
    A disposable IndexedDB queue remembers checks and failures by path, size and
    modification time, so unchanged files are not re-identified. SQLite and
@@ -174,7 +172,7 @@ has no classification evidence.
    engine cannot import; they stay in `import/` and are never counted as
    remaining work). Each attention row has **Try again** or **Import this copy**;
    identical copies of imported files can be removed. Activity shows the current
-   document, totals and the latest 40 jobs; Pause finishes the current document.
+   document, what is next, failures and the latest 40 results.
 5. Imported questions appear in Questions after Peep verifies the saved
    result and original PDFs. Papers with extraction diagnostics remain drafts and show
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
@@ -201,8 +199,7 @@ by checksum. To import again, reopen the folder and grant write permission.
 ## Run and verify
 
 ```powershell
-node tools/build_whiskers.mjs   # packages the SQLite schema into runtime/
-npx serve webui                 # or any static file server rooted at webui/
+node tools/serve.mjs   # http://localhost:4173/, uncached; reload to see edits
 ```
 
 Keep local PDFs, bank files and credentials out of the served directory. See
@@ -243,20 +240,22 @@ diagnostics read run history directly from SQLite.
 Whiskers is Peep's only extraction engine. Opening a writable library starts
 one background maintenance job at a time, re-extracting question papers whose
 latest run is not from the current engine and component versions (including
-runs from the retired Python engine). Activity brings imports, library checks
-and library updates together. Library updates shows plain-language progress,
-documents remaining, documents updated this session, items needing attention and
-Pause/Resume. Filenames, processing phases and full error messages are available
-under **Technical details**. The active document has an indeterminate progress
-bar and processing phase. A reliable percentage is not yet available. Requesting
-another document leaves the active document running and joins the document
-lock at the next opportunity. The queue shows preparation and saving stages.
-Use Move up and Move down to reorder requested documents, or Remove to take one
-out of the queue. Skip current file stops an active extraction. Removed and
-skipped files are excluded from automatic updates until the library is reopened;
+runs from the retired Python engine). The active document has a processing phase
+but no reliable percentage yet. Requesting another document leaves the active one
+running and joins the document lock at the next opportunity. Removed and skipped
+files are excluded from automatic updates until the library is reopened;
 requesting one again makes it eligible immediately. Mark schemes are not
 maintained yet.
-Saving finishes before the requested document starts. Pause finishes the current document; closing the tab
+
+`activity.js` owns the Activity panel. `intake.js` and `whiskers.js` report plain
+state to it and never write to the panel themselves. It shows one status line,
+then **Now**, **Next** (requests can be reordered or removed), **Needs attention**
+(every failure, with **Try again**, **Open PDF** and the full error under
+**Details**) and **Done**. One **Pause** covers scans, imports and updates: the
+current document finishes, then everything waits for **Resume**. **Skip** stops the
+current document before it is saved. The badge counts imports and requests, not
+automatic updates, and shows **!** when only failures remain.
+Saving finishes before the requested document starts. Closing the tab
 stops browser work. Explicit requests can run between import documents.
 Foreground imports take priority over automatic maintenance.
 Replacements rejected by an older publisher can retry once after a publisher
@@ -266,7 +265,7 @@ Browsing a question prioritises its outdated paper. Idle
 work progressively handles the rest of the library, including unknown component
 provenance. Old revisions remain readable until successful replacement is saved;
 the visible question stays on its selected revision until another is selected.
-Completed updates and failed-job checkpoints survive reopening. Unchanged failed
+Completed updates and failed jobs survive reopening. Unchanged failed
 jobs do not retry automatically. Approved/manual work, annotated questions,
 changed question identities, papers with linked mark schemes and replacements
 needing review are kept for review.
@@ -279,11 +278,17 @@ In developer mode (`?developer=1`, the alpha default), a question's **Source**
 panel has a bug icon that opens the debugger. It loads the original PDF
 (checked against its saved hash) in the PDF.js inspector with the saved
 regions, run diagnostics and rendered question content, and offers the
-**Extraction corrections** tools described above.
+**Extraction corrections** tools described above. In its **Table candidates** and
+**Vector paths** layers, click a candidate to mark it out or back in; copied
+corrections list the ones marked out.
 
-**Re-extract for review** in the source material and Catalogue extracts the
-saved original again into a private candidate, shows the result, and can
-**Replace saved extraction** under the same safety checks as maintenance.
+**Re-extract** in the source material and Catalogue extracts the saved original
+again and replaces the saved result under the same safety checks as maintenance.
+It waits for any current import or update. **Revert** restores the previous
+extraction of that paper until the page is refreshed, the library changes or
+another paper is re-extracted. The library keeps one version back of each paper.
+A revert also stops automatic updates until the extractor changes or that paper
+is re-extracted.
 
 ## Catalogue coverage
 

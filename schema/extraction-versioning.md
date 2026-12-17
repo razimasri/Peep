@@ -22,7 +22,7 @@ engine (tag `python-final`).
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
 | written_layout | `written-layout.js`, `written-tables.js` |
 | mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js` |
-| written_notation | `written-math.js`, `math-glyphs.js`, `scripts.js` |
+| written_notation | `written-math.js`, `math-glyphs.js`, `scripts.js`, `variables.js` |
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
@@ -81,17 +81,22 @@ maintenance.
 - Each candidate has a signature over the activation revision, source hash,
   latest run, engine identity, component versions, evidence provider and
   routing options.
-- `whiskers_job` (one row per document) records `running`, `failed` or
-  `succeeded` for a signature. A failed signature is not retried
-  automatically; two interrupted runs stop automatic retries. A changed
+- `whiskers_job` (one row per document) records `failed` for a signature, which
+  is then not retried automatically. Attempts in progress are noted in browser
+  storage, because each library save rewrites the whole file. Finishing, failing
+  or stopping an attempt on purpose clears its note; two left behind by a closed
+  or crashed tab stop automatic retries. Clearing browser data forgets them.
+  `running` rows in older libraries are still honoured. A changed
   signature or an explicit request permits a new attempt. Bumping
   `ACTIVATION_REVISION` permits one new attempt after a publisher fix.
 
 Each job re-extracts the original through `publishJsRevision`
 (`webui/revision-preflight.js`). It extracts into a private image, checks it
 with `webui/whiskers/reconciliation.js`, and publishes under the library lock
-with an exclusive writer, sidecar checks, a baseline hash comparison and
-post-publication verification. A failed or held job keeps the previous content.
+with an exclusive writer, sidecar checks, a check that the library is still the
+hashed baseline (read again only if its size or modification time moved) and
+post-publication verification. The worker checks the replacement in one open
+database against facts read before the change, not against a second copy. A failed or held job keeps the previous content.
 
 ## Revision safety
 
@@ -103,9 +108,31 @@ Activation is withheld, and the job recorded as failed with the reason, when:
 - the paper has linked mark schemes or alignments (until JS alignment exists);
 - the run is not `succeeded`.
 
-Question IDs stay stable by source key. Old revisions and runs are kept; the
+Question IDs stay stable by source key. Saving a replacement keeps the revision
+it replaces and prunes older ones, with the regions and captured figures only
+they used. Run records are kept. Papers with protected work are held before this
+point, so it is never pruned. The
 new revision becomes active by compare-and-set. The question currently on
 screen stays pinned to its revision until another question is selected.
+
+### Replace and revert
+
+An explicit **Re-extract** replaces the saved result in one step
+(`replaceJsRevision`). **Revert** (`revertJsRevision`) moves the listed questions
+back to their previous revisions by compare-and-set, keeps both revisions, and
+sets `manual_revert` on the rejected run. Reconciliation then treats the active
+revision as the baseline; any other older active revision is still a pin and is
+held. The interface offers Revert for the current page session only.
+
+Revert takes a list of question revisions, so a future AI-assisted fix to one
+question should publish a new revision and reuse it. That work must keep its own
+run and provenance, and decide whether its Revert outlasts the session and
+whether routine maintenance may replace an accepted fix.
+
+A reverted run stops automatic updates for the whole library, because the current
+extractor got something wrong. Imports and explicit requests continue. Updates
+resume when that paper's pipeline changes version, or when the paper is
+explicitly re-extracted. How the interface presents this is undecided.
 
 ## Limits
 

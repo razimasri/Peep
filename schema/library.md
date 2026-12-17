@@ -12,7 +12,7 @@ Deterministic extraction is the routine path at corpus scale.
 | --- | --- |
 | The teacher's examination archive | Input. Copy selected material into the library. |
 | `import/` | Managed intake. A failed import can be retried from these copies. Verified intake copies are removed after the library commit. |
-| `database/bank.sqlite` | Catalogue, extracted content, figures and other extracted assets, diagnostics, maintenance checkpoints and revision history. Extracted bytes are keyed by `local_file` and stored in `file_content`. |
+| `database/bank.sqlite` | Catalogue, extracted content, figures and other extracted assets, diagnostics, maintenance failures and revision history. Extracted bytes are keyed by `local_file` and stored in `file_content`. |
 | `repository/` | Original source documents. Back up this folder with the database. |
 | Worker memory | Whiskers builds each document in a private SQLite image. Closing a tab abandons unfinished work. |
 | Browser profile | Reconnect handles, view preferences and the disposable intake check cache. |
@@ -27,8 +27,8 @@ All writes go through one of three guarded paths in `webui/`:
 | Operation | Path |
 | --- | --- |
 | Import a new question paper | `publishInitialJsAppend` (`library-storage.js`) with `preparePrivateAppend` (`whiskers/private-append.js`) |
-| Replace a paper's extraction (review dialog or maintenance) | `publishJsRevision` / `prepareJsRevisionReview` (`revision-preflight.js`) with `whiskers/reconciliation.js` |
-| Maintenance checkpoint (`whiskers_job`) | `publishMaintenanceState` (`library-storage.js`) with `whiskers/maintenance.js` |
+| Replace a paper's extraction (one-click, revert or maintenance) | `publishJsRevision` / `replaceJsRevision` / `revertJsRevision` (`revision-preflight.js`) with `whiskers/reconciliation.js` |
+| Maintenance failure (`whiskers_job`) | `publishMaintenanceFailure` (`library-storage.js`) with `whiskers/maintenance.js` |
 
 Each follows the same steps:
 

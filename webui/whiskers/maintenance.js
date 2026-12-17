@@ -22,9 +22,22 @@ export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 const hasTable = (db, name) =>
   rows(db, "SELECT 1 FROM sqlite_schema WHERE name=?", [name]).length > 0;
 
+// A reverted update means the current engine got something wrong, so automatic
+// updates stop for the whole library. They resume when that paper's pipeline
+// changes version or the paper is explicitly re-extracted.
+export function revertedUpdate(db) {
+  const evidence = provider();
+  return rows(db, `SELECT d.original_filename AS name,er.* FROM extraction_run er JOIN document d ON d.id=er.document_id
+      WHERE er.id=(SELECT max(id) FROM extraction_run WHERE document_id=d.id)
+        AND json_extract(er.configuration_json,'$.manual_revert') IS NOT NULL`)
+    .find(run => verifiedPipeline(run, evidence))?.name ?? "";
+}
+
 // Newest exam years first, then recent access, then document order.
 // requested: document IDs to include even when current (explicit re-extraction).
-export function scan(db, { accessed = {}, requested = [] } = {}) {
+// attempts: the host's unfinished attempts, by document ID. Older libraries may
+// also hold them as 'running' rows.
+export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) {
   const jobs = new Map(hasTable(db, "whiskers_job")
     ? rows(db, "SELECT * FROM whiskers_job").map(j => [j.document_id, j]) : []);
   const engine = versions(), evidence = provider();
@@ -44,7 +57,9 @@ export function scan(db, { accessed = {}, requested = [] } = {}) {
     const job = jobs.get(doc.id);
     let failure = "";
     if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";
-    if (job?.signature === signature && job.state === "running" && job.attempts >= 2)
+    const begun = attempts[doc.id];
+    if ((job?.signature === signature && job.state === "running" && job.attempts >= 2) ||
+        (begun?.signature === signature && begun.count >= 2))
       failure = "Interrupted twice; automatic retries stopped.";
     if (manual) failure = "";
     const year = rows(db, `SELECT max(exam_year) AS y FROM paper WHERE id IN
@@ -66,26 +81,16 @@ export function scan(db, { accessed = {}, requested = [] } = {}) {
     a.document_id - b.document_id);
 }
 
-// Applies one job checkpoint to an open, writable image. The caller verifies
-// the candidate still matches a fresh scan of the same image first.
-export function recordJob(db, candidate, state, message = "") {
+// Records a failed job in an open, writable image, after checking that the
+// candidate still matches a fresh scan of the same image.
+export function recordFailure(db, candidate, message) {
   db.run(JOB_SCHEMA);
   const current = scan(db, { requested: candidate.manual ? [candidate.document_id] : [] })
     .find(c => c.document_id === candidate.document_id);
   if (!current || current.signature !== candidate.signature)
     throw new Error("Maintenance inputs changed; scan again.");
-  if (state === "interrupted") {
-    // A deliberate preemption is not a crash or a failed attempt.
-    db.run("DELETE FROM whiskers_job WHERE document_id=? AND signature=? AND state='running'",
-      [candidate.document_id, candidate.signature]);
-    return;
-  }
   const [old] = rows(db, "SELECT signature,attempts FROM whiskers_job WHERE document_id=?", [candidate.document_id]);
-  let attempts = old?.signature === candidate.signature ? old.attempts : 0;
-  if (state === "running") {
-    if (current.failure) throw new Error("Maintenance job has failed; request it explicitly to retry.");
-    attempts++;
-  }
-  db.run("INSERT OR REPLACE INTO whiskers_job VALUES (?,?,?,?,?)",
-    [candidate.document_id, candidate.signature, state, attempts, message]);
+  const attempts = (old?.signature === candidate.signature ? old.attempts : 0) + 1;
+  db.run("INSERT OR REPLACE INTO whiskers_job VALUES (?,?,'failed',?,?)",
+    [candidate.document_id, candidate.signature, attempts, message]);
 }

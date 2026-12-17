@@ -1,0 +1,30 @@
+// Local Peep: serves webui/ on this computer only, uncached, so a reload shows the latest edit.
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../webui/", import.meta.url));
+const port = Number(process.argv[2]) || 4173;
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+  ".wasm": "application/wasm", ".woff2": "font/woff2", ".woff": "font/woff", ".sql": "text/plain; charset=utf-8" };
+
+execFileSync(process.execPath, [fileURLToPath(new URL("build_whiskers.mjs", import.meta.url))], { stdio: "inherit" });
+createServer(async (request, response) => {
+  try {
+    const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    const file = resolve(join(root, path.endsWith("/") ? path + "index.html" : path));
+    if (!file.startsWith(resolve(root) + sep)) throw new Error("Outside webui");
+    const body = await readFile(file);
+    response.writeHead(200, { "Content-Type": types[extname(file).toLowerCase()] ?? "application/octet-stream", "Cache-Control": "no-store" });
+    response.end(body);
+  } catch {
+    response.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store" });
+    response.end("Not found");
+  }
+}).on("error", error => {
+  console.error(error.code === "EADDRINUSE" ? `Port ${port} is in use. Peep may already be running at http://localhost:${port}/` : error.message);
+  process.exit(1);
+}).listen(port, "127.0.0.1", () => console.log(`Peep is running at http://localhost:${port}/  (Ctrl+C to stop)`));

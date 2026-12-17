@@ -21,10 +21,15 @@ export function revisionTarget(db, hash, filename) {
     WHERE pd.paper_id=? AND d.kind='question_paper' AND d.id<>? LIMIT 1`, [paperId, documentId]).length)
     hold("Competing question-paper originals require review.");
   const questions = rows(db, `SELECT q.id,q.source_key,q.printed_label,q.origin,q.active_revision_id,
-    r.id AS previous,r.revision_number,r.review_state,er.document_id,er.state
+    r.id AS previous,r.revision_number,r.review_state,er.document_id,er.state,
+    json_extract(er.configuration_json,'$.manual_revert') IS NOT NULL AS reverted
     FROM question q LEFT JOIN question_revision r ON r.id=(
       SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1)
     LEFT JOIN extraction_run er ON er.id=r.extraction_run_id WHERE q.paper_id=?`, [paperId]);
+  // A reverted run stays in history as the newest revision. The active one is
+  // then the deliberate baseline, not an unexplained pin.
+  for (const q of questions)
+    if (q.reverted && q.active_revision_id != null) q.previous = q.active_revision_id;
   if (questions.some(q => q.origin !== "paper" || q.review_state !== "draft"))
     hold("Only existing draft paper questions can be reconciled.");
   if (!questions.length || questions.some(q => q.document_id !== documentId ||
@@ -49,94 +54,166 @@ export function revisionTarget(db, hash, filename) {
 // Called only with a freshly prepared worker result and the locked, hash-
 // matched baseline. This checks policy, never authorizes caller-supplied bytes.
 export function checkRevisionActivation(SQL, baseline, candidate, source) {
-  return checkRevisionImage(SQL, baseline, candidate, source, false);
+  if (candidate.status !== "revision_candidate" || candidate.publication?.eligible !== false)
+    hold("Unexpected revision candidate phase.");
+  function inspect(image, read) {
+    const db = new SQL.Database(image instanceof Uint8Array ? image : new Uint8Array(image));
+    try {
+      db.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
+      return read(db);
+    } finally { db.close(); }
+  }
+  const before = inspect(baseline, db => revisionBaseline(db, source));
+  if (candidate.documentId !== source.id) hold("Original or extraction history changed.");
+  inspect(candidate.image, db => checkRevision(db, before, candidate.verification, candidate.extractionStatus, source, false));
+  return before.target;
 }
 
-// Read-only verification of the actual exported bytes, not a save permit.
-export function checkActivatedRevision(SQL, baseline, candidate, source) {
-  return checkRevisionImage(SQL, baseline, candidate, source, true);
+// Undo one replacement in an open private image. Only pointers move: both
+// revisions stay, and the run records that its result was rejected.
+export function revertActivation(db, proof) {
+  db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+  for (const link of proof.revisions) {
+    db.run("UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?",
+      [link.previousRevisionId, link.questionId, link.candidateRevisionId]);
+    if (db.getRowsModified() !== 1) hold("This paper changed after it was re-extracted.");
+  }
+  db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_revert',json('true')) WHERE id=?",
+    [proof.runId]);
+  if (db.getRowsModified() !== 1 || db.exec("PRAGMA foreign_key_check").length ||
+      JSON.stringify(db.exec("PRAGMA integrity_check")[0]?.values) !== '[["ok"]]')
+    throw new Error("Revert failed library validation.");
+  db.run("COMMIT");
 }
 
-// Only the explicit user-reviewed replacement path permits needs_review.
-// Its extraction state remains truthful; automatic activation is unchanged.
-export function checkReviewedRevision(SQL, baseline, candidate, source, activated = false) {
-  return checkRevisionImage(SQL, baseline, candidate, source, activated, true);
+// Keep one version back. Call on a private image holding a validated candidate,
+// before activation: each question retains its candidate and the revision it
+// replaces. Older content, and regions and figures only it used, are removed;
+// extraction_run rows stay as the record of what ran. The caller has already
+// held papers with approved, annotated, derived or scheme-linked revisions.
+export function pruneRevisions(db, proof) {
+  // Deleting parents with enforcement on scans unindexed children per row.
+  // The caller runs foreign_key_check on the complete image before saving it.
+  db.run("PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+  db.run("CREATE TEMP TABLE old_revision(id INTEGER PRIMARY KEY)");
+  for (const link of proof.revisions)
+    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?)",
+      [link.questionId, link.candidateRevisionId, link.previousRevisionId]);
+  const removed = rows(db, "SELECT count(*) AS n FROM old_revision")[0].n;
+  if (removed) {
+    const parts = "(SELECT id FROM old_part)", blocks = "(SELECT id FROM old_block)";
+    db.run(`CREATE TEMP TABLE old_part AS SELECT id FROM question_part WHERE revision_id IN (SELECT id FROM old_revision);
+      CREATE TEMP TABLE old_block AS SELECT id,asset_file_id FROM content_block WHERE part_id IN ${parts};
+      CREATE TEMP TABLE old_region AS
+        SELECT region_id AS id FROM part_source WHERE part_id IN ${parts}
+        UNION SELECT region_id FROM block_source WHERE block_id IN ${blocks}
+        UNION SELECT source_region_id FROM content_math WHERE block_id IN ${blocks}
+        UNION SELECT source_region_id FROM figure_component WHERE figure_block_id IN ${blocks}
+        UNION SELECT source_region_id FROM figure_replay WHERE figure_block_id IN ${blocks};
+      CREATE TEMP TABLE old_file AS
+        SELECT asset_file_id AS id FROM old_block WHERE asset_file_id IS NOT NULL
+        UNION SELECT asset_file_id FROM figure_component WHERE figure_block_id IN ${blocks} AND asset_file_id IS NOT NULL
+        UNION SELECT asset_file_id FROM figure_replay WHERE figure_block_id IN ${blocks};
+      DELETE FROM figure_replay WHERE figure_block_id IN ${blocks};
+      DELETE FROM figure_component WHERE figure_block_id IN ${blocks};
+      DELETE FROM content_math WHERE block_id IN ${blocks};
+      DELETE FROM block_source WHERE block_id IN ${blocks};
+      DELETE FROM content_block WHERE id IN ${blocks};
+      DELETE FROM question_choice WHERE part_id IN ${parts};
+      DELETE FROM part_source WHERE part_id IN ${parts};
+      DELETE FROM part_resource WHERE part_id IN ${parts};
+      DELETE FROM question_part WHERE id IN ${parts};
+      DELETE FROM question_revision WHERE id IN (SELECT id FROM old_revision)`);
+    // Regions and files can be shared, so check every column that refers to them.
+    const tables = rows(db, "SELECT name FROM main.sqlite_schema WHERE type='table'").map(row => row.name);
+    const unused = (parent, skip = "") => tables.filter(name => name !== skip).flatMap(name =>
+      rows(db, `PRAGMA main.foreign_key_list("${name}")`).filter(key => key.table === parent)
+        .map(key => ` AND id NOT IN (SELECT "${key.from}" FROM main."${name}" WHERE "${key.from}" IS NOT NULL)`)).join("");
+    db.run("DELETE FROM source_region WHERE id IN (SELECT id FROM old_region)" + unused("source_region"));
+    // Only bytes captured into the database; never originals or repository files.
+    db.run(`DELETE FROM old_file WHERE id NOT IN (SELECT file_id FROM file_content)
+        OR id IN (SELECT id FROM local_file WHERE media_type NOT LIKE 'image/%');
+      DELETE FROM old_file WHERE NOT (1${unused("local_file", "file_content")});
+      DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file);
+      DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
+      DROP TABLE old_file; DROP TABLE old_region; DROP TABLE old_block; DROP TABLE old_part`);
+  }
+  db.run("DROP TABLE old_revision; COMMIT; PRAGMA foreign_keys=ON");
+  return removed;
 }
 
-function revisionHistory(db, target, excludedRun) {
+// retained: the replaced revisions, the only earlier content an activated image keeps.
+function revisionHistory(db, target, excludedRun, retained) {
   const revisions = rows(db, `SELECT r.* FROM question_revision r JOIN question q ON q.id=r.question_id
-    WHERE q.paper_id=? AND r.extraction_run_id IS NOT ? ORDER BY r.id`, [target.paperId, excludedRun]);
+    WHERE q.paper_id=? AND r.extraction_run_id IS NOT ? ORDER BY r.id`, [target.paperId, excludedRun])
+    .filter(row => !retained || retained.has(row.id));
   const runs = rows(db, "SELECT * FROM extraction_run WHERE document_id=? AND id IS NOT ? ORDER BY id",
     [target.documentId, excludedRun]);
   return JSON.stringify([revisions, runs]);
 }
 
-function checkRevisionImage(SQL, baseline, candidate, source, activated, reviewed = false) {
-  if (candidate.status !== (activated ? "private_revision_activated" : "revision_candidate") ||
-      candidate.publication?.eligible !== false)
-    hold("Unexpected revision candidate phase.");
-  const proof = candidate.verification;
-  const current = new SQL.Database(new Uint8Array(baseline));
-  let target, history;
-  try {
-    current.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-    target = revisionTarget(current, source.sha256, source.name);
-    if (target.documentId !== source.id || candidate.documentId !== source.id ||
-        !rows(current, `SELECT 1 FROM document d JOIN local_file f ON d.file_id=f.id
-          WHERE d.id=? AND f.relative_path=? AND f.byte_count=?`, [source.id, source.path, source.size]).length ||
-        rows(current, "SELECT 1 FROM extraction_run WHERE id=?", [proof.runId]).length)
-      hold("Original or extraction history changed.");
-    // finish_replacement also realigns schemes. Until that is ported, neither
-    // linked scheme documents nor existing links to historical parts are safe.
-    if (rows(current, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
-        WHERE pd.paper_id=? AND d.kind='mark_scheme'
-      UNION ALL SELECT 1 FROM mark_scheme_alignment WHERE paper_id=?
-      UNION ALL SELECT 1 FROM part_mark_entry pm JOIN question_part p ON p.id=pm.part_id
-        JOIN question_revision r ON r.id=p.revision_id JOIN question q ON q.id=r.question_id
-        WHERE q.paper_id=? LIMIT 1`, [target.paperId, target.paperId, target.paperId]).length)
-      hold("Linked scheme work requires alignment support before activation.");
-    if (activated) history = revisionHistory(current, target, null);
-  } finally { current.close(); }
+// What a replacement must preserve, read before anything is changed. Holding
+// these facts avoids keeping a second copy of the library for comparison.
+export function revisionBaseline(db, source) {
+  const target = revisionTarget(db, source.sha256, source.name);
+  if (target.documentId !== source.id ||
+      !rows(db, `SELECT 1 FROM document d JOIN local_file f ON d.file_id=f.id
+        WHERE d.id=? AND f.relative_path=? AND f.byte_count=?`, [source.id, source.path, source.size]).length)
+    hold("Original or extraction history changed.");
+  // finish_replacement also realigns schemes. Until that is ported, neither
+  // linked scheme documents nor existing links to historical parts are safe.
+  if (rows(db, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
+      WHERE pd.paper_id=? AND d.kind='mark_scheme'
+    UNION ALL SELECT 1 FROM mark_scheme_alignment WHERE paper_id=?
+    UNION ALL SELECT 1 FROM part_mark_entry pm JOIN question_part p ON p.id=pm.part_id
+      JOIN question_revision r ON r.id=p.revision_id JOIN question q ON q.id=r.question_id
+      WHERE q.paper_id=? LIMIT 1`, [target.paperId, target.paperId, target.paperId]).length)
+    hold("Linked scheme work requires alignment support before activation.");
+  return {
+    target,
+    runIds: new Set(rows(db, "SELECT id FROM extraction_run").map(row => row.id)),
+    history: revisionHistory(db, target, null, new Set(target.questions.map(q => q.previous))),
+  };
+}
 
-  const proposed = new SQL.Database(candidate.image);
-  try {
-    proposed.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-    const [run] = rows(proposed, "SELECT * FROM extraction_run WHERE id=? AND document_id=?",
-      [proof.runId, source.id]);
-    if (!run || run.state !== candidate.extractionStatus || !run.profile_key || run.profile_key !== proof.profile ||
-        run.profile_version !== "1" || run.importer_version !== "1" ||
-        proof.provider !== "mupdf-" + versions().dependencies["MuPDF.js"] ||
-        !proof.pipeline || verifiedPipeline(run, proof.provider) !== proof.pipeline)
-      hold("Replacement run or provenance does not match the candidate.");
+// Checks the stored replacement against the facts read before it was made.
+export function checkRevision(proposed, before, proof, status, source, activated, reviewed = false) {
+  const { target, history } = before;
+  if (before.runIds.has(proof.runId)) hold("Original or extraction history changed.");
+  const [run] = rows(proposed, "SELECT * FROM extraction_run WHERE id=? AND document_id=?",
+    [proof.runId, source.id]);
+  if (!run || run.state !== status || !run.profile_key || run.profile_key !== proof.profile ||
+      run.profile_version !== "1" || run.importer_version !== "1" ||
+      proof.provider !== "mupdf-" + versions().dependencies["MuPDF.js"] ||
+      !proof.pipeline || verifiedPipeline(run, proof.provider) !== proof.pipeline)
+    hold("Replacement run or provenance does not match the candidate.");
 
-    const next = rows(proposed, `SELECT q.id,q.paper_id,q.origin,q.source_key,q.printed_label,q.active_revision_id,
-        r.id AS revision,r.revision_number,r.review_state,r.derivation_run_id
-      FROM question_revision r JOIN question q ON q.id=r.question_id
-      WHERE r.extraction_run_id=?`, [run.id]);
-    const mappings = new Map(proof.revisions.map(m => [m.questionId, m]));
-    const byQuestion = new Map(next.map(r => [r.id, r]));
-    const count = target.questions.length;
-    if (proof.questionCount !== count || proof.revisions.length !== count || next.length !== count ||
-        target.questions.some(q => {
-          const link = mappings.get(q.id), row = byQuestion.get(q.id);
-          return !link || !row || link.previousRevisionId !== q.previous ||
-            row.paper_id !== target.paperId || row.origin !== q.origin ||
-            row.active_revision_id !== (activated ? row.revision : q.previous) ||
-            row.revision !== link.candidateRevisionId ||
-            row.revision_number !== q.revision_number + 1 || row.review_state !== "draft" ||
-            row.derivation_run_id !== null || row.source_key !== q.source_key ||
-            row.printed_label !== q.printed_label;
-        })) hold("Active question revisions or proposed mappings changed.");
-    if (run.state !== "succeeded" && !(reviewed && run.state === "needs_review"))
-      hold("Replacement requires extraction review; previous content kept.");
-    if (activated) {
-      const active = revisionTarget(proposed, source.sha256, source.name);
-      if (active.documentId !== target.documentId || active.paperId !== target.paperId ||
-          active.questions.length !== count || revisionHistory(proposed, target, run.id) !== history)
-        hold("Activated paper or prior revision history changed.");
-    }
-    return target;
-  } finally { proposed.close(); }
+  const next = rows(proposed, `SELECT q.id,q.paper_id,q.origin,q.source_key,q.printed_label,q.active_revision_id,
+      r.id AS revision,r.revision_number,r.review_state,r.derivation_run_id
+    FROM question_revision r JOIN question q ON q.id=r.question_id
+    WHERE r.extraction_run_id=?`, [run.id]);
+  const mappings = new Map(proof.revisions.map(m => [m.questionId, m]));
+  const byQuestion = new Map(next.map(r => [r.id, r]));
+  const count = target.questions.length;
+  if (proof.questionCount !== count || proof.revisions.length !== count || next.length !== count ||
+      target.questions.some(q => {
+        const link = mappings.get(q.id), row = byQuestion.get(q.id);
+        return !link || !row || link.previousRevisionId !== q.previous ||
+          row.paper_id !== target.paperId || row.origin !== q.origin ||
+          row.active_revision_id !== (activated ? row.revision : q.previous) ||
+          row.revision !== link.candidateRevisionId ||
+          row.revision_number !== q.revision_number + 1 || row.review_state !== "draft" ||
+          row.derivation_run_id !== null || row.source_key !== q.source_key ||
+          row.printed_label !== q.printed_label;
+      })) hold("Active question revisions or proposed mappings changed.");
+  if (run.state !== "succeeded" && !(reviewed && run.state === "needs_review"))
+    hold("Replacement requires extraction review; previous content kept.");
+  if (activated) {
+    const active = revisionTarget(proposed, source.sha256, source.name);
+    if (active.documentId !== target.documentId || active.paperId !== target.paperId ||
+        active.questions.length !== count || revisionHistory(proposed, target, run.id) !== history)
+      hold("Activated paper or prior revision history changed.");
+  }
 }
 
 export function reconcile(db, target, records) {

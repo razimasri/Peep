@@ -24,7 +24,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const bounds = boxes => [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
     Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   const inside = ([l,t,r,b], [x,y], pad) => x >= l-pad && x <= r+pad && y >= t-pad && y <= b+pad;
-  let fresh = 0, drag = null, frameId;
+  let fresh = 0, drag = null, frameId = 0, lastFrame = 0, ticks = 0;
+  // Animate only while something moves; every interaction wakes the loop.
+  function wake() {
+    ticks = 0;
+    if (!frameId && dialog.open) frameId = requestAnimationFrame(frame);
+  }
   const binned = [], leaked = [], notes = new Map(), shattered = new Map();
   const bin = element("div", "", "debug-bin"), note = element("small");
   note.setAttribute("role", "status");
@@ -42,8 +47,13 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     // Raw straight lines have no width or height: leave room for the stroke and a grip.
     const pad = o.source === "saved" ? 0 : 3;
     // Redrawn at the zoom it will be shown at, so drilled-in ink stays sharp.
+    let painted;
     node.paint = zoom => {
-      const d = k * zoom * devicePixelRatio * 1.5, ctx = node.getContext("2d");
+      // Cap each canvas near four megapixels, however far the view is zoomed in.
+      const d = Math.min(k * zoom * devicePixelRatio * 1.25, Math.sqrt(4e6 / ((x1-x0+2*pad) * (y1-y0+2*pad) || 1)));
+      if (d === painted) return;
+      painted = d;
+      const ctx = node.getContext("2d");
       node.width = Math.max(1, Math.ceil((x1-x0+2*pad)*d)); node.height = Math.max(1, Math.ceil((y1-y0+2*pad)*d));
       ctx.setTransform(d,0,0,d,(pad-x0)*d,(pad-y0)*d);
       ctx.beginPath(); ctx.rect(x0-pad,y0-pad,x1-x0+2*pad,y1-y0+2*pad); ctx.clip();
@@ -51,7 +61,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     };
     node.paint(z);
     node.title = o.label || o.id;
-    const piece = { o, node, pad, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
+    const piece = { o, node, pad, box: [x0,y0,x1,y1], sized: 0, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
     node.onpointerdown = e => start(e, { piece });
     node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) : shatter(piece);
     node.oncontextmenu = e => { e.preventDefault(); annotate(piece); };
@@ -80,8 +90,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       z = Math.max(1, Math.min(6, .8*W / ((r-l)*k || 1), .8*H / ((b-t)*k || 1)));
       tx = (l+r)/2; ty = (t+b)/2;
     } else { z = 1; tx = cx; ty = cy; }
-    for (const p of pieces.values()) p.node.paint(z);
+    // Faded pieces stay at normal resolution; only the focused group needs more.
+    for (const p of pieces.values()) p.node.paint(g?.members.includes(p.o) ? z : 1);
     back.hidden = !g;
+    wake();
   }
   // A note travels with the corrections as the object's rationale.
   function annotate(p) {
@@ -157,10 +169,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   }
 
   // Where a piece wants to be (top-left, page units) and its box there.
-  const home = p => { const g = groupOf(p.o), [x0,y0] = region(p.o); return [x0 + g.ox + p.nx, y0 + g.oy + p.ny]; };
-  const boxAt = (p, [x,y]) => { const [x0,y0,x1,y1] = region(p.o); return [x, y, x + x1-x0, y + y1-y0]; };
+  const home = (p, g = groupOf(p.o)) => { const [x0,y0] = p.box; return [x0 + g.ox + p.nx, y0 + g.oy + p.ny]; };
+  const boxAt = (p, [x,y]) => { const [x0,y0,x1,y1] = p.box; return [x, y, x + x1-x0, y + y1-y0]; };
   const groupBox = (g, without = []) => {
-    const boxes = g.members.filter(o => !without.includes(o)).map(o => boxAt(pieces.get(o), home(pieces.get(o))));
+    const boxes = g.members.filter(o => !without.includes(o)).map(o => boxAt(pieces.get(o), home(pieces.get(o), g)));
     return boxes.length ? bounds(boxes) : null;
   };
   // Drop target: the group whose (padded) box overlaps the dragged box most,
@@ -202,6 +214,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     drag = { ...target, unit: target.piece ? unitOf(target.piece) : null,
       grab: [at[0]-origin[0], at[1]-origin[1]], at, last: at, vx: 0, vy: 0, bin: false };
     for (const p of drag.unit ?? []) p.node.classList.add("lifted");
+    wake();
     e.currentTarget.onpointermove = move;
     e.currentTarget.onpointerup = e.currentTarget.onpointercancel = end;
   }
@@ -210,6 +223,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const at = pointer(e);
     drag.vx = drag.vx * .5 + (at[0] - drag.last[0]) * .5; drag.vy = drag.vy * .5 + (at[1] - drag.last[1]) * .5;
     drag.last = drag.at = at;
+    wake();
     if (drag.group) { drag.group.ox = at[0] - drag.grab[0]; drag.group.oy = at[1] - drag.grab[1]; }
     drag.bin = overBin(e);
     bin.classList.toggle("over", drag.bin);
@@ -264,6 +278,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     for (const g of groups.filter(g => !g.members.length)) g.node?.remove();
     groups.splice(0, groups.length, ...groups.filter(g => g.members.length));
+    wake();
   }
   function outline(g) {
     if (g.node) return g.node;
@@ -277,13 +292,20 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const handle = element("header");
     handle.onpointerdown = e => start(e, { group: g });
     handle.ondblclick = () => focus(focused === g ? null : g);
+    handle.textContent = "⠿ " + g.name;
     handle.title = "Drag to move or merge · double-click to drill in";
     node.append(handle);
     board.prepend(node);
     return node;
   }
-  function frame() {
+  function frame(now) {
+    frameId = 0;
     if (!dialog.open) return;
+    // About 60 steps a second, so fast monitors neither work harder nor run faster.
+    if (now - lastFrame < 12) { frameId = requestAnimationFrame(frame); return; }
+    lastFrame = now; ticks++;
+    let motion = 0; // Largest movement this step, in screen pixels.
+    const px = k * vz;
     for (const g of groups) {
       if (drag?.group === g) continue;
       g.ox += g.vx; g.oy += g.vy; g.vx *= .86; g.vy *= .86;
@@ -302,21 +324,31 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const a = boxes[i], b = boxes[j], gap = 10/k;
       if (drag || !a || !b || a[2]+gap < b[0] || b[2]+gap < a[0] || a[3]+gap < b[1] || b[3]+gap < a[1]) continue;
       let dx = (b[0]+b[2]-a[0]-a[2])/2, dy = (b[1]+b[3]-a[1]-a[3])/2;
-      const n = Math.hypot(dx,dy) || 1, push = .25 / k;
+      // Fades out, so groups too crowded to separate still come to rest.
+      const n = Math.hypot(dx,dy) || 1, push = .25 / k * Math.max(0, 1 - ticks / 180);
       dx /= n; dy /= n;
       for (const [g, s] of [[groups[i],-1],[groups[j],1]]) { g.vx += dx*push*s; g.vy += dy*push*s; }
     }
+    for (const g of groups) motion = Math.max(motion, Math.abs(g.vx) * px, Math.abs(g.vy) * px);
+    motion = Math.max(motion, Math.abs(z - vz) * 100, Math.abs(tx - vx) * px, Math.abs(ty - vy) * px);
     vz += (z - vz) * .18; vx += (tx - vx) * .18; vy += (ty - vy) * .18;
-    for (const p of pieces.values()) {
-      const [hx, hy] = drag?.unit?.includes(p) ? dragTarget(p) : home(p);
+    if (Math.abs(z - vz) < .001) vz = z;
+    for (const g of groups) for (const o of g.members) {
+      const p = pieces.get(o);
+      const [hx, hy] = drag?.unit?.includes(p) ? dragTarget(p) : home(p, g);
       const dx = hx - p.x, dy = hy - p.y;
       p.x += dx * .28; p.y += dy * .28;
       p.tilt += (Math.max(-9, Math.min(9, dx * k * .35)) - p.tilt) * .3;
-      const [sx, sy] = toScreen(p.x - p.pad, p.y - p.pad), [x0,y0,x1,y1] = region(p.o);
-      p.node.style.width = (x1-x0+2*p.pad)*k*vz + "px"; p.node.style.height = (y1-y0+2*p.pad)*k*vz + "px";
+      motion = Math.max(motion, Math.abs(dx) * px, Math.abs(dy) * px, Math.abs(p.tilt));
+      const [sx, sy] = toScreen(p.x - p.pad, p.y - p.pad);
+      if (p.sized !== vz) { // Resizing forces layout, so only while zooming.
+        const [x0,y0,x1,y1] = p.box;
+        p.node.style.width = (x1-x0+2*p.pad)*k*vz + "px"; p.node.style.height = (y1-y0+2*p.pad)*k*vz + "px";
+        p.sized = vz;
+      }
       p.node.style.transform = `translate(${sx}px,${sy}px) rotate(${p.tilt}deg)`;
       p.node.classList.toggle("linked", !!p.link);
-      p.node.classList.toggle("faded", !!focused && groupOf(p.o) !== focused);
+      p.node.classList.toggle("faded", !!focused && g !== focused);
     }
     for (const g of groups) {
       const node = outline(g);
@@ -325,9 +357,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       Object.assign(node.style, { transform: `translate(${sx - 18}px,${sy - 18}px)`,
         width: (r-l)*k*vz + 36 + "px", height: (b-t)*k*vz + 36 + "px" });
       node.classList.toggle("faded", !!focused && g !== focused);
-      node.firstChild.textContent = "⠿ " + g.name;
     }
-    frameId = requestAnimationFrame(frame);
+    // Rest until the next interaction once all that is left is invisible.
+    if (motion > .05) frameId = requestAnimationFrame(frame);
   }
   bin.textContent = "🗑 Bin";
   const back = button("← All groups", () => focus(null));
@@ -335,6 +367,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   board.append(back);
   dialog.oncancel = e => { if (focused) { e.preventDefault(); focus(null); } };
   board.append(bin);
+  board.addEventListener("dblclick", wake);
   const save = button("Apply", () => {
     // A broken-up figure belongs with most of its parts, or is discarded with them.
     // Leaked letters belong to their label, so they never join a group themselves.
@@ -358,5 +391,5 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   dialog.onclose = () => { cancelAnimationFrame(frameId); dialog.remove(); };
   document.body.append(dialog);
   dialog.showModal();
-  frameId = requestAnimationFrame(frame);
+  wake();
 }

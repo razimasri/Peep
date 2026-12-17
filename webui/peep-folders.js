@@ -94,6 +94,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   }
   const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
   let snapshot = file;
+  // The file the open database was read from. A checkpoint moves snapshot only.
+  let loaded;
   let database;
   let generation = 0;
   let closed = false;
@@ -102,6 +104,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     const opened = dbHandle ? await readFileSnapshot(async () => (snapshot = await dbHandle.getFile()),
       "library database", { bytes: true }) : await snapshot.arrayBuffer();
     database = new SQL.Database(new Uint8Array(opened));
+    loaded = snapshot;
     database.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
     if (!database.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length) {
       throw new Error("This library uses separate files. Create a new library and re-import the sources.");
@@ -116,16 +119,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
-      async reload(expectedDigest, visibleQuestion) {
+      // verified: the file and bytes a publisher has just read back and hashed.
+      async reload(expectedDigest, visibleQuestion, verified) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        let published;
-        const bytes = await readFileSnapshot(async () => {
+        let published = verified?.file;
+        const bytes = verified?.bytes ?? await readFileSnapshot(async () => {
           published = await dbHandle.getFile();
           return published;
         }, "saved library database", { bytes: true });
-        if (expectedDigest && await digest(bytes) !== expectedDigest) throw new Error("Library changed before reload.");
+        if (expectedDigest && !verified && await digest(bytes) !== expectedDigest) throw new Error("Library changed before reload.");
         if (requested !== generation || closed) return;
         const next = new SQL.Database(new Uint8Array(bytes));
         try {
@@ -144,7 +148,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         } catch (error) { next.close(); throw error; }
         database.close();
         database = next;
-        snapshot = published;
+        snapshot = loaded = published;
         return true;
       },
       updateSnapshot(file) {
@@ -160,6 +164,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         return value ? { mediaType: value[0], image: value[1] } : null;
       }),
       assessVersions: async () => scan(database),
+      // Runs a read against the open database if it still matches the saved file.
+      readCurrent(file, read) {
+        return !closed && loaded.size === file.size && loaded.lastModified === file.lastModified
+          ? { result: read(database) } : null;
+      },
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
       readDebugRevision: (documentId, revision) => readQuestion(database, revision, documentId),

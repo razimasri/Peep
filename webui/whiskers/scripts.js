@@ -22,7 +22,8 @@ export function scriptFragments(line) {
   const normal = line.spans.reduce((a, b) => (b.size > a.size ? b : a));
   return line.spans.map((span) => {
     const source = span.decoded_text ?? span.text,
-      text = normalize({ spans: [span] });
+      // Papers print a script's minus as a hyphen, an en dash or a minus sign.
+      text = normalize({ spans: [span] }).replace(/[–−]/g, "-");
     const shift = normal.origin[1] - span.origin[1];
     if (
       span.size < normal.size * 0.85 &&

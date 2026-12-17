@@ -99,8 +99,10 @@ self.onmessage = ({ data: request }) => {
           const { preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
             type === "prepare_private_revision" ? preparePrivateRevision : preparePrivateAppend;
+          // Moving the buffer out frees it now, not at some later collection.
+          adapters.releaseImage = () => { structuredClone(request.image, { transfer: [request.image] }); };
           result = await prepare(new Uint8Array(request.image), new Uint8Array(request.data),
-            request.filename, adapters, request.options);
+            request.filename, adapters, request.options, request.reviewed);
         } else result = await extractDocument(
           new Uint8Array(request.data),
           request.filename,

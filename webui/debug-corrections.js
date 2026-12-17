@@ -4,9 +4,10 @@ import { mathsReassignment } from "./maths-reassignment.js";
 import { explodeView } from "./debug-explode.js";
 import { mathElement } from "./math.js";
 import { button, digest, element } from "./ui.js";
+import { registrationMarks } from "./whiskers/geometry.js";
 
 // Development intent records, never extraction records or publication input.
-export function debugCorrections(file, revision, view, canvas) {
+export function debugCorrections(file, revision, view, canvas, onChange) {
   const panel = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = "Extraction corrections · development only";
@@ -46,6 +47,8 @@ export function debugCorrections(file, revision, view, canvas) {
   output.style.width = "100%";
   const objects = new Map(), corrections = new Map(), selected = new Set(), history = [], captures = new Map();
   const merges = new Map(), structures = new Map();
+  // Table and vector candidates marked "not this" by clicking their layer.
+  const rejected = new Map();
   const union = boxes => [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
     Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   let page = null, current = [];
@@ -57,7 +60,8 @@ export function debugCorrections(file, revision, view, canvas) {
   function payload(includeHistory = false, compact = false) {
     const edits = [...corrections.values()];
     const operations = [...merges.values(), ...structures.values()];
-    const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex)]);
+    const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex),
+      ...[...rejected.values()].map(candidate => candidate.pageIndex)]);
     const strings = new Set();
     if (compact) JSON.stringify([edits, operations], (key, value) => {
       if (typeof value === "string") strings.add(value);
@@ -69,7 +73,7 @@ export function debugCorrections(file, revision, view, canvas) {
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
       interpretation: "Human expectations, not approved extraction. Raw PDF.js IDs are local to this capture; locate by digest, page, geometry and original evidence. Do not generate paper-specific extraction rules.",
-      corrections: edits, operations,
+      corrections: edits, operations, rejectedCandidates: [...rejected.values()],
       originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex) &&
         (!compact || strings.has(object.id))),
       pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex))
@@ -214,6 +218,7 @@ export function debugCorrections(file, revision, view, canvas) {
     undo.disabled = !undoStack.length;
     update(); render(); renderMerges(); overlay.refresh(); describe(null);
     status.textContent = corrections.size + " object corrections in this draft.";
+    onChange?.();
   }
   // Combine and split drafts; undo restores the previous operation, if any.
   function structural(operation, previous) {
@@ -562,7 +567,9 @@ export function debugCorrections(file, revision, view, canvas) {
   // Everyday controls stay visible; the older tools wait behind "More debug tools"
   // until they are redesigned and brought back one at a time.
   const main = element("div", "", "actions");
-  main.append(...overlay.primary, undo, copy, copyStatus);
+  const navigation = element("span", "", "actions");
+  navigation.append(...overlay.primary);
+  main.append(navigation, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("details", "", "debug-more");
   more.append(element("summary", "More debug tools"), overlay.tools, legend, mergedList, panel);
@@ -581,8 +588,21 @@ export function debugCorrections(file, revision, view, canvas) {
     toolbar.hidden = panel.hidden = true;
   }
   return { panel: element("div"), toolbar, layer:overlay.layer, clearPage, escape,
-    show(on) {
-      closePopup(); toolbar.hidden = panel.hidden = !on; overlay.show(on);
+    // Candidate layers keep Undo and Copy, without the question overlay's tools.
+    show(on, reviewing = false) {
+      closePopup(); toolbar.hidden = !on && !reviewing; panel.hidden = !on;
+      navigation.hidden = hint.hidden = more.hidden = !on;
+      overlay.show(on);
+    },
+    isRejected: id => rejected.has(id),
+    // One undoable step for one candidate or a whole page of them.
+    judge(candidates, reject) {
+      const before = new Map(rejected);
+      for (const candidate of candidates)
+        if (reject) rejected.set(candidate.id, candidate); else rejected.delete(candidate.id);
+      undoStack.push(() => { rejected.clear(); for (const [id, candidate] of before) rejected.set(id, candidate); });
+      history.push({ action: reject ? "reject-candidates" : "restore-candidates", ids: candidates.map(c => c.id) });
+      changed();
     },
     setPage(number, saved, evidence) {
       page = number - 1; current = []; selected.clear();
@@ -622,6 +642,16 @@ export function debugCorrections(file, revision, view, canvas) {
       }
       add("glyph",glyphs);
       add("path", evidence.paths ?? []);
+      const marks = registrationMarks(evidence.paths ?? [], evidence.width, evidence.height);
+      for (const path of current) if (marks.has(path.original)) path.initial = { roles: ["boilerplate"], group: "Registration marks" };
+      // Saved formulas name the painted marks they replace; match by geometry
+      // because MuPDF and PDF.js number paths differently.
+      const owners = current.filter(o => o.source === "saved" && o.original.sourcePaths?.length);
+      for (const path of current.filter(o => o.source === "path" && o.box)) {
+        const owner = owners.find(o => o.original.sourcePaths.some(({ box }) =>
+          box.every((value, i) => Math.abs(value - path.box[i]) <= .1)));
+        if (owner) path.initial = { roles: ["formula"], group: owner.initial.group, owner: owner.id };
+      }
       add("image", (evidence.images ?? []).map(image => {
         const [a,b,c,d,e,f] = image.matrix;
         const points = [[0,0],[image.width,0],[0,-image.height],[image.width,-image.height]]

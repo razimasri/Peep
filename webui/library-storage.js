@@ -3,7 +3,7 @@ import { digest } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { openSqlite } from "./peep-folders.js";
-import { recordJob } from "./whiskers/maintenance.js";
+import { recordFailure } from "./whiskers/maintenance.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -59,11 +59,12 @@ async function initialAppend(bank, client, source, options, signal, save) {
   }
   checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
-  const bytes = await readFileSnapshot(() => dbHandle.getFile(), "library database", { bytes: true });
+  const baseline = await readLibrary(dbHandle);
   signal?.throwIfAborted();
   const input = intakePath != null ? await stagedOriginal() : file;
   checkSelection();
-  const candidate = await client.preparePrivateAppend(bytes, input, options);
+  const candidate = await client.preparePrivateAppend(baseline.bytes, input, options);
+  baseline.bytes = null;
   signal?.throwIfAborted();
   const proof = candidate.verification;
   if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
@@ -71,13 +72,12 @@ async function initialAppend(bank, client, source, options, signal, save) {
       proof.sourcePath !== candidate.paths[sha256] || proof.candidateSha256 !== await digest(candidate.image)) {
     throw new Error("Candidate or original does not match the prepared append.");
   }
-  const databaseHash = async () => digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
   async function recheck() {
     checkSelection();
     await checkSidecars(dbDirectory, dbHandle.name);
     if (intakePath != null) await stagedOriginal();
     else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
-    if (await databaseHash() !== proof.baselineSha256) throw new Error("Library changed; discard the candidate and retry.");
+    if (await libraryChanged(dbHandle, baseline.file, proof.baselineSha256)) throw new Error("Library changed; discard the candidate and retry.");
     await checkSidecars(dbDirectory, dbHandle.name);
     checkSelection();
   }
@@ -100,7 +100,8 @@ async function initialAppend(bank, client, source, options, signal, save) {
         await publish(repository, proof.sourcePath, input, sha256);
       }
       checkSelection();
-      await writer.write(candidate.image);
+      await writeImage(writer, candidate.image);
+      candidate.image = null;
       await inspect(true);
       await recheck();
       checkSelection();
@@ -109,11 +110,11 @@ async function initialAppend(bank, client, source, options, signal, save) {
       throw error;
     }
 
-    await confirmJsPublication(writer, dbHandle, dbDirectory, proof);
+    const published = await confirmJsPublication(writer, dbHandle, dbDirectory, proof);
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
-      if (!sameBank() || !await bank.reload(proof.candidateSha256) || !sameBank()) {
+      if (!sameBank() || !await bank.reload(proof.candidateSha256, undefined, published) || !sameBank()) {
         throw new Error("Library closed, changed or reload superseded.");
       }
       saved.reloaded = true;
@@ -132,6 +133,26 @@ async function initialAppend(bank, client, source, options, signal, save) {
   });
 }
 
+export async function readLibrary(dbHandle) {
+  let file;
+  const bytes = await readFileSnapshot(async () => (file = await dbHandle.getFile()), "library database", { bytes: true });
+  return { file, bytes };
+}
+
+// before: the file whose bytes were hashed. Read it all again only if its size
+// or modification time has moved, as a sync client can do.
+export async function libraryChanged(dbHandle, before, sha256) {
+  const now = await dbHandle.getFile();
+  if (now.size === before.size && now.lastModified === before.lastModified) return false;
+  return await digest((await readLibrary(dbHandle)).bytes) !== sha256;
+}
+
+// In pieces, so the browser does not buffer a second copy of the library.
+export async function writeImage(writer, image) {
+  for (let start = 0; start < image.length; start += 33554432)
+    await writer.write(image.subarray(start, start + 33554432));
+}
+
 // Called under the library lock after final checks. Once close starts even
 // cancellation or a rejected close must be resolved against the saved file.
 export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof) {
@@ -146,9 +167,10 @@ export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof)
     error.name = "PublicationUnknown";
     return error;
   }
-  let current;
+  let current, file, bytes;
   try {
-    current = await digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
+    bytes = await readFileSnapshot(async () => (file = await dbHandle.getFile()), "library database", { bytes: true });
+    current = await digest(bytes);
     await checkSidecars(dbDirectory, dbHandle.name);
   } catch (cause) {
     throw unknownOutcome(cause);
@@ -157,6 +179,7 @@ export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof)
     if (closeError && current === proof.baselineSha256) throw closeError;
     throw unknownOutcome(closeError);
   }
+  return { file, bytes };
 }
 
 // A checkpoint usually changes just a few SQLite pages. Coalesce adjacent
@@ -187,7 +210,7 @@ async function writeCheckpoint(writer, bytes, image) {
 
 // Checkpoints use the same lock, private image preparation and verified commit
 // as imports. A failed extraction never publishes replacement content.
-export async function publishMaintenanceState(bank, candidate, state, message = "") {
+export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     async function inspectPublished(description) {
       let file;
@@ -208,11 +231,11 @@ export async function publishMaintenanceState(bank, candidate, state, message = 
         baseline = await digest(bytes);
         stage = 'preparing a maintenance checkpoint';
         const SQL = await openSqlite();
-        const db = new SQL.Database(bytes);
+        const db = new SQL.Database(new Uint8Array(bytes));
         let image;
         try {
           db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
-          recordJob(db, candidate, state, message);
+          recordFailure(db, candidate, message);
           if (db.exec("PRAGMA foreign_key_check").length) throw new Error("Maintenance checkpoint failed foreign-key validation.");
           db.run("COMMIT");
           image = db.export();
@@ -248,9 +271,7 @@ export async function publishMaintenanceState(bank, candidate, state, message = 
           }
         }
         if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
-          const failure = new Error(`${stage}: ${error.name}: ${error.message}${stage === 'publishing a maintenance checkpoint' ? ' The database was not changed; the browser could not publish the checkpoint after three attempts.' : ''}`, { cause: error });
-          failure.checkpointUnavailable = true;
-          throw failure;
+          throw new Error(`${stage}: ${error.name}: ${error.message}${stage === 'publishing a maintenance checkpoint' ? ' The database was not changed; the browser could not publish the checkpoint after three attempts.' : ''}`, { cause: error });
         }
         throw error;
       }

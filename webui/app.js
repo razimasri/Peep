@@ -10,6 +10,7 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal } from "./peep-folders.js";
+import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { developerMode } from "./development-engine.js";
@@ -303,19 +304,74 @@ function sourceState(source) {
   return "Source only";
 }
 
+// The last explicit re-extraction. Its Revert lasts until a page refresh, a
+// library change or the next successful re-extraction.
+let extractionWork, lastExtraction;
+const extractionControls = new Set();
+
 function extractionControl(source) {
   if (!saved?.dbHandle || source.kind !== "question_paper") return;
   const bank = saved;
-  return button("Re-extract for review", async () => {
-    if (intake.isBusy()) { notify("Finish the current import first."); return; }
-    const { reextractDialog } = await import("./reextract-dialog.js");
-    if (bank !== saved || bank.closed) return;
-    await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence),
-      () => bank === saved ? publishChange(true) : undefined,
-      () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
-        revision: questionDetail.question.revision } : null,
-      () => bank === saved && !bank.closed && !intake.isBusy());
-  });
+  const wrap = element("div", "", "actions");
+  const extract = button("Re-extract", () => updateExtraction(bank, source, false));
+  const revert = button("Revert", () => updateExtraction(bank, source, true));
+  const status = element("span", "", "muted");
+  status.setAttribute("role", "status");
+  wrap.append(extract, revert, status);
+  function paint() {
+    const work = extractionWork?.bank === bank && extractionWork.source === source.id ? extractionWork : null;
+    extract.disabled = revert.disabled = Boolean(extractionWork?.running);
+    revert.hidden = !(lastExtraction?.bank === bank && lastExtraction.source === source.id);
+    status.textContent = work?.message ?? "";
+  }
+  extractionControls.add({ wrap, paint });
+  paint();
+  return wrap;
+}
+
+function paintExtraction() {
+  for (const control of extractionControls)
+    if (control.wrap.isConnected) control.paint(); else extractionControls.delete(control);
+}
+
+async function updateExtraction(bank, source, undo) {
+  if (extractionWork?.running || bank !== saved || bank.closed) return;
+  const work = extractionWork = { bank, source: source.id, running: true, message: undo ? "Reverting…" : "Re-extracting…" };
+  paintExtraction();
+  const times = [];
+  function phase(name) {
+    times.push([name, performance.now()]);
+    work.message = name + "…";
+    paintExtraction();
+  }
+  function duration() {
+    const end = performance.now();
+    const seconds = (from, to) => ((to - from) / 1000).toFixed(1) + " s";
+    return times.length ? ` ${seconds(times[0][1], end)} (${times.map(([name, start], i) =>
+      name.toLowerCase() + " " + seconds(start, times[i + 1]?.[1] ?? end)).join(", ")})` : "";
+  }
+  try {
+    const { replaceJsRevision, revertJsRevision } = await import("./revision-preflight.js");
+    // An explicit request goes ahead of the background updater.
+    if (whiskers.isBusy()) {
+      phase("Stopping the background update");
+      await whiskers.prepareSwitch("Making way for your request");
+    }
+    const result = undo ? await revertJsRevision(bank, lastExtraction.proof) : await replaceJsRevision(bank, source, phase);
+    lastExtraction = undo ? undefined : { bank, source: source.id, proof: result.verification };
+    work.message = result.warning ?? (undo ? "Reverted to the previous extraction." : "Re-extracted and saved." + duration());
+    if (bank === saved && !result.warning) {
+      // This was asked for, so show the new revision instead of the pinned one.
+      if (questionDetail?.question.original === source.sha256) questionDetail = undefined;
+      await publishChange(true);
+    }
+  } catch (error) {
+    work.message = (undo ? "Not reverted. " : "Not replaced. ") + error.message;
+  } finally {
+    work.running = false;
+    whiskers.resumeAfterSwitch();
+    paintExtraction();
+  }
 }
 
 function renderSources(refresh = false) {
@@ -686,6 +742,7 @@ manageSavedBank({
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
   changed: (bank, keepSelection) => {
     if (!keepSelection) {
+      activity.open(Boolean(bank.handle && bank.dbHandle));
       intake.reset();
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;

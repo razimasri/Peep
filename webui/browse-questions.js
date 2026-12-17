@@ -202,6 +202,7 @@ export function readQuestion(database, revision, debugDocument = null) {
     const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
     const parsedPayload = JSON.parse(payload);
     if (debugDocument != null && parsedPayload.choice_marker === true) block.choice_marker = true;
+    if (debugDocument != null && Array.isArray(parsedPayload.math_sources)) block.math_sources = parsedPayload.math_sources;
     const typography = parsedPayload.typography;
     if (Array.isArray(typography)) block.typography = typography;
     if (Array.isArray(parsedPayload.source_spans)) block.source_spans = parsedPayload.source_spans;
@@ -216,12 +217,13 @@ export function readQuestion(database, revision, debugDocument = null) {
 
   const blocks = new Map([...parts.values()].flatMap(p => [...p.blocks, ...p.choices.flatMap(c => c.blocks)]).map(b => [b.id, b]));
   if (debugDocument != null && math.size) {
-    for (const [id, latex, page, ...box] of rows(database, `
-      SELECT m.block_id,m.latex,s.page_index,s.x0,s.y0,s.x1,s.y1 FROM content_math m
+    for (const [id, start, latex, page, ...box] of rows(database, `
+      SELECT m.block_id,m.char_start,m.latex,s.page_index,s.x0,s.y0,s.x1,s.y1 FROM content_math m
       JOIN source_region s ON s.id=m.source_region_id JOIN content_block b ON b.id=m.block_id
       JOIN question_part p ON p.id=b.part_id WHERE p.revision_id=? AND s.document_id=?
       ORDER BY m.char_start`, [revision, debugDocument])) {
-      (blocks.get(id).formulas ??= []).push({ latex, region: { document: debugDocument, page, box } });
+      const sourcePaths = blocks.get(id).math_sources?.find(source => source.char_start === start)?.paths ?? [];
+      (blocks.get(id).formulas ??= []).push({ latex, sourcePaths, region: { document: debugDocument, page, box } });
     }
   }
   for (const [id, regionId, document, page, ...box] of rows(database, `

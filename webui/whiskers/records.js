@@ -126,6 +126,13 @@ function storeBlocks(
       source_spans: block.source_style_evidence ?? [],
       typography: block.typography ?? [],
     };
+    const mathSources = formulas
+      .filter((formula) => formula.source_paths?.length)
+      .map((formula) => ({
+        char_start: formula.start,
+        paths: formula.source_paths,
+      }));
+    if (mathSources.length) payload.math_sources = mathSources;
     if (
       markers &&
       block.choice &&

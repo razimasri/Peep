@@ -43,6 +43,13 @@ const paints = new Set([
 ]);
 function releaseArguments(args) {
   for (const value of new Set(args)) {
+    // MuPDF.js 1.28.6 lends shades without retaining them, unlike every other
+    // argument. Dropping one, here or at collection, frees memory still in use.
+    if (value instanceof mupdf.Shade) {
+      mupdf.Shade._finalizer?.unregister(value);
+      value.pointer = 0;
+      continue;
+    }
     if (
       value &&
       typeof value === "object" &&
@@ -50,6 +57,17 @@ function releaseArguments(args) {
     )
       value.destroy();
   }
+}
+// True when a paint cannot reach the crop, so its figure need not store it.
+// Bounds are in crop coordinates; the margin covers antialiasing.
+function outsideCrop(bounds, width, height, margin = 2) {
+  return (
+    bounds.every(Number.isFinite) &&
+    (bounds[2] < -margin ||
+      bounds[3] < -margin ||
+      bounds[0] > width + margin ||
+      bounds[1] > height + margin)
+  );
 }
 function pathSegments(path) {
   const segments = [];
@@ -99,6 +117,28 @@ function quadBox(quad) {
       quad[index + 1],
     ]),
   );
+}
+// Answer leaders can use a dot glyph with no Unicode mapping. One unmapped glyph
+// repeated at a narrow, even step is a leader; barcodes vary their glyphs.
+function decodeLeaders(chars, size) {
+  const decoded = chars.map((char) => char.c);
+  for (let start = 0, end; start < chars.length; start = end) {
+    end = start + 1;
+    const { c, gid } = chars[start];
+    if (c !== "\ufffd" || gid == null || end === chars.length) continue;
+    const step = chars[end].origin[0] - chars[start].origin[0];
+    if (!(step > 0 && step <= size * 0.35)) continue;
+    while (
+      end < chars.length &&
+      chars[end].c === c &&
+      chars[end].gid === gid &&
+      Math.abs(chars[end].origin[0] - chars[end - 1].origin[0] - step) <=
+        size * 0.02
+    )
+      end++;
+    if (end - start >= 10) decoded.fill(".", start, end);
+  }
+  return decoded.join("");
 }
 function textEvidence(list, evidence, registry) {
   const structured = list.toStructuredText(
@@ -164,7 +204,16 @@ function textEvidence(list, evidence, registry) {
             origin: [...origin],
             bbox,
           });
-        chars.push({ c, origin: [...origin], bbox, font: info.name, size });
+        chars.push({
+          c,
+          origin: [...origin],
+          bbox,
+          font: info.name,
+          size,
+          ...(c === "\ufffd" && positioned.length === 1
+            ? { gid: positioned[0].gid }
+            : {}),
+        });
         font.destroy();
       },
       endLine() {
@@ -185,6 +234,11 @@ function textEvidence(list, evidence, registry) {
           if (spanChars.map((char) => char.c).join("") === span.text) {
             const pitch = fixedPitchEvidence(spanChars);
             if (pitch) span.fixed_pitch = pitch;
+            if (span.text.includes("\ufffd")) {
+              const leaders = decodeLeaders(spanChars, span.size);
+              if (leaders !== span.text)
+                span.decoded_text = registry.normalise(leaders, span.font);
+            }
           }
         }
         for (const fragment of splitOffsetDigits(line, chars)) {
@@ -437,6 +491,9 @@ export function openMupdfEvidence(data) {
           ],
         };
         observe(list, evidence);
+        pages.get(number).tiled = evidence.operations.some(
+          (operation) => operation.op === "beginTile",
+        );
         if (
           evidence.operations.some((operation) =>
             operation.op.startsWith("clip"),
@@ -460,14 +517,18 @@ export function openMupdfEvidence(data) {
       box,
       { excludedPaints = [], excludedTextRegions = [] } = {},
     ) {
-      const { list } = pages.get(number),
-        output = new mupdf.Buffer();
+      const { list, tiled } = pages.get(number),
+        output = new mupdf.Buffer(),
+        width = box[2] - box[0],
+        height = box[3] - box[1];
       const writer = new mupdf.DocumentWriter(output, "svg", "text=path");
       let target, proxy;
       try {
-        target = writer.beginPage([0, 0, box[2] - box[0], box[3] - box[1]]);
+        target = writer.beginPage([0, 0, width, height]);
         const excluded = new Set(excludedPaints);
-        if (excluded.size || excludedTextRegions.length) {
+        // Replay only what can touch the crop; a figure is not a copy of its page.
+        // Pattern cells have their own coordinates, so tiled pages replay whole.
+        if (!tiled || excluded.size || excludedTextRegions.length) {
           const regions = excludedTextRegions.map((region) => {
             if (
               !Array.isArray(region) ||
@@ -494,18 +555,33 @@ export function openMupdfEvidence(data) {
                       "Selective SVG replay of tiling patterns is unsupported.",
                     );
                   if (paints.has(name) && excluded.has(current)) return;
+                  if (name === "fillPath" || name === "strokePath") {
+                    const stroke = name === "strokePath" ? args[1] : null;
+                    if (outsideCrop(args[0].getBounds(stroke, args[2]), width, height)) return;
+                  }
                   if (
-                    regions.length &&
-                    (name === "fillText" || name === "strokeText")
-                  ) {
+                    (name === "fillImage" || name === "fillImageMask") &&
+                    outsideCrop(transformBox([0, 0, 1, 1], args[1]), width, height)
+                  )
+                    return;
+                  if (name === "fillText" || name === "strokeText") {
                     const matrix = name === "strokeText" ? args[2] : args[1],
                       filtered = new mupdf.Text();
+                    let shown = 0;
                     try {
                       args[0].walk({
                         showGlyph(font, trm, gid, code, wmode) {
-                          const point = mupdf.Matrix.concat(trm, matrix).slice(
-                            4,
-                          );
+                          const placed = mupdf.Matrix.concat(trm, matrix),
+                            point = placed.slice(4);
+                          // Two ems each way is wider than any printed glyph.
+                          if (
+                            outsideCrop(
+                              transformBox([-2, -2, 2, 2], placed),
+                              width,
+                              height,
+                            )
+                          )
+                            return;
                           if (
                             !regions.some(
                               (region) =>
@@ -516,9 +592,11 @@ export function openMupdfEvidence(data) {
                             )
                           ) {
                             filtered.showGlyph(font, trm, gid, code, wmode);
+                            shown++;
                           }
                         },
                       });
+                      if (!shown) return;
                       return target[name](filtered, ...args.slice(1));
                     } finally {
                       filtered.destroy();

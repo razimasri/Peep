@@ -3,7 +3,9 @@
 > Cases recorded before the Python removal name Python modules, tests and
 > component revisions; those refer to the `python-final` tag. Their
 > expectations still apply to the JS engine in `webui/whiskers/`, but their
-> revision numbers do not match `webui/whiskers/versions.js`.
+> revision numbers do not match `webui/whiskers/versions.js` and their passing
+> checks say nothing about the JS engine. Treat each as unverified in JS until
+> it is re-extracted and compared.
 
 Use this record across exam boards, syllabuses, sessions and adapters. Group
 reports by the behaviour that failed. A paper identifier locates evidence and
@@ -20,34 +22,264 @@ must never select a production rule. A passing check only covers its assertions.
    SQLite rows and the reader. If an existing rule is bypassed, fix the call
    path instead of creating a second mapping.
 3. Reproduce the failure on the original in the debugger (or with
-   `node tools/whiskers.mjs reconstruct`). Check a similar case that must stay
-   unchanged, and search beyond the reported paper for examples across fonts,
-   years, syllabuses and boards.
+   `node tools/whiskers.mjs reconstruct`).
+4. Find the first stage where the content goes wrong, and fix it there. Work
+   forwards: source evidence, glyphs, page text, layout, notation, typography,
+   artwork, stored rows, presentation. A later stage must not patch over an
+   earlier mistake.
+5. Apply the generalisation standard below before writing the rule.
+
+## Generalisation standard
+
+Peep is meant to read papers from many exam boards. A report shows one symptom;
+the fix must address the kind of document structure that caused it.
+
+- **State the rule without the paper.** Write one sentence naming the source
+  evidence and the relationship, such as "a label inside a closed outline
+  belongs to that figure". If it needs a paper, question number, syllabus,
+  board or particular subject wording, it is not ready.
+- **Use evidence that travels.** Prefer glyph outlines, baselines, measured
+  advances, painted rules, containment, alignment and repetition. Express
+  distances relative to font size, line spacing or page scale. Explain any
+  fixed threshold and where its value came from.
+- **Separate board conventions from shared rules.** Numbering styles, option
+  letters, mark notation, cover layout and boilerplate differ between boards.
+  Keep these in routing, profiles or named data that a shared rule reads, not
+  in conditions scattered through geometry code.
+- **Replace constructs, do not just cover them.** When marks form a known
+  construct (a column sum, fraction, table or code line), store its meaning,
+  record the source marks it owns, and render it natively in HTML. Removing a
+  mark from artwork is only safe when the native form draws it. An overlapping
+  box is not ownership. Subjects have their own constructs: a Computer Science
+  binary sum is not laid out like Mathematics or Physics notation.
+- **Give recurring constructs their own recogniser.** A tricky construct may
+  appear in only one syllabus and still deserve dedicated code. Show that it
+  recurs across papers, name the code after the construct, and trigger it on
+  printed structure, never on a syllabus code or question wording. Search local
+  papers for its usual wording to find variants before settling the rule.
+- **Look for a counterexample.** Name at least one similar-looking layout that
+  must not change and check it. Where the evidence is ambiguous, keep the source
+  text and emit a diagnostic instead of guessing.
+- **Look beyond the report.** Inspect a few papers that differ in subject,
+  session and component, and in board when one is available. Keep the sample
+  small; bulk extraction needs explicit permission.
+- **Record the scope honestly.** Use the widest scope actually checked:
+  `one paper`, `one syllabus`, `several syllabuses` or `several boards`.
+  Every case so far comes from Cambridge IGCSE, and only Cambridge routes exist,
+  so no rule here is proven across boards.
+
+If no general rule is justified yet, record the case as `open` with the missing
+evidence. An open case is better than a special-case fix.
 
 ## Recorded cases
 
+### Figures stored their whole page
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** figure capture
+- **Source:** every captured figure; measured in a 624-paper Cambridge library
+- **Symptom:** figures averaged 194 KB and made up 1.51 GB of a 1.70 GB library.
+  About 92% of glyphs in a sample lay outside the visible box.
+- **Expected:** a figure stores only what can be seen in its crop.
+- **Cause:** the SVG replay drew the complete page and only set the viewport.
+- **General rule:** omit text, paths and images whose bounds cannot touch the crop.
+- **Must not change:** the visible artwork. 177 crops from 8 papers were
+  pixel-identical in Chrome before and after.
+- **Scope checked:** 8 Cambridge papers; figure data fell from 20.2 MB to 2.9 MB
+  with the same figure counts and extraction states.
+- **Change:** `mupdf-evidence.js` `capturePage`; `figure_capture` 1 to 2
+- **Not verified:** other boards. Pages with tiling patterns still replay whole.
+  Existing figures shrink only when their paper is extracted again.
+
 ### Development debugger correction reports
 
-In explicit developer mode (`?developer=1`), the PDF inspector's **Extraction corrections**
-panel records human expectations against saved regions or raw PDF.js text,
-paths and images. Select objects, set classification, a shared group name,
-intended question/part/choice/object owner and inclusion/exclusion, and explain
-the intended result. Download the verbose correction diagnostics before closing;
-drafts are session-only. Blank change fields retain prior intent; remove selected
-corrections to start again. Use distinct group names to split a proposed group.
+In developer mode, the PDF inspector records what a person expected against
+saved regions or raw PDF.js evidence: roles, groups, owners, exclusions,
+combined or split objects, maths reassignments, and table or vector candidates
+marked out. The [web UI guide](../webui/README.md) describes the controls.
+Drafts last for the session, so copy or download them before closing.
 
-Reports retain PDF digest, page/geometry, source-object evidence, saved revision
-and run provenance, intended output and action history. Raw PDF.js objects are
-not MuPDF extractor IDs; use source geometry and evidence to trace the shared
-engine. Missing evidence stays missing. A report never approves extraction or
-edits a bank. Do not add generated files or PDFs to Git.
+To act on a `peep-extraction-intent` report:
 
-For each actual user-reported failure, add or update its existing category/case
-below with the source reference, expected relationships, affected components and
-implementation outcome. Trace the general rule and competing difficult cases
-before changing it. Preserve the report's intent and approval history; never use
-filename/question-number dispatch to satisfy it. Browser interaction smoke data
-is not a human-reported extraction error or an approved case.
+1. Match `source.sha256` to a local original. If it is missing, say so and stop
+   short of claiming a reproduction.
+2. Read `corrections`, `operations` and `rejectedCandidates` as expectations.
+   They are hints: nobody marking up a page can hold the whole schema in mind.
+   Work out which construct the person is pointing at and what complete capture
+   of it needs, including ownership, semantics and native rendering. Blank
+   fields mean unchanged, not confirmed correct. The compact copy leaves
+   out glyph outlines; ask for the download when a glyph is in question.
+3. Locate objects by page and geometry. `pageIndex` is zero-based, coordinates
+   are unrotated PDF points, and PDF.js object IDs are not MuPDF extractor IDs.
+4. Check `savedRevision.run` against the current components. The fault may
+   already be fixed in a newer revision.
+5. Group corrections that share a cause. Ten moved labels may be one ownership
+   failure, and one report may hold several unrelated causes.
+6. Add or update a case for each cause, then follow **Before editing**.
+
+A report never approves extraction or edits a bank. Preserve its intent. Do not
+add reports, generated files or PDFs to Git. Interaction smoke data is not a
+reported error.
+
+### Column sum did not own or draw its rule
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** column arithmetic; written notation, with
+  a separate presentation fault
+- **Source:** Cambridge 0478_m25_qp_12 Q1(b), PDF page 2, SHA-256
+  `6ea658aca60951f42dc9d14d49424664a6da9fb69c1ef57b4af1a22f2311a36e`;
+  debugger report of 2026-12-17
+- **Symptom:** the debugger showed the printed rule outside the equation, and the
+  HTML sum had no rule although its LaTeX contained `\hline`.
+- **Expected:** one LaTeX construct owns the digits, operator and rule, and its
+  native HTML form replaces all of them.
+- **Cause:** (1) the region stopped at the rule's centreline, which rounding then
+  left just outside. (2) The rule was only added to a page-wide artwork exclusion
+  list, so no record linked it to the formula. (3) KaTeX writes outer `\hline`s as
+  `menclose` with the wrong edge names, and Chromium ignores `menclose`,
+  `rowlines` and `columnlines`.
+- **General rule:** a formula that replaces painted marks records them as its own
+  and covers their ink; every line in a LaTeX array is drawn as a native border.
+- **Must not change:** which rules are recognised, and unruled matrices. Formula
+  text and LaTeX were unchanged in all eight papers.
+- **Variants found:** a text search of 147 local 0478 question papers for binary
+  addition wording gave 11 papers, six with a printed sum. The first rule caught
+  two. It missed a sign printed as separate, smaller text (s23_qp_11 Q1(d),
+  s25_qp_12 Q1(e), w25_qp_11 Q1(e)), a text box overhanging the rule (s23_qp_11),
+  and a rule under the digits but not the sign (w24_qp_13 Q1(d)). The matcher now
+  pairs a lone sign by baseline, measures the rule from the digit baseline, and
+  accepts either rule width.
+- **Scope checked:** `one syllabus`. All six printed sums (also m25_qp_12 Q1(b)
+  and w25_qp_12 Q2(a)) keep every digit. Nothing else changed in 17 papers,
+  including five 0478 papers that describe the sum only in prose and one paper
+  each from 0580, 0607, 0625 and 0654.
+- **Change:** `written-math.js` and `records.js` (`math_sources` in the block
+  payload), written_notation revision 1 to 4; `math.js` and the debugger, which
+  need no revision. Computed borders were checked in headless Chrome.
+- **Not verified:** the re-extracted papers in the app and debugger, Firefox,
+  printed subtraction, sums with carry rows, more than two operands or decimals,
+  and sums whose question avoids the searched wording. MCQ notation does not
+  record owned rules yet.
+
+### Wrapped prose line taken as a figure label
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** figure ownership; written layout
+- **Source:** Cambridge 0654_s19_qp_42 Q3(b), PDF page 6, SHA-256
+  `8951bfaf43cd708b76849860f68d92e23f6a25b559775de69ced9fd4914b48b7`;
+  debugger report of 2026-12-17
+- **Symptom:** "spring in mm as shown in Fig. 3.1" became a label of the spring
+  figure. The crop grew up into the paragraph and also showed the line above.
+- **Expected:** both lines are one sentence of question text. The figure owns only
+  its drawing and the labels `lo`, `le` and `extension = le – lo`.
+- **Cause:** the area above a caption was bounded only by lines ending in `.` or
+  `:` or longer than 75 characters. The short last line of the sentence was neither.
+- **General rule:** a line at the same left edge and ordinary line spacing below an
+  unfinished prose line continues that prose and cannot belong to the figure.
+- **Must not change:** labels set apart from the paragraph. The three labels above
+  stayed with the figure.
+- **Scope checked:** `several syllabuses`, all Cambridge. No block changed in one
+  paper each from 0478, 0580 and 0607 and two from 0625.
+- **Change:** `written-tables.js` `figureWindows`; written_layout revision 3 to 4
+- **Not verified:** the re-extracted paper in the app; a label printed directly
+  under a long unfinished line at the same left edge. 0654_m22_qp_42 fails in MuPDF
+  with and without this change, so it was not compared.
+
+### Letter scripts flattened to plain text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** inline variables; written notation
+- **Source:** Cambridge 0654_s19_qp_42 Q3(b), PDF page 6; SHA-256 as in the case
+  above. Also R_f and M_r in the same paper, V_out in 0625_m24_qp_42 Q7(b), n_R in
+  0625_w19_qp_41 Q8, and 10^x in 0607_s23_qp_41 Q11(b)
+- **Symptom:** variables were stored and shown as `lo`, `Rf`, `Vout` and `10x`.
+- **Expected:** each variable is an inline LaTeX object within its sentence or label.
+- **Cause:** `scriptFragments` handles only digits and signs, which have Unicode
+  scripts. Letters need a formula.
+- **General rule:** a smaller letter set directly against a single-letter base and
+  off its baseline is that variable's script. A raised one must be a single italic
+  letter, and its base may be a number. Source italics decide the LaTeX style.
+- **Must not change:** `100°C`, whose smaller `°C` follows a number. Block text,
+  boxes and ownership were unchanged; the formula only spans existing characters.
+- **Scope checked:** `several syllabuses`, all Cambridge: ten written papers from
+  0478, 0580, 0607, 0625 and 0654.
+- **Change:** new `variables.js`, called by `kernel.js` after tables and artwork;
+  written_notation revision 4 to 5. `desk.css` no longer slants explicit `\mathrm`
+  letters in sans-serif questions. Sample formulas were checked in headless Chrome.
+- **Not verified:** the re-extracted papers in the app. Table cells and MCQ papers
+  are not covered; MCQ choices are matched to table text, which inline maths would
+  break. Formula bounds use logical glyph boxes.
+
+### Negative exponents flattened by an en dash
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** scripts; notation
+- **Source:** Cambridge 0625_m24_qp_42 Q11(b)(ii), 0625_w19_qp_41 Q3(b),
+  0654_s19_qp_42 Q12(b) and 0654_s23_qp_21 Q33 choice A
+- **Symptom:** `2.2 × 10–18`, which reads as a different value.
+- **Expected:** `2.2 × 10⁻¹⁸`.
+- **Cause:** the script rule accepted a hyphen but not a printed en dash.
+- **General rule:** a hyphen, en dash or minus sign within a raised or lowered
+  numeric script is a minus sign.
+- **Must not change:** dashes at normal size on the baseline. No others changed.
+- **Scope checked:** `several syllabuses`, all Cambridge: the ten papers above and
+  three MCQ papers. Four exponents and one electron charge were corrected.
+- **Change:** `scripts.js`; written_notation as above, mcq_notation revision 1 to 2
+- **Not verified:** table cells, and the re-extracted papers in the app.
+
+### Page barcode stored as question text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page furniture; written layout
+- **Source:** Cambridge 0478_m25_qp_12, PDF pages 3-12, top of page; SHA-256 as in
+  the column-sum case above. Reported from the web UI on 2026-12-17.
+- **Symptom:** a run of U+FFFD characters in the HTML of the question that
+  continues across a page break.
+- **Expected:** the barcode is not question content.
+- **Cause:** the barcode font has no Unicode mapping. The body filter only dropped
+  barcodes that decode to control codes.
+- **General rule:** a line made only of five or more unmapped glyphs, centred in
+  the top or bottom tenth of the page, is page furniture.
+- **Must not change:** unmapped glyphs in the page body, which are missing evidence.
+- **Scope checked:** `several syllabuses`. Removed 119 barcode lines from 11 of 17
+  papers (0478, 0580, 0654) with no other change.
+- **Change:** `written-layout.js`; written_layout revision 1 to 3
+- **Not verified:** the re-extracted papers in the app; MCQ papers.
+
+### Registration marks
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page furniture; layout
+- **Source:** the corner brackets on 0478_m25_qp_12 page 3 and most 2024-2025
+  papers; user request of 2026-12-17
+- **Symptom:** none stored in the 17 papers checked. They were skipped only because
+  Cambridge prints them outside fixed margins.
+- **General rule:** painted shapes wholly inside the outer tenth of both page
+  dimensions, in at least three corners, are registration marks. They are excluded
+  from figures, tables and captured artwork, and labelled boilerplate in the
+  debugger.
+- **Must not change:** a drawing near one or two corners.
+- **Scope checked:** `several syllabuses`, all Cambridge.
+- **Change:** `geometry.js`, `kernel.js` and the debugger. Stored output was
+  unchanged, so no component revision.
+
+### Unmapped dotted leader stored as text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** responses; page text
+- **Source:** Cambridge 0580_m25_qp_12 Q21(a) and (b), PDF page 15; found while
+  checking the barcode case
+- **Symptom:** `X =` followed by 55 U+FFFD characters, with no answer space.
+- **Expected:** the label `X =` then one answer space.
+- **Cause:** the leader dot is an unmapped glyph, so dot patterns never matched.
+- **General rule:** ten or more copies of one unmapped glyph, at an even step of at
+  most 0.35 of the font size, are a dotted leader. Raw text keeps U+FFFD; only the
+  decoded text has dots.
+- **Must not change:** barcodes, whose glyphs vary, and other unmapped text.
+- **Scope checked:** `one paper`; no other change in the 17-paper comparison.
+- **Change:** `mupdf-evidence.js` and `written-layout.js`; page_text revision 1 to 2,
+  written_layout revision 1 to 3. This also invalidates MCQ papers.
+- **Not verified:** the re-extracted paper in the app; MCQ papers.
 
 ### Flowchart label fitting — 0478_s25_qp_21 Q10
 
@@ -70,12 +302,12 @@ broad browser suite. Manual review pending for all Grade assignments/arrows and
 40/60/80 comparisons, including at narrower preview widths.
 
 All cases below are in review. The Check column names the evidence used when
-the case was recorded; Python test names refer to the `python-final` tag. The
-linked reports retain earlier findings.
+the case was recorded; the Python tests it names exist only at the
+`python-final` tag. The linked reports retain earlier findings.
 
 | Category | Original and question | Failure and behaviour to preserve | Check |
 | --- | --- | --- | --- |
-| Unicode registry | All pipelines, synthetic font collisions | Apply confirmed font-specific mappings once. Preserve raw evidence and keep unconfirmed proposals out of builds. Check provenance after edits and removals. | [test_unicode_registry.py](../tests/test_unicode_registry.py) |
+| Unicode registry | All pipelines, synthetic font collisions | Apply confirmed font-specific mappings once. Preserve raw evidence and keep unconfirmed proposals out of builds. Check provenance after edits and removals. | test_unicode_registry.py |
 | CFF symbols and adjacent table keys | Cambridge 0654_s11_qp_11 Q6, PDF page 4; SHA-256 `ce4d29bcb06e1372190fc4725b8a89888d366c650bcf43a37f8adf8b2f726306` | Opaque embedded CFF font `TT4D0o00` exposes ticks/crosses as control codes U+0013/U+0017. Recover verified a19/a23 outline fingerprints regardless of subset name; never globally map those codes. Expected rows: ✓✓✓, ✓✓✗, ✓✗✓, ✗✓✓. The preview groups a geometrically adjacent key/legend heading and aligned equality entries beside its table, preserving `✓ = yes`, `✗ = no`. Glyph revision 4; presentation-only placement needs no layout bump. | Focused original-page evidence/layout inspection recovered the exact matrix and both key entries. Existing symbol tests run; visual placement awaits manual review. No new tests or broad regressions. |
 | Glyphs | Cambridge 0607_m24_qp_12 Q6 | MMBinary printed multiplication was read as a hash. Keep the printed equation intact. [Report](unicode-reports.md) | test_q6_glyphs |
 | Figure labels | Cambridge 0607_m24_qp_12 Q4 | Four dimensions and the two scale-note fragments belong to the trapezium. Check placement visually too. [Report](figure-label-reports.md) | test_q4_figure_labels |
@@ -244,10 +476,31 @@ changes.
 
 ## Adding or reopening a case
 
-Add a row with category, board, original and SHA-256, question and part,
-symptom, expected behaviour, affected components and how it was checked. Keep
-PDFs, generated data and review output local. Record baseline, affected component revisions,
-results, visual review links and approval history in the local register.
+Search this file first. If the cause matches an existing case, add the new source
+to it; another paper with the same fault is evidence of scope, not a new case.
+Otherwise add a section under **Recorded cases** using this form. The older table
+stays as it is, and the separate Unicode and figure-label reports take no new
+entries.
+
+```markdown
+### Short name of the behaviour that failed
+
+- **Status:** open | fixed, awaiting review | approved | reopened
+- **Category and first failing stage:**
+- **Source:** board, paper, question and part, PDF page, SHA-256
+- **Symptom:** what was stored or shown
+- **Expected:** exact text, relationships and ownership
+- **Cause:** source evidence that explains the failure
+- **General rule:** one sentence with no paper, question or subject in it
+- **Must not change:** the similar layout checked, and the result
+- **Scope checked:** papers inspected and the widest scope they support
+- **Change:** module, and component revision from and to
+- **Not verified:** remaining gaps
+```
+
+An `open` case may leave the rule and change blank. Keep PDFs, generated data and
+review output local. The local register holds each paper's review and approval
+history; this file holds the failure and the rule.
 
 If an older case regresses, reopen it and preserve the previous expectation
 and evidence. Investigate competing requirements together. Document the source

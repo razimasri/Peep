@@ -13,9 +13,19 @@ const gaps = (a, b) => [
 export function ownedAt(boundaries, y) {
   return [...boundaries].reverse().find(([top]) => top <= y + 1.5)?.[1] ?? null;
 }
+// The next line of an unfinished sentence: same left edge, ordinary line spacing.
+const continuesProse = (previous, block) => {
+  const height = block.box[3] - block.box[1];
+  return (
+    Math.abs(block.box[0] - previous.box[0]) <= 2 &&
+    block.box[1] > previous.box[1] + height * 0.5 &&
+    block.box[1] - previous.box[3] <= height * 0.25
+  );
+};
 export function figureWindows(part, page) {
   let lower = 48,
-    preceding = "";
+    preceding = "",
+    unfinished = null;
   const windows = [];
   for (const block of [...(part.blocks.get(page) ?? [])].sort(
     (a, b) => a.box[1] - b.box[1],
@@ -31,6 +41,7 @@ export function figureWindows(part, page) {
       ]);
       lower = block.box[3];
       preceding = "";
+      unfinished = null;
     } else if (
       block.kind === "text" &&
       (/[.:]$/.test(value) || value.length > 75) &&
@@ -38,6 +49,16 @@ export function figureWindows(part, page) {
     ) {
       lower = Math.max(lower, block.box[3]);
       preceding = value;
+      unfinished = /[.:?]$/.test(value) ? null : block;
+    } else if (
+      block.kind === "text" &&
+      unfinished &&
+      continuesProse(unfinished, block)
+    ) {
+      // A wrapped sentence can end in a short line without punctuation.
+      lower = Math.max(lower, block.box[3]);
+      preceding += " " + value;
+      unfinished = /\?$/.test(value) ? null : block;
     }
   }
   return windows;

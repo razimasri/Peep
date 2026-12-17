@@ -70,6 +70,15 @@ function fullExaminer(text) {
   const match = text.match(examiner);
   return match?.index === 0 && match[0].length === text.length;
 }
+// Barcodes are set in fonts with no Unicode mapping. Drop a wholly unreadable
+// line only in the page's edge bands; elsewhere it is missing evidence to keep.
+function edgeBarcode(line, height) {
+  const middle = (line.bbox[1] + line.bbox[3]) / 2;
+  return (
+    (middle < height * 0.1 || middle > height * 0.9) &&
+    /^(?:\ufffd\s*){5,}$/.test(normalize(line))
+  );
+}
 export function bodyLine(line) {
   const text = line.text.trim(),
     box = line.bbox;
@@ -228,6 +237,7 @@ export class WrittenLayout {
           !heading.has(key) &&
           line.bbox[1] < footer &&
           (margin === null || line.bbox[0] < margin) &&
+          !edgeBarcode(line, data.height) &&
           bodyLine(line),
       ),
     );
@@ -303,7 +313,10 @@ export class WrittenLayout {
         line,
         text,
         characters,
-        /(?:[.\u2026]\s*){5,}/.test(rawText),
+        /(?:[.\u2026]\s*){5,}/.test(
+          // Unmapped leaders are readable only after decoding.
+          rawText.includes("\ufffd") ? text : rawText,
+        ),
       )) {
         const part = this.current();
         if (!part.blocks.has(number)) part.blocks.set(number, []);

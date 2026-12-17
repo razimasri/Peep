@@ -122,10 +122,14 @@ Report missing evidence explicitly. Never claim a skipped case passed.
   the current engine, components and evidence provider through the guarded
   revision activation in `webui/revision-preflight.js`. Prioritise newer years,
   then access. Scheme maintenance waits for the JS scheme pipeline.
-- Keep old revisions and stable question IDs. Validate before atomic publication;
+- Keep the active revision, one version back and stable question IDs; older
+  machine drafts are pruned when a replacement is saved. A reverted update stops
+  automatic updates. Validate before atomic publication;
   withhold splits/merges, approved/manual content and annotated questions for
   explicit review. Pin the visible question revision during background updates.
-- Persist checkpoints/failures in the library. Deduplicate across tabs and do
+- Persist results and failures in the library. Keep started and interrupted
+  notes in browser storage: each library save rewrites the whole file.
+  Deduplicate across tabs and do
   not automatically repeat a failed input/version signature. A version bump alone must never rewrite stored provenance.
 - Keep local PDFs, banks, generated reviews and user work out of commits.
 - AI-assisted document interpretation is an optional route for any document,

@@ -56,15 +56,16 @@ export class ExtractionClient {
   preparePrivateRevision(image, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_revision", image, file, options);
   }
-  preparePrivateRevisionActivation(image, file, options = {}) {
-    return this.preparePrivateCandidate("prepare_private_revision_activation", image, file, options);
+  preparePrivateRevisionActivation(image, file, options = {}, reviewed = false) {
+    return this.preparePrivateCandidate("prepare_private_revision_activation", image, file, options, reviewed);
   }
-  async preparePrivateCandidate(type, image, file, options) {
+  // Takes ownership of an ArrayBuffer image: a library can be hundreds of megabytes.
+  async preparePrivateCandidate(type, image, file, options, reviewed = false) {
     const generation = this.generation;
-    const copy = image instanceof ArrayBuffer ? image.slice(0) : new Uint8Array(image).slice().buffer;
+    const copy = image instanceof ArrayBuffer ? image : new Uint8Array(image).slice().buffer;
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
-    return this.request(type, { image: copy, data, filename: file.name, options }, [copy, data]);
+    return this.request(type, { image: copy, data, filename: file.name, options, reviewed }, [copy, data]);
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }

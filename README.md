@@ -32,8 +32,7 @@ Python implementation is preserved at the git tag `python-final` for reference.
 Requires Node 22.
 
 ```powershell
-node tools/build_whiskers.mjs   # packages the SQLite schema into webui/runtime/
-npx serve webui                 # or any static file server rooted at webui/
+node tools/serve.mjs   # http://localhost:4173/, uncached; reload to see edits
 ```
 
 Open the served address, create a library in an empty folder or open an existing

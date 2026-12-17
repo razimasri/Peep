@@ -36,11 +36,10 @@ Pages hosts static app/source assets only. Folder permissions may need granting
 again for the deployed origin. Do not switch origins or close a working library
 mid-import. Always back up closed banks before moving alpha data.
 
-Only verified standalone initial QPs are imported. **Re-extract for review** in
-Sources or the Catalogue prepares a private revision image, presents its questions
-and offers a debugger in developer mode. **Replace saved extraction** commits the
-exact reviewed result after fresh baseline, original and protected-link checks.
-Old revisions are retained. Closing without replacement discards the preview.
+Only verified standalone initial QPs are imported. **Re-extract** in
+Sources or the Catalogue prepares a private image and commits it in one step after
+fresh baseline, original and protected-link checks. **Revert** restores the previous
+revision during the same page session. Old revisions are retained.
 Protected history/identity holds remain effective. Schemes and unsupported imports are held explicitly. Extraction
 remains needs_review, not approved, even after explicit manual replacement.
 Automatic activation still requires succeeded. The existing serialized exclusive initial

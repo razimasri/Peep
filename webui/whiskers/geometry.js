@@ -38,6 +38,24 @@ export function transformBox(box, matrix) {
     }),
   );
 }
+// Scanner registration marks: small painted shapes wholly inside the page's
+// corner zones, present in at least three corners. Returns the matching paths.
+export function registrationMarks(paths, width, height) {
+  const corners = new Map();
+  for (const path of paths) {
+    const box = path.bbox;
+    if (path.paint === "endPath" || !box) continue;
+    const left = box[2] <= width * 0.1,
+      right = box[0] >= width * 0.9,
+      top = box[3] <= height * 0.1,
+      bottom = box[1] >= height * 0.9;
+    if (!(left || right) || !(top || bottom)) continue;
+    const corner = (left ? "left" : "right") + (top ? "top" : "bottom");
+    if (!corners.has(corner)) corners.set(corner, []);
+    corners.get(corner).push(path);
+  }
+  return new Set(corners.size >= 3 ? [...corners.values()].flat() : []);
+}
 export function linkScaleNotes(blocks, text) {
   const notes = blocks.filter(
     (b) =>

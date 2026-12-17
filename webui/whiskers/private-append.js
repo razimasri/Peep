@@ -5,7 +5,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { checkActivatedRevision, checkRevisionActivation, reconcile, revisionTarget } from "./reconciliation.js";
+import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
 
 const order = [
   "local_file",
@@ -376,45 +376,32 @@ export function preparePrivateRevision(image, data, filename, adapters, options 
 
 // Internal PDF-in/image-out boundary only: no caller-supplied candidates,
 // browser dispatch, filesystem writes or publication permission.
-export async function preparePrivateRevisionActivation(image, data, filename, adapters, options = {}) {
-  const baseline = new Uint8Array(image);
-  const candidate = await preparePrivateRevision(baseline, data, filename, adapters, options);
-  const proof = candidate.verification;
-  const source = {
-    id: candidate.documentId, name: filename, sha256: proof.sourceSha256,
-    path: proof.sourcePath, size: proof.sourceSize,
-  };
-  const target = checkRevisionActivation(adapters.SQL, baseline, candidate, source);
-  const db = new adapters.SQL.Database(candidate.image);
-  let activated;
-  try {
-    db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
-    for (const link of proof.revisions) {
-      db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
-        AND EXISTS (SELECT 1 FROM question_revision r JOIN extraction_run er ON er.id=r.extraction_run_id
-          WHERE r.id=? AND r.question_id=question.id AND r.review_state='draft'
-            AND er.id=? AND er.state='succeeded')`,
-      [link.candidateRevisionId, link.questionId, link.previousRevisionId, link.candidateRevisionId, proof.runId]);
-      if (db.getRowsModified() !== 1) throw new Error("Revision activation compare-and-set failed.");
-    }
-    const active = rows(db, "SELECT id,active_revision_id FROM question WHERE paper_id=?", [target.paperId]);
-    const expected = new Map(proof.revisions.map(link => [link.questionId, link.candidateRevisionId]));
-    if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
-      throw new Error("Revision activation pointer validation failed.");
-    validate(db);
-    db.run("COMMIT");
-    activated = db.export();
-  } finally {
-    // Any failed update/check discards the entire private transaction.
-    db.close();
+// reviewed: an explicit user request may also activate a needs_review result.
+export function preparePrivateRevisionActivation(image, data, filename, adapters, options = {}, reviewed = false) {
+  return prepareCandidate(image, data, filename, adapters, options, true, { reviewed });
+}
+
+// Make the checked replacement active in the same open private image.
+function activateRevision(db, proof, target, reviewed) {
+  pruneRevisions(db, proof);
+  db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+  for (const link of proof.revisions) {
+    db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
+      AND EXISTS (SELECT 1 FROM question_revision r JOIN extraction_run er ON er.id=r.extraction_run_id
+        WHERE r.id=? AND r.question_id=question.id AND r.review_state='draft'
+          AND er.id=? AND (er.state='succeeded' OR (? AND er.state='needs_review')))`,
+    [link.candidateRevisionId, link.questionId, link.previousRevisionId, link.candidateRevisionId, proof.runId, reviewed ? 1 : 0]);
+    if (db.getRowsModified() !== 1) throw new Error("Revision activation compare-and-set failed.");
   }
-  const result = {
-    ...candidate, image: activated, status: "private_revision_activated",
-    verification: { ...proof, candidateSha256: await digest(activated) },
-    publication: { eligible: false, state: "not_attempted", reason: "Private activation only; not saved." },
-  };
-  checkActivatedRevision(adapters.SQL, baseline, result, source);
-  return result;
+  if (reviewed)
+    db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_replacement',json(?)) WHERE id=?",
+      [JSON.stringify({ action: "replace_saved_extraction" }), proof.runId]);
+  const active = rows(db, "SELECT id,active_revision_id FROM question WHERE paper_id=?", [target.paperId]);
+  const expected = new Map(proof.revisions.map(link => [link.questionId, link.candidateRevisionId]));
+  if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
+    throw new Error("Revision activation pointer validation failed.");
+  validate(db);
+  db.run("COMMIT");
 }
 
 async function prepareCandidate(
@@ -424,6 +411,7 @@ async function prepareCandidate(
   adapters,
   options,
   revision,
+  activation = null,
 ) {
   if (
     !(image instanceof Uint8Array) ||
@@ -444,9 +432,11 @@ async function prepareCandidate(
   const { SQL, schema } = adapters;
   checkBasename(filename);
   const size = data.byteLength;
-  const baseline = new Uint8Array(image);
-  const [hash, baselineSha256] = await Promise.all([digest(data), digest(baseline)]);
-  const db = new SQL.Database(baseline);
+  const [hash, baselineSha256] = await Promise.all([digest(data), digest(image)]);
+  const db = new SQL.Database(image);
+  // SQLite now has its own copy. A host that owns the input can free it here.
+  adapters.releaseImage?.();
+  let closed = false;
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
     requireSchema(db, SQL, schema);
@@ -465,13 +455,24 @@ async function prepareCandidate(
         "Original already extracted. Replacements, including protected revisions, are held for review.",
       );
     }
+    const source = activation && { id: target.documentId, name: filename, sha256: hash,
+      path: existingSource?.relative_path, size };
+    const before = activation && revisionBaseline(db, source);
     const snapshot = await extractDocument(data, filename, adapters, options);
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
     const run = validateAppend(db, appended.documentId, snapshot, adapters.provider, target, appended.runId);
-    validate(db);
+    if (!activation) validate(db);
     db.run("COMMIT");
+    if (activation) {
+      checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
+      activateRevision(db, run, target, activation.reviewed);
+    }
     const candidate = db.export();
+    // Export reopens the exact bytes it returned, so this checks what is saved.
+    if (activation) checkRevision(db, before, run, snapshot.status, source, true, activation.reviewed);
+    db.close();
+    closed = true;
     return {
       ...appended,
       image: candidate,
@@ -484,16 +485,16 @@ async function prepareCandidate(
         existingSource: Boolean(existingSource),
         sourceSize: size,
       },
-      status: revision ? "revision_candidate" : "candidate",
+      status: activation ? "private_revision_activated" : revision ? "revision_candidate" : "candidate",
       extractionStatus: snapshot.status,
       publication: {
         eligible: false,
         state: "not_attempted",
-        reason: revision ? "Private revision for review only. Previous revisions remain active." : "Private append candidate only.",
+        reason: activation ? "Private activation only; not saved." : revision ? "Private revision for review only. Previous revisions remain active." : "Private append candidate only.",
       },
     };
   } finally {
     // Closing an uncommitted private connection rolls back every partial row.
-    db.close();
+    if (!closed) db.close();
   }
 }

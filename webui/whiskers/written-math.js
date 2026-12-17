@@ -15,6 +15,9 @@ const latexOperators = (text) =>
     .replaceAll("×", " \\times ")
     .replaceAll("÷", " \\div ");
 
+// Painted marks a formula replaces. The expression owns them, so nothing else
+// should draw or claim them.
+const ownedRule = ({ seqno, box }) => ({ seqno, role: "rule", box });
 function recordMath(
   part,
   page,
@@ -24,6 +27,7 @@ function recordMath(
   latex,
   font = "Arial",
   size = 11,
+  source_paths = [],
 ) {
   const block = {
     kind: "equation",
@@ -42,6 +46,7 @@ function recordMath(
       box,
       font_family: font,
       font_size: size,
+      source_paths,
     },
   ]);
   return block;
@@ -58,6 +63,24 @@ function removeBlocks(part, blocks, consumed) {
     part.formulas.delete(block);
   }
 }
+// Painted extent of a straight stroke. Detection uses the centreline box; a
+// region that consumes the rule must cover its ink as well.
+function strokeInk([[x1, y1], [x2, y2]], path) {
+  const [a, b, c, d] = path.matrix,
+    half = (path.lineWidth * Math.sqrt(Math.abs(a * d - b * c))) / 2,
+    length = Math.hypot(x2 - x1, y2 - y1) || 1,
+    along = path.lineCap === "butt" ? 0 : half,
+    ux = Math.abs(x2 - x1) / length,
+    uy = Math.abs(y2 - y1) / length,
+    dx = half * uy + along * ux,
+    dy = half * ux + along * uy;
+  return [
+    Math.min(x1, x2) - dx,
+    Math.min(y1, y2) - dy,
+    Math.max(x1, x2) + dx,
+    Math.max(y1, y2) + dy,
+  ];
+}
 function rules(paths) {
   return paths.flatMap((path) => {
     if (
@@ -71,9 +94,33 @@ function rules(paths) {
       transformPoint(segment.slice(1), path.matrix),
     );
     return [
-      { seqno: path.seqno, box: union(points.map(([x, y]) => [x, y, x, y])) },
+      {
+        seqno: path.seqno,
+        box: union(points.map(([x, y]) => [x, y, x, y])),
+        ink: strokeInk(points, path),
+      },
     ];
   });
+}
+// A sign may be printed as its own text, in another size, left of its operand.
+function detachedSign(part, blocks, lines, lower, digits, size) {
+  const signs = blocks.filter((block) => {
+    if (
+      block.kind !== "text" ||
+      block.owner ||
+      block.lines.length !== 1 ||
+      !/^[+−-]$/.test((part.text_overrides.get(block) ?? "").trim())
+    )
+      return false;
+    const gap = digits[0] - block.box[2],
+      baseline = lines[block.lines[0]].spans[0].origin[1];
+    return (
+      gap >= 0 &&
+      gap <= size * 2 &&
+      Math.abs(baseline - lower.origin[1]) <= size * 0.35
+    );
+  });
+  return signs.length === 1 ? signs[0] : null;
 }
 export function columnArithmetic(page, lines, parts, paths, raw) {
   const excluded = new Set(),
@@ -89,14 +136,20 @@ export function columnArithmetic(page, lines, parts, paths, raw) {
     );
     for (const lower of candidates) {
       if (!blocks.includes(lower)) continue;
-      const value = part.text_overrides.get(lower).trim();
-      if (!/^[+−-]/.test(value)) continue;
+      let value = part.text_overrides.get(lower).trim();
       const line = lines[lower.lines[0]],
         size = Math.max(...line.spans.map((span) => span.size));
       const lowerDigits = (raw[lower.lines[0]] ?? []).filter((glyph) =>
         /^\d$/.test(glyph.c),
       );
       if (!lowerDigits.length) continue;
+      const digitBox = union(lowerDigits.map((glyph) => glyph.bbox)),
+        baseline = lowerDigits[0].origin[1];
+      const sign = /^[+−-]/.test(value)
+        ? null
+        : detachedSign(part, blocks, lines, lowerDigits[0], digitBox, size);
+      if (sign) value = part.text_overrides.get(sign).trim() + value;
+      if (!/^[+−-]/.test(value)) continue;
       const uppers = candidates.filter((upper) => {
         if (
           upper === lower ||
@@ -123,21 +176,24 @@ export function columnArithmetic(page, lines, parts, paths, raw) {
       });
       if (uppers.length !== 1) continue;
       const upper = uppers[0],
-        box = union([upper.box, lower.box]);
+        operands = sign ? [upper, sign, lower] : [upper, lower],
+        box = union(operands.map((block) => block.box));
       const bars = strokes.filter(
         (path) =>
           Math.abs(path.box[3] - path.box[1]) <= 1 &&
-          path.box[1] - lower.box[3] >= 0 &&
+          // Logical glyph boxes can overhang the rule, so start at the baseline.
+          path.box[1] > baseline &&
           path.box[1] - lower.box[3] <= size &&
-          Math.abs(path.box[0] - box[0]) <= size &&
+          // The rule may run under the digits alone or under the sign as well.
+          path.box[0] >= box[0] - size &&
+          path.box[0] <= digitBox[0] + size * 0.5 &&
           Math.abs(path.box[2] - box[2]) <= size,
       );
       if (
         bars.length !== 1 ||
         blocks.some(
           (block) =>
-            block !== upper &&
-            block !== lower &&
+            !operands.includes(block) &&
             ["text", "equation"].includes(block.kind) &&
             box[0] < centre(block.box)[0] &&
             centre(block.box)[0] < box[2] &&
@@ -165,24 +221,26 @@ export function columnArithmetic(page, lines, parts, paths, raw) {
         "\\\\" +
         bottomRow +
         "\\\\\\hline\\end{array}";
-      const ids = [...upper.lines, ...lower.lines];
-      removeBlocks(part, blocks, [upper, lower]);
+      const ids = operands.flatMap((block) => block.lines);
+      removeBlocks(part, blocks, operands);
       recordMath(
         part,
         page,
-        union([box, bars[0].box]),
+        union([box, bars[0].ink]),
         ids,
         top + "\n" + bottom,
         latex,
         line.spans[0].font,
         size,
+        [ownedRule(bars[0])],
       );
       excluded.add(bars[0].seqno);
     }
   }
   return excluded;
 }
-function proseFraction(part, blocks, lines, bar) {
+function proseFraction(part, blocks, lines, path) {
+  const bar = path.box;
   const above = [],
     below = [];
   for (const block of blocks) {
@@ -246,6 +304,7 @@ function proseFraction(part, blocks, lines, bar) {
       box: area,
       font_family: top.font,
       font_size: top.size,
+      source_paths: [ownedRule(path)],
     },
   ]);
   return true;
@@ -261,7 +320,7 @@ export function stackedNumericFractions(page, lines, parts, paths) {
       continue;
     for (const part of parts) {
       const blocks = part.blocks.get(page) ?? [];
-      if (proseFraction(part, blocks, lines, box)) {
+      if (proseFraction(part, blocks, lines, path)) {
         excluded.add(path.seqno);
         break;
       }
@@ -308,6 +367,7 @@ export function stackedNumericFractions(page, lines, parts, paths) {
           "}",
         "Arial",
         size,
+        [ownedRule(path)],
       );
       excluded.add(path.seqno);
       break;

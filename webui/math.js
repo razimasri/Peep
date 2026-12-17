@@ -1,5 +1,29 @@
 import katex from "./vendor/katex/katex.mjs";
 
+// Draw array lines as native table borders. Chromium ignores menclose, rowlines
+// and columnlines. KaTeX also names outer array edges transposed: \hline gives
+// left/right and column separators give top/bottom.
+function nativeTableLines(root) {
+  const edges = { left: "borderTop", right: "borderBottom", top: "borderLeft", bottom: "borderRight" };
+  const line = style => "0.06em " + style + " currentColor";
+  for (const table of root.querySelectorAll("mtable")) {
+    const rows = [...table.children];
+    const between = name => (table.getAttribute(name) ?? "").split(/\s+/);
+    between("rowlines").forEach((style, i) => {
+      if (/solid|dashed/.test(style)) for (const cell of rows[i]?.children ?? []) cell.style.borderBottom = line(style);
+    });
+    between("columnlines").forEach((style, i) => {
+      if (/solid|dashed/.test(style)) for (const row of rows) if (row.children[i]) row.children[i].style.borderRight = line(style);
+    });
+    table.removeAttribute("rowlines"); table.removeAttribute("columnlines");
+    const enclosure = table.parentElement;
+    if (enclosure?.localName !== "menclose" || enclosure.childElementCount !== 1) continue;
+    for (const edge of enclosure.getAttribute("notation").split(/\s+/))
+      if (edges[edge]) table.style[edges[edge]] = line("solid");
+    enclosure.replaceWith(table);
+  }
+}
+
 // LaTeX remains canonical. Typeset only explicit math runs; never scan prose.
 export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
   const span = document.createElement("span");
@@ -18,6 +42,7 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
       katex.render(latex, span, { ...options, output: "htmlAndMathml" });
       span.classList.add("math-stretchy");
     }
+    nativeTableLines(span);
     // Preserve source evidence per formula; a preview override can change it later.
     const fonts = sourceSpans.filter(source => /[A-Za-z0-9]/.test(source.text ?? '') && source.font)
       .map(source => source.font);

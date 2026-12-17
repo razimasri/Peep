@@ -1,3 +1,4 @@
+import { registrationMarks } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
@@ -16,6 +17,7 @@ import { questionMarkers } from "./mcq-boundaries.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
+import { inlineVariables } from "./variables.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
 import { extractScheme } from "./mark-scheme.js";
@@ -128,6 +130,12 @@ export async function reconstructDocument(
           page.evidence.paths,
         ))
           excluded.add(id);
+        for (const path of registrationMarks(
+          page.evidence.paths,
+          data.width,
+          data.height,
+        ))
+          excluded.add(path.seqno);
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
         excludedPaints[number] = [...excluded];
@@ -157,6 +165,19 @@ export async function reconstructDocument(
           windows,
         );
         for (const part of parts) {
+          // After tables and figures have claimed their text.
+          if (
+            inlineVariables(
+              part.blocks.get(number) ?? [],
+              lines,
+              data.raw,
+              part.text_overrides,
+              part.formulas,
+            )
+          )
+            missing.add(
+              "Some subscripted variables could not be placed in their text",
+            );
           layouts.push({
             blocks: part.blocks.get(number) ?? [],
             lines,
@@ -168,7 +189,15 @@ export async function reconstructDocument(
       } else {
         const lines = contentLines(data.lines),
           markers = questionMarkers(lines);
-        const drawings = layoutDrawings(page.evidence);
+        const marks = registrationMarks(
+          page.evidence.paths,
+          data.width,
+          data.height,
+        );
+        const drawings = layoutDrawings({
+          ...page.evidence,
+          paths: page.evidence.paths.filter((path) => !marks.has(path)),
+        });
         const tables = page.tables({ snap_x_tolerance: 1 }).whiskers;
         const contains = (outer, inner) =>
           outer[0] <= inner[0] &&

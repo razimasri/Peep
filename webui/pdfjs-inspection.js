@@ -40,7 +40,7 @@ function savedRegions(revision) {
         add([component.region], title + " · " + component.kind, "#a02862", { ...membership, kind: component.kind, component: true });
       }
       for (const formula of block.formulas ?? [])
-        add([formula.region], title + " · " + formula.latex, "#a02862", { ...membership, kind: "formula", latex: formula.latex, component: true });
+        add([formula.region], title + " · " + formula.latex, "#a02862", { ...membership, kind: "formula", latex: formula.latex, sourcePaths: formula.sourcePaths, component: true });
     }
     for (const block of part.blocks) blockRegion(block);
     for (const choice of part.choices) {
@@ -123,7 +123,69 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   toolbar.className = "actions";
   toolbar.append(label, layer, zoom, rotate, download);
   let pdf, evidence, canvas, preview, stopped = false, limitations = "";
-  const corrections = debugCorrections(file, revision, view, overlay);
+  // Click a table or vector candidate to mark it out, and again to bring it back.
+  const reviewing = () => ["tables", "paths"].includes(layer.value);
+  let candidates = { tables: [], paths: [] }, hovered = null;
+  const corrections = debugCorrections(file, revision, view, overlay, () => { if (reviewing()) draw(); });
+  const toggleAll = document.createElement("button");
+  toggleAll.type = "button"; toggleAll.hidden = true;
+  toggleAll.onclick = () => {
+    const all = candidates[layer.value];
+    corrections.judge(all.map(c => c.record), !all.every(c => corrections.isRejected(c.record.id)));
+  };
+  toolbar.append(toggleAll);
+  function pathShape(path) {
+    const shape = new Path2D(path.segments.map(segment => segment.join(" ")).join(" "));
+    const placed = new Path2D();
+    placed.addPath(shape, new DOMMatrix(path.matrix));
+    return placed;
+  }
+  function collectCandidates(pageIndex) {
+    hovered = null;
+    const size = ([l,t,r,b]) => (r-l) * (b-t);
+    candidates = {
+      tables: evidence.tableCandidates.tables.map((table, index) => ({ box: table.bbox, cells: table.cells, size: size(table.bbox),
+        record: { id: "table:p" + pageIndex + ":" + index, kind: "table", verdict: "not a table", pageIndex, box: table.bbox,
+          rows: table.rows.length, columns: table.columns.length, cells: table.cells } })),
+      paths: evidence.paths.map((path, index) => ({ box: path.bbox, shape: pathShape(path), size: path.bbox ? size(path.bbox) : Infinity,
+        filled: /fill/i.test(path.paint),
+        record: { id: "path:p" + pageIndex + ":" + index, kind: "vector", verdict: "not wanted", pageIndex, box: path.bbox,
+          paint: path.paint, lineWidth: path.lineWidth, stroke: path.stroke, fill: path.fill, seqno: path.seqno,
+          segmentCount: path.segments.length } })),
+    };
+  }
+  // Smallest candidate under the pointer; a drawn line beats a filled area behind it.
+  function candidateAt(event) {
+    if (!evidence || !reviewing()) return null;
+    const rect = view.getBoundingClientRect();
+    const a = (event.clientX - rect.left) / rect.width, b = (event.clientY - rect.top) / rect.height;
+    const [u, v] = [[a,b],[b,1-a],[1-a,1-b],[1-b,a]][turn];
+    const x = u * overlay.width / renderScale, y = v * overlay.height / renderScale, slack = 3;
+    const near = candidates[layer.value].filter(({ box }) => !box ||
+      x >= box[0]-slack && x <= box[2]+slack && y >= box[1]-slack && y <= box[3]+slack).sort((p, q) => p.size - q.size);
+    if (layer.value === "tables") return near[0] ?? null;
+    const ctx = overlay.getContext("2d");
+    ctx.save(); ctx.lineWidth = 2 * slack;
+    const hit = near.find(c => ctx.isPointInStroke(c.shape, x * renderScale, y * renderScale)) ??
+      near.find(c => c.filled && ctx.isPointInPath(c.shape, x * renderScale, y * renderScale)) ?? null;
+    ctx.restore();
+    return hit;
+  }
+  view.addEventListener("pointermove", event => {
+    const next = candidateAt(event);
+    if (next === hovered) return;
+    hovered = next; view.style.cursor = next ? "pointer" : "";
+    if (reviewing()) draw();
+  });
+  view.addEventListener("pointerleave", () => {
+    if (!hovered) return;
+    hovered = null; view.style.cursor = "";
+    if (reviewing()) draw();
+  });
+  view.addEventListener("click", event => {
+    const hit = candidateAt(event);
+    if (hit) corrections.judge([hit.record], !corrections.isRejected(hit.record.id));
+  });
   panel.addEventListener("keydown", corrections.escape);
   panel.append(toolbar, corrections.toolbar, status, viewport, corrections.panel);
   function draw() {
@@ -134,13 +196,27 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       " · " + (saved.pages.get(evidence.number)?.length ?? 0) + " saved regions" : "";
     status.textContent = [overview, limitations, ...evidence.missing,
       saved?.missing.length ? "Missing bounds: " + saved.missing.join("; ") : ""].filter(Boolean).join(" · ");
-    corrections.show(interactive);
+    corrections.show(interactive, reviewing());
+    toggleAll.hidden = !reviewing() || !candidates[layer.value].length;
+    if (reviewing()) {
+      const all = candidates[layer.value], out = all.filter(c => corrections.isRejected(c.record.id)).length;
+      toggleAll.textContent = all.length && out === all.length ? "Mark all in" : "Mark all out";
+      status.textContent = (all.length ? all.length - out + " in · " + out + " out on this page. Click one to switch it."
+        : "No candidates on this page.") + (status.textContent ? " · " + status.textContent : "");
+    }
     if (interactive) return;
     const ctx = overlay.getContext("2d");
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     ctx.strokeStyle = ctx.fillStyle = "#d02a75";
-    ctx.lineWidth = 0.75;
+    ctx.lineWidth = 0.75; ctx.setLineDash([]);
     const box = ([x,y,right,bottom]) => ctx.strokeRect(x,y,right-x,bottom-y);
+    const styleCandidate = candidate => {
+      const out = corrections.isRejected(candidate.record.id);
+      ctx.strokeStyle = ctx.fillStyle = out ? "#8a94a3" : "#d02a75";
+      ctx.setLineDash(out ? [3,2] : []);
+      ctx.lineWidth = candidate === hovered ? 2 : 0.75;
+      return out;
+    };
     if (layer.value === "structure" && evidence.structure) {
       const number = Number(picker.value);
       for (const part of evidence.structure.parts) {
@@ -170,34 +246,21 @@ export function pdfjsInspection(file, initialPage, revision = null) {
         }
       }
     } else if (layer.value === "paths") {
-      for (const path of evidence.paths) {
-        const shape = new Path2D();
-        for (const [op, ...coords] of path.segments) {
-          switch (op) {
-            case "M":
-              shape.moveTo(...coords);
-              break;
-            case "L":
-              shape.lineTo(...coords);
-              break;
-            case "C":
-              shape.bezierCurveTo(...coords);
-              break;
-            case "Q":
-              shape.quadraticCurveTo(...coords);
-              break;
-            case "Z":
-              shape.closePath();
-              break;
-          }
-        }
-        const placed = new Path2D();
-        placed.addPath(shape, new DOMMatrix(path.matrix));
-        ctx.stroke(placed);
+      for (const candidate of candidates.paths) {
+        styleCandidate(candidate);
+        ctx.stroke(candidate.shape);
       }
+      ctx.setLineDash([]);
     } else if (layer.value === "tables") {
-      for (const table of evidence.tableCandidates.tables)
-        for (const cell of table.cells) box(cell);
+      for (const candidate of candidates.tables) {
+        const out = styleCandidate(candidate);
+        for (const cell of candidate.cells) box(cell);
+        if (out) {
+          const [l,t,r,b] = candidate.box;
+          ctx.beginPath(); ctx.moveTo(l,t); ctx.lineTo(r,b); ctx.moveTo(r,t); ctx.lineTo(l,b); ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
     } else if (layer.value === "operations") {
       for (const operation of evidence.operations)
         if (operation.bbox) box(operation.bbox);
@@ -250,6 +313,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       overlay.getContext("2d").setTransform(renderScale,0,0,renderScale,0,0);
       view.replaceChildren(canvas, overlay, corrections.layer);
       turn = ((Math.round(result.rotation / 90) % 4) + 4) % 4;
+      collectCandidates(number - 1);
       limitations = corrections.setPage(number, saved?.pages.get(number), result);
       resize();
       draw();
