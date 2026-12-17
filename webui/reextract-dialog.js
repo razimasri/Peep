@@ -1,47 +1,52 @@
-import { ExtractionClient } from "./extraction-client.js";
-import { readFileSnapshot } from "./file-snapshot.js";
-import { checkSidecars } from "./library-storage.js";
+import { prepareJsRevisionReview } from "./revision-preflight.js";
 import { openSqlite } from "./peep-folders.js";
 import { readQuestion } from "./browse-questions.js";
-import { button, diagnosticDetails, digest, element } from "./ui.js";
+import { button, diagnosticDetails, element } from "./ui.js";
 import { developerMode } from "./development-engine.js";
 
-// Explicit, private review. No activation request or database writer is used.
-export async function reextractDialog(bank, source, renderParts) {
+// Only the explicit Replace action commits the exact result shown here.
+export async function reextractDialog(bank, source, renderParts, refresh, visibleQuestion, canCommit) {
   const dialog = element("dialog", "", "debugger-dialog");
   const status = element("p", "Re-extracting into a private review image…");
   status.setAttribute("role", "status");
   const body = element("div", "", "dialog-body");
   const header = element("header", "", "panel-header");
-  header.append(element("h2", "Re-extract · " + source.name), button("Close", () => dialog.close()));
+  const close = button("Close", () => dialog.close());
+  header.append(element("h2", "Re-extract · " + source.name), close);
   dialog.append(header, body); body.append(status);
-  const client = new ExtractionClient(({ phase }) => { status.textContent = "Re-extracting · " + phase; });
-  let db, inspection, stopped = false, sequence = 0;
+  const controller = new AbortController();
+  let db, inspection, stopped = false, sequence = 0, saving = false;
+  dialog.addEventListener("cancel", event => { if (saving) event.preventDefault(); });
   const urls = [];
   dialog.addEventListener("close", () => {
-    stopped = true; sequence++; client.cancel(); inspection?.close(); db?.close();
+    stopped = true; sequence++; controller.abort(); inspection?.close(); db?.close();
     urls.forEach(url => URL.revokeObjectURL(url)); dialog.remove();
   }, { once: true });
   document.body.append(dialog); dialog.showModal();
   try {
-    const handle = bank.dbHandle;
-    if (bank.closed || !handle || source.kind !== "question_paper") throw new Error("Open a writable question-paper library first.");
-    await checkSidecars(bank.dbDirectory, handle.name);
-    const original = await readFileSnapshot(() => bank.files.read("repository/" + source.path), "original PDF");
-    if (!original || original.size !== source.size || await digest(original) !== source.sha256)
-      throw new Error("Original missing or changed. The library has not been modified.");
-    const baseline = await readFileSnapshot(() => handle.getFile(), "library database", { bytes: true });
-    if (stopped) return;
-    const file = new File([original], source.name, { type: "application/pdf" });
-    const candidate = await client.preparePrivateRevision(baseline, file);
-    if (stopped || bank.closed || bank.dbHandle !== handle) return;
-    if (candidate.status !== "revision_candidate" || candidate.publication?.eligible !== false ||
-        candidate.documentId !== source.id || candidate.verification.sourceSha256 !== source.sha256 ||
-        await digest(candidate.image) !== candidate.verification.candidateSha256)
-      throw new Error("Private revision verification failed. The library has not been modified.");
+    const review = await prepareJsRevisionReview(bank, source, controller.signal, visibleQuestion);
+    if (stopped || bank.closed) return;
+    const { candidate, original: file } = review;
     const SQL = await openSqlite(); if (stopped) return;
     db = new SQL.Database(candidate.image); db.run("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF");
-    status.textContent = "Re-extracted · " + candidate.extractionStatus + ". Private preview only; saved revisions are unchanged. Review-required output cannot replace them.";
+    status.textContent = "Re-extracted · " + candidate.extractionStatus + ". Review the result, then replace the saved extraction. Previous revisions are retained; extraction review status is not changed.";
+    const replace = button("Replace saved extraction", async () => {
+      if (saving || !canCommit()) { status.textContent = "Finish the current import and keep this library selected before replacing."; return; }
+      saving = true; replace.disabled = true; close.disabled = true;
+      status.textContent = "Replacing saved extraction…";
+      try {
+        const result = await review.commit();
+        status.textContent = "Saved " + result.verification.questionCount + " replacement revisions · " + result.extractionStatus +
+          ". Previous revisions retained." + (result.warning ? " " + result.warning : "");
+        if (result.reloaded) {
+          try { await refresh(); }
+          catch (error) { status.textContent += " Saved, but refresh failed; reopen the library. " + error.message; }
+        }
+      } catch (error) {
+        status.textContent = (error.name === "PublicationUnknown" ? "Save outcome unknown; reopen before retrying. " : "Replacement not completed. ") + error.message;
+      } finally { saving = false; close.disabled = false; }
+    });
+    header.prepend(replace);
     const choose = document.createElement("select"); choose.setAttribute("aria-label", "Re-extracted question");
     for (const link of candidate.verification.revisions) {
       const label = db.exec("SELECT printed_label FROM question WHERE id=?", [link.questionId])[0].values[0][0];
@@ -73,5 +78,5 @@ export async function reextractDialog(bank, source, renderParts) {
     choose.onchange = show; show();
   } catch (error) {
     if (!stopped) status.textContent = (error.name === "RevisionHeld" ? "Held for review: " : "Re-extraction failed: ") + error.message;
-  } finally { client.cancel(); }
+  }
 }

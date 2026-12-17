@@ -27,8 +27,9 @@ in Settings. See the [library publication contract](../schema/library.md).
 ## Development extraction corrections
 
 Alpha 0.2 uses JavaScript on all hosts. Sources and Catalogue expose **Re-extract
-for review**: a disposable private revision preview with no database writes or
-status promotion. Choose a question and, in developer mode, **Debug re-extracted
+for review**: a private revision preview. **Replace saved extraction** explicitly
+commits that result while retaining prior revisions and its needs_review status.
+Closing without replacement discards it. Choose a question and, in developer mode, **Debug re-extracted
 question**. Identity/protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
 

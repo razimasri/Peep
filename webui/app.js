@@ -418,7 +418,11 @@ function extractionControl(source) {
       if (intake.isBusy() || copyingEarlierImports) { notify("Finish the current import first."); return; }
       const { reextractDialog } = await import("./reextract-dialog.js");
       if (bank !== saved || bank.closed) return;
-      await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence));
+      await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence),
+        () => bank === saved ? publishChange(true) : undefined,
+        () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
+          revision: questionDetail.question.revision } : null,
+        () => bank === saved && !bank.closed && !intake.isBusy() && !copyingEarlierImports);
     });
   }
   if (!saved?.dbHandle || source.media_type !== "application/pdf" ||

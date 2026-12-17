@@ -39,13 +39,14 @@ mid-import. Always back up closed banks before moving alpha data.
 
 Only verified standalone initial QPs are imported. **Re-extract for review** in
 Sources or the Catalogue prepares a private revision image, presents its questions
-and offers a debugger in developer mode. It never writes the bank; closing the
-dialog discards the preview. Protected history/identity holds remain effective.
-Existing-source activation, schemes and unsupported imports are held explicitly. Extraction
-remains needs_review, not approved. The existing serialized exclusive initial
+and offers a debugger in developer mode. **Replace saved extraction** commits the
+exact reviewed result after fresh baseline, original and protected-link checks.
+Old revisions are retained. Closing without replacement discards the preview.
+Protected history/identity holds remain effective. Schemes and unsupported imports are held explicitly. Extraction
+remains needs_review, not approved, even after explicit manual replacement.
+Automatic activation still requires succeeded. The existing serialized exclusive initial
 writer, original verification, baseline checks and close-outcome recovery remain
-unchanged. Revision publication development and maintenance stay paused and are
-not wired to the UI. No defaults bypass those guards. The source's **Enable
+unchanged. Background maintenance stays disabled. No defaults bypass those guards. The source's **Enable
 debugger** control explicitly enables developer mode; Settings can disable it.
 
 ## Redistribution

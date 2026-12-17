@@ -4,7 +4,7 @@ import { checkSidecars, confirmJsPublication } from "./library-storage.js";
 import { openSqlite } from "./peep-folders.js";
 import { inspectOriginal } from "./repository.js";
 import { digest } from "./ui.js";
-import { checkActivatedRevision, checkRevisionActivation } from "./whiskers/reconciliation.js";
+import { checkActivatedRevision, checkRevisionActivation, checkReviewedRevision } from "./whiskers/reconciliation.js";
 
 const reopenRequired = new WeakSet();
 
@@ -19,7 +19,13 @@ export function publishJsRevision(bank, source, options = {}, signal, visibleQue
   return prepareRevision(bank, source, options, signal, true, visibleQuestion);
 }
 
-async function prepareRevision(bank, source, options, signal, save, visibleQuestion) {
+// The commit closure owns the exact reviewed bytes. It cannot accept an image
+// or records supplied by the caller, and never re-extracts behind the review UI.
+export function prepareJsRevisionReview(bank, source, signal, visibleQuestion) {
+  return prepareRevision(bank, source, {}, signal, true, visibleQuestion, true);
+}
+
+async function prepareRevision(bank, source, options, signal, save, visibleQuestion, review = false) {
   const { id, handle, dbHandle, dbDirectory, files } = bank;
   const { id: documentId, name, path, sha256, size } = source;
   if (!id || !handle || !dbHandle || !dbDirectory || !files || !documentId ||
@@ -50,20 +56,20 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
   let candidate;
   try {
     const file = new File([original], name);
-    candidate = save ? await client.preparePrivateRevisionActivation(baseline, file, options)
+    candidate = save && !review ? await client.preparePrivateRevisionActivation(baseline, file, options)
       : await client.preparePrivateRevision(baseline, file, options);
   } finally {
     signal?.removeEventListener("abort", cancel);
     client.cancel();
   }
   checkSelection();
-  const proof = candidate.verification;
-  if (save && candidate.extractionStatus !== "succeeded") {
+  let proof = candidate.verification;
+  if (save && !review && candidate.extractionStatus !== "succeeded") {
     const error = new Error("Replacement requires successful extraction; previous content kept.");
     error.name = "RevisionHeld";
     throw error;
   }
-  if (candidate.status !== (save ? "private_revision_activated" : "revision_candidate") ||
+  if (candidate.status !== (save && !review ? "private_revision_activated" : "revision_candidate") ||
       candidate.documentId !== documentId || candidate.publication?.eligible !== false ||
       !proof?.existingSource || proof.sourceSha256 !== sha256 || proof.sourceSize !== size ||
       proof.sourcePath !== path || candidate.paths[sha256] !== path ||
@@ -82,7 +88,7 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
     checkSelection();
     return current;
   }
-  return navigator.locks.request("peep-library:" + id, signal ? { signal } : {}, async () => {
+  const publish = () => navigator.locks.request("peep-library:" + id, signal ? { signal } : {}, async () => {
     checkSelection();
     const writer = await dbHandle.createWritable({ mode: "exclusive" });
     try {
@@ -92,7 +98,28 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
         await writer.abort();
         return { state: "checked_not_saved", verification: proof, publication: candidate.publication };
       }
-      checkActivatedRevision(SQL, current, candidate, source);
+      if (review) {
+        checkReviewedRevision(SQL, current, candidate, source);
+        const next = new SQL.Database(candidate.image);
+        try {
+          next.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+          for (const link of proof.revisions) {
+            next.run("UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?",
+              [link.candidateRevisionId, link.questionId, link.previousRevisionId]);
+            if (next.getRowsModified() !== 1) throw new Error("Reviewed revision compare-and-set failed.");
+          }
+          next.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_replacement',json(?)) WHERE id=?",
+            [JSON.stringify({ action: "replace_saved_extraction", reviewed_candidate_sha256: proof.candidateSha256 }), proof.runId]);
+          if (next.exec("PRAGMA foreign_key_check").length ||
+              JSON.stringify(next.exec("PRAGMA integrity_check")[0]?.values) !== '[["ok"]]')
+            throw new Error("Reviewed revision integrity validation failed.");
+          next.run("COMMIT");
+          candidate = { ...candidate, image: next.export(), status: "private_revision_activated" };
+        } finally { next.close(); }
+        proof = { ...proof, candidateSha256: await digest(candidate.image) };
+        candidate.verification = proof;
+        checkReviewedRevision(SQL, current, candidate, source, true);
+      } else checkActivatedRevision(SQL, current, candidate, source);
       checkSelection();
       await writer.write(candidate.image);
       await recheck();
@@ -119,4 +146,12 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
     }
     return saved;
   });
+  if (!review) return publish();
+  checkReviewedRevision(SQL, baseline, candidate, source);
+  let consumed = false;
+  return { candidate: structuredClone(candidate), original: new File([original], name, { type: "application/pdf" }),
+    commit: async () => {
+      if (consumed) throw new Error("This preview was already submitted. Re-extract before retrying.");
+      consumed = true; checkSelection(); return publish();
+    } };
 }

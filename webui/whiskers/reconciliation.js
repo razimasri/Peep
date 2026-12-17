@@ -57,6 +57,12 @@ export function checkActivatedRevision(SQL, baseline, candidate, source) {
   return checkRevisionImage(SQL, baseline, candidate, source, true);
 }
 
+// Only the explicit user-reviewed replacement path permits needs_review.
+// Its extraction state remains truthful; automatic activation is unchanged.
+export function checkReviewedRevision(SQL, baseline, candidate, source, activated = false) {
+  return checkRevisionImage(SQL, baseline, candidate, source, activated, true);
+}
+
 function revisionHistory(db, target, excludedRun) {
   const revisions = rows(db, `SELECT r.* FROM question_revision r JOIN question q ON q.id=r.question_id
     WHERE q.paper_id=? AND r.extraction_run_id IS NOT ? ORDER BY r.id`, [target.paperId, excludedRun]);
@@ -65,7 +71,7 @@ function revisionHistory(db, target, excludedRun) {
   return JSON.stringify([revisions, runs]);
 }
 
-function checkRevisionImage(SQL, baseline, candidate, source, activated) {
+function checkRevisionImage(SQL, baseline, candidate, source, activated, reviewed = false) {
   if (candidate.status !== (activated ? "private_revision_activated" : "revision_candidate") ||
       candidate.publication?.eligible !== false)
     hold("Unexpected revision candidate phase.");
@@ -121,7 +127,7 @@ function checkRevisionImage(SQL, baseline, candidate, source, activated) {
             row.derivation_run_id !== null || row.source_key !== q.source_key ||
             row.printed_label !== q.printed_label;
         })) hold("Active question revisions or proposed mappings changed.");
-    if (run.state !== "succeeded")
+    if (run.state !== "succeeded" && !(reviewed && run.state === "needs_review"))
       hold("Replacement requires extraction review; previous content kept.");
     if (activated) {
       const active = revisionTarget(proposed, source.sha256, source.name);
