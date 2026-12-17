@@ -1,5 +1,7 @@
 # Deterministic mark-scheme capture
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 The existing MCQ importer continues to use `scheme_rows` and its established
 question/choice links. Written question-paper imports can now accept a matching
 scheme through `importers/kernel.py`, on native and browser platforms. Identity

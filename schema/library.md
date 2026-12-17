@@ -1,5 +1,7 @@
 # The Peep library
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 Peep distributes tools for constructing a private, reproducible corpus of examination content. Local evidence, semantic structure, coverage and review history are the product of an import. Assessment builders, revision tools, curriculum analysis and tutors can all consume that representation. Deterministic extraction is the routine path at corpus scale.
 
 ## What to keep

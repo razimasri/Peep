@@ -176,7 +176,7 @@ export async function extractDocument(
     }
     const questions = questionViews(database, records);
     Object.assign(result, {
-      status: "needs_review",
+      status: "succeeded",
       profile: model.route.profile_key,
       configuration: projection.configuration,
       records,

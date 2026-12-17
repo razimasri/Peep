@@ -1,17 +1,14 @@
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { browserEngine, jsImport, developerMode } from "./development-engine.js";
-import { publishImport, publishInitialJsAppend } from "./library-storage.js";
+import { developerMode } from "./development-engine.js";
+import { publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
 import { button, diagnosticDetails, digest, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const phases = {
-  native_extraction: "Extracting with local Python",
-  loading_runtime: "Starting Python runtime",
-  loading_dependencies: "Waiting for extraction dependencies",
-  ready: "Python runtime ready",
+  ready: "Extraction engine ready",
   classifying: "Reading document identity",
   extracting: "Extracting document",
   serializing: "Preparing structured results",
@@ -132,11 +129,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       active.message = message;
       renderActivity();
     }
-  }, { engine: browserEngine });
+  });
 
   const checkClients = Array.from({ length: 2 }, () => new ExtractionClient(({ phase }) => {
     if (checking && !completed) reportCheck(checkMessage(phase));
-  }, { engine: browserEngine }));
+  }));
   function checkMessage(phase) {
     const progress = discovery ? `Discovering · ${entries.length} files found · ${completed} checked` : `Checked ${completed.toLocaleString()} of ${total.toLocaleString()} files`;
     const queued = Math.max(0, batchSize - done - Number(Boolean(active)));
@@ -173,7 +170,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function openImport() {
     $("import-location").textContent = `Import from ${getBank().name}/import.`;
-    if (jsImport) $("import-location").textContent += " JavaScript alpha · standalone question papers only; extraction requires review.";
+    $("import-location").textContent += " Standalone question papers only.";
     if (!dialog.open) dialog.showModal();
   }
 
@@ -201,7 +198,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     start.setAttribute("aria-busy", reviewBusy ? "true" : "false");
     start.disabled = reopenRequired || streaming || importRequested || (working ? !reviewBusy : !selected.length || conflict);
     start.textContent = importRequested ? "Import queued" : count ? `Import ${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}` : "Import all";
-    if (jsImport) start.textContent += " · JS alpha";
     if (!working && review.length) {
       const skipped = review.filter(item => !item.include && !attachments.has(item.sha256)).length;
       $("import-status").textContent = conflict ? "Choose one version of each duplicated paper in Files and options."
@@ -369,13 +365,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
-    if (jsImport) {
-      for (const item of eligible) {
-        if (!item.classification || supportedPaper(item)) continue;
-        item.blocked = true;
-        item.include = false;
-        item.message = "Held: JavaScript import requires a verified standalone question paper.";
-      }
+    for (const item of eligible) {
+      if (!item.classification || supportedPaper(item)) continue;
+      item.blocked = true;
+      item.include = false;
+      item.message = "Held: import requires a verified standalone question paper.";
     }
     const groups = new Map();
     for (const item of eligible) {
@@ -384,10 +378,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
-    const availableSchemes = jsImport ? [] : [
-      ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
-      ...await bank.schemes(groups),
-    ];
+    // Scheme pairing returns with the JS scheme pipeline.
+    const availableSchemes = [];
     const byPaper = new Map();
     for (const scheme of availableSchemes) {
       const key = paperKey(scheme.classification.paper);
@@ -471,25 +463,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           identified++;
           item.sha256 = item.classification.sha256;
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
-          if (!jsImport && item.classification.kind === "archive" && !item.containers?.length) {
-            try {
-              // Keep the container bytes available even after successful intake
-              // publication removes the original filesystem entry.
-              item.file = new File([await item.file.arrayBuffer()], item.file.name, { type: "application/zip" });
-              const expanded = await checker.expand(item.file, options);
-              // Expanded bytes belong only to this review, never the persistent queue.
-              item.classification.archive_state = "expanded";
-              for (const member of expanded.members) {
-                const data = Uint8Array.from(atob(member.data_base64), (char) => char.charCodeAt(0));
-                eligible.push({ file: new File([data], member.filename, { type: member.classification.media_type }),
-                  path: `${item.path}!/${member.member_path}`, classification: member.classification,
-                  containers: [item], origins: [{ ...member.origin, source_path: item.path, identification: member.classification }] });
-              }
-            } catch (error) {
-              item.classification.archive_state = "rejected";
-              item.classification.issue = `Archive expansion rejected. ${error.message} The original can be kept for reference.`;
-            }
-          }
         } catch (error) {
           checkErrors = true;
           if (!interrupted) {
@@ -745,102 +718,37 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function runJob(job) {
     const { document, scheme } = job;
-    if (jsImport && (!supportedPaper(document) || scheme)) {
+    if (!supportedPaper(document) || scheme) {
       job.state = "held";
       job.message = "Only standalone initial question papers are supported.";
       return;
     }
-    let source = catalogueRecord(document);
-    let publicationScheme = scheme ? catalogueRecord(scheme) : null;
+    const source = catalogueRecord(document);
     const bank = existing();
     const key = paperKey(document.classification.paper);
     if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
-      job.state = jsImport ? "held" : "skipped";
+      job.state = "held";
       job.message = "This source or paper is already in the library.";
       return;
     }
-
-    if (jsImport) {
-      appendController = new AbortController();
-      job.message = "Extracting and saving with JavaScript";
-      renderActivity();
-      try {
-        const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal);
-        job.appended = saved.reloaded;
-        job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
-        job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
-        if (!saved.reloaded) stopForReopen();
-        else {
-          try { await refresh(); }
-          catch (error) {
-            job.state = "partial";
-            job.message += " Reopen the library to refresh the view. " + error.message;
-            stopForReopen();
-          }
-        }
-      } finally { appendController = undefined; }
-      return;
-    }
-
-    let paper;
-    let priorRecords;
-    if (document.classification.route && !document.provenanceOnly) {
-      const priorPaper = document.classification.kind === "mark_scheme" ? await bank.paperRecord(key) : null;
-      const priorResult = priorPaper?.result ?? scheme?.extraction_result;
-      priorRecords = priorResult?.records;
-      const mcqScheme = priorPaper && priorResult.records.extraction_run.some(run =>
-        run.importer_name.includes('mcq'));
-      let extractionFile = document.file;
-      let schemeFile = scheme?.file;
-      if (mcqScheme) {
-        // A scheme can arrive in a later checked batch. Reuse the saved QP
-        // through the canonical incremental MCQ path rather than recapturing it.
-        const original = getBank().documents.find(doc => doc.sha256 === priorPaper.sha256);
-        const file = original && (getBank().matches.get(original.sha256) ?? await getBank().files.repositoryFile(original.path));
-        if (!file) throw new Error('The saved question-paper original is unavailable.');
-        publicationScheme = source;
-        extractionFile = new File([file], original.name, { type: 'application/pdf' });
-        schemeFile = document.file;
-        source = { ...original, file: extractionFile, repository_path: original.path, origins: [] };
-      }
-      const result = await client.extract(extractionFile, schemeFile,
-        { ...job.options, ...(priorResult ? { prior_result: priorResult } : {}),
-          ...(mcqScheme ? { scheme_pipeline: 'mark_scheme' } : {}) });
-      job.result = result;
-      if (interrupted) return;
-      if (result.status === "failed" || (!result.questions?.length && document.classification.kind !== "mark_scheme")) {
-        const message = result.errors?.map(({ message }) => message).join(" ");
-        await publishImport(getBank(), mcqScheme ? publicationScheme : source, null, null, () => interrupted,
-          (document.containers ?? []).map(catalogueRecord), null, null, {
-            importer_name: document.classification.route?.includes('mcq') ? 'cambridge-heuristic-mcq' : 'cambridge-heuristic-written',
-            diagnostics: result.errors?.length ? result.errors : [{ reason: 'No questions were extracted.' }],
-            configuration: job.options,
-          });
-        await refresh();
-        throw new Error(message || "No questions were extracted. Check the source and its paper identity.");
-      }
-      if (result.source_sha256 !== source.sha256) throw new Error("The paper changed after import review. Choose it again.");
-      if (scheme && !result.records.local_file.some((file) => file.sha256 === scheme.sha256)) {
-        throw new Error("The mark scheme changed after import review. Choose it again.");
-      }
-      if (result.questions?.length) {
-        paper = priorPaper
-          ? { ...priorPaper, result, scheme: document.sha256, expected_result: priorPaper.result }
-          : { key, sha256: source.sha256, scheme: scheme?.sha256, identity: document.classification.paper, result };
-      } else {
-        source.extraction_result = result;
-      }
-    }
-
-    job.message = "Saving to the library";
+    appendController = new AbortController();
+    job.message = "Extracting and saving";
     renderActivity();
-    const containers = [...new Set([...(document.containers ?? []), ...(scheme?.containers ?? [])])].map(catalogueRecord);
-    const warning = await publishImport(getBank(), source, paper, publicationScheme,
-      () => interrupted, containers, priorRecords);
-    job.state = !paper ? "catalogued" : paper.result.status === "needs_review" ? "partial" : "saved";
-    job.message = (!paper ? "Source saved in repository." : `${paper.result.questions.length} questions saved; originals saved in repository.`) + warning;
-    try { await refresh(); }
-    catch (error) { job.message += " Reopen the library to refresh the view. " + error.message; }
+    try {
+      const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal);
+      job.appended = saved.reloaded;
+      job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
+      job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
+      if (!saved.reloaded) stopForReopen();
+      else {
+        try { await refresh(); }
+        catch (error) {
+          job.state = "partial";
+          job.message += " Reopen the library to refresh the view. " + error.message;
+          stopForReopen();
+        }
+      }
+    } finally { appendController = undefined; }
   }
 
   function stopForReopen() {
@@ -903,11 +811,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (!interrupted) await runJob(job);
         });
       } catch (error) {
-        if (jsImport && error.name === "PublicationUnknown") {
+        if (error.name === "PublicationUnknown") {
           job.state = "unknown";
           job.message = error.message;
           stopForReopen();
-        } else if (jsImport && error.name === "AppendHeld") {
+        } else if (error.name === "AppendHeld") {
           job.state = "held";
           job.message = error.message;
         } else if (!interrupted) {
@@ -980,7 +888,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         databaseStamp = nextStamp;
       }
       if (!inventory) {
-        try { inventory = jsImport ? await openIntake({ id: "dev-js:" + bank.id }, "javascript") : await openIntake(bank); }
+        try { inventory = await openIntake({ id: "dev-js:" + bank.id }); }
         catch { cacheWarning(); }
       }
       if (interrupted) { setWorking(undefined); return; }
@@ -1142,15 +1050,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("batch-status").textContent = "Cancelling unfinished work…";
     cancelWorkers();
   };
-  if (jsImport) $("check-runtime").closest("section").querySelector("p").textContent =
-    "Inspect JavaScript component versions. Python maintenance and recovery are unavailable.";
   $("check-runtime").onclick = async () => {
     setWorking("diagnostics");
     $("runtime-status").textContent = "Checking browser runtime…";
     $("runtime-versions").hidden = true;
     try {
       const versions = await client.initialize();
-      $("runtime-status").textContent = jsImport ? "JavaScript component versions loaded." : "Python runtime ready.";
+      $("runtime-status").textContent = "Component versions loaded.";
       $("runtime-versions").textContent = JSON.stringify(versions, null, 2);
       $("runtime-versions").hidden = !developerMode;
     } catch (error) {

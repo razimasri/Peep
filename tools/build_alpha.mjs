@@ -16,8 +16,7 @@ const license = await readFile(join(root, "LICENSE"));
 if (!license.equals(await readFile(join(root, "webui/vendor/mupdf-1.28.6/LICENSE"))))
   throw new Error("Alpha redistribution requires the approved AGPL-3.0-or-later LICENSE.");
 const files = execFileSync("git", ["ls-files", "-z", "--", "webui"], { cwd: root, encoding: "utf8" })
-  .split("\0").filter(path => path && !path.startsWith("webui/runtime/") &&
-    path !== "webui/extraction-worker.js" && !path.endsWith(".py"));
+  .split("\0").filter(path => path && !path.startsWith("webui/runtime/"));
 const canonical = await readFile(join(root, "schema/question_bank.sql"));
 const digests = {};
 for (const path of files) digests[path.slice(6)] = hash(await readFile(join(root, path)));

@@ -49,30 +49,6 @@ export async function publish(root, path, blob, sha256) {
   if (await digest(await readFileSnapshot(() => handle.getFile(), `repository file ${path}`)) !== sha256) throw new Error("Repository verification failed: " + path);
 }
 
-export async function removeSource(root, path) {
-    const names = parts(path);
-    const name = names.pop();
-    let directory = root;
-    for (const segment of names) directory = await directory.getDirectoryHandle(segment);
-    await directory.removeEntry(name).catch(error => {
-        if (error.name !== 'NotFoundError') throw error;
-    });
-}
-
-export async function sourcePath(root, preferred, sha256) {
-  for (let number = 1; ; number++) {
-    const extension = preferred.lastIndexOf(".") > preferred.lastIndexOf("/") ? preferred.lastIndexOf(".") : preferred.length;
-    const path = number === 1 ? preferred : `${preferred.slice(0, extension)}-${number}${preferred.slice(extension)}`;
-    const existing = await optional(root, path);
-    if (existing && await digest(await readFileSnapshot(() => existing.getFile(), `repository file ${path}`)) !== sha256) continue;
-    return path;
-  }
-}
-
-export function cleanupIntake(bank, readStored, documents, paths) {
-  return removeIntake(bank, readStored, documents, paths);
-}
-
 // A distinct export prevents an older cached cleanup implementation from
 // silently ignoring the selection guard.
 export function cleanupSelectedIntake(bank, readStored, documents, paths, checkSelection) {

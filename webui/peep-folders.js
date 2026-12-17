@@ -1,30 +1,14 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { browserEngine, jsImport } from "./development-engine.js";
+import { scan } from "./whiskers/maintenance.js";
 import { readBank, readQuestion } from "./browse-questions.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
 import { readFileSnapshot } from "./file-snapshot.js";
-import { debugSnapshot } from "./debug-snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 let sqlite;
-
-export async function savedExtraction(bank, source) {
-  const image = await (await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database')).arrayBuffer();
-  const result = await bank.databaseClient.documentResult(image, source.id);
-  if (!result) return null;
-  for (const asset of result.assets) {
-    const file = await readFileSnapshot(() => bank.files.repositoryFile(asset.path), `database asset ${asset.path}`);
-    if (!file || await digest(file) !== asset.sha256) throw new Error('Missing or changed database asset: ' + asset.path);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    let binary = '';
-    for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
-    asset.base64 = btoa(binary);
-  }
-  return result;
-}
 
 export function openSqlite() {
   sqlite ??= window.initSqlJs({
@@ -108,7 +92,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
     throw new Error("Close the library in its original application before copying it.");
   }
-  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true, engine: browserEngine });
+  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
   let snapshot = dbHandle ? await dbHandle.getFile() : file;
   let database;
   let generation = 0;
@@ -172,12 +156,10 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0]?.values?.[0];
         return value ? { mediaType: value[0], image: value[1] } : null;
       }),
-      assessVersions: jsImport ? null : async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
+      assessVersions: async () => scan(database),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
       readDebugRevision: (documentId, revision) => readQuestion(database, revision, documentId),
-      debugQuestion: (original, documentId, revisionId) =>
-        databaseClient.debugQuestion(debugSnapshot(database, SQL, documentId, revisionId), original, documentId, revisionId),
       close() { closed = true; database.close(); databaseClient.cancel(); },
     };
   } catch (error) {

@@ -50,7 +50,7 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
     throw new Error("Repository original missing or changed.");
   const baseline = await readBank();
   checkSelection();
-  const client = new ExtractionClient(undefined, { engine: "javascript" });
+  const client = new ExtractionClient();
   const cancel = () => client.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   let candidate;

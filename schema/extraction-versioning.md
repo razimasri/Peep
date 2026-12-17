@@ -1,5 +1,7 @@
 # Whiskers extraction provenance and maintenance
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 ## Current architecture
 
 `importers/extraction_versions.py` declares independent sequential behaviour
@@ -129,15 +131,18 @@ The scheduler submits work to this existing execution boundary. See
 
 ## Automatic Whiskers maintenance
 
-Opening a writable library starts `webui/whiskers.js`. Its dedicated reusable
-Python worker performs one maintenance job at a time, yielding between documents
+Opening a writable library starts `webui/whiskers.js`. It performs one
+JavaScript maintenance job at a time through `publishJsRevision`, yielding between documents
 when imports or recovery are active. The sidebar indicator shows activity,
 outdated documents, updates this session, failures and pause/resume; Activity
 shows failure reasons. Pause finishes the current document. A closed tab does
 no work. Read-only snapshots never run maintenance.
 
-`importers/maintenance.py` scans the complete library using the existing component
-assessment and dependency closure. Only each document's latest run is scheduled;
+`webui/whiskers/maintenance.js` scans question papers; a run is current only
+when `verifiedPipeline` matches the current JS engine, components and evidence
+provider. Python-engine runs are therefore re-extracted. Mark schemes are not
+maintained until the JS scheme pipeline exists. Python `importers/maintenance.py`
+was removed; the sections below describe its former behaviour where they differ. Only each document's latest run is scheduled;
 historical revisions are retained, not recursively re-extracted. Unknown component
 provenance is stale. Future revisions are withheld from automatic downgrades.
 Newer examination years precede older years. Within a year, access to a question

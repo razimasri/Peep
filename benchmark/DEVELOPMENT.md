@@ -1,5 +1,7 @@
 # Extraction review and roadmap
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 Peep's current priority is faithful, deterministic capture of examination
 content. Source PDFs provide the evidence. The question bank stores the
 extracted semantics and links them to source geometry. The debugger shows

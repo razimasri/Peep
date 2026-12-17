@@ -8,18 +8,16 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
-import { legacyRecords, legacyDocument, legacyCount } from "./browser-bank.js";
-import { publishImport, publishRemovedDocuments } from "./library-storage.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
-import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
-import { installImport } from "./python-extraction.js";
+import { manageSavedBank, findOriginal } from "./peep-folders.js";
+import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
-import { browserEngine, jsImport, developerMode } from "./development-engine.js";
+import { developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
-const databaseClient = new ExtractionClient(undefined, { engine: browserEngine });
+const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
@@ -37,7 +35,6 @@ let renderSequence = 0;
 let currentComponentVersions;
 let componentVersionsPromise;
 let shownWorkspace;
-let copyingEarlierImports = false;
 const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("peep-question-bank") : null;
 
 function navigate(view) {
@@ -150,33 +147,9 @@ function existing() {
     reusable: new Set(documents.filter((source) => (!source.state || source.state === "failed") && !source.papers.some((key) =>
       source.kind === "question_paper" && bank.identities.has(key))).map((source) => source.sha256)),
     keys: bank.identities,
-    async paperRecord(key) {
-      const source = bank.documents.find(doc => doc.kind === "question_paper" && doc.papers.includes(key));
-      if (!source?.state || !bank.dbHandle) return null;
-      const result = await savedResult(bank, source);
-      if (!result) return null;
-      return { key, sha256: source.sha256, identity: JSON.parse(key), result };
-    },
-    async schemes(paperGroups) {
-      const results = [];
-      for (const source of new Set([...paperGroups.keys()].flatMap(key => schemesByPaper.get(key) ?? []))) {
-        const file = bank.matches.get(source.sha256) ?? await bank.files.repositoryFile(source.path);
-        if (!file) continue;
-        for (const key of new Set(source.papers.filter((key) => paperGroups.has(key)))) {
-          const paper = JSON.parse(key);
-          results.push({ ...source, file: new File([file], source.name, {type: "application/pdf"}),
-            classification: { kind: source.kind, paper, series: paper.slice(0, 4) },
-            extraction_result: source.state && bank.dbHandle ? await savedResult(bank, source) : null });
-        }
-      }
-      return results;
-    },
   };
 }
 
-async function savedResult(bank, source) {
-  return savedExtraction(bank, source);
-}
 
 function showPaper(key) {
   navigate("questions");
@@ -221,131 +194,51 @@ function debuggerOverlayControl(source, question, originalPage) {
     const header = element("header", "", "panel-header");
     header.append(element("h2", `Debugger · question ${question.label}`), button("Close", () => dialog.close()));
     const body = element("div", "", "dialog-body");
-    const status = element("p", "Rendering extracted content…");
+    const status = element("p", "Loading the original…");
     status.setAttribute("role", "status");
     dialog.append(header, body);
-    const pythonView = element("div");
-    pythonView.append(status);
-    let inspection;
-    const switchMode = button("Inspect original with PDF.js", inspectOriginal);
-    async function inspectOriginal() {
-      if (inspection) {
-        const showExperiment = inspection.panel.hidden;
-        inspection.panel.hidden = !showExperiment;
-        pythonView.hidden = showExperiment;
-        switchMode.textContent = showExperiment ? "Show Python overlay" : "Inspect original with PDF.js";
-        return;
-      }
-      switchMode.disabled = true;
-      try {
-        const file = await original;
-        const { pdfjsInspection } = await import("./pdfjs-inspection.js");
-        if (!dialog.open) return;
-        if (jsImport && await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
-        if (!dialog.open) return;
-        const revision = jsImport ? bank.readDebugRevision(source.id, question.revision) : null;
-        inspection = pdfjsInspection(file, originalPage, revision);
-        body.append(inspection.panel);
-        if (revision) {
-          const preview = element("details");
-          const content = element("div", "", "question-content");
-          preview.append(element("summary", "Saved question content"), content);
-          body.append(preview, diagnosticDetails("Saved run diagnostics and missing evidence",
-            JSON.parse(revision.run.diagnostics_json ?? "[]")));
-          const urls = [];
-          dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
-          if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
-          renderParts(revision.parts, content, async ({ path, media_type }) => {
-            const asset = await bank.files.repositoryFile(path);
-            if (!dialog.open || !asset) return null;
-            const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
-            urls.push(url);
-            return url;
-          }, renderSequence);
-          groupCodeParagraphs(content);
-        }
-        pythonView.hidden = true;
-        switchMode.textContent = "Show Python overlay";
-      } catch (error) {
-        if (dialog.open) modeStatus.textContent = error.message;
-      } finally { switchMode.disabled = false; }
-    }
-    const modeStatus = element("p");
-    modeStatus.setAttribute("role", "status");
-    body.append(switchMode, modeStatus, pythonView);
+    body.append(status);
     const original = (async () => {
       const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable.");
       return file;
     })();
-    let loadingTask, downloadURL;
+    let inspection;
     dialog.addEventListener("close", () => {
       inspection?.close();
-      void loadingTask?.destroy().catch(() => {});
-      if (downloadURL) URL.revokeObjectURL(downloadURL);
       dialog.remove();
       control.disabled = false;
     }, { once: true });
     document.body.append(dialog);
     dialog.showModal();
-
-    if (jsImport) {
-      status.textContent = "Python overlay unavailable in JavaScript development mode.";
-      switchMode.hidden = true;
-      await inspectOriginal();
-      return;
-    }
     try {
       const file = await original;
-      const { pdf: bytes } = await bank.debugQuestion(file, source.id, question.revision);
+      const { pdfjsInspection } = await import("./pdfjs-inspection.js");
       if (!dialog.open) return;
-      downloadURL = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      const download = element("a", "Download debugger PDF");
-      download.href = downloadURL;
-      download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
-      pythonView.append(download);
-      const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
+      if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
       if (!dialog.open) return;
-      pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
-      loadingTask = pdfjs.getDocument({ data: bytes });
-      const pdf = await loadingTask.promise;
-      const config = await pdf.getOptionalContentConfig();
-      const overlay = [...config].find(([, group]) => group.name === "Peep extracted information");
-      const toggle = element("input");
-      toggle.type = "checkbox";
-      toggle.checked = true;
-      const toggleLabel = element("label");
-      toggleLabel.append(toggle, " Show extracted overlay");
-      if (overlay) pythonView.append(toggleLabel);
-      pythonView.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
-      const view = element("div");
-      pythonView.append(view);
-
-      async function render() {
-        toggle.disabled = true;
-        status.textContent = "Rendering pages…";
-        try {
-          if (overlay) config.setVisibility(overlay[0], toggle.checked);
-          const pages = document.createDocumentFragment();
-          for (let number = 1; number <= pdf.numPages && dialog.open; number++) {
-            const page = await pdf.getPage(number);
-            const viewport = page.getViewport({ scale: 1.5 });
-            const canvas = element("canvas");
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
-            canvas.style.maxWidth = "100%";
-            canvas.style.height = "auto";
-            await page.render({ canvas, viewport, optionalContentConfigPromise: Promise.resolve(config) }).promise;
-            pages.append(canvas);
-          }
-          view.replaceChildren(pages);
-          status.textContent = "";
-        } catch (error) {
-          if (dialog.open) status.textContent = `Could not display debugger: ${error.message}`;
-        } finally { toggle.disabled = false; }
+      const revision = bank.readDebugRevision(source.id, question.revision);
+      inspection = pdfjsInspection(file, originalPage, revision);
+      body.append(inspection.panel);
+      if (revision) {
+        const preview = element("details");
+        const content = element("div", "", "question-content");
+        preview.append(element("summary", "Saved question content"), content);
+        body.append(preview, diagnosticDetails("Saved run diagnostics and missing evidence",
+          JSON.parse(revision.run.diagnostics_json ?? "[]")));
+        const urls = [];
+        dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
+        if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
+        renderParts(revision.parts, content, async ({ path, media_type }) => {
+          const asset = await bank.files.repositoryFile(path);
+          if (!dialog.open || !asset) return null;
+          const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
+          urls.push(url);
+          return url;
+        }, renderSequence);
+        groupCodeParagraphs(content);
       }
-      toggle.addEventListener("change", () => void render());
-      await render();
+      status.textContent = "";
     } catch (error) {
       if (dialog.open) status.textContent = `Could not load debugger: ${error.message}`;
     }
@@ -411,45 +304,25 @@ function sourceState(source) {
 }
 
 function extractionControl(source) {
-  if (jsImport) {
-    if (!saved?.dbHandle || source.kind !== "question_paper") return;
-    const bank = saved;
-    return button("Re-extract for review", async () => {
-      if (intake.isBusy() || copyingEarlierImports) { notify("Finish the current import first."); return; }
-      const { reextractDialog } = await import("./reextract-dialog.js");
-      if (bank !== saved || bank.closed) return;
-      await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence),
-        () => bank === saved ? publishChange(true) : undefined,
-        () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
-          revision: questionDetail.question.revision } : null,
-        () => bank === saved && !bank.closed && !intake.isBusy() && !copyingEarlierImports);
-    });
-  }
-  if (!saved?.dbHandle || source.media_type !== "application/pdf" ||
-      !["question_paper", "mark_scheme"].includes(source.kind)) return;
-  const actions = element("div", "", "actions");
-  const message = element("span", "", "muted");
-  message.setAttribute("role", "status");
-  const hasCapture = source.runs?.some(run => ["succeeded", "needs_review"].includes(run.state));
-  const label = hasCapture ? "Re-extract" : "Extract";
-  const control = button(label, () => {
-    message.textContent = whiskers.request(source);
-    if (!message.textContent) setActivity(true);
+  if (!saved?.dbHandle || source.kind !== "question_paper") return;
+  const bank = saved;
+  return button("Re-extract for review", async () => {
+    if (intake.isBusy()) { notify("Finish the current import first."); return; }
+    const { reextractDialog } = await import("./reextract-dialog.js");
+    if (bank !== saved || bank.closed) return;
+    await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence),
+      () => bank === saved ? publishChange(true) : undefined,
+      () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
+        revision: questionDetail.question.revision } : null,
+      () => bank === saved && !bank.closed && !intake.isBusy());
   });
-  control.setAttribute("aria-label", `${label} ${source.name}`);
-  actions.append(control, message);
-  return actions;
 }
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
-    getComponentVersions: jsImport ? null : ensureComponentVersions,
-    removeDuplicates: jsImport ? null : async ({ keepId, removeIds, hashes }) => {
-      await publishRemovedDocuments(saved, keepId, removeIds, hashes);
-      await refreshLibrary();
-    } });
+    getComponentVersions: ensureComponentVersions, removeDuplicates: null });
   if (refresh) void catalogue.refresh();
   else catalogue.open();
 }
@@ -730,7 +603,7 @@ function renderMaterial() {
         diagnostics: JSON.parse(diagnostics_json),
       };
       const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);
-      if (!jsImport && !currentComponentVersions) {
+      if (!currentComponentVersions) {
         void ensureComponentVersions().then(() => {
           if (questionDetail?.detail === detail) renderMaterial();
         }).catch(() => {});
@@ -781,7 +654,7 @@ async function publishChange(alreadyLoaded = false) {
 }
 
 const intake = installImport({ existing, openActivity: setActivity, showPaper, showSources,
-  bank: () => saved, refresh: () => publishChange(true), blocked: () => copyingEarlierImports,
+  bank: () => saved, refresh: () => publishChange(true), blocked: () => false,
   async reload() {
     const refreshed = await refreshLibrary();
     if (refreshed && !$("sources").hidden) renderSources(true);
@@ -791,7 +664,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;
 $("developer-mode").onchange = () => {
-  if (intake.isBusy() || copyingEarlierImports) {
+  if (intake.isBusy()) {
     $("developer-mode").checked = developerMode;
     notify("Finish the current import before changing developer mode."); return;
   }
@@ -802,11 +675,13 @@ $("developer-mode").onchange = () => {
 };
 const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({
-  busy: manual => copyingEarlierImports || (!manual && intake.isForegroundBusy()), refresh: publishChange,
+  busy: manual => (!manual && intake.isForegroundBusy()), refresh: publishChange,
+  visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
+    revision: questionDetail.question.revision } : null,
 });
 manageSavedBank({
   notify,
-  canSwitch: () => !intake.isBusy() && !copyingEarlierImports && whiskers.canSwitch(),
+  canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   prepareSwitch: () => whiskers.prepareSwitch(),
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
   changed: (bank, keepSelection) => {
@@ -827,32 +702,6 @@ manageSavedBank({
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("source-tools").hidden = !saved.documents.length;
-    if (!keepSelection) {
-      $("earlier-imports").hidden = true;
-      if (bank.handle && !jsImport) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
-        if (bank === saved && counts.some(Boolean)) {
-          $("earlier-imports").hidden = false;
-          const count = counts.reduce((a, b) => a + b, 0);
-          $("earlier-import-info").textContent = `${count.toLocaleString()} ${count === 1 ? 'source record remains' : 'source records remain'} from earlier Peep sessions in this browser profile. This storage is separate from this library folder. Deleting or recreating the folder does not remove it. Copy these records only if you want to recover that earlier work; the browser originals will be kept.`;
-          $("earlier-import-files").replaceChildren();
-          const names = [];
-          for (const id of [bank.id, undefined]) {
-            let shown = 0;
-            for await (const source of legacyRecords(id, 'documents')) {
-              names.push(source.name ?? source.sha256);
-              if (++shown >= 5) break;
-            }
-          }
-          if (bank === saved) $("earlier-import-files").replaceChildren(...names.map(name => element('li', name)));
-        }
-      }).catch((error) => {
-        if (bank === saved) {
-          $("earlier-imports").hidden = false;
-          $("earlier-import-info").textContent = 'Could not inspect older storage in this browser profile. ' + error.message;
-        }
-      });
-    }
-    $("earlier-import-status").textContent = "";
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },
@@ -860,61 +709,3 @@ manageSavedBank({
 if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshLibrary(); };
 window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshLibrary(); });
 
-async function legacyContainers(id, sources) {
-  const hashes = new Set(sources.filter(Boolean).flatMap((doc) => (doc.origins ?? []).map((origin) => origin.container_sha256)).filter(Boolean));
-  const containers = [];
-  for (const hash of hashes) {
-    const original = await legacyDocument(id, hash);
-    if (original) containers.push(original);
-  }
-  return containers;
-}
-
-$("copy-earlier-imports").onclick = async () => {
-  if (jsImport || !saved?.handle || copyingEarlierImports) return;
-  const status = $("earlier-import-status");
-  if (intake.isBusy()) { status.textContent = "Finish the current import before recovering earlier imports."; return; }
-  copyingEarlierImports = true;
-  $("copy-earlier-imports").disabled = true;
-  async function recover(...args) {
-    const warning = await publishImport(saved, ...args);
-    count++;
-    if (warning) issues.push(warning);
-    try { await publishChange(true); }
-    catch (error) { issues.push("Saved. Reopen the library to refresh the view. " + error.message); }
-  }
-  let count = 0;
-  const issues = [];
-  try {
-    for (const id of [saved.id, undefined]) {
-      const paired = new Set();
-      for await (const paper of legacyRecords(id, "papers")) {
-        paired.add(paper.sha256);
-        if (paper.scheme) paired.add(paper.scheme);
-        const source = await legacyDocument(id, paper.sha256);
-        status.textContent = "Recovering " + (source?.name ?? paper.key);
-        try {
-          if (saved.documents.some((doc) => doc.sha256 === paper.sha256 && doc.state)) continue;
-          if (!source) throw new Error("Missing original paper.");
-          const scheme = await legacyDocument(id, paper.scheme);
-          await recover(source, paper, scheme, undefined, await legacyContainers(id, [source, scheme]));
-        } catch (error) { issues.push(status.textContent + ": " + error.message); }
-      }
-      for await (const source of legacyRecords(id, "documents")) {
-        if (paired.has(source.sha256)) continue;
-        const prior = saved.documents.find((doc) => doc.sha256 === source.sha256);
-        if (prior && (source.origins ?? []).every((origin) => prior.origins.some((stored) =>
-          stored.source_path === origin.source_path && stored.member_path === (origin.member_path ?? "") &&
-          stored.container_sha256 === origin.container_sha256 && stored.original_filename === origin.original_filename))) continue;
-        try {
-          await recover(source, null, null, undefined, await legacyContainers(id, [source]));
-        } catch (error) { issues.push(source.name + ": " + error.message); }
-      }
-    }
-    status.textContent = `${count} ${count === 1 ? "import" : "imports"} recovered. Earlier browser records retained. ${issues.join(" ")}`;
-  } catch (error) { status.textContent = "Recovery stopped. " + error.message; }
-  finally {
-    copyingEarlierImports = false;
-    $("copy-earlier-imports").disabled = false;
-  }
-};

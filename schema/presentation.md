@@ -1,5 +1,7 @@
 # Question content and presentation
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 The question bank is the shared semantic representation. Importers populate
 revisions, parts, choices and ordered content blocks. The older
 `peep_objects.py` classes describe extracted page items, including their

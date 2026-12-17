@@ -300,10 +300,9 @@ export async function projectRecords(
   };
   const diagnostics = [
     ...model.missing.map((reason) => ({ reason })),
-    {
-      reason: "JavaScript migration is incomplete; manual review is required",
-      not_extracted: model.not_extracted,
-    },
+    ...(model.not_extracted?.length
+      ? [{ reason: "Not extracted by this engine", not_extracted: model.not_extracted }]
+      : []),
   ];
   const components = componentSnapshot(pipeline);
   const run = insert(database, "extraction_run", {
@@ -525,7 +524,7 @@ export async function projectRecords(
         "Per-paint replay manifests are not yet available; retained SVG assets and label associations are stored",
     });
   database.run(
-    "UPDATE extraction_run SET state='needs_review',diagnostics_json=? WHERE id=?",
+    "UPDATE extraction_run SET state='succeeded',diagnostics_json=? WHERE id=?",
     [JSON.stringify(diagnostics), run],
   );
   return {

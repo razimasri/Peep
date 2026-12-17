@@ -1,8 +1,9 @@
-import { cleanupIntake, cleanupSelectedIntake, inspectOriginal, publish, removeSource, sourcePath } from "./repository.js";
+import { cleanupSelectedIntake, inspectOriginal, publish } from "./repository.js";
 import { digest } from "./ui.js";
-import { originalSnapshot } from "./bank-files.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { openSqlite } from "./peep-folders.js";
+import { recordJob } from "./whiskers/maintenance.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -21,7 +22,7 @@ export function preflightPrivateAppend(bank, client, source, options = {}, signa
 }
 
 export async function publishInitialJsAppend(bank, source, options = {}, signal) {
-  const client = new ExtractionClient(undefined, { engine: "javascript" });
+  const client = new ExtractionClient();
   const cancel = () => client.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   try {
@@ -158,171 +159,6 @@ export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof)
   }
 }
 
-export async function publishImport(bank, source, paper, scheme, cancelled = () => false, containers = [], priorRecords = null, maintenance = null, failure = null) {
-  if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
-    throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
-  }
-  const blobs = new Map();
-  const sources = [];
-  const documents = [source, scheme, ...containers].filter(Boolean);
-  for (const item of documents) {
-    if (!item.file || await digest(item.file) !== item.sha256) throw new Error("Original unavailable or changed: " + item.name);
-    blobs.set(item.sha256, item.file);
-    sources.push({ sha256: item.sha256, relative_path: item.repository_path ?? `unclassified/${item.sha256}/${item.name}`,
-      identification: item.identification, media_type: item.media_type || item.file.type || "application/pdf", byte_count: item.file.size, name: item.name, kind: item.kind,
-      intake: { papers: item.papers ?? [], series: item.series ?? [], origins: item.origins ?? [] } });
-  }
-  const result = paper?.result ?? source.extraction_result;
-  if (result) {
-    if (result.publication?.eligible === false) {
-      throw new Error(result.publication.reason || "This diagnostic extraction cannot be published.");
-    }
-    if (result?.api_version !== 1 || !["succeeded", "needs_review"].includes(result.status) ||
-        result.source_sha256 !== source.sha256 || !result.records?.document?.length) {
-      throw new Error("This stored extraction cannot be published. Its original browser record has been kept.");
-    }
-    for (const asset of result.assets) {
-      const blob = new Blob([Uint8Array.from(atob(asset.base64), (c) => c.charCodeAt(0))]);
-      const sha256 = await digest(blob);
-      blobs.set(sha256, blob);
-    }
-    for (const file of result.records.local_file) {
-      if (!blobs.has(file.sha256)) {
-        const existing = bank.documents.find(doc => doc.sha256 === file.sha256);
-        const original = existing && await originalSnapshot(bank, existing);
-        if (original && await digest(original) === file.sha256) {
-          blobs.set(file.sha256, original);
-          sources.push({ sha256: existing.sha256, relative_path: existing.path, media_type: existing.media_type,
-            byte_count: original.size, name: existing.name, kind: existing.kind, intake: {} });
-        }
-      }
-      if (blobs.get(file.sha256)?.size !== file.byte_count) throw new Error("Missing or damaged extraction file: " + file.relative_path);
-    }
-  }
-
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
-    const handle = bank.dbHandle;
-    await checkSidecars(bank.dbDirectory, handle.name);
-    let stage = 'opening the library for saving';
-    let writer;
-    try {
-      writer = await handle.createWritable({ mode: "exclusive" });
-      stage = 'reading the library before saving';
-      const bytes = await readFileSnapshot(() => handle.getFile(), 'library database', { bytes: true });
-      const baseline = await digest(bytes);
-      const repository = await bank.handle.getDirectoryHandle("repository", { create: true });
-      stage = 'checking repository paths';
-      for (const item of sources) {
-        const preferred = result?.records.local_file.find(row => row.sha256 === item.sha256)?.relative_path ?? item.relative_path;
-        item.relative_path = await sourcePath(repository, preferred, item.sha256);
-      }
-      const file_blobs = {};
-      const sourceHashes = new Set(sources.map(item => item.sha256));
-      for (const [sha256, blob] of blobs) {
-        if (sourceHashes.has(sha256)) continue;
-        const contents = new Uint8Array(await blob.arrayBuffer());
-        let binary = "";
-        for (let offset = 0; offset < contents.length; offset += 32768)
-          binary += String.fromCharCode(...contents.subarray(offset, offset + 32768));
-        file_blobs[sha256] = btoa(binary);
-      }
-      stage = 'preparing the library update';
-      const { image, paths } = await bank.databaseClient.prepareLibrary(bytes, {
-        records: result?.records ?? null, prior_records: priorRecords, record_times: result?.record_times ?? null, sources, maintenance, failure, file_blobs,
-      }, baseline);
-      for (const sha256 of sourceHashes) {
-        if (cancelled()) throw new Error("Save cancelled.");
-        stage = `checking or saving repository file ${paths[sha256]}`;
-        await publish(repository, paths[sha256], blobs.get(sha256), sha256);
-      }
-      const expected = await digest(image);
-      stage = 'writing the library update';
-      await writer.write(image);
-      stage = 'checking the library before publication';
-      await checkSidecars(bank.dbDirectory, handle.name);
-      if (await digest(await readFileSnapshot(() => handle.getFile(), 'library database')) !== baseline) throw new Error("Library changed during saving. Reopen it and retry.");
-      if (cancelled()) throw new Error("Save cancelled.");
-      stage = 'publishing the library update';
-      let closeError;
-      try { await writer.close(); }
-      catch (error) {
-        closeError = error;
-        await writer.abort().catch(() => {});
-        await checkSidecars(bank.dbDirectory, handle.name);
-      }
-      writer = null;
-      const current = await digest(await readFileSnapshot(() => handle.getFile(), 'saved library database'));
-      if (current !== expected) {
-        if (closeError && current === baseline) throw closeError;
-        throw new Error("Could not confirm the saved library. Reopen it before retrying.", { cause: closeError });
-      }
-      try { await bank.reload(); }
-      catch (error) {
-        return " Library saved. Reopen it to refresh the view. Intake cleanup pending. " + error.message;
-      }
-      for (const item of documents) {
-        const stored = await bank.files.repositoryFile(paths[item.sha256]).catch(() => null);
-        if (stored) bank.matches.set(item.sha256, stored);
-      }
-      // A failed extraction must leave every staged source in the intake folder,
-      // even when its source and failure diagnostics were saved successfully.
-      if (failure) return "";
-      try { await cleanupIntake(bank, path => bank.files.repositoryFile(path), documents, paths); return ""; }
-      catch (error) { return " Intake cleanup pending: " + error.message; }
-    } catch (error) {
-      await writer?.abort().catch(() => {});
-      if (['InvalidStateError', 'NotReadableError'].includes(error.name)) {
-        throw new Error(`${stage}: ${error.name}: ${error.message}`, { cause: error });
-      }
-      throw error;
-    }
-  });
-}
-
-export async function publishRemovedDocuments(bank, keepId, removeIds, hashes) {
-    if (!bank.dbHandle || await bank.handle.queryPermission({ mode: "readwrite" }) !== "granted") {
-        throw new Error("Write access is required. Reopen the library and allow changes, then retry.");
-    }
-    return navigator.locks.request("peep-library:" + bank.id, async () => {
-        await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-        let writer;
-        let stage = "opening the library for source removal";
-        try {
-            writer = await bank.dbHandle.createWritable({ mode: "exclusive" });
-            stage = "reading the library before source removal";
-            const bytes = await readFileSnapshot(() => bank.dbHandle.getFile(), "library database", { bytes: true });
-            const baseline = await digest(bytes);
-            stage = "preparing source removal";
-            const { image, paths } = await bank.databaseClient.prepareLibrary(bytes, {
-                remove_documents: { keepId, removeIds, hashes },
-            }, baseline);
-            const expected = await digest(image);
-            stage = "writing source removal";
-            await writer.write(image);
-            stage = "checking the library before source removal";
-            await checkSidecars(bank.dbDirectory, bank.dbHandle.name);
-            if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), "library database")) !== baseline) {
-                throw new Error("Library changed during source removal. Reopen it and retry.");
-            }
-            stage = "publishing source removal";
-            await writer.close();
-            writer = null;
-            if (await digest(await readFileSnapshot(() => bank.dbHandle.getFile(), "saved library database")) !== expected) {
-                throw new Error("Could not verify source removal.");
-            }
-            await bank.reload();
-            const repository = await bank.handle.getDirectoryHandle("repository");
-            for (const [sha256, path] of Object.entries(paths)) {
-                const file = await bank.files.repositoryFile(path);
-                if (file && await digest(file) === sha256) await removeSource(repository, path);
-            }
-        } catch (error) {
-            await writer?.abort().catch(() => {});
-            throw error;
-        }
-    });
-}
-
 // A checkpoint usually changes just a few SQLite pages. Coalesce adjacent
 // changed ranges in the exclusive staged copy. A transferred baseline or
 // unsupported stream falls back to replacing the entire image.
@@ -371,8 +207,16 @@ export async function publishMaintenanceState(bank, candidate, state, message = 
         const bytes = await readFileSnapshot(() => bank.dbHandle.getFile(), 'library database', { bytes: true });
         baseline = await digest(bytes);
         stage = 'preparing a maintenance checkpoint';
-        const { image } = await bank.databaseClient.prepareLibrary(bytes, state === 'align'
-          ? { maintenance_alignment: candidate } : { maintenance_failure: { candidate, state, message } }, baseline);
+        const SQL = await openSqlite();
+        const db = new SQL.Database(bytes);
+        let image;
+        try {
+          db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
+          recordJob(db, candidate, state, message);
+          if (db.exec("PRAGMA foreign_key_check").length) throw new Error("Maintenance checkpoint failed foreign-key validation.");
+          db.run("COMMIT");
+          image = db.export();
+        } finally { db.close(); }
         expected = await digest(image);
         stage = 'writing a maintenance checkpoint';
         await writeCheckpoint(writer, bytes, image);

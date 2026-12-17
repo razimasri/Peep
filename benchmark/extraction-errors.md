@@ -1,5 +1,7 @@
 # Extraction error register
 
+> **Python-era document.** Peep's only engine is now Whiskers in `webui/whiskers/` (registry: `webui/whiskers/versions.js`). Python file names and workflows below refer to the `python-final` tag. Where this conflicts with [AGENTS.md](../AGENTS.md) or the JS code, those win.
+
 Use this record across exam boards, syllabuses, sessions and adapters. Group
 reports by the behaviour that failed. A paper identifier locates evidence and
 must never select a production rule. A passing check only covers its assertions.

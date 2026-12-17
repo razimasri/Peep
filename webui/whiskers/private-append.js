@@ -1,5 +1,6 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
+import { JOB_SCHEMA } from "./maintenance.js";
 import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
@@ -75,13 +76,11 @@ function requireSchema(db, SQL, schema) {
   const reference = new SQL.Database();
   try {
     reference.run(schema);
-    // The reference library creates this auxiliary table on first maintenance.
+    // Maintenance creates this auxiliary table on its first checkpoint.
     if (
       rows(db, "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").length
     ) {
-      reference.run(
-        "CREATE TABLE whiskers_job (\n        document_id INTEGER PRIMARY KEY REFERENCES document(id),\n        signature TEXT NOT NULL,\n        state TEXT NOT NULL CHECK(state IN ('running','failed','succeeded')),\n        attempts INTEGER NOT NULL,\n        message TEXT NOT NULL DEFAULT ''\n    ) STRICT",
-      );
+      reference.run(JOB_SCHEMA);
     }
     if (
       JSON.stringify(definitions(reference)) !== JSON.stringify(definitions(db))
