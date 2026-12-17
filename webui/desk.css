@@ -631,9 +631,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   background: #fff7ed; box-shadow: 0 2px 6px #0001; transition: transform .12s, border-color .12s; }
 .debug-island header { font-size: .8rem; font-weight: 700; color: #9a3412; margin-bottom: .35rem; cursor: grab; user-select: none; }
 .debug-island.over { border-color: #c2410c; transform: scale(1.03); background: #ffedd5; }
-.debug-island-cards { display: flex; flex-wrap: wrap; gap: .5rem; }
+.debug-island-cards { position: relative; }
+.debug-chunk { position: absolute; cursor: grab; border-radius: 2px; }
+.debug-chunk:hover { outline: 2px solid #c2410c; outline-offset: 1px; }
 .debug-island-new { display: grid; place-items: center; min-height: 6rem; color: var(--muted); border-style: dashed; background: transparent; }
-.debug-card { margin: 0; padding: .3rem; background: white; border-radius: 8px; box-shadow: 0 1px 4px #0002; cursor: grab; max-width: 230px; }
-.debug-card canvas { display: block; height: auto; max-width: 100%; }
-.debug-card figcaption { font-size: .72rem; color: var(--muted); margin-top: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.debug-islands.dragging .debug-card { pointer-events: none; }
+.debug-islands.dragging .debug-chunk { pointer-events: none; }

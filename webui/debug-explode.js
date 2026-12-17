@@ -12,17 +12,14 @@ export function explodeView({ scope, children, islands: initial, region, pageCan
   const cards = new Map(children.map(o => [o, card(o)]));
   function card(o) {
     const [x0,y0,x1,y1] = region(o);
-    const node = element("figure", "", "debug-card");
-    const crop = element("canvas");
-    crop.width = Math.max(1, (x1-x0)*scale); crop.height = Math.max(1, (y1-y0)*scale);
-    crop.getContext("2d").drawImage(pageCanvas, x0*scale, y0*scale, crop.width, crop.height, 0, 0, crop.width, crop.height);
-    crop.style.width = Math.min(220, (x1-x0)*1.3) + "px";
-    const caption = element("figcaption", (o.label || o.id).replace(/^[^·]*·\s*/, ""));
+    // A bare rendered chunk of the page; position is set per island in render().
+    const node = element("canvas", "", "debug-chunk");
+    node.width = Math.max(1, (x1-x0)*scale); node.height = Math.max(1, (y1-y0)*scale);
+    node.getContext("2d").drawImage(pageCanvas, x0*scale, y0*scale, node.width, node.height, 0, 0, node.width, node.height);
     node.title = o.label || o.id;
     node.draggable = true;
     node.ondragstart = e => { dragging = { card:o }; e.dataTransfer.setData("text/plain",""); e.stopPropagation(); };
     node.ondragend = () => { dragging = null; board.classList.remove("dragging"); };
-    node.append(crop, caption);
     return node;
   }
   const islandOf = o => islands.find(island => island.members.includes(o));
@@ -54,8 +51,19 @@ export function explodeView({ scope, children, islands: initial, region, pageCan
       handle.title = "Drag onto another island to combine";
       handle.ondragstart = e => { dragging = { island }; e.dataTransfer.setData("text/plain",""); board.classList.add("dragging"); };
       handle.ondragend = () => { dragging = null; board.classList.remove("dragging"); };
+      // Chunks keep their relative page positions inside the island's union box.
       const items = element("div", "", "debug-island-cards");
-      for (const o of island.members) items.append(cards.get(o));
+      const boxes = island.members.map(region);
+      const [l,t] = [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1]))];
+      const [r,b] = [Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
+      const k = Math.min(1.6, 520 / Math.max(1, r-l));
+      Object.assign(items.style, { width: (r-l)*k + "px", height: (b-t)*k + "px" });
+      island.members.forEach((o, i) => {
+        const [x0,y0,x1,y1] = boxes[i], node = cards.get(o);
+        Object.assign(node.style, { left: (x0-l)*k + "px", top: (y0-t)*k + "px",
+          width: (x1-x0)*k + "px", height: (y1-y0)*k + "px" });
+        items.append(node);
+      });
       node.append(handle, items);
       zone(node, island);
       board.append(node);
