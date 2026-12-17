@@ -49,6 +49,25 @@ export async function publish(root, path, blob, sha256) {
   if (await digest(await readFileSnapshot(() => handle.getFile(), `repository file ${path}`)) !== sha256) throw new Error("Repository verification failed: " + path);
 }
 
+// Figures are named by their checksum. Saving them before the database means a
+// failed save leaves only unused files, never a question without its figure.
+export async function publishFigures(root, figures = []) {
+  for (let start = 0; start < figures.length; start += 8)
+    await Promise.all(figures.slice(start, start + 8).map(({ path, bytes, sha256 }) =>
+      publish(root, path, new Blob([bytes], { type: "image/svg+xml" }), sha256)));
+}
+
+// After the save that stopped referring to them. A file left behind is harmless.
+export async function removeFigures(root, paths = []) {
+  for (const path of paths) {
+    if (!/^assets\/figures\/[0-9a-f]{64}\.svg$/.test(path)) throw new Error("Invalid figure path.");
+    try {
+      const directory = await (await root.getDirectoryHandle("assets")).getDirectoryHandle("figures");
+      await directory.removeEntry(path.split("/").at(-1));
+    } catch (error) { if (error.name !== "NotFoundError") console.warn("Unused figure kept: " + path, error); }
+  }
+}
+
 // A distinct export prevents an older cached cleanup implementation from
 // silently ignoring the selection guard.
 export function cleanupSelectedIntake(bank, readStored, documents, paths, checkSelection) {

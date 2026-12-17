@@ -91,6 +91,8 @@ export function revertActivation(db, proof) {
 // replaces. Older content, and regions and figures only it used, are removed;
 // extraction_run rows stay as the record of what ran. The caller has already
 // held papers with approved, annotated, derived or scheme-linked revisions.
+// Returns the paths of figure files the library no longer refers to; the host
+// deletes them after the database is saved.
 export function pruneRevisions(db, proof) {
   // Deleting parents with enforcement on scans unindexed children per row.
   // The caller runs foreign_key_check on the complete image before saving it.
@@ -99,8 +101,8 @@ export function pruneRevisions(db, proof) {
   for (const link of proof.revisions)
     db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?)",
       [link.questionId, link.candidateRevisionId, link.previousRevisionId]);
-  const removed = rows(db, "SELECT count(*) AS n FROM old_revision")[0].n;
-  if (removed) {
+  let figures = [];
+  if (rows(db, "SELECT 1 FROM old_revision LIMIT 1").length) {
     const parts = "(SELECT id FROM old_part)", blocks = "(SELECT id FROM old_block)";
     db.run(`CREATE TEMP TABLE old_part AS SELECT id FROM question_part WHERE revision_id IN (SELECT id FROM old_revision);
       CREATE TEMP TABLE old_block AS SELECT id,asset_file_id FROM content_block WHERE part_id IN ${parts};
@@ -130,16 +132,18 @@ export function pruneRevisions(db, proof) {
       rows(db, `PRAGMA main.foreign_key_list("${name}")`).filter(key => key.table === parent)
         .map(key => ` AND id NOT IN (SELECT "${key.from}" FROM main."${name}" WHERE "${key.from}" IS NOT NULL)`)).join("");
     db.run("DELETE FROM source_region WHERE id IN (SELECT id FROM old_region)" + unused("source_region"));
-    // Only bytes captured into the database; never originals or repository files.
-    db.run(`DELETE FROM old_file WHERE id NOT IN (SELECT file_id FROM file_content)
-        OR id IN (SELECT id FROM local_file WHERE media_type NOT LIKE 'image/%');
-      DELETE FROM old_file WHERE NOT (1${unused("local_file", "file_content")});
-      DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file);
+    // Only captured figures; never originals or other repository files.
+    db.run(`DELETE FROM old_file WHERE id NOT IN (SELECT id FROM local_file
+        WHERE media_type LIKE 'image/%' AND relative_path LIKE 'assets/figures/%');
+      DELETE FROM old_file WHERE NOT (1${unused("local_file", "file_content")})`);
+    figures = rows(db, `SELECT relative_path AS path FROM local_file WHERE id IN (SELECT id FROM old_file)
+      AND id NOT IN (SELECT file_id FROM file_content)`).map(row => row.path);
+    db.run(`DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file);
       DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
       DROP TABLE old_file; DROP TABLE old_region; DROP TABLE old_block; DROP TABLE old_part`);
   }
   db.run("DROP TABLE old_revision; COMMIT; PRAGMA foreign_keys=ON");
-  return removed;
+  return figures;
 }
 
 // retained: the replaced revisions, the only earlier content an activated image keeps.

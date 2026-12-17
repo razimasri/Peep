@@ -12,8 +12,8 @@ Deterministic extraction is the routine path at corpus scale.
 | --- | --- |
 | The teacher's examination archive | Input. Copy selected material into the library. |
 | `import/` | Managed intake. A failed import can be retried from these copies. Verified intake copies are removed after the library commit. |
-| `database/bank.sqlite` | Catalogue, extracted content, figures and other extracted assets, diagnostics, maintenance failures and revision history. Extracted bytes are keyed by `local_file` and stored in `file_content`. |
-| `repository/` | Original source documents. Back up this folder with the database. |
+| `database/bank.sqlite` | Catalogue, extracted content, diagnostics, maintenance failures and revision history. Libraries from before figure files also hold figure bytes in `file_content`; these stay readable. |
+| `repository/` | Original source documents, and figures in `assets/figures/` named by their SHA-256. Back up this folder with the database: questions need both. |
 | Worker memory | Whiskers builds each document in a private SQLite image. Closing a tab abandons unfinished work. |
 | Browser profile | Reconnect handles, view preferences and the disposable intake check cache. |
 | Static website cache | Application code, fonts and vendored runtimes. Local documents stay on the device. |
@@ -40,9 +40,10 @@ Each follows the same steps:
 3. Under the Web Lock `peep-library:<bank>`, open an exclusive writable stream,
    check for SQLite sidecars, confirm the database still matches the baseline,
    and re-verify the original in `repository/`.
-4. Write the candidate and close the stream (the commit point), then confirm
+4. Save new figure files, which are harmless if the next step fails. Write the
+   candidate and close the stream (the commit point), then confirm
    the saved bytes match the candidate. Only then remove the intake copy and
-   reload the view.
+   reload the view. Figure files that only a removed revision used are then deleted.
 5. A failure before close leaves the previous database. If the outcome of
    close is uncertain, Peep reports it and requires reopening the library
    before further writes.

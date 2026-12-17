@@ -7,6 +7,9 @@ import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
 import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
 
+// Content-addressed, so a path always names the same bytes.
+const FIGURE_PATH = /^assets\/figures\/[0-9a-f]{64}\.svg$/;
+
 const order = [
   "local_file",
   "document",
@@ -229,7 +232,8 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     throw new Error("Source path does not match its identity.");
   const assets = new Map(result.assets.map((asset) => [asset.path, asset]));
   const ids = target ? reconcile(db, target, records) : new Map(),
-    paths = Object.create(null);
+    paths = Object.create(null),
+    figures = [];
   const prior = new Map(target?.questions.map(q => [q.id, q]));
   const reusedRegions = new Set(target && [
     ...records.document_cover_code.map(c => c.source_region_id),
@@ -282,18 +286,13 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
             (await digest(bytes)) !== row.sha256
           )
             throw new Error("Invalid asset content.");
-          db.run(
-            "INSERT OR IGNORE INTO file_content(file_id,content) VALUES (?,?)",
-            [newId, bytes],
-          );
-          if (
-            !rows(
-              db,
-              "SELECT 1 FROM file_content WHERE file_id=? AND content=?",
-              [newId, bytes],
-            ).length
-          ) {
-            throw new Error("Stored asset conflicts with extraction.");
+          // Older libraries hold figure bytes in the database. New ones are
+          // files in repository/, which the host saves before the database.
+          const stored = rows(db, "SELECT content=? AS same FROM file_content WHERE file_id=?", [bytes, newId])[0];
+          if (stored && !stored.same) throw new Error("Stored asset conflicts with extraction.");
+          if (!stored) {
+            if (!FIGURE_PATH.test(file.relative_path)) throw new Error("Unexpected figure path.");
+            figures.push({ path: file.relative_path, sha256: row.sha256, bytes });
           }
         }
       } else newId = appendRow(db, table, row);
@@ -301,7 +300,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     }
   }
   const documentId = ids.get("document").get(records.document[0].id);
-  if (target) return { documentId, paths, runId: ids.get("extraction_run").get(records.extraction_run[0].id) };
+  if (target) return { documentId, paths, figures, runId: ids.get("extraction_run").get(records.extraction_run[0].id) };
   // This entry point receives a basename, not an intake path or ZIP member.
   db.run(
     "INSERT OR IGNORE INTO document_occurrence " +
@@ -331,7 +330,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     metadata.paper,
     metadata.timezone ?? "",
   ]);
-  return { documentId, paths };
+  return { documentId, paths, figures };
 }
 
 // Initial appends create new questions. Review candidates must instead
@@ -383,7 +382,7 @@ export function preparePrivateRevisionActivation(image, data, filename, adapters
 
 // Make the checked replacement active in the same open private image.
 function activateRevision(db, proof, target, reviewed) {
-  pruneRevisions(db, proof);
+  const removedFigures = pruneRevisions(db, proof);
   db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   for (const link of proof.revisions) {
     db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
@@ -402,6 +401,7 @@ function activateRevision(db, proof, target, reviewed) {
     throw new Error("Revision activation pointer validation failed.");
   validate(db);
   db.run("COMMIT");
+  return removedFigures;
 }
 
 async function prepareCandidate(
@@ -466,7 +466,7 @@ async function prepareCandidate(
     db.run("COMMIT");
     if (activation) {
       checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
-      activateRevision(db, run, target, activation.reviewed);
+      appended.removedFigures = activateRevision(db, run, target, activation.reviewed);
     }
     const candidate = db.export();
     // Export reopens the exact bytes it returned, so this checks what is saved.

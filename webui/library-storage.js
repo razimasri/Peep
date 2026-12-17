@@ -1,4 +1,4 @@
-import { cleanupSelectedIntake, inspectOriginal, publish } from "./repository.js";
+import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from "./repository.js";
 import { digest } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
@@ -100,6 +100,7 @@ async function initialAppend(bank, client, source, options, signal, save) {
         await publish(repository, proof.sourcePath, input, sha256);
       }
       checkSelection();
+      await publishFigures(repository, candidate.figures);
       await writeImage(writer, candidate.image);
       candidate.image = null;
       await inspect(true);

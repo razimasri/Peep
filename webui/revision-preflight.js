@@ -2,7 +2,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { checkSidecars, confirmJsPublication, libraryChanged, readLibrary, writeImage } from "./library-storage.js";
 import { openSqlite } from "./peep-folders.js";
-import { inspectOriginal } from "./repository.js";
+import { inspectOriginal, publishFigures, removeFigures } from "./repository.js";
 import { digest } from "./ui.js";
 import { checkRevisionActivation, revertActivation } from "./whiskers/reconciliation.js";
 
@@ -142,6 +142,7 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
   onPhase("Saving");
   return navigator.locks.request("peep-library:" + id, signal ? { signal } : {}, async () => {
     checkSelection();
+    const repository = await handle.getDirectoryHandle("repository");
     const writer = await dbHandle.createWritable({ mode: "exclusive" });
     try {
       await checkLibrary();
@@ -154,6 +155,7 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
       }
       // The worker validated these exact candidate bytes against this exact
       // baseline, so matching both hashes makes repeating its checks redundant.
+      await publishFigures(repository, candidate.figures);
       await writeImage(writer, candidate.image);
       candidate.image = null;
       if (await libraryChanged(dbHandle, baseline.file, proof.baselineSha256))
@@ -171,6 +173,7 @@ async function prepareRevision(bank, source, options, signal, save, visibleQuest
       if (error.name === "PublicationUnknown") reopenRequired.add(bank);
       throw error;
     }
+    await removeFigures(repository, candidate.removedFigures).catch(() => {});
     const saved = { status: "saved", documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
