@@ -155,7 +155,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const a = boxes[i], b = boxes[j], gap = 10/k;
       if (!a || !b || a[2]+gap < b[0] || b[2]+gap < a[0] || a[3]+gap < b[1] || b[3]+gap < a[1]) continue;
       let dx = (b[0]+b[2]-a[0]-a[2])/2, dy = (b[1]+b[3]-a[1]-a[3])/2;
-      const n = Math.hypot(dx,dy) || 1, push = .25 / k;
+      // Groups yield freely while anything is being dragged; they repel once released.
+      const n = Math.hypot(dx,dy) || 1, push = (drag ? 0 : .25) / k;
       dx /= n; dy /= n;
       for (const [g, s] of [[groups[i],-1],[groups[j],1]]) if (drag?.group !== g) { g.vx += dx*push*s; g.vy += dy*push*s; }
     }
