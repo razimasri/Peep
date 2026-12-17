@@ -322,6 +322,40 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .actions-inline .source-link button { margin: 0; }
 .debugger-dialog { width: min(90vw, 900px); max-height: 90vh; }
 .debugger-dialog canvas { display: block; }
+.debugger-dialog .dialog-body { grid-template-columns: minmax(0, 1fr); }
+.source-inspector { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+.source-inspector :is(button, input, select), .debug-popup :is(button, input, select) { font-size: .88rem; }
+.source-inspector input[type=number] { width: 5rem; }
+.source-inspector > p, .debug-hint { font-size: .84rem; color: var(--muted); overflow-wrap: anywhere; }
+.debug-hint { margin-top: .35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debug-legend { display: flex; flex-wrap: wrap; gap: .2rem .85rem; margin-top: .4rem; font-weight: 700; }
+.debug-tools button[aria-pressed=true] { background: var(--accent-wash); border-color: var(--orange); }
+.source-viewport { overflow: auto; max-height: 62vh; background: var(--sidebar); border: 1px solid var(--line); }
+.source-viewport > div { position: relative; margin: auto; overflow: hidden; }
+.source-page { position: absolute; top: 50%; left: 50%; background: white; }
+.source-page canvas, .debug-targets { position: absolute; inset: 0; width: 100%; height: 100%; }
+.source-ink { pointer-events: none; }
+.debug-targets button, .debug-targets button:hover:not(:disabled) {
+  position: absolute; padding: 0; min-width: 5px; min-height: 5px; border: 0;
+  border-radius: 0; background: transparent; cursor: pointer;
+}
+.debug-targets.tracing { cursor: crosshair; touch-action: none; }
+.debug-targets.tracing button { pointer-events: none; }
+.debug-trace { position: absolute; border: 1px dashed var(--orange-dark); background: #fa781024; pointer-events: none; }
+.debug-popup {
+  position: fixed; inset: auto; margin: 0; width: min(21rem, 100vw - 16px); max-height: min(80vh, 38rem);
+  padding: .8rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--paper);
+  color: var(--ink); box-shadow: 0 6px 30px #24150238; font-size: .86rem; overflow-wrap: anywhere;
+}
+.debug-popup h3 { max-height: 4em; overflow: auto; }
+.debug-popup small { color: var(--muted); }
+.debug-popup > label, .debug-popup .actions { display: flex; align-items: center; gap: .4rem; margin-top: .45rem; }
+.debug-popup > label > :is(select,input) { flex: 1; width: 50%; min-height: 1.9rem; padding: .2rem .4rem; }
+.debug-popup fieldset { display: grid; grid-template-columns: 1fr 1fr; margin: .4rem 0; padding: .35rem; border: 1px solid var(--line); }
+.debug-popup input[type=checkbox] { vertical-align: middle; }
+.debug-matches { max-height: 43vh; overflow: auto; }
+.debug-matches label { display: block; padding: .35rem; border-bottom: 1px solid var(--line); }
+.debug-matches label:hover, .debug-matches label:focus-within { background: var(--accent-wash); }
 .extraction-version-row {
   display: inline-flex;
   align-items: center;

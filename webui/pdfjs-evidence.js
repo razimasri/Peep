@@ -239,7 +239,7 @@ async function collectPageEvidence(page, { canvas = document.createElement("canv
   return evidence;
 }
 
-function unpackPath(commands) {
+export function unpackPath(commands) {
   const segments = [];
   for (let index = 0; index < commands.length;) {
     const op = commands[index++];

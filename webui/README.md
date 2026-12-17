@@ -33,16 +33,33 @@ Closing without replacement discards it. Choose a question and, in developer mod
 question**. Identity/protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
 
-In **Settings → Developer mode** (or `?developer=1`), open a question's source debugger and
-expand **Extraction corrections · development only**. Choose saved objects or
-raw text/path/image evidence, select one or more objects (highlighted on the
-source page), and record classification, a group name, intended owner and/or
-inclusion/exclusion with a rationale. Selection spans object filters on one page;
+In **Settings → Developer mode** (or `?developer=1`), open a question's source debugger.
+The question overlay colours PDF.js glyphs and lines by their position in saved
+regions. This is a spatial comparison, not proof of extractor ownership. Missing
+glyph outlines use ink underlines when bounds exist. Toggle **Bounding boxes**
+for region boundaries; answer spaces always retain numbered outlines.
+
+Hover or focus to see a group. Click or press Enter to edit one object, choosing
+among overlapping targets if needed. Check multiple roles (e.g. MCQ answer and
+Diagram), choose or type a group, clear it to ungroup, and optionally record an
+owner, reason or discard intent. **Apply draft** records the change; Escape
+dismisses the popup. **Undo** reverses the last recorded change across pages.
+
+**Raw evidence** exposes individual PDF.js text runs, paths and images.
+**Trace to recover** searches discarded regions and raw evidence even when hidden.
+Drag in either direction; partial intersections and edge contacts count. Review
+matches before including them: bounds can overmatch, and raw marks may already
+be represented in the saved question. Tracing never crops or deletes originals.
+
+Expand **Extraction corrections · development only** for filtered bulk edits
+and diagnostics. Bulk classification replaces all roles with the chosen role.
+Selection spans object filters on one page;
 **Clear selection** deselects without deleting intent. Changing pages clears
 selection but retains recorded corrections across pages. Blank fields mean
 unchanged; remove selected corrections to reset them.
 
-The verbose diagnostics include original evidence, PDF identity, geometry,
+The version 2 diagnostics include original evidence, PDF identity, geometry,
+recovery traces, role arrays (plus the legacy single classification when applicable),
 revision provenance and expected relationships. Download them before closing
 and share them with the development agent to drive generalisable engine fixes
 and the [difficult-case register](../benchmark/extraction-errors.md). These are

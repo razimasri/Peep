@@ -23,19 +23,21 @@ function savedRegions(revision) {
         "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
       const text = block.runs.map(run => run.text ?? run.latex).join("");
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
+      const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null,
+        choiceMarker: !!block.choice_marker };
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {
         const owners = region.figureOwners;
         add([region], owners ? caption + " · label for #" + owners.join(", #") : caption, color,
-          { partId: part.id, partPath: name, blockId: block.id, kind: block.kind, choice: choice ?? null, figureOwners: owners ?? [] });
+          { ...membership, kind: block.kind, figureOwners: owners ?? [] });
       }
       for (const component of block.components ?? []) {
         if (component.kind === "label" && component.sharedRegion) continue;
-        add([component.region], title + " · " + component.kind, "#a02862", { partId: part.id, blockId: block.id, kind: component.kind });
+        add([component.region], title + " · " + component.kind, "#a02862", { ...membership, kind: component.kind });
       }
       for (const formula of block.formulas ?? [])
-        add([formula.region], title + " · " + formula.latex, "#a02862", { partId: part.id, blockId: block.id, kind: "formula", latex: formula.latex });
+        add([formula.region], title + " · " + formula.latex, "#a02862", { ...membership, kind: "formula", latex: formula.latex });
     }
     for (const block of part.blocks) blockRegion(block);
     for (const choice of part.choices) {
@@ -54,6 +56,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   if (!developerMode) throw new Error("Enable developer mode in Settings to inspect extraction evidence.");
   const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
+  panel.className = "source-inspector";
   const picker = document.createElement("input");
   picker.type = "number";
   picker.min = "1";
@@ -63,113 +66,72 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   const layer = document.createElement("select");
   layer.setAttribute("aria-label", "PDF.js evidence overlay");
   for (const [value, title] of [
+    ["inspect", revision ? "Question overlay" : "Source overlay"],
     ["glyphs", "Glyph origins and bounds"],
     ["paths", "Vector paths"],
     ["operations", "Recorded operation bounds"],
     ["images", "Image positions"],
     ["tables", "Table candidates"],
-    revision ? ["saved", "Saved question revision"] : ["structure", "Partial JS question structure"],
+    ...(!revision ? [["structure", "Partial JS question structure"]] : []),
     ["none", "Original only"],
   ])
     layer.add(new Option(title, value));
-  if (saved) layer.value = "saved";
   const download = document.createElement("button");
   download.textContent = "Download page evidence";
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   const view = document.createElement("div");
-  view.style.position = "relative";
-  view.style.width = "fit-content";
-  view.style.maxWidth = "100%";
+  view.className = "source-page";
+  const viewport = document.createElement("div");
+  viewport.className = "source-viewport";
+  const frame = document.createElement("div");
+  viewport.append(frame); frame.append(view);
   const overlay = document.createElement("canvas");
-  Object.assign(overlay.style, {
-    position: "absolute",
-    inset: "0",
-    width: "100%",
-    height: "100%",
-    pointerEvents: "none",
-  });
-  panel.append(label, " ", layer, " ", download, status, view);
-  const key = document.createElement("ol");
-  key.setAttribute("aria-label", "Saved evidence regions");
-  if (saved) panel.append(key);
-
-  let pdf,
-    evidence,
-    canvas,
-    preview,
-    stopped = false,
-    selectedRegion = null;
-  let correctionBoxes = [];
-  const corrections = developerMode ? debugCorrections(file, revision, boxes => {
-    correctionBoxes = boxes; draw(false);
-  }) : null;
-  if (corrections) panel.append(corrections.panel);
-  function drawCorrections(ctx) {
-    ctx.save(); ctx.strokeStyle = "#d02a75"; ctx.lineWidth = 3;
-    ctx.fillStyle = "rgba(208,42,117,0.15)";
-    for (const box of correctionBoxes) {
-      if (box.length !== 4 || !box.every(Number.isFinite)) continue;
-      const [x,y,right,bottom] = box;
-      ctx.fillRect(x,y,right-x,bottom-y); ctx.strokeRect(x,y,right-x,bottom-y);
-    }
-    ctx.restore();
-  }
-  function draw(rebuildKey = true) {
+  overlay.className = "source-ink";
+  const zoom = document.createElement("select");
+  zoom.setAttribute("aria-label", "Page zoom");
+  for (const value of [0, 75, 100, 125, 150, 200, 300])
+    zoom.add(new Option(value ? value + "%" : "Fit width", value));
+  const rotate = document.createElement("button");
+  rotate.type = "button"; rotate.textContent = "Rotate ↻";
+  let turn = 0;
+  function resize() {
     if (!evidence) return;
+    const { width, height } = overlay;
+    const scale = Number(zoom.value) / 100 || viewport.clientWidth / (turn % 2 ? height : width);
+    const w = width * scale, h = height * scale;
+    frame.style.width = (turn % 2 ? h : w) + "px";
+    frame.style.height = (turn % 2 ? w : h) + "px";
+    view.style.width = w + "px"; view.style.height = h + "px";
+    view.dataset.turn = turn;
+    view.style.transform = "translate(-50%, -50%) rotate(" + turn * 90 + "deg)";
+  }
+  zoom.onchange = resize;
+  rotate.onclick = () => { turn = (turn + 1) % 4; resize(); };
+  const observer = new ResizeObserver(resize);
+  observer.observe(viewport);
+  const toolbar = document.createElement("div");
+  toolbar.className = "actions";
+  toolbar.append(label, layer, zoom, rotate, download);
+  let pdf, evidence, canvas, preview, stopped = false, limitations = "";
+  const corrections = debugCorrections(file, revision, view, overlay);
+  panel.addEventListener("keydown", corrections.escape);
+  panel.append(toolbar, corrections.toolbar, status, viewport, corrections.panel);
+  function draw() {
+    if (!evidence) return;
+    const interactive = layer.value === "inspect";
+    const overview = saved ? revision.run.importer_name + " · revision " + revision.revision +
+      " · pages " + ([...saved.pages.keys()].sort((a,b) => a-b).join(", ") || "unavailable") +
+      " · " + (saved.pages.get(evidence.number)?.length ?? 0) + " saved regions" : "";
+    status.textContent = [overview, limitations, ...evidence.missing,
+      saved?.missing.length ? "Missing bounds: " + saved.missing.join("; ") : ""].filter(Boolean).join(" · ");
+    corrections.show(interactive);
+    if (interactive) return;
     const ctx = overlay.getContext("2d");
     ctx.clearRect(0, 0, overlay.width, overlay.height);
-    ctx.strokeStyle = "#d02a75";
-    ctx.fillStyle = ctx.strokeStyle;
+    ctx.strokeStyle = ctx.fillStyle = "#d02a75";
     ctx.lineWidth = 0.75;
-    const box = ([x, y, right, bottom]) =>
-      ctx.strokeRect(x, y, right - x, bottom - y);
-    if (saved) {
-      if (rebuildKey) key.replaceChildren();
-      const regions = saved.pages.get(evidence.number) ?? [];
-      const overview = revision.run.importer_name + " · revision ID " + revision.revision +
-        " · pages " + ([...saved.pages.keys()].sort((a,b) => a-b).join(", ") || "unavailable");
-      status.textContent = layer.value === "saved"
-        ? overview + (regions.length ? " · " + regions.length + " saved regions" : " · No saved regions on this page.") +
-          (saved.missing.length ? " Missing source bounds: " + saved.missing.join("; ") : "")
-        : "Unrotated source page. " + evidence.missing.join("; ");
-      if (layer.value === "saved") {
-        for (const [index, region] of regions.entries()) {
-          ctx.strokeStyle = ctx.fillStyle = region.color;
-          box(region.box);
-          const [x, y] = region.box;
-          ctx.fillText(String(index + 1), Math.max(0, x - 14), y + 8);
-          if (rebuildKey) {
-            const item = document.createElement("li");
-            const select = document.createElement("button");
-            select.type = "button";
-            select.textContent = region.label;
-            select.setAttribute("aria-label", "Highlight region " + (index + 1) + ": " + region.label);
-            select.addEventListener("click", () => {
-              selectedRegion = selectedRegion === index ? null : index;
-              draw(false);
-            });
-            item.append(select);
-            key.append(item);
-          }
-          key.children[index]?.firstChild.setAttribute("aria-pressed", String(selectedRegion === index));
-        }
-        const selected = regions[selectedRegion];
-        if (selected) {
-          ctx.save();
-          ctx.fillStyle = "rgba(255, 193, 7, 0.3)";
-          const [x, y, right, bottom] = selected.box;
-          ctx.fillRect(x, y, right - x, bottom - y);
-          ctx.strokeStyle = "#111";
-          ctx.lineWidth = 3;
-          box(selected.box);
-          ctx.restore();
-          status.textContent += " · Selected region " + (selectedRegion + 1) + ": " + selected.label;
-        }
-        drawCorrections(ctx);
-        return;
-      }
-    }
+    const box = ([x,y,right,bottom]) => ctx.strokeRect(x,y,right-x,bottom-y);
     if (layer.value === "structure" && evidence.structure) {
       const number = Number(picker.value);
       for (const part of evidence.structure.parts) {
@@ -239,14 +201,11 @@ export function pdfjsInspection(file, initialPage, revision = null) {
         ctx.restore();
       }
     }
-    drawCorrections(ctx);
   }
 
   async function inspect() {
-    correctionBoxes = [];
-    selectedRegion = null;
-    key.replaceChildren();
-    picker.disabled = download.disabled = true;
+    corrections.clearPage();
+    layer.disabled = picker.disabled = download.disabled = true;
     evidence = null;
     view.replaceChildren();
     status.textContent = "Collecting PDF.js page evidence…";
@@ -278,28 +237,22 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       evidence = result;
       overlay.width = canvas.width;
       overlay.height = canvas.height;
-      canvas.style.maxWidth = "100%";
-      canvas.style.height = "auto";
-      view.replaceChildren(canvas, overlay);
-      corrections?.setPage(number, saved?.pages.get(number), result);
-      status.textContent =
-        "Unrotated source page. " +
-        (result.missing.length
-          ? "Not captured: " + result.missing.join("; ")
-          : "");
+      view.replaceChildren(canvas, overlay, corrections.layer);
+      turn = ((Math.round(result.rotation / 90) % 4) + 4) % 4;
+      limitations = corrections.setPage(number, saved?.pages.get(number), result);
+      resize();
       draw();
       download.disabled = false;
     } catch (error) {
       if (!stopped)
         status.textContent = "PDF.js inspection failed: " + error.message;
     } finally {
-      picker.disabled = false;
+      layer.disabled = picker.disabled = false;
     }
   }
 
   picker.addEventListener("change", () => void inspect());
   layer.addEventListener("change", async () => {
-    selectedRegion = null;
     if (layer.value !== "structure" || preview || !pdf) {
       draw();
       return;
@@ -341,6 +294,8 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     panel,
     close() {
       stopped = true;
+      observer.disconnect();
+      corrections.clearPage();
       void pdf?.close().catch(() => {});
     },
   };
