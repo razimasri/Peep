@@ -33,7 +33,9 @@ Closing without replacement discards it. Choose a question and, in developer mod
 question**. Identity/protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
 
-In **Settings → Developer mode** (or `?developer=1`), open a question's source debugger.
+The debugger is enabled by default in this testing alpha. Open a question's source
+debugger directly. Turn it off in **Settings → Developer mode** (`?developer=0`);
+turn it back on there or with `?developer=1`.
 The question overlay colours PDF.js glyphs and lines by their position in saved
 regions. This is a spatial comparison, not proof of extractor ownership. Missing
 glyph outlines use ink underlines when bounds exist. Toggle **Bounding boxes**

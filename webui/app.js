@@ -797,7 +797,7 @@ $("developer-mode").onchange = () => {
   }
   const url = new URL(location.href);
   if ($("developer-mode").checked) url.searchParams.set("developer", "1");
-  else url.searchParams.delete("developer");
+  else url.searchParams.set("developer", "0");
   location.assign(url);
 };
 const explorer = createQuestionExplorer({ preview, clearPreview });

@@ -24,9 +24,10 @@ root URL (refresh if cached); an existing release tab intentionally stays on its
 old build. No service worker is installed. GitHub Pages controls HTTP cache headers.
 
 Local smoke can serve `generated` and open `/pages/` to exercise a repository-like
-prefix. Developer mode is `?developer=1` or the explicit Settings checkbox (reloads
-the page). Debugger, correction drafts, verbose exports and routing overrides are
-hidden outside that mode. Engine selection does not depend on host or query.
+prefix. Developer mode, including the debugger, is enabled by default for this
+testing alpha. The Settings checkbox reloads the page; `?developer=0` disables it
+and `?developer=1` enables it. Correction drafts, verbose exports and routing
+overrides are hidden when disabled. Engine selection does not depend on host or query.
 
 ## Libraries and limits
 
