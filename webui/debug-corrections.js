@@ -1,6 +1,7 @@
 import { debugOverlay } from "./debug-overlay.js";
 import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
+import { mathElement } from "./math.js";
 import { button, digest, element } from "./ui.js";
 
 // Development intent records, never extraction records or publication input.
@@ -43,24 +44,32 @@ export function debugCorrections(file, revision, view, canvas) {
   output.setAttribute("aria-label", "Verbose correction diagnostics");
   output.style.width = "100%";
   const objects = new Map(), corrections = new Map(), selected = new Set(), history = [], captures = new Map();
+  const merges = new Map();
   let page = null, current = [];
   const identity = digest(file).then(sha256 => ({ filename: file.name, byteCount: file.size, sha256 }));
   // Attach rejection handling immediately; export reports the failure too.
   identity.catch(error => { status.textContent = "Source identity unavailable: " + error.message; });
-  function update() {
-    output.value = JSON.stringify({
-      format: "peep-extraction-intent", version: 2, developmentOnly: true,
+  function payload(includeHistory = false) {
+    const edits = [...corrections.values()];
+    const operations = [...merges.values()];
+    const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex)]);
+    return JSON.stringify({
+      format: "peep-extraction-intent", version: 3, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
       interpretation: "Human expectations, not approved extraction. Raw PDF.js IDs are local to this capture; locate by digest, page, geometry and original evidence. Do not generate paper-specific extraction rules.",
-      corrections: [...corrections.values()], history,
-      pageCaptures: [...captures.values()],
+      corrections: edits, operations,
+      originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex)),
+      pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex)),
+      ...(includeHistory ? { history } : {}),
     }, null, 2);
   }
+  function update() { output.value = payload(); }
   let sourceIdentity;
   identity.then(value => { sourceIdentity = value; update(); }).catch(() => {});
   function render() {
+    merge.disabled = !mergeSources();
     selection.textContent = selected.size + " objects selected across object filters on this page.";
     list.replaceChildren();
     if (!panel.open) return;
@@ -72,6 +81,7 @@ export function debugCorrections(file, revision, view, canvas) {
       check.checked = selected.has(object.id);
       check.addEventListener("change", () => {
         if (check.checked) selected.add(object.id); else selected.delete(object.id);
+        merge.disabled = !mergeSources();
         overlay.refresh();
         selection.textContent = selected.size + " objects selected across object filters on this page.";
         status.textContent = selected.size + " objects selected; " + corrections.size + " recorded corrections.";
@@ -113,22 +123,30 @@ export function debugCorrections(file, revision, view, canvas) {
   }
   function describe(o, message) {
     hint.textContent = message || (o ? [o.label, state(o).group, state(o).inclusion].filter(Boolean).join(" · ") :
-      "Session draft: " + corrections.size + " · Hover for group, click to edit one object. Download before closing.");
+      "Session draft: " + (corrections.size + merges.size) + " · Hover for group, click to edit one object. Copy before closing.");
   }
-  const overlay = debugOverlay({ view, canvas, state, edit: editObject, recover, describe });
+  const multi = check("Select multiple objects", false);
+  const overlay = debugOverlay({
+    view, canvas, state, recover, describe,
+    isMerged: id => [...merges.values()].some(op => op.sourceObjectIds.includes(id)),
+    edit(o, overlaps, anchor) {
+      if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);
+      if (selected.has(o.id)) selected.delete(o.id); else selected.add(o.id);
+      overlay.select(o);
+      render();
+    },
+  });
   const undo = button("Undo", () => {
     const previous = undoStack.pop();
     if (!previous) return;
-    for (const [id, record] of previous) {
-      if (record) corrections.set(id, record); else corrections.delete(id);
-    }
-    history.push({ action:"undo", ids:previous.map(([id]) => id) });
+    previous();
+    history.push({ action:"undo" });
     changed();
   });
   undo.disabled = true;
   function changed() {
     undo.disabled = !undoStack.length;
-    update(); render(); overlay.refresh(); describe(null);
+    update(); render(); renderMerges(); overlay.refresh(); describe(null);
     status.textContent = corrections.size + " object corrections in this draft.";
   }
   function record(ids, intent) {
@@ -137,7 +155,12 @@ export function debugCorrections(file, revision, view, canvas) {
   function recordChanges(changes) {
     const ids = changes.map(([id]) => id);
     if (!ids.length) return;
-    undoStack.push(ids.map(id => [id, corrections.get(id)]));
+    const previous = ids.map(id => [id, corrections.get(id)]);
+    undoStack.push(() => {
+      for (const [id, record] of previous) {
+        if (record) corrections.set(id, record); else corrections.delete(id);
+      }
+    });
     for (const [id,intent] of changes) {
       if (!intent) { corrections.delete(id); continue; }
       const expected = { ...corrections.get(id)?.expected, ...intent };
@@ -151,6 +174,74 @@ export function debugCorrections(file, revision, view, canvas) {
     }
     history.push({ action: "record", changes });
     changed();
+  }
+  function mergeSources() {
+    if (selected.size < 2) return null;
+    const sources = [...selected].map(id => objects.get(id));
+    const used = new Set([...merges.values()].flatMap(op => op.sourceObjectIds));
+    return sources.every(o => o?.pageIndex === page && o.original.kind !== "part" && !used.has(o.id))
+      ? sources : null;
+  }
+  const merge = button("Merge as LaTeX", () => {
+    const sources = mergeSources();
+    if (sources) editMerge(sources);
+  });
+  merge.disabled = true;
+  const mergedList = element("div", "", "debug-merged");
+  function renderMerges() {
+    mergedList.replaceChildren();
+    for (const op of merges.values()) {
+      if (op.result.pageIndex !== page) continue;
+      const row = element("div", "", "actions");
+      row.append(element("span", "Merged maths draft:"), mathElement(op.result.latex), button("Edit merged LaTeX…", () =>
+        editMerge(op.sourceObjectIds.map(id => objects.get(id)), op)));
+      mergedList.append(row);
+    }
+  }
+  function editMerge(sources, previous) {
+    closePopup();
+    const dialog = element("dialog");
+    const body = element("div", "", "dialog-body");
+    dialog.setAttribute("aria-label", "Merge as LaTeX");
+    const input = element("textarea");
+    input.rows = 3;
+    input.value = previous?.result.latex ?? "";
+    input.placeholder = String.raw`\frac{numerator}{denominator}`;
+    const preview = element("div");
+    const label = element("label", "LaTeX expression");
+    label.append(input);
+    const list = element("ul");
+    for (const source of sources) list.append(element("li", source.label || source.id));
+    const save = button(previous ? "Save LaTeX" : "Merge into one maths object", () => {
+      const id = previous?.result.id ?? "maths:" + crypto.randomUUID();
+      const boxes = sources.map(o => state(o).box ?? o.box).filter(box => box?.length === 4 && box.every(Number.isFinite));
+      const box = boxes.length ? [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
+        Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))] : null;
+      const operation = {
+        type: "merge-as-latex", sourceObjectIds: sources.map(o => o.id),
+        result: { id, pageIndex: page, kind: "latex", roles: ["formula","latex"], latex: input.value.trim(), box },
+      };
+      undoStack.push(() => previous ? merges.set(id,previous) : merges.delete(id));
+      merges.set(id, operation);
+      history.push({ action:"merge-as-latex", operation });
+      selected.clear(); changed(); dialog.close();
+    });
+    save.className = "primary";
+    function refreshPreview() {
+      const latex = input.value.trim();
+      const rendered = latex && mathElement(latex, { display:true });
+      const valid = rendered && !rendered.classList.contains("math-unavailable");
+      preview.replaceChildren(valid ? rendered : element("p", latex ? "Could not preview this LaTeX." : "Enter LaTeX to preview the result."));
+      save.disabled = !valid;
+    }
+    input.oninput = refreshPreview;
+    body.append(element("h2", "Merge as LaTeX"), list, label, preview, save, button("Cancel", () => dialog.close()));
+    dialog.append(body);
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    refreshPreview();
+    dialog.showModal();
+    input.focus();
   }
   function closePopup() { if (popup.matches(":popover-open")) popup.hidePopover(); }
   function showPopup(rect) {
@@ -311,22 +402,38 @@ export function debugCorrections(file, revision, view, canvas) {
   const download = button("Download correction diagnostics", async () => {
     try {
       sourceIdentity = await identity; update();
-      const url = URL.createObjectURL(new Blob([output.value], { type: "application/json" }));
+      const url = URL.createObjectURL(new Blob([payload(includeHistory.firstChild.checked)], { type: "application/json" }));
       const link = document.createElement("a"); link.href = url;
       link.download = file.name.replace(/\.pdf$/i, "") + "-extraction-intent.json";
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { status.textContent = "Cannot export diagnostics: " + error.message; }
   });
-  overlay.tools.append(undo, download);
+  const includeHistory = check("Include edit history in exports", false);
+  const copyStatus = element("span");
+  copyStatus.setAttribute("role", "status");
+  const copy = button("Copy all corrections", async () => {
+    try {
+      // Identity is already resolved before enabling the button, preserving the click gesture.
+      await navigator.clipboard.writeText(payload(includeHistory.firstChild.checked));
+      copyStatus.textContent = "Corrections copied.";
+    } catch (error) {
+      copyStatus.textContent = "Could not copy corrections: " + error.message;
+    }
+  });
+  copy.disabled = true;
+  identity.then(() => { copy.disabled = false; }).catch(() => {
+    copyStatus.textContent = "Cannot copy: document identity unavailable.";
+  });
+  overlay.tools.append(multi, merge, undo, copy, download, copyStatus);
   const legend = element("small","","debug-legend");
   for (const [title,color] of [["Text","#075ca8"],["Choices","#7135ac"],["Artwork","#bd5312"],
     ["Raw","#657384"],["Group · dashed","#995000"],["Selection · solid","#bd175e"],["× Discard","#995350"]]) {
     const entry = element("span",title);
     entry.style.color = color; legend.append(entry);
   }
-  toolbar.append(overlay.tools,legend,hint,popup);
+  toolbar.append(overlay.tools,legend,hint,mergedList,popup);
   toolbar.hidden = true;
-  panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, status, output);
+  panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const escape = event => {
     if (event.key !== "Escape") return;
     if (popup.matches(":popover-open")) closePopup();
@@ -345,7 +452,7 @@ export function debugCorrections(file, revision, view, canvas) {
     },
     setPage(number, saved, evidence) {
       page = number - 1; current = []; selected.clear();
-      captures.set(page, { pageIndex: page, missing: evidence.missing, fonts: evidence.fonts,
+      captures.set(page, { pageIndex: page, missing: evidence.missing, fonts: evidence.fonts, outlines: evidence.outlines,
         objectCounts: { saved: saved?.length ?? 0, text: evidence.textRuns?.length ?? 0,
           path: evidence.paths?.length ?? 0, image: evidence.images?.length ?? 0 } });
       function add(source, values) {
@@ -390,7 +497,7 @@ export function debugCorrections(file, revision, view, canvas) {
       }));
       if (!saved?.length && scope.value === "saved") scope.value = "text";
       const limitations = overlay.setPage(current,evidence,selected);
-      render(); update();
+      render(); renderMerges(); update();
       return limitations;
     }
   };

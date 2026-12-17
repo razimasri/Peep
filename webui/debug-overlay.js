@@ -87,7 +87,7 @@ function geometry(objects, evidence) {
   return { ink, marks };
 }
 
-export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
+export function debugOverlay({ view, canvas, state, edit, recover, describe, isMerged }) {
   const layer = element("div", "", "debug-targets");
   const trace = element("div", "", "debug-trace");
   trace.hidden = true;
@@ -198,8 +198,8 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
       const edited = state(o).box;
       ink.set(o, marks.filter(mark => insideRegion(edited ?? o.box, mark.box, !edited || mark.glyph)));
     }
-    visible = placed.filter(o => (o.source === "glyph" ? characters.checked : o.source === "saved" || raw.checked) ||
-      state(o).inclusion || selected.has(o.id) || candidates.has(o)).sort((a,b) =>
+    visible = placed.filter(o => !isMerged(o.id) && ((o.source === "glyph" ? characters.checked : o.source === "saved" || raw.checked) ||
+      state(o).inclusion || selected.has(o.id) || candidates.has(o))).sort((a,b) =>
         Number(b.original.kind === "part") - Number(a.original.kind === "part") || area(region(b))-area(region(a)));
     for (const o of visible) {
       const target = button("", event => {
@@ -240,6 +240,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe }) {
     tracing(false);
     const matches = [];
     for (const o of objects) {
+      if (isMerged(o.id)) continue;
       const { inclusion } = state(o);
       if (o.source === "saved" ? inclusion !== "exclude" : inclusion === "include") continue;
       const box = state(o).box ?? o.box;
