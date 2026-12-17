@@ -2,11 +2,12 @@
 
 ## JavaScript alpha branch
 
-This branch deploys the JavaScript-native alpha from `migration/whiskers-js` to
+Peep **alpha 0.2** deploys the JavaScript-native application from `main` to
 GitHub Pages. See [alpha deployment](schema/alpha-deployment.md) for building,
 developer mode, dependency redistribution and limitations. No browser Python
-runtime is packaged or loaded. Python instructions below describe reference/native
-tooling, not this alpha's browser workflow.
+runtime is packaged or loaded. The Python browser runtime and its parity workflow
+are retired. Historical Python instructions/source below describe reference/native
+tooling, not an active alpha browser workflow.
 
 Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
 Third-party code, data and fonts retain their own copyright and licence notices.

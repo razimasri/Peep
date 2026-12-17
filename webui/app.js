@@ -206,9 +206,12 @@ function pdfLink(file, label, page = null) {
 }
 
 function debuggerOverlayControl(source, question, originalPage) {
-  if (!developerMode) return;
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
+  if (!developerMode) return button("Enable debugger", () => {
+    if (intake.isBusy()) { notify("Finish the current import before enabling the debugger."); return; }
+    const url = new URL(location.href); url.searchParams.set("developer", "1"); location.assign(url);
+  });
   const wrap = element("div", "", "source-link actions-inline");
   const label = `Show debugger for question ${question.label}`;
   const control = button("\u{1F41B}", async () => {
@@ -394,6 +397,8 @@ function sourceControl(source, page = null, question = null) {
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
   wrap.append(check, state);
+  const debug = debuggerOverlayControl(source, question, page);
+  if (debug) wrap.append(debug);
   return wrap;
 }
 
@@ -406,7 +411,16 @@ function sourceState(source) {
 }
 
 function extractionControl(source) {
-  if (jsImport) return;
+  if (jsImport) {
+    if (!saved?.dbHandle || source.kind !== "question_paper") return;
+    const bank = saved;
+    return button("Re-extract for review", async () => {
+      if (intake.isBusy() || copyingEarlierImports) { notify("Finish the current import first."); return; }
+      const { reextractDialog } = await import("./reextract-dialog.js");
+      if (bank !== saved || bank.closed) return;
+      await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence));
+    });
+  }
   if (!saved?.dbHandle || source.media_type !== "application/pdf" ||
       !["question_paper", "mark_scheme"].includes(source.kind)) return;
   const actions = element("div", "", "actions");

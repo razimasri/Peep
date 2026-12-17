@@ -1,7 +1,7 @@
 # JavaScript alpha deployment
 
-The Pages workflow runs on pushes to `migration/whiskers-js`, not `main`, or a
-manual dispatch from that branch. It uses Node 22 and `node tools/build_alpha.mjs`;
+Alpha 0.2 deploys from `main` after promotion of the migration pull request, or a
+manual dispatch from `main`. It uses Node 22 and `node tools/build_alpha.mjs`;
 no Python setup, dependencies, Pyodide or source bundle is required. Upload only
 `generated/pages`, not the development tree. Repository Pages must use Actions;
 the owner will adjust environment branch restrictions manually if needed.
@@ -37,12 +37,16 @@ Pages hosts static app/source assets only. Folder permissions may need granting
 again for the deployed origin. Do not switch origins or close a working library
 mid-import. Always back up closed banks before moving alpha data.
 
-Only verified standalone initial QPs are imported. Existing-source revisions,
-protected content, schemes and unsupported imports are held explicitly. Extraction
+Only verified standalone initial QPs are imported. **Re-extract for review** in
+Sources or the Catalogue prepares a private revision image, presents its questions
+and offers a debugger in developer mode. It never writes the bank; closing the
+dialog discards the preview. Protected history/identity holds remain effective.
+Existing-source activation, schemes and unsupported imports are held explicitly. Extraction
 remains needs_review, not approved. The existing serialized exclusive initial
 writer, original verification, baseline checks and close-outcome recovery remain
 unchanged. Revision publication development and maintenance stay paused and are
-not wired to the UI. No defaults bypass those guards.
+not wired to the UI. No defaults bypass those guards. The source's **Enable
+debugger** control explicitly enables developer mode; Settings can disable it.
 
 ## Redistribution
 

@@ -1,8 +1,8 @@
-name: Deploy Peep Web UI
+name: Deploy Peep alpha 0.2
 
 on:
   push:
-    branches: [migration/whiskers-js]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/migration/whiskers-js'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

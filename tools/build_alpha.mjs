@@ -61,7 +61,7 @@ for (const required of ["js-extraction-bootstrap.js", "js-extraction-worker.js",
   "vendor/peep-exam-sans/Licence.txt", "whiskers/cambridge_syllabi.json"]) {
   if (!(await stat(join(dest, required))).isFile()) throw new Error("Missing required alpha asset: " + required);
 }
-await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ commit, release, engine: "javascript",
+await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ version: "0.2.0-alpha", commit, release, engine: "javascript",
   schemaSha256: hash(canonical), mupdfSource: { url: sourceUrl, sha256: sourceHash }, assets: digests }, null, 2));
 const target = "releases/" + release + "/";
 await writeFile(join(site, "index.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Peep alpha</title>
