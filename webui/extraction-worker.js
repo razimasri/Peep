@@ -38,7 +38,6 @@ async function initialize(id) {
     python.runPython("import sys; sys.path.insert(0, '/peep')");
     // Import/API probes fail visibly; no substitute extractor is used.
     python.runPython(`from importers.browser_api import extract_document, inspect_document, expand_archive, versions, LibrarySession
-from importers.library import configure_image_connection
 import json
 _library = LibrarySession()
 `);
@@ -91,13 +90,16 @@ json.dumps(extract_document(bytes(_pdf), _filename,
           for (const name of ["_pdf", "_filename", "_options"]) python.globals.delete(name);
         }
       } else if (request.type === "debug_question") {
-        const [image, original] = await Promise.all([request.file.arrayBuffer(), request.original.arrayBuffer()]);
+        const image = request.image;
+        const original = await request.original.arrayBuffer();
         python.globals.set("_image", new Uint8Array(image));
         python.globals.set("_pdf", new Uint8Array(original));
         python.globals.set("_document_id", request.documentId);
         python.globals.set("_revision_id", request.revisionId);
         try {
-          python.runPython("_library.load(bytes(_image)); configure_image_connection(_library.conn); _library.conn.execute('PRAGMA query_only=ON'); None");
+          // This compact input has no library constraints or migrations. It is
+          // exclusively for the canonical painter and cannot be published.
+          python.runPython("_library.load(bytes(_image)); _library.conn.execute('PRAGMA trusted_schema=OFF'); _library.conn.execute('PRAGMA query_only=ON'); None");
           const overlay = python.runPython("from importers.browser_api import debug_pdf\ndebug_pdf(_library.conn, bytes(_pdf), _document_id, _revision_id)");
           try { result = { pdf: overlay.toJs() }; }
           finally { overlay.destroy(); }

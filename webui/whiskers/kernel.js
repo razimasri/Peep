@@ -1,0 +1,338 @@
+import { placeTables, figureWindows } from "./written-tables.js";
+import { placeArtwork } from "./written-artwork.js";
+import {
+  columnArithmetic,
+  stackedNumericFractions,
+  splitArithmetic,
+} from "./written-math.js";
+import { resolveRoute } from "./identification.js";
+import {
+  WrittenLayout,
+  contentLines,
+  referencePage,
+  responseKind,
+} from "./written-layout.js";
+import { questionMarkers } from "./mcq-boundaries.js";
+import { questionLines, questionLayout } from "./mcq-layout.js";
+import { layoutDrawings } from "./layout-drawings.js";
+import { applyWrittenScripts } from "./scripts.js";
+import { captureTypography, textRuns } from "./text-styles.js";
+import { vectorAsset } from "./assets.js";
+import { extractScheme } from "./mark-scheme.js";
+import { mcqExpressions } from "./mcq-math.js";
+
+// Shared reconstruction stages. The model is not an API v1 publication result
+// until all applicable stages and relational projection have been implemented.
+export async function reconstructDocument(
+  document,
+  filename,
+  onProgress = () => {},
+  options = {},
+) {
+  const reconstructionStarted = performance.now(),
+    firstStarted = performance.now();
+  const first = await document.page(1);
+  let evidenceMs = performance.now() - firstStarted;
+  const cover = Object.values(first.evidence.pageText.lines)
+    .map((line) => line.text)
+    .join("\n");
+  const coverLines = Object.values(first.evidence.pageText.lines);
+  const codes = new Set(
+    coverLines.flatMap((line) =>
+      [...line.text.matchAll(/\b\d{4}\/\d{2}\b/g)].map((match) => match[0]),
+    ),
+  );
+  const coverCodes = [...codes].sort().map((code) => ({
+    code,
+    box: [...coverLines.find((line) => line.text.includes(code)).bbox],
+  }));
+  const route = resolveRoute(filename, cover, options);
+  const written = new WrittenLayout(),
+    questions = [],
+    references = [],
+    missing = new Set(),
+    excludedPaints = {},
+    tablePlacements = {},
+    assets = new Map(),
+    pages = [];
+  let assetMs = 0;
+  if (route.path === "cambridge/scheme") {
+    const evidence = [];
+    for (let number = 1; number <= document.pageCount; number++) {
+      onProgress(number, document.pageCount);
+      const page = await document.page(number);
+      try {
+        evidence.push(page.evidence.pageText);
+        for (const issue of page.evidence.missing) missing.add(issue);
+      } finally {
+        document.release(number);
+      }
+    }
+    return {
+      status: "partial",
+      route,
+      parts: [],
+      questions: [],
+      assets: [],
+      references: [],
+      mark_scheme: extractScheme(evidence, options.question_structure ?? []),
+      missing: [...missing],
+      not_extracted: ["persistent scheme alignment", "database publication"],
+    };
+  }
+  for (let number = 1; number <= document.pageCount; number++) {
+    onProgress(number, document.pageCount);
+    const evidenceStarted = performance.now();
+    const page = await document.page(number);
+    evidenceMs += performance.now() - evidenceStarted;
+    try {
+      const data = page.evidence.pageText;
+      pages.push({
+        page_index: number - 1,
+        width: data.width,
+        height: data.height,
+        rotation: data.rotation,
+        printed_label: data.printed_label ?? null,
+      });
+      const layouts = [];
+      for (const issue of page.evidence.missing) missing.add(issue);
+      if (route.path === "cambridge/written" && number === 1) continue;
+      const reference = referencePage(data);
+      if (reference) {
+        references.push({
+          page: number,
+          kind: reference[0],
+          title: reference[1],
+          plain_text: Object.values(data.lines)
+            .map((line) => line.text)
+            .join("\n"),
+        });
+        continue;
+      }
+      if (route.path === "cambridge/written") {
+        const { boundaries, lines } = written.page(number, data);
+        const parts = [
+          ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
+        ];
+        const excluded = columnArithmetic(
+          number,
+          lines,
+          parts,
+          page.evidence.paths,
+          data.raw,
+        );
+        for (const id of stackedNumericFractions(
+          number,
+          lines,
+          parts,
+          page.evidence.paths,
+        ))
+          excluded.add(id);
+        splitArithmetic(number, lines, parts, data.raw);
+        applyWrittenScripts(number, lines, data.raw, parts);
+        excludedPaints[number] = [...excluded];
+        const windows = new Map(
+          parts.map((part) => [part, figureWindows(part, number)]),
+        );
+        const placedTables = placeTables(
+          number,
+          boundaries,
+          lines,
+          page.tables().tables,
+          page.evidence.paths,
+          excluded,
+        );
+        tablePlacements[number] = placedTables.map((item) => ({
+          question: item.part.question,
+          path: item.part.path,
+          box: item.box,
+          kind: item.kind,
+        }));
+        placeArtwork(
+          number,
+          page.evidence,
+          boundaries,
+          placedTables,
+          excluded,
+          windows,
+        );
+        for (const part of parts) {
+          layouts.push({
+            blocks: part.blocks.get(number) ?? [],
+            lines,
+            text: part.text_overrides,
+            formulas: part.formulas,
+            excluded: [...excluded],
+          });
+        }
+      } else {
+        const lines = contentLines(data.lines),
+          markers = questionMarkers(lines);
+        const drawings = layoutDrawings(page.evidence);
+        const tables = page.tables({ snap_x_tolerance: 1 }).whiskers;
+        const contains = (outer, inner) =>
+          outer[0] <= inner[0] &&
+          outer[1] <= inner[1] &&
+          inner[2] <= outer[2] &&
+          inner[3] <= outer[3];
+        for (let index = 0; index < markers.length; index++) {
+          const marker = markers[index];
+          const box = [
+            40,
+            Math.round(marker.bbox[1]) - 10,
+            555,
+            index + 1 === markers.length
+              ? 790
+              : Math.round(markers[index + 1].bbox[1]) - 15,
+          ];
+          const selected = questionLines(lines, box, marker, data.raw);
+          const result = questionLayout(
+            box,
+            selected,
+            drawings.paths.filter((path) => contains(box, path.bbox)),
+            drawings.images.filter((image) => contains(box, image.bbox)),
+            tables.filter((table) => contains(box, table.bbox)),
+          );
+          const math = mcqExpressions(
+            result.blocks,
+            result.lines,
+            data.raw,
+            drawings.paths.filter((path) => contains(box, path.bbox)),
+          );
+          const text = new Map(
+            math.blocks.map((block) => [
+              block,
+              math.rendered.get(block)?.text ??
+                block.lines
+                  .map((id) =>
+                    result.lines[id].spans
+                      .map((span) => span.decoded_text ?? span.text)
+                      .join("")
+                      .trim(),
+                  )
+                  .join("\n"),
+            ]),
+          );
+          layouts.push({
+            blocks: math.blocks,
+            lines: result.lines,
+            text,
+            formulas: new Map(
+              [...math.rendered].map(([block, value]) => [
+                block,
+                value.formulas,
+              ]),
+            ),
+            excluded: [],
+          });
+          questions.push({
+            label: marker.text.trim(),
+            page: number,
+            box,
+            marker_box: [...marker.bbox],
+            choices: result.markers,
+            blocks: math.blocks,
+          });
+        }
+      }
+      for (const layout of layouts) {
+        for (const block of layout.blocks) {
+          block.text = layout.text.get(block) ?? "";
+          block.source_text = block.lines
+            .map((id) => layout.lines[id]?.text ?? "")
+            .join("\n");
+          if (
+            options.captureArtwork &&
+            ["figure", "graph", "matching"].includes(block.kind)
+          ) {
+            const started = performance.now();
+            try {
+              const labels = layout.blocks
+                .filter((label) => label.owner === block)
+                .map((label) => label.box);
+              const asset = await vectorAsset(document, number, block.box, {
+                excludedPaints: [
+                  ...new Set([
+                    ...layout.excluded,
+                    ...(block.excluded_paints ?? []),
+                  ]),
+                ],
+                excludedTextRegions: labels,
+              });
+              assets.set(asset.path, asset);
+              block.asset = { path: asset.path, media_type: asset.media_type };
+            } catch (error) {
+              missing.add(
+                "Vector capture page " + number + ": " + error.message,
+              );
+            }
+            assetMs += performance.now() - started;
+          }
+          if (!["text", "equation"].includes(block.kind)) continue;
+          const formulas = layout.formulas.get(block) ?? [];
+          if (
+            formulas.some(
+              (formula) => formula.bounds_evidence === "glyph_boxes",
+            )
+          ) {
+            missing.add(
+              "Some formula bounds use logical glyph boxes; exact ink bounds are unavailable",
+            );
+          }
+          const sources = block.lines
+            .filter((id) => layout.lines[id])
+            .map((id) => [id, layout.lines[id]]);
+          const captured = captureTypography(sources, block.text, formulas, {
+            prose: block.kind === "text",
+          });
+          block.formulas = formulas;
+          block.source_style_evidence = captured.evidence;
+          block.typography = captured.mappings;
+          block.runs = textRuns(block.text, formulas, block.kind === "text");
+        }
+      }
+    } finally {
+      document.release(number);
+    }
+  }
+  const parts = written.snapshot();
+  const actualParts = [...written.parts.values()];
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
+    const descendants = parts.some(
+      (other) =>
+        other !== part &&
+        other.question === part.question &&
+        (!part.path || other.path.startsWith(part.path + "/")),
+    );
+    part.response_kind = responseKind(actualParts[index], descendants);
+  }
+  return {
+    status: "partial",
+    route,
+    cover,
+    cover_codes: coverCodes,
+    pages,
+    parts,
+    questions,
+    references,
+    missing: [...missing],
+    excluded_paints: excludedPaints,
+    table_placements: tablePlacements,
+    assets: [...assets.values()],
+    timings: {
+      evidence_collection_ms: evidenceMs,
+      asset_generation_ms: assetMs,
+      semantic_reconstruction_ms: Math.max(
+        0,
+        performance.now() - reconstructionStarted - evidenceMs - assetMs,
+      ),
+    },
+    not_extracted: [
+      "full notation pipeline",
+      options.captureArtwork
+        ? "complete artwork paint manifests"
+        : "artwork assets",
+    ],
+  };
+}

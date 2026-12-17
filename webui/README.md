@@ -24,6 +24,31 @@ folder's SQLite file. `browse-questions.js` supplies the list, revision details 
 materials. `browser-bank.js` reads earlier IndexedDB imports for explicit recovery
 in Settings. See the [library publication contract](../schema/library.md).
 
+## Development extraction corrections
+
+Alpha 0.2 uses JavaScript on all hosts. Sources and Catalogue expose **Re-extract
+for review**: a private revision preview. **Replace saved extraction** explicitly
+commits that result while retaining prior revisions and its needs_review status.
+Closing without replacement discards it. Choose a question and, in developer mode, **Debug re-extracted
+question**. Identity/protected-revision holds remain explicit. Saved questions
+also expose **Enable debugger** when developer mode is off.
+
+In **Settings → Developer mode** (or `?developer=1`), open a question's source debugger and
+expand **Extraction corrections · development only**. Choose saved objects or
+raw text/path/image evidence, select one or more objects (highlighted on the
+source page), and record classification, a group name, intended owner and/or
+inclusion/exclusion with a rationale. Selection spans object filters on one page;
+**Clear selection** deselects without deleting intent. Changing pages clears
+selection but retains recorded corrections across pages. Blank fields mean
+unchanged; remove selected corrections to reset them.
+
+The verbose diagnostics include original evidence, PDF identity, geometry,
+revision provenance and expected relationships. Download them before closing
+and share them with the development agent to drive generalisable engine fixes
+and the [difficult-case register](../benchmark/extraction-errors.md). These are
+session-only development drafts, not bank edits or approval. No SVG geometry or
+general document editing is provided.
+
 ## Question explorer
 
 - **By syllabus** groups by exam board, syllabus, year, session, component and variant.
@@ -269,6 +294,11 @@ original, including blue question text and marks, purple choices, typeset
 maths, response spaces, saved artwork, and continuation pages. Turn off
 **Show extracted overlay** to compare with the original, or download the
 layered PDF.
+
+The debugger reads the selected revision and its required artwork from the same
+read-only sql.js snapshot as the HTML preview. Only that disposable SQLite subset
+and the original PDF are sent to the Python painter, not the whole library. The
+subset is rendering input only and is never saved or published as a bank.
 
 In **Catalogue**, select **Review duplicates**, open a document in a competing
 source group, choose which original to keep, and select **Delete selected

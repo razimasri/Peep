@@ -1,5 +1,17 @@
 # Peep
 
+## JavaScript alpha branch
+
+Peep **alpha 0.2** deploys the JavaScript-native application from `main` to
+GitHub Pages. See [alpha deployment](schema/alpha-deployment.md) for building,
+developer mode, dependency redistribution and limitations. No browser Python
+runtime is packaged or loaded. The Python browser runtime and its parity workflow
+are retired. Historical Python instructions/source below describe reference/native
+tooling, not an active alpha browser workflow.
+
+Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
+Third-party code, data and fonts retain their own copyright and licence notices.
+
 Peep constructs private, source-linked libraries of examination content. Teachers can create,
 update and browse a library on the static website. Python tools open and update the same
 SQLite file and repository. Assessments and revision tools are downstream consumers.

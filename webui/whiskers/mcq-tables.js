@@ -1,0 +1,284 @@
+// MCQ table interpretation from mcq_layout.py at 1ba451e.
+import { centre, union, within } from "./geometry.js";
+import { choiceFor } from "./mcq-boundaries.js";
+const normalize = (line) =>
+  line.spans
+    .map((span) => span.decoded_text ?? span.text)
+    .join("")
+    .trim();
+const block = (
+  kind,
+  box,
+  lines = [],
+  choice = null,
+  owner = null,
+  extra = {},
+) => ({ kind, box, lines, choice, owner, ...extra });
+function tableHeaders(cellBoxes, columns, bodyTop, lines) {
+  const boxes = [
+    ...new Map(
+      cellBoxes
+        .flat()
+        .filter((cell) => cell && cell[1] < bodyTop - 0.5)
+        .map((cell) => [JSON.stringify(cell), cell]),
+    ).values(),
+  ].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const tops = [...new Set(boxes.map((cell) => cell[1]))].sort((a, b) => a - b);
+  const rows = new Map(tops.map((top) => [top, []])),
+    leaf = columns.map(() => ""),
+    anchors = [];
+  for (const cell of boxes) {
+    const covered = columns.flatMap(([left, right], index) =>
+      cell[0] - 0.5 <= (left + right) / 2 && (left + right) / 2 <= cell[2] + 0.5
+        ? [index]
+        : [],
+    );
+    if (!covered.length) continue;
+    const ids = Object.keys(lines).filter((number) =>
+      within(cell, lines[number].bbox),
+    );
+    const text = ids.map((number) => normalize(lines[number])).join("\n"),
+      column = covered[0];
+    rows
+      .get(cell[1])
+      .push({
+        column,
+        colspan: covered.length,
+        rowspan: tops.filter(
+          (top) => cell[1] <= top && top < Math.min(cell[3] - 0.5, bodyTop),
+        ).length,
+        text,
+      });
+    anchors.push(...ids);
+    if (text) leaf[column] = text;
+  }
+  const headers = [...rows.values()],
+    hasSpans = headers
+      .flat()
+      .some((cell) => cell.colspan > 1 || cell.rowspan > 1);
+  return {
+    anchors: [...new Set(anchors)],
+    leaf,
+    headers: headers.length > 1 || hasSpans ? headers : null,
+  };
+}
+export function choiceTable(table, markers, lines) {
+  const box = table.bbox;
+  if (
+    Object.keys(markers).length !== 4 ||
+    !Object.values(markers).every(([, anchor]) => within(box, anchor))
+  )
+    return null;
+  const anchors = Object.keys(markers)
+    .sort()
+    .map((key) => [key, centre(markers[key][1])[1]]);
+  if (anchors.slice(1).some(([, y], index) => anchors[index][1] >= y))
+    return null;
+  const bodyRows = table.cell_boxes.map((row) =>
+    row.filter(
+      (cell) => cell && anchors.some(([, y]) => cell[1] <= y && y <= cell[3]),
+    ),
+  );
+  const widest = bodyRows.reduce((a, b) => (b.length > a.length ? b : a), []);
+  const columns = [
+    ...new Map(
+      widest.map((cell) => [
+        JSON.stringify([cell[0], cell[2]]),
+        [cell[0], cell[2]],
+      ]),
+    ).values(),
+  ].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (
+    columns.length < 2 ||
+    columns.slice(1).some((column, index) => columns[index][1] > column[0] + 1)
+  )
+    return null;
+  const starts = bodyRows
+    .flat()
+    .filter((cell) => cell[1] <= anchors[0][1] && anchors[0][1] <= cell[3])
+    .map((cell) => cell[1]);
+  if (!starts.length) return null;
+  const bodyTop = Math.min(...starts),
+    markerIds = new Set(Object.values(markers).map(([number]) => number)),
+    cells = new Map();
+  const keyFor = (row, column) => row + ":" + column;
+  for (const [number, line] of Object.entries(lines)) {
+    if (markerIds.has(number) || !within(box, line.bbox)) continue;
+    const [x, y] = centre(line.bbox);
+    if (y < bodyTop) continue;
+    const column = columns.findIndex(
+      ([left, right]) => left <= x && x <= right,
+    );
+    if (column < 0) continue;
+    const row = [...anchors].sort(
+        (a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y),
+      )[0][0],
+      key = keyFor(row, column);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(number);
+  }
+  if (
+    !Object.keys(markers).every((key) =>
+      columns.some((_, index) => index > 0 && cells.has(keyFor(key, index))),
+    )
+  )
+    return null;
+  const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
+    matrix = [header.leaf],
+    owned = [];
+  for (const [key] of anchors) {
+    matrix.push([
+      key,
+      ...columns
+        .slice(1)
+        .map((_, index) =>
+          (cells.get(keyFor(key, index + 1)) ?? [])
+            .map((number) => normalize(lines[number]))
+            .join("\n"),
+        ),
+    ]);
+    for (let index = 1; index < columns.length; index++) {
+      const ids = cells.get(keyFor(key, index)) ?? [];
+      if (ids.length)
+        owned.push(
+          block(
+            "text",
+            union(ids.map((number) => lines[number].bbox)),
+            ids,
+            key,
+          ),
+        );
+    }
+  }
+  return [
+    block("table", box, header.anchors, null, null, {
+      cells: matrix,
+      header_rows: header.headers,
+    }),
+    owned,
+  ];
+}
+export function numberedTable(table, markers, lines) {
+  const box = table.bbox,
+    rows = table.cell_boxes;
+  if (
+    Object.keys(markers).length !== 4 ||
+    Object.values(markers).some(([, anchor]) => anchor[1] < box[3])
+  )
+    return null;
+  if (
+    rows.length < 2 ||
+    rows[0].length < 2 ||
+    rows.some(
+      (row) =>
+        row.length !== rows[0].length || row.some((cell) => cell === null),
+    )
+  )
+    return null;
+  const matrix = [],
+    ids = [];
+  for (let index = 0; index < rows.length; index++) {
+    const columns = rows[index].map((cell) =>
+      Object.keys(lines)
+        .filter((number) => within(cell, lines[number].bbox))
+        .sort((a, b) => lines[a].bbox[1] - lines[b].bbox[1]),
+    );
+    ids.push(...columns.flat());
+    if (!index) {
+      matrix.push(
+        columns.map((column) =>
+          column.map((number) => normalize(lines[number])).join("\n"),
+        ),
+      );
+      continue;
+    }
+    if (
+      !columns[0].length ||
+      columns.some((column) => column.length !== columns[0].length)
+    )
+      return null;
+    for (let row = 0; row < columns[0].length; row++) {
+      const entries = columns.map((column) => column[row]),
+        boxes = entries.map((number) => lines[number].bbox),
+        centers = boxes.map((box) => centre(box)[1]);
+      if (
+        Math.max(...centers) - Math.min(...centers) >
+        0.35 * Math.min(...boxes.map((box) => box[3] - box[1]))
+      )
+        return null;
+      const values = entries.map((number) => normalize(lines[number]));
+      if (values[0] !== String(matrix.length) || !values.every(Boolean))
+        return null;
+      matrix.push(values);
+    }
+  }
+  if (new Set(ids).size !== ids.length) return null;
+  return block("table", box, ids, null, null, {
+    cells: matrix,
+    header_rows: [
+      matrix[0].map((text, column) => ({
+        column,
+        colspan: 1,
+        rowspan: 1,
+        text,
+      })),
+    ],
+  });
+}
+export function illustratedChoiceTable(
+  table,
+  markers,
+  lines,
+  drawings,
+  images,
+) {
+  const cells = table.cell_boxes.flat().filter(Boolean),
+    inside = (box, cell) =>
+      cell[0] + 1 < box[0] &&
+      cell[1] + 1 < box[1] &&
+      box[2] < cell[2] - 1 &&
+      box[3] < cell[3] - 1;
+  if (
+    !drawings.some(
+      (path) =>
+        cells.some((cell) => inside(path.bbox, cell)) &&
+        Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 3,
+    ) &&
+    !images.some((image) => cells.some((cell) => inside(image.bbox, cell)))
+  )
+    return null;
+  const box = table.bbox,
+    figure = block(
+      "figure",
+      [box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2],
+      [],
+      null,
+      null,
+      { rasters: images.filter((image) => within(box, image.bbox)) },
+    );
+  const markerIds = new Map(
+    Object.entries(markers).map(([key, [number]]) => [number, key]),
+  );
+  const labels = Object.entries(lines)
+    .filter(([, line]) => within(box, line.bbox))
+    .map(([number, line]) =>
+      block(
+        "text",
+        line.bbox,
+        [number],
+        markerIds.get(number) ?? choiceFor(line.bbox, markers),
+        figure,
+      ),
+    );
+  return [figure, labels];
+}
+export function tableDrawing(box, drawing) {
+  const bounds = drawing.bbox;
+  if (within(box, bounds, 1)) return true;
+  const width = bounds[2] - bounds[0],
+    height = bounds[3] - bounds[1];
+  return (
+    ((width <= 1 && height > 3) || (height <= 1 && width > 3)) &&
+    within(box, bounds, 3)
+  );
+}

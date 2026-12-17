@@ -1,10 +1,12 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { browserEngine, jsImport } from "./development-engine.js";
 import { readBank, readQuestion } from "./browse-questions.js";
 import { checkSidecars } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
 import { readFileSnapshot } from "./file-snapshot.js";
+import { debugSnapshot } from "./debug-snapshot.js";
 
 const $ = (id) => document.getElementById(id);
 let sqlite;
@@ -24,7 +26,7 @@ export async function savedExtraction(bank, source) {
   return result;
 }
 
-function openSqlite() {
+export function openSqlite() {
   sqlite ??= window.initSqlJs({
     locateFile: (name) => new URL("./vendor/sql.js/" + name, import.meta.url).href,
   }).catch((error) => {
@@ -106,7 +108,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   } else if (entries.some((entry) => ["-wal", "-shm", "-journal"].some((suffix) => entry.path === path + suffix))) {
     throw new Error("Close the library in its original application before copying it.");
   }
-  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
+  const databaseClient = new ExtractionClient(() => {}, { keepAlive: true, engine: browserEngine });
   let snapshot = dbHandle ? await dbHandle.getFile() : file;
   let database;
   let generation = 0;
@@ -126,7 +128,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     }
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
-      async reload() {
+      get closed() { return closed; },
+      async reload(expectedDigest, visibleQuestion) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
@@ -135,15 +138,27 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           published = await dbHandle.getFile();
           return published;
         }, "saved library database", { bytes: true });
+        if (expectedDigest && await digest(bytes) !== expectedDigest) throw new Error("Library changed before reload.");
         if (requested !== generation || closed) return;
         const next = new SQL.Database(new Uint8Array(bytes));
         try {
           next.run("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
-          Object.assign(this, readBank(next));
+          const contents = readBank(next);
+          // Sample after asynchronous reads so intervening navigation wins.
+          // Verify the historical detail before retiring the old snapshot.
+          const pin = visibleQuestion?.();
+          if (pin) {
+            const owner = next.exec("SELECT question_id FROM question_revision WHERE id=?", [pin.revision])[0]?.values[0]?.[0];
+            if (pin.bank !== this || owner == null || pin.key !== "saved:" + owner)
+              throw new Error("The visible question revision no longer matches this library.");
+            readQuestion(next, pin.revision);
+          }
+          Object.assign(this, contents);
         } catch (error) { next.close(); throw error; }
         database.close();
         database = next;
         snapshot = published;
+        return true;
       },
       updateSnapshot(file) {
         if (!closed) {
@@ -157,11 +172,12 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           JOIN file_content c ON c.file_id=f.id WHERE f.relative_path=?`, [path])[0]?.values?.[0];
         return value ? { mediaType: value[0], image: value[1] } : null;
       }),
-      assessVersions: async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
+      assessVersions: jsImport ? null : async () => databaseClient.planMaintenance(await snapshot.arrayBuffer(), {}),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => readQuestion(database, revision),
+      readDebugRevision: (documentId, revision) => readQuestion(database, revision, documentId),
       debugQuestion: (original, documentId, revisionId) =>
-        databaseClient.debugQuestion(snapshot, original, documentId, revisionId),
+        databaseClient.debugQuestion(debugSnapshot(database, SQL, documentId, revisionId), original, documentId, revisionId),
       close() { closed = true; database.close(); databaseClient.cancel(); },
     };
   } catch (error) {

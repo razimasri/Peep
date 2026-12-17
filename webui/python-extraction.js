@@ -1,6 +1,7 @@
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { publishImport } from "./library-storage.js";
+import { browserEngine, jsImport, developerMode } from "./development-engine.js";
+import { publishImport, publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
 import { button, diagnosticDetails, digest, documentTypes, element, paperKey, paperLabel, seriesKey, setActivityCount, setActivityProgress } from "./ui.js";
@@ -16,6 +17,7 @@ const phases = {
   serializing: "Preparing structured results",
 };
 const stateLabels = {
+  held: "Held for review", unknown: "Save unconfirmed",
   queued: "Queued", active: "In progress", saved: "Imported", partial: "Partial · Review required",
   catalogued: "Added to catalogue", failed: "Failed", cancelled: "Cancelled", skipped: "Skipped",
 };
@@ -38,6 +40,13 @@ function alreadyHasSource(item, bank) {
 }
 
 export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false }) {
+  let appendController, reopenRequired = false;
+  function supportedPaper(item) {
+    const c = item.classification;
+    return c?.identification_engine === "whiskers-js" && c.kind === "question_paper" &&
+      c.validation?.state === "verified" && c.paper && ["cambridge/mcq", "cambridge/written"].includes(c.route) &&
+      !item.containers?.length && !item.provenanceOnly && !item.scheme;
+  }
   const dialog = $("import-dialog");
   const jobs = [];
   let entries = [];
@@ -123,17 +132,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       active.message = message;
       renderActivity();
     }
-  });
+  }, { engine: browserEngine });
 
   const checkClients = Array.from({ length: 2 }, () => new ExtractionClient(({ phase }) => {
     if (checking && !completed) reportCheck(checkMessage(phase));
-  }));
+  }, { engine: browserEngine }));
   function checkMessage(phase) {
     const progress = discovery ? `Discovering · ${entries.length} files found · ${completed} checked` : `Checked ${completed.toLocaleString()} of ${total.toLocaleString()} files`;
     const queued = Math.max(0, batchSize - done - Number(Boolean(active)));
     return `${progress}${phase && completed === 0 ? ' · ' + (phases[phase] ?? phase) : ''}${streaming ? ` · ${queued} queued` : ''}${active ? ' · importing ' + active.document.file.name : ''}`;
   }
   function cancelWorkers() {
+    appendController?.abort();
     client.cancel();
     for (const checker of checkClients) checker.cancel();
   }
@@ -163,6 +173,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function openImport() {
     $("import-location").textContent = `Import from ${getBank().name}/import.`;
+    if (jsImport) $("import-location").textContent += " JavaScript alpha · standalone question papers only; extraction requires review.";
     if (!dialog.open) dialog.showModal();
   }
 
@@ -188,8 +199,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const reviewBusy = ["review", "scan"].includes(working);
     const start = $("start-import");
     start.setAttribute("aria-busy", reviewBusy ? "true" : "false");
-    start.disabled = streaming || importRequested || (working ? !reviewBusy : !selected.length || conflict);
+    start.disabled = reopenRequired || streaming || importRequested || (working ? !reviewBusy : !selected.length || conflict);
     start.textContent = importRequested ? "Import queued" : count ? `Import ${count.toLocaleString()} ${count === 1 ? 'file' : 'files'}` : "Import all";
+    if (jsImport) start.textContent += " · JS alpha";
     if (!working && review.length) {
       const skipped = review.filter(item => !item.include && !attachments.has(item.sha256)).length;
       $("import-status").textContent = conflict ? "Choose one version of each duplicated paper in Files and options."
@@ -357,6 +369,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
+    if (jsImport) {
+      for (const item of eligible) {
+        if (!item.classification || supportedPaper(item)) continue;
+        item.blocked = true;
+        item.include = false;
+        item.message = "Held: JavaScript import requires a verified standalone question paper.";
+      }
+    }
     const groups = new Map();
     for (const item of eligible) {
       if (!item.classification?.route || item.classification.kind !== "question_paper" || item.blocked || item.provenanceOnly) continue;
@@ -364,7 +384,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(item);
     }
-    const availableSchemes = [
+    const availableSchemes = jsImport ? [] : [
       ...eligible.filter((item) => item.classification?.kind === "mark_scheme" && item.classification.paper && !item.blocked),
       ...await bank.schemes(groups),
     ];
@@ -451,7 +471,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           identified++;
           item.sha256 = item.classification.sha256;
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
-          if (item.classification.kind === "archive" && !item.containers?.length) {
+          if (!jsImport && item.classification.kind === "archive" && !item.containers?.length) {
             try {
               // Keep the container bytes available even after successful intake
               // publication removes the original filesystem entry.
@@ -578,7 +598,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (pauseTime) $("pause-import").click();
       if (interrupted) {
         fingerprint = undefined;
-        reportCheck("Document check cancelled. Automatic checks paused.");
+        reportCheck(reopenRequired ? "Reopen the library before continuing." : "Document check cancelled. Automatic checks paused.");
         $("retry-review").hidden = false;
       }
       setWorking(undefined);
@@ -667,7 +687,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.renderedState = job.state;
       const actions = job.actions;
       actions.replaceChildren();
-      if (job.result?.questions?.length && ["saved", "partial"].includes(job.state)) {
+      if ((job.result?.questions?.length || job.appended) && ["saved", "partial"].includes(job.state)) {
         const link = element("a", "Browse questions");
         link.href = "#questions";
         link.onclick = (event) => {
@@ -725,13 +745,40 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function runJob(job) {
     const { document, scheme } = job;
+    if (jsImport && (!supportedPaper(document) || scheme)) {
+      job.state = "held";
+      job.message = "Only standalone initial question papers are supported.";
+      return;
+    }
     let source = catalogueRecord(document);
     let publicationScheme = scheme ? catalogueRecord(scheme) : null;
     const bank = existing();
     const key = paperKey(document.classification.paper);
     if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
-      job.state = "skipped";
+      job.state = jsImport ? "held" : "skipped";
       job.message = "This source or paper is already in the library.";
+      return;
+    }
+
+    if (jsImport) {
+      appendController = new AbortController();
+      job.message = "Extracting and saving with JavaScript";
+      renderActivity();
+      try {
+        const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal);
+        job.appended = saved.reloaded;
+        job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
+        job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
+        if (!saved.reloaded) stopForReopen();
+        else {
+          try { await refresh(); }
+          catch (error) {
+            job.state = "partial";
+            job.message += " Reopen the library to refresh the view. " + error.message;
+            stopForReopen();
+          }
+        }
+      } finally { appendController = undefined; }
       return;
     }
 
@@ -796,7 +843,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     catch (error) { job.message += " Reopen the library to refresh the view. " + error.message; }
   }
 
+  function stopForReopen() {
+    reopenRequired = interrupted = true;
+    importRequested = false;
+    cancelWorkers();
+  }
+
   async function startImport({ incremental = false, finalChunk = true } = {}) {
+    if (reopenRequired) return;
     if ((!incremental && $("start-import").disabled) || blocked()) return;
     const selected = review.filter(item => item.include);
     if (!selected.length) return;
@@ -849,7 +903,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (!interrupted) await runJob(job);
         });
       } catch (error) {
-        if (!interrupted) {
+        if (jsImport && error.name === "PublicationUnknown") {
+          job.state = "unknown";
+          job.message = error.message;
+          stopForReopen();
+        } else if (jsImport && error.name === "AppendHeld") {
+          job.state = "held";
+          job.message = error.message;
+        } else if (!interrupted) {
           job.state = error.name === "ConstraintError" ? "skipped" : "failed";
           job.message = error.name === "ConstraintError" ? "Already imported in another tab."
             : error.name === "QuotaExceededError" ? "Browser storage is full. Free some space and retry." : error.message;
@@ -863,7 +924,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         done++;
         const group = groupFor(job.document);
         group.finished++;
-        if (job.state === "failed") { failed++; group.failed++; }
+        if (["failed", "unknown"].includes(job.state)) { failed++; group.failed++; }
+        if (job.state === "held") { skipped++; needsReview++; }
         if (job.state === "partial") needsReview++;
         if (job.state === "skipped") skipped++;
         showGroups();
@@ -871,7 +933,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (!item) continue;
           item.attempted = true;
           if (item.record) {
-            item.record.failure = job.state === "failed" ? job.message : undefined;
+            item.record.failure = ["failed", "held", "unknown"].includes(job.state) ? job.message : undefined;
             item.record.state = job.state;
           }
         }
@@ -891,7 +953,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     $("queue-next").textContent = "";
     if (pauseTime && !incremental) $("pause-import").click();
-    if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the library.";
+    if (reopenRequired) $("job-announcement").textContent = "Import stopped. Reopen the library before continuing.";
+    else if (interrupted) $("job-announcement").textContent = "Import cancelled. Completed documents are available in the library.";
     else $("job-announcement").textContent = checking && !finalChunk ? "Importing checked files while document checks continue." : "Import finished. Results are available in Activity.";
     $("save-status").textContent = failed || needsReview || interrupted
       ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
@@ -901,6 +964,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function scanImport(background = false) {
     if (!background) openImport();
+    if (reopenRequired) { reportCheck("Reopen the library before continuing."); return; }
     if (working || checking || blocked()) return;
     interrupted = false;
     setWorking("scan");
@@ -916,7 +980,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         databaseStamp = nextStamp;
       }
       if (!inventory) {
-        try { inventory = await openIntake(bank); }
+        try { inventory = jsImport ? await openIntake({ id: "dev-js:" + bank.id }, "javascript") : await openIntake(bank); }
         catch { cacheWarning(); }
       }
       if (interrupted) { setWorking(undefined); return; }
@@ -1078,15 +1142,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     $("batch-status").textContent = "Cancelling unfinished work…";
     cancelWorkers();
   };
+  if (jsImport) $("check-runtime").closest("section").querySelector("p").textContent =
+    "Inspect JavaScript component versions. Python maintenance and recovery are unavailable.";
   $("check-runtime").onclick = async () => {
     setWorking("diagnostics");
     $("runtime-status").textContent = "Checking browser runtime…";
     $("runtime-versions").hidden = true;
     try {
       const versions = await client.initialize();
-      $("runtime-status").textContent = "Python runtime ready.";
+      $("runtime-status").textContent = jsImport ? "JavaScript component versions loaded." : "Python runtime ready.";
       $("runtime-versions").textContent = JSON.stringify(versions, null, 2);
-      $("runtime-versions").hidden = false;
+      $("runtime-versions").hidden = !developerMode;
     } catch (error) {
       $("runtime-status").textContent = error.message;
     } finally {
@@ -1101,6 +1167,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       scheduleCheck(0);
     },
     reset() {
+      reopenRequired = false;
       clearTimeout(timer);
       cancelWorkers();
       for (const checker of checkClients) checker.cancel();

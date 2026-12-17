@@ -1,7 +1,8 @@
-import { cleanupIntake, publish, removeSource, sourcePath } from "./repository.js";
+import { cleanupIntake, cleanupSelectedIntake, inspectOriginal, publish, removeSource, sourcePath } from "./repository.js";
 import { digest } from "./ui.js";
 import { originalSnapshot } from "./bank-files.js";
 import { readFileSnapshot } from "./file-snapshot.js";
+import { ExtractionClient } from "./extraction-client.js";
 
 // SQLite has no VFS for a teacher-selected directory. Hold the replacement
 // stream while preparing against the current file; close is the commit point.
@@ -10,6 +11,150 @@ export async function checkSidecars(directory, name) {
     try { await directory.getFileHandle(name + suffix); }
     catch (error) { if (error.name === "NotFoundError") continue; throw error; }
     throw new Error("Close the library in the other application and let SQLite finish recovery before reopening it.");
+  }
+}
+
+// A diagnostic candidate is never a save permit. Only the explicit writer
+// creates its own JS client; it accepts neither a candidate nor a transport.
+export function preflightPrivateAppend(bank, client, source, options = {}, signal) {
+  return initialAppend(bank, client, source, options, signal, false);
+}
+
+export async function publishInitialJsAppend(bank, source, options = {}, signal) {
+  const client = new ExtractionClient(undefined, { engine: "javascript" });
+  const cancel = () => client.cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  try {
+    return await initialAppend(bank, client, source, options, signal, true);
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    client.cancel();
+  }
+}
+
+async function initialAppend(bank, client, source, options, signal, save) {
+  signal?.throwIfAborted();
+  const { dbHandle, dbDirectory, handle, id } = bank;
+  const { file, sha256, intake_path: intakePath } = source;
+  const files = bank.files;
+  if (!dbHandle || !handle || !file || !sha256) throw new Error("Bank and identified original required.");
+  async function stagedOriginal() {
+    if (!intakePath.startsWith("import/")) throw new Error("Invalid intake path.");
+    const snapshot = await readFileSnapshot(() => files.read(intakePath), "intake PDF " + intakePath);
+    if (!snapshot) throw new Error("Intake PDF missing: " + intakePath);
+    if (await digest(snapshot) !== sha256) throw new Error("Intake PDF changed: " + intakePath);
+    return new File([snapshot], file.name, { type: snapshot.type });
+  }
+  function sameBank() {
+    return !bank.closed && bank.handle === handle && bank.dbHandle === dbHandle &&
+      bank.dbDirectory === dbDirectory && bank.id === id && bank.files === files;
+  }
+  function checkSelection() {
+    signal?.throwIfAborted();
+    if (!sameBank() || source.intake_path !== intakePath ||
+        source.file !== file || source.sha256 !== sha256) {
+      throw new Error("Selected library or original changed during preparation.");
+    }
+  }
+  checkSelection();
+  await checkSidecars(dbDirectory, dbHandle.name);
+  const bytes = await readFileSnapshot(() => dbHandle.getFile(), "library database", { bytes: true });
+  signal?.throwIfAborted();
+  const input = intakePath != null ? await stagedOriginal() : file;
+  checkSelection();
+  const candidate = await client.preparePrivateAppend(bytes, input, options);
+  signal?.throwIfAborted();
+  const proof = candidate.verification;
+  if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
+      !proof || proof.sourceSha256 !== sha256 || proof.sourceSize !== input.size ||
+      proof.sourcePath !== candidate.paths[sha256] || proof.candidateSha256 !== await digest(candidate.image)) {
+    throw new Error("Candidate or original does not match the prepared append.");
+  }
+  const databaseHash = async () => digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
+  async function recheck() {
+    checkSelection();
+    await checkSidecars(dbDirectory, dbHandle.name);
+    if (intakePath != null) await stagedOriginal();
+    else if (await digest(file) !== sha256) throw new Error("Original PDF changed during preparation.");
+    if (await databaseHash() !== proof.baselineSha256) throw new Error("Library changed; discard the candidate and retry.");
+    await checkSidecars(dbDirectory, dbHandle.name);
+    checkSelection();
+  }
+  const lock = "peep-library:" + id;
+  return navigator.locks.request(lock, signal ? { signal } : {}, async () => {
+    checkSelection();
+    const repository = await handle.getDirectoryHandle("repository");
+    const inspect = (required) => inspectOriginal(repository, proof.sourcePath, sha256, required);
+    if (!save) {
+      const original = await inspect(proof.existingSource);
+      await recheck();
+      return { ...candidate, preflight: { original, state: "checked_not_saved" } };
+    }
+
+    const writer = await dbHandle.createWritable({ mode: "exclusive" });
+    try {
+      await recheck();
+      if (await inspect(proof.existingSource) === "requires_copy") {
+        checkSelection();
+        await publish(repository, proof.sourcePath, input, sha256);
+      }
+      checkSelection();
+      await writer.write(candidate.image);
+      await inspect(true);
+      await recheck();
+      checkSelection();
+    } catch (error) {
+      await writer.abort().catch(() => {});
+      throw error;
+    }
+
+    await confirmJsPublication(writer, dbHandle, dbDirectory, proof);
+    const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
+      verification: proof, reloaded: false };
+    try {
+      if (!sameBank() || !await bank.reload(proof.candidateSha256) || !sameBank()) {
+        throw new Error("Library closed, changed or reload superseded.");
+      }
+      saved.reloaded = true;
+      checkSelection();
+      const stored = await files.read("repository/" + proof.sourcePath);
+      if (!stored || await digest(stored) !== sha256) throw new Error("Stored PDF changed.");
+      checkSelection();
+      bank.matches.set(sha256, stored);
+      await cleanupSelectedIntake({ handle }, path => files.read("repository/" + path),
+        [{ sha256, intake_path: intakePath }], candidate.paths, checkSelection);
+    } catch (error) {
+      saved.warning = "Library saved. " + (saved.reloaded ? "" : "Reopen the library to refresh the view. ") +
+        "Intake cleanup incomplete: " + (error?.message ?? String(error));
+    }
+    return saved;
+  });
+}
+
+// Called under the library lock after final checks. Once close starts even
+// cancellation or a rejected close must be resolved against the saved file.
+export async function confirmJsPublication(writer, dbHandle, dbDirectory, proof) {
+  let closeError;
+  try { await writer.close(); }
+  catch (error) {
+    closeError = error;
+    await writer.abort().catch(() => {});
+  }
+  function unknownOutcome(cause) {
+    const error = new Error("Save outcome unknown. Reopen the library before retrying.", { cause });
+    error.name = "PublicationUnknown";
+    return error;
+  }
+  let current;
+  try {
+    current = await digest(await readFileSnapshot(() => dbHandle.getFile(), "library database"));
+    await checkSidecars(dbDirectory, dbHandle.name);
+  } catch (cause) {
+    throw unknownOutcome(cause);
+  }
+  if (current !== proof.candidateSha256) {
+    if (closeError && current === proof.baselineSha256) throw closeError;
+    throw unknownOutcome(closeError);
   }
 }
 
@@ -29,6 +174,9 @@ export async function publishImport(bank, source, paper, scheme, cancelled = () 
   }
   const result = paper?.result ?? source.extraction_result;
   if (result) {
+    if (result.publication?.eligible === false) {
+      throw new Error(result.publication.reason || "This diagnostic extraction cannot be published.");
+    }
     if (result?.api_version !== 1 || !["succeeded", "needs_review"].includes(result.status) ||
         result.source_sha256 !== source.sha256 || !result.records?.document?.length) {
       throw new Error("This stored extraction cannot be published. Its original browser record has been kept.");

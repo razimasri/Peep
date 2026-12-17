@@ -21,6 +21,29 @@ must never select a production rule. A passing check only covers its assertions.
 
 ## Recorded cases
 
+### Development debugger correction reports
+
+In explicit developer mode (`?developer=1`), the PDF inspector's **Extraction corrections**
+panel records human expectations against saved regions or raw PDF.js text,
+paths and images. Select objects, set classification, a shared group name,
+intended question/part/choice/object owner and inclusion/exclusion, and explain
+the intended result. Download the verbose correction diagnostics before closing;
+drafts are session-only. Blank change fields retain prior intent; remove selected
+corrections to start again. Use distinct group names to split a proposed group.
+
+Reports retain PDF digest, page/geometry, source-object evidence, saved revision
+and run provenance, intended output and action history. Raw PDF.js objects are
+not MuPDF extractor IDs; use source geometry and evidence to trace the shared
+engine. Missing evidence stays missing. A report never approves extraction or
+edits a bank. Do not add generated files or PDFs to Git.
+
+For each actual user-reported failure, add or update its existing category/case
+below with the source reference, expected relationships, affected components and
+implementation outcome. Trace the general rule and competing difficult cases
+before changing it. Preserve the report's intent and approval history; never use
+filename/question-number dispatch to satisfy it. Browser interaction smoke data
+is not a human-reported extraction error or an approved case.
+
 All cases below are in review. The test names in
 [check_reported_questions.py](check_reported_questions.py) identify the
 originals by filename and SHA-256. The linked reports retain earlier findings.

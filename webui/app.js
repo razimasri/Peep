@@ -14,11 +14,12 @@ import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, savedExtraction } from "./peep-folders.js";
 import { installImport } from "./python-extraction.js";
 import { installWhiskers } from "./whiskers.js";
+import { browserEngine, jsImport, developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
-const databaseClient = new ExtractionClient();
+const databaseClient = new ExtractionClient(undefined, { engine: browserEngine });
 const views = [...document.querySelectorAll("[data-workspace-view]")];
 const sourceURLs = new WeakMap();
 let saved;
@@ -204,9 +205,13 @@ function pdfLink(file, label, page = null) {
   return link;
 }
 
-function debuggerOverlayControl(source, question) {
+function debuggerOverlayControl(source, question, originalPage) {
   const bank = saved;
   if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
+  if (!developerMode) return button("Enable debugger", () => {
+    if (intake.isBusy()) { notify("Finish the current import before enabling the debugger."); return; }
+    const url = new URL(location.href); url.searchParams.set("developer", "1"); location.assign(url);
+  });
   const wrap = element("div", "", "source-link actions-inline");
   const label = `Show debugger for question ${question.label}`;
   const control = button("\u{1F41B}", async () => {
@@ -219,9 +224,63 @@ function debuggerOverlayControl(source, question) {
     const status = element("p", "Rendering extracted content…");
     status.setAttribute("role", "status");
     dialog.append(header, body);
-    body.append(status);
+    const pythonView = element("div");
+    pythonView.append(status);
+    let inspection;
+    const switchMode = button("Inspect original with PDF.js", inspectOriginal);
+    async function inspectOriginal() {
+      if (inspection) {
+        const showExperiment = inspection.panel.hidden;
+        inspection.panel.hidden = !showExperiment;
+        pythonView.hidden = showExperiment;
+        switchMode.textContent = showExperiment ? "Show Python overlay" : "Inspect original with PDF.js";
+        return;
+      }
+      switchMode.disabled = true;
+      try {
+        const file = await original;
+        const { pdfjsInspection } = await import("./pdfjs-inspection.js");
+        if (!dialog.open) return;
+        if (jsImport && await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
+        if (!dialog.open) return;
+        const revision = jsImport ? bank.readDebugRevision(source.id, question.revision) : null;
+        inspection = pdfjsInspection(file, originalPage, revision);
+        body.append(inspection.panel);
+        if (revision) {
+          const preview = element("details");
+          const content = element("div", "", "question-content");
+          preview.append(element("summary", "Saved question content"), content);
+          body.append(preview, diagnosticDetails("Saved run diagnostics and missing evidence",
+            JSON.parse(revision.run.diagnostics_json ?? "[]")));
+          const urls = [];
+          dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
+          if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
+          renderParts(revision.parts, content, async ({ path, media_type }) => {
+            const asset = await bank.files.repositoryFile(path);
+            if (!dialog.open || !asset) return null;
+            const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
+            urls.push(url);
+            return url;
+          }, renderSequence);
+          groupCodeParagraphs(content);
+        }
+        pythonView.hidden = true;
+        switchMode.textContent = "Show Python overlay";
+      } catch (error) {
+        if (dialog.open) modeStatus.textContent = error.message;
+      } finally { switchMode.disabled = false; }
+    }
+    const modeStatus = element("p");
+    modeStatus.setAttribute("role", "status");
+    body.append(switchMode, modeStatus, pythonView);
+    const original = (async () => {
+      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
+      if (!file) throw new Error("Original unavailable.");
+      return file;
+    })();
     let loadingTask, downloadURL;
     dialog.addEventListener("close", () => {
+      inspection?.close();
       void loadingTask?.destroy().catch(() => {});
       if (downloadURL) URL.revokeObjectURL(downloadURL);
       dialog.remove();
@@ -230,16 +289,21 @@ function debuggerOverlayControl(source, question) {
     document.body.append(dialog);
     dialog.showModal();
 
+    if (jsImport) {
+      status.textContent = "Python overlay unavailable in JavaScript development mode.";
+      switchMode.hidden = true;
+      await inspectOriginal();
+      return;
+    }
     try {
-      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
-      if (!file) throw new Error("Original unavailable.");
+      const file = await original;
       const { pdf: bytes } = await bank.debugQuestion(file, source.id, question.revision);
       if (!dialog.open) return;
       downloadURL = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
       const download = element("a", "Download debugger PDF");
       download.href = downloadURL;
       download.download = `${source.name.replace(/\.pdf$/i, "")}-q${question.label}-debug.pdf`;
-      body.append(download);
+      pythonView.append(download);
       const pdfjs = await import("./vendor/pdfjs-6.5.438/pdf.min.mjs");
       if (!dialog.open) return;
       pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker.min.mjs", import.meta.url).href;
@@ -252,10 +316,10 @@ function debuggerOverlayControl(source, question) {
       toggle.checked = true;
       const toggleLabel = element("label");
       toggleLabel.append(toggle, " Show extracted overlay");
-      if (overlay) body.append(toggleLabel);
-      body.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
+      if (overlay) pythonView.append(toggleLabel);
+      pythonView.append(element("p", "Blue: question text and marks. Purple: choices. Orange: captured vector artwork."));
       const view = element("div");
-      body.append(view);
+      pythonView.append(view);
 
       async function render() {
         toggle.disabled = true;
@@ -301,7 +365,7 @@ function sourceControl(source, page = null, question = null) {
     const link = pdfLink(file, label, page);
     if (!isPdf) link.download = source.name;
     wrap.append(link);
-    const debuggerOverlay = debuggerOverlayControl(source, question);
+    const debuggerOverlay = debuggerOverlayControl(source, question, page);
     if (debuggerOverlay) wrap.append(debuggerOverlay);
     return wrap;
   }
@@ -318,7 +382,7 @@ function sourceControl(source, page = null, question = null) {
         if (!isPdf) link.download = source.name;
         wrap.classList.add("actions-inline");
         wrap.replaceChildren(link);
-        const debuggerOverlay = debuggerOverlayControl(source, question);
+        const debuggerOverlay = debuggerOverlayControl(source, question, page);
         if (debuggerOverlay) wrap.append(debuggerOverlay);
         link.focus();
       } else {
@@ -333,6 +397,8 @@ function sourceControl(source, page = null, question = null) {
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
   wrap.append(check, state);
+  const debug = debuggerOverlayControl(source, question, page);
+  if (debug) wrap.append(debug);
   return wrap;
 }
 
@@ -345,6 +411,20 @@ function sourceState(source) {
 }
 
 function extractionControl(source) {
+  if (jsImport) {
+    if (!saved?.dbHandle || source.kind !== "question_paper") return;
+    const bank = saved;
+    return button("Re-extract for review", async () => {
+      if (intake.isBusy() || copyingEarlierImports) { notify("Finish the current import first."); return; }
+      const { reextractDialog } = await import("./reextract-dialog.js");
+      if (bank !== saved || bank.closed) return;
+      await reextractDialog(bank, source, (parts, content, image) => renderParts(parts, content, image, renderSequence),
+        () => bank === saved ? publishChange(true) : undefined,
+        () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
+          revision: questionDetail.question.revision } : null,
+        () => bank === saved && !bank.closed && !intake.isBusy() && !copyingEarlierImports);
+    });
+  }
   if (!saved?.dbHandle || source.media_type !== "application/pdf" ||
       !["question_paper", "mark_scheme"].includes(source.kind)) return;
   const actions = element("div", "", "actions");
@@ -365,8 +445,8 @@ function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
     showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
-    getComponentVersions: ensureComponentVersions,
-    removeDuplicates: async ({ keepId, removeIds, hashes }) => {
+    getComponentVersions: jsImport ? null : ensureComponentVersions,
+    removeDuplicates: jsImport ? null : async ({ keepId, removeIds, hashes }) => {
       await publishRemovedDocuments(saved, keepId, removeIds, hashes);
       await refreshLibrary();
     } });
@@ -650,7 +730,7 @@ function renderMaterial() {
         diagnostics: JSON.parse(diagnostics_json),
       };
       const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);
-      if (!currentComponentVersions) {
+      if (!jsImport && !currentComponentVersions) {
         void ensureComponentVersions().then(() => {
           if (questionDetail?.detail === detail) renderMaterial();
         }).catch(() => {});
@@ -708,6 +788,18 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
     return refreshed;
   },
   maintenanceActive: () => whiskers.isBusy() });
+$("developer-mode").checked = developerMode;
+$("developer-routing").hidden = !developerMode;
+$("developer-mode").onchange = () => {
+  if (intake.isBusy() || copyingEarlierImports) {
+    $("developer-mode").checked = developerMode;
+    notify("Finish the current import before changing developer mode."); return;
+  }
+  const url = new URL(location.href);
+  if ($("developer-mode").checked) url.searchParams.set("developer", "1");
+  else url.searchParams.delete("developer");
+  location.assign(url);
+};
 const explorer = createQuestionExplorer({ preview, clearPreview });
 const whiskers = installWhiskers({
   busy: manual => copyingEarlierImports || (!manual && intake.isForegroundBusy()), refresh: publishChange,
@@ -737,7 +829,7 @@ manageSavedBank({
     $("source-tools").hidden = !saved.documents.length;
     if (!keepSelection) {
       $("earlier-imports").hidden = true;
-      if (bank.handle) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
+      if (bank.handle && !jsImport) void Promise.all([legacyCount(bank.id), legacyCount()]).then(async (counts) => {
         if (bank === saved && counts.some(Boolean)) {
           $("earlier-imports").hidden = false;
           const count = counts.reduce((a, b) => a + b, 0);
@@ -779,7 +871,7 @@ async function legacyContainers(id, sources) {
 }
 
 $("copy-earlier-imports").onclick = async () => {
-  if (!saved?.handle || copyingEarlierImports) return;
+  if (jsImport || !saved?.handle || copyingEarlierImports) return;
   const status = $("earlier-import-status");
   if (intake.isBusy()) { status.textContent = "Finish the current import before recovering earlier imports."; return; }
   copyingEarlierImports = true;

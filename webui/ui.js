@@ -1,4 +1,6 @@
-﻿export const documentTypes = {
+import { developerMode } from "./development-engine.js";
+
+export const documentTypes = {
   question_paper: "Question paper",
   mark_scheme: "Mark scheme",
   examiner_report: "Examiner report",
@@ -130,6 +132,7 @@ export function extractionRecordDetails(summary, report, currentComponents, copy
 
 export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics") {
   const details = element("details");
+  details.hidden = !developerMode;
   const text = JSON.stringify(report, null, 2);
   const status = element("span");
   status.setAttribute("role", "status");
