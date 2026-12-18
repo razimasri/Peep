@@ -213,8 +213,10 @@ function unscaledAxisCaption(figure, layout, lines, paths) {
   }
   const eligible = groups.filter(
     (group) =>
+      // A stacked caption, "quantity / unit", or a bare quantity name
+      // ("displacement") beside an unscaled axis.
       (group.length >= 2 ||
-        /^\p{L}+(?:\s+\p{L}+){0,3}\s*\/\s*[\p{L}\p{N}_°%]+$/u.test(
+        /^\p{L}+(?:\s+\p{L}+){0,3}(?:\s*\/\s*[\p{L}\p{N}_°%]+)?$/u.test(
           normalize(lines[group[0].lines[0]]),
         )) &&
       0 <= x - Math.max(...group.map((block) => block.box[2])) &&

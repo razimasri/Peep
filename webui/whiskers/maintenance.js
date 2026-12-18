@@ -22,6 +22,19 @@ export const provider = () => "mupdf-" + versions().dependencies["MuPDF.js"];
 const hasTable = (db, name) =>
   rows(db, "SELECT 1 FROM sqlite_schema WHERE name=?", [name]).length > 0;
 
+// Confirmed human readings of glyphs (debugger glyph assigner), by key.
+export function glyphAssignments(db) {
+  return hasTable(db, "glyph_assignment")
+    ? Object.fromEntries(rows(db, "SELECT key,text FROM glyph_assignment").map(r => [r.key, r.text]))
+    : {};
+}
+
+// Assignment keys a run looked up whose assignment has since changed.
+function changedGlyphInputs(config, assignments) {
+  return Object.entries(config.glyph_inputs ?? {})
+    .filter(([key, text]) => (assignments[key] ?? null) !== text).map(([key]) => key);
+}
+
 // A reverted update means the current engine got something wrong, so automatic
 // updates stop for the whole library. They resume when that paper's pipeline
 // changes version or the paper is explicitly re-extracted.
@@ -40,7 +53,7 @@ export function revertedUpdate(db) {
 export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) {
   const jobs = new Map(hasTable(db, "whiskers_job")
     ? rows(db, "SELECT * FROM whiskers_job").map(j => [j.document_id, j]) : []);
-  const engine = versions(), evidence = provider();
+  const engine = versions(), evidence = provider(), assignments = glyphAssignments(db);
   const candidates = [];
   for (const doc of rows(db, `SELECT d.id,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
@@ -48,12 +61,14 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const [run] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
     const manual = requested.includes(doc.id);
     if (!run && !manual) continue;
-    const current = run?.state === "succeeded" && verifiedPipeline(run, evidence);
-    if (current && !manual) continue;
     const config = run ? JSON.parse(run.configuration_json || "{}") : {};
+    const glyphChanges = changedGlyphInputs(config, assignments);
+    const current = run?.state === "succeeded" && verifiedPipeline(run, evidence) && !glyphChanges.length;
+    if (current && !manual) continue;
     const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
     const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
-      engine.engine, engine.engine_revision, engine.components, evidence, options]);
+      engine.engine, engine.engine_revision, engine.components, evidence, options,
+      ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
     const job = jobs.get(doc.id);
     let failure = "";
     if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";
@@ -70,7 +85,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const components = Object.entries(engine.components)
       .filter(([name, version]) => unknown || (stored[name] && stored[name].version !== version))
       .map(([name]) => name);
-    const distance = unknown ? 0 : Math.max(0, ...components.map(n => engine.components[n] - stored[n].version));
+    if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
+    const distance = unknown ? 0 : Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n])));
     candidates.push({ document_id: doc.id, run_id: run?.id ?? null, kind: "question_paper",
       unknown, components, distance,
       name: doc.name, sha256: doc.sha256, path: doc.path, size: doc.size,

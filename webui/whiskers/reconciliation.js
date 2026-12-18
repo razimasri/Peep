@@ -1,6 +1,6 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. Review candidates alone never authorize activation.
-import { rows } from "./records.js";
+import { nameSyllabus, rows } from "./records.js";
 import { verifiedPipeline, versions } from "./versions.js";
 
 function hold(message) {
@@ -242,6 +242,7 @@ export function reconcile(db, target, records) {
         ![old.publication_version, edition.publication_version].every(v => ["1", "unverified"].includes(v))) ||
       (old.maximum_marks != null && paper.maximum_marks != null && old.maximum_marks !== paper.maximum_marks))
     hold("Paper placement, edition, format or marks changed.");
+  nameSyllabus(db, old.syllabus_id, syllabus);
   const pages = rows(db, "SELECT * FROM document_page WHERE document_id=? ORDER BY page_index", [documentId]);
   if (pages.length !== records.document_page.length || pages.some((page, i) =>
     !same(page, records.document_page[i], ["page_index", "printed_label", "width_pt", "height_pt", "rotation"])))
@@ -253,8 +254,11 @@ export function reconcile(db, target, records) {
   // Resources belong to the paper, not a revision. Reuse exact matches only.
   const resources = rows(db, "SELECT * FROM paper_resource WHERE paper_id=?", [paperId]);
   const resourceIds = new Map();
-  if (resources.length !== records.paper_resource.length) hold("Shared paper resources changed.");
+  // Sections are read again with every extraction: a paper may gain new ones.
+  const shared = (list) => list.filter(resource => resource.kind !== "section");
+  if (shared(resources).length !== shared(records.paper_resource).length) hold("Shared paper resources changed.");
   const regions = new Map(records.source_region.map(r => [r.id, r]));
+  const lastId = () => rows(db, "SELECT last_insert_rowid() AS id")[0].id;
   for (const resource of records.paper_resource) {
     const links = records.resource_source.filter(link => link.resource_id === resource.id);
     const matches = resources.filter(oldResource => {
@@ -265,6 +269,20 @@ export function reconcile(db, target, records) {
         s.document_id === documentId && links.some(link => link.position === s.position &&
           same(s, regions.get(link.region_id), ["page_index", "x0", "y0", "x1", "y1"])));
     });
+    if (resource.kind === "section" && !matches.length) {
+      db.run("INSERT INTO paper_resource (paper_id,kind,title,plain_text) VALUES (?,?,?,?)",
+        [paperId, resource.kind, resource.title, resource.plain_text]);
+      const id = lastId();
+      for (const link of links) {
+        const region = regions.get(link.region_id);
+        db.run("INSERT INTO source_region (document_id,page_index,x0,y0,x1,y1) VALUES (?,?,?,?,?,?)",
+          [documentId, region.page_index, region.x0, region.y0, region.x1, region.y1]);
+        db.run("INSERT INTO resource_source (resource_id,position,region_id) VALUES (?,?,?)",
+          [id, link.position, lastId()]);
+      }
+      resourceIds.set(resource.id, id);
+      continue;
+    }
     if (matches.length !== 1 || [...resourceIds.values()].includes(matches[0].id))
       hold("Shared resource identity or source geometry changed.");
     resourceIds.set(resource.id, matches[0].id);

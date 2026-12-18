@@ -129,8 +129,38 @@ export function compositeFigure(block, parent, blocks, image, current) {
   for (const [key, value] of Object.entries({x:x0-left,y:y0-top,width:x1-x0,height:y1-y0,preserveAspectRatio:"none"})) artwork.setAttribute(key, value);
   svg.append(artwork);
   const fittedLabels = [];
-  for (const c of labels) {
+  // Source geometry places labels: each printed line of a label sits at its
+  // own spans' box. Joined labels (an origin "0" on each axis, stacked or
+  // offset lines) are one semantic block but not one rectangle. The region
+  // box remains the fallback when lines and spans cannot be paired.
+  const placements = labels.flatMap(c => {
     const label = blocks.get(c.block_id);
+    if (label.kind === "response_space") return [{c, label}];
+    const lines = [[]];
+    for (const run of label.spatial_runs ?? label.runs ?? []) {
+      if (run.text == null) { lines.at(-1).push(run); continue; }
+      run.text.split("\n").forEach((piece, i) => {
+        if (i) lines.push([]);
+        if (piece) lines.at(-1).push({...run, text: piece});
+      });
+    }
+    const rows = [];
+    for (const span of (label.source_spans ?? []).filter(span => /\S/.test(span.text ?? ""))) {
+      const b = span.bbox;
+      if (!Array.isArray(b) || b.length !== 4 || !b.every(Number.isFinite)) return [{c, label}];
+      const row = rows.at(-1), middle = (b[1] + b[3]) / 2;
+      if (row && row.box[1] <= middle && middle <= row.box[3]) {
+        row.box = [Math.min(row.box[0], b[0]), Math.min(row.box[1], b[1]), Math.max(row.box[2], b[2]), Math.max(row.box[3], b[3])];
+        row.spans.push(span);
+      } else rows.push({box: [...b], spans: [span]});
+    }
+    if (lines.length < 2 || rows.length !== lines.length) return [{c, label}];
+    return rows.map((row, i) => ({
+      c: {...c, region: {...c.region, box: row.box}},
+      label: {...label, runs: lines[i], spatial_runs: undefined, source_spans: row.spans},
+    }));
+  });
+  for (const {c, label} of placements) {
     if (label.kind === "response_space") {
       const [x, y, r, b] = c.region.box;
       const line = document.createElementNS(ns, "line");

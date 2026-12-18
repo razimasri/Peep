@@ -287,6 +287,15 @@ regions, run diagnostics and rendered question content, and offers the
 **Vector paths** layers, click a candidate to mark it out or back in; copied
 corrections list the ones marked out.
 
+**Unidentified symbols** lists glyphs Whiskers left as raw codes in the paper
+(for example ticks from a subset font without names). **Show** points at one in
+the original; **Save reading** stores what it shows in the library's
+`glyph_assignment` table. A reading is keyed by the glyph's exact outline or its
+font glyph name, so it decodes that glyph in every paper: this paper is
+re-extracted at once and maintenance updates the other papers that use it.
+**Remove reading** undoes it the same way. Glyphs with neither key cannot be
+assigned yet.
+
 **Re-extract** in the source material and Catalogue extracts the saved original
 again and replaces the saved result under the same safety checks as maintenance.
 It waits for any current import or update. **Revert** restores the previous

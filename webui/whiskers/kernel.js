@@ -56,6 +56,7 @@ export async function reconstructDocument(
     questions = [],
     references = [],
     missing = new Set(),
+    glyphs = { inputs: {}, unresolved: [] },
     excludedPaints = {},
     tablePlacements = {},
     assets = new Map(),
@@ -101,6 +102,10 @@ export async function reconstructDocument(
       });
       const layouts = [];
       for (const issue of page.evidence.missing) missing.add(issue);
+      // Glyph assignment keys looked up, and glyphs left raw (evidence providers
+      // that identify glyphs supply these).
+      Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
+      glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       if (route.path === "cambridge/written" && number === 1) continue;
       const reference = referencePage(data);
       if (reference) {
@@ -401,7 +406,13 @@ export async function reconstructDocument(
     parts,
     questions,
     references,
+    sections: written.sections
+      .filter((section) => section.questions.length)
+      .map(({ label, title, instruction, page, box, questions }) => ({
+        label, title, instruction: instruction.join(" "), page, box, questions,
+      })),
     missing: [...missing],
+    glyphs,
     excluded_paints: excludedPaints,
     table_placements: tablePlacements,
     assets: [...assets.values()],

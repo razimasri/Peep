@@ -1,0 +1,116 @@
+# IB development log
+
+Plan and stages: [IB Diploma groundwork](../schema/ib-groundwork.md).
+
+## Session 1: 18 December 2026, corpus census and covers (stage 1)
+
+Scope: the last five examination years, 2021–2025. Read-only. No engine code
+changed. Evidence was taken from filenames and MuPDF page text through the
+existing `mupdf-evidence.js` adapter. There was no visual review. The census,
+the cover sample and the scripts are retained under `generated/ib-development/`
+(ignored by git).
+
+### Corpus
+
+Root: `\\192.168.1.202\examarchive\IBO\IB PAST PAPERS - YEAR\<year> Examination Session\`.
+Inside each year there are `May <year> Examination Session/` and
+`November <year> Examination Session/` folders. Some years also have
+`DONATED PAPERS <M|N><yy>/` folders. Below the session level, papers are
+grouped by subject group, and sometimes sit under `files and resources/`,
+`PDFs/` or `HTML/files and resources/`. May 2024 has both a `PDFs/` and an
+`HTML/` copy. The archive also holds 2010–2020 and `_original_zips/`; these
+are not in scope yet.
+
+| Count, 2021–2025 | Files |
+| --- | ---: |
+| PDFs (excluding `resources/` and `audio/`) | 7,701 |
+| Match the filename grammar below | 6,904 |
+| Unmatched | 797 |
+| Basenames occurring more than once | 1,277 |
+
+Most unmatched files are language-acquisition listening comprehension papers,
+which have no paper number. The rest have not been classified.
+
+The distinct English papers in science, computer science and mathematics were counted
+by key: session, subject, paper, descriptor, time zone, level and role. Donated folders are excluded.
+
+| Session | QP | MS |
+| --- | ---: | ---: |
+| May 2021 | 57 | 55 |
+| Nov 2021 | 35 | 33 |
+| May 2022 | 57 | 55 |
+| Nov 2022 | 35 | 33 |
+| May 2023 | 81 | 79 |
+| Nov 2023 | 72 | 70 |
+| May 2024 | 87 | 84 |
+| Nov 2024 | 57 | 54 |
+| May 2025 | 126 | 122 |
+
+The subjects are Biology, Chemistry, Physics, Computer science, Design technology,
+ESS, Sports exercise and health science, Maths AA and Maths AI. Thirty-five
+question papers have no markscheme under the same key; most are resource or case-study booklets.
+
+### Filename grammar (observed)
+
+`<Subject>_paper_<n>[A|B][_<descriptor>]_[TZn_][[Lang]_]<HL|SL|HLSL>[_markscheme][_<Language>].pdf`
+
+- Paper numbers are 1, 2 or 3; from May 2025 the sciences have `1A` and `1B`.
+- Descriptors: `question_booklet`, `resource_booklet`, `text_booklet`, `case_study`,
+  `reading_comprehension…`, `history_of_…`, `pre-released_statement`.
+- Time zones: none, `TZ0`, `TZ1`, `TZ2` or `TZ3`. Language: none means English;
+  otherwise `_French`, `_Spanish`, or `[German]_`.
+- Separators are inconsistent (single or double underscores). The grammar must
+  tolerate this, never rely on it.
+
+### Covers (12-document seeded sample, seed 20261218)
+
+Strata cover years 2021–2025, both sessions, QP and MS, sciences and maths,
+SL and HL, papers 1, 1A, 1B, 2 and 3, and one ESS resource booklet.
+The current identification classifies every IB question paper as `other` and
+every markscheme as `mark_scheme`, with the expected Cambridge-evidence issue.
+All stay `unverified`, as intended.
+
+- **Question papers** begin with a one-page IB licence notice. The printed cover
+  is PDF page 2. It shows the subject, level (`Standard level`/`Higher level`), `Paper 1A` or
+  `Paper 1 – resource booklet`, the full date, duration, instructions,
+  `The maximum mark … is [40 marks]`, a document number such as `2221 – 6507`, and the
+  printed page count (PDF pages minus one).
+- **Time zone is not printed on question papers.** From November 2024 the covers
+  list `Zone A/B/C` with a time of day for all three zones. The time-zone variant of a question paper is
+  only a filename claim.
+- **Markschemes** have the printed cover on PDF page 1. Up to May 2023 they show a reference code such as
+  `M21/4/PHYSI/HPM/ENG/TZ1/XX/M` (session and year / group / subject / level and paper / language / TZ).
+  From November 2023 they show a document number instead, such as `8823 – 7202M`. The cover then reads `Markscheme | <Month year> |
+  <subject> | <level> | Paper <n> | <n> pages`. The internal licence text is on page 2.
+- **Document number**: in all five sampled numbers the first four digits are
+  `2` (May) or `8` (November), then `2`, then the two-digit year. A markscheme carries its
+  question paper's number plus `M` (`2225 – 6720` ↔ `2225 – 6720M`, Physics HL
+  1B TZ3). This is the printed pairing key from November 2023. Earlier pairs share no printed
+  key; they match only on subject, level, paper, session and the filename time zone.
+- Every inner page has a running header: `– n –` and the document number (or the old reference code on markschemes).
+  This page furniture must be removed. Some papers have a
+  barcode-like footer such as `08EP01` or `20EP01`.
+- MCQ markscheme (2021 Physics P1): a multi-column answer grid (`1. D … 31. A …`).
+  2025 1B markscheme: `Question | Answers | Notes | Total` grid, preceded by
+  numbered general marking rules (ECF, «optional text», units and significant figures).
+- Answer lines in the 2025 1B question paper read as runs of `�`, so the dotted leaders
+  are unmapped glyphs. Expect `glyphs`/`written_layout` work.
+
+### Consequences for the plan
+
+1. Identity must read PDF page 2 for question papers and page 1 for markschemes, or find the
+   cover by its content rather than assuming a page.
+2. Variant (time zone) for question papers: filename-only. This needs an explicit
+   policy (see the open decisions in the plan). The Cambridge rule says that folder names never
+   establish identity, and printed evidence must agree with the filename.
+3. The syllabus code comes from the subject name. The old reference code gives
+   `PHYSI`/`CHEMI`/`COMSC`, but newer documents print only the subject name, so the code needs
+   a name-to-code table, verified against old reference codes.
+4. Duplicates (folder copies, donated papers) are expected; deduplicate by SHA-256
+   as for Cambridge.
+
+### Not done
+
+No PDFs were copied into `repository/IBO/`. There were no identification changes,
+extraction runs or AI reference transcriptions. Humanities, languages and
+2010–2020 are out of scope.

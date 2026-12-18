@@ -285,6 +285,8 @@ export function questionLayout(
   joinLabelRows(layout, lines);
   joinAroundSymbols(layout, symbols, lines);
   joinAxisScales(layout, lines);
+  joinOriginLabels(layout, lines);
+  detachTrailingText(layout);
   if (regular && !figures.length) {
     const connectors = choiceConnectors(layout, available, markers);
     if (connectors) layout.push(connectors);
@@ -645,6 +647,50 @@ function joinLabelRows(layout, lines) {
       left.box = union([left.box, right.box]);
       left.lines.push(...right.lines);
       layout.splice(layout.indexOf(right), 1);
+    }
+  }
+}
+// The origin of a sketch graph is often marked by the same number on both
+// axes, printed corner to corner ("0" below-left, "0" below): one label.
+function joinOriginLabels(layout, lines) {
+  const labels = layout.filter(
+    (block) =>
+      block.kind === "text" &&
+      ["figure", "graph"].includes(block.owner?.kind) &&
+      block.lines.length === 1 &&
+      /^\d+$/.test(normalize(lines[block.lines[0]])),
+  );
+  for (const upper of labels) {
+    if (!layout.includes(upper)) continue;
+    const height = upper.box[3] - upper.box[1];
+    const lower = labels.find(
+      (block) =>
+        block !== upper &&
+        layout.includes(block) &&
+        block.owner === upper.owner &&
+        block.choice === upper.choice &&
+        normalize(lines[block.lines[0]]) === normalize(lines[upper.lines[0]]) &&
+        Math.abs(block.box[0] - upper.box[2]) <= height * 0.3 &&
+        Math.abs(block.box[1] - upper.box[3]) <= height * 0.3,
+    );
+    if (!lower) continue;
+    upper.box = union([upper.box, lower.box]);
+    upper.lines.push(...lower.lines);
+    layout.splice(layout.indexOf(lower), 1);
+  }
+}
+// Text below the last row of choices ("Space for working") is assigned to the
+// nearest column. Lines far below everything else of that choice do not
+// belong to it.
+function detachTrailingText(layout) {
+  for (const key of new Set(layout.map((block) => block.choice).filter(Boolean))) {
+    const members = layout.filter((block) => block.choice === key);
+    for (const block of members.toSorted((a, b) => b.box[1] - a.box[1])) {
+      if (block.kind !== "text" || block.owner) break;
+      const rest = members.filter((other) => other !== block && other.choice === key);
+      const height = block.box[3] - block.box[1];
+      if (!rest.length || block.box[1] - Math.max(...rest.map((other) => other.box[3])) <= 2 * height) break;
+      block.choice = null;
     }
   }
 }

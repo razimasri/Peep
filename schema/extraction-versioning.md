@@ -52,6 +52,11 @@ Every run stores, in `extraction_run`:
 - `components_json`: the complete dependency closure for the pipeline, e.g.
   `{"mcq_notation":{"version":1,"inputs":{"mcq_layout":2,"glyphs":1}}}`,
   even when a stage found nothing.
+- `configuration_json.glyph_inputs`: every glyph assignment key the run looked
+  up, with the text applied or `null` when none was assigned. Keys come from
+  the debugger glyph assigner (`glyph_assignment`): `outline:<sha256>` for an
+  exact embedded outline, `name:<font>/<glyph>` otherwise. Glyphs left raw are
+  listed in the run diagnostics under "Undecoded symbol glyphs".
 - `importer_name` `whiskers-js-<pipeline>` and `state`
   (`succeeded`, `needs_review`, `failed`).
 
@@ -78,7 +83,10 @@ maintenance.
 `webui/whiskers/maintenance.js` plans from the live SQLite snapshot:
 
 - Every question paper whose latest run is not current is a candidate;
-  explicit requests are included even when current.
+  explicit requests are included even when current. A run is also out of date
+  when an assignment for one of its `glyph_inputs` keys was added, changed or
+  removed; only those papers are re-extracted, and the changed keys join the
+  job signature.
 - Order: newer exam years, then recently viewed papers, then document order.
 - Each candidate has a signature over the activation revision, source hash,
   latest run, engine identity, component versions, evidence provider and

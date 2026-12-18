@@ -149,7 +149,6 @@ export async function inspectDocument(
   }
   if (
     ["question_paper", "mark_scheme"].includes(result.kind) &&
-    !result.specimen &&
     result.paper
   ) {
     try {

@@ -3,10 +3,10 @@
 export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
-  glyphs: { version: 2, dependencies: [] },
+  glyphs: { version: 3, dependencies: [] },
   page_text: { version: 3, dependencies: ["glyphs"] },
-  mcq_layout: { version: 3, dependencies: ["page_text", "classification"] },
-  written_layout: { version: 8, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 4, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 10, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 3, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 8, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },

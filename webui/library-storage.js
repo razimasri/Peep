@@ -193,6 +193,18 @@ export async function publishHumanCorrection(bank, record) {
   });
 }
 
+// A person's reading of a symbol glyph, an input of later extractions.
+export async function publishGlyphAssignment(bank, assignment) {
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  const schema = await response.text();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareGlyphAssignment(baseline, schema, assignment);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // A failed extraction is recorded without replacing any content.
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {

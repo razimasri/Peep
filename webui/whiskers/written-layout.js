@@ -16,6 +16,11 @@ const roman = new Set([
   "ix",
   "x",
 ]);
+// A centred "Section A" heading, with or without a title: "Section B: Roman Epic".
+const sectionPattern = /^section\s+([A-Z])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
+const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
+// EITHER/OR in the question margin join optional questions; they are not content.
+const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
 const markPattern = /\[\s*(?:(Total)\s*:\s*)?(\d{1,2})\s*\]\s*$/i;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’]s\s+Use\b\s*:?/i;
@@ -362,6 +367,44 @@ export class WrittenLayout {
     this.path = "";
     this.lastQuestion = 0;
     this.issues = [];
+    // Printed sections, each with its heading, instruction and questions.
+    this.sections = [];
+    this.section = null;
+    // The section whose title and instruction are still being read.
+    this.heading = null;
+    // An EITHER was seen, so a margin OR joins optional questions too.
+    this.optional = false;
+    // Lines after EITHER/OR introduce the next question, if one follows.
+    this.preface = false;
+  }
+  addText(number, key, line, text, characters, rawText) {
+    for (const [block, value] of lineBlocks(
+      key,
+      line,
+      text,
+      characters,
+      /(?:[.\u2026]\s*){5,}/.test(
+        // Unmapped leaders are readable only after decoding.
+        rawText.includes("\ufffd") ? text : rawText,
+      ),
+    )) {
+      const part = this.current();
+      if (!part.blocks.has(number)) part.blocks.set(number, []);
+      part.blocks.get(number).push(block);
+      part.text_overrides.set(block, value);
+      if (line.fraction && value === line.text) {
+        block.box = line.fraction.box;
+        part.formulas.set(block, [{
+          start: 0,
+          end: value.length,
+          latex: line.fraction.latex,
+          box: line.fraction.box,
+          font_family: line.fraction.font_family,
+          font_size: line.fraction.font_size,
+          bounds_evidence: "line_boxes",
+        }]);
+      }
+    }
   }
   part(path) {
     const key = JSON.stringify([this.question, path]);
@@ -405,6 +448,8 @@ export class WrittenLayout {
           bodyLine(line),
       ),
     );
+    // Lines after EITHER/OR on this page, kept for the question they introduce.
+    const pending = [];
     for (const [key, line] of markersFirst(
       Object.entries(lines).sort(rowOrder),
     )) {
@@ -414,40 +459,100 @@ export class WrittenLayout {
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+      const centred =
+        left >= 105 && Math.abs(centre(box)[0] - data.width / 2) < data.width * 0.1;
+      const section = centred ? text.match(sectionPattern) : null;
+      if (section && !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2])) {
+        const label = "Section " + section[1].toUpperCase();
+        // A repeated heading on a continuation page is a running header.
+        if (this.section?.label === label) continue;
+        if (this.question !== null) boundaries.push([top, null]);
+        this.section = this.heading = {
+          label, title: section[2].trim(), instruction: [], page: number, box: [...box], questions: [],
+        };
+        this.sections.push(this.section);
+        this.question = null;
+        this.path = "";
+        this.preface = false;
+        pending.length = 0;
+        continue;
+      }
+      const connector = left <= 60 ? text.match(connectorPattern) : null;
+      if (connector && (connector[1] === "EITHER" || this.optional)) {
+        this.optional = true;
+        this.heading = null;
+        text = text.slice(connector[0].length);
+        this.preface = true;
+        if (!text) continue;
+      }
       const root =
-        48 <= left && left <= 53 ? text.match(questionPattern) : null;
+        (48 <= left && left <= 53) || connector
+          ? text.match(questionPattern)
+          : null;
       const characters = source.raw?.[key];
-      if (root && Number(root[1]) === this.lastQuestion + 1) {
+      const opens = root && Number(root[1]) === this.lastQuestion + 1;
+      if (opens) {
         this.lastQuestion++;
         this.question = root[1];
         this.path = "";
+        this.romanParts = false;
+        this.heading = null;
+        this.preface = false;
+        this.section?.questions.push(root[1]);
         text = text.slice(root[0].length).trimStart();
         this.part("").printed_at.push([
           number,
           glyphFragment(line, characters, root[1]),
         ]);
-        boundaries.push([top, this.current()]);
+        boundaries.push([pending[0]?.top ?? top, this.current()]);
+        for (const item of pending.splice(0)) this.addText(number, ...item.text);
       } else if (root && this.question === null) continue;
-      if (this.question === null) continue;
+      if (!opens && this.preface) {
+        // A part marker shows the lines belonged to the open question after all.
+        if (this.question !== null && left < 105 && partPattern.test(text)) {
+          for (const item of pending.splice(0)) this.addText(number, ...item.text);
+          this.preface = false;
+        } else {
+          pending.push({ top, text: [key, line, text, characters, rawText] });
+          continue;
+        }
+      }
+      if (this.question === null) {
+        if (this.heading) {
+          const heading = this.heading;
+          if (!heading.instruction.length && centred && !sectionInstruction.test(text))
+            heading.title = [heading.title, text].filter(Boolean).join(" ");
+          else heading.instruction.push(text);
+          heading.box = union([heading.box, box]);
+        }
+        continue;
+      }
       if (left < 105) {
         let marker;
         while ((marker = text.match(partPattern))) {
           const label = marker[1],
             parent = this.path.split("/")[0];
-          if (
-            roman.has(label) &&
-            (label !== "i" ||
-              left >= 85 ||
-              parent === "a" ||
-              text.length < normalize(line).length)
-          ) {
-            this.path = parent ? parent + "/" + label : label;
+          // "(i)" is the letter only when it follows "(h)" at the part margin.
+          const letterI =
+            label === "i" &&
+            parent === "h" &&
+            left < 85 &&
+            text.length === normalize(line).length;
+          if (roman.has(label) && !letterI) {
+            // Numerals that open a question are its parts: 1 (i), (ii), (iii).
+            if (!parent || this.romanParts) {
+              this.path = label;
+              this.romanParts = true;
+            } else this.path = parent + "/" + label;
           } else if (/^\d+$/.test(label) && this.path) {
             this.path =
               this.path.split("/").length >= 3
                 ? this.path.slice(0, this.path.lastIndexOf("/")) + "/" + label
                 : this.path + "/" + label;
-          } else this.path = label;
+          } else {
+            this.path = label;
+            this.romanParts = false;
+          }
           this.part(this.path).printed_at.push([
             number,
             glyphFragment(line, characters, "(" + label + ")"),
@@ -476,34 +581,12 @@ export class WrittenLayout {
         ]);
         text = text.slice(0, mark.index).trimEnd();
       }
-      for (const [block, value] of lineBlocks(
-        key,
-        line,
-        text,
-        characters,
-        /(?:[.\u2026]\s*){5,}/.test(
-          // Unmapped leaders are readable only after decoding.
-          rawText.includes("\ufffd") ? text : rawText,
-        ),
-      )) {
-        const part = this.current();
-        if (!part.blocks.has(number)) part.blocks.set(number, []);
-        part.blocks.get(number).push(block);
-        part.text_overrides.set(block, value);
-        if (line.fraction && value === line.text) {
-          block.box = line.fraction.box;
-          part.formulas.set(block, [{
-            start: 0,
-            end: value.length,
-            latex: line.fraction.latex,
-            box: line.fraction.box,
-            font_family: line.fraction.font_family,
-            font_size: line.fraction.font_size,
-            bounds_evidence: "line_boxes",
-          }]);
-        }
-      }
+      this.addText(number, key, line, text, characters, rawText);
     }
+    // A preface no question claimed on this page stays with the open question.
+    if (this.question !== null)
+      for (const item of pending) this.addText(number, ...item.text);
+    this.heading = null;
     for (const part of this.parts.values())
       if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
     return { boundaries, lines };

@@ -265,7 +265,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function focus(g) {
     focused = g; free = false;
     // One group, or every group with space left over to pull things apart.
-    const [l,t,r,b] = g ? familyBox(g) : bounds(groups.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
+    // The overview frames this part's own groups; borrowed neighbours may lie off to the side.
+    const own = groups.filter(other => !other.foreign), framed = own.length ? own : groups;
+    const [l,t,r,b] = g ? familyBox(g) : bounds(framed.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
     const width = (W - 2*margin.x) * .88, height = (H - margin.top - margin.bottom) * .88;
     z = Math.max(.05, Math.min(g ? 12 : 2.2, width / (r-l || 1), height / (b-t || 1)));
     if (!g) wide = z;
@@ -615,7 +617,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (let p = g.parent; p; p = p.parent) if (p.node) board.prepend(p.node);
     return node;
   }
+  // A failure in one step would freeze the board silently; say what went wrong.
   function frame(now) {
+    try { step(now); }
+    catch (error) { frameId = 0; console.error(error); note.textContent = "The islands view stopped: " + error.message; }
+  }
+  function step(now) {
     frameId = 0;
     if (!dialog.open) return;
     // About 60 steps a second, so fast monitors neither work harder nor run faster.

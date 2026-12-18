@@ -201,9 +201,10 @@ function embeddedProgram(dict) {
   }
   return null;
 }
-// Identify drawn glyphs whose text no reader can show, from their embedded
-// font programs. Keyed "font id:gid"; dictionaries sharing a name must agree.
-async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs) {
+// Identify drawn glyphs whose text no reader can show, from confirmed human
+// assignments and their embedded font programs. Keyed "font id:gid";
+// dictionaries sharing a name must agree.
+async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments) {
   const wanted = new Map();
   for (const run of evidence.textRuns)
     for (const glyph of run.glyphs) {
@@ -245,7 +246,10 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       } else readers.push(programs.get(key));
     }
     for (const gid of gids) {
-      const results = await Promise.all(readers.map((reader) => reader.identify(gid)));
+      const font = full.replace(/^[A-Z]{6}\+/, "");
+      const results = await Promise.all(
+        readers.map((reader) => reader.identify(gid, font, assignments)),
+      );
       const texts = new Set(results.map((result) => result.text));
       identities.set(
         id + ":" + gid,
@@ -348,7 +352,11 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
               ? { gid }
               : {}),
           ...(identity?.text
-            ? { decoded: identity.text, decoded_by: identity.rule }
+            ? {
+                decoded: identity.text,
+                decoded_by: identity.rule,
+                ...(identity.key ? { glyph_key: identity.key } : {}),
+              }
             : {}),
         };
         owner.set(char, line.spans.at(-1));
@@ -437,19 +445,34 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     ),
     missing: [],
   };
-  // Report each glyph that stays raw, once per font and glyph on the page.
-  const reports = new Set();
+  // Glyphs left raw, once per font and glyph on the page, and the assignment
+  // keys this page looked up (the text applied, or null when unassigned).
+  const unresolvedGlyphs = new Map(),
+    inputs = {};
+  for (const fragment of raw.values())
+    for (const char of fragment)
+      if (char.decoded_by === "assignment") inputs[char.glyph_key] = char.decoded;
   for (const [char, { id, gid, identity }] of unresolved) {
-    const font = evidence.fonts[id]?.name ?? id;
-    reports.add(
-      "Undecoded glyph: font " + font + ", glyph " + gid + ", " +
-        codeLabel(char.c) +
-        (identity?.name ? ", name " + identity.name : "") +
-        (identity?.fingerprint ? ", outline " + identity.fingerprint : "") +
-        " (" + (identity?.reason ?? "not identified") + ")",
-    );
+    const font = evidence.fonts[id]?.name ?? id,
+      group = id + ":" + gid;
+    if (identity?.key) inputs[identity.key] ??= null;
+    if (unresolvedGlyphs.has(group)) unresolvedGlyphs.get(group).count++;
+    else
+      unresolvedGlyphs.set(group, {
+        key: identity?.key ?? null,
+        font,
+        gid,
+        code: codeLabel(char.c),
+        name: identity?.name ?? null,
+        fingerprint: identity?.fingerprint ?? null,
+        reason: identity?.reason ?? "not identified",
+        page: evidence.number,
+        bbox: char.bbox,
+        size: char.size,
+        count: 1,
+      });
   }
-  evidence.missing.push(...reports);
+  evidence.glyphs = { inputs, unresolved: [...unresolvedGlyphs.values()] };
 }
 // The visible part of a box inside the current clip; null when nothing shows.
 function clipped(box, clip) {
@@ -634,7 +657,8 @@ function observe(list, evidence, fontNames = new Map()) {
   }
 }
 
-export function openMupdfEvidence(data) {
+// glyphAssignments: confirmed human readings of glyphs, by assignment key.
+export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
   const pdf = mupdf.Document.openDocument(data, "application/pdf"),
     pages = new Map(),
     rotations = new Map();
@@ -704,6 +728,7 @@ export function openMupdfEvidence(data) {
           page.getObject(),
           registry,
           programs,
+          glyphAssignments,
         );
         textEvidence(list, evidence, registry, identities);
         evidence.timings = { totalMs: performance.now() - started };

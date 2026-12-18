@@ -216,4 +216,16 @@ export async function openPdf(read) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+// A file name that opens its PDF when clicked, wherever a decision names a file.
+export function pdfNameLink(name, read) {
+  const link = element("a", name, "pdf-name-link");
+  link.href = "#";
+  link.title = `Open ${name}`;
+  link.onclick = (event) => {
+    event.preventDefault();
+    openPdf(read).catch(error => { link.title = `Could not open ${name}: ${error.message}`; });
+  };
+  return link;
+}
+
 $("activity-pause").onclick = $("pause-auto-import").onclick = () => activity.setPaused(!paused);

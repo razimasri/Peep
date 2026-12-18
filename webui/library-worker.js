@@ -2,7 +2,7 @@
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { readBank, readQuestion } from "./browse-questions.js";
-import { recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
+import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
 
@@ -126,6 +126,29 @@ const operations = {
         const run = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run(`INSERT INTO human_correction (derivation_run_id, document_id, extraction_run_id, question_revision_id, report, corrections_json)
           VALUES (?, ?, ?, ?, ?, ?)`, [run, record.document, record.run ?? null, record.revision ?? null, record.report, record.corrections]);
+        db.run("COMMIT");
+      });
+    } finally { reference.close(); }
+  },
+  // Confirmed glyph readings, by assignment key.
+  glyphAssignments: () => glyphAssignments(current.db),
+  // A person's reading of one glyph (text) or its removal (text null). It is an
+  // input of every later extraction; maintenance updates the affected papers.
+  async assignGlyph({ file, schema, assignment: { key, text, document, page } }) {
+    if (!/^(outline:[0-9a-f]{64}|name:[^/]+\/.+)$/.test(key ?? "")) throw new Error("This glyph has no assignment key.");
+    if (text != null && !(Array.from(text).length >= 1 && Array.from(text).length <= 4 && !/[\p{Cc}\p{Co}\uFFFD]/u.test(text)))
+      throw new Error("Enter one to four printable characters.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, db => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        if (text == null) db.run("DELETE FROM glyph_assignment WHERE key=?", [key]);
+        else db.run(`INSERT INTO glyph_assignment (key, text, example_document_id, example_page) VALUES (?, ?, ?, ?)
+          ON CONFLICT(key) DO UPDATE SET text=excluded.text, example_document_id=excluded.example_document_id,
+          example_page=excluded.example_page, assigned_at=CURRENT_TIMESTAMP`, [key, text, document ?? null, page ?? null]);
         db.run("COMMIT");
       });
     } finally { reference.close(); }

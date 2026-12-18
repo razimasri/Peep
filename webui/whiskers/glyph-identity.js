@@ -202,6 +202,14 @@ export function outlineFingerprint(outline) {
   );
 }
 
+// The key a person's reading of a glyph is stored under: its exact outline
+// when one is known, otherwise its glyph name within the named font. Subset
+// prefixes are removed by the caller; one key decodes the glyph in every paper.
+export function assignmentKey({ fingerprint = null, font = "", name = null }) {
+  if (fingerprint) return "outline:" + fingerprint;
+  return name && font ? "name:" + font + "/" + name : null;
+}
+
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.
@@ -251,26 +259,39 @@ export function fontProgram({ kind, bytes, symbolic }) {
     return { identify: async () => ({ text: null, reason: "unreadable font program" }) };
   }
   return {
-    async identify(gid) {
+    // font: the font name without its subset prefix, for glyph-name keys.
+    // assignments: confirmed human readings by key (see assignmentKey).
+    async identify(gid, font = "", assignments = {}) {
       let name = null;
       try {
         name = names?.(gid) ?? null;
       } catch {}
+      const nameKey = name ? assignmentKey({ font, name }) : null;
+      const assigned = (key, rest) =>
+        key && assignments[key] != null
+          ? { text: assignments[key], rule: "assignment", key, ...rest }
+          : null;
+      const byName = assigned(nameKey, { name });
+      if (byName) return byName;
       const named = glyphNameText(name, symbolic);
       if (named) return { text: named, rule: "glyph-name", name };
       if (kind !== "truetype")
-        return { text: null, name, reason: "no outline fingerprint for CFF glyphs" };
+        return { text: null, name, key: nameKey, reason: "no outline fingerprint for CFF glyphs" };
       let outline = null;
       try {
         outline = trueTypeOutline(bytes, tables, gid);
       } catch {}
-      if (!outline) return { text: null, name, reason: "composite or unreadable outline" };
+      if (!outline)
+        return { text: null, name, key: nameKey, reason: "composite or unreadable outline" };
       if (outline.empty) return { text: null, name, empty: true };
       const fingerprint = await outlineFingerprint(outline);
+      const key = assignmentKey({ fingerprint });
+      const byOutline = assigned(key, { fingerprint });
+      if (byOutline) return byOutline;
       const text = outlines[fingerprint];
       return text
         ? { text, rule: "glyph-outline", fingerprint }
-        : { text: null, name, fingerprint, reason: "unknown outline" };
+        : { text: null, name, fingerprint, key, reason: "unknown outline" };
     },
   };
 }

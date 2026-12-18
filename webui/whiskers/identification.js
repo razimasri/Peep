@@ -220,8 +220,9 @@ export function resolveRoute(
     throw new Error("The filename and cover do not match.");
   if (!["qp", "ms"].includes(m.type))
     throw new Error("Expected a question paper or mark scheme.");
-  if (m.session === "y")
-    throw new Error("Specimen papers and mark schemes are unsupported.");
+  // Specimens import like any paper, filed under their first examination year.
+  if (m.session === "y" && !m.year)
+    throw new Error("The specimen cover gives no examination year.");
   let profile = null;
   if (
     /\bCambridge\s+IGCSE\b/i.test(cover) &&

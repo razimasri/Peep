@@ -465,6 +465,18 @@ CREATE TABLE human_correction (
 CREATE INDEX human_correction_revision ON human_correction(question_revision_id);
 CREATE INDEX human_correction_document ON human_correction(document_id);
 
+-- A person's reading of a symbol glyph the extractor could not identify, made
+-- in the debugger. key is 'outline:<sha256>' (exact embedded outline) or
+-- 'name:<font>/<glyph name>'; it decodes that glyph in every paper. Runs record
+-- the keys they looked up, so maintenance re-extracts only the papers affected.
+CREATE TABLE glyph_assignment (
+    key TEXT PRIMARY KEY,
+    text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 8),
+    example_document_id INTEGER,
+    example_page INTEGER,
+    assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+) STRICT;
+
 CREATE TABLE part_syllabus_tag (
     id INTEGER PRIMARY KEY,
     part_id INTEGER NOT NULL REFERENCES question_part(id),

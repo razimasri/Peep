@@ -7,13 +7,13 @@ function rows(database, sql, params = []) {
 
 export function readBank(database) {
   const identities = new Map();
-  for (const [id, board, code, title, year, series, component, variant] of rows(database, `
-    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code
+  for (const [id, board, code, title, year, series, component, variant, qualification] of rows(database, `
+    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification
     FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
     ORDER BY pe.paper_id, s.code
   `)) {
     if (!identities.has(id)) identities.set(id, []);
-    identities.get(id).push({ paper: [board, code, year, series, component, variant], title });
+    identities.get(id).push({ paper: [board, code, year, series, component, variant], title, qualification });
   }
 
   const documents = new Map(rows(database, `
@@ -130,8 +130,17 @@ export function readBank(database) {
       roots.get(part.revision).push(part);
     }
   }
+  // A printed section: a paper resource linked from the question's root part.
+  const sectionByRevision = new Map(!tables.has("part_resource") ? [] : rows(database, `
+    SELECT p.revision_id, q.paper_id, r.id, r.title, r.plain_text FROM part_resource x
+    JOIN paper_resource r ON r.id = x.resource_id AND r.kind = 'section'
+    JOIN question_part p ON p.id = x.part_id AND p.parent_id IS NULL
+    JOIN question_revision qr ON qr.id = p.revision_id JOIN question q ON q.id = qr.question_id
+  `).filter(([revision]) => activeRevisions.has(revision)).map(([revision, paper, id, title, instruction]) =>
+    [revision, { key: `${paper}:${title}`, id, title, instruction }]));
   for (const question of questions.values()) {
     question.text = textByRevision.get(question.revision) ?? "";
+    question.section = sectionByRevision.get(question.revision) ?? null;
     question.marks = questionMarks(roots.get(question.revision) ?? []);
   }
   return {

@@ -352,7 +352,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         const removeLabel = element('label');
         removeLabel.append(remove, ' Remove');
         remove.setAttribute('aria-label', `Remove ${source.name}`);
-        sourceRow.append(keepLabel, removeLabel, element('span', source.name));
+        sourceRow.append(keepLabel, removeLabel, element('span', source.name), sourceControl(source));
         list.append(sourceRow);
       }
       keepInputs[0].checked = true;

@@ -92,7 +92,7 @@ function rebuildBank() {
     question.name = source?.name ?? "";
     const text = question.text.replace(/\s+/g, " ").trim();
     question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
-    question.search = [question.name, `Question ${question.label}`, text,
+    question.search = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
       ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
@@ -260,10 +260,24 @@ function debuggerOverlayControl(source, question, originalPage) {
         const preview = element("details", "", "dev-only");
         const content = element("div", "", "question-content");
         preview.append(element("summary", "Saved question content"), content);
-        const diagnostics = diagnosticDetails("Saved run diagnostics and missing evidence",
-          JSON.parse(revision.run.diagnostics_json ?? "[]"));
+        const report = JSON.parse(revision.run.diagnostics_json ?? "[]");
+        const diagnostics = diagnosticDetails("Saved run diagnostics and missing evidence", report);
         diagnostics.classList.add("dev-only");
         body.append(preview, diagnostics);
+        if (report.some(entry => entry.glyphs?.length)) {
+          const [{ glyphAssigner }, assignments] = await Promise.all([import("./debug-glyphs.js"),
+            bank.glyphAssignments().catch(() => ({}))]);
+          const assigner = dialog.open && glyphAssigner(report, {
+            assignments,
+            show: (page, box) => inspection.show(page, box),
+            assign: bank.dbHandle ? async (glyph, text) => {
+              const { publishGlyphAssignment } = await import("./library-storage.js");
+              await publishGlyphAssignment(bank, { key: glyph.key, text, document: source.id, page: glyph.page });
+              whiskers.request(source);
+            } : null,
+          });
+          if (assigner) body.insertBefore(assigner, diagnostics);
+        }
         const urls = [];
         dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
         if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
@@ -633,6 +647,7 @@ function clearPreview() {
   questionDetail = undefined;
   focusedPart = "";
   $("question-paper").textContent = "";
+  $("question-section").hidden = true;
   $("question-versions").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
@@ -652,6 +667,11 @@ async function preview(question) {
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
   ].filter(Boolean).join(" · ");
+  // The printed section and its instruction stay in view while reading the question.
+  $("question-section").hidden = !question.section;
+  $("question-section-title").textContent = question.section?.title ?? "";
+  $("question-section-instruction").textContent = question.section?.instruction ?? "";
+  $("question-section-instruction").hidden = !question.section?.instruction;
 
   const content = $("question-content");
   const sequence = ++renderSequence;

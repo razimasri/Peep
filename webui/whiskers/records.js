@@ -64,12 +64,37 @@ function assignedComponent(value) {
     throw new Error("An assigned component needs a name and a tier of core, extended or shared.");
   return { description: value.description.trim(), tier: value.tier };
 }
+// Syllabuses missing from the reference list take their subject and
+// qualification from the cover ("FURTHER MATHEMATICS 9231/32").
+function coverSyllabus(cover, code) {
+  const lines = cover.split("\n").map((text) => text.trim());
+  const at = lines.findIndex((text) => new RegExp("\\b" + code + "\\s*/\\s*\\d").test(text));
+  // The subject precedes the code on its line, or is the line above it.
+  let subject = at < 0 ? null : lines[at].slice(0, lines[at].search(new RegExp("\\b" + code))).trim();
+  if (at >= 0 && !subject)
+    subject = lines.slice(0, at).reverse().find(Boolean) ?? null;
+  if (subject && (/^Cambridge\b/i.test(subject) || /\d/.test(subject))) subject = null;
+  const small = new Set(["and", "of", "the", "for", "in", "with"]);
+  const title = subject && /\p{L}{3}/u.test(subject) && subject.length <= 60
+    ? subject === subject.toUpperCase()
+      ? subject.toLowerCase().replace(/[\p{L}']+/gu, (word, at) => at && small.has(word) ? word : word[0].toUpperCase() + word.slice(1))
+      : subject
+    : null;
+  const qualification = /\bO Level\b|\bOrdinary Level\b/i.test(cover) ? "O_LEVEL" :
+    /\bA Level\b|\bAS Level\b|\bAdvanced (?:Subsidiary )?Level\b/i.test(cover) ? "AS_A_LEVEL" :
+    /\bIGCSE\b/i.test(cover) ? "IGCSE" : null;
+  return { title, qualification };
+}
+// Replace the code-only placeholder an earlier import stored for a syllabus
+// once a real name is known; never overwrite a name.
+export function nameSyllabus(db, id, { code, title, qualification }) {
+  if (title && title !== code)
+    db.run("UPDATE syllabus SET title=?, qualification=COALESCE(?, qualification) WHERE id=? AND title=code", [title, qualification, id]);
+}
 function paperFormat(metadata, cover, pipeline, assigned) {
+  // Cover labels never block an import: what is not printed gets a default
+  // and a review note, and a reviewer's assignment replaces it.
   if (pipeline === "mcq") {
-    if (!cover.toUpperCase().includes("MULTIPLE CHOICE"))
-      throw new Error(
-        "This importer requires a Cambridge multiple-choice cover.",
-      );
     return {
       key: "cambridge-mcq",
       description: "Cambridge multiple choice",
@@ -79,22 +104,26 @@ function paperFormat(metadata, cover, pipeline, assigned) {
           .toLowerCase() ?? null,
     };
   }
-  let headings =
-    "Theory\\s*\\((Core|Extended)\\)|Alternative to Practical|Practical|(?:Non-calculator|Calculator|Investigation(?:\\s+and\\s+Modelling)?)\\s*\\((Core|Extended)\\)|\\(?(Core|Extended)\\)?";
-  if (metadata.syllabus[0] === "0478")
-    headings += "|Computer Systems|Algorithms,\\s*Programming and Logic";
-  const match = cover.match(
-    new RegExp("\\bPaper \\d+\\s+(" + headings + ")", "i"),
-  );
-  if (!match && assigned)
+  // The component is whatever the cover prints after "Paper N" on that line,
+  // up to the session or date; any syllabus's component names are accepted.
+  const session =
+    /\s*(?:(?:February|March|May|June|October|November)(?:\s*\/\s*(?:March|June|November))?\b|Specimen\b|For [Ee]xamination\b|\d{4}\b).*$/;
+  const name = [...cover.matchAll(/\bPaper \d+[ \t]+([^\n]+)/g)]
+    .map((match) => match[1].replace(session, "").trim())
+    .find(Boolean);
+  if (!name && assigned)
     return { key: "cambridge-written", ...assignedComponent(assigned), assigned: true };
-  if (!match)
-    throw new Error("The cover must identify a supported written component.");
+  // No tier is inferred where none is printed.
+  if (!name)
+    return { key: "cambridge-written", description: "Paper " + metadata.paper, tier: null,
+      defaulted: "The cover names no component; stored as Paper " + metadata.paper + " with no tier." };
+  // A tier is read only where printed, bracketed or not; older covers print
+  // it bare, so store one spelling.
+  const tier = name.match(/\(?\b(Core|Extended)\b\)?/i);
   return {
     key: "cambridge-written",
-    // Older covers print the tier without brackets; store one spelling.
-    description: match[1].replace(/^\(?(Core|Extended)\)?$/i, "($1)"),
-    tier: match.slice(2).find(Boolean)?.toLowerCase() ?? "shared",
+    description: name.replace(/^\(?(Core|Extended)\)?$/i, "($1)"),
+    tier: tier?.[1].toLowerCase() ?? "shared",
   };
 }
 function addPartSources(database, document, partId, part, descendants) {
@@ -286,11 +315,12 @@ export async function projectRecords(
   const maximum = model.cover.match(
     /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
   );
+  const printed = coverSyllabus(model.cover, metadata.syllabus[0]);
   const syllabus = insert(database, "syllabus", {
     awarding_body: "Cambridge",
     code: metadata.syllabus[0],
-    qualification: reference?.qualification ?? "IGCSE",
-    title: reference?.subject ?? metadata.syllabus[0],
+    qualification: reference?.qualification ?? printed.qualification ?? "IGCSE",
+    title: reference?.subject ?? printed.title ?? metadata.syllabus[0],
   });
   const editionId = insert(database, "syllabus_edition", {
     syllabus_id: syllabus,
@@ -364,9 +394,18 @@ export async function projectRecords(
     ...(format.assigned
       ? { component: { description: format.description, tier: format.tier } }
       : {}),
+    // Glyph assignment keys this run looked up, with the text applied (null
+    // when none was assigned). Maintenance re-extracts when one changes.
+    ...(Object.keys(model.glyphs?.inputs ?? {}).length
+      ? { glyph_inputs: model.glyphs.inputs }
+      : {}),
   };
   const diagnostics = [
+    ...(format.defaulted ? [{ reason: format.defaulted, review: "component" }] : []),
     ...model.missing.map((reason) => ({ reason })),
+    ...(model.glyphs?.unresolved.length
+      ? [{ reason: "Undecoded symbol glyphs", glyphs: model.glyphs.unresolved }]
+      : []),
     ...(model.not_extracted?.length
       ? [{ reason: "Not extracted by this engine", not_extracted: model.not_extracted }]
       : []),
@@ -579,6 +618,24 @@ export async function projectRecords(
         dimensions.height,
       ]),
     });
+  }
+  // A printed section is a paper resource linked from each of its questions.
+  for (const section of model.sections ?? []) {
+    const id = insert(database, "paper_resource", {
+      paper_id: paper,
+      kind: "section",
+      title: section.title ? `${section.label}: ${section.title}` : section.label,
+      plain_text: section.instruction || null,
+    });
+    insert(database, "resource_source", {
+      resource_id: id,
+      position: 0,
+      region_id: region(database, document, section.page - 1, section.box),
+    });
+    for (const question of section.questions) {
+      const part = partIds.get(JSON.stringify([question, ""]));
+      if (part) insert(database, "part_resource", { part_id: part, resource_id: id });
+    }
   }
   if (assets.size)
     diagnostics.push({

@@ -6,6 +6,9 @@ See [AI-assisted document and syllabus storage](ai-document/README.md) for the
 newer cross-subject design, external-AI interchange contract and proposed staging
 tables. These proposals do not change the live bank schema yet.
 
+See [IB Diploma groundwork](ib-groundwork.md) for the staged plan to support IB
+examinations. It is planning only, with no IB extraction yet.
+
 ## Corpus reviewed
 
 | Local 2025 folder | Question papers | Mark schemes | Other PDFs |

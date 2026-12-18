@@ -426,6 +426,27 @@ export function pdfjsInspection(file, initialPage, revision = null, { readAsset 
   return {
     panel,
     developerSwitch: corrections.developerSwitch,
+    // Turns to a page and zooms to a box (PDF points), marking it.
+    async show(page, box) {
+      if (Number(picker.value) !== page || !evidence) {
+        picker.value = String(page);
+        await inspect();
+      }
+      if (stopped || !evidence) return;
+      const pad = 3 * Math.max(box[2] - box[0], box[3] - box[1]);
+      focus = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+      resize();
+      const width = overlay.width / renderScale, height = overlay.height / renderScale;
+      const marker = document.createElement("div");
+      marker.className = "debug-marker";
+      Object.assign(marker.style, {
+        left: box[0] / width * 100 + "%", top: box[1] / height * 100 + "%",
+        width: (box[2] - box[0]) / width * 100 + "%", height: (box[3] - box[1]) / height * 100 + "%",
+      });
+      view.querySelector(".debug-marker")?.remove();
+      view.append(marker);
+      marker.scrollIntoView({ block: "center", inline: "center" });
+    },
     close() {
       stopped = true;
       observer.disconnect();

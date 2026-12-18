@@ -235,11 +235,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const r = o.original;
     const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" :
       ({ label:"text", artwork:"figure", equation:"notation" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
-    // A picture and its labels stay one group even inside an answer choice;
-    // the choice marker still names the option they belong to.
-    const group = r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
-      ["figure", "graph", "artwork"].includes(r.kind) && r.blockId != null ? "Block #" + r.blockId :
-      r.choice ? r.partPath + " · Choice " + r.choice :
+    // An answer choice is one group: its marker, picture and labels. Outside
+    // a choice a picture and its labels form one group (labels without a
+    // choice of their own take their picture's group once all are loaded).
+    const group = r.choice ? r.partPath + " · Choice " + r.choice :
+      r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
       r.blockId != null ? "Block #" + r.blockId : "";
     return { roles: [kind], group };
   }
@@ -440,7 +440,12 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       collect(where.self);
       const ownIds = new Set([...inPart].filter(p => p.original?.kind === "part").map(p => p.original.partId));
       const neighbours = [];
+      // Only blocks near this part: a misplaced one sits beside it, and a whole
+      // passage belonging to the question above would swamp the board.
+      const [nl, nt, nr, nb] = region(scope), reach = 120;
+      const near = o => { const [l, t, r, b] = region(o); return b >= nt - reach && t <= nb + reach && r >= nl - reach && l <= nr + reach; };
       if (where.self) for (const o of current) {
+        if (!o.box || !near(o)) continue;
         if (o.source !== "saved" || o.original.kind === "part" || o.original.component || o.original.partId == null ||
           ownIds.has(o.original.partId) || children.includes(o) || isMergedId(o.id) || state(o).inclusion === "exclude") continue;
         const name = "From " + (o.original.partPath ?? "another part");
@@ -448,13 +453,14 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         if (!island) neighbours.push(island = { name, members: [], foreign: true });
         island.members.push(o);
       }
-      explodeView({ scope, children, islands: [...islands, ...neighbours], region, inkOf, contents, leaks, open,
+      try { explodeView({ scope, children, islands: [...islands, ...neighbours], region, inkOf, contents, leaks, open,
         ties: () => [...structures.values()].filter(op => op.type === "tie-text").map(op => op.sourceObjectIds),
         rationale: o => state(o).rationale,
         roleOf: o => state(o).roles[0] ?? o.source,
         roleNames: new Map([...roles].filter(([key]) => !["part","image","path"].includes(key))),
         places: where, nameOf: plain, groupName, pictureParts,
-        apply: final => applyIslands(final, region) });
+        apply: final => applyIslands(final, region) }); }
+      catch (error) { console.error(error); hint.textContent = "Could not open the islands view: " + error.message; }
     },
     tooltip: o => plain(o),
     edit(o, overlaps, anchor) {
@@ -1027,6 +1033,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         });
       }
       add("saved", saved ?? []);
+      for (const label of current.filter(o => !o.original.choice && o.original.figureOwners?.length)) {
+        const picture = current.find(o => o.source === "saved" && o.original.blockId === label.original.figureOwners[0] &&
+          ["figure", "graph", "artwork"].includes(o.original.kind));
+        if (picture) label.initial = { ...label.initial, group: picture.initial.group };
+      }
       add("text", (evidence.textRuns ?? []).map(run => {
         const boxes = (run.glyphs ?? []).map(g => g.bbox).filter(box => box?.length === 4 && box.every(Number.isFinite));
         const label = (run.source ?? []).map(g => typeof g === "number" ? "" : g.text).join("");

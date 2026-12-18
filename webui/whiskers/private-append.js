@@ -1,7 +1,7 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
-import { JOB_SCHEMA } from "./maintenance.js";
-import { rows, insert } from "./records.js";
+import { JOB_SCHEMA, glyphAssignments } from "./maintenance.js";
+import { rows, insert, nameSyllabus } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
@@ -77,7 +77,7 @@ function definitions(db) {
 }
 
 // Only tables that hold none of an older bank's data: they are created empty.
-const ADDED_TABLES = ["human_correction"];
+const ADDED_TABLES = ["human_correction", "glyph_assignment"];
 export function addMissingTables(db, reference) {
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;
@@ -226,7 +226,10 @@ function appendRow(db, table, row) {
       "SELECT id FROM " + table + " WHERE " + where,
       keys.map((key) => row[key]),
     )[0];
-    if (existing) return existing.id;
+    if (existing) {
+      if (table === "syllabus") nameSyllabus(db, existing.id, row);
+      return existing.id;
+    }
   }
   return insert(db, table, row);
 }
@@ -511,7 +514,12 @@ async function prepareCandidate(
       path: existingSource?.relative_path, size };
     const before = activation && revisionBaseline(db, source);
     mark("baseline");
-    const snapshot = await extractDocument(data, filename, adapters, options);
+    // The library's confirmed glyph readings are an input of every extraction.
+    const glyphs = glyphAssignments(db);
+    const snapshot = await extractDocument(data, filename, {
+      ...adapters,
+      createDocument: (pdf) => adapters.createDocument(pdf, { glyphAssignments: glyphs }),
+    }, options);
     mark("extraction");
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);

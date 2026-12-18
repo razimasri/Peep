@@ -4,7 +4,7 @@ import { developerMode } from "./development-engine.js";
 import { publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
-import { activity, openPdf } from "./activity.js";
+import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 
@@ -77,6 +77,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let total = 0;
   let failures = 0;
   const inspections = new Map();
+  const engineStamp = JSON.stringify(versions().components);
   const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
 
   function reportCheck(message) {
@@ -214,6 +215,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     await scanImport(true);
   }
 
+  function nameLink(item) {
+    const name = element("strong");
+    const label = item.path ?? item.file?.name ?? "Unnamed file";
+    name.append(item.file ? pdfNameLink(label, async () => item.file) : label);
+    return name;
+  }
+
   const listLimit = 100;
   function renderSummary() {
     const counts = { ready: 0, attention: 0, duplicate: 0, unsupported: 0 };
@@ -250,8 +258,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     renderRows("import-attention", "Needs attention", lists.attention, counts.attention, (item) => {
       const row = element("li", "", "import-row");
-      row.append(element("strong", item.path ?? item.file.name),
-        element("p", item.message ?? "Could not identify this file.", "muted"));
+      row.append(nameLink(item), element("p", item.message ?? "Could not identify this file.", "muted"));
       if (!working && !checking && !paused) {
         for (const action of componentAction(item, item.message)) row.append(button(action.label, action.run));
         row.append(button(item.conflict ? "Import this copy" : "Try again", () => void importOnly(item)));
@@ -260,7 +267,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     });
     renderRows("import-duplicate", "Already in library", lists.duplicate, counts.duplicate, (item) => {
       const row = element("li", "", "import-row");
-      row.append(element("strong", item.path ?? item.file.name), element("p", item.message, "muted"));
+      row.append(nameLink(item), element("p", item.message, "muted"));
       const original = review.find(other => other !== item && other.sha256 === item.sha256 &&
         other.path?.startsWith("import/") && !other.path.includes("!/") && !other.blocked);
       const savedOriginal = getBank()?.documents?.find(source => source.sha256 === item.sha256);
@@ -401,6 +408,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (inventory && !item.containers) {
             item.record = old?.key === cacheKey && old.runtime === inventory.sha256
               ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, state: "pending" };
+            // A failure from another engine version is tried once more.
+            if (item.record.failure && item.record.failureEngine !== engineStamp) {
+              delete item.record.failure;
+              delete item.record.failureEngine;
+            }
           }
           let cached = inspections.get(cacheKey) ?? (item.record?.classification ? item.record : null);
           if (cached?.classification) restored++;
@@ -590,7 +602,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   async function assignComponent(item, message) {
     const form = $("component-form"), status = $("component-status"), submit = $("component-submit");
     const paper = item.classification?.paper;
-    $("component-file").textContent = item.path;
+    $("component-file").replaceChildren(item.file ? pdfNameLink(item.path, async () => item.file) : item.path);
     $("component-name").value = paper?.[4] ? "Paper " + paper[4] : "";
     $("component-tier").value = "core";
     $("component-copy").hidden = true;
@@ -778,6 +790,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.attempted = true;
           if (item.record) {
             item.record.failure = ["failed", "held", "unknown"].includes(job.state) ? job.message : undefined;
+            item.record.failureEngine = item.record.failure ? engineStamp : undefined;
             item.record.state = job.state;
           }
         }

@@ -19,6 +19,7 @@ function preferences(key) {
     search: typeof saved?.search === "string" ? saved.search : "",
     entireBank: Boolean(saved?.entireBank),
     collapsed: saved?.collapsed ?? {},
+    collapsedSections: new Set(Array.isArray(saved?.collapsedSections) ? saved.collapsedSections : []),
     widths: saved?.widths ?? {},
   };
 }
@@ -37,19 +38,23 @@ export function createQuestionExplorer({ preview, clearPreview }) {
   let model = createQuestionIndex([]);
   let selectedNode;
   let treeItems = [];
+  // Rows in the results list: questions, and a breaker before each printed section.
   let resultItems = [];
+  let matches = [];
+  let ordinals = new Map();
   let treeIndex = 0;
   let resultIndex = -1;
   let scoped = [];
   let currentQuestion;
 
   const treeWindow = virtualList(tree, 30, drawBranch);
-  const resultWindow = virtualList(results, 78, drawResult);
+  const resultWindow = virtualList(results, (item) => item.breaker ? 32 : 78,
+    (item, index) => item.breaker ? drawBreaker(item) : drawResult(item, index));
 
   function remember() {
     if (!storageKey) return;
     const expanded = Object.fromEntries(Object.entries(state.expanded).map(([key, keys]) => [key, [...keys]]));
-    try { localStorage.setItem(storageKey, JSON.stringify({ ...state, expanded })); } catch {}
+    try { localStorage.setItem(storageKey, JSON.stringify({ ...state, expanded, collapsedSections: [...state.collapsedSections] })); } catch {}
   }
 
   function drawBranch({ node, position, siblings, hue, shade }, index) {
@@ -101,8 +106,8 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     row.dataset.active = index === resultIndex;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", index === resultIndex);
-    row.setAttribute("aria-posinset", index + 1);
-    row.setAttribute("aria-setsize", resultItems.length);
+    row.setAttribute("aria-posinset", ordinals.get(question) + 1);
+    row.setAttribute("aria-setsize", matches.length);
     if (index === resultIndex) row.setAttribute("aria-current", "true");
 
     const heading = element("div", "", "result-heading");
@@ -118,6 +123,35 @@ export function createQuestionExplorer({ preview, clearPreview }) {
       selectResult(index);
     };
     return row;
+  }
+
+  function drawBreaker({ section, count, collapsed }) {
+    const row = element("div", "", "section-breaker");
+    row.setAttribute("role", "presentation");
+    const toggle = button("", () => toggleSection(section.key));
+    toggle.className = "section-toggle";
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.title = [section.title, section.instruction].filter(Boolean).join(" — ");
+    toggle.append(element("span", collapsed ? "▸" : "▾", "tree-chevron"),
+      element("span", section.title, "section-title"), element("span", count.toLocaleString(), "tree-count"));
+    row.append(toggle);
+    return row;
+  }
+
+  function toggleSection(key) {
+    if (state.collapsedSections.has(key)) state.collapsedSections.delete(key);
+    else state.collapsedSections.add(key);
+    renderResults({ reveal: false });
+    remember();
+  }
+
+  // The nearest question row from index, moving in direction (1 or -1).
+  function questionRow(index, direction) {
+    index = Math.max(0, Math.min(resultItems.length - 1, index));
+    for (const step of [direction, -direction])
+      for (let at = index; at >= 0 && at < resultItems.length; at += step)
+        if (!resultItems[at].breaker) return at;
+    return -1;
   }
 
   function renderTree(focusKey, { start = false, reveal = false } = {}) {
@@ -178,25 +212,43 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     else clearPreview();
   }
 
-  function renderResults({ start = false } = {}) {
+  function renderResults({ start = false, reveal = true } = {}) {
     const term = state.search.trim().toLocaleLowerCase();
     const base = state.entireBank ? model.root(state.grouping).members : scoped;
-    resultItems = [];
+    matches = [];
     for (const ordinal of base) {
       const question = model.questions[ordinal];
-      if (!term || question.search.includes(term)) resultItems.push(question);
+      if (!term || question.search.includes(term)) matches.push(question);
+    }
+    ordinals = new Map(matches.map((question, index) => [question, index]));
+    resultItems = [];
+    let section = null, breaker = null;
+    for (const question of matches) {
+      const key = question.section?.key ?? null;
+      if (key !== section) {
+        section = key;
+        breaker = key && { breaker: true, section: question.section, count: 0, collapsed: state.collapsedSections.has(key) };
+        if (breaker) resultItems.push(breaker);
+      }
+      if (breaker) {
+        breaker.count++;
+        if (breaker.collapsed) continue;
+      }
+      resultItems.push(question);
     }
     const chosen = state.question ?? currentQuestion?.key;
-    resultIndex = resultItems.findIndex(({ key }) => key === chosen);
-    if (resultIndex < 0 && resultItems.length) resultIndex = 0;
-    $("question-count").textContent = countLabel(resultItems.length);
+    resultIndex = resultItems.findIndex((item) => !item.breaker && item.key === chosen);
+    // A question in a collapsed section stays in the preview.
+    const hidden = resultIndex < 0 ? matches.find(({ key }) => key === chosen) : undefined;
+    if (resultIndex < 0 && !hidden) resultIndex = questionRow(0, 1);
+    $("question-count").textContent = countLabel(matches.length);
     $("questions-in-scope").textContent = countLabel(scoped.length);
-    $("no-matches").hidden = Boolean(resultItems.length);
+    $("no-matches").hidden = Boolean(matches.length);
     $("no-matches").textContent = "No questions match " + (state.entireBank ? "this search." : "this scope and search.");
-    results.hidden = !resultItems.length;
-    $("question-detail").hidden = !resultItems.length;
-    resultWindow.set(resultItems, resultIndex, { start, reveal: resultIndex >= 0 });
-    changePreview(resultItems[resultIndex]);
+    results.hidden = !matches.length;
+    $("question-detail").hidden = !matches.length;
+    resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
+    changePreview(hidden ?? resultItems[resultIndex]);
   }
 
   function selectScope(path, reveal = false) {
@@ -213,7 +265,7 @@ export function createQuestionExplorer({ preview, clearPreview }) {
   }
 
   function selectResult(index) {
-    if (!resultItems[index]) return;
+    if (!resultItems[index] || resultItems[index].breaker) return;
     resultIndex = index;
     state.question = resultItems[index].key;
     resultWindow.setActive(resultIndex, true);
@@ -255,13 +307,13 @@ export function createQuestionExplorer({ preview, clearPreview }) {
 
   results.onkeydown = (event) => {
     if (!resultItems.length || event.altKey || event.ctrlKey || event.metaKey) return;
+    const page = Math.max(1, Math.floor(results.clientHeight / 78));
     const targets = {
-      ArrowDown: resultIndex + 1, ArrowUp: resultIndex - 1, Home: 0, End: resultItems.length - 1,
-      PageDown: resultIndex + Math.max(1, Math.floor(results.clientHeight / 78)),
-      PageUp: resultIndex - Math.max(1, Math.floor(results.clientHeight / 78)),
+      ArrowDown: [resultIndex + 1, 1], ArrowUp: [resultIndex - 1, -1], Home: [0, 1], End: [resultItems.length - 1, -1],
+      PageDown: [resultIndex + page, 1], PageUp: [resultIndex - page, -1],
     };
     if (!Object.hasOwn(targets, event.key)) return;
-    selectResult(Math.max(0, Math.min(resultItems.length - 1, targets[event.key])));
+    selectResult(questionRow(...targets[event.key]));
     event.preventDefault();
   };
 
