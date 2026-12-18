@@ -1,0 +1,309 @@
+// Inline notation in written question text: nuclides, standard form, units with
+// powers and scripted variables. Each block keeps its plain text; a formula span
+// says how those characters are typeset.
+import { union } from "./geometry.js";
+import { nuclides } from "./nuclides.js";
+import { superscripts, subscripts } from "./scripts.js";
+
+// One spelling for scripts and for the dashes printed as minus signs.
+const plain = (char) => {
+  if (/[–−]/.test(char)) return "-";
+  const index = Math.max(superscripts.indexOf(char), subscripts.indexOf(char));
+  return index < 0 ? char : "0123456789+-"[index];
+};
+const italic = (span) =>
+  Boolean(span.flags & 2) || /italic|oblique/i.test(span.font ?? "");
+function letters(text, span) {
+  if (span.flags & 16 || /bold/i.test(span.font ?? ""))
+    return "\\mathbf{" + text + "}";
+  if (!italic(span)) return "\\mathrm{" + text + "}";
+  return text.length === 1 ? text : "\\mathit{" + text + "}";
+}
+// The stored text's characters with their source glyphs, or null when the text
+// cannot be matched to its source exactly once.
+function placeGlyphs(value, glyphs) {
+  const source = glyphs
+      .filter((glyph) => glyph.c.trim())
+      .flatMap((glyph) => Array.from(glyph.c, (c) => [plain(c), glyph])),
+    chars = Array.from(value, (c) => ({ c, glyph: null })),
+    printed = chars.filter(({ c }) => c.trim());
+  const needle = printed.map(({ c }) => plain(c)),
+    starts = [];
+  for (let at = 0; at + needle.length <= source.length; at++)
+    if (needle.every((c, index) => c === source[at + index][0]))
+      starts.push(at);
+  if (!needle.length || starts.length !== 1) return null;
+  printed.forEach((char, index) => (char.glyph = source[starts[0] + index][1]));
+  return chars;
+}
+const formulaSpan = (start, end, latex, glyphs) => ({
+  start,
+  end,
+  latex,
+  box: union(glyphs.map((glyph) => glyph.bbox)),
+  font_family: glyphs.at(-1).font,
+  font_size: Math.max(...glyphs.map((glyph) => glyph.size)),
+  bounds_evidence: "glyph_boxes",
+});
+// A nuclide's stacked numbers arrive as separate lines, which also cuts the
+// sentence around them. Join the pieces and typeset the nuclide in place.
+export function joinNuclides(page, raw, parts) {
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [],
+      text = part.text_overrides,
+      placed = new Map(),
+      changed = new Set();
+    for (const block of blocks) {
+      if (block.kind !== "text" || block.owner || part.formulas.has(block))
+        continue;
+      const chars = placeGlyphs(
+        text.get(block) ?? "",
+        block.lines.flatMap((id) => raw[id] ?? []),
+      );
+      if (chars) placed.set(block, chars);
+    }
+    const glyphs = new Set(
+      [...placed.values()].flat().flatMap(({ glyph }) => glyph ?? []),
+    );
+    for (const { group, text: name, latex } of [...nuclides([...glyphs])]) {
+      const pieces = [];
+      for (const [block, chars] of placed) {
+        const owned = chars.flatMap(({ glyph }, index) =>
+          group.has(glyph) ? [index] : [],
+        );
+        if (!owned.length) continue;
+        const first = owned[0],
+          last = owned.at(-1);
+        pieces.push({
+          block,
+          before: chars.slice(0, first),
+          after: chars.slice(last + 1),
+          mixed: chars
+            .slice(first, last + 1)
+            .some(
+              ({ c, glyph, formula }) =>
+                c.trim() && (formula || !group.has(glyph)),
+            ),
+        });
+      }
+      const printed = (chars) => chars.some(({ c }) => c.trim()),
+        before = pieces.filter((piece) => printed(piece.before)),
+        after = pieces.filter((piece) => printed(piece.after));
+      if (
+        !pieces.length ||
+        pieces.some((piece) => piece.mixed) ||
+        before.length > 1 ||
+        after.length > 1
+      )
+        continue;
+      const formula = { latex, glyphs: [...group] },
+        owner = (before[0] ?? after[0] ?? pieces[0]).block,
+        joined = pieces.map((piece) => piece.block);
+      placed.set(owner, [
+        ...(before[0]?.before ?? []),
+        ...Array.from(name, (c) => ({ c, glyph: null, formula })),
+        ...(after[0]?.after ?? []),
+      ]);
+      owner.box = union(joined.map((block) => block.box));
+      owner.lines = [
+        ...new Set([
+          ...owner.lines,
+          ...joined
+            .filter((block) => block !== after[0]?.block)
+            .flatMap((block) => block.lines),
+          ...(after[0]?.block.lines ?? []),
+        ]),
+      ];
+      changed.add(owner);
+      for (const block of joined) {
+        if (block === owner) continue;
+        blocks.splice(blocks.indexOf(block), 1);
+        text.delete(block);
+        placed.delete(block);
+        changed.delete(block);
+      }
+    }
+    for (const block of changed) {
+      const chars = placed.get(block),
+        spans = new Map();
+      chars.forEach(({ formula }, index) => {
+        if (!formula) return;
+        if (!spans.has(formula)) spans.set(formula, [index, index]);
+        spans.get(formula)[1] = index + 1;
+      });
+      text.set(block, chars.map(({ c }) => c).join(""));
+      part.formulas.set(
+        block,
+        [...spans].map(([{ latex, glyphs: own }, [start, end]]) =>
+          formulaSpan(start, end, latex, own),
+        ),
+      );
+    }
+  }
+}
+const powers = "[" + superscripts + "]+",
+  quantity = new RegExp(
+    "(?<![\\d.])(?:(\\d+(?:\\.\\d+)?)\\s*×\\s*)?10(" + powers + ")",
+    "gu",
+  ),
+  unit = new RegExp(
+    "(?<!\\p{L})(?:(kg|g|mol|N|J|W|[kcdm]?m)\\s*/\\s*)?([kcdmµn]?m|s)([²³]|⁻[¹²³])(?![\\p{L}" +
+      superscripts +
+      "])",
+    "gu",
+  );
+const power = (value) => "^{" + Array.from(value, plain).join("") + "}",
+  symbol = (value) => "\\mathrm{" + value.replace("µ", "\\mu ") + "}";
+// Powers of ten and units with powers, already printed in order in their text.
+function inlineQuantities(value, glyphs) {
+  const matches = [
+    ...[...value.matchAll(quantity)].map((match) => [
+      match,
+      (match[1] ? match[1] + " \\times " : "") + "10" + power(match[2]),
+    ]),
+    ...[...value.matchAll(unit)].map((match) => [
+      match,
+      (match[1] ? symbol(match[1]) + "/" : "") +
+        symbol(match[2]) +
+        power(match[3]),
+      true,
+    ]),
+  ];
+  const chars = matches.length ? placeGlyphs(value, glyphs) : null;
+  if (!chars) return [];
+  return matches.flatMap(([match, latex, isUnit]) => {
+    const start = Array.from(value.slice(0, match.index)).length,
+      end = start + Array.from(match[0]).length,
+      own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
+    // Units are printed upright; an italic m or s is a variable.
+    if (isUnit && own.some((glyph) => /italic|oblique/i.test(glyph.font)))
+      return [];
+    return [formulaSpan(start, end, latex, own)];
+  });
+}
+// A smaller letter set directly against its base, off the baseline. Lowered
+// letters name a variable; raised ones are exponents only when italic, so
+// ordinals and marks stay text. Returns non-space character offsets in the line.
+function lineScripts(line, glyphs) {
+  const spans = line.spans.map((span) => span.decoded_text ?? span.text),
+    found = [];
+  let before = "";
+  for (let index = 0; index < spans.length; before += spans[index++]) {
+    const base = line.spans[index - 1],
+      span = line.spans[index],
+      script = spans[index].trimEnd();
+    if (!base || !/^[A-Za-z]{1,8}$/.test(script)) continue;
+    const size = base.size,
+      drop = (span.origin[1] - base.origin[1]) / size,
+      gap = (span.bbox[0] - base.bbox[2]) / size;
+    if (
+      !(span.size >= size * 0.5 && span.size < size * 0.85) ||
+      Math.abs(gap) > 0.15 ||
+      Math.abs(drop) < 0.12 ||
+      Math.abs(drop) > 0.6
+    )
+      continue;
+    const symbol = before.match(/(?<!\p{L})[A-Za-z\u0391-\u03c9]$/u)?.[0],
+      number =
+        drop < 0 ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
+    if (!symbol && !number) continue;
+    if (drop < 0 && (!italic(span) || script.length > 1)) continue;
+    const printed = symbol ?? number,
+      end = before.replace(/\s/gu, "").length;
+    const baseGlyphs = glyphs.filter(
+      (glyph) =>
+        glyph.c.trim() &&
+        Math.abs(glyph.origin[1] - base.origin[1]) < size * 0.05 &&
+        glyph.origin[0] < span.origin[0],
+    );
+    found.push({
+      start: end - printed.length,
+      end: end + script.length,
+      latex:
+        (symbol ? letters(symbol, base) : number) +
+        (drop > 0 ? "_" : "^") +
+        "{" +
+        letters(script, span) +
+        "}",
+      box: union([
+        ...(baseGlyphs.length
+          ? baseGlyphs.slice(-printed.length).map((glyph) => glyph.bbox)
+          : [base.bbox]),
+        span.bbox,
+      ]),
+      font_family: base.font,
+      font_size: size,
+      bounds_evidence: "glyph_boxes",
+    });
+  }
+  return found;
+}
+function addSpans(formulas, block, found) {
+  const spans = [...(formulas.get(block) ?? [])];
+  for (const item of found)
+    if (!spans.some((span) => span.start < item.end && item.start < span.end))
+      spans.push(item);
+  if (spans.length)
+    formulas.set(
+      block,
+      spans.sort((a, b) => a.start - b.start),
+    );
+}
+// Overlay notation that is already in its block's text. Returns how many
+// recognised variables could not be placed.
+export function inlineNotation(blocks, lines, raw, text, formulas) {
+  let unplaced = 0;
+  for (const block of blocks) {
+    if (block.kind !== "text") continue;
+    addSpans(
+      formulas,
+      block,
+      inlineQuantities(
+        text.get(block) ?? "",
+        block.lines.flatMap((id) => raw[id] ?? []),
+      ),
+    );
+    const found = [];
+    let source = "";
+    for (const id of block.lines) {
+      if (!lines[id]) continue;
+      for (const item of lineScripts(lines[id], raw[id] ?? []))
+        found.push({
+          ...item,
+          start: item.start + source.length,
+          end: item.end + source.length,
+        });
+      source += lines[id].spans
+        .map((span) => span.decoded_text ?? span.text)
+        .join("")
+        .replace(/\s/gu, "")
+        .replace(/[–−]/g, "-");
+    }
+    if (!found.length) continue;
+    // Match the stored text to its source exactly, ignoring only spacing and
+    // scripts already converted to Unicode.
+    const places = Array.from(text.get(block) ?? "")
+      .map((char, index) => [plain(char), index])
+      .filter(([char]) => char.trim());
+    const stored = places.map(([char]) => char).join(""),
+      at = source.indexOf(stored);
+    if (!stored || at < 0 || source.indexOf(stored, at + 1) >= 0) {
+      unplaced += found.length;
+      continue;
+    }
+    const variables = [];
+    for (const item of found) {
+      const first = item.start - at,
+        last = item.end - at - 1;
+      // A variable outside the stored text belongs to another block.
+      if (first < 0 || last >= places.length) continue;
+      variables.push({
+        ...item,
+        start: places[first][1],
+        end: places[last][1] + 1,
+      });
+    }
+    addSpans(formulas, block, variables);
+  }
+  return unplaced;
+}

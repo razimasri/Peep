@@ -9,18 +9,23 @@ import { button, element } from "./ui.js";
 // drawn parts; text leaking in from a label that is not the figure's own comes out
 // in red, and binning it reports the leak without discarding the label itself.
 // Drop anything else on the bin to discard it. Right-click a piece to add a note.
-export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, rationale, apply }) {
+// Icons beside each group's name show what its members are identified as; a
+// mixed group shows each kind. Right-click the name to retype the whole group,
+// or right-click a piece to retype just that piece (people group messily).
+const ICONS = { text:"¶", word:"¶", glyph:"¶", maths:"∑", equation:"∫", caption:"ⓒ", table:"▦", figure:"◩",
+  choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
+export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
+  roleOf, roleNames, places = {}, apply }) {
   const dialog = element("dialog", "", "debug-explode");
-  const body = element("div", "", "dialog-body");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
-  const W = Math.min(1400, innerWidth * .92), H = Math.min(820, innerHeight * .72);
-  const k = Math.min(2.2, W / ((sr-sl) * (1+spread) + 40), H / ((sb-st) * (1+spread) + 40));
-  Object.assign(board.style, { width: W + "px", height: H + "px" });
-  // View: zoom vz about centre (vx,vy), easing toward the focused group's fit.
-  let focused = null, z = 1, vz = 1, tx = cx, ty = cy, vx = cx, vy = cy;
-  const toPage = (sx, sy) => [(sx - W/2) / (k*vz) + vx, (sy - H/2) / (k*vz) + vy];
-  const toScreen = (x, y) => [(x - vx) * k * vz + W/2, (y - vy) * k * vz + H/2];
+  // The board fills whatever the window leaves it; measure() keeps W and H current.
+  let W = 0, H = 0;
+  const margin = { x: 36, top: 44, bottom: 28 }; // Room for blobs and group names.
+  // View: vz screen pixels per point about centre (vx,vy), easing toward z, (tx,ty).
+  let focused = null, z = 1, wide = 1, vz = 1, tx = cx, ty = cy, vx = cx, vy = cy;
+  const toPage = (sx, sy) => [(sx - W/2) / vz + vx, (sy - H/2) / vz + vy];
+  const toScreen = (x, y) => [(x - vx) * vz + W/2, (y - vy) * vz + H/2];
   const bounds = boxes => [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
     Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   const inside = ([l,t,r,b], [x,y], pad) => x >= l-pad && x <= r+pad && y >= t-pad && y <= b+pad;
@@ -30,8 +35,46 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     ticks = 0;
     if (!frameId && dialog.open) frameId = requestAnimationFrame(frame);
   }
-  const binned = [], leaked = [], notes = new Map(), shattered = new Map();
-  const bin = element("div", "", "debug-bin"), note = element("small");
+  const binned = [], leaked = [], notes = new Map(), shattered = new Map(), opened = [];
+  const bin = element("div", "", "debug-bin debug-zone bl"), note = element("small");
+  // Corner drop zones: bin (bottom left), the enclosing part (top left), and the
+  // previous and next parts (top and bottom right). Moving records a new owner.
+  const retyped = new Map(), moved = new Map();
+  const zones = [{ key: "bin", node: bin }];
+  for (const [key, corner, arrow, title] of [["parent","tl","↖","To parent"],["previous","tr","↗","To previous part"],["next","br","↘","To next part"]]) {
+    const place = places[key];
+    if (!place) continue;
+    const node = element("div", "", "debug-zone " + corner);
+    node.label = arrow + " " + title + " · " + (place.label || place.id);
+    node.textContent = node.label;
+    zones.push({ key, node, place, count: 0 });
+  }
+  const typeOf = o => retyped.get(o) ?? roleOf(o);
+  const menu = element("div", "", "debug-type-menu");
+  menu.hidden = true;
+  function chooseType(objects, at, title) {
+    menu.replaceChildren(element("strong", title));
+    const pick = role => { for (const o of objects) if (role) retyped.set(o, role); else retyped.delete(o);
+      menu.hidden = true; badges(); note.textContent = role ? "Marked as " + (roleNames.get(role) ?? role) + ". Apply to record it." : "Back to each piece's own type."; };
+    for (const [role, name] of roleNames) menu.append(button((ICONS[role] ?? "•") + " " + name, () => pick(role)));
+    if (objects.length > 1) menu.append(button("Mixed · keep each piece's type", () => pick(null)));
+    Object.assign(menu.style, { left: at[0] + "px", top: at[1] + "px" });
+    menu.hidden = false;
+  }
+  function badges() {
+    for (const g of groups) {
+      const icons = g.node?.querySelector(".debug-types");
+      if (!icons) continue;
+      const counts = new Map();
+      for (const o of g.members) counts.set(typeOf(o), (counts.get(typeOf(o)) ?? 0) + 1);
+      icons.replaceChildren(...[...counts].map(([role, n]) => {
+        const icon = element("span", (ICONS[role] ?? "•") + (counts.size > 1 && n > 1 ? n : ""));
+        icon.title = (roleNames.get(role) ?? role) + (counts.size > 1 ? " · " + n : "");
+        return icon;
+      }));
+      icons.classList.toggle("mixed", counts.size > 1);
+    }
+  }
   note.setAttribute("role", "status");
 
   const groups = initial.map(island => {
@@ -50,7 +93,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     let painted;
     node.paint = zoom => {
       // Cap each canvas near four megapixels, however far the view is zoomed in.
-      const d = Math.min(k * zoom * devicePixelRatio * 1.25, Math.sqrt(4e6 / ((x1-x0+2*pad) * (y1-y0+2*pad) || 1)));
+      const d = Math.min(zoom * devicePixelRatio * 1.25, Math.sqrt(4e6 / ((x1-x0+2*pad) * (y1-y0+2*pad) || 1)));
       if (d === painted) return;
       painted = d;
       const ctx = node.getContext("2d");
@@ -63,8 +106,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     node.title = o.label || o.id;
     const piece = { o, node, pad, box: [x0,y0,x1,y1], sized: 0, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
     node.onpointerdown = e => start(e, { piece });
-    node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) : shatter(piece);
-    node.oncontextmenu = e => { e.preventDefault(); annotate(piece); };
+    node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) :
+      o.original.kind === "part" ? openPart(piece) : shatter(piece);
+    node.oncontextmenu = e => { e.preventDefault(); annotate(piece); chooseType(unitOf(piece).map(p => p.o), menuAt(e), "This piece is"); };
     node.classList.toggle("noted", !!rationale(o));
     pieces.set(o, piece);
     board.append(node);
@@ -73,25 +117,78 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   for (const o of children) makePiece(o);
 
   // Stacked text lines in the same group (e.g. "energy" over "release") form one label.
-  const textual = o => o.source === "text" || (o.source === "saved" && !["figure","part"].includes(o.original.kind));
-  for (const a of pieces.values()) for (const b of pieces.values()) {
-    if (a === b || !textual(a.o) || !textual(b.o) || groupOf(a.o) !== groupOf(b.o)) continue;
-    const [al,at,ar,ab] = region(a.o), [bl,bt,br,bb] = region(b.o), ha = ab-at, hb = bb-bt;
-    const gap = bt - ab, aligned = Math.abs((al+ar)/2 - (bl+br)/2) < .6 * Math.max(ar-al, br-bl) || (al < br && bl < ar);
-    if (Math.max(ha,hb) / Math.min(ha,hb) < 1.5 && gap > -.25*ha && gap < .6*ha && aligned) {
-      const link = a.link ?? b.link ?? new Set();
-      for (const p of [a, b, ...(a.link ?? []), ...(b.link ?? [])]) { link.add(p); p.link = link; }
+  function linkLines(objects) {
+    const fresh = objects.map(o => pieces.get(o));
+    const textual = o => o.source === "text" || (o.source === "saved" && !["figure","part"].includes(o.original.kind));
+    for (const a of fresh) for (const b of fresh) {
+      if (a === b || !textual(a.o) || !textual(b.o) || groupOf(a.o) !== groupOf(b.o)) continue;
+      const [al,at,ar,ab] = region(a.o), [bl,bt,br,bb] = region(b.o), ha = ab-at, hb = bb-bt;
+      const gap = bt - ab, aligned = Math.abs((al+ar)/2 - (bl+br)/2) < .6 * Math.max(ar-al, br-bl) || (al < br && bl < ar);
+      if (Math.max(ha,hb) / Math.min(ha,hb) < 1.5 && gap > -.25*ha && gap < .6*ha && aligned) {
+        const link = a.link ?? b.link ?? new Set();
+        for (const p of [a, b, ...(a.link ?? []), ...(b.link ?? [])]) { link.add(p); p.link = link; }
+      }
     }
+  }
+  linkLines(children);
+  // Show words already tied together as linked again.
+  function relink(objects) {
+    for (const ids of ties()) {
+      if (!objects.some(o => ids.includes(o.id))) continue;
+      const tied = [...pieces.values()].filter(p => ids.includes(p.o.id));
+      if (tied.length > 1 && tied.length === ids.length) tie(tied[0], tied.slice(1));
+    }
+  }
+  function tie(q, others) {
+    const link = new Set([q, ...others].flatMap(unitOf));
+    for (const p of link) {
+      p.link = link;
+      p.burst = q.burst && { ...q.burst }; // One shared offset keeps their printed spacing.
+      p.nx = q.nx; p.ny = q.ny;
+    }
+  }
+  // The word a dragged word was dropped on, if any.
+  function wordAt(point, unit, box) {
+    if (!unit.every(p => p.o.source === "word")) return null;
+    let best = null, most = 0;
+    for (const q of pieces.values()) {
+      if (q.o.source !== "word" || unit.includes(q)) continue;
+      const b = boxAt(q, home(q)), w = Math.min(box[2],b[2]) - Math.max(box[0],b[0]), h = Math.min(box[3],b[3]) - Math.max(box[1],b[1]);
+      const size = b => (b[2]-b[0]) * (b[3]-b[1]);
+      const share = w > 0 && h > 0 ? w*h / Math.min(size(b), size(box)) : 0;
+      const score = inside(b, point, 0) ? 1 + share : share > .25 ? share : 0;
+      if (score > most) { most = score; best = q; }
+    }
+    return best;
+  }
+  // Replace a part with the groups inside it. Only the view changes, not the groupings.
+  function openPart(p) {
+    const inner = open(p.o) ?? [];
+    if (!inner.length) { note.textContent = "Nothing was saved inside this part on this page."; return; }
+    const g = groupOf(p.o), [l,t,r,b] = p.box, ox = g.ox + p.nx, oy = g.oy + p.ny;
+    g.members = g.members.filter(o => o !== p.o);
+    p.node.remove(); pieces.delete(p.o);
+    if (!g.members.length) { g.node?.remove(); groups.splice(groups.indexOf(g), 1); }
+    for (const island of inner) {
+      const [x0,y0,x1,y1] = bounds(island.members.map(region));
+      groups.push({ name: island.name, members: [...island.members], ox: ox + ((x0+x1)/2 - (l+r)/2) * spread,
+        oy: oy + ((y0+y1)/2 - (t+b)/2) * spread, vx: 0, vy: 0, node: null });
+      for (const o of island.members) { const [x,y] = region(o); makePiece(o, [p.x + x - l, p.y + y - t]); opened.push(o); }
+    }
+    linkLines(inner.flatMap(island => island.members));
+    note.textContent = "Opened " + (p.o.label || p.o.id) + ".";
+    focus(null);
   }
   function focus(g) {
     focused = g;
-    if (g) {
-      const [l,t,r,b] = groupBox(g);
-      z = Math.max(1, Math.min(6, .8*W / ((r-l)*k || 1), .8*H / ((b-t)*k || 1)));
-      tx = (l+r)/2; ty = (t+b)/2;
-    } else { z = 1; tx = cx; ty = cy; }
+    // One group, or every group with space left over to pull things apart.
+    const [l,t,r,b] = g ? groupBox(g) : bounds(groups.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
+    const width = (W - 2*margin.x) * .88, height = (H - margin.top - margin.bottom) * .88;
+    z = Math.max(.05, Math.min(g ? 12 : 2.2, width / (r-l || 1), height / (b-t || 1)));
+    if (!g) wide = z;
+    tx = (l+r)/2; ty = (t+b)/2 - (margin.top - margin.bottom) / 2 / z;
     // Faded pieces stay at normal resolution; only the focused group needs more.
-    for (const p of pieces.values()) p.node.paint(g?.members.includes(p.o) ? z : 1);
+    for (const p of pieces.values()) p.node.paint(g?.members.includes(p.o) ? z : wide);
     back.hidden = !g;
     wake();
   }
@@ -125,11 +222,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const parts = (contents(p.o)).filter(o => !pieces.has(o));
     const strays = p.o.original.kind === "figure" ? leaks(p.o).filter(leak => !pieces.has(leak.glyph)) : [];
     if (!parts.length || parts.length + strays.length < 2) {
-      note.textContent = "The PDF draws this as a single shape, so there is nothing to take apart.";
+      note.textContent = "This is a single piece, so there is nothing to take apart.";
       return;
     }
     note.textContent = "Took apart " + parts.length + " pieces." + (strays.length ?
-      " Red text leaked in from another label: bin it to report that." : "");
+      " Red text leaked in from another label: bin it to report that." : "") +
+      (parts.some(o => o.source === "word") ? " Drop one word on another to keep them together." : "");
     const g = groupOf(p.o), [fx,fy,fr,fb] = region(p.o), mx = (fx+fr)/2, my = (fy+fb)/2;
     g.members = g.members.filter(o => o !== p.o);
     shattered.set(p.o, parts);
@@ -137,12 +235,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const stray = new Map(strays.map(leak => [leak.glyph, leak.label]));
     [...parts, ...stray.keys()].forEach((o, i) => {
       const [x0,y0,x1,y1] = region(o), part = makePiece(o, [p.x + x0 - fx, p.y + y0 - fy],
-        stray.has(o) ? "#b91c1c" : o.source === "text" ? "#075ca8" : "#bd5312");
+        stray.has(o) ? "#b91c1c" : ["text","word"].includes(o.source) ? "#075ca8" : "#bd5312");
       if (stray.has(o)) part.leak = { figure: p.o, label: stray.get(o) };
       let dx = (x0+x1)/2 - mx, dy = (y0+y1)/2 - my, n = Math.hypot(dx, dy);
       // Parts sharing the centre fan out instead of staying stacked.
       if (n < 1) { const angle = i * 2.4; dx = Math.cos(angle); dy = Math.sin(angle); n = 1; }
-      const push = n * .5 + 14 / k;
+      const push = n * .5 + 14 / z;
       part.burst = { figure: p.o, offset: [dx/n * push, dy/n * push] };
       [part.nx, part.ny] = part.burst.offset;
       g.members.push(o);
@@ -156,7 +254,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         if (link.size > 1) q.link = link;
       }
     }
-    if (focused === g) focus(g);
+    relink(parts);
+    if (focused === g) focus(g); else if (!focused) focus(null);
   }
   // Pull a broken figure's parts in this group back into their page positions.
   function regather(p) {
@@ -165,7 +264,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const q = pieces.get(o);
       if (q.burst?.figure === figure) { q.burst = null; q.nx = q.ny = 0; }
     }
-    if (focused === g) focus(g);
+    if (focused === g) focus(g); else if (!focused) focus(null);
   }
 
   // Where a piece wants to be (top-left, page units) and its box there.
@@ -178,7 +277,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // Drop target: the group whose (padded) box overlaps the dragged box most,
   // or failing that the one under the pointer. Touching counts as joining.
   const groupAt = (point, skip, without, box) => {
-    const pad = 14/k;
+    const pad = 14/z;
     if (box) box = [box[0]-.5, box[1]-.5, box[2]+.5, box[3]+.5]; // Flat lines need an area to overlap.
     let best = null, most = 0;
     for (const g of groups) {
@@ -190,7 +289,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         const h = Math.min(box[3], b[3]+pad) - Math.max(box[1], b[1]-pad);
         if (w > 0 && h > 0 && w*h > most) { most = w*h; best = g; }
       }
-      if (!best && inside(b, point, 8/k)) best = g;
+      if (!best && inside(b, point, 8/z)) best = g;
     }
     return best;
   };
@@ -200,7 +299,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     return [drag.at[0]-drag.grab[0] + x0-lx, drag.at[1]-drag.grab[1] + y0-ly];
   };
   const dragBox = () => drag.piece ? bounds(drag.unit.map(p => boxAt(p, dragTarget(p)))) : groupBox(drag.group);
-  const overBin = e => { const r = bin.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; };
+  const zoneAt = e => zones.find(({ node }) => { const r = node.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) ?? null;
+  const menuAt = e => { const r = dialog.getBoundingClientRect(); return [Math.min(e.clientX - r.left, r.width - 220), Math.min(e.clientY - r.top, r.height - 320)]; };
 
   function pointer(e) {
     const rect = board.getBoundingClientRect();
@@ -212,8 +313,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const at = pointer(e);
     const origin = target.piece ? home(target.piece) : [target.group.ox, target.group.oy];
     drag = { ...target, unit: target.piece ? unitOf(target.piece) : null,
-      grab: [at[0]-origin[0], at[1]-origin[1]], at, last: at, vx: 0, vy: 0, bin: false };
+      grab: [at[0]-origin[0], at[1]-origin[1]], at, last: at, vx: 0, vy: 0, zone: null };
+    menu.hidden = true;
     for (const p of drag.unit ?? []) p.node.classList.add("lifted");
+    dialog.classList.add("dragging"); // Pieces may leave the board to reach the bin.
     wake();
     e.currentTarget.onpointermove = move;
     e.currentTarget.onpointerup = e.currentTarget.onpointercancel = end;
@@ -225,13 +328,26 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     drag.last = drag.at = at;
     wake();
     if (drag.group) { drag.group.ox = at[0] - drag.grab[0]; drag.group.oy = at[1] - drag.grab[1]; }
-    drag.bin = overBin(e);
-    bin.classList.toggle("over", drag.bin);
-    const over = drag.bin ? null : drag.piece ? groupAt(at, null, drag.unit.map(p => p.o), dragBox()) : groupAt(at, drag.group, [], dragBox());
+    drag.zone = zoneAt(e);
+    for (const z of zones) z.node.classList.toggle("over", z === drag.zone);
+    const over = drag.zone ? null : drag.piece ? groupAt(at, null, drag.unit.map(p => p.o), dragBox()) : groupAt(at, drag.group, [], dragBox());
     for (const g of groups) g.node?.classList.toggle("over", g === over && g !== groupOf(drag.piece?.o));
+    const word = !drag.zone && drag.piece ? wordAt(at, drag.unit, dragBox()) : null;
+    if (word !== drag.word) {
+      drag.word?.node.classList.remove("tie"); word?.node.classList.add("tie"); drag.word = word;
+    }
   }
-  function discard(objects) {
+  function discard(objects, zone = zones[0]) {
     for (const o of objects) {
+      if (zone.key !== "bin") {
+        const g = groupOf(o), p = pieces.get(o);
+        if (p.leak) continue; // Leaked letters are reported via the bin only.
+        if (g) g.members = g.members.filter(m => m !== o);
+        p.link && unlink(p); p.node.remove(); pieces.delete(o);
+        moved.set(o, zone.place); zone.count++;
+        zone.node.textContent = zone.node.label + " · " + zone.count;
+        continue;
+      }
       const g = groupOf(o), p = pieces.get(o);
       if (g) g.members = g.members.filter(m => m !== o);
       p.link && unlink(p);
@@ -244,15 +360,17 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
     if (!drag) return;
     const { piece, group, unit, at, grab, vx, vy } = drag;
-    const box = dragBox(), toBin = drag.bin;
+    const box = dragBox(), zone = drag.zone, word = !zone && piece ? wordAt(at, unit, box) : null;
+    drag.word?.node.classList.remove("tie");
     drag = null;
-    bin.classList.remove("over");
+    for (const z of zones) z.node.classList.remove("over");
+    dialog.classList.remove("dragging");
     for (const g of groups) g.node?.classList.remove("over");
     for (const p of unit ?? []) p.node.classList.remove("lifted");
-    if (toBin) discard(piece ? unit.map(p => p.o) : [...group.members]);
+    if (zone) discard(piece ? unit.map(p => p.o) : [...group.members], zone);
     else if (piece) {
       const objects = unit.map(p => p.o), dropped = [at[0]-grab[0], at[1]-grab[1]], [x0,y0] = region(piece.o);
-      const from = groupOf(piece.o), target = groupAt(at, null, objects, box);
+      const from = groupOf(piece.o), target = word ? groupOf(word.o) : groupAt(at, null, objects, box);
       const moveTo = g => { for (const p of unit) {
         const old = groupOf(p.o);
         if (old !== g) { old.members = old.members.filter(o => o !== p.o); g.members.push(p.o); }
@@ -261,7 +379,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         [p.nx, p.ny] = p.burst?.offset ?? [0, 0];
       } };
       // Members sit as they do on the page, so joining reassembles the diagram.
-      if (target) moveTo(target);
+      if (target) {
+        moveTo(target);
+        if (word) { tie(word, unit); note.textContent = "Tied together. Double-click a word to untie it."; }
+      }
       else if (from.members.every(o => objects.includes(o))) {
         for (const p of unit) p.burst = null;
         from.ox = dropped[0] - x0; from.oy = dropped[1] - y0; from.vx = vx; from.vy = vy; moveTo(from);
@@ -278,6 +399,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     for (const g of groups.filter(g => !g.members.length)) g.node?.remove();
     groups.splice(0, groups.length, ...groups.filter(g => g.members.length));
+    if (focused && !groups.includes(focused)) focus(null);
+    badges();
     wake();
   }
   function outline(g) {
@@ -293,8 +416,11 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     handle.onpointerdown = e => start(e, { group: g });
     handle.ondblclick = () => focus(focused === g ? null : g);
     handle.textContent = "⠿ " + g.name;
-    handle.title = "Drag to move or merge · double-click to drill in";
+    handle.title = "Drag to move or merge · double-click to drill in · right-click to set its type";
+    handle.oncontextmenu = e => { e.preventDefault(); chooseType([...g.members], menuAt(e), "This group is"); };
+    handle.append(element("span", "", "debug-types"));
     node.append(handle);
+    queueMicrotask(badges);
     board.prepend(node);
     return node;
   }
@@ -305,14 +431,16 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     if (now - lastFrame < 12) { frameId = requestAnimationFrame(frame); return; }
     lastFrame = now; ticks++;
     let motion = 0; // Largest movement this step, in screen pixels.
-    const px = k * vz;
+    const px = vz;
     for (const g of groups) {
       if (drag?.group === g) continue;
       g.ox += g.vx; g.oy += g.vy; g.vx *= .86; g.vy *= .86;
       // Keep the group's box on the board; bounce softly off the edges.
       const box = groupBox(g);
       if (!box) continue;
-      const [minX, minY] = toPage(12, 24), [maxX, maxY] = toPage(W - 12, H - 12);
+      // Measured in the view being eased toward, so a zoom never shoves groups about.
+      const minX = (margin.x - W/2) / z + tx, maxX = (W/2 - margin.x) / z + tx;
+      const minY = (margin.top - H/2) / z + ty, maxY = (H/2 - margin.bottom) / z + ty;
       const fix = (low, high, min, max) => low < min ? min - low : high > max ? Math.max(max - high, min - low) : 0;
       const fx = fix(box[0], box[2], minX, maxX), fy = fix(box[1], box[3], minY, maxY);
       if (fx && !focused) { g.ox += fx; g.vx *= -.4; }
@@ -321,11 +449,11 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     // Soft repulsion keeps released groups from settling on top of each other.
     const boxes = groups.map(g => groupBox(g));
     for (let i = 0; i < groups.length; i++) for (let j = i+1; j < groups.length; j++) {
-      const a = boxes[i], b = boxes[j], gap = 10/k;
+      const a = boxes[i], b = boxes[j], gap = 40/z; // Blobs reach 18px past their ink.
       if (drag || !a || !b || a[2]+gap < b[0] || b[2]+gap < a[0] || a[3]+gap < b[1] || b[3]+gap < a[1]) continue;
       let dx = (b[0]+b[2]-a[0]-a[2])/2, dy = (b[1]+b[3]-a[1]-a[3])/2;
       // Fades out, so groups too crowded to separate still come to rest.
-      const n = Math.hypot(dx,dy) || 1, push = .25 / k * Math.max(0, 1 - ticks / 180);
+      const n = Math.hypot(dx,dy) || 1, push = .25 / z * Math.max(0, 1 - ticks / 180);
       dx /= n; dy /= n;
       for (const [g, s] of [[groups[i],-1],[groups[j],1]]) { g.vx += dx*push*s; g.vy += dy*push*s; }
     }
@@ -338,12 +466,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const [hx, hy] = drag?.unit?.includes(p) ? dragTarget(p) : home(p, g);
       const dx = hx - p.x, dy = hy - p.y;
       p.x += dx * .28; p.y += dy * .28;
-      p.tilt += (Math.max(-9, Math.min(9, dx * k * .35)) - p.tilt) * .3;
+      p.tilt += (Math.max(-9, Math.min(9, dx * vz * .35)) - p.tilt) * .3;
       motion = Math.max(motion, Math.abs(dx) * px, Math.abs(dy) * px, Math.abs(p.tilt));
       const [sx, sy] = toScreen(p.x - p.pad, p.y - p.pad);
       if (p.sized !== vz) { // Resizing forces layout, so only while zooming.
         const [x0,y0,x1,y1] = p.box;
-        p.node.style.width = (x1-x0+2*p.pad)*k*vz + "px"; p.node.style.height = (y1-y0+2*p.pad)*k*vz + "px";
+        p.node.style.width = (x1-x0+2*p.pad)*vz + "px"; p.node.style.height = (y1-y0+2*p.pad)*vz + "px";
         p.sized = vz;
       }
       p.node.style.transform = `translate(${sx}px,${sy}px) rotate(${p.tilt}deg)`;
@@ -355,7 +483,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const [l,t,r,b] = bounds(g.members.map(o => { const p = pieces.get(o); return boxAt(p, [p.x, p.y]); }));
       const [sx, sy] = toScreen(l, t);
       Object.assign(node.style, { transform: `translate(${sx - 18}px,${sy - 18}px)`,
-        width: (r-l)*k*vz + 36 + "px", height: (b-t)*k*vz + 36 + "px" });
+        width: (r-l)*vz + 36 + "px", height: (b-t)*vz + 36 + "px" });
       node.classList.toggle("faded", !!focused && g !== focused);
     }
     // Rest until the next interaction once all that is left is invisible.
@@ -363,10 +491,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   }
   bin.textContent = "🗑 Bin";
   const back = button("← All groups", () => focus(null));
-  back.hidden = true; back.className = "debug-back";
-  board.append(back);
+  relink(children);
+  back.hidden = true;
   dialog.oncancel = e => { if (focused) { e.preventDefault(); focus(null); } };
-  board.append(bin);
   board.addEventListener("dblclick", wake);
   const save = button("Apply", () => {
     // A broken-up figure belongs with most of its parts, or is discarded with them.
@@ -380,16 +507,47 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, involved: [...children, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, retyped, moved, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
-  body.append(element("h2", "Exploded · " + (scope.label || scope.id)),
-    element("p", "Drag pieces anywhere; touching a group joins it. Drag a group's ⠿ name to move or merge it; double-click it to drill in. Double-click a figure to break it apart, a part to pull it back together, or a linked label to unlink it. Drop on the bin to discard. Right-click a piece to add a note for the extractor."),
-    board, note, save, button("Cancel", () => dialog.close()));
-  dialog.append(body);
-  dialog.onclose = () => { cancelAnimationFrame(frameId); dialog.remove(); };
+  // Three strips that never overlap: title and actions, the board, then messages and bin.
+  const header = element("header", "", "panel-header"), title = element("h2", "Exploded · " + (scope.label || scope.id));
+  title.title = title.textContent;
+  const help = element("details", "", "debug-help"), tips = element("ul");
+  for (const tip of ["Drag a piece anywhere. Touching a group joins it; open space makes a new group.",
+    "Drag a group by its blob or ⠿ name. Drop it on another group to merge.",
+    "Double-click a blob or name to drill in. Escape goes back.",
+    "Double-click a question part to open what is inside it.",
+    "Double-click a figure to break it apart, or one of its parts to pull it back together.",
+    "Double-click text to split it into words. Drop a word on another to keep them together, such as 25 and cm³.",
+    "Double-click a linked label or tied word to unlink it.",
+    "Right-click a piece to add a note for the extractor.",
+    "Icons by a group's name show what it is identified as. Right-click the name to change the whole group, or a piece to change just that piece.",
+    "Drop a piece or group in a corner: bin (bottom left), the enclosing part (top left), the previous or next part (right).",
+    "Nothing is recorded until Apply."]) tips.append(element("li", tip));
+  help.append(element("summary", "Help"), tips);
+  const actions = element("div", "", "actions");
+  actions.append(back, help, button("Cancel", () => dialog.close()), save);
+  header.append(title, actions);
+  const footer = element("footer", "", "debug-explode-footer");
+  note.textContent = "Drag to rearrange · double-click to drill in or break apart · right-click to add a note";
+  footer.append(note);
+  board.append(...zones.map(z => z.node));
+  dialog.append(header, board, footer, menu);
+  dialog.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) menu.hidden = true; });
+  function measure() {
+    const { clientWidth, clientHeight } = board;
+    if (!clientWidth || !clientHeight || (clientWidth === W && clientHeight === H)) return;
+    const first = !W;
+    W = clientWidth; H = clientHeight;
+    focus(focused);
+    if (first) { vz = z; vx = tx; vy = ty; } // Open already fitted, without a zoom.
+  }
+  const observer = new ResizeObserver(measure);
+  dialog.onclose = () => { cancelAnimationFrame(frameId); observer.disconnect(); dialog.remove(); };
   document.body.append(dialog);
   dialog.showModal();
-  wake();
+  measure();
+  observer.observe(board);
 }

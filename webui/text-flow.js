@@ -1,6 +1,7 @@
 import { element } from "./ui.js";
 import { appendBlockRuns } from "./question-typography.js";
 import { singleRegion as region, samePage } from './spatial.js';
+const plainText = block => block.runs.map(run => run.text ?? run.latex ?? "").join("");
 function appendRuns(parent, blocks, inline = false) {
   blocks.forEach((block, index) => {
     if (index) parent.append(document.createTextNode(" "));
@@ -50,6 +51,17 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
       Math.abs(first.box[0]-region(previous.blocks[0]).box[0]) <= Math.min(height, prior.box[3]-prior.box[1])*.35 &&
       first.box[1] >= prior.box[3] - height*.35 &&
       first.box[1]-prior.box[3] < Math.min(height, prior.box[3]-prior.box[1])*.4;
+    // An unfinished last column wraps onto a line starting at that column.
+    const column = previous?.column, wrapped = column && !caption && row.blocks.length === 1 &&
+      row.blocks[0].kind === "text" && samePage(first, column.last) && !/[.:?]\s*$/.test(column.text) &&
+      Math.abs(first.box[0]-column.last.box[0]) <= height*.35 &&
+      first.box[1] >= column.last.box[3] - height*.35 && first.box[1]-column.last.box[3] < height*.4;
+    if (wrapped) {
+      column.cell.append(document.createTextNode(" "));
+      appendRuns(column.cell, row.blocks, true);
+      column.last = first; column.text = plainText(row.blocks[0]);
+      continue;
+    }
     if (!join) { paragraph = element("p"); parent.append(paragraph); }
     else paragraph.append(document.createTextNode(" "));
     if (caption) paragraph.style.textAlign = "center";
@@ -70,6 +82,8 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
         paragraph.append(cell);
       });
     } else appendRuns(paragraph, row.blocks, row.blocks.length > 1);
-    previous = {...row, aligned, caption};
+    const final = row.blocks.at(-1);
+    previous = {...row, aligned, caption, column: aligned && final.kind === "text" ?
+      {cell: paragraph.lastElementChild, last: region(final), text: plainText(final)} : null};
   }
 }

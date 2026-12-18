@@ -98,6 +98,28 @@ export function bodyLine(line) {
 const rowOrder = ([, a], [, b]) =>
   Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
   a.bbox[0] - b.bbox[0];
+// A raised character makes its line's box start higher. A part marker still comes
+// before the text printed to its right on the same baseline.
+function markersFirst(entries) {
+  const main = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+  for (let index = 1; index < entries.length; index++) {
+    const line = entries[index][1];
+    if (line.bbox[0] >= 105 || !partPattern.test(normalize(line))) continue;
+    const { origin, size } = main(line);
+    let at = index;
+    while (at > 0) {
+      const before = entries[at - 1][1];
+      if (
+        before.bbox[0] <= line.bbox[0] ||
+        Math.abs(main(before).origin[1] - origin[1]) > size * 0.15
+      )
+        break;
+      at--;
+    }
+    if (at < index) entries.splice(at, 0, ...entries.splice(index, 1));
+  }
+  return entries;
+}
 function splitExaminerHeading(data) {
   const corner = Object.entries(data.lines)
     .filter(
@@ -241,7 +263,9 @@ export class WrittenLayout {
           bodyLine(line),
       ),
     );
-    for (const [key, line] of Object.entries(lines).sort(rowOrder)) {
+    for (const [key, line] of markersFirst(
+      Object.entries(lines).sort(rowOrder),
+    )) {
       const rawText = line.text,
         box = line.bbox,
         [left, top] = box;

@@ -51,7 +51,7 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const current = run?.state === "succeeded" && verifiedPipeline(run, evidence);
     if (current && !manual) continue;
     const config = run ? JSON.parse(run.configuration_json || "{}") : {};
-    const options = Object.fromEntries(["router_path", "edition"].filter(k => k in config).map(k => [k, config[k]]));
+    const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
     const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
       engine.engine, engine.engine_revision, engine.components, evidence, options]);
     const job = jobs.get(doc.id);

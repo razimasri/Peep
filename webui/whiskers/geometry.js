@@ -38,6 +38,20 @@ export function transformBox(box, matrix) {
     }),
   );
 }
+// Rows top to bottom, each left to right. Rows gather around their first block,
+// so two blocks on one line cannot fall either side of a fixed band.
+export function readingOrder(blocks, tolerance = 3) {
+  const rows = [];
+  for (const block of [...blocks].sort(
+    (a, b) => centre(a.box)[1] - centre(b.box)[1],
+  )) {
+    const row = rows.at(-1);
+    if (row && centre(block.box)[1] - centre(row[0].box)[1] < tolerance)
+      row.push(block);
+    else rows.push([block]);
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.box[0] - b.box[0]));
+}
 // Scanner registration marks: small painted shapes wholly inside the page's
 // corner zones, present in at least three corners. Returns the matching paths.
 export function registrationMarks(paths, width, height) {

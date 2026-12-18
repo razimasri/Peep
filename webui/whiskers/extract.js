@@ -133,6 +133,7 @@ export async function extractDocument(
       data,
       adapters.syllabusIndex,
       adapters.provider,
+      options.component ?? null,
     );
     if (rows(database, "PRAGMA foreign_key_check").length)
       throw new Error("Extraction failed foreign-key validation.");

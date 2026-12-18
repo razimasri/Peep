@@ -1,7 +1,7 @@
 // Relational projection of the shared model, following CambridgeStore and the
 // MCQ/written importers. The caller supplies a private, canonical-schema DB.
 import { digest, sourcePath } from "./catalogue.js";
-import { union, centre } from "./geometry.js";
+import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
 
 export function rows(database, sql, params = []) {
@@ -51,7 +51,20 @@ function region(database, document, page, box) {
 function decodeBase64(value) {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 }
-function paperFormat(metadata, cover, pipeline) {
+// A component a reviewer assigned because the cover does not print one.
+function assignedComponent(value) {
+  const tiers = ["core", "extended", "shared"];
+  if (
+    !value ||
+    typeof value.description !== "string" ||
+    !value.description.trim() ||
+    value.description.length > 80 ||
+    !tiers.includes(value.tier)
+  )
+    throw new Error("An assigned component needs a name and a tier of core, extended or shared.");
+  return { description: value.description.trim(), tier: value.tier };
+}
+function paperFormat(metadata, cover, pipeline, assigned) {
   if (pipeline === "mcq") {
     if (!cover.toUpperCase().includes("MULTIPLE CHOICE"))
       throw new Error(
@@ -67,17 +80,20 @@ function paperFormat(metadata, cover, pipeline) {
     };
   }
   let headings =
-    "Theory\\s*\\((Core|Extended)\\)|Alternative to Practical|Practical|(?:Non-calculator|Calculator|Investigation(?:\\s+and\\s+Modelling)?)\\s*\\((Core|Extended)\\)|\\((Core|Extended)\\)";
+    "Theory\\s*\\((Core|Extended)\\)|Alternative to Practical|Practical|(?:Non-calculator|Calculator|Investigation(?:\\s+and\\s+Modelling)?)\\s*\\((Core|Extended)\\)|\\(?(Core|Extended)\\)?";
   if (metadata.syllabus[0] === "0478")
     headings += "|Computer Systems|Algorithms,\\s*Programming and Logic";
   const match = cover.match(
     new RegExp("\\bPaper \\d+\\s+(" + headings + ")", "i"),
   );
+  if (!match && assigned)
+    return { key: "cambridge-written", ...assignedComponent(assigned), assigned: true };
   if (!match)
     throw new Error("The cover must identify a supported written component.");
   return {
     key: "cambridge-written",
-    description: match[1],
+    // Older covers print the tier without brackets; store one spelling.
+    description: match[1].replace(/^\(?(Core|Extended)\)?$/i, "($1)"),
     tier: match.slice(2).find(Boolean)?.toLowerCase() ?? "shared",
   };
 }
@@ -103,6 +119,32 @@ function addPartSources(database, document, partId, part, descendants) {
         region_id: region(database, document, page - 1, union(boxes)),
       });
     }
+}
+// A "Fig. 1.2" or "Table 2.5" caption stays a text block in the question and is
+// linked to the figure or table it names: the nearest one above or below it on
+// the same page, overlapping it across. Figures prefer their caption below,
+// tables above. Ambiguous or distant captions stay unlinked.
+const CAPTION = /^(Fig(?:ure)?|Table)\.?\s*\d+(?:\.\d+)*$/i;
+function captionTargets(blocks) {
+  const targets = new Map();
+  const artwork = blocks.filter((b) => ["figure", "graph", "matching", "table"].includes(b.kind) || b.cells);
+  for (const block of blocks) {
+    const match = block.kind === "text" && !block.owner && CAPTION.exec((block.text ?? "").trim());
+    if (!match) continue;
+    const table = /^t/i.test(match[1]);
+    const [l, t, r, b] = block.box;
+    const scored = artwork
+      .filter((a) => Math.min(r, a.box[2]) - Math.max(l, a.box[0]) > 0 && (table ? a.kind === "table" || a.cells : a.kind !== "table"))
+      .map((a) => {
+        const below = t >= a.box[3] - 2, above = b <= a.box[1] + 2;
+        const gap = below ? t - a.box[3] : above ? a.box[1] - b : Infinity;
+        return { a, gap: gap + ((table ? below : above) ? 20 : 0) };
+      })
+      .filter(({ gap }) => gap <= 60)
+      .sort((x, y) => x.gap - y.gap);
+    if (scored.length && (scored.length < 2 || scored[1].gap - scored[0].gap > 5)) targets.set(block, scored[0].a);
+  }
+  return targets;
 }
 function storeBlocks(
   database,
@@ -200,6 +242,19 @@ function storeBlocks(
         label_block_id: label.id,
       });
     }
+  for (const [block, target] of captionTargets(blocks)) {
+    const owner = stored.get(target), caption = stored.get(block);
+    if (!owner || !caption) continue;
+    const position = counts.get(owner.id) ?? 0;
+    counts.set(owner.id, position + 1);
+    insert(database, "figure_component", {
+      figure_block_id: owner.id,
+      position,
+      kind: "caption",
+      source_region_id: caption.source,
+      label_block_id: caption.id,
+    });
+  }
 }
 export async function projectRecords(
   database,
@@ -209,6 +264,7 @@ export async function projectRecords(
   bytes,
   syllabusIndex,
   provider,
+  assigned = null,
 ) {
   const pipeline = model.route.path.split("/").at(-1);
   if (
@@ -225,7 +281,7 @@ export async function projectRecords(
     throw new Error(
       "Exam year must fall within the supplied syllabus edition.",
     );
-  const format = paperFormat(metadata, model.cover, pipeline),
+  const format = paperFormat(metadata, model.cover, pipeline, assigned),
     reference = syllabusIndex[metadata.syllabus[0]];
   const maximum = model.cover.match(
     /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
@@ -304,6 +360,10 @@ export async function projectRecords(
     edition_status: model.route.provisional_edition
       ? "exam_year_only"
       : "identified_or_supplied",
+    // Kept under the option's name so later updates reuse the reviewer's choice.
+    ...(format.assigned
+      ? { component: { description: format.description, tier: format.tier } }
+      : {}),
   };
   const diagnostics = [
     ...model.missing.map((reason) => ({ reason })),
@@ -468,17 +528,12 @@ export async function projectRecords(
       for (const [page, blocks] of Object.entries(part.pages).sort(
         ([a], [b]) => Number(a) - Number(b),
       )) {
-        const ordered = [...blocks].sort(
-          (a, b) =>
-            Math.round(centre(a.box)[1] / 3) -
-              Math.round(centre(b.box)[1] / 3) || a.box[0] - b.box[0],
-        );
         storeBlocks(
           database,
           document,
           id,
           Number(page) - 1,
-          ordered,
+          readingOrder(blocks),
           new Map(),
           assets,
           positions,

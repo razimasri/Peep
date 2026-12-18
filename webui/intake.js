@@ -5,6 +5,7 @@ import { publishInitialJsAppend } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
 import { activity, openPdf } from "./activity.js";
+import { versions } from "./whiskers/versions.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -209,7 +210,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const [key, value] of inspections) if (value.error && JSON.parse(key)[0] === item.path) inspections.delete(key);
     fingerprint = undefined;
     importRequested = true;
-    await checkDocuments([{ path: item.path, file: item.file, containers: item.containers }], null, false, true);
+    await checkDocuments([{ path: item.path, file: item.file, containers: item.containers, component: item.component }], null, false, true);
     await scanImport(true);
   }
 
@@ -251,7 +252,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const row = element("li", "", "import-row");
       row.append(element("strong", item.path ?? item.file.name),
         element("p", item.message ?? "Could not identify this file.", "muted"));
-      if (!working && !checking && !paused) row.append(button(item.conflict ? "Import this copy" : "Try again", () => void importOnly(item)));
+      if (!working && !checking && !paused) {
+        for (const action of componentAction(item, item.message)) row.append(button(action.label, action.run));
+        row.append(button(item.conflict ? "Import this copy" : "Try again", () => void importOnly(item)));
+      }
       return row;
     });
     renderRows("import-duplicate", "Already in library", lists.duplicate, counts.duplicate, (item) => {
@@ -548,7 +552,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       key: "import:" + path, name: path,
       note: job.state === "failed" ? "Could not import this file. It is still in the import folder." : job.message,
       detail: job.state === "failed" ? job.message : "",
-      actions: [retryAction(job.document), { label: "Open PDF", run: () => openPdf(async () => job.document.file) }],
+      actions: [...componentAction(job.document, job.message), retryAction(job.document),
+        { label: "Open PDF", run: () => openPdf(async () => job.document.file) }],
     }));
     let attentionTotal = attention.length;
     for (const item of review) {
@@ -558,7 +563,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const failure = item.record?.failure;
       attention.push({ key: "import:" + item.path, name: item.path,
         note: failure ? "Could not import this file earlier. It is still in the import folder." : item.message ?? "Could not identify this file.",
-        detail: failure, actions: [retryAction(item, item.conflict ? "Import this copy" : "Try again"),
+        detail: failure, actions: [...componentAction(item, failure), retryAction(item, item.conflict ? "Import this copy" : "Try again"),
           { label: "Open PDF", run: () => openPdf(async () => item.file) }] });
     }
     activity.report("imports", {
@@ -572,6 +577,74 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     });
   }
   function renderActivity() { reportActivity(); }
+
+  const missingComponent = /cover must identify a supported written component/i;
+  function componentAction(item, message) {
+    if (!missingComponent.test(message ?? "")) return [];
+    return [{ label: "Assign component", disabled: Boolean(working) || checking || paused || reopenRequired,
+      run: () => assignComponent(item, message) }];
+  }
+
+  // The cover names no component: the reviewer supplies one, and the correction
+  // goes to the clipboard so the rule can be taught from it.
+  async function assignComponent(item, message) {
+    const form = $("component-form"), status = $("component-status"), submit = $("component-submit");
+    const paper = item.classification?.paper;
+    $("component-file").textContent = item.path;
+    $("component-name").value = paper?.[4] ? "Paper " + paper[4] : "";
+    $("component-tier").value = "core";
+    $("component-copy").hidden = true;
+    status.textContent = "Reading the cover…";
+    submit.disabled = true;
+    $("component-dialog").showModal();
+    let cover = "";
+    try {
+      const { readCover } = await import("./whiskers/pdfjs-source.js");
+      cover = (await readCover(new Uint8Array(await item.file.arrayBuffer()))).replace(/\s+/g, " ").trim().slice(0, 600);
+      status.textContent = "";
+    } catch (error) { status.textContent = "Could not read the cover text: " + error.message; }
+    submit.disabled = false;
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const component = { description: $("component-name").value.trim(), tier: $("component-tier").value };
+      if (!component.description) { status.textContent = "Enter the component name printed on the paper."; return; }
+      const text = componentCorrection(item, message, cover, component);
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = "Correction copied.";
+      } catch {
+        // Keep the text available to copy by hand.
+        $("component-copy").value = text;
+        $("component-copy").hidden = false;
+        status.textContent = "Could not copy automatically. Copy the correction below, then close this window.";
+        submit.disabled = true;
+        item.component = component;
+        void importOnly(item);
+        return;
+      }
+      $("component-dialog").close();
+      item.component = component;
+      void importOnly(item);
+    };
+  }
+
+  function componentCorrection(item, message, cover, component) {
+    const identity = item.classification?.paper;
+    return [
+      "## Peep extraction correction: component not identified from the cover",
+      "",
+      `- **File:** ${item.path}`,
+      `- **SHA-256:** ${item.sha256 ?? "unknown"}`,
+      `- **Identity:** ${identity ? JSON.stringify(identity) : "unknown"}`,
+      `- **Engine message:** ${message}`,
+      `- **Reviewer assignment:** component "${component.description}", tier ${component.tier}`,
+      `- **Cover text (page 1):** ${cover || "unavailable"}`,
+      `- **Owning rule:** classification, paper format (\`paperFormat\` in \`webui/whiskers/records.js\`)`,
+      `- **Engine:** ${JSON.stringify(versions().components)}`,
+      "",
+      "Teach the cover rule to recognise this wording, or record that the cover prints no component.",
+    ].join("\n");
+  }
 
   function skipActive() {
     if (!appendController || skipping) return;
@@ -590,7 +663,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       showPaper(paperKey(job.document.classification.paper));
     } }] : [];
     activity.finish({ key: "import:" + path, name: path, actions,
-      note: job.state === "partial" ? job.message + " Review recommended." : job.message },
+      note: [job.message, job.state === "partial" ? "Review recommended." : "",
+        job.document.component ? `Component assigned by you: ${job.document.component.description}.` : ""].filter(Boolean).join(" ") },
     job.state === "skipped" ? "skipped" : "imported");
   }
 
@@ -643,7 +717,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!selected.length) return;
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
     const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).sort(newestFirst).map((document) => ({
-      document, scheme: document.scheme, options, state: "queued", message: "Waiting to start",
+      document, scheme: document.scheme, state: "queued", message: "Waiting to start",
+      options: document.component ? { ...options, component: document.component } : options,
     }));
     if (!incremental) {
       resetBatch();

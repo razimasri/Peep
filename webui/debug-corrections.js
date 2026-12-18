@@ -33,7 +33,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   Object.assign(list.style, { maxHeight: "18rem", overflow: "auto" });
   const selection = document.createElement("p");
   const edit = document.createElement("div");
-  const role = select("Replace roles with", ["", "text", "formula", "latex", "table", "figure", "figure_label", "mcq_answer", "choice_marker", "response_space", "boilerplate", "other"]);
+  const role = select("Replace roles with", ["", "text", "maths", "equation", "caption", "table", "figure", "choice_marker", "response_space", "boilerplate", "other"]);
   const group = field("Group (blank = unchanged)", document.createElement("input"));
   const owner = field("Owner (blank = unchanged)", document.createElement("input"));
   const exclusion = select("Inclusion", ["", "include", "exclude"]);
@@ -55,18 +55,72 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   const identity = digest(file).then(sha256 => ({ filename: file.name, byteCount: file.size, sha256 }));
   // Attach rejection handling immediately; export reports the failure too.
   identity.catch(error => { status.textContent = "Source identity unavailable: " + error.message; });
-  // compact: clipboard form limited to evidence the corrections reference, without
-  // glyph outlines or indentation, so it fits chat paste limits. Download stays verbose.
-  function payload(includeHistory = false, compact = false) {
+  // Clipboard form: a patch of the question's outline, one line per object.
+  // "-" is what the extractor saved, "+" what the human expects, "=" a structural
+  // operation. Objects are references to look up, never copies of evidence.
+  function brief() {
+    const n = v => Math.round(v);
+    const quote = text => { text = String(text ?? "").replace(/\s+/g, " ").trim();
+      return '"' + (text.length > 70 ? text.slice(0, 70) + "…" : text) + '"'; };
+    const ref = id => {
+      const o = objects.get(id);
+      if (!o) return id;
+      if (o.source === "saved") return o.original.blockId != null ? "#" + o.original.blockId : o.original.kind + ":" + (o.original.partPath ?? o.id);
+      return o.source + "@" + o.box.map(n).join(",");
+    };
+    const part = id => { const o = objects.get(id); return o?.original.partPath ??
+      objects.get(o?.original.sourceBlock)?.original.partPath ?? objects.get(corrections.get(id)?.expected.owner)?.original.partPath ?? ""; };
+    const describe = (o, s) => [(s.roles ?? []).join("+") || o.source, ref(o.id), quote(o.label),
+      s.group ? "group " + quote(s.group) : "", s.owner ? "→ " + ref(s.owner) : "",
+      s.inclusion === "exclude" ? "EXCLUDE" : s.inclusion === "include" ? "include" : "",
+      s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
+    const sections = new Map();
+    const add = (pageIndex, id, lines) => {
+      const key = (pageIndex + 1) + "\u0000" + part(id);
+      if (!sections.has(key)) sections.set(key, []);
+      sections.get(key).push(...lines);
+    };
+    for (const [id, { expected }] of corrections) {
+      const o = objects.get(id);
+      if (!o) continue;
+      const before = o.initial, after = state(o), lines = [];
+      const changed = ["roles","group","owner","inclusion","latex","box"].some(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      if (changed) {
+        lines.push("- " + describe(o, before), "+ " + describe(o, after) +
+          (expected.box ? "  box " + expected.box.map(n).join(",") : ""));
+      }
+      for (const leak of expected.textLeaks ?? [])
+        lines.push("! " + ref(id) + " leaks text " + quote(leak.text) + " @" + leak.box.map(n).join(",") + " belongs to " + ref(leak.belongsTo));
+      if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
+      if (lines.length) add(o.pageIndex, id, lines);
+    }
+    const kinds = { combine: "combine", "tie-text": "tie", "join-label": "one-label", "merge-as-latex": "maths" };
+    for (const op of [...merges.values(), ...structures.values()]) {
+      const tail = op.result.latex ? " → $" + op.result.latex + "$" : op.result.text ? " → " + quote(op.result.text) : "";
+      add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + op.sourceObjectIds.map(ref).join(" + ") + tail]);
+    }
+    for (const c of rejected.values())
+      add(c.pageIndex, "", ["- " + c.kind + " candidate @" + c.box.map(n).join(",") + "  (" + c.verdict + ")"]);
+    const id = sourceIdentity ?? { filename: file.name, sha256: "pending" };
+    const head = [
+      "# peep-extraction-intent v5 · human expectations, not approved extraction; never applies automatically",
+      "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
+      "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
+      "# Roles: text, maths (inline), equation (own line), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
+      "# tie = words that must stay together in order. Look up originals in the PDF or library. Do not write paper-specific rules.",
+      "source: " + id.filename + "  sha256 " + id.sha256,
+      ...(revision ? ["run: revision " + revision.revision + " · run " + revision.run?.id + " · " + (revision.run?.importer_name ?? "")] : []),
+    ];
+    const body = [...sections].sort(([x], [y]) => x.localeCompare(y, undefined, { numeric: true }))
+      .flatMap(([key, lines]) => { const [pageNo, path] = key.split("\u0000");
+        return ["", "@@ page " + pageNo + (path ? " · " + path : ""), ...lines]; });
+    return [...head, ...(body.length ? body : ["", "(no corrections)"])].join("\n") + "\n";
+  }
+  function payload(includeHistory = false) {
     const edits = [...corrections.values()];
     const operations = [...merges.values(), ...structures.values()];
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex),
       ...[...rejected.values()].map(candidate => candidate.pageIndex)]);
-    const strings = new Set();
-    if (compact) JSON.stringify([edits, operations], (key, value) => {
-      if (typeof value === "string") strings.add(value);
-      return value;
-    });
     const result = {
       format: "peep-extraction-intent", version: 3, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
@@ -74,13 +128,11 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
       interpretation: "Human expectations, not approved extraction. Raw PDF.js IDs are local to this capture; locate by digest, page, geometry and original evidence. Do not generate paper-specific extraction rules.",
       corrections: edits, operations, rejectedCandidates: [...rejected.values()],
-      originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex) &&
-        (!compact || strings.has(object.id))),
-      pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex))
-        .map(capture => compact ? { ...capture, outlines: undefined } : capture),
+      originalEvidence: [...objects.values()].filter(object => pages.has(object.pageIndex)),
+      pageCaptures: [...captures.values()].filter(capture => pages.has(capture.pageIndex)),
       ...(includeHistory ? { history } : {}),
     };
-    return compact ? JSON.stringify(result) : JSON.stringify(result, null, 2);
+    return JSON.stringify(result, null, 2);
   }
   function update() { output.value = payload(); }
   let sourceIdentity;
@@ -118,38 +170,107 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   popup.setAttribute("aria-label","Source correction");
   const undoStack = [];
   const roles = new Map([
-    ["text","Text"], ["formula","Formula"], ["latex","LaTeX maths object"], ["table","Table"], ["figure","Diagram"],
-    ["figure_label","Figure label"], ["mcq_answer","MCQ answer"], ["choice_marker","Choice marker"],
+    ["text","Text"], ["maths","Maths in a line"], ["equation","Maths on its own line"], ["caption","Caption (Fig./Table n)"],
+    ["table","Table"], ["figure","Diagram"], ["choice_marker","Choice letter"],
     ["response_space","Answer space"], ["boilerplate","Boilerplate"], ["part","Question part"],
     ["image","Image"], ["path","Vector path"], ["other","Other"],
   ]);
+  // One name per idea. Older drafts and pastes used formula/latex/math for maths;
+  // diagram labels and answer-choice text are text that belongs to something,
+  // recorded by owner or group rather than by a role of their own.
+  const legacy = { formula:"maths", latex:"maths", math:"maths", figure_label:"text", label:"text", mcq_answer:"text" };
+  const canon = list => [...new Set(list.map(r => legacy[r] ?? r))];
   function initial(o) {
     const r = o.original;
-    const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "figure_label" :
-      ({ label:"figure_label", artwork:"figure", equation:"formula" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
+    const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" :
+      ({ label:"text", artwork:"figure" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
     const group = r.choice ? r.partPath + " · Choice " + r.choice :
       r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
       r.blockId != null ? "Block #" + r.blockId : "";
-    return { roles: r.choice && !r.choiceMarker && kind !== "mcq_answer" ? [kind,"mcq_answer"] : [kind], group };
+    return { roles: [kind], group };
   }
   function state(o) {
     const expected = corrections.get(o.id)?.expected;
     if (!expected) return o.initial;
     return { ...o.initial, ...expected,
-      roles: expected.roles ?? (expected.classification ? [expected.classification] : o.initial.roles) };
+      roles: canon(expected.roles ?? (expected.classification ? [expected.classification] : o.initial.roles)) };
   }
   function describe(o, message) {
     hint.textContent = message || (o ? [o.label, state(o).group, state(o).inclusion].filter(Boolean).join(" · ") :
       "Session draft: " + (corrections.size + merges.size) + " · Hover for group, click to edit one object. Copy before closing.");
   }
+  // Words are debugger-only pieces of a text object, cut where the PDF has a space.
+  const wordGlyphs = new WeakMap();
+  const textual = o => o.source === "text" || (o.source === "saved" &&
+    !["figure","artwork","part","table","response_space"].includes(o.original.kind));
+  function words(block) {
+    const box = state(block).box ?? block.box;
+    if (!box) return [];
+    const [l,t,r,b] = box, runs = new Map(), found = [];
+    for (const g of current) if (g.source === "glyph" && g.box) {
+      const { runIndex } = g.original;
+      if (!runs.has(runIndex)) runs.set(runIndex, []);
+      runs.get(runIndex).push(g);
+    }
+    let word = null, last = null, gap = true;
+    for (const run of current.filter(o => o.source === "text")) {
+      const { source = [], textMatrix, size } = run.original, glyphs = runs.get(run.number - 1) ?? [];
+      const height = (textMatrix ? Math.hypot(textMatrix[2], textMatrix[3]) : 1) * size || 10;
+      // Spaces are never painted, so read them from the source characters.
+      const breaks = new Set(); let index = 0, open = false;
+      for (const item of source) {
+        if (typeof item === "number") { if (item < -200) open = true; }
+        else if (!item.text?.trim()) open = true;
+        else { if (open) breaks.add(index); open = false; index++; }
+      }
+      const mapped = index === glyphs.length;
+      glyphs.forEach((g, i) => {
+        const [x0,y0,x1,y1] = g.box, at = g.original.glyphs[0].origin;
+        const x = (x0+x1)/2, y = (y0+y1)/2;
+        if (x < l || x > r || y < t || y > b) { gap = true; return; }
+        if (mapped ? breaks.has(i) : last && x0 - last.box[2] > .28 * height) gap = true;
+        if (!i && last) { // A new run may start a new line or column without a space.
+          const before = last.original.glyphs[0].origin;
+          if (Math.abs(at[1] - before[1]) > .8 * height || x0 < last.box[0] || x0 - last.box[2] > .5 * height) gap = true;
+        }
+        if (gap || !word) found.push(word = []);
+        word.push(g); last = g; gap = false;
+      });
+      if (open) gap = true;
+    }
+    // A lone word comes apart into characters.
+    return (found.length === 1 ? found[0].map(g => [g]) : found).map(glyphs => {
+      const label = glyphs.map(g => g.label).join("");
+      const o = { id: "word:p" + page + ":" + glyphs[0].number + "-" + glyphs.at(-1).number, source: "word", pageIndex: page,
+        box: union(glyphs.map(g => g.box)), label, number: glyphs[0].number,
+        original: { kind: "word", text: label, sourceBlock: block.id },
+        initial: { roles: ["text"], group: state(block).group || block.label || block.id } };
+      objects.set(o.id, o); wordGlyphs.set(o, glyphs);
+      return o;
+    });
+  }
+  const inkOf = (o, target, color) => {
+    for (const part of wordGlyphs.get(o) ?? [o]) overlay.inkOf(part, target, color ?? (part === o ? undefined : "#075ca8"));
+  };
   const multi = check("Select multiple objects", false);
   const overlay = debugOverlay({
     view, canvas, state, recover, describe,
     isMerged: id => [...merges.values()].some(op => op.sourceObjectIds.includes(id)),
     structure: () => [...structures.values()].filter(op => op.result.pageIndex === page).map(op =>
-      ({ id: op.result.id, label: op.type === "join-label" ? "One label" : "Combined",
+      ({ id: op.result.id, label: op.type === "tie-text" ? "Keep together" : op.type === "join-label" ? "One label" : "Combined",
         boxes: op.sourceObjectIds.map(id => state(objects.get(id)).box ?? objects.get(id).box) })),
     combine(a, b) {
+      // A "Fig. 1.2" / "Table 2.5" caption dropped on its figure or table (or
+      // the other way round) becomes that object's caption; it stays text.
+      const captionLike = o => state(o).roles.includes("caption") ||
+        /^(Fig(?:ure)?|Table)\.?\s*\d+(?:\.\d+)*$/i.test((o.original.text ?? o.label ?? "").trim());
+      const artwork = o => state(o).roles.some(r => ["figure","table"].includes(r));
+      const [caption, target] = captionLike(a) && artwork(b) ? [a,b] : captionLike(b) && artwork(a) ? [b,a] : [];
+      if (caption) {
+        record([caption.id], { roles: ["caption"], owner: target.id });
+        hint.textContent = "Caption linked to " + (target.label || target.id) + ".";
+        return;
+      }
       const existing = [...structures.values()].find(op => op.type === "combine" &&
         op.result.pageIndex === page && [a,b].some(o => op.sourceObjectIds.includes(o.id)));
       const ids = [...new Set([...(existing?.sourceObjectIds ?? []), b.id, a.id])];
@@ -158,17 +279,26 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
           box: union(ids.map(id => state(objects.get(id)).box ?? objects.get(id).box)) } }, existing);
     },
     explode(scope, children, region) {
+      // A text block comes apart into its words.
+      if (textual(scope)) children = words(scope);
       // Initial islands: current groups, joined by any drafted combine.
-      const islands = [];
-      for (const o of children) {
-        const op = [...structures.values()].find(op => op.type === "combine" && op.sourceObjectIds.includes(o.id));
-        const key = op?.result.id ?? (state(o).group || o.id);
-        let island = islands.find(i => i.key === key);
-        if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
-        island.members.push(o);
-      }
+      const toIslands = members => {
+        const islands = [];
+        for (const o of members) {
+          const op = [...structures.values()].find(op => op.type === "combine" && op.sourceObjectIds.includes(o.id));
+          const key = op?.result.id ?? (state(o).group || o.id);
+          let island = islands.find(i => i.key === key);
+          if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
+          island.members.push(o);
+        }
+        return islands;
+      };
+      const islands = toIslands(children);
+      // What lies one level inside a part, as groups of their own.
+      const open = o => o.original.kind === "part" ? toIslands(overlay.childrenOf(o)) : null;
       // Raw shapes and text runs inside a figure, for breaking it apart.
       const contents = o => {
+        if (textual(o)) return words(o);
         const [l,t,r,b] = region(o);
         const centred = ([x,y,u,v], [l,t,r,b]) => (x+u)/2 >= l && (x+u)/2 <= r && (y+v)/2 >= t && (y+v)/2 <= b;
         const labels = children.filter(c => c !== o && c.source === "saved" && c.original.kind !== "figure").map(region);
@@ -180,7 +310,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
           // Keep shapes overhanging the edge, but not page-sized backgrounds.
           return centred(x.box, [l,t,r,b]) || (x0 <= r && x1 >= l && y0 <= b && y1 >= t &&
             x1-x0 <= r-l+2 && y1-y0 <= b-t+2);
-        });
+        }).flatMap(x => o.original.kind === "table" && x.source === "text" ? words(x) : [x]);
       };
       // Letters of labels the figure does not own that still fall inside its box.
       const leaks = figure => {
@@ -195,8 +325,12 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
           return label ? [{ glyph, label }] : [];
         });
       };
-      explodeView({ scope, children, islands, region, inkOf: overlay.inkOf, contents, leaks,
+      explodeView({ scope, children, islands, region, inkOf, contents, leaks, open,
+        ties: () => [...structures.values()].filter(op => op.type === "tie-text").map(op => op.sourceObjectIds),
         rationale: o => state(o).rationale,
+        roleOf: o => state(o).roles[0] ?? o.source,
+        roleNames: new Map([...roles].filter(([key]) => !["part","image","path"].includes(key))),
+        places: places(scope),
         apply: final => applyIslands(final, region) });
     },
     edit(o, overlaps, anchor) {
@@ -230,10 +364,26 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   }
   // One undoable step: group corrections for moved cards, and a combine for each
   // island that now spans more than one original group.
-  function applyIslands({ islands, binned, joins, leaked, notes, involved }, region) {
+  // The part enclosing a scope, the part above it, and its neighbours in reading order.
+  function places(scope) {
+    let part = scope;
+    while (part && part.original?.kind !== "part") part = overlay.parentOf(part);
+    if (!part) return {};
+    const parent = overlay.parentOf(part);
+    const siblings = current.filter(o => o.source === "saved" && o.original.kind === "part" && !isMergedId(o.id) &&
+      overlay.parentOf(o) === parent && o.pageIndex === part.pageIndex)
+      .sort((a,b) => (state(a).box ?? a.box)[1] - (state(b).box ?? b.box)[1] || (state(a).box ?? a.box)[0] - (state(b).box ?? b.box)[0]);
+    const i = siblings.indexOf(part);
+    return { parent: parent ?? null, previous: siblings[i-1] ?? null, next: i >= 0 ? siblings[i+1] ?? null : null };
+  }
+  const isMergedId = id => [...merges.values()].some(op => op.sourceObjectIds.includes(id));
+  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), involved }, region) {
     const ids = new Set(involved.map(o => o.id));
     const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
     const changes = [], added = [];
+    // Words still with their own block are covered by it.
+    islands = islands.map(island => ({ ...island, members: island.members.filter(o =>
+      o.source !== "word" || !island.members.some(m => m.id === o.original.sourceBlock)) }));
     const used = new Set(islands.filter(i => i.members.length > 1).map(i => i.name));
     for (const island of islands) {
       for (const o of island.members) {
@@ -246,16 +396,25 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
           result: { id: "combine:" + crypto.randomUUID(), pageIndex: page, box: union(island.members.map(region)) } });
     }
     for (const o of binned) changes.push([o.id, { inclusion: "exclude" }]);
+    // Retyping and moving to another part are hints about intent, kept per object.
+    for (const [o, role] of retyped)
+      if (!binned.includes(o) && state(o).roles.join("+") !== role) changes.push([o.id, { roles: [role] }]);
+    for (const [o, place] of moved)
+      if (place && state(o).owner !== place.id) changes.push([o.id, { owner: place.id }]);
     // Stray text in a figure is an artwork fault; the label itself stays correct.
     for (const figure of new Set(leaked.map(leak => leak.figure)))
       changes.push([figure.id, { textLeaks: leaked.filter(leak => leak.figure === figure).map(({ glyph, label }) =>
         ({ glyphId: glyph.id, text: glyph.label, box: region(glyph), belongsTo: label.id })) }]);
     for (const [o, text] of notes)
       if (text !== (state(o).rationale ?? "")) changes.push([o.id, { rationale: text }]);
-    for (const members of joins)
-      added.push({ type: "join-label", sourceObjectIds: members.map(o => o.id),
-        result: { id: "join:" + crypto.randomUUID(), pageIndex: page, box: union(members.map(region)) } });
-    if (!changes.length && touched.length === added.length) return;
+    for (const members of joins) {
+      const tie = members.every(o => o.source === "word");
+      if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.
+      added.push({ type: tie ? "tie-text" : "join-label", sourceObjectIds: members.map(o => o.id),
+        result: { ...(tie ? { text: members.map(o => o.label).join(" ") } : {}), id: "join:" + crypto.randomUUID(), pageIndex: page, box: union(members.map(region)) } });
+    }
+    const signature = ops => ops.map(op => op.type + op.sourceObjectIds).sort().join("|");
+    if (!changes.length && signature(touched) === signature(added)) return;
     const previous = changes.map(([id]) => [id, corrections.get(id)]);
     undoStack.push(() => {
       for (const [id, record] of previous) record ? corrections.set(id, record) : corrections.delete(id);
@@ -313,7 +472,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       const name = id => objects.get(id)?.label || id;
       const row = element("div", "", "actions");
       row.append(element("span", op.type === "combine" ? "Combined: " + op.sourceObjectIds.map(name).join(" + ") :
-        "Split " + name(op.sourceObjectIds[0]) + ": " + op.result.parts.map(p => p.side + " " + p.objectIds.length).join(" / ")),
+        (op.type === "tie-text" ? "Keep together: " : "One label: ") + op.sourceObjectIds.map(name).join(" ")),
         button("Remove", () => {
           const previous = op;
           undoStack.push(() => structures.set(previous.result.id, previous));
@@ -350,7 +509,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
         Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))] : null;
       const operation = {
         type: "merge-as-latex", sourceObjectIds: sources.map(o => o.id),
-        result: { id, pageIndex: page, kind: "latex", roles: ["formula","latex"], latex: input.value.trim(), box },
+        result: { id, pageIndex: page, kind: "latex", roles: ["maths"], latex: input.value.trim(), box },
       };
       undoStack.push(() => previous ? merges.set(id,previous) : merges.delete(id));
       merges.set(id, operation);
@@ -442,17 +601,17 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
     latex.placeholder = "Optional: y = x^2 + x - 3";
     const destinations = current.filter(item => item !== o && item.source !== "glyph" &&
       item.original.kind !== "part" && state(item).inclusion !== "exclude");
-    destinations.sort((a,b) => Number(state(b).roles.some(r => ["latex","formula"].includes(r))) -
-      Number(state(a).roles.some(r => ["latex","formula"].includes(r))));
+    destinations.sort((a,b) => Number(state(b).roles.some(r => ["maths","equation"].includes(r))) -
+      Number(state(a).roles.some(r => ["maths","equation"].includes(r))));
     const reassign = button("Reassign characters to maths…", () => {
       closePopup();
       mathsReassignment({ source:o, glyphs:current.filter(item => item.source === "glyph"),
         destinations, view, state, apply:(glyphs,destination,expression) => {
           const target = state(destination), group = target.group || "Maths " + destination.id;
           recordChanges([
-            [destination.id, { roles:[...new Set([...target.roles,"formula","latex"])],group,
+            [destination.id, { roles:[...new Set([...target.roles,"maths"])],group,
               ...(expression ? {latex:expression} : {}) }],
-            ...glyphs.map(glyph => [glyph.id, { owner:destination.id, roles:["formula","latex"],
+            ...glyphs.map(glyph => [glyph.id, { owner:destination.id, roles:["maths"],
               group,inclusion:"include",detachedFrom:glyph.original.sourceObjects }]),
           ]);
         } });
@@ -469,7 +628,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       for (const [key,input] of Object.entries({group:membership, owner:parent, rationale:notes, inclusion:disposition}))
         if (input.value.trim() !== (draft[key] ?? "")) intent[key] = input.value.trim();
       if (latex.value.trim() !== (draft.latex ?? o.original.latex ?? "")) intent.latex = latex.value.trim();
-      if (intent.latex) intent.roles = [...new Set([...(intent.roles ?? draft.roles),"formula","latex"])];
+      if (intent.latex) intent.roles = [...new Set([...(intent.roles ?? draft.roles),"maths"])];
       const changes = [];
       closePopup();
       if (Object.keys(intent).length) changes.push([o.id,intent]);
@@ -539,13 +698,13 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { status.textContent = "Cannot export diagnostics: " + error.message; }
   });
-  const includeHistory = check("Include edit history in exports", false);
+  const includeHistory = check("Include edit history in downloads", false);
   const copyStatus = element("span");
   copyStatus.setAttribute("role", "status");
   const copy = button("Copy all corrections", async () => {
     try {
       // Identity is already resolved before enabling the button, preserving the click gesture.
-      const text = payload(includeHistory.firstChild.checked, true);
+      const text = brief();
       await navigator.clipboard.writeText(text);
       copyStatus.textContent = "Corrections copied (" + Math.ceil(text.length / 1024) + " KB" +
         (text.length > 150 * 1024 ? "; still large, use Download" : "") + ").";
@@ -559,7 +718,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   });
   overlay.tools.append(multi, merge, download);
   const legend = element("small","","debug-legend");
-  for (const [title,color] of [["Text","#075ca8"],["Choices","#7135ac"],["Artwork","#bd5312"],
+  for (const [title,color] of [["Text","#075ca8"],["Choice letters","#7135ac"],["Maths","#00b4d8"],["Artwork · caption","#bd5312"],
     ["Raw","#657384"],["Group · dashed","#995000"],["Selection · solid","#bd175e"],["× Discard","#995350"]]) {
     const entry = element("span",title);
     entry.style.color = color; legend.append(entry);
@@ -587,7 +746,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
     closePopup(); overlay.cancel(); selected.clear(); current = []; list.replaceChildren();
     toolbar.hidden = panel.hidden = true;
   }
-  return { panel: element("div"), toolbar, layer:overlay.layer, clearPage, escape,
+  return { panel: element("div"), toolbar, layer:overlay.layer, rail:overlay.rail, clearPage, escape,
     // Candidate layers keep Undo and Copy, without the question overlay's tools.
     show(on, reviewing = false) {
       closePopup(); toolbar.hidden = !on && !reviewing; panel.hidden = !on;
@@ -650,7 +809,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       for (const path of current.filter(o => o.source === "path" && o.box)) {
         const owner = owners.find(o => o.original.sourcePaths.some(({ box }) =>
           box.every((value, i) => Math.abs(value - path.box[i]) <= .1)));
-        if (owner) path.initial = { roles: ["formula"], group: owner.initial.group, owner: owner.id };
+        if (owner) path.initial = { roles: ["maths"], group: owner.initial.group, owner: owner.id };
       }
       add("image", (evidence.images ?? []).map(image => {
         const [a,b,c,d,e,f] = image.matrix;

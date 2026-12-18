@@ -72,10 +72,36 @@ function definitions(db) {
   ]);
 }
 
+// Banks made before figure captions existed differ only in figure_component's
+// CHECK constraints, which the new definition loosens. SQLite allows such a
+// change by rewriting the stored definition; existing rows stay valid. Runs on
+// the in-memory copy that is published atomically, so a failure changes nothing.
+const CAPTIONLESS = [
+  ["('vector', 'raster', 'label')", "('vector', 'raster', 'label', 'caption')"],
+  ["(kind = 'label' AND label_block_id", "(kind IN ('label', 'caption') AND label_block_id"],
+];
+function upgradeSchema(db, reference) {
+  const current = rows(db, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
+  const wanted = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
+  if (!current || !wanted || current === wanted) return;
+  const upgraded = CAPTIONLESS.reduce((sql, [from, to]) => sql.replace(from, to), current);
+  if (upgraded.replaceAll("\r\n", "\n") !== wanted.replaceAll("\r\n", "\n")) return;
+  const version = rows(db, "PRAGMA schema_version")[0].schema_version;
+  db.run("PRAGMA writable_schema=ON");
+  try {
+    db.run("UPDATE sqlite_schema SET sql=? WHERE type='table' AND name='figure_component'", [upgraded]);
+    db.run(`PRAGMA schema_version=${version + 1}`);
+  } finally {
+    db.run("PRAGMA writable_schema=OFF");
+  }
+  if (rows(db, "PRAGMA integrity_check")[0]?.integrity_check !== "ok") hold("Could not upgrade the bank schema for figure captions.");
+}
+
 function requireSchema(db, SQL, schema) {
   const reference = new SQL.Database();
   try {
     reference.run(schema);
+    upgradeSchema(db, reference);
     // Maintenance creates this auxiliary table on its first checkpoint.
     if (
       rows(db, "SELECT 1 FROM sqlite_schema WHERE name='whiskers_job'").length
@@ -418,11 +444,11 @@ async function prepareCandidate(
   }
   if (
     Object.keys(options).some(
-      (key) => !["router_path", "edition"].includes(key),
+      (key) => !["router_path", "edition", "component"].includes(key),
     )
   ) {
     hold(
-      "Only router_path and edition are supported for private question-paper candidates.",
+      "Only router_path, edition and component are supported for private question-paper candidates.",
     );
   }
   const { SQL, schema } = adapters;

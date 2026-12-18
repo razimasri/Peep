@@ -171,7 +171,11 @@ has no classification evidence.
    several copies of one paper), **Already in library** and **Not importable yet**
    (counts by document type, for files such as mark schemes that the current
    engine cannot import; they stay in `import/` and are never counted as
-   remaining work). Each attention row has **Try again** or **Import this copy**;
+   remaining work). Each attention row has **Try again** or **Import this copy**.
+   When a cover names no component, **Assign component** asks for the printed
+   name and tier, copies a correction for extraction review to the clipboard and
+   imports the paper. The run stores the assignment as the reviewer's, and later
+   updates reuse it;
    identical copies of imported files can be removed. Activity shows the current
    document, what is next, failures and the latest 40 results.
 5. Imported questions appear in Questions after Peep verifies the saved

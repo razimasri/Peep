@@ -356,12 +356,12 @@ CREATE TABLE content_math (
 CREATE TABLE figure_component (
     figure_block_id INTEGER NOT NULL REFERENCES content_block(id),
     position INTEGER NOT NULL CHECK (position >= 0),
-    kind TEXT NOT NULL CHECK (kind IN ('vector', 'raster', 'label')),
+    kind TEXT NOT NULL CHECK (kind IN ('vector', 'raster', 'label', 'caption')),
     source_region_id INTEGER NOT NULL REFERENCES source_region(id),
     asset_file_id INTEGER REFERENCES local_file(id),
     label_block_id INTEGER REFERENCES content_block(id),
     CHECK (
-        (kind = 'label' AND label_block_id IS NOT NULL AND asset_file_id IS NULL) OR
+        (kind IN ('label', 'caption') AND label_block_id IS NOT NULL AND asset_file_id IS NULL) OR
         (kind IN ('vector', 'raster') AND asset_file_id IS NOT NULL AND label_block_id IS NULL)
     ),
     PRIMARY KEY (figure_block_id, position)

@@ -157,7 +157,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   up.hidden = true;
   const splitting = button("Explode", () => {
     const scope = scopes.at(-1);
-    if (scope) explode(scope, shown.filter(o => o !== scope), region);
+    if (scope) explode(scope, shown.filter(o => o !== scope), extent);
   });
   splitting.hidden = true;
   tools.append(draw, up, splitting);
@@ -168,7 +168,63 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   const ctx = canvas.getContext("2d"), scratch = document.createElement("canvas");
   const targets = new Map();
   const region = o => state(o).box ?? o.box;
+  // A part's saved box may hold only its own line ("(a) Procedure"), not its subparts.
+  // Navigation uses the span of everything inside it; exported boxes stay as saved.
+  const spans = new Map();
+  const extent = o => spans.get(o) ?? region(o);
   let marks = [], pageWidth, pageHeight;
+  // Parts rail: the question's parts as bars on a column the height of the
+  // viewport. What is on screen spreads over the middle; parts above and
+  // below the view are squeezed into the top and bottom ends.
+  const rail = element("nav", "", "debug-rail");
+  rail.setAttribute("aria-label", "Question parts");
+  let railScroller = null;
+  function drawRail() {
+    const parts = visible.filter(o => o.source === "saved" && o.original.kind === "part");
+    rail.hidden = !parts.length || layer.hidden;
+    if (rail.hidden) return;
+    const scroller = view.closest(".source-viewport");
+    if (scroller && scroller !== railScroller) {
+      railScroller = scroller; scroller.addEventListener("scroll", () => requestAnimationFrame(drawRail), { passive: true });
+    }
+    const H = rail.clientHeight || 400;
+    let y0 = 0, y1 = pageHeight;
+    if (scroller && !(Number(view.dataset.turn ?? 0) % 2)) {
+      const page = view.getBoundingClientRect(), port = scroller.getBoundingClientRect();
+      if (page.height) {
+        const flip = Number(view.dataset.turn ?? 0) === 2;
+        const a = (port.top-page.top)/page.height*pageHeight, b = (port.bottom-page.top)/page.height*pageHeight;
+        [y0,y1] = flip ? [pageHeight-b, pageHeight-a] : [a,b];
+        y0 = Math.max(0,y0); y1 = Math.min(pageHeight,y1);
+        if (y1-y0 < 1) [y0,y1] = [0,pageHeight];
+      }
+    }
+    const top = y0 > 1 ? H*.14 : 0, bottom = y1 < pageHeight-1 ? H*.14 : 0;
+    const map = y => y < y0 ? top*y/y0 : y > y1 ? H-bottom+bottom*(y-y1)/(pageHeight-y1) :
+      top + (y-y0)/(y1-y0)*(H-top-bottom);
+    const depth = o => { let d = 0; for (let p = parents.get(o); p; p = parents.get(p)) d++; return d; };
+    const open = new Set(scopes);
+    rail.replaceChildren(...parts.map(o => {
+      const [,t,,b] = extent(o), a = map(t), z = map(b), d = depth(o);
+      const item = element("button", o.label || o.original.label || o.id, "debug-rail-part");
+      item.type = "button";
+      Object.assign(item.style, { top: a+"px", height: Math.max(3,z-a)+"px", left: d*.9+"rem", zIndex: d });
+      item.classList.toggle("squeezed", b < y0 || t > y1);
+      item.classList.toggle("open", open.has(o));
+      item.classList.toggle("hovered", hover === o);
+      item.title = o.label || o.id;
+      item.onpointerenter = () => focus(o);
+      item.onpointerleave = () => focus(null);
+      item.onclick = () => {
+        if (scopes.at(-1) === o) { enter(scopes.at(-2) ?? null); return; }
+        const chain = [];
+        for (let p = parents.get(o); p; p = parents.get(p)) chain.unshift(p);
+        scopes = chain.filter(p => visible.includes(p)); enter(o);
+      };
+      return item;
+    }));
+  }
+  new ResizeObserver(() => drawRail()).observe(rail);
   function position(node, [l,t,r,b]) {
     Object.assign(node.style, { left: l/pageWidth*100+"%", top: t/pageHeight*100+"%",
       width: (r-l)/pageWidth*100+"%", height: (b-t)/pageHeight*100+"%" });
@@ -188,14 +244,14 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     ordered.forEach((items, emphasis) => {
       for (const o of items) {
         const { roles, inclusion } = state(o);
-        const [l,t,r,b] = region(o), w = r-l, h = b-t;
+        const [l,t,r,b] = extent(o), w = r-l, h = b-t;
         const answer = roles.includes("response_space");
         const excluded = inclusion === "exclude";
         const color = emphasis === 2 ? "#bd175e" : emphasis ? "#ce7000" :
           excluded ? "#995350" : o.source !== "saved" && inclusion !== "include" ? "#657384" :
-          roles.includes("mcq_answer") || roles.includes("choice_marker") ? "#7135ac" :
-          roles.includes("latex") || roles.includes("formula") ? "#007469" :
-          roles.includes("figure") ? "#bd5312" : "#075ca8";
+          roles.includes("choice_marker") ? "#7135ac" :
+          roles.some(r => ["maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
+          roles.includes("figure") || roles.includes("caption") ? "#bd5312" : "#075ca8";
         ctx.save();
         ctx.strokeStyle = ctx.fillStyle = color;
         ctx.lineWidth = emphasis ? 1.65 : .85;
@@ -258,7 +314,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     }
     const scope = scopes.at(-1);
     if (scope) {
-      const [l,t,r,b] = region(scope);
+      const [l,t,r,b] = extent(scope);
       ctx.save(); ctx.fillStyle = "rgba(90,100,115,.45)";
       ctx.beginPath(); ctx.rect(0,0,pageWidth,pageHeight); ctx.rect(l,t,r-l,b-t);
       ctx.fill("evenodd"); ctx.restore();
@@ -288,17 +344,36 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       parents.set(o,best);
     }
   }
+  const childrenOf = o => visible.filter(child => parents.get(child) === o);
+  function measureSpans() {
+    spans.clear();
+    const span = o => {
+      if (spans.has(o)) return spans.get(o);
+      spans.set(o, region(o)); // Also stops a malformed cyclic hierarchy.
+      const boxes = [region(o), ...childrenOf(o).filter(child => child.source === "saved").map(child =>
+        child.original.kind === "part" ? span(child) : region(child))];
+      const box = [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
+        Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
+      spans.set(o, box);
+      return box;
+    };
+    for (const o of visible) if (o.source === "saved" && o.original.kind === "part") {
+      const box = span(o);
+      ink.set(o, marks.filter(mark => insideRegion(box, mark.box, mark.glyph)));
+    }
+  }
   const hasChildren = o => [...parents.values()].includes(o);
   function enter(o) {
     const index = scopes.indexOf(o);
     scopes = o ? (index >= 0 ? scopes.slice(0,index+1) : [...scopes,o]) : [];
     refresh();
-    view.dispatchEvent(new CustomEvent("debug-scope", { detail: o ? region(o) : null }));
+    view.dispatchEvent(new CustomEvent("debug-scope", { detail: o ? extent(o) : null }));
     if (o) targets.get(o)?.scrollIntoView({ block:"center", inline:"center" });
   }
   function focus(o) {
     if (hover === o) return;
     hover = o; describe(o); paint();
+    for (const node of rail.children) node.classList.remove("hovered");
   }
   function point(event) {
     const rect = layer.getBoundingClientRect();
@@ -319,21 +394,24 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       state(o).inclusion || selected.has(o.id) || candidates.has(o))).sort((a,b) =>
         Number(b.original.kind === "part") - Number(a.original.kind === "part") || area(region(b))-area(region(a)));
     nest();
+    measureSpans();
     scopes = scopes.filter(o => visible.includes(o));
     const scope = scopes.at(-1) ?? null;
     up.hidden = !scope;
-    shown = visible.filter(o => o === scope || parents.get(o) === scope || candidates.has(o));
+    shown = visible.filter(o => o === scope || parents.get(o) === scope || candidates.has(o))
+      // The open box lies underneath, then larger boxes below smaller ones.
+      .sort((a,b) => Number(b === scope) - Number(a === scope) || area(extent(b)) - area(extent(a)));
     splitting.hidden = !scope || !shown.some(o => o !== scope);
     for (const o of shown) {
       const target = button("", event => {
         if (active) return;
         if (o !== scopes.at(-1) && hasChildren(o)) { enter(o); return; }
         const [x,y] = point(event);
-        const hit = event.detail ? [x-2,y-2,x+2,y+2] : region(o);
-        const choices = shown.filter(t => t !== o && intersects(region(t),hit)).reverse();
+        const hit = event.detail ? [x-2,y-2,x+2,y+2] : extent(o);
+        const choices = shown.filter(t => t !== o && intersects(extent(t),hit)).reverse();
         edit(o, choices, target);
       });
-      position(target,region(o));
+      position(target,extent(o));
       target.setAttribute("aria-label",(o.source === "glyph" ? "Character: " : "") + (o.label || o.id) +
         (o !== scope && hasChildren(o) ? " (open)" : ""));
       target.setAttribute("aria-pressed",selected.has(o.id));
@@ -350,6 +428,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       targets.set(o,target); layer.append(target);
     }
     paint();
+    requestAnimationFrame(drawRail);
   }
   function tracing(on) {
     active = on; start = null; trace.hidden = true;
@@ -391,9 +470,9 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   // Draws one object's vector ink (paths, glyph outlines) into another context.
   function inkOf(o, target, color) {
     const { roles } = state(o);
-    target.strokeStyle = target.fillStyle = color ?? (roles.includes("mcq_answer") || roles.includes("choice_marker") ? "#7135ac" :
-      roles.includes("latex") || roles.includes("formula") ? "#007469" :
-      roles.includes("figure") ? "#bd5312" : o.source === "saved" ? "#075ca8" : "#657384");
+    target.strokeStyle = target.fillStyle = color ?? (roles.includes("choice_marker") ? "#7135ac" :
+      roles.some(r => ["maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
+      roles.includes("figure") || roles.includes("caption") ? "#bd5312" : o.source === "saved" ? "#075ca8" : "#657384");
     target.lineWidth = .85;
     for (const mark of ink.get(o) ?? []) {
       if (mark.path) { if (mark.glyph) target.fill(mark.path); else target.stroke(mark.path); }
@@ -401,7 +480,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     }
   }
   return {
-    layer, tools, primary: [up, splitting], focus, refresh, inkOf,
+    layer, tools, rail, parentOf: o => parents.get(o) ?? null, primary: [up, splitting], focus, refresh, inkOf, childrenOf,
     setPage(current,evidence,selection) {
       const scale = ctx.getTransform().a;
       pageWidth = canvas.width / scale; pageHeight = canvas.height / scale;
@@ -423,7 +502,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       paint();
     },
     preview(items) { candidates = new Set(items); refresh(); },
-    show(on) { layer.hidden = tools.hidden = !on; if (on) paint(); else tracing(false); },
+    show(on) { layer.hidden = tools.hidden = !on; drawRail(); if (on) paint(); else tracing(false); },
     cancel() {
       if (active) { tracing(false); return true; }
       if (!scopes.length) return false;

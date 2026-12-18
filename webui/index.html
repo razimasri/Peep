@@ -204,6 +204,19 @@
     </div>
   </dialog>
 
+  <dialog id="component-dialog" aria-labelledby="component-title">
+    <header class="panel-header"><h2 id="component-title">Assign component</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="component-form" class="dialog-body component-form">
+      <p><strong id="component-file"></strong></p>
+      <p class="muted">Peep could not read the component from this cover. Enter it as printed on the paper. Peep copies a correction for extraction review, then imports the paper with your choice.</p>
+      <label>Component name<input id="component-name" maxlength="80" autocomplete="off" required></label>
+      <label>Tier<select id="component-tier"><option value="core">Core</option><option value="extended">Extended</option><option value="shared">Not tiered</option></select></label>
+      <p id="component-status" class="muted" role="status"></p>
+      <textarea id="component-copy" rows="8" readonly aria-label="Correction text" hidden></textarea>
+      <div class="actions"><button type="submit" class="primary" id="component-submit">Copy correction and import</button></div>
+    </form>
+  </dialog>
+
   <input id="bank-folder" type="file" webkitdirectory multiple hidden>
   <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>
 </body>

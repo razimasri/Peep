@@ -187,7 +187,10 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     if (hit) corrections.judge([hit.record], !corrections.isRejected(hit.record.id));
   });
   panel.addEventListener("keydown", corrections.escape);
-  panel.append(toolbar, corrections.toolbar, status, viewport, corrections.panel);
+  const stage = document.createElement("div");
+  stage.className = "source-stage";
+  stage.append(corrections.rail, viewport);
+  panel.append(toolbar, corrections.toolbar, status, stage, corrections.panel);
   function draw() {
     if (!evidence) return;
     const interactive = layer.value === "inspect";

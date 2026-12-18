@@ -103,15 +103,22 @@ To act on a `peep-extraction-intent` report:
 
 1. Match `source.sha256` to a local original. If it is missing, say so and stop
    short of claiming a reproduction.
-2. Read `corrections`, `operations` and `rejectedCandidates` as expectations.
-   They are hints: nobody marking up a page can hold the whole schema in mind.
-   Work out which construct the person is pointing at and what complete capture
-   of it needs, including ownership, semantics and native rendering. Blank
-   fields mean unchanged, not confirmed correct. The compact copy leaves
-   out glyph outlines; ask for the download when a glyph is in question.
-3. Locate objects by page and geometry. `pageIndex` is zero-based, coordinates
+2. Read the report as expectations. A copied report (v5) is a patch of the question outline:
+   `@@` headers give page and part, `-` lines are what the extractor saved, `+` lines what the
+   person expects, `=` lines structural operations (`combine`, `tie` = words that stay together
+   such as a number and its unit, `one-label`, `maths`), `!` artwork faults such as leaked text,
+   and `note:` the person's reason. `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
+   PDF.js object box. Look up originals in the PDF or library. Downloads (v3 JSON) carry the same
+   intent with full evidence. Either way these are hints: nobody marking up a page can hold the
+   whole schema in mind. Work out which construct the person is pointing at and what complete
+   capture of it needs, including ownership, semantics and native rendering. Unlisted fields mean
+   unchanged, not confirmed correct. Roles: `maths` is maths inside a line, `equation` maths on its
+   own line, `caption` a "Fig. 1.2"/"Table 2.5" caption whose `→` names its figure or table.
+   Diagram labels and answer-choice text are `text` with an owner or group; older reports may say
+   `formula`, `latex`, `figure_label` or `mcq_answer`.
+3. Locate objects by page and geometry. `page` is one-based, `pageIndex` zero-based, coordinates
    are unrotated PDF points, and PDF.js object IDs are not MuPDF extractor IDs.
-4. Check `savedRevision.run` against the current components. The fault may
+4. Check the run in `savedRevision` (`runId` in a copy) against the current components. The fault may
    already be fixed in a newer revision.
 5. Group corrections that share a cause. Ten moved labels may be one ownership
    failure, and one report may hold several unrelated causes.
@@ -203,7 +210,7 @@ reported error.
   boxes and ownership were unchanged; the formula only spans existing characters.
 - **Scope checked:** `several syllabuses`, all Cambridge: ten written papers from
   0478, 0580, 0607, 0625 and 0654.
-- **Change:** new `variables.js`, called by `kernel.js` after tables and artwork;
+- **Change:** new `inline-math.js` (first named `variables.js`), called by `kernel.js` after tables and artwork;
   written_notation revision 4 to 5. `desk.css` no longer slants explicit `\mathrm`
   letters in sans-serif questions. Sample formulas were checked in headless Chrome.
 - **Not verified:** the re-extracted papers in the app. Table cells and MCQ papers
@@ -226,6 +233,88 @@ reported error.
   three MCQ papers. Four exponents and one electron charge were corrected.
 - **Change:** `scripts.js`; written_notation as above, mcq_notation revision 1 to 2
 - **Not verified:** table cells, and the re-extracted papers in the app.
+
+### Nuclides split across lines, cutting their sentence
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** inline notation; written notation
+- **Source:** Cambridge 0625_w22_qp_41 Q9(b), PDF page 18. Also 0625_s16_qp_41
+  Q11(b), 0625_s18_qp_41 Q11, 0625_s21_qp_41 Q9 and 0654_w21_qp_41 Q11(a)
+- **Symptom:** `Gold-198 (¹⁹⁸` and `₇₉ Au) is an artificial isotope` were two blocks;
+  elsewhere the mass, symbol and proton number were two or three.
+- **Expected:** one sentence containing one nuclide, as inline LaTeX.
+- **Cause:** the stacked numbers have their own baselines, so the source has separate
+  lines. Only the MCQ pipeline called the nuclide recogniser.
+- **General rule:** smaller numbers stacked above and below the left of an element
+  symbol form one nuclide; the text pieces it joins are one line. Join only when at
+  most one piece has text before it and at most one has text after it.
+- **Must not change:** any other text. Only these fragments changed.
+- **Scope checked:** `several syllabuses`, all Cambridge: 16 written papers from
+  0478, 0580, 0607, 0625 and 0654. All six nuclides found were joined.
+- **Change:** `inline-math.js` `joinNuclides`, before tables and artwork;
+  written_notation revision 5 to 6. The same revision overlays inline LaTeX on
+  standard form and on metre and second units with powers, leaving their text as it
+  was. All 52 distinct formulas typeset; samples were checked in headless Chrome.
+- **Not verified:** the re-extracted papers in the app, full decay equations and
+  charged particles (none in the sample). Table cells and MCQ standard form and
+  units are not covered. Units without a power stay text.
+
+### Raised characters put a line in the wrong part or order
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** part ownership and reading order; written
+  layout, with a separate presentation gap
+- **Source:** Cambridge 0654_s24_qp_53 Q3(a), PDF page 8, SHA-256
+  `281762f013983e69a0a19a15beb1dd08f2664cb37fa4ec7716692e744ed60f3a`;
+  debugger report of 2026-12-17
+- **Symptom:** the first line of step 4 was stored in (a)(i) while "step 4" was in
+  (a)(ii). "step 2" was stored after its instruction. The wrapped end of a step was
+  shown outside it.
+- **Expected:** each step label leads its whole instruction, and "initial
+  temperature = … °C" is one answer row.
+- **Cause:** (1) a superscript makes a line's box taller, so the line sorted before
+  the part marker on its own baseline. (2) Stored order rounded positions into fixed
+  3-point bands, which split one printed row at a band edge. (3) The reader kept only
+  the first line of a wrapped last column in its row.
+- **General rule:** a part marker precedes text to its right on the same baseline;
+  rows gather around their first block instead of fixed bands; a line starting at the
+  last column's edge continues that column's unfinished sentence.
+- **Must not change:** blocks themselves. Only their part and order changed.
+- **Scope checked:** `several syllabuses`, all Cambridge: 20 written papers from
+  0478, 0580, 0607, 0625 and 0654. Text moved part in four papers, each time to the
+  marker on its baseline. Order changed in most papers, often an answer space stored
+  before its own label. All 17 listed wrapped rows were genuine steps or bullets.
+- **Change:** `written-layout.js` `markersFirst`, `geometry.js` `readingOrder` used by
+  `records.js`; written_layout revision 4 to 5. `text-flow.js` needs no revision.
+- **Not verified:** the re-extracted papers in the app. MCQ ordering in
+  `mcq-math.js` still uses fixed bands. Grouping is shown by the reader; step and
+  answer-row groups are not stored as records.
+
+### Wrapped paragraphs stored one block per printed line
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** paragraphs; written layout
+- **Source:** Cambridge 0654_s24_qp_53 Q3, PDF page 8; SHA-256 as in the case above;
+  second debugger report of 2026-12-17
+- **Symptom:** `When aqueous sodium hydroxide … temperature of the` and
+  `mixture increases.` were two blocks. The reader hid this by joining lines.
+- **Expected:** one block for the paragraph. The report also grouped the opening
+  sentence with it. That is a separate printed paragraph, so it stays its own block;
+  both belong to the question stem.
+- **Cause:** the layout stored each source line and never joined them.
+- **General rule:** a line continues the paragraph above when it has the same left
+  edge, size and normal line spacing, and its first word would not have fitted on the
+  line above.
+- **Must not change:** list items, fixed-pitch code, figure labels, and lines that
+  share a row with an answer space or other block.
+- **Scope checked:** `several syllabuses`, all Cambridge: 20 written papers from 0478,
+  0580, 0607, 0625 and 0654. 368 lines joined. Text, reading order, formulas and
+  response kinds were identical in all 1,275 parts. The reader differed in 23 parts;
+  the joins measured were at normal line spacing.
+- **Change:** new `paragraphs.js`, run last by `kernel.js`; written_layout revision
+  5 to 6. `source_text` keeps the printed line breaks.
+- **Not verified:** the re-extracted papers in the app; paragraphs set beside a figure
+  or across a page break, which stay as separate lines; MCQ papers.
 
 ### Page barcode stored as question text
 
@@ -453,6 +542,25 @@ formats rendered into an in-memory debugger PDF; all nine existing written
 notation tests passed. Reload and re-extract for the corrected HTML expression;
 saved numeric arrays must no longer crash the debugger. Visual spacing review
 remains pending. No general MathText support for arbitrary LaTeX arrays is claimed.
+
+### Cover component not recognised
+
+- **Status:** fixed, awaiting review (tier wording); open (covers naming no component)
+- **Category and first failing stage:** identification; paper format, before layout
+- **Source:** Cambridge 0654_s06_qp_2 and _3 (`Paper 2 Core`, `Paper 3 Extended`);
+  0654_s05_qp_2 and _3 (`Paper 2 May/June 2005`, no component name)
+- **Symptom:** import failed with "The cover must identify a supported written component."
+- **Expected:** the tier is read when printed with or without brackets. A cover
+  that names no component imports only with a reviewer's assignment.
+- **Cause:** the format rule required a bracketed tier or a named component.
+- **General rule:** a tier word directly after the paper number names the tier,
+  bracketed or not; no tier is inferred when none is printed.
+- **Must not change:** bracketed and named-component covers keep their stored description.
+- **Scope checked:** the four 0654 covers above, plus 0654_s05_qp_1 and 0654_s06_qp_1.
+- **Change:** `paperFormat` in `records.js`. No component revision: runs that
+  already succeeded store the same result. Reviewer assignments are stored in the
+  run configuration as `component` and copied as corrections from the import window.
+- **Not verified:** other syllabuses and boards with unbracketed tiers.
 
 ## Checking a change
 

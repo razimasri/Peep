@@ -17,7 +17,8 @@ import { questionMarkers } from "./mcq-boundaries.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
-import { inlineVariables } from "./variables.js";
+import { inlineNotation, joinNuclides } from "./inline-math.js";
+import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
 import { extractScheme } from "./mark-scheme.js";
@@ -138,6 +139,7 @@ export async function reconstructDocument(
           excluded.add(path.seqno);
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
+        joinNuclides(number, data.raw, parts);
         excludedPaints[number] = [...excluded];
         const windows = new Map(
           parts.map((part) => [part, figureWindows(part, number)]),
@@ -167,7 +169,7 @@ export async function reconstructDocument(
         for (const part of parts) {
           // After tables and figures have claimed their text.
           if (
-            inlineVariables(
+            inlineNotation(
               part.blocks.get(number) ?? [],
               lines,
               data.raw,
@@ -178,6 +180,9 @@ export async function reconstructDocument(
             missing.add(
               "Some subscripted variables could not be placed in their text",
             );
+        }
+        joinParagraphs(number, lines, parts);
+        for (const part of parts) {
           layouts.push({
             blocks: part.blocks.get(number) ?? [],
             lines,
