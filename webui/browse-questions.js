@@ -182,18 +182,22 @@ export function readQuestion(database, revision, debugDocument = null) {
     parts.get(part).choices.push(choice);
   }
 
+  // Split by the two partial block indexes; a plain join scans every block.
+  const revisionBlocks = `SELECT id FROM content_block WHERE choice_id IS NULL
+      AND part_id IN (SELECT id FROM question_part WHERE revision_id = ?)
+    UNION ALL SELECT id FROM content_block WHERE choice_id IN (SELECT c.id FROM question_choice c
+      JOIN question_part p ON p.id = c.part_id WHERE p.revision_id = ?)`;
   const blockRows = rows(database, `
     SELECT b.id, b.part_id, b.choice_id, b.kind, b.plain_text, b.payload_json, f.relative_path, f.media_type
-    FROM content_block b JOIN question_part p ON p.id = b.part_id LEFT JOIN local_file f ON f.id = b.asset_file_id
-    WHERE p.revision_id = ? ORDER BY b.position, b.id
-  `, [revision]);
+    FROM content_block b LEFT JOIN local_file f ON f.id = b.asset_file_id
+    WHERE b.id IN (${revisionBlocks}) ORDER BY b.position, b.id
+  `, [revision, revision]);
   const math = new Map();
   if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name = 'content_math'").length) {
     for (const [block, start, end, latex] of rows(database, `
       SELECT m.block_id, m.char_start, m.char_end, m.latex FROM content_math m
-      JOIN content_block b ON b.id = m.block_id JOIN question_part p ON p.id = b.part_id
-      WHERE p.revision_id = ? ORDER BY m.char_start
-    `, [revision])) {
+      WHERE m.block_id IN (${revisionBlocks}) ORDER BY m.char_start
+    `, [revision, revision])) {
       if (!math.has(block)) math.set(block, []);
       math.get(block).push([start, end, latex]);
     }
@@ -229,8 +233,7 @@ export function readQuestion(database, revision, debugDocument = null) {
   for (const [id, regionId, document, page, ...box] of rows(database, `
     SELECT bs.block_id,sr.id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
     FROM block_source bs JOIN source_region sr ON sr.id=bs.region_id
-    JOIN content_block b ON b.id=bs.block_id JOIN question_part p ON p.id=b.part_id
-    WHERE p.revision_id=? ORDER BY bs.position`, [revision])) {
+    WHERE bs.block_id IN (${revisionBlocks}) ORDER BY bs.position`, [revision, revision])) {
     const block = blocks.get(id);
     const region = { document, page, box };
     if (debugDocument != null) region.id = regionId;
@@ -241,9 +244,8 @@ export function readQuestion(database, revision, debugDocument = null) {
       SELECT fc.figure_block_id,fc.kind,fc.label_block_id,f.relative_path,f.media_type,
              sr.id,sr.document_id,sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1
       FROM figure_component fc JOIN source_region sr ON sr.id=fc.source_region_id
-      JOIN content_block b ON b.id=fc.figure_block_id JOIN question_part p ON p.id=b.part_id
       LEFT JOIN local_file f ON f.id=fc.asset_file_id
-      WHERE p.revision_id=? ORDER BY fc.position`, [revision])) {
+      WHERE fc.figure_block_id IN (${revisionBlocks}) ORDER BY fc.position`, [revision, revision])) {
       const component = { kind, region: { document, page, box } };
       if (debugDocument != null) {
         component.region.id = regionId;

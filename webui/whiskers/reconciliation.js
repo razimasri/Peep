@@ -75,8 +75,8 @@ export function revertActivation(db, proof) {
   }
   db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_revert',json('true')) WHERE id=?",
     [proof.runId]);
-  if (db.getRowsModified() !== 1 || db.exec("PRAGMA foreign_key_check").length || !soundDatabase(db))
-    throw new Error("Revert failed library validation.");
+  // Enforcement is on, so a bad pointer fails as it is written.
+  if (db.getRowsModified() !== 1) throw new Error("Revert failed library validation.");
   db.run("COMMIT");
 }
 
@@ -122,16 +122,22 @@ export function pruneRevisions(db, proof) {
       DELETE FROM question_revision WHERE id IN (SELECT id FROM old_revision)`);
     // Regions and files can be shared, so check every column that refers to them.
     const tables = rows(db, "SELECT name FROM main.sqlite_schema WHERE type='table'").map(row => row.name);
-    const unused = (parent, skip = "") => tables.filter(name => name !== skip).flatMap(name =>
-      rows(db, `PRAGMA main.foreign_key_list("${name}")`).filter(key => key.table === parent)
-        .map(key => ` AND id NOT IN (SELECT "${key.from}" FROM main."${name}" WHERE "${key.from}" IS NOT NULL)`)).join("");
-    db.run("DELETE FROM source_region WHERE id IN (SELECT id FROM old_region)" + unused("source_region"));
+    const references = (parent) => tables.flatMap(name =>
+      rows(db, `PRAGMA main.foreign_key_list("${name}")`)
+        .filter(key => key.table === parent && (key.to ?? "id") === "id").map(key => [name, key.from]));
+    const unused = (parent, outer, skip = "") => references(parent).filter(([name]) => name !== skip)
+      .map(([name, from]) => ` AND NOT EXISTS (SELECT 1 FROM main."${name}" WHERE "${from}"=${outer}.id)`).join("");
+    db.run("DELETE FROM source_region WHERE id IN (SELECT id FROM old_region)" + unused("source_region", "source_region"));
     // Only captured figures; never originals or other repository files.
     db.run(`DELETE FROM old_file WHERE id NOT IN (SELECT id FROM local_file
         WHERE media_type LIKE 'image/%' AND relative_path LIKE 'assets/figures/%');
-      DELETE FROM old_file WHERE NOT (1${unused("local_file", "file_content")})`);
+      DELETE FROM old_file WHERE NOT (1${unused("local_file", "old_file", "file_content")})`);
     figures = rows(db, `SELECT relative_path AS path FROM local_file WHERE id IN (SELECT id FROM old_file)
       AND NOT EXISTS (SELECT 1 FROM file_content WHERE file_id=local_file.id)`).map(row => row.path);
+    for (const [parent, deleted] of [["question_revision", "old_revision"], ["question_part", "old_part"], ["content_block", "old_block"]])
+      for (const [name, from] of references(parent))
+        if (rows(db, `SELECT 1 FROM main."${name}" WHERE "${from}" IN (SELECT id FROM ${deleted}) LIMIT 1`).length)
+          throw new Error(`Removing old revisions would leave ${name}.${from} pointing at deleted rows.`);
     db.run("DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file)");
     if (db.getRowsModified()) figuresRemoved.add(db);
     db.run(`DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);

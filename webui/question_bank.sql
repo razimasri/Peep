@@ -356,12 +356,12 @@ CREATE TABLE content_math (
 CREATE TABLE figure_component (
     figure_block_id INTEGER NOT NULL REFERENCES content_block(id),
     position INTEGER NOT NULL CHECK (position >= 0),
-    kind TEXT NOT NULL CHECK (kind IN ('vector', 'raster', 'label')),
+    kind TEXT NOT NULL CHECK (kind IN ('vector', 'raster', 'label', 'caption')),
     source_region_id INTEGER NOT NULL REFERENCES source_region(id),
     asset_file_id INTEGER REFERENCES local_file(id),
     label_block_id INTEGER REFERENCES content_block(id),
     CHECK (
-        (kind = 'label' AND label_block_id IS NOT NULL AND asset_file_id IS NULL) OR
+        (kind IN ('label', 'caption') AND label_block_id IS NOT NULL AND asset_file_id IS NULL) OR
         (kind IN ('vector', 'raster') AND asset_file_id IS NOT NULL AND label_block_id IS NULL)
     ),
     PRIMARY KEY (figure_block_id, position)
@@ -479,3 +479,28 @@ CREATE TABLE exemplar_target (
     review_state TEXT NOT NULL CHECK (review_state IN ('draft', 'approved', 'rejected')),
     PRIMARY KEY (part_id, concept_id)
 ) STRICT;
+
+-- Reference columns used for lookups. Without these, finding the rows that
+-- point at a part, region, file or revision reads the whole table, which in a
+-- large library costs seconds per query. block_part also covers the search
+-- text read on open without the block payloads.
+CREATE INDEX block_part ON content_block(part_id, choice_id, position, id, plain_text);
+CREATE INDEX block_asset ON content_block(asset_file_id);
+CREATE INDEX block_source_region ON block_source(region_id);
+CREATE INDEX math_region ON content_math(source_region_id);
+CREATE INDEX figure_component_region ON figure_component(source_region_id);
+CREATE INDEX figure_component_asset ON figure_component(asset_file_id);
+CREATE INDEX figure_component_label ON figure_component(label_block_id);
+CREATE INDEX figure_replay_region ON figure_replay(source_region_id);
+CREATE INDEX figure_replay_asset ON figure_replay(asset_file_id);
+CREATE INDEX part_source_region ON part_source(region_id);
+CREATE INDEX resource_source_region ON resource_source(region_id);
+CREATE INDEX mark_entry_source_region ON mark_entry_source(region_id);
+CREATE INDEX cover_code_region ON document_cover_code(source_region_id);
+CREATE INDEX syllabus_node_region ON syllabus_node(source_region_id);
+CREATE INDEX crosswalk_region ON syllabus_crosswalk(evidence_region_id);
+CREATE INDEX source_region_page ON source_region(document_id, page_index);
+CREATE INDEX extraction_run_document ON extraction_run(document_id);
+CREATE INDEX extraction_run_snapshot ON extraction_run(raw_snapshot_file_id);
+CREATE INDEX revision_run ON question_revision(extraction_run_id);
+CREATE INDEX question_active_revision ON question(active_revision_id);

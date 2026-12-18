@@ -5,7 +5,7 @@ import { rows, insert } from "./records.js";
 import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
-import { soundDatabase, checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
+import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
 
 // Content-addressed, so a path always names the same bytes.
 const FIGURE_PATH = /^assets\/figures\/[0-9a-f]{64}\.svg$/;
@@ -54,10 +54,14 @@ function hold(message) {
   throw error;
 }
 
+// Inserts and updates run with foreign-key enforcement on, so SQLite rejects a
+// bad reference as it is written; pruneRevisions, the one step that deletes with
+// enforcement off, checks the references to what it deleted. A whole-library
+// foreign_key_check or integrity_check here would reread the entire file on
+// every save.
 function validate(db) {
-  if (rows(db, "PRAGMA foreign_key_check").length || !soundDatabase(db)) {
-    throw new Error("Bank integrity or foreign-key validation failed.");
-  }
+  if (rows(db, "PRAGMA foreign_keys")[0]?.foreign_keys !== 1)
+    throw new Error("Foreign-key enforcement was off while the library changed.");
 }
 
 function definitions(db) {
@@ -81,9 +85,16 @@ const CAPTIONLESS = [
   ["(kind = 'label' AND label_block_id", "(kind IN ('label', 'caption') AND label_block_id"],
 ];
 function upgradeSchema(db, reference) {
+  // Indexes follow the canonical schema: missing ones are built, retired ones
+  // dropped. Indexes hold no data of their own, so either is always safe.
+  const indexes = (database) => new Map(rows(database,
+    "SELECT name,sql FROM sqlite_schema WHERE type='index' AND sql IS NOT NULL").map(({ name, sql }) => [name, sql]));
+  const wantedIndexes = indexes(reference), presentIndexes = indexes(db);
+  for (const name of presentIndexes.keys()) if (!wantedIndexes.has(name)) db.run(`DROP INDEX "${name}"`);
+  for (const [name, sql] of wantedIndexes) if (!presentIndexes.has(name)) db.run(sql);
   const current = rows(db, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
   const wanted = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name='figure_component'")[0]?.sql;
-  if (!current || !wanted || current === wanted) return;
+  if (!current || !wanted || current.replaceAll("\r\n", "\n") === wanted.replaceAll("\r\n", "\n")) return;
   const upgraded = CAPTIONLESS.reduce((sql, [from, to]) => sql.replace(from, to), current);
   if (upgraded.replaceAll("\r\n", "\n") !== wanted.replaceAll("\r\n", "\n")) return;
   const version = rows(db, "PRAGMA schema_version")[0].schema_version;
@@ -456,9 +467,14 @@ async function prepareCandidate(
   const size = data.byteLength;
   const hash = await digest(data);
   const db = new SQL.Database(image);
+  // Timing for each re-extraction step, shown in the browser console.
+  let last = performance.now();
+  const steps = [];
+  const mark = (step) => { const now = performance.now(); steps.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
     requireSchema(db, SQL, schema);
+    mark("schema check");
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     const target = revision ? revisionTarget(db, hash, filename) : null;
     if (!revision &&
@@ -476,21 +492,31 @@ async function prepareCandidate(
     const source = activation && { id: target.documentId, name: filename, sha256: hash,
       path: existingSource?.relative_path, size };
     const before = activation && revisionBaseline(db, source);
+    mark("baseline");
     const snapshot = await extractDocument(data, filename, adapters, options);
+    mark("extraction");
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
+    mark("append");
     const run = validateAppend(db, appended.documentId, snapshot, adapters.provider, target, appended.runId);
     if (!activation) validate(db);
     db.run("COMMIT");
+    mark("validate");
     if (activation) {
       checkRevision(db, before, run, snapshot.status, source, false, activation.reviewed);
+      mark("check before activation");
       appended.removedFigures = activateRevision(db, run, target, activation.reviewed);
+      mark("activate");
     }
     if (activation) checkRevision(db, before, run, snapshot.status, source, true, activation.reviewed);
+    mark("check after activation");
+    const saved = image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() };
+    mark("changed pages");
+    console.log(`Peep re-extract ${filename}: ${steps.join(", ")}`);
     return {
       ...appended,
       // A library read in pieces returns only the pages to save.
-      ...(image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() }),
+      ...saved,
       verification: {
         ...run,
         sourceSha256: hash,

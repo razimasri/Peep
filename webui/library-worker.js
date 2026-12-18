@@ -37,11 +37,13 @@ const operations = {
   async open({ file }) {
     staged?.db.close();
     staged = undefined;
+    const started = performance.now();
     const next = await openReader(file);
     try {
       if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
         throw new Error("This library uses an older format. Create a new library and re-import the sources.");
       const contents = readBank(next.db);
+      console.log(`Peep library opened in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       staged = next;
       return contents;
     } catch (error) { next.db.close(); throw error; }
@@ -74,8 +76,8 @@ const operations = {
   revert: ({ file, proof }) => edit(file, db => revertActivation(db, proof)),
   fail: ({ file, candidate, message }) => edit(file, db => {
     db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+    // Enforcement is on, so a bad reference fails as it is written.
     recordFailure(db, candidate, message);
-    if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("Maintenance record failed foreign-key validation.");
     db.run("COMMIT");
   }),
   async create({ schema }) {

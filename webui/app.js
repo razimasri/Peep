@@ -318,12 +318,20 @@ function extractionControl(source) {
   const revert = button("Revert", () => updateExtraction(bank, source, true));
   const status = element("span", "", "muted");
   status.setAttribute("role", "status");
-  wrap.append(extract, revert, status);
+  const copy = button("Copy details", async () => {
+    const details = extractionWork?.details;
+    if (!details) return;
+    await navigator.clipboard.writeText(details);
+    copy.textContent = "Copied";
+    setTimeout(() => { copy.textContent = "Copy details"; }, 1500);
+  });
+  wrap.append(extract, revert, status, copy);
   function paint() {
     const work = extractionWork?.bank === bank && extractionWork.source === source.id ? extractionWork : null;
     extract.disabled = revert.disabled = Boolean(extractionWork?.running);
     revert.hidden = !(lastExtraction?.bank === bank && lastExtraction.source === source.id);
     status.textContent = work?.message ?? "";
+    copy.hidden = !work?.details;
   }
   extractionControls.add({ wrap, paint });
   paint();
@@ -368,6 +376,18 @@ async function updateExtraction(bank, source, undo) {
     }
   } catch (error) {
     work.message = (undo ? "Not reverted. " : "Not replaced. ") + error.message;
+    const causes = [];
+    for (let cause = error.cause; cause && causes.length < 5; cause = cause.cause)
+      causes.push(`Cause: ${cause.name ?? "Error"}: ${cause.message ?? cause}`);
+    work.details = [
+      `Peep ${undo ? "revert" : "re-extract"} failed`,
+      `Source: ${source.name} (${source.sha256})`,
+      `Time: ${new Date().toISOString()}`,
+      `Error: ${error.name}: ${error.message}`,
+      ...causes,
+      `Phases:${duration() || " none"}`,
+      `Stack: ${error.stack ?? "unavailable"}`,
+    ].join("\n");
   } finally {
     work.running = false;
     whiskers.resumeAfterSwitch();
