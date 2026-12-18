@@ -12,8 +12,8 @@ Deterministic extraction is the routine path at corpus scale.
 | --- | --- |
 | The teacher's examination archive | Input. Copy selected material into the library. |
 | `import/` | Managed intake. A failed import can be retried from these copies. Verified intake copies are removed after the library commit. |
-| `database/bank.sqlite` | Catalogue, extracted content, diagnostics, maintenance failures and revision history. Libraries from before figure files also hold figure bytes in `file_content`; these stay readable. |
-| `repository/` | Original source documents, and figures in `assets/figures/` named by their SHA-256. Back up this folder with the database: questions need both. |
+| `database/bank.sqlite` | Catalogue, extracted content, figures, diagnostics, maintenance failures and revision history. Figure bytes are keyed by `local_file` and stored in `file_content`, so the database alone carries every question; originals can be located again. |
+| `repository/` | Original source documents. Libraries saved between 17 and 18 December 2026 may also hold figures in `assets/figures/`; these stay readable and move into the database when a paper is extracted again. |
 | Worker memory | Whiskers builds each document in a private SQLite image. Closing a tab abandons unfinished work. |
 | Browser profile | Reconnect handles, view preferences and the disposable intake check cache. |
 | Static website cache | Application code, fonts and vendored runtimes. Local documents stay on the device. |
@@ -41,10 +41,10 @@ Each follows the same steps:
 3. Under the Web Lock `peep-library:<bank>`, open an exclusive writable stream,
    check for SQLite sidecars, confirm the file is still the baseline (same size and modification time),
    and re-verify the original in `repository/`.
-4. Save new figure files, which are harmless if the next step fails. Write
-   only the changed pages and close the stream (the commit point), then read
-   those pages back and confirm they match. Only then remove the intake copy and
-   reload the view. Figure files that only a removed revision used are then deleted.
+4. Write only the changed pages and close the stream (the commit point), then
+   read those pages back and confirm they match. Only then remove the intake copy
+   and reload the view. Figure files in `repository/` that only a removed
+   revision used are then deleted.
 5. A failure before close leaves the previous database. If the outcome of
    close is uncertain, Peep reports it and requires reopening the library
    before further writes.
@@ -68,8 +68,10 @@ The File System Access API stages replacement writes until close.
   read-only selection can browse a copy. Remembered permission may expire;
   reopen the library to grant it again.
 - The browser copies the database file on disk for each save, so save time still
-  grows with its size. Integrity checks cover every table on each save; figure
-  bytes held in older databases are included only when a save removes some.
+  grows with its size. Saves check only what they change: rows are written with
+  foreign-key enforcement on, and removing old revisions checks that nothing
+  still refers to what it deleted. A whole-library integrity check is not run on
+  each save.
 
 ## Identity, fidelity and maintenance
 

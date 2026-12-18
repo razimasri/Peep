@@ -320,13 +320,15 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
             (await digest(bytes)) !== row.sha256
           )
             throw new Error("Invalid asset content.");
-          // Older libraries hold figure bytes in the database. New ones are
-          // files in repository/, which the host saves before the database.
+          // Figure bytes live in the database, so the database alone carries
+          // every question; originals can be located again later. Figures a
+          // library saved as repository files stay readable and are moved in
+          // here when an extraction uses them again.
           const stored = rows(db, "SELECT content=? AS same FROM file_content WHERE file_id=?", [bytes, newId])[0];
           if (stored && !stored.same) throw new Error("Stored asset conflicts with extraction.");
           if (!stored) {
             if (!FIGURE_PATH.test(file.relative_path)) throw new Error("Unexpected figure path.");
-            figures.push({ path: file.relative_path, sha256: row.sha256, bytes });
+            db.run("INSERT INTO file_content(file_id,content) VALUES (?,?)", [newId, bytes]);
           }
         }
       } else newId = appendRow(db, table, row);
