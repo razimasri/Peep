@@ -2,12 +2,27 @@ import { debugOverlay } from "./debug-overlay.js";
 import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
 import { explodeView } from "./debug-explode.js";
+import { svgLiteEditor, svgParts } from "./debug-svg.js";
 import { mathElement } from "./math.js";
 import { button, digest, element } from "./ui.js";
 import { registrationMarks } from "./whiskers/geometry.js";
 
 // Development intent records, never extraction records or publication input.
-export function debugCorrections(file, revision, view, canvas, onChange, onDeveloper) {
+// Corrections outlive one question's debugger window: every question of the same
+// document and extraction run shares one in-session store, so a report can cover
+// several parts and questions. A new run (re-extraction) starts afresh, so stale
+// block ids are never applied to new content. Nothing is written to the library.
+const stores = new Map();
+function sessionStore(file, revision) {
+  const documentKey = file.name + "|" + file.size + "|" + file.lastModified;
+  const key = documentKey + "|" + (revision?.run?.id ?? "unsaved");
+  for (const [other, store] of stores) if (store.documentKey === documentKey && other !== key) stores.delete(other);
+  if (!stores.has(key)) stores.set(key, { documentKey, objects: new Map(), corrections: new Map(), history: [], captures: new Map(),
+    merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
+  return stores.get(key);
+}
+export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper) {
+  const store = sessionStore(file, revision);
   const panel = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = "Extraction corrections · development only";
@@ -45,10 +60,9 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   output.readOnly = true; output.rows = 14;
   output.setAttribute("aria-label", "Verbose correction diagnostics");
   output.style.width = "100%";
-  const objects = new Map(), corrections = new Map(), selected = new Set(), history = [], captures = new Map();
-  const merges = new Map(), structures = new Map();
+  const { objects, corrections, history, captures, merges, structures, undoStack } = store, selected = new Set();
   // Table and vector candidates marked "not this" by clicking their layer.
-  const rejected = new Map();
+  const rejected = store.rejected;
   const union = boxes => [Math.min(...boxes.map(b=>b[0])), Math.min(...boxes.map(b=>b[1])),
     Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))];
   let page = null, current = [];
@@ -107,7 +121,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       return Math.abs((p[1]+p[3]) - (q[1]+q[3])) / 2 > h ? p[1] - q[1] : p[0] - q[0];
     }).map(words).join(" ");
     for (const op of [...merges.values(), ...structures.values()]) {
-      const line = op.type === "nest" ? named(op.sourceObjectIds) + " inside " + named(op.result.within) :
+      const line = op.result.summary ? op.sourceObjectIds.map(ref).join(" + ") + " " + op.result.summary : op.type === "nest" ? named(op.sourceObjectIds) + " inside " + named(op.result.within) :
         op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → $" + op.result.latex + "$" :
           op.result.text ? " → " + quote(op.result.text) : op.type === "combine" ? " → " + quote(reading(op.sourceObjectIds)) : "");
       add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + line]);
@@ -123,7 +137,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       "# tie = words that must stay together in order. nest A inside B = A belongs within B: maths inside a sentence, or a prompt or unit",
       "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
       "source: " + id.filename + "  sha256 " + id.sha256,
-      ...(revision ? ["run: revision " + revision.revision + " · run " + revision.run?.id + " · " + (revision.run?.importer_name ?? "")] : []),
+      ...(revision ? ["run: " + revision.run?.id + " · " + (revision.run?.importer_name ?? "") + " (covers every question corrected in this session)"] : []),
     ];
     const body = [...sections].sort(([x], [y]) => x.localeCompare(y, undefined, { numeric: true }))
       .flatMap(([key, lines]) => { const [pageNo, path] = key.split("\u0000");
@@ -182,7 +196,6 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   popup.popover = "auto";
   popup.setAttribute("role","dialog");
   popup.setAttribute("aria-label","Source correction");
-  const undoStack = [];
   // Plain names for people; the report keeps the keys.
   const roles = new Map([
     ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
@@ -199,8 +212,11 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
     const r = o.original;
     const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" :
       ({ label:"text", artwork:"figure", equation:"notation" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
-    const group = r.choice ? r.partPath + " · Choice " + r.choice :
-      r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
+    // A picture and its labels stay one group even inside an answer choice;
+    // the choice marker still names the option they belong to.
+    const group = r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
+      ["figure", "graph", "artwork"].includes(r.kind) && r.blockId != null ? "Block #" + r.blockId :
+      r.choice ? r.partPath + " · Choice " + r.choice :
       r.blockId != null ? "Block #" + r.blockId : "";
     return { roles: [kind], group };
   }
@@ -393,12 +409,28 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
           return label ? [{ glyph, label }] : [];
         });
       };
-      explodeView({ scope, children, islands, region, inkOf, contents, leaks, open,
+      // Blocks the extractor stored in other parts on this page, shown dimmed so a
+      // misplaced one (an "R₂" filed under (d) while editing (e)) can be pulled in.
+      const where = places(scope);
+      const inPart = new Set();
+      const collect = p => { if (!p || inPart.has(p)) return; inPart.add(p); overlay.childrenOf(p).forEach(collect); };
+      collect(where.self);
+      const ownIds = new Set([...inPart].filter(p => p.original?.kind === "part").map(p => p.original.partId));
+      const neighbours = [];
+      if (where.self) for (const o of current) {
+        if (o.source !== "saved" || o.original.kind === "part" || o.original.component || o.original.partId == null ||
+          ownIds.has(o.original.partId) || children.includes(o) || isMergedId(o.id) || state(o).inclusion === "exclude") continue;
+        const name = "From " + (o.original.partPath ?? "another part");
+        let island = neighbours.find(i => i.name === name);
+        if (!island) neighbours.push(island = { name, members: [], foreign: true });
+        island.members.push(o);
+      }
+      explodeView({ scope, children, islands: [...islands, ...neighbours], region, inkOf, contents, leaks, open,
         ties: () => [...structures.values()].filter(op => op.type === "tie-text").map(op => op.sourceObjectIds),
         rationale: o => state(o).rationale,
         roleOf: o => state(o).roles[0] ?? o.source,
         roleNames: new Map([...roles].filter(([key]) => !["part","image","path"].includes(key))),
-        places: places(scope), nameOf: plain, groupName,
+        places: where, nameOf: plain, groupName, pictureParts,
         apply: final => applyIslands(final, region) });
     },
     tooltip: o => plain(o),
@@ -445,10 +477,45 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       overlay.parentOf(o) === parent && o.pageIndex === part.pageIndex)
       .sort((a,b) => (state(a).box ?? a.box)[1] - (state(b).box ?? b.box)[1] || (state(a).box ?? a.box)[0] - (state(b).box ?? b.box)[0]);
     const i = siblings.indexOf(part);
-    return { parent: parent ?? null, previous: siblings[i-1] ?? null, next: i >= 0 ? siblings[i+1] ?? null : null };
+    return { self: part, parent: parent ?? null, previous: siblings[i-1] ?? null, next: i >= 0 ? siblings[i+1] ?? null : null };
   }
   const isMergedId = id => [...merges.values()].some(op => op.sourceObjectIds.includes(id));
-  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), involved }, region) {
+  // A picture split into separate pictures and/or parts that don't belong; one per figure, replaced on redo.
+  function recordPicture(o, result) {
+    const previous = [...structures.values()].find(op => op.type === "svg-split" && op.sourceObjectIds[0] === o.id);
+    const summary = [
+      ...result.pictures.map(p => (p.picture === 1 ? "keeps" : "picture " + p.picture + " (separate)") +
+        " elements " + p.elements.join(",") + (p.box ? " @" + p.box.map(Math.round).join(",") : "")),
+      ...(result.removed ? ["doesn't belong: elements " + result.removed.elements.join(",") +
+        (result.removed.box ? " @" + result.removed.box.map(Math.round).join(",") : "")] : []),
+    ].join("; ");
+    if (result.pictures.length < 2 && !result.removed) return;
+    structural({ type: "svg-split", sourceObjectIds: [o.id],
+      result: { id: previous?.result.id ?? "svg:" + crypto.randomUUID(), pageIndex: o.pageIndex, asset: o.original.asset?.path,
+        ...result, summary: "→ " + summary + " (element n = nth drawn element of the SVG in document order; n.k = its k-th stroke, split at each move-to)" } }, previous);
+  }
+  // Drawn parts of a saved SVG picture as pieces for the exploded view, made once per figure.
+  const pictureCache = new Map();
+  function pictureParts(o, check = false) {
+    const asset = o.original?.asset;
+    const usable = o.source === "saved" && readAsset && /svg/.test(asset?.media_type ?? "") && asset?.path;
+    if (check) return !!usable;
+    if (!usable) return Promise.resolve([]);
+    if (!pictureCache.has(o.id)) pictureCache.set(o.id, (async () => {
+      const file = await readAsset(asset.path);
+      if (!file) throw new Error("the picture file is missing from the library");
+      const text = typeof file.text === "function" ? await file.text() : new TextDecoder().decode(file);
+      return (await svgParts(text, state(o).box ?? o.box)).map(part => {
+        const picture = new Image(); picture.src = part.url;
+        return { id: o.id + "#svg" + part.ref, source: "svgpart", pageIndex: o.pageIndex, box: part.box, picture,
+          label: (part.text || part.tag) + " · part " + part.ref, number: part.index,
+          original: { kind: "svgpart", index: part.ref, figure: o.id }, initial: { roles: ["figure"], group: "" } };
+      });
+    })().catch(error => { pictureCache.delete(o.id); throw error; }));
+    return pictureCache.get(o.id);
+  }
+  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), pictures = [], involved }, region) {
+    for (const { figure, result } of pictures) recordPicture(figure, result);
     const ids = new Set(involved.map(o => o.id));
     const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
     const changes = [], added = [];
@@ -548,7 +615,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       const name = id => objects.get(id)?.label || id;
       const row = element("div", "", "actions");
       row.append(element("span", op.type === "combine" ? "Combined: " + op.sourceObjectIds.map(name).join(" + ") :
-        (op.type === "tie-text" ? "Keep together: " : op.type === "nest" ? "Inside another group: " : "One label: ") + op.sourceObjectIds.map(name).join(" ")),
+        (op.type === "tie-text" ? "Keep together: " : op.type === "nest" ? "Inside another group: " : op.type === "svg-split" ? "Picture parts: " : "One label: ") + op.sourceObjectIds.map(name).join(" ")),
         button("Remove", () => {
           const previous = op;
           undoStack.push(() => structures.set(previous.result.id, previous));
@@ -645,6 +712,20 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
         editObject(next, choices.filter(item => item !== next), overlay.target(next));
       };
       popup.append(labelled("Objects here",chooser));
+    }
+    // A saved SVG picture: say which of its parts form another picture or don't belong.
+    if (o.source === "saved" && readAsset && /svg/.test(o.original.asset?.media_type ?? "") && o.original.asset?.path) {
+      const parts = button("Picture parts…", async () => {
+        closePopup();
+        try {
+          const bytes = await readAsset(o.original.asset.path);
+          if (!bytes) throw new Error("the picture file is missing from the library");
+          svgLiteEditor({ title: plain(o), svgText: typeof bytes.text === "function" ? await bytes.text() : new TextDecoder().decode(bytes), pageBox: state(o).box ?? o.box,
+            apply: result => recordPicture(o, result) });
+        } catch (error) { hint.textContent = status.textContent = "Could not open the picture: " + error.message; }
+      });
+      parts.className = "primary";
+      popup.append(parts);
     }
     if (o.source === "saved" && o.box?.length === 4 && o.box.every(Number.isFinite)) {
       const resize = button("Resize bounds…", () => {
@@ -788,6 +869,21 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }
   });
+  // Kept in the library as the human reading of this paper: evidence of
+  // extraction pain points for later extraction. Changes no question revision.
+  const save = button("Save to library", async () => {
+    save.disabled = true;
+    copyStatus.textContent = "Saving corrections…";
+    try {
+      sourceIdentity = await identity; update();
+      await saveCorrections({ session: store.session, run: revision?.run?.id ?? null,
+        revision: revision?.revision ?? null, report: brief(), corrections: payload(false) });
+      copyStatus.textContent = "Corrections saved to the library.";
+    } catch (error) {
+      copyStatus.textContent = "Could not save corrections: " + error.message;
+    } finally { save.disabled = false; }
+  });
+  save.hidden = !saveCorrections;
   copy.disabled = true;
   identity.then(() => { copy.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
@@ -806,7 +902,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(steps, navigation, undo, copy, copyStatus);
+  main.append(steps, navigation, undo, copy, save, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("div", "", "debug-more dev-only");
   more.append(overlay.tools, legend, mergedList, panel);
@@ -825,6 +921,11 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
     toolbar.hidden = panel.hidden = true;
   }
   return { panel: element("div"), toolbar, layer:overlay.layer, rail:overlay.rail, clearPage, escape,
+    // Drill into a question part on the page now shown; false if it is not on it.
+    openPart(partId) {
+      const o = current.find(o => o.source === "saved" && o.original.kind === "part" && o.original.partId === partId);
+      return !!o && overlay.open(o);
+    },
     developerSwitch, developer,
     // Candidate layers keep Undo and Copy, without the question overlay's tools.
     show(on, reviewing = false) {
@@ -847,13 +948,59 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       captures.set(page, { pageIndex: page, missing: evidence.missing, fonts: evidence.fonts, outlines: evidence.outlines,
         objectCounts: { saved: saved?.length ?? 0, text: evidence.textRuns?.length ?? 0,
           path: evidence.paths?.length ?? 0, image: evidence.images?.length ?? 0 } });
+      // Saved objects are named by what they are, not their position in one
+      // question's list, so ids stay the same across questions of the shared store.
+      const taken = new Map();
+      const savedId = (value, index) => {
+        const what = value.kind === "part" && value.partId != null ? "part" + value.partId :
+          value.blockId != null ? "b" + value.blockId + ":" + value.kind + ":" + (value.sourceRegionId ?? index) : "i" + index;
+        const n = taken.get(what) ?? 0; taken.set(what, n + 1);
+        return "saved:p" + page + ":" + what + (n ? ":" + n : "");
+      };
       function add(source, values) {
         values.forEach((value, index) => {
-          const object = { id: source + ":p" + page + ":" + index, source, pageIndex: page,
+          const object = { id: source === "saved" ? savedId(value, index) : source + ":p" + page + ":" + (value.pieceId ?? index), source, pageIndex: page,
             box: value.box ?? value.bbox ?? null, label: value.label ?? value.text ?? source + " " + index,
             original: value, number: index + 1 };
           object.initial = initial(object);
           objects.set(object.id, object); current.push(object);
+        });
+      }
+      // One PDF path can draw several separate pictures (the axes of two
+      // graphs, say). Split it into pieces of touching subpaths so each piece
+      // can belong to its own figure. A single piece keeps the path's own id.
+      function pieces(path, index) {
+        const [a,b,c,d,e,f] = path.matrix ?? [1,0,0,1,0,0];
+        const runs = [];
+        for (const segment of path.segments ?? []) {
+          if (segment[0] === "M" || !runs.length) runs.push({ segments: [], points: [] });
+          const run = runs.at(-1);
+          run.segments.push(segment);
+          for (let i = 1; i + 1 < segment.length; i += 2)
+            run.points.push([a*segment[i]+c*segment[i+1]+e, b*segment[i]+d*segment[i+1]+f]);
+        }
+        const boxed = runs.filter(run => run.points.length).map(run => ({ ...run, box: [
+          Math.min(...run.points.map(p => p[0])), Math.min(...run.points.map(p => p[1])),
+          Math.max(...run.points.map(p => p[0])), Math.max(...run.points.map(p => p[1]))] }));
+        const touch = (p, q) => p[0] <= q[2] + 1 && q[0] <= p[2] + 1 && p[1] <= q[3] + 1 && q[1] <= p[3] + 1;
+        const groups = [];
+        for (const run of boxed) {
+          const joined = groups.filter(group => touch(group.box, run.box));
+          const group = { runs: [run, ...joined.flatMap(g => g.runs)], box: [
+            Math.min(run.box[0], ...joined.map(g => g.box[0])), Math.min(run.box[1], ...joined.map(g => g.box[1])),
+            Math.max(run.box[2], ...joined.map(g => g.box[2])), Math.max(run.box[3], ...joined.map(g => g.box[3]))] };
+          for (const g of joined) groups.splice(groups.indexOf(g), 1);
+          groups.push(group);
+        }
+        if (groups.length < 2) return [path];
+        const clip = path.bbox ?? path.box;
+        return groups.flatMap((group, n) => {
+          const order = new Set(group.runs);
+          const box = clip?.length === 4 ? [Math.max(group.box[0], clip[0]), Math.max(group.box[1], clip[1]),
+            Math.min(group.box[2], clip[2]), Math.min(group.box[3], clip[3])] : group.box;
+          if (box[0] > box[2] || box[1] > box[3]) return [];
+          return [{ ...path, whole: path, pieceId: index + "." + (n + 1), bbox: box, box,
+            segments: boxed.filter(run => order.has(run)).flatMap(run => run.segments) }];
         });
       }
       add("saved", saved ?? []);
@@ -879,15 +1026,16 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
         }
       }
       add("glyph",glyphs);
-      add("path", evidence.paths ?? []);
+      add("path", (evidence.paths ?? []).flatMap(pieces));
       const marks = registrationMarks(evidence.paths ?? [], evidence.width, evidence.height);
-      for (const path of current) if (marks.has(path.original)) path.initial = { roles: ["boilerplate"], group: "Registration marks" };
+      for (const path of current) if (marks.has(path.original.whole ?? path.original)) path.initial = { roles: ["boilerplate"], group: "Registration marks" };
       // Saved formulas name the painted marks they replace; match by geometry
       // because MuPDF and PDF.js number paths differently.
       const owners = current.filter(o => o.source === "saved" && o.original.sourcePaths?.length);
       for (const path of current.filter(o => o.source === "path" && o.box)) {
+        const whole = path.original.whole?.bbox ?? path.box;
         const owner = owners.find(o => o.original.sourcePaths.some(({ box }) =>
-          box.every((value, i) => Math.abs(value - path.box[i]) <= .1)));
+          box.every((value, i) => Math.abs(value - whole[i]) <= .1)));
         if (owner) path.initial = { roles: ["notation"], group: owner.initial.group, owner: owner.id };
       }
       add("image", (evidence.images ?? []).map(image => {

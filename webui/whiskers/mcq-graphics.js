@@ -35,8 +35,16 @@ export function pathBounds(path) {
     if (item[0] === "l") {
       for (const [x, y] of item.slice(1)) boxes.push([x, y, x, y]);
     }
-  const bounds = union(boxes),
-    pad = ["s", "fs"].includes(path.type) ? (path.width ?? 0) / 2 : 0;
+  let bounds = union(boxes);
+  const pad = ["s", "fs"].includes(path.type) ? (path.width ?? 0) / 2 : 0;
+  // Geometry outside the active clips is never painted.
+  if (path.visibleBox)
+    bounds = [
+      Math.max(bounds[0], path.visibleBox[0]),
+      Math.max(bounds[1], path.visibleBox[1]),
+      Math.min(bounds[2], path.visibleBox[2]),
+      Math.min(bounds[3], path.visibleBox[3]),
+    ];
   return [bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad];
 }
 function optionStrokeBoxes(path) {

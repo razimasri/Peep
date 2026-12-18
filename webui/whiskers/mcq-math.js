@@ -156,14 +156,14 @@ function* standaloneFractions(layout, sources, rules) {
     ];
   }
 }
+// Halves owned by different figures are not one fraction.
+const owned = (a, b) => a.owner && b.owner && a.owner !== b.owner;
 function* inlineFractions(layout, sources, rules) {
   const used = new Set();
   for (const rule of rules) {
     if (width(rule) < 2 || width(rule) > 30 || height(rule) >= 0.8) continue;
     const hits = layout
-      .filter(
-        (block) => !used.has(block) && block.kind === "text" && !block.owner,
-      )
+      .filter((block) => !used.has(block) && block.kind === "text")
       .flatMap((block) =>
         (sources.get(block) ?? [])
           .filter(
@@ -186,15 +186,23 @@ function* inlineFractions(layout, sources, rules) {
       width(rule) > 2 * Math.max(a.size, b.size)
     )
       continue;
-    const remainder = sources.get(top).filter((g) => g !== a && g.c.trim());
-    if (
-      remainder.some(
-        (g) => !".,;:!?".includes(g.c) || g.origin[0] < a.origin[0],
-      )
-    )
-      continue;
-    const base = sources.get(bottom),
-      at = base.indexOf(b),
+    // One half stands alone (with at most trailing punctuation); the other
+    // is fused into the prose line it is printed in.
+    const bare = (block, digit) =>
+      sources
+        .get(block)
+        .filter((g) => g !== digit && g.c.trim())
+        .every((g) => ".,;:!?".includes(g.c) && g.origin[0] > digit.origin[0]);
+    const lead = bare(top, a) ? "a" : bare(bottom, b) ? "b" : null;
+    if (!lead) continue;
+    const [host, digit, loose, looseDigit] =
+      lead === "a" ? [bottom, b, top, a] : [top, a, bottom, b];
+    if (owned(host, loose)) continue;
+    const remainder = sources
+      .get(loose)
+      .filter((g) => g !== looseDigit && g.c.trim());
+    const base = sources.get(host),
+      at = base.indexOf(digit),
       prefix = base
         .slice(0, at)
         .map((g) => g.c)
@@ -205,22 +213,60 @@ function* inlineFractions(layout, sources, rules) {
         .map((g) => g.c)
         .join("")
         .trimEnd();
+    // A fraction opening a wrapped line continues the stem line above it.
+    const above =
+      lead === "b" && !prefix
+        ? layout.find(
+            (block) =>
+              !used.has(block) &&
+              block !== top &&
+              block.kind === "text" &&
+              !block.owner &&
+              block.choice === host.choice &&
+              block.box[3] <= host.box[1] + 1 &&
+              host.box[1] - block.box[3] <= height(block.box) * 0.8 &&
+              Math.abs(block.box[0] - host.box[0]) <= height(block.box) &&
+              !/[.?!:]$/.test(
+                (sources.get(block) ?? []).map((g) => g.c).join("").trim(),
+              ),
+          )
+        : null;
+    const lead_text = above
+      ? (sources.get(above) ?? []).map((g) => g.c).join("").trim() + " "
+      : "";
     const text =
-      prefix + a.c + "/" + b.c + suffix + remainder.map((g) => g.c).join("");
-    const anchors = [...base, ...sources.get(top)].filter((g) => g.c.trim()),
+      lead_text +
+      prefix +
+      a.c +
+      "/" +
+      b.c +
+      suffix +
+      remainder.map((g) => g.c).join("");
+    const anchors = [
+        ...base,
+        ...sources.get(loose),
+        ...(above ? sources.get(above) : []),
+      ].filter((g) => g.c.trim()),
       box = union([glyphBox(anchors), rule]);
     const block = {
       kind: "text",
       box,
-      lines: [...new Set([...bottom.lines, ...top.lines])],
-      choice: bottom.choice,
-      owner: null,
+      lines: [
+        ...new Set([
+          ...(above ? above.lines : []),
+          ...host.lines,
+          ...loose.lines,
+        ]),
+      ],
+      choice: host.choice,
+      owner: top.owner === bottom.owner ? host.owner : null,
     };
-    const start = Array.from(prefix).length;
+    const start = Array.from(lead_text + prefix).length;
     used.add(top);
     used.add(bottom);
+    if (above) used.add(above);
     yield [
-      [top, bottom],
+      above ? [above, top, bottom] : [top, bottom],
       {
         block,
         text,

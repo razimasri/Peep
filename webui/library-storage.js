@@ -181,6 +181,18 @@ async function savedChanges(dbHandle, { size, ranges }) {
   return file;
 }
 
+// A person's debugger corrections, kept beside the extraction they correct.
+export async function publishHumanCorrection(bank, record) {
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  const schema = await response.text();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareCorrection(baseline, schema, record);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // A failed extraction is recorded without replacing any content.
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {

@@ -126,7 +126,20 @@ export function questionLayout(
       for (const id of block.lines) assigned.add(id);
     available = available.filter((drawing) => !tableDrawing(box, drawing));
   }
+  const legend = swatchKeys(lines, available, assigned);
+  available = available.filter(
+    (drawing) => !legend.some((key) => key.paths.includes(drawing)),
+  );
+  const symbols = inlineSymbols(lines, available, assigned);
+  available = available.filter(
+    (drawing) => !symbols.some((symbol) => symbol.paths.includes(drawing)),
+  );
   const figures = graphicBlocks(bounds, available, images, markers, regular);
+  for (const key of legend) delete key.paths;
+  for (const symbol of symbols) {
+    delete symbol.paths;
+    if (regular) symbol.choice = choiceFor(symbol.box, markers);
+  }
   const tableRules = drawings
     .filter(
       (drawing) =>
@@ -138,9 +151,11 @@ export function questionLayout(
     )
     .map((drawing) => drawing.seqno);
   for (const figure of figures) figure.excluded_paints = tableRules;
-  layout.push(...figures);
+  layout.push(...figures, ...symbols, ...legend, ...legend.flatMap((key) => key.labels));
+  for (const key of legend) delete key.labels;
   if (regular)
     layout.push(...choiceCaptions(figures, lines, markers, assigned));
+  layout.push(...keyLegends(lines, assigned, layout));
   let previousStem = null;
   const firstLine = Object.values(lines)[0],
     stemLeft = firstLine ? (firstLine.content_box ?? firstLine.bbox)[0] : null;
@@ -155,7 +170,7 @@ export function questionLayout(
       key === null &&
       stemLeft !== null &&
       Math.abs(box[0] - stemLeft) <= height * 0.5 &&
-      /^\p{Lu}/u.test(text) &&
+      // A wrapped stem line may open with a number or lower-case word.
       text.endsWith(".") &&
       [...text.matchAll(/\p{L}+/gu)].length >= 3;
     const wrappedStem =
@@ -172,7 +187,12 @@ export function questionLayout(
         !wrappedStem &&
         !stemSentence &&
         (figure.choice === key || (!regular && markerLines.has(number))) &&
-        within(figure.box, box, 32) &&
+        (within(figure.box, box, 32) ||
+          // A label centred over a small drawing sits farther from its ink.
+          (box[3] <= figure.box[1] &&
+            figure.box[1] - box[3] <= 4 * height &&
+            Math.abs(centre(figure.box)[0] - centre(box)[0]) <=
+              Math.max(height, (figure.box[2] - figure.box[0]) / 4))) &&
         text.length <= 45 &&
         !text.endsWith("?"),
     );
@@ -234,6 +254,15 @@ export function questionLayout(
         .map((span) => span.bbox);
       if (ink.length) box = union(ink);
     }
+    // A choice letter printed inside its choice table belongs to that table.
+    if (!owner && markerLines.has(number))
+      owner =
+        layout.find(
+          (table) =>
+            table.kind === "table" &&
+            table.cells?.some((row) => row[0] === key) &&
+            within(table.box, box),
+        ) ?? null;
     const block = { kind: "text", box, lines: [number], choice: key, owner };
     layout.push(block);
     if (key === null && owner === null) previousStem = block;
@@ -251,6 +280,11 @@ export function questionLayout(
   );
   for (const figure of figures)
     linkFigureLabels(figure, layout, lines, available);
+  mergeBridgedFigures(layout);
+  joinStackedLabels(layout, lines);
+  joinLabelRows(layout, lines);
+  joinAroundSymbols(layout, symbols, lines);
+  joinAxisScales(layout, lines);
   if (regular && !figures.length) {
     const connectors = choiceConnectors(layout, available, markers);
     if (connectors) layout.push(connectors);
@@ -261,4 +295,356 @@ export function questionLayout(
       a.box[0] - b.box[0],
   );
   return { blocks: layout, markers, lines };
+}
+// One diagram split by its own labels: a flow chart whose middle step is text
+// leaves a gap between path groups. Merge side-by-side figures when the gap is
+// spanned by labels they already own.
+function mergeBridgedFigures(layout) {
+  const figures = layout
+    .filter((block) => block.kind === "figure")
+    .sort((a, b) => a.box[0] - b.box[0]);
+  for (let index = 0; index < figures.length - 1; index++) {
+    const left = figures[index],
+      right = figures[index + 1],
+      gap = right.box[0] - left.box[2],
+      top = Math.max(left.box[1], right.box[1]),
+      bottom = Math.min(left.box[3], right.box[3]);
+    if (
+      gap <= 0 ||
+      left.inline ||
+      right.inline ||
+      left.choice !== right.choice ||
+      bottom - top <
+        0.5 *
+          Math.min(left.box[3] - left.box[1], right.box[3] - right.box[1])
+    )
+      continue;
+    const bridge = layout.filter(
+      (block) =>
+        block.kind === "text" &&
+        [left, right].includes(block.owner) &&
+        left.box[2] < centre(block.box)[0] &&
+        centre(block.box)[0] < right.box[0] &&
+        top <= centre(block.box)[1] &&
+        centre(block.box)[1] <= bottom,
+    );
+    if (!bridge.length) continue;
+    const span = union(bridge.map((block) => block.box)),
+      reach = span[3] - span[1];
+    if (span[0] - left.box[2] > reach || right.box[0] - span[2] > reach)
+      continue;
+    left.box = union([left.box, right.box]);
+    left.rasters = [...left.rasters, ...right.rasters];
+    if (left.excluded_paints || right.excluded_paints)
+      left.excluded_paints = [
+        ...new Set([
+          ...(left.excluded_paints ?? []),
+          ...(right.excluded_paints ?? []),
+        ]),
+      ];
+    for (const block of layout) if (block.owner === right) block.owner = left;
+    layout.splice(layout.indexOf(right), 1);
+    figures.splice(index + 1, 1);
+    index--;
+  }
+}
+// A figure label set over two lines ("energy" above "release") is one label:
+// same owner, centred on each other, with no more than half a line between.
+function joinStackedLabels(layout, lines) {
+  const text = (block) =>
+    block.lines.map((number) => normalize(lines[number])).join(" ");
+  // Figure labels only: table cells in adjacent rows are separate answers.
+  const labels = layout
+    .filter(
+      (block) =>
+        block.kind === "text" &&
+        ["figure", "graph"].includes(block.owner?.kind),
+    )
+    .sort((a, b) => a.box[1] - b.box[1]);
+  const loose = layout.filter(
+    (block) => block.kind === "text" && !block.owner && block.lines.length === 1,
+  );
+  for (const upper of labels) {
+    if (!layout.includes(upper)) continue;
+    const height = upper.box[3] - upper.box[1];
+    if (!/\p{L}{2}/u.test(text(upper))) continue;
+    // The second line may not be attached yet ("maximum" / "temperature").
+    const lower = [...labels, ...loose].find(
+      (block) =>
+        block !== upper &&
+        /\p{L}/u.test(text(block)) &&
+        layout.includes(block) &&
+        (block.owner === upper.owner || !block.owner) &&
+        block.choice === upper.choice &&
+        block.box[1] >= upper.box[3] - height * 0.2 &&
+        block.box[1] - upper.box[3] <= height * 0.5 &&
+        (Math.abs(centre(block.box)[0] - centre(upper.box)[0]) <= height * 0.5 ||
+          Math.abs(block.box[0] - upper.box[0]) <= height * 0.2),
+    );
+    if (!lower) continue;
+    upper.box = union([upper.box, lower.box]);
+    upper.lines.push(...lower.lines);
+    layout.splice(layout.indexOf(lower), 1);
+  }
+}
+// A small drawing printed inside a text line, between words on the same
+// baseline ("represented by ⊗ ?"), is a symbol of that sentence, not part of a
+// nearby diagram. It becomes its own figure.
+function inlineSymbols(lines, drawings, assigned) {
+  const rows = Object.entries(lines)
+    .filter(([number]) => !assigned.has(number))
+    .map(([number, line]) => ({
+      number,
+      box: line.content_box ?? line.bbox,
+      baseline: line.spans[0]?.origin[1],
+      size: line.spans[0]?.size ?? 0,
+    }));
+  const symbols = [];
+  for (const row of rows) {
+    const height = row.box[3] - row.box[1];
+    const right = rows.find(
+      (other) =>
+        other !== row &&
+        Math.abs(other.baseline - row.baseline) < row.size * 0.3 &&
+        other.box[0] > row.box[2] &&
+        other.box[0] - row.box[2] <= 2 * height,
+    );
+    if (!right) continue;
+    const gap = [row.box[2] - 1, row.box[1] - height * 0.25, right.box[0] + 1, row.box[3] + height * 0.25];
+    const paths = drawings.filter(
+      (drawing) =>
+        gap[0] <= drawing.bbox[0] &&
+        drawing.bbox[2] <= gap[2] &&
+        gap[1] <= drawing.bbox[1] &&
+        drawing.bbox[3] <= gap[3],
+    );
+    if (!paths.length) continue;
+    const box = union(paths.map((drawing) => drawing.bbox));
+    if (box[3] - box[1] < height * 0.5) continue;
+    symbols.push({
+      kind: "figure",
+      box,
+      choice: null,
+      rasters: [],
+      lines: [],
+      owner: null,
+      inline: [row.number, right.number],
+      paths,
+    });
+  }
+  return symbols;
+}
+// The words either side of an inline symbol are one sentence.
+function joinAroundSymbols(layout, symbols, lines) {
+  for (const symbol of symbols) {
+    const [before, after] = symbol.inline.map((number) =>
+      layout.find(
+        (block) => block.kind === "text" && block.lines.includes(number),
+      ),
+    );
+    delete symbol.inline;
+    if (!before || !after || before === after) continue;
+    before.box = union([before.box, after.box]);
+    before.lines.push(...after.lines);
+    if (before.owner && before.owner !== after.owner) before.owner = null;
+    layout.splice(layout.indexOf(after), 1);
+  }
+}
+// A key ("key", then "✓ = yes", "✗ = no" stacked under it) is one block that
+// explains the table or figure beside it; it belongs to no answer choice.
+function keyLegends(lines, assigned, layout) {
+  const entries = Object.entries(lines).filter(([number]) => !assigned.has(number));
+  const legends = [];
+  for (const [number, line] of entries) {
+    if (!/^key\s*:?$/i.test(normalize(line))) continue;
+    const ids = [number];
+    let last = line.bbox;
+    for (;;) {
+      const height = last[3] - last[1];
+      const next = entries.find(
+        ([id, other]) =>
+          !ids.includes(id) &&
+          other.bbox[1] >= last[3] - height * 0.3 &&
+          other.bbox[1] - last[3] <= height &&
+          Math.abs(other.bbox[0] - line.bbox[0]) <= height &&
+          /\S\s*=\s*\S/u.test(normalize(other)),
+      );
+      if (!next) break;
+      ids.push(next[0]);
+      last = next[1].bbox;
+    }
+    if (ids.length < 2) continue;
+    const box = union(ids.map((id) => lines[id].bbox)),
+      height = line.bbox[3] - line.bbox[1];
+    const owner =
+      layout
+        .filter(
+          (other) =>
+            ["table", "figure", "graph"].includes(other.kind) &&
+            Math.min(box[3], other.box[3]) > Math.max(box[1], other.box[1]) &&
+            Math.max(other.box[0] - box[2], box[0] - other.box[2]) <= 2 * height,
+        )
+        .sort(
+          (a, b) =>
+            Math.max(a.box[0] - box[2], box[0] - a.box[2]) -
+            Math.max(b.box[0] - box[2], box[0] - b.box[2]),
+        )[0] ?? null;
+    for (const id of ids) assigned.add(id);
+    legends.push({ kind: "text", box, lines: ids, choice: null, owner });
+  }
+  return legends;
+}
+// A key whose entries are drawn swatches ("key", then a shaded square beside
+// each name) explains every chart near it: it is its own figure, and its
+// swatches are not part of the chart beside it.
+function swatchKeys(lines, drawings, assigned) {
+  const entries = Object.entries(lines).filter(([number]) => !assigned.has(number));
+  const keys = [];
+  for (const [number, line] of entries) {
+    if (!/^key\s*:?$/i.test(normalize(line))) continue;
+    const height = line.bbox[3] - line.bbox[1];
+    const swatchOf = (box) =>
+      drawings.filter(
+        (drawing) =>
+          drawing.bbox[2] <= box[0] + 1 &&
+          box[0] - drawing.bbox[2] <= height &&
+          drawing.bbox[3] - drawing.bbox[1] <= 2.5 * height &&
+          drawing.bbox[2] - drawing.bbox[0] <= 2.5 * height &&
+          Math.abs(centre(drawing.bbox)[1] - centre(box)[1]) <= height * 0.6,
+      );
+    const found = [];
+    let last = line.bbox,
+      left = null;
+    for (;;) {
+      const next = entries
+        .filter(
+          ([id, other]) =>
+            id !== number &&
+            !found.some(([taken]) => taken === id) &&
+            other.bbox[1] >= last[3] - height * 0.3 &&
+            other.bbox[1] - last[3] <= 2.5 * height &&
+            (left === null || Math.abs(other.bbox[0] - left) <= height * 0.5) &&
+            swatchOf(other.bbox).length,
+        )
+        .sort((a, b) => a[1].bbox[1] - b[1].bbox[1])[0];
+      if (!next) break;
+      found.push(next);
+      left ??= next[1].bbox[0];
+      last = next[1].bbox;
+    }
+    if (found.length < 2) continue;
+    const paths = found.flatMap(([, other]) => swatchOf(other.bbox));
+    const figure = {
+      kind: "figure",
+      box: union(paths.map((d) => d.bbox)),
+      choice: null,
+      rasters: [],
+      lines: [],
+      owner: null,
+      paths,
+    };
+    figure.labels = [[number, line], ...found].map(([id, other]) => ({
+      kind: "text",
+      box: other.content_box ?? other.bbox,
+      lines: [id],
+      choice: null,
+      owner: figure,
+    }));
+    for (const [id] of [[number], ...found]) assigned.add(id);
+    keys.push(figure);
+  }
+  return keys;
+}
+// An axis scale (100, 90 … 0 down the side) is one label: at least four
+// numbers owned by one figure, right-aligned, evenly spaced, stepping by a
+// constant value. Rows are left alone: one line of text cannot sit on ticks.
+function joinAxisScales(layout, lines) {
+  const numeric = layout.filter(
+    (block) =>
+      block.kind === "text" &&
+      ["figure", "graph"].includes(block.owner?.kind) &&
+      block.lines.length === 1 &&
+      /^[-−]?\d+(?:\.\d+)?$/.test(normalize(lines[block.lines[0]])),
+  );
+  const taken = new Set();
+  {
+    const groups = new Map();
+    for (const block of numeric) {
+      if (taken.has(block)) continue;
+      const edge = block.box[2];
+      const key = [...groups.keys()].find(
+        ([owner, choice, value]) =>
+          owner === block.owner && choice === block.choice && Math.abs(value - edge) <= 1.5,
+      );
+      if (key) groups.get(key).push(block);
+      else groups.set([block.owner, block.choice, edge], [block]);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 4) continue;
+      group.sort((a, b) => a.box[1] - b.box[1]);
+      const values = group.map((block) =>
+        Number(normalize(lines[block.lines[0]]).replace("−", "-")),
+      );
+      const steps = group
+        .slice(1)
+        .map((block, index) => block.box[1] - group[index].box[1]);
+      const mean = steps.reduce((a, b) => a + b, 0) / steps.length;
+      if (mean <= 0 || steps.some((step) => Math.abs(step - mean) > mean * 0.2)) continue;
+      const difference = values[1] - values[0];
+      if (
+        !difference ||
+        values.some((value, index) => Math.abs(value - values[0] - index * difference) > 1e-9)
+      )
+        continue;
+      const [first, ...rest] = group;
+      first.box = union(group.map((block) => block.box));
+      first.lines = group.flatMap((block) => block.lines);
+      for (const block of rest) {
+        layout.splice(layout.indexOf(block), 1);
+        taken.add(block);
+      }
+      taken.add(first);
+    }
+  }
+}
+// A row of axis words printed as separate runs ("Jan … Jun" and "Jul … Dec")
+// is one label: same figure and choice, one baseline, a gap under a line
+// height. Each piece needs two or more words, so neighbouring one-word labels
+// stay apart.
+function joinLabelRows(layout, lines) {
+  const words = (block) =>
+    block.lines
+      .map((number) => normalize(lines[number]))
+      .join(" ")
+      .split(/\s+/)
+      .filter(Boolean).length;
+  const labels = layout
+    .filter(
+      (block) =>
+        block.kind === "text" &&
+        ["figure", "graph"].includes(block.owner?.kind) &&
+        block.lines.length === 1 &&
+        words(block) >= 2,
+    )
+    .sort((a, b) => a.box[0] - b.box[0]);
+  for (const left of labels) {
+    if (!layout.includes(left)) continue;
+    for (;;) {
+      const height = left.box[3] - left.box[1];
+      const right = labels.find(
+        (block) =>
+          block !== left &&
+          layout.includes(block) &&
+          block.owner === left.owner &&
+          block.choice === left.choice &&
+          Math.abs(block.box[3] - left.box[3]) <= height * 0.2 &&
+          block.box[0] > left.box[2] - 1 &&
+          block.box[0] - left.box[2] <= height,
+      );
+      if (!right) break;
+      left.box = union([left.box, right.box]);
+      left.lines.push(...right.lines);
+      layout.splice(layout.indexOf(right), 1);
+    }
+  }
 }

@@ -125,7 +125,11 @@ export function choiceTable(table, markers, lines) {
     return null;
   const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
     matrix = [header.leaf],
-    owned = [];
+    owned = [],
+    tableBlock = block("table", box, header.anchors, null, null, {
+      cells: matrix,
+      header_rows: header.headers,
+    });
   for (const [key] of anchors) {
     matrix.push([
       key,
@@ -146,17 +150,14 @@ export function choiceTable(table, markers, lines) {
             union(ids.map((number) => lines[number].bbox)),
             ids,
             key,
+            // The table shows the row; its cells are the table's, not loose
+            // choice text beside it.
+            tableBlock,
           ),
         );
     }
   }
-  return [
-    block("table", box, header.anchors, null, null, {
-      cells: matrix,
-      header_rows: header.headers,
-    }),
-    owned,
-  ];
+  return [tableBlock, owned];
 }
 export function numberedTable(table, markers, lines) {
   const box = table.bbox,

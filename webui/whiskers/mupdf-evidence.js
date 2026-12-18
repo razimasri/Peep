@@ -6,6 +6,7 @@ import { union, transformBox } from "./geometry.js";
 import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
+import { fontProgram, undecodable } from "./glyph-identity.js";
 
 const identity = [1, 0, 0, 1, 0, 0];
 const events = [
@@ -138,14 +139,138 @@ function decodeLeaders(chars, size) {
       end++;
     if (end - start >= 10) decoded.fill(".", start, end);
   }
-  return decoded.join("");
+  return decoded;
 }
-function textEvidence(list, evidence, registry) {
+// PDF font dictionaries reachable from a page, by font name, through forms.
+function pageFontDicts(pageObject) {
+  const byName = new Map(),
+    seen = new Set();
+  const name = (value) => (value.isName() ? value.asName() : null);
+  const visit = (resources, depth) => {
+    if (!resources.isDictionary() || depth > 8) return;
+    const fonts = resources.get("Font");
+    if (fonts.isDictionary())
+      fonts.forEach((value) => {
+        const base = name(value.resolve().get("BaseFont"));
+        if (!base) return;
+        if (!byName.has(base)) byName.set(base, []);
+        byName.get(base).push(value);
+      });
+    const objects = resources.get("XObject");
+    if (objects.isDictionary())
+      objects.forEach((value) => {
+        if (value.isIndirect()) {
+          if (seen.has(value.asIndirect())) return;
+          seen.add(value.asIndirect());
+        }
+        const form = value.resolve();
+        if (name(form.get("Subtype")) === "Form")
+          visit(form.get("Resources"), depth + 1);
+      });
+  };
+  visit(pageObject.getInheritable("Resources"), 0);
+  return byName;
+}
+// The embedded program of a simple or Type0 font dictionary, or null.
+function embeddedProgram(dict) {
+  let font = dict.resolve();
+  if (font.get("Subtype").isName() && font.get("Subtype").asName() === "Type0")
+    font = font.get("DescendantFonts").get(0).resolve();
+  const descriptor = font.get("FontDescriptor");
+  if (!descriptor.isDictionary()) return null;
+  const flags = descriptor.get("Flags"),
+    symbolic = flags.isNumber() && (flags.asNumber() & 4) !== 0;
+  for (const key of ["FontFile2", "FontFile3", "FontFile"]) {
+    const file = descriptor.get(key);
+    if (!file.isStream()) continue;
+    const subtype = file.get("Subtype"),
+      kind =
+        key === "FontFile2"
+          ? "truetype"
+          : key === "FontFile"
+            ? "type1"
+            : subtype.isName() && subtype.asName() === "OpenType"
+              ? "opentype"
+              : "cff";
+    const buffer = file.readStream();
+    try {
+      return { kind, bytes: buffer.asUint8Array().slice(), symbolic };
+    } finally {
+      buffer.destroy();
+    }
+  }
+  return null;
+}
+// Identify drawn glyphs whose text no reader can show, from their embedded
+// font programs. Keyed "font id:gid"; dictionaries sharing a name must agree.
+async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs) {
+  const wanted = new Map();
+  for (const run of evidence.textRuns)
+    for (const glyph of run.glyphs) {
+      const text = glyph.text ?? "\ufffd";
+      if (
+        glyph.gid > 0 &&
+        undecodable(registry.normalise(text, evidence.fonts[run.font].name))
+      ) {
+        if (!wanted.has(run.font)) wanted.set(run.font, new Set());
+        wanted.get(run.font).add(glyph.gid);
+      }
+    }
+  const identities = new Map();
+  if (!wanted.size) return identities;
+  const dicts = pageFontDicts(pageObject);
+  for (const [id, gids] of wanted) {
+    // MuPDF keeps at most 31 characters of a font name.
+    const full = fontNames.get(id) ?? "";
+    const candidates = new Map();
+    for (const [base, values] of dicts)
+      if (base === full || (full.length >= 31 && base.startsWith(full)))
+        for (const value of values)
+          candidates.set(
+            value.isIndirect() ? value.asIndirect() : Symbol(),
+            value,
+          );
+    const readers = [];
+    for (const [key, value] of candidates) {
+      if (!programs.has(key)) {
+        let source = null;
+        try {
+          source = embeddedProgram(value);
+        } catch {}
+        const reader = source
+          ? fontProgram(source)
+          : { identify: async () => ({ text: null, reason: "no embedded font program" }) };
+        if (typeof key === "number") programs.set(key, reader);
+        readers.push(reader);
+      } else readers.push(programs.get(key));
+    }
+    for (const gid of gids) {
+      const results = await Promise.all(readers.map((reader) => reader.identify(gid)));
+      const texts = new Set(results.map((result) => result.text));
+      identities.set(
+        id + ":" + gid,
+        !results.length
+          ? { text: null, reason: "font dictionary not found" }
+          : texts.size === 1
+            ? results[0]
+            : { text: null, reason: "font dictionaries disagree" },
+      );
+    }
+  }
+  return identities;
+}
+const codeLabel = (text) =>
+  Array.from(text, (c) =>
+    "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+  ).join(" ");
+function textEvidence(list, evidence, registry, identities = new Map()) {
   const structured = list.toStructuredText(
     "preserve-ligatures,preserve-whitespace",
   );
   const lines = [],
-    raw = new Map();
+    raw = new Map(),
+    owner = new WeakMap(),
+    unresolved = new Map();
   const trace = new Map();
   const glyphKey = (font, origin) =>
     JSON.stringify([font, ...origin.map((value) => Math.round(value * 1000))]);
@@ -204,7 +329,14 @@ function textEvidence(list, evidence, registry) {
             origin: [...origin],
             bbox,
           });
-        chars.push({
+        // One drawn glyph (or identical overprints) identifies the character.
+        const gid =
+          matched.length && matched.every((glyph) => glyph.gid === matched[0].gid)
+            ? matched[0].gid
+            : null;
+        const odd = undecodable(registry.normalise(c, info.name));
+        const identity = odd && gid != null ? identities.get(id + ":" + gid) : null;
+        const char = {
           c,
           origin: [...origin],
           bbox,
@@ -212,8 +344,17 @@ function textEvidence(list, evidence, registry) {
           size,
           ...(c === "\ufffd" && positioned.length === 1
             ? { gid: positioned[0].gid }
+            : odd && c !== "\ufffd" && gid != null
+              ? { gid }
+              : {}),
+          ...(identity?.text
+            ? { decoded: identity.text, decoded_by: identity.rule }
             : {}),
-        });
+        };
+        owner.set(char, line.spans.at(-1));
+        if (odd && !identity?.text && gid > 0 && !identity?.empty)
+          unresolved.set(char, { id, gid, identity });
+        chars.push(char);
         font.destroy();
       },
       endLine() {
@@ -222,8 +363,13 @@ function textEvidence(list, evidence, registry) {
           .map((span) => span.text)
           .join("")
           .trim();
+        const shown = (char) =>
+          char.decoded ?? registry.normalise(char.c, char.font);
         for (const span of line.spans) {
-          const value = registry.normalise(span.text, span.font);
+          const value = chars
+            .filter((char) => owner.get(char) === span)
+            .map(shown)
+            .join("");
           if (value !== span.text) span.decoded_text = value;
           // MuPDF supplied logical quads, not Canvas ink hulls.
           const spanChars = chars.filter(
@@ -236,8 +382,18 @@ function textEvidence(list, evidence, registry) {
             if (pitch) span.fixed_pitch = pitch;
             if (span.text.includes("\ufffd")) {
               const leaders = decodeLeaders(spanChars, span.size);
-              if (leaders !== span.text)
-                span.decoded_text = registry.normalise(leaders, span.font);
+              if (leaders.some((c, i) => c !== spanChars[i].c)) {
+                span.decoded_text = leaders
+                  .map((c, i) =>
+                    c !== spanChars[i].c
+                      ? registry.normalise(c, span.font)
+                      : shown(spanChars[i]),
+                  )
+                  .join("");
+                spanChars.forEach((char, i) => {
+                  if (leaders[i] !== char.c) unresolved.delete(char);
+                });
+              }
             }
           }
         }
@@ -273,17 +429,44 @@ function textEvidence(list, evidence, registry) {
     raw: Object.fromEntries(
       lines.map((value, index) => [
         String(index + 1),
-        raw.get(value).map((char) => ({
+        raw.get(value).map(({ decoded, ...char }) => ({
           ...char,
-          c: registry.normalise(char.c, char.font),
+          c: decoded ?? registry.normalise(char.c, char.font),
         })),
       ]),
     ),
     missing: [],
   };
+  // Report each glyph that stays raw, once per font and glyph on the page.
+  const reports = new Set();
+  for (const [char, { id, gid, identity }] of unresolved) {
+    const font = evidence.fonts[id]?.name ?? id;
+    reports.add(
+      "Undecoded glyph: font " + font + ", glyph " + gid + ", " +
+        codeLabel(char.c) +
+        (identity?.name ? ", name " + identity.name : "") +
+        (identity?.fingerprint ? ", outline " + identity.fingerprint : "") +
+        " (" + (identity?.reason ?? "not identified") + ")",
+    );
+  }
+  evidence.missing.push(...reports);
 }
-function observe(list, evidence) {
+// The visible part of a box inside the current clip; null when nothing shows.
+function clipped(box, clip) {
+  if (!clip || !box) return box;
+  const out = [
+    Math.max(box[0], clip[0]),
+    Math.max(box[1], clip[1]),
+    Math.min(box[2], clip[2]),
+    Math.min(box[3], clip[3]),
+  ];
+  return out[0] <= out[2] && out[1] <= out[3] ? out : null;
+}
+function observe(list, evidence, fontNames = new Map()) {
   let seqno = 0;
+  // Bounding boxes of the active clips; text and mask clips keep the outer area.
+  const clips = [];
+  const clip = () => clips.at(-1) ?? null;
   const callbacks = Object.fromEntries(
     events.map((name) => [
       name,
@@ -316,6 +499,10 @@ function observe(list, evidence) {
               matrix: [...args[4]],
             });
           evidence.operations.push(operation);
+          if (name === "popClip") clips.pop();
+          else if (name === "clipPath" || name === "clipStrokePath")
+            clips.push(clipped(args[0].getBounds(null, args[2]), clip()) ?? [0, 0, 0, 0]);
+          else if (name.startsWith("clip")) clips.push(clip());
           if (
             ["fillPath", "strokePath", "clipPath", "clipStrokePath"].includes(
               name,
@@ -337,6 +524,10 @@ function observe(list, evidence) {
               segments: pathSegments(path),
               matrix: [...matrix],
               bbox: path.getBounds(null, matrix),
+              // The part left showing by the active clips; null when hidden.
+              visibleBox: painted
+                ? clipped(path.getBounds(null, matrix), clip())
+                : null,
               stroke: stroke ? value : null,
               fill: !stroke ? value : null,
               strokeAlpha: stroke ? (alpha ?? 1) : 1,
@@ -377,6 +568,7 @@ function observe(list, evidence) {
               ),
               sourceMatrix: [...matrix],
               bbox: transformBox([0, 0, 1, 1], matrix),
+              visibleBox: clipped(transformBox([0, 0, 1, 1], matrix), clip()),
               kind: name,
             });
           } else if (
@@ -392,6 +584,7 @@ function observe(list, evidence) {
                 spanFont = font;
                 const id = String(font.pointer);
                 evidence.fonts[id] ??= fontInfo(font);
+                if (!fontNames.has(id)) fontNames.set(id, font.getName());
                 run = {
                   seqno: index,
                   font: id,
@@ -445,7 +638,8 @@ export function openMupdfEvidence(data) {
   const pdf = mupdf.Document.openDocument(data, "application/pdf"),
     pages = new Map(),
     rotations = new Map();
-  const registry = unicodeRegistry(unicodeDefaults);
+  const registry = unicodeRegistry(unicodeDefaults),
+    programs = new Map();
   if (pdf.needsPassword() || !pdf.countPages()) {
     pdf.destroy();
     throw new Error("PDF is empty or requires a password.");
@@ -487,10 +681,11 @@ export function openMupdfEvidence(data) {
           images: [],
           operations: [],
           missing: [
-            "Verified glyph-outline mappings and raw tagged-content associations are not yet implemented",
+            "Raw tagged-content associations are not yet implemented",
           ],
         };
-        observe(list, evidence);
+        const fontNames = new Map();
+        observe(list, evidence, fontNames);
         pages.get(number).tiled = evidence.operations.some(
           (operation) => operation.op === "beginTile",
         );
@@ -503,7 +698,14 @@ export function openMupdfEvidence(data) {
             "Semantic path visibility within arbitrary clips is not yet evaluated",
           );
         }
-        textEvidence(list, evidence, registry);
+        const identities = await identifyGlyphs(
+          evidence,
+          fontNames,
+          page.getObject(),
+          registry,
+          programs,
+        );
+        textEvidence(list, evidence, registry, identities);
         evidence.timings = { totalMs: performance.now() - started };
         return evidence;
       } catch (error) {
@@ -515,7 +717,7 @@ export function openMupdfEvidence(data) {
     capturePage(
       number,
       box,
-      { excludedPaints = [], excludedTextRegions = [] } = {},
+      { excludedPaints = [], excludedGlyphs = [] } = {},
     ) {
       const { list, tiled } = pages.get(number),
         output = new mupdf.Buffer(),
@@ -527,33 +729,51 @@ export function openMupdfEvidence(data) {
         target = writer.beginPage([0, 0, width, height]);
         const excluded = new Set(excludedPaints);
         // Replay only what can touch the crop; a figure is not a copy of its page.
-        // Pattern cells have their own coordinates, so tiled pages replay whole.
-        if (!tiled || excluded.size || excludedTextRegions.length) {
-          const regions = excludedTextRegions.map((region) => {
-            if (
-              !Array.isArray(region) ||
-              region.length !== 4 ||
-              !region.every(Number.isFinite)
-            )
-              throw new Error("Invalid excluded text region.");
-            return [
-              region[0] - box[0],
-              region[1] - box[1],
-              region[2] - box[0],
-              region[3] - box[1],
-            ];
-          });
-          let index = 0;
+        // Unfiltered tiled pages replay whole; otherwise cells pass through.
+        // Glyphs extracted as text, by origin: each glyph is shown either as
+        // text or in the artwork, never both. The text layer and this display
+        // list come from the same page, so origins agree to rounding.
+        const glyphs = new Map(),
+          matched = new Set();
+        for (const point of excludedGlyphs) {
+          if (
+            !Array.isArray(point) ||
+            point.length !== 2 ||
+            !point.every(Number.isFinite)
+          )
+            throw new Error("Invalid excluded glyph origin.");
+          const local = [point[0] - box[0], point[1] - box[1]],
+            key = Math.round(local[0]) + ":" + Math.round(local[1]);
+          if (!glyphs.has(key)) glyphs.set(key, []);
+          glyphs.get(key).push(local);
+        }
+        const textGlyph = ([x, y]) => {
+          for (let dx = -1; dx <= 1; dx++)
+            for (let dy = -1; dy <= 1; dy++)
+              for (const point of glyphs.get(
+                Math.round(x) + dx + ":" + (Math.round(y) + dy),
+              ) ?? [])
+                if (Math.abs(point[0] - x) <= 0.5 && Math.abs(point[1] - y) <= 0.5) {
+                  matched.add(point);
+                  return true;
+                }
+          return false;
+        };
+        if (!tiled || excluded.size || glyphs.size) {
+          let index = 0,
+            tileDepth = 0;
           const callbacks = Object.fromEntries(
             events.map((name) => [
               name,
               (...args) => {
                 try {
                   const current = index++;
-                  if (name === "beginTile")
-                    throw new Error(
-                      "Selective SVG replay of tiling patterns is unsupported.",
-                    );
+                  // Pattern cells use their own coordinates: replay them
+                  // whole; the pattern's fill is clipped to the crop anyway.
+                  if (name === "beginTile") tileDepth++;
+                  if (name === "endTile") tileDepth--;
+                  if (tileDepth > 0 || name === "endTile")
+                    return target[name](...args);
                   if (paints.has(name) && excluded.has(current)) return;
                   if (name === "fillPath" || name === "strokePath") {
                     const stroke = name === "strokePath" ? args[1] : null;
@@ -582,15 +802,7 @@ export function openMupdfEvidence(data) {
                             )
                           )
                             return;
-                          if (
-                            !regions.some(
-                              (region) =>
-                                region[0] <= point[0] &&
-                                point[0] <= region[2] &&
-                                region[1] <= point[1] &&
-                                point[1] <= region[3],
-                            )
-                          ) {
+                          if (!textGlyph(point)) {
                             filtered.showGlyph(font, trm, gid, code, wmode);
                             shown++;
                           }
@@ -615,10 +827,23 @@ export function openMupdfEvidence(data) {
         proxy?.close();
         writer.endPage();
         writer.close();
+        // Extracted text inside the crop that no painted glyph matched may
+        // still be in the artwork, shown twice.
+        const unmatchedText = [...glyphs.values()]
+          .flat()
+          .filter(
+            (point) =>
+              !matched.has(point) &&
+              point[0] >= 0 &&
+              point[0] <= width &&
+              point[1] >= 0 &&
+              point[1] <= height,
+          ).length;
         return {
           media_type: "image/svg+xml",
           bytes: output.asUint8Array().slice(),
           box: [...box],
+          unmatchedText,
         };
       } finally {
         proxy?.destroy();

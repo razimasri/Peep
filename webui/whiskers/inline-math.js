@@ -167,6 +167,23 @@ const powers = "[" + superscripts + "]+",
 const power = (value) => "^{" + Array.from(value, plain).join("") + "}",
   symbol = (value) => "\\mathrm{" + value.replace("µ", "\\mu ") + "}",
   amount = (value) => (value ? value + "\\," : "");
+// A word equation's symbolic side: numbers, operators and one-letter symbols
+// (optionally Δ-prefixed) around a final "=", or a symbol before the first "=".
+// A match that starts inside a longer expression is not a word equation.
+const term = "(?:\\d+(?:\\.\\d+)?|[Δδ]?[A-Za-z\u0391-\u03c9](?![\\p{L}\\d]))",
+  expression = term + "(?:\\s*[×÷+\\-−–/]\\s*" + term + ")*",
+  rightSide = new RegExp("(?:(?<![\\p{L}\\d])" + expression + "\\s*)?=\\s*" + expression + "\\s*$", "u"),
+  leftSide = new RegExp("^\\s*" + expression + "(?=\\s*=)", "u");
+const equationLatex = (text) =>
+  text
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/×/g, "\\times ")
+    .replace(/÷/g, "\\div ")
+    .replace(/[−–]/g, "-")
+    .replace(/Δ/g, "\\Delta ")
+    .replace(/δ/g, "\\delta ")
+    .replace(/\s+(?=\s)|\s+$/g, "");
 // Quantities already printed in order in their text: powers of ten, numbers
 // with units (with or without powers), money and percentages.
 function inlineQuantities(value, glyphs) {
@@ -190,6 +207,17 @@ function inlineQuantities(value, glyphs) {
     ]),
     ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1]]),
     ...[...value.matchAll(percent)].map((match) => [match, match[1] + "\\%"]),
+    ...[value.match(rightSide), value.match(leftSide)]
+      .filter((match) => {
+        if (!match) return false;
+        const before = value.slice(0, match.index);
+        return (
+          /[\p{L}]{2}/u.test(before + value.slice(match.index + match[0].length)) &&
+          !/\S$/.test(before) &&
+          !/[×÷+\-−–/=]\s*$/.test(before)
+        );
+      })
+      .map((match) => [match, equationLatex(match[0])]),
   ];
   const chars = matches.length ? placeGlyphs(value, glyphs) : null;
   if (!chars) return [];

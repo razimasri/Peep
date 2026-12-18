@@ -3,8 +3,14 @@
 import { transformPoint, transformBox } from "./geometry.js";
 
 export function layoutDrawings(evidence) {
+  // Layout sees only what the clips leave showing: a hatch clipped to a small
+  // shape must not widen its figure, and a fully clipped paint is not there.
+  // Providers without clip evidence leave visibleBox undefined.
   const paths = evidence.paths
-    .filter((path) => path.paint !== "endPath" && path.bbox)
+    .filter(
+      (path) =>
+        path.paint !== "endPath" && path.bbox && path.visibleBox !== null,
+    )
     .map((path) => {
       const items = [];
       let current, first;
@@ -57,12 +63,14 @@ export function layoutDrawings(evidence) {
           path.matrix[0] * path.matrix[3] - path.matrix[1] * path.matrix[2],
         ),
       );
+      const visible = path.visibleBox ?? path.bbox;
       return {
         ...path,
+        bbox: visible,
         type: stroke && fill ? "fs" : stroke ? "s" : "f",
         items,
         width: path.lineWidth * expansion,
-        rect: path.bbox,
+        rect: visible,
         source: path,
       };
     });

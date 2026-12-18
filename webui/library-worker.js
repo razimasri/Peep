@@ -4,6 +4,7 @@ import { fileSource, openSqlite } from "./sqlite.js";
 import { readBank, readQuestion } from "./browse-questions.js";
 import { recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
+import { addMissingTables } from "./whiskers/private-append.js";
 
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
@@ -80,6 +81,55 @@ const operations = {
     recordFailure(db, candidate, message);
     db.run("COMMIT");
   }),
+  // Peep's, an LLM's and a person's reading of one question, newest first.
+  // Revisions carry Peep's (extraction run) and an LLM's (AI derivation run);
+  // a person's is the latest debugger corrections saved for the question's paper.
+  interpretations({ revision }) {
+    const db = current.db;
+    const found = rows(db, `SELECT r.question_id, er.document_id FROM question_revision r
+      LEFT JOIN extraction_run er ON er.id=r.extraction_run_id WHERE r.id=?`, [revision])[0];
+    if (!found) return [];
+    const [question, document] = found, result = [];
+    const latest = (kind, where) => {
+      const row = rows(db, `SELECT r.id, coalesce(d.created_at, r.created_at) FROM question_revision r
+        LEFT JOIN derivation_run d ON d.id=r.derivation_run_id
+        WHERE r.question_id=? AND r.review_state NOT IN ('rejected','superseded') AND ${where}
+        ORDER BY r.id=? DESC, r.id DESC LIMIT 1`, [question, revision])[0];
+      if (row) result.push({ kind, revision: row[0], at: row[1] });
+    };
+    latest("peep", "r.extraction_run_id IS NOT NULL AND r.derivation_run_id IS NULL");
+    latest("llm", "d.producer_kind='ai'");
+    if (document != null && rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_correction'").length) {
+      const row = rows(db, `SELECT h.question_revision_id, d.created_at, h.report FROM human_correction h
+        JOIN derivation_run d ON d.id=h.derivation_run_id WHERE h.document_id=? ORDER BY h.id DESC LIMIT 1`, [document])[0];
+      if (row) result.push({ kind: "human", revision: row[0], at: row[1], report: row[2] });
+    }
+    return result.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  },
+  // A person's debugger corrections, kept as a human derivation run. Changes no
+  // revision. A later save from the same debugger session replaces the earlier.
+  async correct({ file, schema, record }) {
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, db => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        for (const [run] of rows(db, `SELECT id FROM derivation_run WHERE producer_kind='human'
+            AND purpose='extraction-correction' AND json_extract(configuration_json,'$.session')=?`, [record.session])) {
+          db.run("DELETE FROM human_correction WHERE derivation_run_id=?", [run]);
+          db.run("DELETE FROM derivation_run WHERE id=?", [run]);
+        }
+        db.run(`INSERT INTO derivation_run (purpose, producer_kind, producer_ref, configuration_json)
+          VALUES ('extraction-correction', 'human', 'peep-debugger', json_object('session', ?))`, [record.session]);
+        const run = rows(db, "SELECT last_insert_rowid()")[0][0];
+        db.run(`INSERT INTO human_correction (derivation_run_id, document_id, extraction_run_id, question_revision_id, report, corrections_json)
+          VALUES (?, ?, ?, ?, ?, ?)`, [run, record.document, record.run ?? null, record.revision ?? null, record.report, record.corrections]);
+        db.run("COMMIT");
+      });
+    } finally { reference.close(); }
+  },
   async create({ schema }) {
     const { Database } = await openSqlite();
     const db = new Database();

@@ -418,6 +418,16 @@ the case was recorded; the Python tests it names exist only at the
 | Inline fractions mid-sentence | Cambridge 0580_m24_qp_12 Q4(a)(b), PDF page 2 | Full-size 2 and 9 around a filled-rectangle bar merged into "Shade 9" and "2 of this shape."; the numerator line also fell into Q2. Treat thin filled rectangles as rules, accept raised/lowered full-size digits, keep prose after the numerator and join halves across parts. Written notation revision 7. | Focused MuPDF reconstruction: "Shade 2/9 of this shape.", "Write 2/9 as a percentage."; m25 Q23 1/10 unchanged. PDF.js adapter not checked. |
 | Built-up decimal fractions | Cambridge 0580_m16_qp_12 Q3, PDF page 2 | (8.2² − 52.48)/(7.38 − 6.18) stayed as eleven text fragments: decimal points are separate glyphs over gaps in spaced numbers ("8 2" + "."), the power is a small raised block and the bar is a filled rectangle. Place each point in the nearest digit gap, read small raised digits as powers and accept decimal/power terms. Written notation revision 7. | Focused MuPDF reconstruction: one equation `\frac{8.2^{2}-52.48}{7.38-6.18}`; m24/m25 fractions unchanged. Sentence full stop after the fraction stays separate. PDF.js adapter not checked. |
 | Quantities as inline maths | Cambridge 0580_m16_qp_12 Q5 (and Q2), PDF page 2 | Only the unit of "1331 cm³" was maths; the number stayed prose. Values a remix alters must be addressable: a number joins its following unit (with or without a power), and money and percentages are maths too. Word units ("kilograms"), bare numbers and times stay text. Written notation revision 7. | Focused MuPDF reconstruction: `1331\,\mathrm{cm}^{3}` without the full stop, `\$1.12`. PDF.js adapter not checked. |
+| MCQ figure bounds from clipped paints | Cambridge 0654_s16_qp_11 Q5 diagram 1, PDF page 3 | Stipple hatches drawn over a wide area and clipped to small cells made the figure 75 pt wide instead of 40 pt. MCQ layout used unclipped path boxes and line endpoints. Use the provider's visible box, drop fully clipped paints and limit path bounds to it, as written artwork already does. The tighter box put the "1" label 36 pt above its drawing, past the 32 pt label reach: a short label centred over a figure within four line heights is now also its label. MCQ layout revision 3. | Focused MuPDF comparison with HEAD on 0654_s16_qp_11 (Q5 now 133,136,173,175; Q6 four empty figures removed; Q17/29/34/36 tightened, checked visually with no ink cut), 0654_m24_qp_12 and 0625_s23_qp_21 (≤ 34 pt bottom changes). PDF.js adapter not checked. |
+| Flow diagram split by its labels | Cambridge 0654_s16_qp_11 Q7, PDF page 4 | glucose/oxygen → Y → "energy release" → three outcomes became two figures; "energy" and "release" were separate labels; the diagonal arrow to "synthesis of enzymes" did not own it. Merge side-by-side figures whose gap is spanned by labels they own; join word labels stacked within half a line and centred; arrowheads own labels at their apex in any direction (side rule kept). MCQ layout revision 3. | Focused MuPDF comparison of all blocks on 0654_s16_qp_11, 0654_m24_qp_12, 0625_s23_qp_21: two-line labels joined (soil pH, ray of light, final charge on the cloth…); stacked digits and charge signs stay separate. PDF.js adapter not checked. |
+| One-value ruled boxes as tables | Cambridge 0654_s16_qp_11 page 4 (arrow lines boxing "Y") | A 14 pt grid holding one label was a table candidate. Tables need at least two non-empty cells. Also changes 0580_m24_qp_12: the Q4(a) shading grid is a figure, not an empty table, and the Q12 net becomes one figure owning its dimensions (checked visually). Shared by both layouts (MCQ 3, written 8). | Focused MuPDF comparison as above plus 0580_m16/m24_qp_12. |
+| Inline symbol taken into a diagram | Cambridge 0654_s16_qp_11 Q15, PDF page 6 | The drawn ⊗ in "Which particle is represented by ⊗?" joined the atom figure, stretching it 27 pt and splitting the sentence. A small drawing between two text pieces on one baseline is its own figure; the pieces form one text block, joined with a space. MCQ layout revision 3. | Focused MuPDF comparison of all blocks on five papers: only Q15 changed. The bank has no inline-figure construct, so the symbol is a separate figure after the sentence. |
+| Fraction opening a wrapped stem line | Cambridge 0654_s16_qp_11 Q28, PDF page 11 | "the remaining ½ hour of the journey.": the numerator fused into the next prose line, the denominator stood alone, and the line became a label of the diagram below. Stem-margin prose ending in a full stop is never a label, whatever its first character; MCQ inline fractions accept either half as the bare one, and a fraction opening a line joins the unfinished stem line above. MCQ layout 3, MCQ notation 3. | Focused MuPDF comparison of all blocks on five papers: only Q28 changed. The diagram's own "slow road ½ hour" label keeps 1 and 2 as separate labels (both halves bare; not handled). |
+| Text shown twice: in artwork and as text | Cambridge 0654_s16_qp_11 Q26 (choice letter "D" and axis labels in graph images), Q15, MCQ answer diagrams | Capture removed only text owned by the figure, matched by label box; any other extracted text inside the crop (choice markers, unattached labels, stem lines) stayed in the image and was also rendered as text, and box mismatches left owned labels in too. Every glyph has one destination: capture now leaves out the origin of every glyph on the page that belongs to any text-bearing block, whatever its owner, and reports extracted glyphs in the crop it could not match ("may appear twice"). Figure capture revision 4. | Focused MuPDF capture of all figures on five papers: no text glyphs left in any artwork, no unmatched-glyph notes. Unowned text inside a figure now appears only in the text flow (0625_s23_qp_21 Q30: two stem lines inside an oversized figure box). SVGs not rendered visually. |
+| Choice-table cells loose beside their table; keys split across choices | Cambridge 0654_s16_qp_12 Q4, PDF page 2 (also 0654_s16_qp_11 Q40, 0654_m24_qp_12 Q21) | The table held the A–D rows, but its cell blocks and choice letters had no owner, so they also appeared as loose choice text; "key", "✓ = yes", "✗ = no" were assigned to choices A–C by height. Choice tables own their row cells and the letters printed inside them; a "key" line with stacked "x = y" entries is one block owned by the adjacent table or figure. Stacked-label joining is limited to figure labels in one choice, so cells in adjacent rows stay apart. Capture keeps glyphs whose text is a control, private-use or replacement code in the artwork (stopgap until symbol fonts decode). MCQ layout 3, figure capture 4. | Focused MuPDF comparison of all blocks on five papers: only ownership and the two keys changed. Ticks/crosses still decode to U+0013/U+0017 or U+FFFD (glyph system). |
+| Symbol glyphs in subset fonts (glyph identity) | Cambridge 0654_s16_qp_12 Q4, PDF page 2; 0654_s11_qp_11 Q6 (also Q24, Q34, Q37); 0654_m24_qp_12 Q21; also fixes 0654_s16_qp_11 Q40 | Name-keyed tables never matched opaque subset fonts (`TT4F1o00`, `TT4D0o00`, `MonotypeSorts`), so ticks/crosses became U+0013/U+0017 (MuPDF reads Zapf names `a19`/`a23` as numbers) or U+FFFD, and table cells and keys rendered empty. A glyph that confirmed annotations and named-font defaults leave as a control, private-use or replacement code is now identified from its embedded font program (`glyph-identity.js`): first its own glyph name (CFF charset or TrueType `post`; `uniXXXX`/`uXXXX`, and ITC Zapf Dingbats names only in fonts flagged Symbolic), then an exact TrueType outline fingerprint in the reviewed table `glyph-outlines.js`. Font dictionaries sharing a name must agree. Raw evidence stays in `source_text`; page-text glyphs record `decoded_by` (`glyph-name` or `glyph-outline`). Anything unidentified stays raw (kept in artwork by the capture filter) and is reported in `missing` with font, glyph, code, name and fingerprint. Not implemented: CFF/Type 1 outline fingerprints, composite TrueType glyphs, standard-string glyph names, and the PDF.js adapter (reports the gap). Glyphs 2, page text 3. | Focused MuPDF reconstruction before/after on the three papers: only ✓/✗ changed; keys read "key ✓= yes ✗= no", "key ✓ = reacts ✗ = does not react", "key ✓ = in field ✗ = not in field". m24 outlines rendered and confirmed (glyph 22 ✓, 26 ✗). No text changes in 0654_s16_qp_11 (apart from Q40's ✓/✗), 0654_s23_qp_41, 0580_m16_qp_12, 0607_m24_qp_12, 0625_s23_qp_21; new reports only: MathematicalPi-One `H11021` (U+E02C, 0580_m16_qp_12) and SymbolMT `g113` (U+FFFD, 0625_s23_qp_21). Artwork capture and the debugger were not checked. |
+| Swatch key inside a chart; axis scales as loose numbers | Cambridge 8024_s17_qp_1 Q2, PDF page 2 (network archive) | The key's three shaded swatches joined graph B, stretching it 49 pt, so "key", "hills", "mountains" became B's labels and "Tarai (plains)" was left loose; each 100…0 scale was eleven labels. A "key" line with entries that each have a small drawing just left of them is its own figure owning its words, and its swatches are removed from the drawings charts are built from. Four or more right-aligned, evenly spaced numbers of one figure stepping by a constant value join into one scale label (columns only: a row cannot sit on ticks as one line). MCQ layout 3. | Focused MuPDF comparison of all blocks on five papers: only the 0625_s23_qp_21 Q29 y-axes joined (0654_s16_qp_11 Q8 data columns stay apart). Not handled: 8024 Q7 frames a quotation as a figure; the human's A/C/D boxes that take in the axis labels (owned labels are already composited). |
+| Graph axis caption and two-line key entries loose | Cambridge 8024_s17_qp_1 Q3, PDF page 3 (network archive) | "temperature" / "°C" left of the y-scale and the second lines of "maximum / temperature", "minimum / temperature" were unattached. Any figure with a numeric scale looks for a left axis caption (not only figures already typed as graphs); the caption's unit may be bare ("°C", "(cm)") as well as "quantity / unit"; tick labels count when their centre is left of the axis. Two-line figure labels join when left-aligned as well as centred, and the second line may be unattached. Same-baseline pieces of one figure's label row ("Jan … Jun" + "Jul … Dec"), each of two or more words and under a line height apart, are one label. MCQ layout 3. | Focused MuPDF comparison of all blocks on five papers: only left-aligned two-line labels joined (measuring cylinder, electron movement ×4, p.d. between X and Y, uniform magnetic field). The "0" tick stays with the y-scale, the months form one row label. |
 
 ### Inline font lost inside a merged span — 0478_s25_qp_21 Q3
 
@@ -637,6 +647,102 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `inlineArrows` in `written-artwork.js`; written_artwork 2 → 3.
 - **Not verified:** vertical or curved inline arrows; the merged block has no
   source spans, only its region.
+
+### Word equation left as plain text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** inline notation
+- **Source:** Cambridge 0654_s24_qp_53 Q3(c), PDF page 9, SHA-256 281762f0…ed60f3a
+- **Symptom:** "thermal energy released = 189 × ΔT" and "ΔT = temperature of
+  mixture – …" were stored entirely as text.
+- **Expected:** "= 189 × ΔT" and the leading "ΔT" are inline maths.
+- **Cause:** inline notation recognised quantities and scripts, not the symbolic
+  side of an equation written in words.
+- **General rule:** numbers, operators and one-letter symbols around a line's
+  final "=", or a symbol before its first "=", are maths when the rest of the
+  line is words; a match starting inside a longer expression is skipped.
+- **Must not change:** prose without "="; polynomial lines such as
+  "x3 + 3x2 – 2 = 2" (0580_m15_qp_42) stay as they were.
+- **Scope checked:** CLI on 0654_s24_qp_53, 0625_m19_qp_52 ("the equation R = V"),
+  0580_m15_qp_42, 0654_w20_qp_31 and _33, and four other 0580/0654 papers.
+- **Change:** `rightSide`/`leftSide` in `inline-math.js`; written_notation 7 → 8.
+- **Not verified:** stacked fractions such as R = V/I keep only the top line;
+  bare symbols in prose ("increase ΔT in Table 3.1") stay text.
+
+### Stacked fraction split across parts
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** notation and part ownership; layout lines
+- **Source:** Cambridge 0654_s24_qp_53 Q6(d)–(f), PDF page 15, SHA-256 281762f0…ed60f3a
+- **Symptom:** in "(e) Calculate the ratio R₂/R₁", the numerator R₂ starts above
+  the (e) line and was stored in (d); numerators, denominators and bars were
+  separate text and tiny figures (also "R = V/I").
+- **Expected:** one inline fraction \frac{R_2}{R_1} in the row it sits beside, in that row's part.
+- **Cause:** lines are ordered and owned by their top edge; nothing joined stacked pieces.
+- **General rule:** two full-size short lines centred over each other, with a drawn
+  bar between them that they fill, beside a text row whose baseline runs between
+  them, are one fraction on that row.
+- **Must not change:** superscripts, column vectors, split denominators and
+  existing maths equations (0580_m15_qp_42, 0580_s11_qp_33, 0580_s12_qp_42
+  unchanged).
+- **Scope checked:** CLI on those papers, 0654_s24_qp_53, 0625_m19_qp_52,
+  0607_s20_qp_41 (x/4 recognised; 1/(25√5) loses its drawn root) and 0654_w20_qp_31.
+- **Change:** `stackFractions` in `written-layout.js` with bars passed from
+  `kernel.js`; bars excluded from artwork in `written-artwork.js`;
+  written_layout 7 → 8, written_artwork 3 → 4.
+- **Not verified:** fractions without a drawn bar, nested fractions, drawn roots.
+
+### Filled-in example read as an answer space
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** response spaces; layout
+- **Source:** Cambridge 0654_s24_qp_63 Q3(a) step 4, PDF page 8, SHA-256 6bff653e…5cc1c8
+- **Symptom:** "initial temperature = ……… °C" with "21.5" printed on the line was
+  stored as prompt, value, empty response space and unit.
+- **Expected:** the sentence "initial temperature = 21.5 °C", with no response space.
+- **Cause:** a value printed on the dotted line was treated as separate text.
+- **General rule:** a short value printed as its own line on top of a dotted
+  answer line makes that row a filled-in example: prompt, value and unit as one text.
+- **Must not change:** prompts printed on the same line as the dots
+  (0654_w20_qp_31 Q12(c) "resistance = ……… Ω").
+- **Scope checked:** CLI on this paper, 0654_w20_qp_31, 0654_s24_qp_53,
+  0625_m19_qp_52, 0580_s12_qp_42, 0607_s20_qp_41.
+- **Change:** `filledAnswers` in `written-layout.js` (within written_layout 7 → 8).
+- **Not verified:** handwritten-style fonts, values that overflow the line.
+
+### Table reaching the footer was dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** tables; table placement
+- **Source:** Cambridge 0654_s24_qp_63 Table 3.1, PDF page 8 (bottom rule at y 792.6)
+- **Symptom:** the table became a figure and its cell pairs became fake fractions.
+- **Expected:** a table with three multi-line header cells and eight data rows,
+  blank cells kept empty.
+- **Cause:** table placement rejected tables ending below y 788.
+- **General rule:** a table may run down to just above the footer (y 796).
+- **Must not change:** footer text near y 797 stays excluded.
+- **Scope checked:** this paper by CLI.
+- **Change:** `placeTables` limit in `written-tables.js` (within written_artwork 3 → 4).
+- **Not verified:** other pages with tables near the footer.
+
+### Clipped artwork stretched figures over captions
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** figure grouping; artwork evidence
+- **Source:** Cambridge 0654_s24_qp_63 Fig. 3.1 (page 8); 0625_m19_qp_52 Fig. 3.1 (page 8)
+- **Symptom:** the figure crop reached past its caption, so "Fig. 3.1" showed
+  three times; hidden hatching became extra tiny figures over the caption and the next part.
+- **Expected:** one figure ending at its visible drawing, caption separate.
+- **Cause:** liquid and hatch patterns are clipped to a container shape, but
+  figure grouping used their unclipped path bounds.
+- **General rule:** artwork is sized by the part its clips leave visible; fully
+  hidden paint is ignored.
+- **Must not change:** multiple-choice graphics and tables, which still use unclipped bounds.
+- **Scope checked:** CLI on both papers, 0654_s24_qp_53, 0654_w20_qp_31,
+  0580_s12_qp_42 and 0607_s20_qp_41 (only these figures changed; one 1 pt).
+- **Change:** `visibleBox` in `mupdf-evidence.js`, used by `written-artwork.js`
+  (within written_artwork 3 → 4).
+- **Not verified:** text and image-mask clips (treated as the outer clip area).
 
 ## Checking a change
 

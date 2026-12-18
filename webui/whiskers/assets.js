@@ -18,5 +18,6 @@ export async function vectorAsset(document, page, box, exclusions) {
     media_type: asset.media_type,
     base64: btoa(binary),
     sha256: hash,
+    unmatchedText: asset.unmatchedText ?? 0,
   };
 }

@@ -296,9 +296,9 @@ export function placeArtwork(
   const graphics = new Map(parts.map((part) => [part, []])),
     leaders = new Map(parts.map((part) => [part, []]));
   for (const path of evidence.paths) {
-    if (excluded.has(path.seqno) || path.paint === "endPath" || !path.bbox)
-      continue;
-    const box = path.bbox;
+    // Size artwork by what its clips leave visible.
+    const box = path.visibleBox === undefined ? path.bbox : path.visibleBox;
+    if (excluded.has(path.seqno) || path.paint === "endPath" || !box) continue;
     if (
       !(
         43 <= box[0] &&
@@ -314,6 +314,15 @@ export function placeArtwork(
       continue;
     const part = ownedAt(boundaries, centre(box)[1]);
     if (!part) continue;
+    // The bar of a recognised stacked fraction belongs to its text.
+    if (
+      part.blocks.get(page).some(
+        (block) =>
+          within(block.box, box, 1) &&
+          (part.formulas.get(block) ?? []).some((f) => f.latex.startsWith("\\frac")),
+      )
+    )
+      continue;
     graphics.get(part).push([box, null]);
     if (
       path.paint === "stroke" &&
@@ -331,10 +340,12 @@ export function placeArtwork(
     }
   }
   const images = evidence.images
-    .filter((image) => image.kind !== "clipImageMask")
+    // A null box is an image hidden entirely by its clip.
+    .filter((image) => image.kind !== "clipImageMask" && image.visibleBox !== null)
     .map((image) => ({
       ...image,
       bbox:
+        image.visibleBox ??
         image.bbox ??
         transformBox([0, -image.height, image.width, 0], image.matrix),
     }));

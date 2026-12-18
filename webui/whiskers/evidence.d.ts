@@ -73,10 +73,11 @@ export interface EvidenceProvider<Page extends PageEvidence = PageEvidence> {
     box: Box,
     options?: {
       excludedPaints?: readonly number[];
-      excludedTextRegions?: readonly Box[];
+      /** Origins of glyphs extracted as text; they are left out of the artwork. */
+      excludedGlyphs?: readonly (readonly [number, number])[];
     },
   ):
-    | { media_type: string; bytes: Uint8Array; box: Box }
-    | Promise<{ media_type: string; bytes: Uint8Array; box: Box }>;
+    | { media_type: string; bytes: Uint8Array; box: Box; unmatchedText?: number }
+    | Promise<{ media_type: string; bytes: Uint8Array; box: Box; unmatchedText?: number }>;
   close(): void | Promise<void>;
 }

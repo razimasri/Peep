@@ -76,6 +76,18 @@ function definitions(db) {
   ]);
 }
 
+// Only tables that hold none of an older bank's data: they are created empty.
+const ADDED_TABLES = ["human_correction"];
+export function addMissingTables(db, reference) {
+  for (const name of ADDED_TABLES) {
+    if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;
+    const sql = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql;
+    if (!sql) continue;
+    db.run(sql);
+    for (const index of rows(reference, "SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", [name]))
+      db.run(index.sql);
+  }
+}
 // Banks made before figure captions existed differ only in figure_component's
 // CHECK constraints, which the new definition loosens. SQLite allows such a
 // change by rewriting the stored definition; existing rows stay valid. Runs on
@@ -85,6 +97,8 @@ const CAPTIONLESS = [
   ["(kind = 'label' AND label_block_id", "(kind IN ('label', 'caption') AND label_block_id"],
 ];
 function upgradeSchema(db, reference) {
+  // Tables added to the canonical schema since the bank was made start empty.
+  addMissingTables(db, reference);
   // Indexes follow the canonical schema: missing ones are built, retired ones
   // dropped. Indexes hold no data of their own, so either is always safe.
   const indexes = (database) => new Map(rows(database,

@@ -168,19 +168,25 @@ function showSources(name) {
   navigate("sources");
 }
 
-function pdfLink(file, label, page = null) {
+function originalURL(file, page = null) {
   if (!sourceURLs.has(file)) {
     sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: file.type || "application/pdf" })));
   }
-  const link = element("a");
-  link.append(icon(["M14 5h5v5", "M19 5l-8 8", "M11 5H5v14h14v-6"]));
-  link.className = "icon-button source-open-button";
-  link.setAttribute("aria-label", label);
-  link.title = label;
-  link.href = sourceURLs.get(file) + (page ? `#page=${page}` : "");
-  link.target = "_blank";
-  link.rel = "noopener";
-  return link;
+  return sourceURLs.get(file) + (page ? `#page=${page}` : "");
+}
+
+// Open the original in a tab (or a tab opened during the click), or save a
+// non-PDF resource under its own name.
+function openOriginal(file, page, download, view = null) {
+  const url = originalURL(file, page);
+  if (download) {
+    view?.close();
+    const link = element("a");
+    link.href = url;
+    link.download = download;
+    link.click();
+  } else if (view) view.location.href = url;
+  else window.open(url, "_blank");
 }
 
 function debuggerOverlayControl(source, question, originalPage) {
@@ -225,7 +231,11 @@ function debuggerOverlayControl(source, question, originalPage) {
       if (!dialog.open) return;
       const revision = await bank.readDebugRevision(source.id, question.revision);
       if (!dialog.open) return;
-      inspection = pdfjsInspection(file, originalPage, revision);
+      inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
+        saveCorrections: async record => {
+          const { publishHumanCorrection } = await import("./library-storage.js");
+          await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
+        } });
       header.insertBefore(inspection.developerSwitch, close);
       body.append(inspection.panel);
       if (revision) {
@@ -265,32 +275,23 @@ function sourceControl(source, page = null, question = null) {
   const isPdf = !source.media_type || source.media_type === "application/pdf";
   const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
   const file = source.file ?? saved?.matches.get(source.sha256);
-  if (file) {
-    const wrap = element("div", "", "source-link actions-inline");
-    const link = pdfLink(file, label, page);
-    if (!isPdf) link.download = source.name;
-    wrap.append(link);
-    const debuggerOverlay = debuggerOverlayControl(source, question, page);
-    if (debuggerOverlay) wrap.append(debuggerOverlay);
-    return wrap;
-  }
-  if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
+  const download = isPdf ? null : source.name;
+  if (!file && (!source.saved || !saved)) return element("span", "Original unavailable", "muted");
   const bank = saved;
   const wrap = element("div", "", "source-link actions-inline");
   // One control: find the original on demand, then open it. The window opens
   // during the click so the browser does not block it while matching runs.
+  let found = file;
   const check = button("", async () => {
+    if (found) { openOriginal(found, page, download); return; }
     check.disabled = true;
     state.textContent = "";
     const view = isPdf ? window.open("", "_blank") : null;
     try {
       const match = await findOriginal(bank, source);
       if (match) {
-        const link = pdfLink(match, label, page);
-        if (!isPdf) link.download = source.name;
-        if (view) view.location.href = link.href;
-        else link.click();
-        check.replaceWith(link);
+        found = match;
+        openOriginal(match, page, download, view);
       } else {
         view?.close();
         state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
@@ -568,6 +569,19 @@ function renderPartControls(parts) {
 
 let imageURLs = [];
 let observedQuestionFont = null;
+// The interpretation chosen per question: Peep's, an LLM's or a person's. Newest by default.
+const shownVersion = new Map();
+const VERSION_NAMES = { peep: "Peep", llm: "LLM", human: "Human" };
+function renderVersions(question, versions, chosen) {
+  const bar = $("question-versions");
+  bar.hidden = versions.length < 2;
+  bar.replaceChildren(...versions.map(version => {
+    const choice = button(VERSION_NAMES[version.kind], () => { shownVersion.set(question.key, version.kind); void preview(question); });
+    choice.setAttribute("aria-pressed", String(version === chosen));
+    choice.title = (version.kind === "human" ? "Corrections saved from the debugger " : "Saved ") + (version.at ?? "");
+    return choice;
+  }));
+}
 const previewFontReferences = new Map();
 function previewReferences(placements) {
   const key = JSON.stringify(placements);
@@ -601,6 +615,7 @@ function clearPreview() {
   questionDetail = undefined;
   focusedPart = "";
   $("question-paper").textContent = "";
+  $("question-versions").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
@@ -635,10 +650,22 @@ async function preview(question) {
   imageURLs = [];
   content.replaceChildren();
   $("question-parts").replaceChildren();
+  $("question-versions").hidden = true;
   try {
     const bank = saved;
-    const detail = spatialQuestion(await bank.readQuestion(question.revision));
+    const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
     if (sequence !== renderSequence || bank !== saved) return;
+    const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
+    renderVersions(question, versions, chosen);
+    const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
+    if (sequence !== renderSequence || bank !== saved) return;
+    if (chosen?.kind === "human") {
+      // A person's reading is stored as corrections to Peep's, not as new content.
+      const notes = element("details", "", "human-corrections");
+      notes.open = true;
+      notes.append(element("summary", "Human corrections to Peep's extraction of this paper"), element("pre", chosen.report));
+      content.append(notes);
+    }
     questionDetail = { question, detail };
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {

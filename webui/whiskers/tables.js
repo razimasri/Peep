@@ -201,7 +201,9 @@ export function findTables({ edges, chars, width, height }, settings = {}) {
       textRows(chars.filter(c => inside(c, cell)), xText, yText)
         .map(words => words.map(word => word.map(c => c.text).join("")).join(" ")).join("\n")));
     return { cells, bbox: cellBounds(cells), rows, columns, cell_boxes: rows.map(row => row.cells), values };
-  });
+  // Lines boxing a single label (arrows either side of "Y") are not a table:
+  // a table relates at least two values.
+  }).filter(table => table.values.flat().filter(value => value?.trim()).length >= 2);
   return { edges: [...horizontal, ...vertical], intersections: [...points.values()].map(p => [p.x, p.y]), cells, tables };
 }
 

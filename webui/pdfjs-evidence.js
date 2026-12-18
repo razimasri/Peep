@@ -5,6 +5,7 @@ import { pageText } from "./whiskers/page-text.js";
 import { annotateTextRuns } from "./whiskers/text-evidence.js";
 import { unicodeRegistry } from "./whiskers/unicode.js";
 import unicodeDefaults from "./whiskers/unicode-defaults.js";
+import { undecodable } from "./whiskers/glyph-identity.js";
 
 const { OPS, Util } = pdfjs;
 const names = Object.fromEntries(Object.entries(OPS).map(([name, id]) => [id, name]));
@@ -290,6 +291,10 @@ export async function openPdfjsEvidence(data, createCanvas = () => document.crea
           evidence.printed_label = (await labels)?.[number - 1] ?? null;
           evidence.pageText = pageText(evidence, registry);
           evidence.missing = [...new Set([...evidence.missing, ...evidence.pageText.missing])];
+          // Glyph identity from embedded font programs (glyph names, outline
+          // fingerprints) is implemented only by the MuPDF provider.
+          if (evidence.textRuns.some((run) => undecodable(run.decoded_text)))
+            evidence.missing.push("Undecoded symbol glyphs: font-program glyph identity is implemented only by the MuPDF provider");
           return evidence;
         } finally {
           page.cleanup();

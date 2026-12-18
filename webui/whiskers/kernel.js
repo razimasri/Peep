@@ -21,6 +21,8 @@ import { inlineNotation, joinNuclides } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
+// Blocks shown as captured artwork rather than as text.
+const artworkKinds = ["figure", "graph", "matching"];
 import { extractScheme } from "./mark-scheme.js";
 import { mcqExpressions } from "./mcq-math.js";
 
@@ -113,7 +115,18 @@ export async function reconstructDocument(
         continue;
       }
       if (route.path === "cambridge/written") {
-        const { boundaries, lines } = written.page(number, data);
+        // Short horizontal rules: candidate bars of stacked fractions.
+        const bars = page.evidence.paths
+          .filter(
+            (path) =>
+              path.paint !== "endPath" &&
+              path.bbox &&
+              path.bbox[3] - path.bbox[1] <= 2 &&
+              path.bbox[2] - path.bbox[0] >= 4 &&
+              path.bbox[2] - path.bbox[0] <= 80,
+          )
+          .map((path) => path.bbox);
+        const { boundaries, lines } = written.page(number, { ...data, bars });
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
@@ -238,13 +251,27 @@ export async function reconstructDocument(
               block,
               math.rendered.get(block)?.text ??
                 block.lines
-                  .map((id) =>
-                    result.lines[id].spans
-                      .map((span) => span.decoded_text ?? span.text)
-                      .join("")
-                      .trim(),
-                  )
-                  .join("\n"),
+                  .map((id, index) => {
+                    const line = result.lines[id],
+                      text = line.spans
+                        .map((span) => span.decoded_text ?? span.text)
+                        .join("")
+                        .trim(),
+                      previous = result.lines[block.lines[index - 1]];
+                    if (!previous || block.kind !== "text")
+                      return (previous ? "\n" : "") + text;
+                    // Pieces of one printed line (split by an inline symbol)
+                    // join with a space, not a line break.
+                    const size = line.spans[0]?.size ?? 0;
+                    return (Math.abs(
+                      (line.spans[0]?.origin[1] ?? 0) -
+                        (previous.spans[0]?.origin[1] ?? 0),
+                    ) <
+                      size * 0.3
+                      ? " "
+                      : "\n") + text;
+                  })
+                  .join(""),
             ]),
           );
           layouts.push({
@@ -269,6 +296,20 @@ export async function reconstructDocument(
           });
         }
       }
+      // Every glyph is shown once: text that became a block, of any kind or
+      // owner, is left out of every figure captured on this page.
+      const textGlyphs = layouts.flatMap((layout) =>
+        layout.blocks
+          .filter((block) => !artworkKinds.includes(block.kind))
+          .flatMap((block) => block.lines)
+          .flatMap((id) => data.raw?.[id] ?? [])
+          // A glyph text cannot show (unmapped symbol fonts decode to control
+          // or private-use codes) stays in the artwork until it is decoded.
+          .filter(
+            (glyph) => glyph.c.trim() && !/[\p{Cc}\p{Co}\uFFFD]/u.test(glyph.c),
+          )
+          .map((glyph) => [glyph.origin[0], glyph.origin[1]]),
+      );
       for (const layout of layouts) {
         for (const block of layout.blocks) {
           block.text = layout.text.get(block) ?? "";
@@ -277,22 +318,32 @@ export async function reconstructDocument(
             .join("\n");
           if (
             options.captureArtwork &&
-            ["figure", "graph", "matching"].includes(block.kind)
+            artworkKinds.includes(block.kind)
           ) {
             const started = performance.now();
             try {
-              const labels = layout.blocks
-                .filter((label) => label.owner === block)
-                .map((label) => label.box);
-              const asset = await vectorAsset(document, number, block.box, {
-                excludedPaints: [
-                  ...new Set([
-                    ...layout.excluded,
-                    ...(block.excluded_paints ?? []),
-                  ]),
-                ],
-                excludedTextRegions: labels,
-              });
+              const { unmatchedText, ...asset } = await vectorAsset(
+                document,
+                number,
+                block.box,
+                {
+                  excludedPaints: [
+                    ...new Set([
+                      ...layout.excluded,
+                      ...(block.excluded_paints ?? []),
+                    ]),
+                  ],
+                  excludedGlyphs: textGlyphs,
+                },
+              );
+              if (unmatchedText)
+                missing.add(
+                  "Figure page " +
+                    number +
+                    ": " +
+                    unmatchedText +
+                    " extracted text glyphs were not found in its artwork and may appear twice",
+                );
               assets.set(asset.path, asset);
               block.asset = { path: asset.path, media_type: asset.media_type };
             } catch (error) {

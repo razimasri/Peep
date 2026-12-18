@@ -15,7 +15,7 @@ import { button, element } from "./ui.js";
 const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
   choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
-  roleOf, roleNames, places = {}, apply, nameOf = o => o.label || o.id, groupName = g => g.name }) {
+  roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
@@ -54,7 +54,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   menu.hidden = true;
   function chooseType(objects, at, title) {
     menu.replaceChildren(element("strong", title));
-    const pick = role => { for (const o of objects) if (role) retyped.set(o, role); else retyped.delete(o);
+    const pick = role => { checkpoint(); for (const o of objects) if (role) retyped.set(o, role); else retyped.delete(o);
       menu.hidden = true; badges(); note.textContent = role ? "Marked as " + (roleNames.get(role) ?? role) + "." : "Back to each piece's own type."; };
     for (const [role, name] of roleNames) menu.append(button((ICONS[role] ?? "•") + " " + name, () => pick(role)));
     if (objects.length > 1) menu.append(button("Mixed · keep each piece's type", () => pick(null)));
@@ -81,8 +81,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const groups = initial.map(island => {
     const [l,t,r,b] = bounds(island.members.map(region));
     return { name: island.name, members: [...island.members], ox: ((l+r)/2-cx)*spread, oy: ((t+b)/2-cy)*spread,
-      vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0 };
+      vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0, foreign: !!island.foreign };
   });
+  // Pieces from other parts, offered to pull into the part being edited.
+  const foreign = new Set(initial.filter(i => i.foreign).flatMap(i => i.members));
   // Nesting: a group may sit inside another (maths inside a line of text). It
   // keeps its own members and rides along with its parent at a fixed offset.
   const within = (g, ancestor) => { for (let p = g?.parent; p; p = p.parent) if (p === ancestor) return true; return false; };
@@ -115,7 +117,49 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
   }
   const groupOf = o => groups.find(g => g.members.includes(o));
-  const pieces = new Map();
+  const pieces = new Map(), made = new Map();
+  const bud = element("div", "", "debug-island debug-bud");
+  bud.hidden = true;
+  // Undo: whole-board snapshots taken before each change.
+  const past = [];
+  let free = false; // Set once the person pans or zooms; edges stop pushing groups back.
+  function snapshot() {
+    const links = new Map();
+    for (const p of made.values()) if (p.link) links.set(p, [...p.link]);
+    return {
+      groups: groups.map(g => ({ g, name: g.name, members: [...g.members], ox: g.ox, oy: g.oy, parent: g.parent, rx: g.rx, ry: g.ry, empty: g.empty })),
+      pieces: [...made.values()].map(p => ({ p, on: pieces.has(p.o), nx: p.nx, ny: p.ny, burst: p.burst && { ...p.burst }, link: links.get(p) })),
+      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), shattered: new Map(shattered),
+      moved: new Map(moved), retyped: new Map(retyped), counts: zones.map(z => z.count ?? 0),
+    };
+  }
+  function checkpoint(state = snapshot()) { past.push(state); if (past.length > 100) past.shift(); undoButton.disabled = false; }
+  function undo() {
+    const s = past.pop();
+    undoButton.disabled = !past.length;
+    if (!s) { note.textContent = "Nothing to undo."; return; }
+    for (const g of groups) if (!s.groups.some(x => x.g === g)) g.node?.remove();
+    groups.splice(0, groups.length, ...s.groups.map(x => Object.assign(x.g, { name: x.name, members: x.members, ox: x.ox, oy: x.oy,
+      parent: x.parent, rx: x.rx, ry: x.ry, empty: x.empty, vx: 0, vy: 0 })));
+    for (const g of groups) if (g.node && !g.node.isConnected) board.prepend(g.node);
+    const sets = new Map();
+    for (const x of s.pieces) {
+      Object.assign(x.p, { nx: x.nx, ny: x.ny, burst: x.burst, link: null });
+      if (x.on && !pieces.has(x.p.o)) { pieces.set(x.p.o, x.p); board.append(x.p.node); }
+      if (!x.on && pieces.has(x.p.o)) { x.p.node.remove(); pieces.delete(x.p.o); }
+      if (x.link) { const key = x.link.map(q => q.o.id).sort().join(" "); if (!sets.has(key)) sets.set(key, new Set(x.link)); x.p.link = sets.get(key); }
+    }
+    binned.splice(0, binned.length, ...s.binned); leaked.splice(0, leaked.length, ...s.leaked);
+    opened.splice(0, opened.length, ...s.opened);
+    for (const [target, source] of [[notes, s.notes], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
+      target.clear(); for (const [k, v] of source) target.set(k, v);
+    }
+    zones.forEach((z, i) => { if (z.key !== "bin") { z.count = s.counts[i]; z.node.textContent = z.node.label + (z.count ? " · " + z.count : ""); } });
+    bin.textContent = "🗑 Bin" + (binned.length + leaked.length ? " · " + (binned.length + leaked.length) : "");
+    for (const p of made.values()) p.node.classList.toggle("noted", !!(notes.get(p.o) ?? rationale(p.o)));
+    if (focused && !groups.includes(focused)) focused = null;
+    badges(); note.textContent = "Undone."; wake();
+  }
   function makePiece(o, at, color) {
     const [x0,y0,x1,y1] = region(o);
     const node = element("canvas", "", "debug-chunk");
@@ -132,17 +176,23 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       node.width = Math.max(1, Math.ceil((x1-x0+2*pad)*d)); node.height = Math.max(1, Math.ceil((y1-y0+2*pad)*d));
       ctx.setTransform(d,0,0,d,(pad-x0)*d,(pad-y0)*d);
       ctx.beginPath(); ctx.rect(x0-pad,y0-pad,x1-x0+2*pad,y1-y0+2*pad); ctx.clip();
+      // A picture's own SVG part arrives as an image of just that part.
+      if (o.picture) {
+        if (o.picture.complete) ctx.drawImage(o.picture, x0, y0, x1-x0, y1-y0);
+        else o.picture.addEventListener("load", () => { painted = null; node.paint(z); }, { once: true });
+        return;
+      }
       inkOf(o, ctx, color);
     };
     node.paint(z);
     node.title = nameOf(o);
     const piece = { o, node, pad, box: [x0,y0,x1,y1], sized: 0, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
     node.onpointerdown = e => start(e, { piece });
-    node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) :
+    node.ondblclick = () => piece.link ? (checkpoint(), unlink(piece)) : piece.burst ? regather(piece) :
       o.original.kind === "part" ? openPart(piece) : shatter(piece);
     node.oncontextmenu = e => { e.preventDefault(); annotate(piece); chooseType(unitOf(piece).map(p => p.o), menuAt(e), "This piece is"); };
     node.classList.toggle("noted", !!rationale(o));
-    pieces.set(o, piece);
+    pieces.set(o, piece); made.set(o, piece);
     board.append(node);
     return piece;
   }
@@ -197,6 +247,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function openPart(p) {
     const inner = open(p.o) ?? [];
     if (!inner.length) { note.textContent = "Peep found nothing inside this part on this page."; return; }
+    checkpoint();
     const g = groupOf(p.o), [l,t,r,b] = p.box, ox = g.ox + p.nx, oy = g.oy + p.ny;
     g.members = g.members.filter(o => o !== p.o);
     p.node.remove(); pieces.delete(p.o);
@@ -204,7 +255,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (const island of inner) {
       const [x0,y0,x1,y1] = bounds(island.members.map(region));
       groups.push({ name: island.name, members: [...island.members], ox: ox + ((x0+x1)/2 - (l+r)/2) * spread,
-        oy: oy + ((y0+y1)/2 - (t+b)/2) * spread, vx: 0, vy: 0, node: null });
+        oy: oy + ((y0+y1)/2 - (t+b)/2) * spread, vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0 });
       for (const o of island.members) { const [x,y] = region(o); makePiece(o, [p.x + x - l, p.y + y - t]); opened.push(o); }
     }
     linkLines(inner.flatMap(island => island.members));
@@ -212,7 +263,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     focus(null);
   }
   function focus(g) {
-    focused = g;
+    focused = g; free = false;
     // One group, or every group with space left over to pull things apart.
     const [l,t,r,b] = g ? familyBox(g) : bounds(groups.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
     const width = (W - 2*margin.x) * .88, height = (H - margin.top - margin.bottom) * .88;
@@ -250,7 +301,24 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   }
   // Break a figure into the raw shapes and text inside it. Parts spring away from
   // its centre and rest apart; "burst" is display only and never exported.
+  // Saved pictures are SVG files, not the page's own shapes, so they cannot be
+  // taken apart here; trying made them vanish. Text still splits into words.
+  const PICTURES = ["figure", "graph", "matching", "artwork", "vector", "raster", "image"];
   function shatter(p) {
+    // Saved pictures come apart into the drawn parts of their own SVG file. Drag
+    // parts to another group for a separate picture; bin those that don't belong.
+    if (p.o.source === "image" || (p.o.source === "saved" && PICTURES.includes(p.o.original.kind))) {
+      if (!pictureParts?.(p.o, true)) { note.textContent = "This picture has no SVG file to take apart."; return; }
+      note.textContent = "Opening the picture's parts…";
+      pictureParts(p.o).then(parts => {
+        if (!pieces.has(p.o)) return;
+        parts = (parts ?? []).filter(o => !pieces.has(o));
+        if (parts.length < 2) { note.textContent = "This picture is a single drawn part, so there is nothing to take apart."; return; }
+        burst(p, parts, []);
+        note.textContent = "Took the picture apart into " + parts.length + " drawn parts. Drag parts to another group for a separate picture; bin parts that don't belong.";
+      }).catch(error => { note.textContent = "Could not open the picture: " + error.message; });
+      return;
+    }
     const parts = (contents(p.o)).filter(o => !pieces.has(o));
     const strays = p.o.original.kind === "figure" ? leaks(p.o).filter(leak => !pieces.has(leak.glyph)) : [];
     if (!parts.length || parts.length + strays.length < 2) {
@@ -260,8 +328,13 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     note.textContent = "Took apart " + parts.length + " pieces." + (strays.length ?
       " Red text leaked in from another label: bin it to report that." : "") +
       (parts.some(o => o.source === "word") ? " Drop one word on another to keep them together." : "");
+    burst(p, parts, strays);
+  }
+  function burst(p, parts, strays) {
+    const before = snapshot();
     const g = groupOf(p.o), [fx,fy,fr,fb] = region(p.o), mx = (fx+fr)/2, my = (fy+fb)/2;
     g.members = g.members.filter(o => o !== p.o);
+    checkpoint(before);
     shattered.set(p.o, parts);
     p.node.remove(); pieces.delete(p.o);
     const stray = new Map(strays.map(leak => [leak.glyph, leak.label]));
@@ -291,6 +364,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   }
   // Pull a broken figure's parts in this group back into their page positions.
   function regather(p) {
+    checkpoint();
     const g = groupOf(p.o), figure = p.burst.figure;
     for (const o of g.members) {
       const q = pieces.get(o);
@@ -304,20 +378,29 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const boxAt = (p, [x,y]) => { const [x0,y0,x1,y1] = p.box; return [x, y, x + x1-x0, y + y1-y0]; };
   const groupBox = (g, without = []) => {
     const boxes = g.members.filter(o => !without.includes(o)).map(o => boxAt(pieces.get(o), home(pieces.get(o), g)));
+    if (!boxes.length && g.empty) return [g.empty[0] + g.ox, g.empty[1] + g.oy, g.empty[2] + g.ox, g.empty[3] + g.oy];
     return boxes.length ? bounds(boxes) : null;
   };
   // Drop target: the group whose (padded) box overlaps the dragged box most,
   // or failing that the one under the pointer. Touching counts as joining.
-  const familyBox = g => bounds(family(g).map(f => groupBox(f)).filter(Boolean));
-  // Inner half of a group's box merges; the outer ring (or just touching) nests.
+  // Leaving out a group being dragged (and what is nested in it), so a nested group
+  // pulled out of its parent no longer counts as inside the parent it is leaving.
+  const familyBox = (g, skip = null) => {
+    const boxes = family(g).filter(f => !skip || (f !== skip && !within(f, skip))).map(f => groupBox(f)).filter(Boolean);
+    return boxes.length ? bounds(boxes) : null;
+  };
+  // Inner half of a group's box nests (puts inside); the outer ring (or just touching) joins.
   const dropMode = (g, point) => {
-    const [l,t,r,b] = familyBox(g), w = (r-l)/4, h = (b-t)/4;
-    return point[0] > l+w && point[0] < r-w && point[1] > t+h && point[1] < b-h ? "merge" : "nest";
+    if (g.empty && !g.members.length) return "merge"; // An empty group is filled, never nested into.
+    const box = familyBox(g, drag?.group);
+    if (!box) return "merge";
+    const [l,t,r,b] = box, w = (r-l)/4, h = (b-t)/4;
+    return point[0] > l+w && point[0] < r-w && point[1] > t+h && point[1] < b-h ? "nest" : "merge";
   };
   const groupAt = (point, skip, without, box) => {
     // The innermost group under the pointer wins, so nested groups can be reached.
-    const under = groups.filter(g => g !== skip && !within(g, skip) && g.members.some(o => !without.includes(o)) &&
-      inside(familyBox(g), point, 4/z)).sort((a,b) => Number(within(b,a)) - Number(within(a,b)));
+    const under = groups.filter(g => g !== skip && !within(g, skip) && (g.empty || g.members.some(o => !without.includes(o))) &&
+      (b => b && inside(b, point, 4/z))(familyBox(g, skip))).sort((a,b) => Number(within(b,a)) - Number(within(a,b)));
     if (under.length) return under[0];
     const pad = 14/z;
     if (box) box = [box[0]-.5, box[1]-.5, box[2]+.5, box[3]+.5]; // Flat lines need an area to overlap.
@@ -353,6 +436,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     if (e.button !== 0) return;
     e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
     const at = pointer(e);
+    target.before = snapshot(); target.from = at;
     const origin = target.piece ? home(target.piece) : [target.group.ox, target.group.oy];
     drag = { ...target, unit: target.piece ? unitOf(target.piece) : null,
       grab: [at[0]-origin[0], at[1]-origin[1]], at, last: at, vx: 0, vy: 0, zone: null };
@@ -363,6 +447,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     e.currentTarget.onpointermove = move;
     e.currentTarget.onpointerup = e.currentTarget.onpointercancel = end;
   }
+  const pop = node => { node.classList.remove("pop"); void node.offsetWidth; node.classList.add("pop"); };
   function move(e) {
     if (!drag) return;
     const at = pointer(e);
@@ -373,6 +458,30 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     drag.zone = zoneAt(e);
     for (const z of zones) z.node.classList.toggle("over", z === drag.zone);
     const over = drag.zone ? null : drag.piece ? groupAt(at, null, drag.unit.map(p => p.o), dragBox()) : groupAt(at, drag.group, [], dragBox());
+    // Pulling pieces out of their group: the blob stretches while they would still
+    // drop back in, then pinches off into a bud of their own once they would not.
+    if (drag.piece) {
+      const own = groupOf(drag.piece.o), rest = own.members.length > drag.unit.length;
+      const detached = rest && over !== own;
+      if (detached !== !!drag.detached) {
+        drag.detached = detached;
+        if (detached) {
+          bud.style.setProperty("--tint", own.node?.style.getPropertyValue("--tint") ?? "");
+          pop(bud); if (own.node) pop(own.node);
+        }
+      }
+      bud.hidden = !detached || !!over || !!drag.zone;
+      own.node?.classList.toggle("stretch", rest && !detached);
+    }
+    // A nested group pulled out of its parent: the parent stretches, then lets go.
+    if (drag.group?.parent) {
+      const parent = drag.group.parent, detached = over !== parent;
+      if (detached !== !!drag.detached) {
+        drag.detached = detached;
+        if (detached) { if (drag.group.node) pop(drag.group.node); if (parent.node) pop(parent.node); }
+      }
+      parent.node?.classList.toggle("stretch", !detached);
+    }
     drag.mode = over && !(drag.piece && over === groupOf(drag.piece.o) && over.members.length === drag.unit.length) ? dropMode(over, at) : null;
     for (const g of groups) {
       const on = g === over && g !== groupOf(drag.piece?.o);
@@ -406,12 +515,16 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function end(e) {
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
     if (!drag) return;
-    const { piece, group, unit, at, grab, vx, vy, mode } = drag;
+    const { piece, group, unit, at, grab, vx, vy, mode, before, from } = drag;
+    // A click without movement changes nothing worth undoing.
+    if (drag.zone || Math.hypot(at[0] - from[0], at[1] - from[1]) * z > 2) checkpoint(before);
     const box = dragBox(), zone = drag.zone, word = !zone && piece ? wordAt(at, unit, box) : null;
     drag.word?.node.classList.remove("tie");
     drag = null;
     for (const z of zones) z.node.classList.remove("over");
     dialog.classList.remove("dragging");
+    bud.hidden = true;
+    for (const g of groups) g.node?.classList.remove("stretch");
     for (const g of groups) { g.node?.classList.remove("over"); if (g.node) g.node.dataset.drop = ""; }
     for (const p of unit ?? []) p.node.classList.remove("lifted");
     if (zone) discard(piece ? unit.map(p => p.o) : [...group.members], zone);
@@ -461,8 +574,9 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         group.vx = vx; group.vy = vy;
       }
     }
-    for (const g of groups.filter(g => !g.members.length)) { release(g); g.node?.remove(); }
-    groups.splice(0, groups.length, ...groups.filter(g => g.members.length));
+    for (const g of groups) if (g.members.length) g.empty = null; // Filled: an ordinary group from now on.
+    for (const g of groups.filter(g => !g.members.length && !g.empty)) { release(g); g.node?.remove(); }
+    groups.splice(0, groups.length, ...groups.filter(g => g.members.length || g.empty));
     if (focused && !groups.includes(focused)) focus(null);
     badges();
     wake();
@@ -484,6 +598,16 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     handle.title = "Drag to move or join · double-click to zoom in · right-click to say what it is";
     handle.oncontextmenu = e => { e.preventDefault(); chooseType([...g.members], menuAt(e), "This group is"); };
     handle.append(element("span", "", "debug-types"));
+    // Pulls every broken-apart piece in the group back to its place on the page.
+    const together = element("button", "⟲ Reassemble", "debug-reassemble");
+    together.type = "button";
+    together.onpointerdown = e => e.stopPropagation();
+    together.onclick = () => {
+      checkpoint();
+      for (const o of g.members) { const p = pieces.get(o); if (p.burst) { p.burst = null; p.nx = p.ny = 0; } }
+      if (focused === g) focus(g); else wake();
+    };
+    handle.append(together);
     node.append(handle);
     queueMicrotask(badges);
     board.prepend(node);
@@ -513,8 +637,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       const minY = (margin.top - H/2) / z + ty, maxY = (H/2 - margin.bottom) / z + ty;
       const fix = (low, high, min, max) => low < min ? min - low : high > max ? Math.max(max - high, min - low) : 0;
       const fx = fix(box[0], box[2], minX, maxX), fy = fix(box[1], box[3], minY, maxY);
-      if (fx && !focused) { g.ox += fx; g.vx *= -.4; }
-      if (fy && !focused) { g.oy += fy; g.vy *= -.4; }
+      if (fx && !focused && !free) { g.ox += fx; g.vx *= -.4; }
+      if (fy && !focused && !free) { g.oy += fy; g.vy *= -.4; }
     }
     // Soft repulsion keeps released groups from settling on top of each other.
     const boxes = groups.map(g => g.parent ? null : familyBox(g));
@@ -547,15 +671,25 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       p.node.style.transform = `translate(${sx}px,${sy}px) rotate(${p.tilt}deg)`;
       p.node.classList.toggle("linked", !!p.link);
       p.node.classList.toggle("faded", !!focused && g !== focused && !within(g, focused));
+      p.node.classList.toggle("foreign", !!g.foreign);
+    }
+    if (drag?.piece && !bud.hidden) {
+      const [l,t,r,b] = bounds(drag.unit.map(p => boxAt(p, [p.x, p.y]))), [sx, sy] = toScreen(l, t);
+      Object.assign(bud.style, { transform: `translate(${sx - 14}px,${sy - 14}px)`, width: (r-l)*vz + 28 + "px", height: (b-t)*vz + 28 + "px" });
     }
     for (const g of groups) {
       const node = outline(g);
-      const [l,t,r,b] = bounds(family(g).flatMap(f => f.members).map(o => { const p = pieces.get(o); return boxAt(p, [p.x, p.y]); }));
+      const pulled = drag?.detached && drag.piece && groupOf(drag.piece.o) === g ? drag.unit.map(p => p.o) : [];
+      const [l,t,r,b] = bounds(family(g).flatMap(f => f.members).filter(o => !pulled.includes(o)).map(o => { const p = pieces.get(o); return boxAt(p, [p.x, p.y]); })
+        .concat(family(g).filter(f => !f.members.length && f.empty).map(f => groupBox(f))));
       const [sx, sy] = toScreen(l, t), pad = 18 + 10 * depthBelow(g);
       Object.assign(node.style, { transform: `translate(${sx - pad}px,${sy - pad}px)`,
         width: (r-l)*vz + 2*pad + "px", height: (b-t)*vz + 2*pad + "px" });
       node.classList.toggle("faded", !!focused && g !== focused && !within(g, focused));
       node.classList.toggle("nested", !!g.parent);
+      node.classList.toggle("empty", !g.members.length);
+      node.classList.toggle("foreign", !!g.foreign);
+      node.classList.toggle("spread", g.members.some(o => pieces.get(o).burst));
       node.classList.toggle("holds", groups.some(c => c.parent === g));
     }
     // Rest until the next interaction once all that is left is invisible.
@@ -570,17 +704,40 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const save = button("Apply", () => {
     // A broken-up figure belongs with most of its parts, or is discarded with them.
     // Leaked letters belong to their label, so they never join a group themselves.
-    const islands = groups.map(g => ({ name: g.name, members: g.members.filter(o => !pieces.get(o).leak),
-      within: g.parent ? g.parent.members.filter(o => !pieces.get(o).leak) : null }))
-      .filter(g => g.members.length);
+    // Another part's pieces left where they were change nothing; one pulled into
+    // this part's groups is recorded as moved here, not regrouped.
+    for (const g of groups) if (!g.foreign) for (const o of g.members)
+      if (foreign.has(o) && places.self && !moved.has(o)) moved.set(o, places.self);
+    // A picture taken apart: its parts are numbered pictures by the group they ended
+    // in (the group with most of them keeps the original), or don't belong if binned.
+    const pictures = [];
+    // Picture part names: "12" or "12.3" (stroke 3 of element 12), in drawing order.
+    const byRef = (a, b) => { const [x, i = -1] = String(a).split(".").map(Number), [y, j = -1] = String(b).split(".").map(Number); return x - y || i - j; };
     for (const [figure, parts] of shattered) {
-      const counts = islands.map(i => parts.filter(o => i.members.includes(o)).length);
-      const best = counts.indexOf(Math.max(...counts));
-      if (counts[best]) islands[best].members.push(figure); else binned.push(figure);
+      if (!parts.some(o => o.source === "svgpart")) continue;
+      const kept = parts.filter(o => !binned.includes(o));
+      const order = [...new Set(kept.map(groupOf))].sort((a, b) => kept.filter(o => groupOf(o) === b).length - kept.filter(o => groupOf(o) === a).length);
+      const unite = os => [Math.min(...os.map(o => o.box[0])), Math.min(...os.map(o => o.box[1])), Math.max(...os.map(o => o.box[2])), Math.max(...os.map(o => o.box[3]))];
+      const result = { pictures: order.map((g, i) => { const os = kept.filter(o => groupOf(o) === g);
+        return { picture: i + 1, elements: os.map(o => o.original.index).sort(byRef), box: unite(os) }; }), removed: null };
+      const gone = parts.filter(o => binned.includes(o));
+      if (gone.length) result.removed = { elements: gone.map(o => o.original.index).sort(byRef), box: unite(gone) };
+      if (result.pictures.length > 1 || result.removed) pictures.push({ figure, result });
     }
+    const svgPart = o => o.source === "svgpart";
+    binned.splice(0, binned.length, ...binned.filter(o => !svgPart(o)));
+    const all = groups.filter(g => !g.foreign).map(g => ({ group: g, name: g.name, members: g.members.filter(o => !pieces.get(o).leak && !foreign.has(o) && !svgPart(o)),
+      within: g.parent && !g.parent.foreign ? g.parent.members.filter(o => !pieces.get(o).leak && !foreign.has(o) && !svgPart(o)) : null }));
+    // Counted by the groups the parts sit in, since picture parts never become objects themselves.
+    for (const [figure, parts] of shattered) {
+      const counts = all.map(i => parts.filter(o => i.group.members.includes(o)).length);
+      const best = counts.indexOf(Math.max(...counts));
+      if (counts[best]) all[best].members.push(figure); else binned.push(figure);
+    }
+    const islands = all.filter(i => i.members.length).map(({ group, ...island }) => island);
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, retyped, moved, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, retyped, moved, pictures, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
@@ -593,21 +750,68 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     "Drag a nested group out to open space to take it back out.",
     "Double-click a blob or name to drill in. Escape goes back.",
     "Double-click a question part to open what is inside it.",
-    "Double-click a figure to break it apart, or one of its parts to pull it back together.",
     "Double-click text to split it into words. Drop a word on another to keep them together, such as 25 and cm³.",
     "Double-click a linked label or tied word to unlink it.",
     "Right-click a piece to add a note for the extractor.",
     "Icons by a group's name show what it is identified as. Right-click the name to change the whole group, or a piece to change just that piece.",
     "Drop a piece or group in a corner: bin (bottom left), the enclosing part (top left), the previous or next part (right).",
+    "Scroll to zoom, drag empty space to pan, Fit (or 0) to see everything. Undo with ↶ or Ctrl+Z.",
     "Nothing is recorded until Apply."]) tips.append(element("li", tip));
   help.append(element("summary", "Help"), tips);
   const actions = element("div", "", "actions");
-  actions.append(back, help, button("Cancel", () => dialog.close()), save);
+  const undoButton = button("↶ Undo", undo);
+  undoButton.title = "Undo (Ctrl+Z)"; undoButton.disabled = true;
+  const zoomBy = (f, sx = W/2, sy = H/2) => {
+    const px = (sx - W/2) / z + tx, py = (sy - H/2) / z + ty;
+    z = Math.max(.05, Math.min(20, z * f));
+    tx = px - (sx - W/2) / z; ty = py - (sy - H/2) / z;
+    free = true; clearTimeout(zoomBy.timer);
+    zoomBy.timer = setTimeout(() => { for (const p of pieces.values()) p.node.paint(z); }, 200);
+    wake();
+  };
+  const fit = () => { free = false; focus(focused); };
+  const zoomOut = button("−", () => zoomBy(1/1.25)), zoomIn = button("+", () => zoomBy(1.25)), fitButton = button("Fit", fit);
+  zoomOut.title = "Zoom out (−)"; zoomIn.title = "Zoom in (+)"; fitButton.title = "Fit everything (0)";
+  actions.append(undoButton, zoomOut, zoomIn, fitButton, back, help, button("Cancel", () => dialog.close()), save);
+  // Wheel zooms about the pointer; dragging empty board (or with the middle button) pans.
+  board.addEventListener("wheel", e => {
+    e.preventDefault();
+    const r = board.getBoundingClientRect();
+    zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0015)), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // Right-click empty board: a new empty group there, to drop pieces or groups into.
+  board.addEventListener("contextmenu", e => {
+    if (e.target !== board) return;
+    e.preventDefault();
+    checkpoint();
+    const r = board.getBoundingClientRect(), [x, y] = toPage(e.clientX - r.left, e.clientY - r.top), w = 70 / z, h = 40 / z;
+    const g = { name: "New group " + ++fresh, members: [], ox: 0, oy: 0, vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0,
+      empty: [x - w, y - h, x + w, y + h] };
+    groups.push(g); outline(g);
+    note.textContent = g.name + " made. Drag pieces or groups into it; it stays until you undo or fill it.";
+    wake();
+  });
+  board.addEventListener("pointerdown", e => {
+    if (!(e.button === 1 || (e.button === 0 && e.target === board))) return;
+    e.preventDefault(); board.setPointerCapture(e.pointerId);
+    let [lx, ly] = [e.clientX, e.clientY];
+    board.style.cursor = "grabbing";
+    board.onpointermove = m => { tx -= (m.clientX - lx) / z; ty -= (m.clientY - ly) / z; [lx, ly] = [m.clientX, m.clientY]; free = true; wake(); };
+    board.onpointerup = board.onpointercancel = () => { board.onpointermove = board.onpointerup = board.onpointercancel = null; board.style.cursor = ""; };
+  });
+  dialog.addEventListener("keydown", e => {
+    if (e.target.matches?.("input, textarea, select")) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+    else if (e.key === "+" || e.key === "=") zoomBy(1.25);
+    else if (e.key === "-") zoomBy(1/1.25);
+    else if (e.key === "0") fit();
+  });
   header.append(title, actions);
   const footer = element("footer", "", "debug-explode-footer");
   note.textContent = "Drag to rearrange · double-click to drill in or break apart · right-click to add a note";
   footer.append(note);
   board.append(...zones.map(z => z.node));
+  board.prepend(bud);
   dialog.append(header, board, footer, menu);
   dialog.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) menu.hidden = true; });
   function measure() {

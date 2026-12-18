@@ -1021,7 +1021,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-type-menu strong { font-size: .78rem; color: var(--muted); padding: 0 .3rem .2rem; }
 .debug-type-menu button { text-align: left; font-size: .82rem; padding: .2rem .5rem; }
 
-/* Nest or merge: big words over the group being dropped on; the inner half merges. */
+/* Nest or merge: big words over the group being dropped on; the inner half nests, the edge joins. */
 .debug-island.over::before { content: ""; position: absolute; inset: 25%; border: 2px dashed #c2410c88; border-radius: 12px; pointer-events: none; }
 .debug-island.over::after { content: attr(data-drop); position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
   padding: .15rem .7rem; font: 800 clamp(1rem, 3vw, 2rem)/1.1 system-ui, sans-serif; letter-spacing: .08em; color: #fff;
@@ -1029,6 +1029,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-island.over[data-drop="PUT INSIDE"]::after { background: #075ca8cc; }
 .debug-island.over[data-drop="PUT INSIDE"] { border-color: #075ca8; border-style: solid; }
 .debug-island.nested { border: 2px solid var(--tint); }
+.debug-island.empty { border: 2px dashed var(--tint); }
+.debug-island.empty::before { content: "empty · drop here"; position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: .75rem; color: var(--tint); pointer-events: none; }
 .debug-island.nested header::before { content: "↳ inside · "; }
 .debug-island.holds { border: 1.5px dashed var(--tint); }
 
@@ -1116,3 +1119,47 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-steps li { counter-increment: step; padding: .15rem .55rem; border-radius: 1em; color: var(--muted); }
 .debug-steps li::before { content: counter(step) " · "; }
 .debug-steps li.current { background: var(--accent-wash); color: var(--orange-dark); font-weight: 700; }
+
+.debug-reassemble { display: none; margin-left: .4rem; padding: 0 .4rem; min-height: 0; font-size: .7rem; line-height: 1.4; }
+.debug-island.spread .debug-reassemble { display: inline-block; }
+
+/* Other parts' blocks in the exploded view: dimmed until pulled into this part. */
+.debug-chunk.foreign { opacity: .45; }
+.debug-island.foreign { background: repeating-linear-gradient(45deg, #0000 0 6px, #64748b14 6px 12px) !important; border: 1px dashed #94a3b8; }
+.debug-island.foreign header { font-style: italic; }
+
+/* Parts bar above the page: one button per question part, across its pages. */
+.debug-partbar { display: flex; flex-wrap: wrap; gap: .25rem; }
+.debug-partbar button { min-height: 0; padding: .15rem .55rem; font-size: .8rem; }
+.debug-partbar button[aria-pressed=true] { background: var(--accent-wash); border-color: var(--orange); font-weight: 700; }
+
+/* Pulling a piece out: the group stretches (dashed) until the piece pinches off into its own bud. */
+.debug-island.stretch { border: 2.5px dashed var(--tint, #c2410c); transition: border-radius .2s;
+  border-radius: 45% 55% 40% 60% / 60% 40% 60% 40% !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tint, #c2410c) 22%, transparent); }
+.debug-bud { pointer-events: none; border-radius: 50% !important; border: 2.5px solid var(--tint, #64748b);
+  background: color-mix(in srgb, var(--tint, #64748b) 18%, transparent) !important; }
+.debug-island.pop { animation: debug-pinch .35s ease-out; }
+@keyframes debug-pinch { 0% { scale: .5 1.4; } 45% { scale: 1.18 .85; } 75% { scale: .95 1.05; } 100% { scale: 1; } }
+
+/* Lite picture editor: click or box-select parts of a saved SVG. */
+.debug-svg { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
+.debug-svg[open] { display: flex; flex-direction: column; }
+.debug-svg > .panel-header { display: flex; align-items: center; gap: 1rem; }
+.debug-svg > .panel-header h2 { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debug-svg-brushes { padding: .4rem 1rem; }
+.debug-svg-brushes button[aria-pressed=true] { background: var(--accent-wash); border-color: var(--orange); font-weight: 700; }
+.debug-svg-stage { position: relative; flex: 1 1 0; min-height: 0; overflow: auto; padding: 1rem; background: var(--sidebar); user-select: none; }
+.debug-svg-picture { display: block; width: 100%; height: 100%; background: #fff; }
+.debug-svg-picture .svg-mark { cursor: pointer; }
+.debug-svg-picture .svg-mark:hover { filter: drop-shadow(0 0 1.5px #c2410c) drop-shadow(0 0 1px #c2410c); }
+.debug-svg-picture .svg-picked { filter: drop-shadow(0 0 1.5px var(--svg-pick)) drop-shadow(0 0 1.5px var(--svg-pick)); }
+.debug-svg-picture .svg-removed { opacity: .15; }
+.debug-svg-band { position: absolute; border: 1px dashed #c2410c; background: #fa781018; pointer-events: none; }
+/* Whose reading of the question: Peep's, an LLM's or a person's corrections. */
+#question-versions { display: flex; gap: .3rem; margin: .3rem 0 0; }
+.human-corrections { margin: 0 0 1rem; padding: .5rem .7rem; border: 1px solid var(--orange); border-radius: 6px; background: var(--accent-wash); }
+.human-corrections summary { cursor: pointer; font-weight: 600; }
+.human-corrections pre { white-space: pre-wrap; font-size: .8rem; max-height: 22rem; overflow: auto; margin: .5rem 0 0; }
+#question-versions button { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+#question-versions button[aria-pressed="true"] { color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash); font-weight: 600; }

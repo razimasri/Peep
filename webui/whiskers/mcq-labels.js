@@ -57,24 +57,52 @@ export function arrowheadOwner(box, figures, paths) {
     )
       continue;
     const points = path.items.map((item) => item[1]);
+    // The apex is the corner opposite the shortest side, in any direction:
+    // it must reach the label and point at it, not away from it.
+    const sides = points.map((point, index) =>
+        Math.hypot(
+          points[(index + 1) % 3][0] - points[(index + 2) % 3][0],
+          points[(index + 1) % 3][1] - points[(index + 2) % 3][1],
+        ),
+      ),
+      apex = sides.indexOf(Math.min(...sides)),
+      tip = points[apex],
+      base = points.filter((_, index) => index !== apex),
+      back = [(base[0][0] + base[1][0]) / 2, (base[0][1] + base[1][1]) / 2];
+    const distance = ([x, y]) =>
+      Math.hypot(
+        Math.max(box[0] - x, 0, x - box[2]),
+        Math.max(box[1] - y, 0, y - box[3]),
+      );
+    const gap = distance(tip);
     for (const figure of figures) {
-      let tip, gap;
+      if (within(figure.box, box)) continue;
+      // Beside the figure: its outermost point towards the label is enough.
+      let side = null;
       if (box[0] >= figure.box[2]) {
-        tip = points.reduce((a, b) => (b[0] > a[0] ? b : a));
-        gap = box[0] - tip[0];
+        const point = points.reduce((a, b) => (b[0] > a[0] ? b : a));
+        side = [point, box[0] - point[0]];
       } else if (box[2] <= figure.box[0]) {
-        tip = points.reduce((a, b) => (b[0] < a[0] ? b : a));
-        gap = tip[0] - box[2];
-      } else continue;
+        const point = points.reduce((a, b) => (b[0] < a[0] ? b : a));
+        side = [point, point[0] - box[2]];
+      }
+      const [at, reach] =
+        side &&
+        side[1] >= 0 &&
+        side[1] <= height &&
+        box[1] <= side[0][1] &&
+        side[0][1] <= box[3]
+          ? side
+          : gap <= height && gap < distance(back)
+            ? [tip, gap]
+            : [null, Infinity];
       if (
-        0 <= gap &&
-        gap <= height &&
-        box[1] <= tip[1] &&
-        tip[1] <= box[3] &&
-        figure.box[0] <= tip[0] &&
-        tip[0] <= figure.box[2] &&
-        figure.box[1] <= tip[1] &&
-        tip[1] <= figure.box[3]
+        at &&
+        reach <= height &&
+        figure.box[0] <= at[0] &&
+        at[0] <= figure.box[2] &&
+        figure.box[1] <= at[1] &&
+        at[1] <= figure.box[3]
       )
         owners.add(figure);
     }
@@ -82,9 +110,10 @@ export function arrowheadOwner(box, figures, paths) {
   return owners.size === 1 ? [...owners][0] : null;
 }
 function leftAxisCaption(graph, layout, lines, labels) {
+  // Tick numbers may overhang the axis by a point; their centre is left of it.
   const ticks = labels.filter(
     (block) =>
-      block.box[2] <= graph.box[0] &&
+      centre(block.box)[0] < graph.box[0] &&
       /^\d+$/.test(normalize(lines[block.lines[0]])),
   );
   if (!ticks.length) return;
@@ -101,10 +130,11 @@ function leftAxisCaption(graph, layout, lines, labels) {
       graph.box[0] - centre(block.box)[0] <= 5 * (block.box[3] - block.box[1]),
   );
   for (const units of candidates) {
+    // "quantity / unit", or a bare unit under its title ("°C", "(cm)", "m/s").
+    const unitText = normalize(lines[units.lines[0]]);
     if (
-      !/^[\p{L}\p{N}_°%]+\s*\/\s*[\p{L}\p{N}_°%]+$/u.test(
-        normalize(lines[units.lines[0]]),
-      )
+      !/^[\p{L}\p{N}_°%]+\s*\/\s*[\p{L}\p{N}_°%]+$/u.test(unitText) &&
+      !/^\(?(?:°\s?[CFK]|%|\p{L}{1,3}[²³]?(?:\s*\/\s*\p{L}{1,3}[²³]?)?)\)?$/u.test(unitText)
     )
       continue;
     const [x, y] = centre(units.box),
@@ -299,8 +329,10 @@ export function linkFigureLabels(figure, layout, lines, paths) {
   const ticks = labels
     .flatMap((block) => block.lines)
     .filter((number) => /^\d+$/.test(normalize(lines[number])));
-  if (axisLabels.length && ticks.length >= 2) {
-    figure.kind = "graph";
+  if (ticks.length >= 2) {
+    if (axisLabels.length) figure.kind = "graph";
+    // A title over its unit left of the scale ("temperature" / "°C") is the
+    // axis caption of any figure with a numeric scale.
     leftAxisCaption(figure, layout, lines, labels);
   }
 }

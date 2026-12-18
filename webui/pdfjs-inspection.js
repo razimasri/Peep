@@ -26,7 +26,7 @@ function savedRegions(revision) {
         "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
       const text = block.runs.map(run => run.text ?? run.latex).join("");
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
-      const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null,
+      const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null, asset: block.asset ?? null,
         choiceMarker: !!block.choice_marker, text };
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
@@ -55,7 +55,7 @@ function savedRegions(revision) {
   return { pages, missing };
 }
 
-export function pdfjsInspection(file, initialPage, revision = null) {
+export function pdfjsInspection(file, initialPage, revision = null, { readAsset = null, saveCorrections = null } = {}) {
   if (!developerMode) throw new Error("Enable developer mode in Settings to inspect extraction evidence.");
   const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
@@ -130,7 +130,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   // Click a table or vector candidate to mark it out, and again to bring it back.
   const reviewing = () => ["tables", "paths"].includes(layer.value);
   let candidates = { tables: [], paths: [] }, hovered = null;
-  const corrections = debugCorrections(file, revision, view, overlay, () => { if (reviewing()) draw(); }, on => {
+  const corrections = debugCorrections(file, revision, view, overlay, readAsset, saveCorrections, () => { if (reviewing()) draw(); }, on => {
     // Without developer tools the page always shows the question overlay.
     if (!on && layer.value !== "inspect") { layer.value = "inspect"; draw(); }
     else if (evidence) draw();
@@ -198,7 +198,29 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   const stage = document.createElement("div");
   stage.className = "source-stage";
   stage.append(corrections.rail, viewport);
-  panel.append(toolbar, corrections.toolbar, status, stage, corrections.panel);
+  // Parts bar: every part of the question across its pages. A click turns to the
+  // part's first page and drills into it, so nobody has to hunt for page numbers.
+  const partBar = document.createElement("nav");
+  partBar.className = "debug-partbar";
+  partBar.setAttribute("aria-label", "Jump to a part");
+  const partsSeen = new Map();
+  for (const [page, regions] of [...(saved?.pages ?? [])].sort((x, y) => x[0] - y[0]))
+    for (const region of regions)
+      if (region.kind === "part" && !partsSeen.has(region.partId))
+        partsSeen.set(region.partId, { page, path: region.partPath, top: region.box[1] });
+  const partList = [...partsSeen].sort(([, x], [, y]) => x.page - y.page || x.top - y.top);
+  for (const [partId, { page, path }] of partList) {
+    const jump = document.createElement("button");
+    jump.type = "button"; jump.textContent = path; jump.title = path + " · page " + page;
+    jump.onclick = async () => {
+      for (const other of partBar.children) other.setAttribute("aria-pressed", other === jump);
+      if (Number(picker.value) !== page) { picker.value = String(page); await inspect(); }
+      if (!corrections.openPart(partId)) status.textContent = path + " is not shown on page " + page + ".";
+    };
+    partBar.append(jump);
+  }
+  partBar.hidden = partList.length < 2;
+  panel.append(toolbar, corrections.toolbar, status, partBar, stage, corrections.panel);
   function draw() {
     if (!evidence) return;
     const interactive = layer.value === "inspect";
@@ -325,6 +347,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       view.replaceChildren(canvas, overlay, corrections.layer);
       turn = ((Math.round(result.rotation / 90) % 4) + 4) % 4;
       collectCandidates(number - 1);
+      focus = null; // The zoomed box belonged to the previous page.
       limitations = corrections.setPage(number, saved?.pages.get(number), result);
       resize();
       draw();
@@ -338,6 +361,30 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   }
 
   picker.addEventListener("change", () => void inspect());
+  // A question printed across several pages scrolls on naturally: pushing past
+  // the bottom of one page turns to the question's next page, and past the top
+  // to its previous one. Only the pages the question (or part) occupies.
+  const questionPages = saved ? [...saved.pages.keys()].sort((x, y) => x - y) : null;
+  let pushed = 0, pushTimer = 0;
+  viewport.addEventListener("wheel", event => {
+    // Not while zoomed into a part: there the wheel belongs to the drilled-in view.
+    if (!questionPages || questionPages.length < 2 || picker.disabled || event.ctrlKey || focus) return;
+    const current = Number(picker.value);
+    const down = event.deltaY > 0;
+    const atEdge = down ? viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - 2 : viewport.scrollTop <= 1;
+    const target = down ? questionPages.find(p => p > current) : questionPages.filter(p => p < current).at(-1);
+    if (!atEdge || !target) { pushed = 0; return; }
+    event.preventDefault();
+    pushed += Math.abs(event.deltaY);
+    clearTimeout(pushTimer); pushTimer = setTimeout(() => { pushed = 0; status.textContent = ""; }, 600);
+    if (pushed < 240) { status.textContent = "Keep scrolling for page " + target + " of this question."; return; }
+    pushed = 0;
+    picker.value = String(target);
+    inspect().then(() => requestAnimationFrame(() => {
+      viewport.scrollTop = down ? 0 : viewport.scrollHeight;
+      status.textContent = "Page " + target + " · question pages " + questionPages.join(", ");
+    }));
+  }, { passive: false });
   layer.addEventListener("change", async () => {
     if (layer.value !== "structure" || preview || !pdf) {
       draw();

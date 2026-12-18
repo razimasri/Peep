@@ -257,7 +257,8 @@ export function placeTables(
     let box = table.bbox;
     if (
       box[1] < 48 ||
-      box[3] > 788 ||
+      // Tables may run to just above the footer, which starts near 797.
+      box[3] > 796 ||
       box[2] - box[0] < 30 ||
       box[3] - box[1] < 16 ||
       (margin !== null && box[2] >= margin)

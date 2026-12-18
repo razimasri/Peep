@@ -216,12 +216,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       item.title = o.label || o.id;
       item.onpointerenter = () => focus(o);
       item.onpointerleave = () => focus(null);
-      item.onclick = () => {
-        if (scopes.at(-1) === o) { enter(scopes.at(-2) ?? null); return; }
-        const chain = [];
-        for (let p = parents.get(o); p; p = parents.get(p)) chain.unshift(p);
-        scopes = chain.filter(p => visible.includes(p)); enter(o);
-      };
+      item.onclick = () => scopes.at(-1) === o ? enter(scopes.at(-2) ?? null) : open(o);
       return item;
     }));
   }
@@ -364,6 +359,12 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     }
   }
   const hasChildren = o => [...parents.values()].includes(o);
+  // Drill straight into any object, however deep, through its ancestors.
+  function open(o) {
+    const chain = [];
+    for (let p = parents.get(o); p; p = parents.get(p)) chain.unshift(p);
+    scopes = chain.filter(p => visible.includes(p)); enter(o);
+  }
   function enter(o) {
     const index = scopes.indexOf(o);
     scopes = o ? (index >= 0 ? scopes.slice(0,index+1) : [...scopes,o]) : [];
@@ -482,7 +483,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
     }
   }
   return {
-    layer, tools, rail, parentOf: o => parents.get(o) ?? null, primary: [up, splitting], focus, refresh, inkOf, childrenOf,
+    layer, tools, rail, open: o => visible.includes(o) && (open(o), true), parentOf: o => parents.get(o) ?? null, primary: [up, splitting], focus, refresh, inkOf, childrenOf,
     setPage(current,evidence,selection) {
       const scale = ctx.getTransform().a;
       pageWidth = canvas.width / scale; pageHeight = canvas.height / scale;

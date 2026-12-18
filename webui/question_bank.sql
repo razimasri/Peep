@@ -449,6 +449,22 @@ CREATE TABLE derivation_input (
     PRIMARY KEY (run_id, part_id, input_role)
 ) STRICT;
 
+-- A person's interpretation of extracted questions, made in the debugger as
+-- corrections against one extraction run. Kept as evidence of extraction pain
+-- points for later (LLM) extraction; it changes no revision. The derivation
+-- run is producer_kind 'human' and dates it.
+CREATE TABLE human_correction (
+    id INTEGER PRIMARY KEY,
+    derivation_run_id INTEGER NOT NULL UNIQUE REFERENCES derivation_run(id),
+    document_id INTEGER NOT NULL REFERENCES document(id),
+    extraction_run_id INTEGER REFERENCES extraction_run(id),
+    question_revision_id INTEGER REFERENCES question_revision(id),
+    report TEXT NOT NULL,
+    corrections_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(corrections_json))
+) STRICT;
+CREATE INDEX human_correction_revision ON human_correction(question_revision_id);
+CREATE INDEX human_correction_document ON human_correction(document_id);
+
 CREATE TABLE part_syllabus_tag (
     id INTEGER PRIMARY KEY,
     part_id INTEGER NOT NULL REFERENCES question_part(id),

@@ -53,6 +53,144 @@ export function contentLines(lines) {
     }),
   );
 }
+// A stacked fraction: a short numerator and denominator centred over each other
+// beside a text row whose baseline runs between them. Replace the pair with one
+// line on that row, so it reads in place and belongs to the row's part.
+const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉";
+const mainSpan = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+function fractionPiece(line) {
+  const base = mainSpan(line);
+  let text = "", latex = "";
+  for (const span of line.spans) {
+    const value = (span.decoded_text ?? span.text).trim();
+    if (!value) continue;
+    const drop = (span.origin[1] - base.origin[1]) / base.size;
+    if (span.size < base.size * 0.85 && Math.abs(drop) >= 0.12) {
+      text += drop > 0 && /^\d+$/.test(value)
+        ? Array.from(value, (d) => subscriptDigits[d]).join("") : value;
+      latex += (drop > 0 ? "_{" : "^{") + value + "}";
+    } else {
+      text += value;
+      latex += value;
+    }
+  }
+  return [text, latex];
+}
+export function stackFractions(lines, bars = []) {
+  const entries = Object.entries(lines),
+    short = entries.filter(
+      ([, line]) =>
+        line.bbox[2] - line.bbox[0] <= 40 &&
+        line.text.trim().length <= 8 &&
+        !/[.…]{3}/.test(line.text),
+    );
+  const used = new Set();
+  for (const [topKey, top] of short) {
+    if (used.has(topKey)) continue;
+    const size = mainSpan(top).size,
+      topBase = mainSpan(top).origin[1],
+      cx = (top.bbox[0] + top.bbox[2]) / 2;
+    const below = short.find(
+      ([key, line]) =>
+        key !== topKey &&
+        !used.has(key) &&
+        Math.abs((line.bbox[0] + line.bbox[2]) / 2 - cx) <= 3 &&
+        mainSpan(line).origin[1] - topBase >= size * 0.9 &&
+        mainSpan(line).origin[1] - topBase <= size * 2,
+    );
+    if (!below) continue;
+    const [bottomKey, bottom] = below,
+      bottomBase = mainSpan(bottom).origin[1],
+      pieces = union([top.bbox, bottom.bbox]);
+    // The drawn bar between them is what makes it a fraction.
+    const bar = bars.find((rule) => {
+      const y = (rule[1] + rule[3]) / 2;
+      return (
+        y > topBase && y < bottomBase - size * 0.5 &&
+        rule[0] <= cx && cx <= rule[2] &&
+        rule[2] - rule[0] <= (pieces[2] - pieces[0]) * 2 + 6
+      );
+    });
+    if (!bar) continue;
+    const box = union([pieces, bar]);
+    // Full-size pieces that fill the bar on their own: no superscript taken
+    // as a denominator, and no numerator or denominator split into pieces.
+    const rowSize = (line) => mainSpan(line).size;
+    if (
+      bar[0] > pieces[0] + 3 && bar[2] < pieces[2] - 3 ||
+      Math.min(top.bbox[2] - top.bbox[0], bottom.bbox[2] - bottom.bbox[0]) <
+        (bar[2] - bar[0]) * 0.25 - 2 ||
+      entries.some(
+        ([key, line]) =>
+          key !== topKey && key !== bottomKey &&
+          line.bbox[0] < bar[2] && line.bbox[2] > bar[0] &&
+          line.bbox[1] < box[3] && line.bbox[3] > box[1] &&
+          (line.bbox[2] - line.bbox[0]) < (bar[2] - bar[0]) + 4,
+      )
+    )
+      continue;
+    const sizes = [rowSize(top), rowSize(bottom)];
+    const row = entries.find(([key, line]) => {
+      if (key === topKey || key === bottomKey) return false;
+      const baseline = mainSpan(line).origin[1],
+        gap = Math.max(box[0] - line.bbox[2], line.bbox[0] - box[2]);
+      return baseline > topBase && baseline < bottomBase && gap >= -1 && gap <= 8;
+    });
+    if (!row || sizes.some((value) => value < rowSize(row[1]) * 0.9)) continue;
+    const [numerator, numeratorLatex] = fractionPiece(top),
+      [denominator, denominatorLatex] = fractionPiece(bottom);
+    if (!numeratorLatex || !denominatorLatex) continue;
+    const text = numerator + "/" + denominator,
+      rowBox = row[1].bbox,
+      span = mainSpan(top);
+    lines[topKey] = {
+      ...top,
+      text,
+      bbox: [box[0], rowBox[1], box[2], rowBox[3]],
+      spans: [{ ...span, text, decoded_text: text,
+        origin: [box[0], mainSpan(row[1]).origin[1]], bbox: box }],
+      fraction: {
+        latex: "\\frac{" + numeratorLatex + "}{" + denominatorLatex + "}",
+        box,
+        font_family: span.font,
+        font_size: span.size,
+      },
+    };
+    delete lines[bottomKey];
+    used.add(topKey).add(bottomKey);
+  }
+  return lines;
+}
+// Text printed on a dotted answer line is a filled-in example, not a space to
+// answer: read the row (prompt, value, unit) as one sentence.
+function filledAnswers(blocks, text) {
+  for (const space of blocks.filter(
+    (block) => block.kind === "response_space" && block.response_shape !== "box",
+  )) {
+    const [x0, y0, x1, y1] = space.box,
+      height = y1 - y0;
+    const value = blocks.find(
+      (block) =>
+        block.kind === "text" &&
+        !block.lines.some((line) => space.lines.includes(line)) &&
+        (text.get(block) ?? "").trim().length <= 16 &&
+        block.box[0] >= x0 - 2 && block.box[2] <= x1 + 2 &&
+        Math.min(block.box[3], y1) - Math.max(block.box[1], y0) >= height * 0.3,
+    );
+    if (!value) continue;
+    const row = (block) =>
+      block.kind === "text" && block !== value &&
+      Math.abs((block.box[1] + block.box[3]) / 2 - (y0 + y1) / 2) <= height / 2;
+    const prompt = blocks.find((block) => row(block) && Math.abs(x0 - block.box[2]) <= 8),
+      unit = blocks.find((block) => row(block) && Math.abs(block.box[0] - x1) <= 8);
+    const pieces = [prompt, value, unit].filter(Boolean),
+      kept = pieces[0];
+    text.set(kept, pieces.map((block) => (text.get(block) ?? "").trim()).join(" "));
+    kept.box = union([...pieces.map((block) => block.box), space.box]);
+    kept.lines = [...new Set(pieces.flatMap((block) => block.lines))];
+    for (const block of [space, ...pieces.slice(1)]) blocks.splice(blocks.indexOf(block), 1);
+  }
+}
 export function referencePage(data) {
   const lines = Object.values(data.lines);
   for (const line of lines) {
@@ -244,7 +382,7 @@ export class WrittenLayout {
     return this.parts.get(JSON.stringify([this.question, this.path]));
   }
   page(number, source, margin = null) {
-    const data = { ...source, lines: contentLines(source.lines) };
+    const data = { ...source, lines: stackFractions(contentLines(source.lines), source.bars) };
     const boundaries = [[48, this.current() ?? null]];
     const heading = margin === null ? splitExaminerHeading(data) : new Set();
     const footer = Math.min(
@@ -352,8 +490,22 @@ export class WrittenLayout {
         if (!part.blocks.has(number)) part.blocks.set(number, []);
         part.blocks.get(number).push(block);
         part.text_overrides.set(block, value);
+        if (line.fraction && value === line.text) {
+          block.box = line.fraction.box;
+          part.formulas.set(block, [{
+            start: 0,
+            end: value.length,
+            latex: line.fraction.latex,
+            box: line.fraction.box,
+            font_family: line.fraction.font_family,
+            font_size: line.fraction.font_size,
+            bounds_evidence: "line_boxes",
+          }]);
+        }
       }
     }
+    for (const part of this.parts.values())
+      if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
     return { boundaries, lines };
   }
   snapshot() {
