@@ -55,7 +55,7 @@ function savedRegions(revision) {
   return { pages, missing };
 }
 
-export function pdfjsInspection(file, initialPage, revision = null, { readAsset = null, saveCorrections = null } = {}) {
+export function pdfjsInspection(file, initialPage, revision = null, { readAsset = null, saveCorrections = null, roleSet = "question_paper" } = {}) {
   if (!developerMode) throw new Error("Enable developer mode in Settings to inspect extraction evidence.");
   const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
@@ -134,7 +134,7 @@ export function pdfjsInspection(file, initialPage, revision = null, { readAsset 
     // Without developer tools the page always shows the question overlay.
     if (!on && layer.value !== "inspect") { layer.value = "inspect"; draw(); }
     else if (evidence) draw();
-  });
+  }, { roleSet });
   const toggleAll = document.createElement("button");
   toggleAll.type = "button"; toggleAll.hidden = true;
   toggleAll.onclick = () => {

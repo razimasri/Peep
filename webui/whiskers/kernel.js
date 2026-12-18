@@ -23,7 +23,7 @@ import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
 // Blocks shown as captured artwork rather than as text.
 const artworkKinds = ["figure", "graph", "matching"];
-import { extractScheme } from "./mark-scheme.js";
+import { readScheme } from "./mark-scheme.js";
 import { mcqExpressions } from "./mcq-math.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
@@ -67,7 +67,7 @@ export async function reconstructDocument(
       onProgress(number, document.pageCount);
       const page = await document.page(number);
       try {
-        evidence.push(page.evidence.pageText);
+        evidence.push({ pageText: page.evidence.pageText, tables: page.tables() });
         for (const issue of page.evidence.missing) missing.add(issue);
       } finally {
         document.release(number);
@@ -80,9 +80,9 @@ export async function reconstructDocument(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: extractScheme(evidence, options.question_structure ?? []),
+      mark_scheme: readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
-      not_extracted: ["persistent scheme alignment", "database publication"],
+      not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };
   }
   for (let number = 1; number <= document.pageCount; number++) {

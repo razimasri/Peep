@@ -1,0 +1,510 @@
+// Geometry-first mark-scheme reading (component scheme_layout).
+//
+// The modern Cambridge scheme template is shared by IGCSE, O Level and AS & A
+// Level: a ruled Question | Answer | Marks [| Guidance/Notes] grid, preceded by
+// generic marking principles, annotation legends and, for levels-marked
+// components, level-descriptor tables. What differs is the marking model, not
+// the qualification, so one reader serves both and records the model it saw:
+//
+//   point     — marking points with codes (M1, A1, B1, DM1…) or scalar marks,
+//               one anchor per line of the Marks column (maths, sciences, CS)
+//   levels    — a single scalar cap with indicative content, marked against
+//               level-descriptor bands (humanities, languages, extended answers)
+//   choice    — one-mark A–D keys (multiple choice)
+//
+// Column boundaries come from the ruled grid (the vertical rules that cross the
+// header row), as the question-paper extractor's tables do, never from filenames
+// or syllabus codes. Every non-blank span is owned by exactly one cell or left
+// unassigned; nothing is dropped. Scores are not inferred: a group maximum is set
+// only from a printed total or a single scalar. Regions are kept in unrotated
+// PDF points (the debugger's coordinate system) beside reading coordinates.
+import { union } from "./geometry.js";
+
+const headerNames = [
+  ["question", /^Questions?$/i],
+  ["answer", /^(Answers?|Indicative content|Mark scheme|Expected answers?)$/i],
+  ["marks", /^Marks?$/i],
+  ["guidance", /^(Guidance|Notes?|Partial Marks|Additional [Gg]uidance|Marking guidance|Comments?|Rationale)$/i],
+];
+const labelPattern = /^\d{1,2}(?:\s*\([a-z]{1,4}\))*$/i;
+// One allocation token: M1, A1, B2, *M1, DM1, B1FT, A1ft, SC1, C1, 1, 2, [1], 1–3.
+const codePattern = /^\[?(\*?D?)([MABCSE]|SC)(\d+)(FT|ft|f\.t\.|dep)?\]?$/;
+const scalarPattern = /^\[?(\d{1,2})\]?$/;
+const rangePattern = /^(\d{1,2})\s*[–-]\s*(\d{1,2})$/;
+
+// Reading-orientation mapping for one page. Evidence coordinates are unrotated
+// PDF points; page width/height already reflect the displayed orientation.
+export function readingFrame(data) {
+  const rotation = (((data.rotation ?? 0) % 360) + 360) % 360;
+  const point = ([x, y]) =>
+    rotation === 90 ? [data.height - y, x]
+      : rotation === 180 ? [data.width - x, data.height - y]
+        : rotation === 270 ? [y, data.width - x] : [x, y];
+  const box = (b) => {
+    const [ax, ay] = point([b[0], b[1]]), [cx, cy] = point([b[2], b[3]]);
+    return [Math.min(ax, cx), Math.min(ay, cy), Math.max(ax, cx), Math.max(ay, cy)];
+  };
+  const swap = rotation === 90 || rotation === 270;
+  return { rotation, box, width: swap ? data.height : data.width, height: swap ? data.width : data.height };
+}
+
+// Non-blank spans in reading coordinates, each remembering its source.
+function fragments(data, frame) {
+  const result = [];
+  for (const [line, value] of Object.entries(data.lines)) {
+    value.spans.forEach((span, index) => {
+      const text = (span.decoded_text ?? span.text ?? "").replace(/\s+/g, " ");
+      if (!text.trim()) return;
+      result.push({
+        line, span: index, text, raw: span.bbox, box: frame.box(span.bbox),
+        size: span.size ?? 10, bold: /bold|black|heavy/i.test(span.font ?? ""),
+      });
+    });
+  }
+  return result;
+}
+
+// Spans to text in reading order: baseline clusters, then left to right.
+export function fragmentText(items) {
+  const sorted = [...items].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
+  const rows = [];
+  for (const item of sorted) {
+    const mid = (item.box[1] + item.box[3]) / 2;
+    const row = rows.find((r) => Math.abs(r.mid - mid) < Math.max(2.5, 0.45 * item.size));
+    if (row) row.items.push(item);
+    else rows.push({ mid, items: [item] });
+  }
+  return rows
+    .sort((a, b) => a.mid - b.mid)
+    .map(({ items: row }) => {
+      row.sort((a, b) => a.box[0] - b.box[0]);
+      let text = "";
+      row.forEach((item, i) => {
+        const gap = i ? item.box[0] - row[i - 1].box[2] : 0;
+        text += (i && gap > 0.2 * item.size && !/\s$/.test(text) && !/^\s/.test(item.text) ? " " : "") + item.text;
+      });
+      return text.replace(/ {2,}/g, " ").trim();
+    })
+    .join("\n")
+    .trim();
+}
+
+// Header sets on one baseline: Question … Answer … Marks [… Guidance].
+function headerSets(items) {
+  const named = items
+    .map((item) => ({ item, name: headerNames.find(([, re]) => re.test(item.text.trim()))?.[0] }))
+    .filter((h) => h.name);
+  const sets = [];
+  for (const start of named.filter((h) => h.name === "question")) {
+    const y = (start.item.box[1] + start.item.box[3]) / 2;
+    const peers = named
+      .filter((h) => Math.abs((h.item.box[1] + h.item.box[3]) / 2 - y) < 4 && h.item.box[0] >= start.item.box[0])
+      .sort((a, b) => a.item.box[0] - b.item.box[0]);
+    const set = [start];
+    for (const peer of peers.slice(1)) {
+      if (peer.name === "question") break;
+      if (!set.some((h) => h.name === peer.name)) set.push(peer);
+    }
+    const names = set.map((h) => h.name);
+    if (names[1] === "answer" && names[2] === "marks") sets.push(set);
+  }
+  return sets;
+}
+
+// Column intervals from vertical rules crossing the header row. Without rules,
+// boundaries fall halfway between neighbouring header words.
+function columnsFor(set, edges, frame) {
+  const top = Math.min(...set.map((h) => h.item.box[1])),
+    bottom = Math.max(...set.map((h) => h.item.box[3])),
+    mid = (top + bottom) / 2;
+  const xs = edges
+    .filter((b) => b.vertical && b[1] <= mid + 2 && b[3] >= mid - 2)
+    .map((b) => (b[0] + b[2]) / 2)
+    .sort((a, b) => a - b);
+  const ruled = xs.length >= set.length;
+  return {
+    ruled,
+    top,
+    columns: set.map((h, i) => {
+      const [x0, , x1] = h.item.box;
+      const prev = set[i - 1]?.item.box, next = set[i + 1]?.item.box;
+      const left = ruled ? Math.max(-Infinity, ...xs.filter((x) => x <= x0 + 1))
+        : prev ? (prev[2] + x0) / 2 : -Infinity;
+      const right = ruled ? Math.min(Infinity, ...xs.filter((x) => x >= x1 - 1))
+        : next ? (x1 + next[0]) / 2 : Infinity;
+      return { name: h.name, left: i === 0 && !Number.isFinite(left) ? x0 - 40 : left, right, header: h.item };
+    }),
+  };
+}
+
+// Bottom of the grid that starts at the header: the lowest horizontal rule
+// spanning the columns, else the page's content bottom.
+function gridBottom(layout, edges, frame) {
+  const left = layout.columns[0].left, right = layout.columns.at(-1).right;
+  const width = Number.isFinite(right - left) ? right - left : 0;
+  const ys = edges
+    .filter((b) => !b.vertical)
+    .filter((b) => b[1] > layout.top && (!width || b[2] - b[0] > 0.6 * width))
+    .map((b) => b[3]);
+  return ys.length ? Math.max(...ys) + 1 : frame.height * 0.93;
+}
+
+function columnOf(layout, item) {
+  const x = item.box[0] + Math.min(4, (item.box[2] - item.box[0]) / 2);
+  const inside = layout.columns.find((c) => x >= c.left - 1 && x < c.right);
+  if (inside) return inside.name;
+  return layout.columns.reduce((best, c) =>
+    Math.min(Math.abs(c.left - x), Math.abs(c.right - x)) < Math.min(Math.abs(best.left - x), Math.abs(best.right - x)) ? c : best,
+  ).name;
+}
+
+// Parse one Marks-column line into allocation tokens.
+export function parseAllocation(text) {
+  const tokens = text.trim().split(/[\s,]+/).filter(Boolean);
+  const parsed = tokens.map((token) => {
+    let m = token.match(codePattern);
+    if (m) {
+      const code = m[2];
+      return {
+        text: token, kind: code === "SC" ? "special_case" : { M: "method", A: "accuracy", B: "independent", C: "communication", S: "special_case", E: "explanation" }[code],
+        code, value: Number(m[3]),
+        dependent: m[1].includes("D") || m[1].includes("*") || m[4] === "dep", star: m[1].includes("*"),
+        follow_through: !!m[4] && m[4] !== "dep",
+      };
+    }
+    m = token.match(scalarPattern);
+    if (m) return { text: token, kind: "scalar", value: Number(m[1]) };
+    m = token.match(rangePattern);
+    if (m) return { text: token, kind: "range", min: Number(m[1]), max: Number(m[2]) };
+    return { text: token, kind: "text" };
+  });
+  return parsed.some((t) => t.kind !== "text") ? parsed : [{ text: text.trim(), kind: "text" }];
+}
+
+// A Marks cell can be merged with its neighbour in one PDF span ("2 Only award
+// the first two…"). Split a leading allocation off; the rest goes right.
+function splitMerged(item, layout) {
+  const marks = layout.columns.find((c) => c.name === "marks");
+  if (!marks || item.box[2] <= marks.right + 4 || columnOf(layout, item) !== "marks") return [item];
+  const m = item.text.match(/^\s*((?:\*?D?[MABC]\d+(?:FT|ft)?|SC\d+|\d{1,2})(?:\s+(?:\*?D?[MABC]\d+(?:FT|ft)?|\d{1,2}))*)\s+(\S.*)$/);
+  if (!m) return [item];
+  const share = m[1].length / item.text.length, w = item.box[2] - item.box[0];
+  const cut = item.box[0] + Math.max(w * share, marks.right - item.box[0] - 1);
+  return [
+    { ...item, text: m[1], box: [item.box[0], item.box[1], Math.min(cut, marks.right - 1), item.box[3]], split: "allocation" },
+    { ...item, text: m[2], box: [Math.max(cut, marks.right + 1), item.box[1], item.box[2], item.box[3]], split: "rest", column: layout.columns.find((c) => c.left >= marks.right - 1)?.name },
+  ];
+}
+
+const alternativePattern = /^(Alternative|Alt\.?|Method \d|Way \d|OR\b.*method)/i;
+
+// Marking points: one anchor per Marks-column line; answer and guidance text
+// joins the last anchor at or above it (text above the first anchor joins it).
+function markingPoints(cells) {
+  const anchors = [];
+  for (const row of rowsOf(cells.marks)) anchors.push({ y: row.top, items: row.items, allocation: parseAllocation(fragmentText(row.items)) });
+  const alternatives = [];
+  for (const row of rowsOf(cells.answer))
+    if (row.items.every((i) => i.bold) && alternativePattern.test(fragmentText(row.items)))
+      alternatives.push({ y: row.top, text: fragmentText(row.items), items: row.items });
+  const points = anchors.map((a) => ({ ...a, answer: [], guidance: [] }));
+  const altItems = new Set(alternatives.flatMap((a) => a.items));
+  const pointFor = (y) => {
+    let chosen = points[0];
+    for (const p of points) if (p.y <= y + 3) chosen = p;
+    return chosen;
+  };
+  for (const name of ["answer", "guidance"])
+    for (const item of cells[name] ?? []) {
+      if (altItems.has(item)) continue;
+      const p = pointFor((item.box[1] + item.box[3]) / 2);
+      if (p) p[name].push(item);
+    }
+  // Text with no Marks line at all still belongs to the group.
+  if (!points.length) {
+    const answer = (cells.answer ?? []).filter((i) => !altItems.has(i)), guidance = cells.guidance ?? [];
+    if (answer.length || guidance.length) points.push({ y: -Infinity, allocation: [], items: [], answer, guidance });
+  }
+  return {
+    points: points.map((p) => ({
+      allocation: p.allocation,
+      allocation_text: fragmentText(p.items),
+      answer: fragmentText(p.answer),
+      guidance: fragmentText(p.guidance),
+      alternative: alternatives.filter((a) => a.y < p.y).length,
+      items: { marks: p.items, answer: p.answer, guidance: p.guidance },
+    })),
+    alternatives,
+  };
+}
+
+// Items grouped into visual rows (for Marks anchors and headings).
+function rowsOf(items = []) {
+  const rows = [];
+  for (const item of [...items].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])) {
+    const mid = (item.box[1] + item.box[3]) / 2;
+    const row = rows.find((r) => Math.abs(r.mid - mid) < Math.max(2.5, 0.45 * item.size));
+    if (row) row.items.push(item);
+    else rows.push({ mid, top: item.box[1], items: [item] });
+  }
+  return rows.sort((a, b) => a.mid - b.mid);
+}
+
+function regionsOf(items, page) {
+  const byLine = new Map();
+  for (const item of items) {
+    const key = item.line;
+    byLine.set(key, byLine.has(key) ? union([byLine.get(key), item.raw]) : item.raw);
+  }
+  return items.length ? [{ page, box: union([...byLine.values()]) }] : [];
+}
+
+// Classify a group from its points. Never sums codes into a maximum.
+function interpret(group) {
+  const points = group.points;
+  const tokens = points.flatMap((p) => p.allocation);
+  const coded = tokens.some((t) => ["method", "accuracy", "independent", "communication", "explanation", "special_case"].includes(t.kind));
+  let total = null, totalPoint = null;
+  const last = points.at(-1);
+  if (last && !last.answer && !last.guidance && last.allocation.length === 1 && last.allocation[0].kind === "scalar" && points.length > 1) {
+    total = last.allocation[0].value; totalPoint = last;
+  }
+  const scoring = points.filter((p) => p !== totalPoint);
+  let model = "point";
+  const scalars = scoring.flatMap((p) => p.allocation).filter((t) => t.kind === "scalar");
+  if (scoring.length === 1 && scalars.length === 1 && scoring[0].allocation.length === 1) {
+    const answer = scoring[0].answer;
+    model = /^[A-D]$/.test(answer) && scalars[0].value === 1 && !scoring[0].guidance ? "choice" : scalars[0].value >= 6 && !coded ? "levels" : "point";
+  }
+  const maximum = total ?? (scoring.length === 1 && scalars.length === 1 && scoring[0].allocation.length === 1 ? scalars[0].value : null);
+  const scalarSum = !coded && scalars.length > 1 && scalars.length === scoring.flatMap((p) => p.allocation).length
+    ? scalars.reduce((n, t) => n + t.value, 0) : null;
+  return { model, total, totalPoint, scoring, maximum, scalarSum, coded };
+}
+
+// Read one page's marking table rows. Returns label groups (possibly continuing
+// a group from the previous page) and the fragments it owns.
+function readTablePage(pageIndex, data, frame, items, edges, layout, limit = Infinity) {
+  const bottom = Math.min(gridBottom(layout, edges, frame), limit);
+  const headerItems = new Set(layout.columns.map((c) => c.header));
+  const body = [];
+  for (const item of items) {
+    if (headerItems.has(item)) continue;
+    if (item.box[1] < layout.top - 1 || item.box[1] > bottom) continue;
+    const left = layout.columns[0].left, right = layout.columns.at(-1).right;
+    if (item.box[2] < left - 2 || item.box[0] > right + 2) continue;
+    for (const piece of splitMerged(item, layout)) body.push({ ...piece, column: piece.column ?? columnOf(layout, piece) });
+  }
+  // Group starts: question-column rows whose text is a printed label.
+  const labelRows = rowsOf(body.filter((i) => i.column === "question"))
+    .map((row) => ({ ...row, text: fragmentText(row.items).replace(/\s+/g, "") }));
+  const starts = [];
+  for (const row of labelRows) {
+    if (labelPattern.test(row.text)) starts.push(row);
+    else if (starts.length && Math.abs(row.top - starts.at(-1).top) < 30 && labelPattern.test(starts.at(-1).text + row.text)) {
+      // A long label wrapped onto a second line: 1(c) / (ii).
+      starts.at(-1).text += row.text; starts.at(-1).items.push(...row.items);
+    }
+  }
+  const groups = [];
+  const bands = [{ top: layout.top, label: null, items: [] }, ...starts.map((s) => ({ top: s.top - 2, label: s.text, labelItems: s.items, items: [] }))];
+  for (const item of body) {
+    const y = (item.box[1] + item.box[3]) / 2;
+    let band = bands[0];
+    for (const b of bands) if (b.top <= y) band = b;
+    band.items.push(item);
+  }
+  for (const band of bands) {
+    const content = band.items.filter((i) => !(band.labelItems ?? []).includes(i));
+    if (!band.label && !content.some((i) => i.column !== "question")) continue;
+    const cells = {};
+    for (const item of content) (cells[item.column] ??= []).push(item);
+    groups.push({ page_index: pageIndex, label: band.label, continuation: !band.label, cells, labelItems: band.labelItems ?? [], items: band.items });
+  }
+  return { groups, owned: body, bottom };
+}
+
+// Level-descriptor tables: rows "Level n | descriptor | a–b". Read from the
+// ruled grid's cells so wrapped descriptors stay in their row.
+function levelTables(pageIndex, items, tables, frame) {
+  const result = [], owned = new Set();
+  const inCell = (cell) => items.filter((i) => {
+    const x = (i.box[0] + i.box[2]) / 2, y = (i.box[1] + i.box[3]) / 2;
+    return x >= cell[0] && x <= cell[2] && y >= cell[1] && y <= cell[3];
+  });
+  const inCellText = (cell) => fragmentText(inCell(cell));
+  for (const table of tables) {
+    const bands = [];
+    // Rows in reading coordinates: cells sharing a top edge, left to right.
+    const rows = [];
+    for (const cell of table.cells.map((c) => frame.box(c)).sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
+      const row = rows.find((r) => Math.abs(r[0][1] - cell[1]) < 2 && Math.abs(r[0][3] - cell[3]) < 2);
+      if (row) row.push(cell); else rows.push([cell]);
+    }
+    let levelColumn = false;
+    for (const row of rows) {
+      const cells = row.sort((a, b) => a[0] - b[0]).filter((c) => inCellText(c));
+      if (cells.length < 2) continue;
+      if (/^Level$/i.test(inCellText(cells[0]))) { levelColumn = true; continue; }
+      const first = inCell(cells[0]), last = inCell(cells.at(-1));
+      const level = fragmentText(first).match(levelColumn ? /^(?:Level|Band|L)?\s*(\d+)$/i : /^(?:Level|Band|L)\s*(\d+)\b/i);
+      const range = fragmentText(last).match(/^(\d{1,2})(?:\s*[–-]\s*(\d{1,2}))?(?:\s*marks?)?$/i);
+      if (!level || !range) continue;
+      const middle = cells.slice(1, -1).flatMap(inCell);
+      bands.push({
+        level: Number(level[1]), min: Number(range[1]), max: Number(range[2] ?? range[1]),
+        descriptor: fragmentText(middle.length ? middle : first.filter((i) => !/^(Level|Band)/i.test(i.text.trim()))),
+        items: [...first, ...middle, ...last],
+      });
+    }
+    if (!bands.length) continue;
+    // The heading is the bold text just above the grid (not its header row),
+    // e.g. "Marking criteria for Section A Question 1(a)" or "AO1 – …".
+    const top = frame.box(table.bbox)[1];
+    const heading = rowsOf(items.filter((i) => i.bold && i.box[3] <= top + 1 && i.box[1] > top - 80 &&
+        !/^(PUBLISHED|Table [A-Z])$/i.test(i.text.trim())))
+      .slice(-2).map((r) => fragmentText(r.items)).join(" ");
+    for (const band of bands) for (const item of band.items) owned.add(item);
+    result.push({
+      page_index: pageIndex, heading,
+      scope: questionScope(heading),
+      top,
+      bands: bands.map(({ items: bandItems, ...band }) => ({ ...band, regions: regionsOf(bandItems, pageIndex) })),
+    });
+  }
+  return { levels: result, owned };
+}
+
+// "Question 1(a)", "Questions 2, 3 and 4" → ["1(a)"], ["2", "3", "4"].
+export function questionScope(text) {
+  const result = [];
+  for (const m of text.matchAll(/Questions?\s+((?:\d+(?:\([a-z]+\))*(?:\s*(?:,|and|&|or|–|-)\s*(?:Questions?\s+)?)?)+)/gi))
+    result.push(...m[1].match(/\d+(?:\([a-z]+\))*/gi));
+  return [...new Set(result)];
+}
+
+function pageKind(index, text, hasTable, hasLevels) {
+  if (index === 0) return "cover";
+  if (hasTable) return "marking_table";
+  if (hasLevels) return "level_descriptors";
+  if (/MARKING PRINCIPLE|Marking Principles|marking principles/.test(text)) return "principles";
+  if (/\bAnnotations?\b/.test(text) && /\bMeaning\b/.test(text)) return "annotations";
+  return "guidance";
+}
+
+// evidence: [{ pageText, tables }] per page (tables = findTables result).
+export function readSchemeLayout(evidence) {
+  const groups = [], levels = [], pages = [], ownedKeys = new Set(), issues = [];
+  evidence.forEach(({ pageText: data, tables }, pageIndex) => {
+    const frame = readingFrame(data);
+    const items = fragments(data, frame);
+    // Rules in reading coordinates; orientation is judged after rotation.
+    const edges = (tables?.edges ?? []).map((e) => {
+      const b = frame.box([e.x0, e.top, e.x1, e.bottom]);
+      b.vertical = b[3] - b[1] > b[2] - b[0];
+      return b;
+    });
+    const sets = headerSets(items).sort((a, b) => a[0].item.box[1] - b[0].item.box[1]);
+    const owned = [];
+    sets.forEach((set, index) => {
+      const layout = columnsFor(set, edges, frame);
+      if (!layout.ruled) issues.push({ page_index: pageIndex, reason: "Marking table without ruled columns; header-word boundaries used" });
+      // A second header on the page starts a new grid: the first stops above it.
+      const next = sets.slice(index + 1).find((other) => other[0].item.box[1] > layout.top + 5);
+      const page = readTablePage(pageIndex, data, frame, items, edges, layout, next ? next[0].item.box[1] - 1 : Infinity);
+      groups.push(...page.groups.map((g) => ({ ...g, layout })));
+      owned.push(...page.owned);
+    });
+    const key = (i) => JSON.stringify([pageIndex, i.line, i.span]);
+    const inTable = new Set(owned.map(key));
+    const level = levelTables(pageIndex, items.filter((i) => !inTable.has(key(i))), tables?.tables ?? [], frame);
+    levels.push(...level.levels);
+    for (const item of [...owned, ...level.owned]) ownedKeys.add(key(item));
+    const text = items.map((i) => i.text).join(" ");
+    pages.push({ page_index: pageIndex, kind: pageKind(pageIndex, text, sets.length > 0, level.levels.length > 0), reading: { width: frame.width, height: frame.height, rotation: frame.rotation } });
+  });
+  // A level table continued at the top of the next page carries on its bands
+  // (the next level down) and inherits the heading and scope.
+  const levelSchemes = [];
+  for (const table of levels) {
+    const previous = levelSchemes.at(-1);
+    if (previous && table.page_index === previous.pages.at(-1) + 1 && table.bands[0].level === previous.bands.at(-1).level - 1 &&
+        (!table.heading || table.heading === previous.heading || !table.scope.length)) {
+      previous.bands.push(...table.bands); previous.pages.push(table.page_index);
+      continue;
+    }
+    const { top, page_index, ...rest } = table;
+    void top;
+    levelSchemes.push({ ...rest, page_index, pages: [page_index] });
+  }
+  // Join continuation groups (rows without a label, usually after a page
+  // break) to the preceding labelled group; keep where they came from.
+  const merged = [];
+  for (const group of groups) {
+    if (group.continuation && merged.length) {
+      const target = merged.at(-1);
+      target.parts.push(group);
+      continue;
+    }
+    // Cambridge reprints the label on each page a long answer spans.
+    const previous = merged.at(-1);
+    if (previous && previous.label === group.label && group.page_index > previous.parts.at(-1).page_index &&
+        group.page_index - previous.parts.at(-1).page_index <= 1) {
+      previous.parts.push(group);
+      continue;
+    }
+    if (group.continuation) {
+      issues.push({ page_index: group.page_index, reason: "Marking rows before the first printed label" });
+      continue;
+    }
+    merged.push({ label: group.label, parts: [group] });
+  }
+  const entries = merged.map(({ label, parts }) => {
+    const cells = {};
+    for (const part of parts) for (const [name, list] of Object.entries(part.cells)) (cells[name] ??= []).push(...list.map((i) => ({ ...i, box: [i.box[0], i.box[1] + 10000 * (part.page_index - parts[0].page_index), i.box[2], i.box[3] + 10000 * (part.page_index - parts[0].page_index)], page: part.page_index })));
+    const { points, alternatives } = markingPoints(cells);
+    const verdict = interpret({ points });
+    const text = points.map((p) => p.answer + "\n" + p.guidance).join("\n");
+    // Levels-marked: an uncoded cap of 6+ whose text or document uses levels.
+    if (verdict.model === "levels" && !/\bLevels?\b|\bL\d\b|\bAO\d\b/.test(text) && !levels.length) verdict.model = "point";
+    // Uncoded per-point scalars (sciences) are additive; record that origin.
+    let origin = verdict.total != null ? "printed_total" : verdict.maximum != null ? "single_allocation" : null;
+    if (verdict.maximum == null && verdict.scalarSum != null) { verdict.maximum = verdict.scalarSum; origin = "sum_of_scalar_points"; }
+    const pagesOf = (list) => [...new Set(list.map((i) => i.page))];
+    const regions = (list) => pagesOf(list).flatMap((p) => regionsOf(list.filter((i) => i.page === p), p));
+    const repeated = merged.filter((m) => m.label === label).length > 1;
+    return {
+      printed_label: label,
+      page_index: parts[0].page_index,
+      pages: [...new Set(parts.map((p) => p.page_index))],
+      model: verdict.model,
+      maximum_marks: verdict.maximum,
+      maximum_origin: origin,
+      printed_total: verdict.total,
+      answer_text: points.filter((p) => p !== verdict.totalPoint).map((p) => p.answer).filter(Boolean).join("\n"),
+      guidance_text: points.map((p) => p.guidance).filter(Boolean).join("\n") || null,
+      points: verdict.scoring.map((p) => ({
+        allocation_text: p.allocation_text, allocation: p.allocation, answer: p.answer, guidance: p.guidance || null,
+        alternative: p.alternative,
+        regions: { marks: regions(p.items.marks), answer: regions(p.items.answer), guidance: regions(p.items.guidance) },
+      })),
+      alternatives: alternatives.map((a) => ({ text: a.text, regions: regions(a.items) })),
+      label_regions: parts.flatMap((p) => regionsOf(p.labelItems, p.page_index)),
+      total_regions: verdict.totalPoint ? regions(verdict.totalPoint.items.marks) : [],
+      regions: regions(parts.flatMap((p) => p.items.map((i) => ({ ...i, page: p.page_index })))),
+      diagnostics: [
+        ...(verdict.scalarSum != null ? [{ kind: "scalar_points_sum", value: verdict.scalarSum }] : []),
+        ...(repeated ? [{ kind: "repeated_label" }] : []),
+        ...(points.some((p) => p.allocation.some((t) => t.kind === "text")) ? [{ kind: "unparsed_allocation" }] : []),
+        ...(!points.length ? [{ kind: "no_allocation" }] : []),
+      ],
+    };
+  });
+  const unassigned = evidence.map(({ pageText }, pageIndex) => ({
+    page_index: pageIndex,
+    line_ids: Object.entries(pageText.lines)
+      .filter(([id, line]) => line.spans.some((span, s) => (span.decoded_text ?? span.text ?? "").trim() && !ownedKeys.has(JSON.stringify([pageIndex, id, s]))))
+      .map(([id]) => id),
+  }));
+  return { entries, levels: levelSchemes, pages, unassigned, issues };
+}

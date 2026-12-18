@@ -5,6 +5,8 @@ import { contentLines } from "./written-layout.js";
 import { answerTableRows } from "./scheme-structure.js";
 import { columnEntries, outlineEntries } from "./scheme-fallbacks.js";
 import { markingCodeLegend, semanticRules } from "./scheme-semantics.js";
+import { readSchemeLayout } from "./scheme-layout.js";
+import { componentSnapshot } from "./versions.js";
 const labelPattern = /^\d+(?:\([a-zivx]+\))*$/i;
 const normalize = (line) =>
   line.spans
@@ -304,4 +306,50 @@ export function extractScheme(evidence, questionStructure = []) {
     unassigned,
     issues,
   };
+}
+
+// Scheme reading v0.1: the ruled-grid reader (scheme_layout) first; documents
+// without a recognised grid fall back to the ported legacy capture above.
+// pages: [{ pageText, tables }]. Schema 2 adds marking points, printed totals,
+// alternatives, level descriptors and page kinds to the schema 1 group contract.
+export function readScheme(pages, questionStructure = []) {
+  const evidence = pages.map((page) => page.pageText);
+  const layout = readSchemeLayout(pages);
+  const components = componentSnapshot("scheme");
+  if (!layout.entries.length) {
+    const legacy = extractScheme(evidence, questionStructure);
+    // Levels-only schemes (assessment-objective grids, no answer table) are
+    // captured as level schemes with their printed question scope.
+    const levelsOnly = !legacy.entries.length && layout.levels.length;
+    return { ...legacy, schema_version: 2, components, page_kinds: layout.pages, levels: layout.levels,
+      variant: levelsOnly ? "level_descriptors" : legacy.variant,
+      unassigned: levelsOnly ? layout.unassigned : legacy.unassigned,
+      issues: [...legacy.issues.filter((issue) => !levelsOnly || !/No supported/.test(issue.reason)), ...layout.issues] };
+  }
+  const legend = markingCodeLegend(evidence);
+  const entries = layout.entries.map((entry) => {
+    const unresolved = [];
+    if (entry.maximum_marks == null) unresolved.push("non_scalar_or_missing_mark_allocation");
+    if (entry.model === "point" && entry.points.length > 1) unresolved.push("marking_logic_not_interpreted");
+    const rules = {
+      schema_version: 2,
+      kind: entry.model === "choice" ? "choice" : "marking_group",
+      model: entry.model,
+      allocation_text: entry.points.map((p) => p.allocation_text).filter(Boolean).join("\n"),
+      unresolved,
+      source: { page_index: entry.page_index, pages: entry.pages, region_coordinates: "unrotated_page", method: "ruled_grid" },
+    };
+    if (entry.model === "choice") rules.correct_choice = entry.answer_text;
+    const result = { ...entry, rules };
+    rules.semantics = semanticRules(result, legend);
+    const targets = questionStructure.filter((part) => part.label === entry.printed_label);
+    rules.associations = targets.map((part) => ({ label: part.label, state: "proposed",
+      scope: questionStructure.some((other) => other.label.startsWith(entry.printed_label + "(")) ? "subtree" : "part" }));
+    return result;
+  });
+  const issues = [...layout.issues];
+  if (entries.some((entry) => entry.rules.unresolved.length))
+    issues.push({ reason: "Marking groups preserved; some scoring logic remains unresolved" });
+  return { schema_version: 2, variant: "ruled_table", components, entries, levels: layout.levels,
+    page_kinds: layout.pages, pages: evidence, unassigned: layout.unassigned, issues };
 }

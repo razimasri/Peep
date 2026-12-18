@@ -13,6 +13,32 @@ import { registrationMarks } from "./whiskers/geometry.js";
 // several parts and questions. A new run (re-extraction) starts afresh, so stale
 // block ids are never applied to new content. Nothing is written to the library.
 const stores = new Map();
+// Each document kind has its own reassignment set: plain names for people, keys
+// for reports. Mark schemes share the tool; only what a piece can be differs.
+// Structural keys (part, image, path) are object kinds, not choices in the editor.
+const roleSets = {
+  question_paper: {
+    roles: [
+      ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
+      ["table","Table"], ["figure","Picture"], ["choice_marker","Choice letter (A, B…)"],
+      ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
+      ["image","Image"], ["path","Drawn line"], ["other","Something else"],
+    ],
+    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
+  },
+  mark_scheme: {
+    roles: [
+      ["question_label","Question label (1(a)…)"], ["answer","Answer (creditworthy response)"],
+      ["mark_code","Mark allocation (M1, A1, B1, 2…)"], ["guidance","Guidance / notes"],
+      ["mark_total","Question total"], ["alternative","Alternative method heading"],
+      ["level_band","Level descriptor band"], ["general_guidance","General marking guidance"],
+      ["notation","Math & Science (notation)"], ["table","Table"], ["figure","Picture"], ["text","Words"],
+      ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Marking group"],
+      ["image","Image"], ["path","Drawn line"], ["other","Something else"],
+    ],
+    legend: "# Mark-scheme roles: question_label, answer, mark_code (one allocation line: M1, A1, B1, DM1, 1, 2…), guidance, mark_total (printed group total), alternative (alternative-method heading), level_band (level descriptor and mark range), general_guidance, notation, table, figure, text, boilerplate, other. owner = the marking group (printed label) a piece belongs to; group = one marking point.",
+  },
+};
 function sessionStore(file, revision) {
   const documentKey = file.name + "|" + file.size + "|" + file.lastModified;
   const key = documentKey + "|" + (revision?.run?.id ?? "unsaved");
@@ -21,8 +47,10 @@ function sessionStore(file, revision) {
     merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
   return stores.get(key);
 }
-export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper) {
+export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper" } = {}) {
   const store = sessionStore(file, revision);
+  const roleSetting = roleSets[roleSet] ?? roleSets.question_paper;
+  const editable = roleSetting.roles.map(([key]) => key).filter(key => !["part","image","path"].includes(key));
   const panel = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = "Extraction corrections · development only";
@@ -48,7 +76,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   Object.assign(list.style, { maxHeight: "18rem", overflow: "auto" });
   const selection = document.createElement("p");
   const edit = document.createElement("div");
-  const role = select("Replace roles with", ["", "text", "notation", "caption", "table", "figure", "choice_marker", "response_space", "boilerplate", "other"]);
+  const role = select("Replace roles with", ["", ...editable]);
   const group = field("Group (blank = unchanged)", document.createElement("input"));
   const owner = field("Owner (blank = unchanged)", document.createElement("input"));
   const exclusion = select("Inclusion", ["", "include", "exclude"]);
@@ -133,7 +161,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       "# peep-extraction-intent v5 · human expectations, not approved extraction; never applies automatically",
       "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
       "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
-      "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
+      roleSetting.legend,
       "# tie = words that must stay together in order. nest A inside B = A belongs within B: maths inside a sentence, or a prompt or unit",
       "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
       "source: " + id.filename + "  sha256 " + id.sha256,
@@ -197,12 +225,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   popup.setAttribute("role","dialog");
   popup.setAttribute("aria-label","Source correction");
   // Plain names for people; the report keeps the keys.
-  const roles = new Map([
-    ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
-    ["table","Table"], ["figure","Picture"], ["choice_marker","Choice letter (A, B…)"],
-    ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
-    ["image","Image"], ["path","Drawn line"], ["other","Something else"],
-  ]);
+  const roles = new Map(roleSetting.roles);
   // One name per idea. Older drafts and pastes used formula/latex/math for maths;
   // diagram labels and answer-choice text are text that belongs to something,
   // recorded by owner or group rather than by a role of their own.
@@ -233,7 +256,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   }
   function plain(o) {
     const s = state(o), r = o.original;
-    const kind = r.kind === "part" ? "Question part " + (r.partPath ?? "") :
+    const kind = r.kind === "part" ? roles.get("part") + " " + (r.partPath ?? "") :
       r.figureOwners?.length && s.roles.join() === "text" ? "Label on a picture" :
       r.choice && s.roles.join() === "text" ? "Answer choice " + r.choice :
       s.roles.map(key => (roles.get(key) ?? key).replace(/ \(.*\)$/, "")).join(" + ");

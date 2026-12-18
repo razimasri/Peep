@@ -2,27 +2,104 @@
 
 ## Status
 
-Mark schemes are **not yet extracted or published** by Whiskers. Intake and
-maintenance hold them. Capture rules ported from the Python engine
-(`python-final`) exist in `webui/whiskers/mark-scheme.js`,
-`scheme-fallbacks.js`, `scheme-semantics.js` and `scheme-structure.js`, but no
-scheme pipeline or component is registered in `versions.js`, and there is no
-JS alignment. Existing banks may hold Python-captured schemes and alignments;
-they stay readable, with unknown provenance, and their papers are withheld
-from automatic re-extraction.
+**v0.1 capture (18 December 2026).** Whiskers reads mark schemes with the
+geometry-first `scheme_layout` component (`webui/whiskers/scheme-layout.js`,
+entry point `readScheme` in `mark-scheme.js`). Output is a schema 2 capture
+returned by `reconstruct` (CLI and browser kernel) and shown in the debugger.
+It is **not yet stored or published**: `extract` still refuses schemes, intake
+and maintenance hold them, and there is no JS alignment. Existing banks may hold
+Python-captured schemes and alignments; they stay readable, with unknown
+provenance, and their papers are withheld from automatic re-extraction.
 
-This document is the target contract for the JS scheme pipeline. The storage
-contract below is part of the canonical schema and stays in force.
+## One reader, three marking models (not one schema per qualification)
 
-## Recognition
+Recent (2022–2025) Cambridge IGCSE and AS & A Level schemes share one template:
+cover, generic marking principles, subject principles, an annotation legend,
+optional level-descriptor tables, then a ruled `Question | Answer | Marks`
+grid with an optional fourth column (`Guidance`, `Notes`, `Partial Marks`…),
+often on rotated landscape pages. What varies is the **marking model**, by
+subject and question type, on both qualifications:
 
-Recognize observable Question / Answer / Mark(s) table headers, with optional
+| Model | Seen in | Shape |
+| --- | --- | --- |
+| `point` | maths (9709, 9231), sciences (9700–9702), CS (9618, 0478), accounting, geography | One anchor per Marks-column line: codes (`M1`, `A1`, `B1`, `*M1`, `DM1`, `B1FT`, `SC1`) or scalars. Answer and guidance text join the anchor at or above them. Bold "Alternative method…" headings start numbered alternatives. A trailing bare scalar with no text is the printed total. |
+| `levels` | history (9489, 0470), business (9609, 0450), English (9093) | One cap (e.g. 30) with indicative content, marked against level bands: document-wide AO tables, per-question tables, or AO grids nested inside the answer cell (9609). |
+| `choice` | MCQ keys (9708 P1, 0455 P1) | One-mark A–D rows. |
+
+So IGCSE and A Level do **not** need separate schemas; one schema records the
+model per group. Older and historical layouts (outline, headerless columns,
+2009 combined variants) remain on the ported fallbacks below.
+
+## Reading v0.1 (schema 2)
+
+Column boundaries are the vertical rules crossing the header row (the shared
+pdfplumber-style `findTables` edges, rotated into reading orientation and
+classified there); header-word midpoints are a recorded fallback. A second
+header on a page bounds the grid above it. Merged Marks/Notes spans
+(`2 Only award…`) are split. Group starts are question-column labels
+(wrapped labels rejoin); unlabelled rows and a label reprinted on the next page
+continue the previous group. Every non-blank span is owned by one cell or left
+`unassigned`; page kinds (`cover`, `principles`, `annotations`,
+`level_descriptors`, `marking_table`, `guidance`) are recorded.
+
+Each schema 2 entry keeps the schema 1 fields (`printed_label`,
+`maximum_marks`, `answer_text`, `guidance_text`, `rules`) and adds `model`,
+`points[]` (`allocation_text`, parsed `allocation` tokens, `answer`,
+`guidance`, `alternative`, per-cell `regions`), `alternatives[]`,
+`printed_total`, `maximum_origin` and `diagnostics`. Regions are unrotated PDF
+points with zero-based pages, as for question regions. `maximum_marks` comes
+only from a printed total, a single allocation, or (sciences) the sum of uncoded
+per-point scalars, flagged `maximum_origin=sum_of_scalar_points`. Coded M/A/B
+allocations are never summed. Document `levels[]` hold `heading`, `scope`
+(question labels parsed from "Question 1(a)", "Questions 2, 3 and 4"), and
+bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto
+the next page are joined. Levels-only documents use variant `level_descriptors`.
+
+### Baseline (16 schemes, 2022–2025, A Level and IGCSE, 15 syllabuses)
+
+Group maxima summed to the cover's maximum mark, or to the question paper's
+printed allocations, for 9709/45, 9231/12, 9618/43, 9700/52, 9701/33, 9702/52,
+0452/23, 0460/42, 0478/11 and both MCQ keys. Explained differences: 9489/41 and
+0470/21 sum all optional questions; 0450/12 has one Marks value missing from the
+text layer (diagnosed `no_allocation`); 9609/32's cover says 100 while its QP
+and scheme both total 60. 9093/22 yields its three level schemes with correct
+scopes. No QP or scheme was changed to force agreement.
+
+### Known limits and next steps
+
+1. **Notation** (`scheme_notation`, next): maths cells keep source glyph order
+   (fractions, roots and brackets flatten, some private-use glyphs are blank).
+   Reuse the QP written-notation stages (`scripts.js`, `written-math.js`,
+   `inline-math.js`, glyph identity) per cell rather than new rules.
+2. Nested tables and level grids inside answer cells (9702 data tables, 9609 AO
+   grids) are kept as answer text; read them with the QP table stage.
+3. Associate document level schemes with groups by scope and model; link
+   bracketed guidance codes ("max 4", "Dep on both M marks") via
+   `scheme-semantics.js`.
+4. Store and publish: register an extraction run for `scheme`, project points to
+   `mark_entry` rows, then JS alignment (below) and debugger corrections saved as
+   human revisions.
+5. Sample older years (2015–2021) and O Level before retiring any fallback.
+
+The debugger opens a scheme from a question's **Mark scheme** tab (developer
+mode) at that question's group, with the mark-scheme role set (question label,
+answer, mark allocation, guidance, question total, alternative heading, level
+band, general guidance, notation, table, figure, page furniture). It reads the
+scheme live with the PDF.js provider; corrections are downloaded, not saved.
+
+## Recognition (schema 1 fallbacks)
+
+When no ruled grid is recognised, `readScheme` falls back to the ported capture.
+It recognizes observable Question / Answer / Mark(s) table headers, with optional
 Guidance or Partial Marks; subject codes and years never select the layout.
-Normalize quarter-turn rotation for analysis without changing the evidence or
-original. A page without a recognized table can use the QP-constrained
+Quarter-turn rotation is normalized for analysis without changing the evidence
+or original. A page without a recognized table can use the QP-constrained
 `indented_outline` variant or `scoped_answer_columns` for historical
 answer/allocation/guidance columns. Printed syllabus/paper headers preserve
 combined-document scopes. Unsupported content stays unresolved.
+
+The storage contract below is part of the canonical schema and stays in force;
+schema 2 captures will be projected onto it when publication is implemented.
 
 ## Storage contract, version 1
 

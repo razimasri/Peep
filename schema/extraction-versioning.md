@@ -26,11 +26,13 @@ engine (tag `python-final`).
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
+| scheme_layout | `scheme-layout.js`, `mark-scheme.js` (with the ported `scheme-*.js` fallbacks): ruled-grid mark-scheme reading, marking points, level descriptors |
 
-Pipelines are `mcq` and `written` (question papers). There is no scheme or
-alignment pipeline yet; `mark-scheme.js`, `scheme-*.js` hold ported capture
-rules that are not registered or published. Register a component, its
-dependencies and its pipeline membership before its output is stored.
+Published pipelines are `mcq` and `written` (question papers). The `scheme`
+pipeline (`scheme_layout`) is registered for capture provenance only: scheme
+output is not yet stored or published, and `verifiedPipeline` does not accept
+it. There is no alignment pipeline yet. Register a component, its dependencies
+and its pipeline membership before its output is stored.
 
 Increment a component when its output changes meaningfully; pure refactoring
 needs no bump. Shared helpers (for example `math-glyphs.js`) can require bumps

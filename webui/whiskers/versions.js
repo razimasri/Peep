@@ -13,6 +13,8 @@ export const components = Object.freeze({
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
+  // Mark schemes: ruled-grid reading, marking points and level descriptors.
+  scheme_layout: { version: 1, dependencies: ["page_text"] },
   written_artwork: {
     version: 4,
     dependencies: ["written_notation", "figure_capture"],
@@ -21,6 +23,8 @@ export const components = Object.freeze({
 const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
   written: ["written_artwork", "written_typography"],
+  // Capture only: not yet published, so verifiedPipeline still rejects it.
+  scheme: ["scheme_layout"],
 };
 export function componentSnapshot(pipeline) {
   if (!pipelines[pipeline])

@@ -191,20 +191,25 @@ function openOriginal(file, page, download, view = null) {
 
 function debuggerOverlayControl(source, question, originalPage) {
   const bank = saved;
-  if (source.kind !== "question_paper" || !bank || !source.id || !question?.revision) return;
+  // Mark schemes open in the same debugger with the scheme role set, read live
+  // by the engine (schemes are not yet published), at this question's group.
+  const scheme = source.kind === "mark_scheme";
+  if (!bank || !source.id || (!scheme && (source.kind !== "question_paper" || !question?.revision))) return;
   if (!developerMode) return button("Enable debugger", () => {
     if (intake.isBusy()) { notify("Finish the current import before enabling the debugger."); return; }
     const url = new URL(location.href); url.searchParams.set("developer", "1"); location.assign(url);
   });
   const wrap = element("div", "", "source-link actions-inline");
-  const label = `Fix how question ${question.label} was read`;
+  const label = scheme ? `Debug how this mark scheme was read${question ? ` (question ${question.label})` : ""}`
+    : `Fix how question ${question.label} was read`;
   const control = button("", async () => {
     control.disabled = true;
     const dialog = element("dialog", "", "debugger-dialog");
     dialog.setAttribute("aria-label", label);
     const header = element("header", "", "panel-header");
     const close = button("Close", () => dialog.close());
-    header.append(element("h2", `Question ${question.label} · how Peep read it`), close);
+    header.append(element("h2", scheme ? `${source.name} · how Peep read the mark scheme`
+      : `Question ${question.label} · how Peep read it`), close);
     const body = element("div", "", "dialog-body");
     const status = element("p", "Loading the original…");
     status.setAttribute("role", "status");
@@ -229,6 +234,19 @@ function debuggerOverlayControl(source, question, originalPage) {
       if (!dialog.open) return;
       if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
       if (!dialog.open) return;
+      if (scheme) {
+        const { previewSchemeRevision, schemePage } = await import("./scheme-debug.js");
+        const preview = await previewSchemeRevision(file, source.id, (page, pages) => {
+          status.textContent = `Reading the mark scheme: page ${page} of ${pages}`;
+        });
+        if (!dialog.open) return;
+        inspection = pdfjsInspection(file, schemePage(preview, question?.label) ?? 1, preview, { roleSet: "mark_scheme" });
+        header.insertBefore(inspection.developerSwitch, close);
+        body.append(inspection.panel,
+          diagnosticDetails("Scheme capture issues (live preview, not saved)", preview.scheme.issues ?? []));
+        status.textContent = "";
+        return;
+      }
       const revision = await bank.readDebugRevision(source.id, question.revision);
       if (!dialog.open) return;
       inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
@@ -771,7 +789,7 @@ function renderMaterial() {
       : "No mark scheme is linked to this paper.";
     panel.append(element("p", message, "muted"));
   }
-  showSources(schemes);
+  showSources(schemes, null, false, question);
 }
 
 document.querySelectorAll("[data-material]").forEach((control) => {
