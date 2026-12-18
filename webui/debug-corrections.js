@@ -33,7 +33,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   Object.assign(list.style, { maxHeight: "18rem", overflow: "auto" });
   const selection = document.createElement("p");
   const edit = document.createElement("div");
-  const role = select("Replace roles with", ["", "text", "maths", "equation", "caption", "table", "figure", "choice_marker", "response_space", "boilerplate", "other"]);
+  const role = select("Replace roles with", ["", "text", "notation", "caption", "table", "figure", "choice_marker", "response_space", "boilerplate", "other"]);
   const group = field("Group (blank = unchanged)", document.createElement("input"));
   const owner = field("Owner (blank = unchanged)", document.createElement("input"));
   const exclusion = select("Inclusion", ["", "include", "exclude"]);
@@ -70,7 +70,8 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
     };
     const part = id => { const o = objects.get(id); return o?.original.partPath ??
       objects.get(o?.original.sourceBlock)?.original.partPath ?? objects.get(corrections.get(id)?.expected.owner)?.original.partPath ?? ""; };
-    const describe = (o, s) => [(s.roles ?? []).join("+") || o.source, ref(o.id), quote(o.label),
+    const words = o => typeof o.original.text === "string" ? o.original.text : o.label;
+    const describe = (o, s) => [(s.roles ?? []).join("+") || o.source, ref(o.id), quote(words(o)),
       s.group ? "group " + quote(s.group) : "", s.owner ? "→ " + ref(s.owner) : "",
       s.inclusion === "exclude" ? "EXCLUDE" : s.inclusion === "include" ? "include" : "",
       s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
@@ -80,12 +81,14 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       if (!sections.has(key)) sections.set(key, []);
       sections.get(key).push(...lines);
     };
+    // A group change already said by a combine or nest line is not repeated per object.
+    const grouped = new Set([...structures.values()].filter(op => ["combine","nest"].includes(op.type)).flatMap(op => op.sourceObjectIds));
     for (const [id, { expected }] of corrections) {
       const o = objects.get(id);
       if (!o) continue;
       const before = o.initial, after = state(o), lines = [];
-      const changed = ["roles","group","owner","inclusion","latex","box"].some(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
-      if (changed) {
+      const changed = ["roles","group","owner","inclusion","latex","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      if (changed.length && !(grouped.has(id) && changed.every(k => k === "group"))) {
         lines.push("- " + describe(o, before), "+ " + describe(o, after) +
           (expected.box ? "  box " + expected.box.map(n).join(",") : ""));
       }
@@ -94,10 +97,20 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
       if (lines.length) add(o.pageIndex, id, lines);
     }
-    const kinds = { nest: "nest", combine: "combine", "tie-text": "tie", "join-label": "one-label", "merge-as-latex": "maths" };
+    const kinds = { nest: "nest", combine: "combine", "tie-text": "tie", "join-label": "one-label", "merge-as-latex": "notation" };
+    // Nest names both sides in full, so "inside" says what it sits in (a sentence, an answer space).
+    const named = ids => ids.map(id => { const o = objects.get(id);
+      return o ? [(state(o).roles ?? []).join("+") || o.source, ref(id), quote(words(o))].join(" ") : id; }).join(" + ");
+    // Combined pieces read in page order: top to bottom, then left to right along a line.
+    const reading = ids => ids.map(id => objects.get(id)).filter(o => o && (state(o).box ?? o.box)).sort((a, b) => {
+      const [p, q] = [state(a).box ?? a.box, state(b).box ?? b.box], h = Math.min(p[3]-p[1], q[3]-q[1]) / 2;
+      return Math.abs((p[1]+p[3]) - (q[1]+q[3])) / 2 > h ? p[1] - q[1] : p[0] - q[0];
+    }).map(words).join(" ");
     for (const op of [...merges.values(), ...structures.values()]) {
-      const tail = op.result.within ? " inside " + op.result.within.map(ref).join(" + ") : op.result.latex ? " → $" + op.result.latex + "$" : op.result.text ? " → " + quote(op.result.text) : "";
-      add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + op.sourceObjectIds.map(ref).join(" + ") + tail]);
+      const line = op.type === "nest" ? named(op.sourceObjectIds) + " inside " + named(op.result.within) :
+        op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → $" + op.result.latex + "$" :
+          op.result.text ? " → " + quote(op.result.text) : op.type === "combine" ? " → " + quote(reading(op.sourceObjectIds)) : "");
+      add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + line]);
     }
     for (const c of rejected.values())
       add(c.pageIndex, "", ["- " + c.kind + " candidate @" + c.box.map(n).join(",") + "  (" + c.verdict + ")"]);
@@ -106,8 +119,9 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       "# peep-extraction-intent v5 · human expectations, not approved extraction; never applies automatically",
       "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
       "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
-      "# Roles: text, maths (inline), equation (own line), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
-      "# tie = words that must stay together in order. Look up originals in the PDF or library. Do not write paper-specific rules.",
+      "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
+      "# tie = words that must stay together in order. nest A inside B = A belongs within B: maths inside a sentence, or a prompt or unit",
+      "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
       "source: " + id.filename + "  sha256 " + id.sha256,
       ...(revision ? ["run: revision " + revision.revision + " · run " + revision.run?.id + " · " + (revision.run?.importer_name ?? "")] : []),
     ];
@@ -171,7 +185,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   const undoStack = [];
   // Plain names for people; the report keeps the keys.
   const roles = new Map([
-    ["text","Words"], ["maths","Maths"], ["equation","Maths on its own line"], ["caption","Caption (Fig. / Table n)"],
+    ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
     ["table","Table"], ["figure","Picture"], ["choice_marker","Choice letter (A, B…)"],
     ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
     ["image","Image"], ["path","Drawn line"], ["other","Something else"],
@@ -179,12 +193,12 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   // One name per idea. Older drafts and pastes used formula/latex/math for maths;
   // diagram labels and answer-choice text are text that belongs to something,
   // recorded by owner or group rather than by a role of their own.
-  const legacy = { formula:"maths", latex:"maths", math:"maths", figure_label:"text", label:"text", mcq_answer:"text" };
+  const legacy = { formula:"notation", latex:"notation", math:"notation", maths:"notation", equation:"notation", figure_label:"text", label:"text", mcq_answer:"text" };
   const canon = list => [...new Set(list.map(r => legacy[r] ?? r))];
   function initial(o) {
     const r = o.original;
     const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" :
-      ({ label:"text", artwork:"figure" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
+      ({ label:"text", artwork:"figure", equation:"notation" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
     const group = r.choice ? r.partPath + " · Choice " + r.choice :
       r.figureOwners?.length ? "Block #" + r.figureOwners[0] :
       r.blockId != null ? "Block #" + r.blockId : "";
@@ -571,7 +585,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
         Math.max(...boxes.map(b=>b[2])), Math.max(...boxes.map(b=>b[3]))] : null;
       const operation = {
         type: "merge-as-latex", sourceObjectIds: sources.map(o => o.id),
-        result: { id, pageIndex: page, kind: "latex", roles: ["maths"], latex: input.value.trim(), box },
+        result: { id, pageIndex: page, kind: "latex", roles: ["notation"], latex: input.value.trim(), box },
       };
       undoStack.push(() => previous ? merges.set(id,previous) : merges.delete(id));
       merges.set(id, operation);
@@ -663,17 +677,17 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
     latex.placeholder = "Optional: y = x^2 + x - 3";
     const destinations = current.filter(item => item !== o && item.source !== "glyph" &&
       item.original.kind !== "part" && state(item).inclusion !== "exclude");
-    destinations.sort((a,b) => Number(state(b).roles.some(r => ["maths","equation"].includes(r))) -
-      Number(state(a).roles.some(r => ["maths","equation"].includes(r))));
+    destinations.sort((a,b) => Number(state(b).roles.some(r => r === "notation")) -
+      Number(state(a).roles.some(r => r === "notation")));
     const reassign = button("Reassign characters to maths…", () => {
       closePopup();
       mathsReassignment({ source:o, glyphs:current.filter(item => item.source === "glyph"),
         destinations, view, state, apply:(glyphs,destination,expression) => {
           const target = state(destination), group = target.group || "Maths " + destination.id;
           recordChanges([
-            [destination.id, { roles:[...new Set([...target.roles,"maths"])],group,
+            [destination.id, { roles:[...new Set([...target.roles,"notation"])],group,
               ...(expression ? {latex:expression} : {}) }],
-            ...glyphs.map(glyph => [glyph.id, { owner:destination.id, roles:["maths"],
+            ...glyphs.map(glyph => [glyph.id, { owner:destination.id, roles:["notation"],
               group,inclusion:"include",detachedFrom:glyph.original.sourceObjects }]),
           ]);
         } });
@@ -690,7 +704,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       for (const [key,input] of Object.entries({group:membership, owner:parent, rationale:notes, inclusion:disposition}))
         if (input.value.trim() !== (draft[key] ?? "")) intent[key] = input.value.trim();
       if (latex.value.trim() !== (draft.latex ?? o.original.latex ?? "")) intent.latex = latex.value.trim();
-      if (intent.latex) intent.roles = [...new Set([...(intent.roles ?? draft.roles),"maths"])];
+      if (intent.latex) intent.roles = [...new Set([...(intent.roles ?? draft.roles),"notation"])];
       const changes = [];
       closePopup();
       if (Object.keys(intent).length) changes.push([o.id,intent]);
@@ -780,7 +794,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
   });
   overlay.tools.append(multi, merge, download);
   const legend = element("small","","debug-legend");
-  for (const [title,color] of [["Text","#075ca8"],["Choice letters","#7135ac"],["Maths","#00b4d8"],["Artwork · caption","#bd5312"],
+  for (const [title,color] of [["Text","#075ca8"],["Choice letters","#7135ac"],["Notation","#00b4d8"],["Artwork · caption","#bd5312"],
     ["Raw","#657384"],["Group · dashed","#995000"],["Selection · solid","#bd175e"],["× Discard","#995350"]]) {
     const entry = element("span",title);
     entry.style.color = color; legend.append(entry);
@@ -874,7 +888,7 @@ export function debugCorrections(file, revision, view, canvas, onChange, onDevel
       for (const path of current.filter(o => o.source === "path" && o.box)) {
         const owner = owners.find(o => o.original.sourcePaths.some(({ box }) =>
           box.every((value, i) => Math.abs(value - path.box[i]) <= .1)));
-        if (owner) path.initial = { roles: ["maths"], group: owner.initial.group, owner: owner.id };
+        if (owner) path.initial = { roles: ["notation"], group: owner.initial.group, owner: owner.id };
       }
       add("image", (evidence.images ?? []).map(image => {
         const [a,b,c,d,e,f] = image.matrix;

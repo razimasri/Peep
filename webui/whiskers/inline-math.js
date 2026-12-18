@@ -146,15 +146,29 @@ const powers = "[" + superscripts + "]+",
     "(?<![\\d.])(?:(\\d+(?:\\.\\d+)?)\\s*×\\s*)?10(" + powers + ")",
     "gu",
   ),
+  number = "(\\d+(?:\\.\\d+)?)",
   unit = new RegExp(
-    "(?<!\\p{L})(?:(kg|g|mol|N|J|W|[kcdm]?m)\\s*/\\s*)?([kcdmµn]?m|s)([²³]|⁻[¹²³])(?![\\p{L}" +
+    "(?<![\\p{L}\\d.])(?:" +
+      number +
+      "\\s*)?(?:(kg|g|mol|N|J|W|[kcdm]?m)\\s*/\\s*)?([kcdmµn]?m|s)([²³]|⁻[¹²³])(?![\\p{L}" +
       superscripts +
       "])",
     "gu",
-  );
+  ),
+  // A number and its plain unit, money or percentage: the values a remix alters.
+  measure = new RegExp(
+    "(?<![\\p{L}\\d.,])" +
+      number +
+      "\\s*(mm|cm|km|m|kg|g|ml|cl|l|min|h|s)(?![\\p{L}\\d²³⁻])",
+    "gu",
+  ),
+  money = new RegExp("(?<![\\p{L}\\d.,])\\$\\s?" + number + "(?![\\d])", "gu"),
+  percent = new RegExp("(?<![\\p{L}\\d.,])" + number + "\\s?%", "gu");
 const power = (value) => "^{" + Array.from(value, plain).join("") + "}",
-  symbol = (value) => "\\mathrm{" + value.replace("µ", "\\mu ") + "}";
-// Powers of ten and units with powers, already printed in order in their text.
+  symbol = (value) => "\\mathrm{" + value.replace("µ", "\\mu ") + "}",
+  amount = (value) => (value ? value + "\\," : "");
+// Quantities already printed in order in their text: powers of ten, numbers
+// with units (with or without powers), money and percentages.
 function inlineQuantities(value, glyphs) {
   const matches = [
     ...[...value.matchAll(quantity)].map((match) => [
@@ -163,11 +177,19 @@ function inlineQuantities(value, glyphs) {
     ]),
     ...[...value.matchAll(unit)].map((match) => [
       match,
-      (match[1] ? symbol(match[1]) + "/" : "") +
-        symbol(match[2]) +
-        power(match[3]),
+      amount(match[1]) +
+        (match[2] ? symbol(match[2]) + "/" : "") +
+        symbol(match[3]) +
+        power(match[4]),
       true,
     ]),
+    ...[...value.matchAll(measure)].map((match) => [
+      match,
+      amount(match[1]) + symbol(match[2]),
+      true,
+    ]),
+    ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1]]),
+    ...[...value.matchAll(percent)].map((match) => [match, match[1] + "\\%"]),
   ];
   const chars = matches.length ? placeGlyphs(value, glyphs) : null;
   if (!chars) return [];

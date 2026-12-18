@@ -81,8 +81,31 @@ function strokeInk([[x1, y1], [x2, y2]], path) {
     Math.max(y1, y2) + dy,
   ];
 }
+// A thin filled rectangle is a rule too; its box is the centreline, as for a stroke.
+function filledRule(path) {
+  const corners = path.segments.filter((segment) => segment[0] !== "Z");
+  if (
+    path.paint !== "fill" ||
+    corners.length !== 4 ||
+    corners[0][0] !== "M" ||
+    corners.slice(1).some((segment) => segment[0] !== "L")
+  )
+    return [];
+  const points = corners.map((segment) =>
+    transformPoint(segment.slice(1), path.matrix),
+  );
+  const xs = new Set(points.map(([x]) => Math.round(x * 100))),
+    ys = new Set(points.map(([, y]) => Math.round(y * 100)));
+  if (xs.size !== 2 || ys.size !== 2) return [];
+  const ink = union(points.map(([x, y]) => [x, y, x, y])),
+    middle = (ink[1] + ink[3]) / 2;
+  if (ink[3] - ink[1] > 1.5 || ink[2] - ink[0] < 6 * (ink[3] - ink[1]))
+    return [];
+  return [{ seqno: path.seqno, box: [ink[0], middle, ink[2], middle], ink }];
+}
 function rules(paths) {
   return paths.flatMap((path) => {
+    if (path.paint === "fill") return filledRule(path);
     if (
       path.paint !== "stroke" ||
       path.segments.length !== 2 ||
@@ -239,62 +262,93 @@ export function columnArithmetic(page, lines, parts, paths, raw) {
   }
   return excluded;
 }
-function proseFraction(part, blocks, lines, path) {
+// A fraction set in prose: the numerator merges into the line after it and the
+// denominator into the line before it. The two halves may lie in different
+// parts when the numerator line starts above the question's first line.
+function proseFraction(parts, page, lines, path) {
   const bar = path.box;
   const above = [],
     below = [];
-  for (const block of blocks) {
-    if (
-      block.kind !== "text" ||
-      block.owner ||
-      block.lines.length !== 1 ||
-      part.formulas.has(block) ||
-      block.box[1] > bar[1] ||
-      block.box[3] < bar[1]
-    )
-      continue;
-    const spans = lines[block.lines[0]].spans;
-    if (spans.length !== 2) continue;
-    const value = (part.text_overrides.get(block) ?? "").trim();
-    for (const [number, neighbour] of [spans, [...spans].reverse()]) {
-      const digits = number.text.trim(),
-        box = number.bbox;
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [];
+    for (const block of blocks) {
       if (
-        !/^\d+$/.test(digits) ||
-        number.size >= 0.85 * neighbour.size ||
-        box[0] < bar[0] - 1 ||
-        box[0] >= box[2] ||
-        box[2] > bar[2] + 1 ||
-        Math.abs(centre(box)[0] - centre(bar)[0]) >= number.size * 0.25
+        block.kind !== "text" ||
+        block.owner ||
+        block.lines.length !== 1 ||
+        part.formulas.has(block) ||
+        block.box[1] > bar[1] ||
+        block.box[3] < bar[1]
       )
         continue;
-      const y = number.origin[1];
-      if (
-        bar[1] - number.size < y &&
-        y < bar[1] &&
-        number === spans[0] &&
-        /^\d+\s*[.,;:!?]$/.test(value)
-      ) {
-        above.push([block, number, digits, value.at(-1)]);
+      const spans = lines[block.lines[0]].spans;
+      if (spans.length < 2) continue;
+      const value = (part.text_overrides.get(block) ?? "").trim();
+      for (const [number, neighbour] of [
+        [spans[0], spans[1]],
+        [spans.at(-1), spans.at(-2)],
+      ]) {
+        const digits = number.text.trim(),
+          box = number.bbox;
+        if (
+          !/^\d+$/.test(digits) ||
+          // Smaller digits, or full-size digits raised or lowered off the line.
+          (number.size >= 0.85 * neighbour.size &&
+            Math.abs(number.origin[1] - neighbour.origin[1]) <
+              number.size * 0.3) ||
+          box[0] < bar[0] - 1 ||
+          box[0] >= box[2] ||
+          box[2] > bar[2] + 1 ||
+          Math.abs(centre(box)[0] - centre(bar)[0]) >= number.size * 0.25
+        )
+          continue;
+        const y = number.origin[1];
+        if (
+          bar[1] - number.size < y &&
+          y < bar[1] &&
+          number === spans[0] &&
+          value.startsWith(digits) &&
+          /^(\s*[.,;:!?]|\s+\S.*)$/su.test(value.slice(digits.length))
+        ) {
+          const rest = value.slice(digits.length);
+          above.push({
+            part,
+            blocks,
+            block,
+            number,
+            digits,
+            rest: /^\s*[.,;:!?]$/.test(rest) ? rest.trim() : rest,
+          });
+        }
+        if (
+          bar[3] < y &&
+          y < bar[3] + number.size * 1.5 &&
+          number === spans.at(-1) &&
+          value.endsWith(digits) &&
+          /\p{L}\s+$/u.test(value.slice(0, -digits.length))
+        )
+          below.push({
+            part,
+            block,
+            number,
+            digits,
+            prefix: value.slice(0, -digits.length),
+          });
       }
-      if (
-        bar[3] < y &&
-        y < bar[3] + number.size * 1.5 &&
-        number === spans[1] &&
-        value.endsWith(digits) &&
-        /\p{L}\s+$/u.test(value.slice(0, -digits.length))
-      )
-        below.push([block, number, digits, value.slice(0, -digits.length)]);
     }
   }
   if (above.length !== 1 || below.length !== 1) return false;
-  const [tail, top, numerator, punctuation] = above[0],
-    [base, bottom, denominator, prefix] = below[0];
+  const { part: tailPart, blocks: tailBlocks, block: tail, number: top } =
+      above[0],
+    { part, block: base, number: bottom, prefix } = below[0];
+  const numerator = above[0].digits,
+    denominator = below[0].digits,
+    punctuation = above[0].rest;
   const fraction = numerator + "/" + denominator,
     area = union([top.bbox, bottom.bbox, bar]);
   base.box = union([base.box, tail.box]);
   base.lines.push(...tail.lines);
-  removeBlocks(part, blocks, [tail]);
+  removeBlocks(tailPart, tailBlocks, [tail]);
   part.text_overrides.set(base, prefix + fraction + punctuation);
   part.formulas.set(base, [
     {
@@ -309,28 +363,101 @@ function proseFraction(part, blocks, lines, path) {
   ]);
   return true;
 }
+// Terms over and under a bar: decimals, powers and the four operators.
+const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹",
+  fractionTerm =
+    /^[+\-−]?\d+(?:\.\d+)?[⁰¹²³⁴-⁹]*(?:[+\-−×÷]\d+(?:\.\d+)?[⁰¹²³⁴-⁹]*)*$/u;
+const latexPowers = (text) =>
+  latexOperators(text).replace(
+    /[⁰¹²³⁴-⁹]+/gu,
+    (power) =>
+      "^{" + Array.from(power, (digit) => superscripts.indexOf(digit)).join("") + "}",
+  );
+// A decimal point may be its own glyph, printed in the gap of a spaced number
+// ("8 2" with "." above the space). Put it in the nearest gap, then drop spaces.
+// A smaller digit block raised above the row's baseline is a power.
+function rowValue(part, row, lines) {
+  const span = (block) => lines[block.lines[0]].spans[0],
+    size = Math.max(...row.map((block) => span(block).size)),
+    baseline = Math.max(...row.map((block) => span(block).origin[1]));
+  const texts = new Map(
+    row.map((block) => {
+      const text = part.text_overrides.get(block).trim(),
+        { size: own, origin } = span(block);
+      return [
+        block,
+        /^\d+$/.test(text) &&
+        own < 0.85 * size &&
+        origin[1] < baseline - own * 0.25
+          ? Array.from(text, (digit) => superscripts[digit]).join("")
+          : text,
+      ];
+    }),
+  );
+  const kept = [];
+  for (const block of row) {
+    const [x] = centre(block.box),
+      host =
+        texts.get(block) === "." &&
+        row.find(
+          (other) =>
+            other !== block &&
+            /\d\s+\d/.test(texts.get(other)) &&
+            other.box[0] < x &&
+            x < other.box[2],
+        );
+    if (!host) {
+      kept.push(block);
+      continue;
+    }
+    const text = Array.from(texts.get(host)),
+      width = (host.box[2] - host.box[0]) / text.length;
+    let best = -1;
+    text.forEach((character, index) => {
+      if (
+        character === " " &&
+        /\d/.test(text[index - 1] ?? "") &&
+        /\d/.test(text[index + 1] ?? "") &&
+        (best < 0 ||
+          Math.abs(host.box[0] + (index + 0.5) * width - x) <
+            Math.abs(host.box[0] + (best + 0.5) * width - x))
+      )
+        best = index;
+    });
+    if (best < 0) {
+      kept.push(block);
+      continue;
+    }
+    text[best] = ".";
+    texts.set(host, text.join(""));
+  }
+  return kept
+    .map((block) => texts.get(block))
+    .join("")
+    .replace(/\s+/g, "");
+}
 export function stackedNumericFractions(page, lines, parts, paths) {
   const excluded = new Set();
-  // Straight-rule subset; curved or filled bars need the full drawing adapter.
+  // Straight stroked or filled rules; curved bars need the full drawing adapter.
   for (const path of rules(paths)) {
     const box = path.box,
       width = box[2] - box[0],
       height = box[3] - box[1];
     if (width < 4 || height > 1.5 || width < 6 * Math.max(height, 0.1))
       continue;
+    if (proseFraction(parts, page, lines, path)) {
+      excluded.add(path.seqno);
+      continue;
+    }
     for (const part of parts) {
       const blocks = part.blocks.get(page) ?? [];
-      if (proseFraction(part, blocks, lines, path)) {
-        excluded.add(path.seqno);
-        break;
-      }
       const rows = [[], []];
       for (const block of blocks) {
         if (block.kind !== "text" || block.owner || block.lines.length !== 1)
           continue;
         const value = (part.text_overrides.get(block) ?? "").trim();
         if (
-          !/^[\d+\-−×÷().]+$/.test(value) ||
+          !/^[\d+\-−×÷().\s⁰¹²³⁴-⁹]+$/u.test(value) ||
           centre(block.box)[0] < box[0] - 1 ||
           centre(block.box)[0] > box[2] + 1
         )
@@ -344,10 +471,8 @@ export function stackedNumericFractions(page, lines, parts, paths) {
           rows[1].push(block);
       }
       for (const row of rows) row.sort((a, b) => a.box[0] - b.box[0]);
-      const values = rows.map((row) =>
-        row.map((block) => part.text_overrides.get(block).trim()).join(""),
-      );
-      if (!values.every((value) => /\d/.test(value) && formulaText.test(value)))
+      const values = rows.map((row) => rowValue(part, row, lines));
+      if (!values.every((value) => /\d/.test(value) && fractionTerm.test(value)))
         continue;
       const consumed = rows.flat(),
         ids = consumed.flatMap((block) => block.lines);
@@ -361,9 +486,9 @@ export function stackedNumericFractions(page, lines, parts, paths) {
         ids,
         values.join("/"),
         "\\frac{" +
-          latexOperators(values[0]) +
+          latexPowers(values[0]) +
           "}{" +
-          latexOperators(values[1]) +
+          latexPowers(values[1]) +
           "}",
         "Arial",
         size,

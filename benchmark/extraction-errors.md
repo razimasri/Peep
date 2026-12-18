@@ -105,17 +105,21 @@ To act on a `peep-extraction-intent` report:
    short of claiming a reproduction.
 2. Read the report as expectations. A copied report (v5) is a patch of the question outline:
    `@@` headers give page and part, `-` lines are what the extractor saved, `+` lines what the
-   person expects, `=` lines structural operations (`combine`, `tie` = words that stay together
-   such as a number and its unit, `one-label`, `maths`), `!` artwork faults such as leaked text,
+   person expects, `=` lines structural operations (`combine`, whose `→` gives the pieces' text in
+   page order; `tie` = words that stay together such as a number and its unit; `one-label`; `maths`;
+   `nest A inside B` = A belongs within B's construct, both sides named in full: maths inside a
+   sentence, or a prompt or unit that goes with an answer space such as `w =` or `cm`). Variables
+   in an answer prompt are the question's own: capture them as maths linked to the question, so
+   a renamed variable stays consistent. `!` lines are artwork faults such as leaked text,
    and `note:` the person's reason. `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
    PDF.js object box. Look up originals in the PDF or library. Downloads (v3 JSON) carry the same
    intent with full evidence. Either way these are hints: nobody marking up a page can hold the
    whole schema in mind. Work out which construct the person is pointing at and what complete
    capture of it needs, including ownership, semantics and native rendering. Unlisted fields mean
-   unchanged, not confirmed correct. Roles: `maths` is maths inside a line, `equation` maths on its
-   own line, `caption` a "Fig. 1.2"/"Table 2.5" caption whose `→` names its figure or table.
+   unchanged, not confirmed correct. Roles: `notation` is maths and science notation (formulas, units,
+   symbols); whether it is inline or on its own line comes from layout, not the report. `caption` a "Fig. 1.2"/"Table 2.5" caption whose `→` names its figure or table.
    Diagram labels and answer-choice text are `text` with an owner or group; older reports may say
-   `formula`, `latex`, `figure_label` or `mcq_answer`.
+   `formula`, `latex`, `maths`, `equation`, `figure_label` or `mcq_answer`.
 3. Locate objects by page and geometry. `page` is one-based, `pageIndex` zero-based, coordinates
    are unrotated PDF points, and PDF.js object IDs are not MuPDF extractor IDs.
 4. Check the run in `savedRevision` (`runId` in a copy) against the current components. The fault may
@@ -411,6 +415,9 @@ the case was recorded; the Python tests it names exist only at the
 | Table and figure ownership | Same paper Q18(a) | A discarded table cell supplied a stray minus one to a later figure. Retain the value only in the table. | test_q18_table_label_ownership |
 | Table rules leaking into retained artwork | Cambridge 0654_s11_qp_11 Q22, PDF page 9; source digest as Q6 above | Header divider between pH and temperature appears in the apparatus asset. Layout removes table rules, but capture replays the original page and recaptures rules inside the neighbouring illustration viewport. Carry thin-rule source bounds from recognised tables into artwork capture and exclude matching paints, rather than cropping overlapping apparatus. MCQ artwork revision 2. | Focused original-page retained-paint inspection; manual verification pending. Preserve the full apparatus and native table/header divider, with no duplicated rule in the image. |
 | Inline fractions | Same paper Q23 | The denominator was attached to prose and the numerator to punctuation. Require a centred pair around a painted rule. Preserve 1/10 and the final full stop in both adapters. | test_q23_inline_fraction |
+| Inline fractions mid-sentence | Cambridge 0580_m24_qp_12 Q4(a)(b), PDF page 2 | Full-size 2 and 9 around a filled-rectangle bar merged into "Shade 9" and "2 of this shape."; the numerator line also fell into Q2. Treat thin filled rectangles as rules, accept raised/lowered full-size digits, keep prose after the numerator and join halves across parts. Written notation revision 7. | Focused MuPDF reconstruction: "Shade 2/9 of this shape.", "Write 2/9 as a percentage."; m25 Q23 1/10 unchanged. PDF.js adapter not checked. |
+| Built-up decimal fractions | Cambridge 0580_m16_qp_12 Q3, PDF page 2 | (8.2² − 52.48)/(7.38 − 6.18) stayed as eleven text fragments: decimal points are separate glyphs over gaps in spaced numbers ("8 2" + "."), the power is a small raised block and the bar is a filled rectangle. Place each point in the nearest digit gap, read small raised digits as powers and accept decimal/power terms. Written notation revision 7. | Focused MuPDF reconstruction: one equation `\frac{8.2^{2}-52.48}{7.38-6.18}`; m24/m25 fractions unchanged. Sentence full stop after the fraction stays separate. PDF.js adapter not checked. |
+| Quantities as inline maths | Cambridge 0580_m16_qp_12 Q5 (and Q2), PDF page 2 | Only the unit of "1331 cm³" was maths; the number stayed prose. Values a remix alters must be addressable: a number joins its following unit (with or without a power), and money and percentages are maths too. Word units ("kilograms"), bare numbers and times stay text. Written notation revision 7. | Focused MuPDF reconstruction: `1331\,\mathrm{cm}^{3}` without the full stop, `\$1.12`. PDF.js adapter not checked. |
 
 ### Inline font lost inside a merged span — 0478_s25_qp_21 Q3
 
@@ -521,6 +528,19 @@ Keep the option letter separate and retain existing inline dotted blanks.
 Presentation-only fix: no extraction component bump or re-extraction required.
 Manual review pending: all four options should have one square to the right of
 their complete text, with A/B wrapping naturally and C/D unchanged.
+
+- **Status:** open at extraction (debugger report of 2026-12-18, run 950)
+- **Symptom:** the saved blocks still split each wrapped option: `… in binary
+  addition.` and `… binary addition.` are blocks of their own. The person combined
+  each with the line above. The presentation fix only hides this.
+- **Confirmed:** a current-engine extract on 2026-12-18 (working tree, which
+  included uncommitted written-math changes) still stores both as separate
+  blocks (Q1(c) blocks 5 and 9).
+- **Likely cause:** the paragraph join in `paragraphs.js` deliberately skips
+  lines that share a row with an answer space. A checkbox square centred beside
+  wrapped option text shares a row with both lines.
+- **Not done:** no rule change yet. A fix must still keep separate the lines
+  beside dotted answer lines and table cells.
 
 ### Column arithmetic follow-up — 0478_m25_qp_12 Q1(b)
 

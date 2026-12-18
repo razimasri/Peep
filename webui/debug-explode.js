@@ -12,7 +12,7 @@ import { button, element } from "./ui.js";
 // Icons beside each group's name show what its members are identified as; a
 // mixed group shows each kind. Right-click the name to retype the whole group,
 // or right-click a piece to retype just that piece (people group messily).
-const ICONS = { text:"¶", word:"¶", glyph:"¶", maths:"∑", equation:"∫", caption:"ⓒ", table:"▦", figure:"◩",
+const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
   choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
   roleOf, roleNames, places = {}, apply, nameOf = o => o.label || o.id, groupName = g => g.name }) {
@@ -101,6 +101,13 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     if (!parent || within(parent, child)) return;
     child.parent = parent; child.ox = parent.ox; child.oy = parent.oy; child.rx = child.ry = 0;
   });
+  // Plain words for nesting: it belongs within the other group, in its place on the page.
+  function insideNote(g, parent) {
+    const answer = parent.members.some(o => typeOf(o) === "response_space");
+    return "“" + groupName(g.members, typeOf) + "” now sits inside “" + groupName(parent.members, typeOf) + "”" +
+      (answer ? ": it goes with the answer, like a prompt (w =) or a unit (cm)." : ", like maths inside a sentence.") +
+      " Drag it to open space to take it out.";
+  }
   function release(g) {
     for (const c of groups.filter(c => c.parent === g)) {
       c.parent = g.parent;
@@ -370,7 +377,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (const g of groups) {
       const on = g === over && g !== groupOf(drag.piece?.o);
       g.node?.classList.toggle("over", on);
-      if (g.node) g.node.dataset.drop = on ? (drag.mode === "merge" ? "MERGE" : "NEST") : "";
+      if (g.node) g.node.dataset.drop = on ? (drag.mode === "merge" ? "JOIN" : "PUT INSIDE") : "";
     }
     const word = !drag.zone && drag.piece ? wordAt(at, drag.unit, dragBox()) : null;
     if (word !== drag.word) {
@@ -423,7 +430,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         // A new group of just these pieces, sitting inside the target.
         const g = { name: "New group " + ++fresh, members: [], ox: dropped[0] - x0, oy: dropped[1] - y0, vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0 };
         groups.push(g); moveTo(g); outline(g); nest(g, target);
-        note.textContent = "Nested inside " + target.name + ". Drag it to open space to take it out.";
+        note.textContent = insideNote(g, target);
       }
       else if (target) {
         moveTo(target);
@@ -443,7 +450,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         group.rx = group.ry = 0; // Still inside its parent: back to its page position.
       } else if (target && mode === "nest") {
         nest(group, target);
-        note.textContent = group.name + " is now inside " + target.name + ". Drag it to open space to take it out.";
+        note.textContent = insideNote(group, target);
       } else if (target) {
         for (const o of group.members) { const p = pieces.get(o); p.burst = null; p.nx = p.ny = 0; }
         target.members.push(...group.members); group.members = [];
@@ -582,7 +589,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   title.title = title.textContent;
   const help = element("details", "", "debug-help"), tips = element("ul");
   for (const tip of ["Drag a piece anywhere. Touching a group joins it; open space makes a new group.",
-    "Drag a group by its blob or ⠿ name. Over another group, the middle says MERGE (become one group) and the edge says NEST (sit inside it, like maths inside a sentence).",
+    "Drag a group by its blob or ⠿ name. Over another group, the middle says JOIN (become one group) and the edge says PUT INSIDE (it belongs within that group, in its place on the page: maths inside a sentence, or “w =” or “cm” with an answer space).",
     "Drag a nested group out to open space to take it back out.",
     "Double-click a blob or name to drill in. Escape goes back.",
     "Double-click a question part to open what is inside it.",

@@ -251,7 +251,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
         const color = emphasis === 2 ? "#bd175e" : emphasis ? "#ce7000" :
           excluded ? "#995350" : o.source !== "saved" && inclusion !== "include" ? "#657384" :
           roles.includes("choice_marker") ? "#7135ac" :
-          roles.some(r => ["maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
+          roles.some(r => ["notation","maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
           roles.includes("figure") || roles.includes("caption") ? "#bd5312" : "#075ca8";
         ctx.save();
         ctx.strokeStyle = ctx.fillStyle = color;
@@ -473,7 +473,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   function inkOf(o, target, color) {
     const { roles } = state(o);
     target.strokeStyle = target.fillStyle = color ?? (roles.includes("choice_marker") ? "#7135ac" :
-      roles.some(r => ["maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
+      roles.some(r => ["notation","maths","equation","latex","formula"].includes(r)) ? "#00b4d8" :
       roles.includes("figure") || roles.includes("caption") ? "#bd5312" : o.source === "saved" ? "#075ca8" : "#657384");
     target.lineWidth = .85;
     for (const mark of ink.get(o) ?? []) {
