@@ -284,8 +284,8 @@ export function reconcile(db, target, records) {
       [prior.previous]);
     const incoming = records.question_part.filter(p => p.revision_id === revision.id);
     const paths = new Map(incoming.map(p => [p.id, p.part_path]));
-    if (!parts.length || parts.length !== incoming.length || parts.some(p => !incoming.some(n =>
-      same(p, n, ["part_path", "printed_label"]) && p.parent === (n.parent_id == null ? null : paths.get(n.parent_id)))))
+    if (!target.reviewed && (!parts.length || parts.length !== incoming.length || parts.some(p => !incoming.some(n =>
+      same(p, n, ["part_path", "printed_label"]) && p.parent === (n.parent_id == null ? null : paths.get(n.parent_id))))))
       hold("Question part split, merge or hierarchy change requires review.");
     const choices = rows(db, `SELECT p.part_path,c.label,c.position FROM question_choice c
       JOIN question_part p ON p.id=c.part_id WHERE p.revision_id=?`, [prior.previous]);

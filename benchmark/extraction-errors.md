@@ -582,6 +582,62 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   run configuration as `component` and copied as corrections from the import window.
 - **Not verified:** other syllabuses and boards with unbracketed tiers.
 
+### Bracketed unit taken as a part label
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** hierarchy; part detection in layout
+- **Source:** Cambridge 0654_w20_qp_31 Q4, PDF page 10, SHA-256 898faeaf…d90d8
+- **Symptom:** the axis label "(bpm)" at x 94 started a part "bpm"; Fig. 4.1's
+  labels and parts (i)–(iv) were stored under it instead of (a) and (b).
+- **Expected:** the graph and its labels belong to (a); (i)–(iv) nest under (b).
+- **Cause:** the part-marker pattern accepted any one to four bracketed letters
+  in the label column.
+- **General rule:** a bracketed part marker is one letter, a Roman numeral or a
+  number; other bracketed words are text.
+- **Must not change:** (a)–(z), (i)–(x) including (viii), and numbered sub-parts.
+- **Scope checked:** this paper's page 10 text, read from the original.
+- **Change:** `partPattern` in `written-layout.js`; written_layout 6 → 7.
+- **Not verified:** papers printing two-letter part labels such as (aa), if any
+  exist. CLI extraction of this paper shows Q4 with parts (a), (b) and (c).
+
+### Marks after unmapped answer-line dots dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** marks and response spaces; line filtering in layout
+- **Source:** Cambridge 0654_w20_qp_31 (all questions), SHA-256 898faeaf…d90d8
+- **Symptom:** part marks summed to 57 of 120; answer lines such as
+  "……… [1]" and "resistance = ……… Ω [2]" were missing entirely.
+- **Expected:** each answer line gives its prompt, a dotted response space, any
+  unit, and the part mark.
+- **Cause:** the dots use an unmapped font and arrive as control characters, so
+  the garbage-line filter discarded the whole line, mark included.
+- **General rule:** a run of unreadable characters followed by an optional short
+  unit and a bracketed mark is an answer line, not garbage.
+- **Must not change:** barcode and other control-character lines without a
+  trailing mark stay excluded.
+- **Scope checked:** this paper by CLI: 119 of 120 marks; every question's
+  parts match its printed total.
+- **Change:** `unreadableLeader` in `written-layout.js`, within written_layout 6 → 7.
+- **Not verified:** other papers using the same font; the one unmatched mark.
+
+### Inline arrow split a sentence
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** inline artwork; figure grouping
+- **Source:** Cambridge 0654_w20_qp_33 Q12(b)(ii), PDF page 29, SHA-256 2bddba38…897609;
+  the same question in 0654_w20_qp_31
+- **Symptom:** "draw a double‑headed arrow ( ) to show the focal length" was stored
+  as text, a tiny figure and text.
+- **Expected:** one sentence reading "… arrow (↔) to show the focal length of the lens."
+- **Cause:** the arrow is a vector shaft with filled heads printed inside the text line.
+- **General rule:** a short horizontal shaft with one or two arrowheads, with text
+  touching both sides on the same line, is the character ←, → or ↔ in that sentence.
+- **Must not change:** arrows beside a single label or inside a diagram stay artwork.
+- **Scope checked:** both papers by CLI; only this sentence changed on each.
+- **Change:** `inlineArrows` in `written-artwork.js`; written_artwork 2 → 3.
+- **Not verified:** vertical or curved inline arrows; the merged block has no
+  source spans, only its region.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

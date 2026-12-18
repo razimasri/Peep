@@ -176,6 +176,72 @@ function inlineArtwork(box, blocks) {
     )
   );
 }
+// A short horizontal arrow drawn between words on one line is a character in the
+// sentence: read it as ←, → or ↔ and join the text around it.
+function inlineArrows(page, paths, boundaries, excluded) {
+  const heads = paths.filter(
+    (path) =>
+      (path.paint === "fill" || path.paint === "eoFill") &&
+      path.bbox &&
+      path.bbox[2] - path.bbox[0] <= 10 &&
+      path.bbox[3] - path.bbox[1] <= 10,
+  );
+  for (const shaft of paths) {
+    const box = shaft.bbox;
+    if (
+      shaft.paint !== "stroke" ||
+      !box ||
+      excluded.has(shaft.seqno) ||
+      shaft.segments.length !== 2 ||
+      shaft.segments[0][0] !== "M" ||
+      shaft.segments[1][0] !== "L" ||
+      box[3] - box[1] > 2 ||
+      box[2] - box[0] < 5 ||
+      box[2] - box[0] > 60
+    )
+      continue;
+    const y = (box[1] + box[3]) / 2,
+      at = (x) =>
+        heads.filter(
+          (head) =>
+            !excluded.has(head.seqno) &&
+            Math.abs(centre(head.bbox)[1] - y) <= 2 &&
+            Math.abs(centre(head.bbox)[0] - x) <= 5,
+        );
+    const left = at(box[0]),
+      right = at(box[2]);
+    if (left.length > 1 || right.length > 1 || !(left.length || right.length))
+      continue;
+    const arrow = union([box, ...left, ...right].map((path) => path.bbox ?? path)),
+      part = ownedAt(boundaries, y);
+    const blocks = part?.blocks.get(page);
+    if (!blocks) continue;
+    const row = blocks.filter(
+      (block) =>
+        block.kind === "text" &&
+        !block.owner &&
+        block.box[1] <= y &&
+        y <= block.box[3],
+    );
+    const before = row.find(
+        (block) => Math.abs(arrow[0] - block.box[2]) <= 5,
+      ),
+      after = row.find((block) => Math.abs(block.box[0] - arrow[2]) <= 5);
+    // Text on both sides: a labelled arrow beside a diagram stays artwork.
+    if (!before || !after || before === after) continue;
+    const glyph = left.length && right.length ? "↔" : right.length ? "→" : "←",
+      text = (block) => part.text_overrides.get(block) ?? "",
+      space = (gap) => (gap > 2 ? " " : "");
+    const value =
+      text(before) + space(arrow[0] - before.box[2]) + glyph +
+      space(after.box[0] - arrow[2]) + text(after);
+    before.box = union([before.box, arrow, after.box]);
+    before.lines = [...new Set([...before.lines, ...after.lines])];
+    blocks.splice(blocks.indexOf(after), 1);
+    part.text_overrides.set(before, value);
+    for (const path of [shaft, ...left, ...right]) excluded.add(path.seqno);
+  }
+}
 function rasterAnswerLines(images) {
   const rows = new Map(),
     output = [];
@@ -225,6 +291,8 @@ export function placeArtwork(
   for (const part of parts)
     if (!part.blocks.has(page)) part.blocks.set(page, []);
   windows ??= new Map(parts.map((part) => [part, figureWindows(part, page)]));
+  excluded = new Set(excluded);
+  inlineArrows(page, evidence.paths, boundaries, excluded);
   const graphics = new Map(parts.map((part) => [part, []])),
     leaders = new Map(parts.map((part) => [part, []]));
   for (const path of evidence.paths) {

@@ -479,6 +479,8 @@ async function prepareCandidate(
     mark("schema check");
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
     const target = revision ? revisionTarget(db, hash, filename) : null;
+    // An explicit request may change the part hierarchy; Revert restores the previous one.
+    if (target) target.reviewed = Boolean(activation?.reviewed);
     if (!revision &&
       rows(
         db,

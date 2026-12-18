@@ -2,7 +2,8 @@
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union } from "./geometry.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
-const partPattern = /^\s*\(([a-z]{1,4}|\d{1,2})\)\s*/;
+// One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part.
+const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)\s*/;
 const roman = new Set([
   "i",
   "ii",
@@ -79,12 +80,15 @@ function edgeBarcode(line, height) {
     /^(?:\ufffd\s*){5,}$/.test(normalize(line))
   );
 }
+// Answer-line dots drawn in an unmapped font arrive as control characters; the
+// mark (and any unit) printed after them still counts.
+const unreadableLeader = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\s]{5,}(?=[^\x00-\x1f\ufffd\[]{0,12}\[\s*\d{1,2}\s*\]\s*$)/;
 export function bodyLine(line) {
   const text = line.text.trim(),
     box = line.bbox;
   return (
     Boolean(text) &&
-    !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) &&
+    (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || unreadableLeader.test(text)) &&
     48 <= box[1] &&
     box[1] < pageLimit &&
     box[2] > 44 &&
@@ -269,7 +273,9 @@ export class WrittenLayout {
       const rawText = line.text,
         box = line.bbox,
         [left, top] = box;
-      let text = normalize(line);
+      let text = normalize(line)
+        .replace(unreadableLeader, " .......... ")
+        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
       const root =
         48 <= left && left <= 53 ? text.match(questionPattern) : null;
       const characters = source.raw?.[key];
