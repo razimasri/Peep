@@ -207,10 +207,12 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-workbench {
   --explorer-track: clamp(10rem, var(--explorer-width, 245px), 25%);
   --results-track: clamp(12rem, var(--results-width, 305px), 30%);
+  --materials-track: clamp(16rem, var(--materials-width, 360px), 34%);
   --explorer-divider: 6px;
+  --materials-divider: 6px;
   display: grid;
-  grid-template-columns: var(--explorer-track) var(--explorer-divider) var(--results-track) 6px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) minmax(8rem, .36fr);
+  grid-template-columns: var(--explorer-track) var(--explorer-divider) var(--results-track) 6px minmax(0, 1fr) var(--materials-divider) var(--materials-track);
+  grid-template-rows: minmax(0, 1fr);
   height: calc(100dvh - 10rem);
   min-height: 25rem;
   position: relative;
@@ -251,21 +253,16 @@ h1:focus, h2:focus, main:focus { outline: none; }
 }
 .question-workbench.explorer-collapsed { --explorer-track: 0px; --explorer-divider: 0px; }
 .question-workbench.results-collapsed { --results-track: 0px; }
-.question-workbench.materials-collapsed { grid-template-rows: minmax(0, 1fr); }
-.explorer-collapsed .explorer-resizer { display: none; }
+.question-workbench.materials-collapsed { --materials-track: 0px; --materials-divider: 0px; }
+.explorer-collapsed .explorer-resizer, .materials-collapsed .materials-resizer { display: none; }
 .question-explorer, .explorer-resizer, .question-index, .results-resizer { grid-row: 1; }
 .question-explorer { grid-column: 1; }
 .explorer-resizer { grid-column: 2; }
 .question-index { grid-column: 3; }
 .results-resizer { grid-column: 4; }
 .question-preview { grid-column: 5; grid-row: 1; }
-.materials-resizer { display: none; }
-.materials {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  border-left: 0;
-  border-top: 1px solid var(--line);
-}
+.materials-resizer { grid-column: 6; grid-row: 1; }
+.materials { grid-column: 7; grid-row: 1; }
 .question-workbench > * { min-width: 0; min-height: 0; }
 .workspace-resizer { background: var(--canvas); border-inline: 1px solid var(--line); cursor: col-resize; touch-action: none; }
 .workspace-resizer:hover, .workspace-resizer:focus-visible { background: var(--accent-wash); }
@@ -444,7 +441,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 
 .materials {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--line);
   min-width: 0;
@@ -456,14 +453,17 @@ h1:focus, h2:focus, main:focus { outline: none; }
   grid-row: 1;
   padding: .65rem .7rem;
   border-bottom: 1px solid var(--line);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .tabs {
   grid-column: 2;
   grid-row: 1;
   display: flex;
   flex-direction: row;
-  flex-wrap: wrap;
-  align-items: stretch;
+  flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-end;
   gap: .25rem;
   padding: .5rem;
@@ -545,6 +545,11 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .material-source p, .answer-entry p { margin-bottom: .2rem; white-space: pre-wrap; }
 
 .source-tools { margin-bottom: .65rem; }
+/* Source tools: one even row of buttons; any notes share one line beneath. */
+.source-name-row > .source-link, .source-name-row > .actions, .source-name-row .source-link .actions-inline { display: contents; }
+.source-name-row [role="status"] { order: 1; flex: 1 0 100%; font-size: .86rem; }
+.source-name-row [role="status"]:empty { display: none; }
+.source-name-row [role="status"] ~ button:not(.icon-button) { order: 2; }
 .source-name-row {
   display: flex;
   align-items: center;
@@ -552,7 +557,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
   gap: .35rem;
 }
 .source-name-row > p {
-  flex: 1 1 auto;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 .source-name-row > .source-link {
@@ -810,6 +815,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 
 @media (max-width: 75rem) {
   .question-workbench {
+    --materials-track: 0px;
+    --materials-divider: 0px;
     grid-template-rows: minmax(0, 1fr) minmax(8rem, .36fr);
   }
   .question-workbench.materials-collapsed { grid-template-rows: minmax(0, 1fr); }

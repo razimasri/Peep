@@ -276,34 +276,36 @@ function sourceControl(source, page = null, question = null) {
   }
   if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
   const bank = saved;
-  const wrap = element("div", "", "source-link");
-  const locateLabel = isPdf ? "Locate PDF" : "Locate original";
+  const wrap = element("div", "", "source-link actions-inline");
+  // One control: find the original on demand, then open it. The window opens
+  // during the click so the browser does not block it while matching runs.
   const check = button("", async () => {
     check.disabled = true;
-    state.textContent = "Matching original…";
+    state.textContent = "";
+    const view = isPdf ? window.open("", "_blank") : null;
     try {
       const match = await findOriginal(bank, source);
       if (match) {
         const link = pdfLink(match, label, page);
         if (!isPdf) link.download = source.name;
-        wrap.classList.add("actions-inline");
-        wrap.replaceChildren(link);
-        const debuggerOverlay = debuggerOverlayControl(source, question, page);
-        if (debuggerOverlay) wrap.append(debuggerOverlay);
-        link.focus();
+        if (view) view.location.href = link.href;
+        else link.click();
+        check.replaceWith(link);
       } else {
+        view?.close();
         state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
       }
     } catch (error) {
+      view?.close();
       state.textContent = `Could not locate ${source.name}: ${error.name}: ${error.message}`;
     } finally {
       check.disabled = false;
     }
   });
-  check.replaceChildren(icon(["M21 21l-4.35-4.35", "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"]));
-  check.className = "icon-button source-locate-button";
-  check.setAttribute("aria-label", locateLabel);
-  check.title = locateLabel;
+  check.replaceChildren(icon(["M14 5h5v5", "M19 5l-8 8", "M11 5H5v14h14v-6"]));
+  check.className = "icon-button source-open-button";
+  check.setAttribute("aria-label", label);
+  check.title = label;
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
   wrap.append(check, state);
@@ -329,7 +331,11 @@ function extractionControl(source) {
   if (!saved?.dbHandle || source.kind !== "question_paper") return;
   const bank = saved;
   const wrap = element("div", "", "actions");
-  const extract = button("Re-extract", () => updateExtraction(bank, source, false));
+  const extract = button("", () => updateExtraction(bank, source, false));
+  extract.append(icon(["M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7"]));
+  extract.className = "icon-button";
+  extract.setAttribute("aria-label", "Re-extract");
+  extract.title = "Re-extract";
   const revert = button("Revert", () => updateExtraction(bank, source, true));
   const status = element("span", "", "muted");
   status.setAttribute("role", "status");
@@ -683,13 +689,13 @@ function renderMaterial() {
   const showSources = (sources, page = null, includeState = false, debugQuestion = null) => {
     for (const source of sources) {
       const item = element("div", "", "material-source");
-      const nameRow = element("div", "", "source-name-row");
-      nameRow.append(element("p", source.name));
-      nameRow.append(sourceControl(source, page, debugQuestion));
-      item.append(nameRow);
+      item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
+      const tools = element("div", "", "source-name-row");
+      tools.append(sourceControl(source, page, debugQuestion));
       const extraction = extractionControl(source);
-      if (extraction) item.append(extraction);
+      if (extraction) tools.append(extraction);
+      item.append(tools);
       panel.append(item);
     }
   };
