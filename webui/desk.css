@@ -669,3 +669,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   background: var(--paper, #fff); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px #0002; }
 .debug-type-menu strong { font-size: .78rem; color: var(--muted); padding: 0 .3rem .2rem; }
 .debug-type-menu button { text-align: left; font-size: .82rem; padding: .2rem .5rem; }
+
+/* Nest or merge: big words over the group being dropped on; the inner half merges. */
+.debug-island.over::before { content: ""; position: absolute; inset: 25%; border: 2px dashed #c2410c88; border-radius: 12px; pointer-events: none; }
+.debug-island.over::after { content: attr(data-drop); position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  padding: .15rem .7rem; font: 800 clamp(1rem, 3vw, 2rem)/1.1 system-ui, sans-serif; letter-spacing: .08em; color: #fff;
+  background: #c2410ccc; border-radius: 8px; pointer-events: none; white-space: nowrap; }
+.debug-island.over[data-drop=NEST]::after { background: #075ca8cc; }
+.debug-island.over[data-drop=NEST] { border-color: #075ca8; border-style: solid; }
+.debug-island.nested { border: 2px solid var(--tint); }
+.debug-island.nested header::before { content: "↳ inside · "; }
+.debug-island.holds { border: 1.5px dashed var(--tint); }

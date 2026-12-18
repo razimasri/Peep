@@ -80,8 +80,31 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const groups = initial.map(island => {
     const [l,t,r,b] = bounds(island.members.map(region));
     return { name: island.name, members: [...island.members], ox: ((l+r)/2-cx)*spread, oy: ((t+b)/2-cy)*spread,
-      vx: 0, vy: 0, node: null };
+      vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0 };
   });
+  // Nesting: a group may sit inside another (maths inside a line of text). It
+  // keeps its own members and rides along with its parent at a fixed offset.
+  const within = (g, ancestor) => { for (let p = g?.parent; p; p = p.parent) if (p === ancestor) return true; return false; };
+  const family = g => [g, ...groups.filter(other => within(other, g))];
+  const depthBelow = g => Math.max(0, ...groups.filter(c => c.parent === g).map(c => 1 + depthBelow(c)));
+  function nest(g, parent) {
+    if (g === parent || within(parent, g)) return;
+    g.parent = parent; g.rx = g.ox - parent.ox; g.ry = g.oy - parent.oy; g.vx = g.vy = 0;
+    // Parents draw behind their children.
+    for (let p = parent; p; p = p.parent) if (p.node) board.prepend(p.node);
+  }
+  // Rebuild recorded nesting, sitting exactly where it does on the page.
+  initial.forEach((island, i) => {
+    const child = groups[i], parent = island.within && groups.find(g => g !== child && g.members.some(o => island.within.includes(o.id)));
+    if (!parent || within(parent, child)) return;
+    child.parent = parent; child.ox = parent.ox; child.oy = parent.oy; child.rx = child.ry = 0;
+  });
+  function release(g) {
+    for (const c of groups.filter(c => c.parent === g)) {
+      c.parent = g.parent;
+      if (c.parent) { c.rx = c.ox - c.parent.ox; c.ry = c.oy - c.parent.oy; }
+    }
+  }
   const groupOf = o => groups.find(g => g.members.includes(o));
   const pieces = new Map();
   function makePiece(o, at, color) {
@@ -182,13 +205,13 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function focus(g) {
     focused = g;
     // One group, or every group with space left over to pull things apart.
-    const [l,t,r,b] = g ? groupBox(g) : bounds(groups.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
+    const [l,t,r,b] = g ? familyBox(g) : bounds(groups.map(other => groupBox(other)).filter(Boolean).concat(groups.length ? [] : [region(scope)]));
     const width = (W - 2*margin.x) * .88, height = (H - margin.top - margin.bottom) * .88;
     z = Math.max(.05, Math.min(g ? 12 : 2.2, width / (r-l || 1), height / (b-t || 1)));
     if (!g) wide = z;
     tx = (l+r)/2; ty = (t+b)/2 - (margin.top - margin.bottom) / 2 / z;
     // Faded pieces stay at normal resolution; only the focused group needs more.
-    for (const p of pieces.values()) p.node.paint(g?.members.includes(p.o) ? z : wide);
+    for (const p of pieces.values()) p.node.paint(g && family(g).some(f => f.members.includes(p.o)) ? z : wide);
     back.hidden = !g;
     wake();
   }
@@ -276,12 +299,22 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   };
   // Drop target: the group whose (padded) box overlaps the dragged box most,
   // or failing that the one under the pointer. Touching counts as joining.
+  const familyBox = g => bounds(family(g).map(f => groupBox(f)).filter(Boolean));
+  // Inner half of a group's box merges; the outer ring (or just touching) nests.
+  const dropMode = (g, point) => {
+    const [l,t,r,b] = familyBox(g), w = (r-l)/4, h = (b-t)/4;
+    return point[0] > l+w && point[0] < r-w && point[1] > t+h && point[1] < b-h ? "merge" : "nest";
+  };
   const groupAt = (point, skip, without, box) => {
+    // The innermost group under the pointer wins, so nested groups can be reached.
+    const under = groups.filter(g => g !== skip && !within(g, skip) && g.members.some(o => !without.includes(o)) &&
+      inside(familyBox(g), point, 4/z)).sort((a,b) => Number(within(b,a)) - Number(within(a,b)));
+    if (under.length) return under[0];
     const pad = 14/z;
     if (box) box = [box[0]-.5, box[1]-.5, box[2]+.5, box[3]+.5]; // Flat lines need an area to overlap.
     let best = null, most = 0;
     for (const g of groups) {
-      if (g === skip) continue;
+      if (g === skip || within(g, skip)) continue;
       const b = groupBox(g, without);
       if (!b) continue;
       if (box) {
@@ -331,7 +364,12 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     drag.zone = zoneAt(e);
     for (const z of zones) z.node.classList.toggle("over", z === drag.zone);
     const over = drag.zone ? null : drag.piece ? groupAt(at, null, drag.unit.map(p => p.o), dragBox()) : groupAt(at, drag.group, [], dragBox());
-    for (const g of groups) g.node?.classList.toggle("over", g === over && g !== groupOf(drag.piece?.o));
+    drag.mode = over && !(drag.piece && over === groupOf(drag.piece.o) && over.members.length === drag.unit.length) ? dropMode(over, at) : null;
+    for (const g of groups) {
+      const on = g === over && g !== groupOf(drag.piece?.o);
+      g.node?.classList.toggle("over", on);
+      if (g.node) g.node.dataset.drop = on ? (drag.mode === "merge" ? "MERGE" : "NEST") : "";
+    }
     const word = !drag.zone && drag.piece ? wordAt(at, drag.unit, dragBox()) : null;
     if (word !== drag.word) {
       drag.word?.node.classList.remove("tie"); word?.node.classList.add("tie"); drag.word = word;
@@ -359,13 +397,13 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function end(e) {
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
     if (!drag) return;
-    const { piece, group, unit, at, grab, vx, vy } = drag;
+    const { piece, group, unit, at, grab, vx, vy, mode } = drag;
     const box = dragBox(), zone = drag.zone, word = !zone && piece ? wordAt(at, unit, box) : null;
     drag.word?.node.classList.remove("tie");
     drag = null;
     for (const z of zones) z.node.classList.remove("over");
     dialog.classList.remove("dragging");
-    for (const g of groups) g.node?.classList.remove("over");
+    for (const g of groups) { g.node?.classList.remove("over"); if (g.node) g.node.dataset.drop = ""; }
     for (const p of unit ?? []) p.node.classList.remove("lifted");
     if (zone) discard(piece ? unit.map(p => p.o) : [...group.members], zone);
     else if (piece) {
@@ -379,25 +417,42 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         [p.nx, p.ny] = p.burst?.offset ?? [0, 0];
       } };
       // Members sit as they do on the page, so joining reassembles the diagram.
-      if (target) {
+      if (target && !word && mode === "nest" && target !== from) {
+        // A new group of just these pieces, sitting inside the target.
+        const g = { name: "New group " + ++fresh, members: [], ox: dropped[0] - x0, oy: dropped[1] - y0, vx: 0, vy: 0, node: null, parent: null, rx: 0, ry: 0 };
+        groups.push(g); moveTo(g); outline(g); nest(g, target);
+        note.textContent = "Nested inside " + target.name + ". Drag it to open space to take it out.";
+      }
+      else if (target) {
         moveTo(target);
         if (word) { tie(word, unit); note.textContent = "Tied together. Double-click a word to untie it."; }
+        else if (target !== from) note.textContent = "Merged into " + target.name + ".";
       }
       else if (from.members.every(o => objects.includes(o))) {
         for (const p of unit) p.burst = null;
         from.ox = dropped[0] - x0; from.oy = dropped[1] - y0; from.vx = vx; from.vy = vy; moveTo(from);
       } else {
-        const g = { name: "New group " + ++fresh, members: [], ox: dropped[0] - x0, oy: dropped[1] - y0, vx, vy, node: null };
+        const g = { name: "New group " + ++fresh, members: [], ox: dropped[0] - x0, oy: dropped[1] - y0, vx, vy, node: null, parent: null, rx: 0, ry: 0 };
         groups.push(g); moveTo(g);
       }
     } else {
       const target = groupAt(at, group, [], box);
-      if (target) {
+      if (target && target === group.parent && mode !== "merge") {
+        group.rx = group.ox - target.ox; group.ry = group.oy - target.oy; // Repositioned inside its parent.
+      } else if (target && mode === "nest") {
+        nest(group, target);
+        note.textContent = group.name + " is now inside " + target.name + ". Drag it to open space to take it out.";
+      } else if (target) {
         for (const o of group.members) { const p = pieces.get(o); p.burst = null; p.nx = p.ny = 0; }
         target.members.push(...group.members); group.members = [];
-      } else { group.vx = vx; group.vy = vy; }
+        release(group);
+        note.textContent = "Merged into " + target.name + ".";
+      } else {
+        if (group.parent) { note.textContent = group.name + " taken out of " + group.parent.name + "."; group.parent = null; }
+        group.vx = vx; group.vy = vy;
+      }
     }
-    for (const g of groups.filter(g => !g.members.length)) g.node?.remove();
+    for (const g of groups.filter(g => !g.members.length)) { release(g); g.node?.remove(); }
     groups.splice(0, groups.length, ...groups.filter(g => g.members.length));
     if (focused && !groups.includes(focused)) focus(null);
     badges();
@@ -409,6 +464,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     // Faint blob behind each group, tinted per group; its empty space drags the group.
     const hue = (groups.indexOf(g) * 67 + 20) % 360, r = () => 35 + Math.round(Math.random() * 30);
     node.style.background = `hsla(${hue}, 70%, 55%, .09)`;
+    node.style.setProperty("--tint", `hsl(${hue}, 60%, 42%)`);
     node.style.borderRadius = `${r()}% ${100-r()}% ${r()}% ${100-r()}% / ${r()}% ${r()}% ${100-r()}% ${100-r()}%`;
     node.onpointerdown = e => { if (e.target === node) start(e, { group: g }); };
     node.ondblclick = e => { if (e.target === node) focus(focused === g ? null : g); };
@@ -422,6 +478,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     node.append(handle);
     queueMicrotask(badges);
     board.prepend(node);
+    // Parents draw behind their children.
+    for (let p = g.parent; p; p = p.parent) if (p.node) board.prepend(p.node);
     return node;
   }
   function frame(now) {
@@ -432,11 +490,14 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     lastFrame = now; ticks++;
     let motion = 0; // Largest movement this step, in screen pixels.
     const px = vz;
-    for (const g of groups) {
+    // Parents first, so nested groups follow them in the same step.
+    const ordered = [...groups].sort((a,b) => Number(within(a,b)) - Number(within(b,a)));
+    for (const g of ordered) {
       if (drag?.group === g) continue;
+      if (g.parent) { g.ox = g.parent.ox + g.rx; g.oy = g.parent.oy + g.ry; continue; }
       g.ox += g.vx; g.oy += g.vy; g.vx *= .86; g.vy *= .86;
       // Keep the group's box on the board; bounce softly off the edges.
-      const box = groupBox(g);
+      const box = familyBox(g);
       if (!box) continue;
       // Measured in the view being eased toward, so a zoom never shoves groups about.
       const minX = (margin.x - W/2) / z + tx, maxX = (W/2 - margin.x) / z + tx;
@@ -447,7 +508,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       if (fy && !focused) { g.oy += fy; g.vy *= -.4; }
     }
     // Soft repulsion keeps released groups from settling on top of each other.
-    const boxes = groups.map(g => groupBox(g));
+    const boxes = groups.map(g => g.parent ? null : familyBox(g));
     for (let i = 0; i < groups.length; i++) for (let j = i+1; j < groups.length; j++) {
       const a = boxes[i], b = boxes[j], gap = 40/z; // Blobs reach 18px past their ink.
       if (drag || !a || !b || a[2]+gap < b[0] || b[2]+gap < a[0] || a[3]+gap < b[1] || b[3]+gap < a[1]) continue;
@@ -476,15 +537,17 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       }
       p.node.style.transform = `translate(${sx}px,${sy}px) rotate(${p.tilt}deg)`;
       p.node.classList.toggle("linked", !!p.link);
-      p.node.classList.toggle("faded", !!focused && g !== focused);
+      p.node.classList.toggle("faded", !!focused && g !== focused && !within(g, focused));
     }
     for (const g of groups) {
       const node = outline(g);
-      const [l,t,r,b] = bounds(g.members.map(o => { const p = pieces.get(o); return boxAt(p, [p.x, p.y]); }));
-      const [sx, sy] = toScreen(l, t);
-      Object.assign(node.style, { transform: `translate(${sx - 18}px,${sy - 18}px)`,
-        width: (r-l)*vz + 36 + "px", height: (b-t)*vz + 36 + "px" });
-      node.classList.toggle("faded", !!focused && g !== focused);
+      const [l,t,r,b] = bounds(family(g).flatMap(f => f.members).map(o => { const p = pieces.get(o); return boxAt(p, [p.x, p.y]); }));
+      const [sx, sy] = toScreen(l, t), pad = 18 + 10 * depthBelow(g);
+      Object.assign(node.style, { transform: `translate(${sx - pad}px,${sy - pad}px)`,
+        width: (r-l)*vz + 2*pad + "px", height: (b-t)*vz + 2*pad + "px" });
+      node.classList.toggle("faded", !!focused && g !== focused && !within(g, focused));
+      node.classList.toggle("nested", !!g.parent);
+      node.classList.toggle("holds", groups.some(c => c.parent === g));
     }
     // Rest until the next interaction once all that is left is invisible.
     if (motion > .05) frameId = requestAnimationFrame(frame);
@@ -498,7 +561,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const save = button("Apply", () => {
     // A broken-up figure belongs with most of its parts, or is discarded with them.
     // Leaked letters belong to their label, so they never join a group themselves.
-    const islands = groups.map(g => ({ name: g.name, members: g.members.filter(o => !pieces.get(o).leak) }))
+    const islands = groups.map(g => ({ name: g.name, members: g.members.filter(o => !pieces.get(o).leak),
+      within: g.parent ? g.parent.members.filter(o => !pieces.get(o).leak) : null }))
       .filter(g => g.members.length);
     for (const [figure, parts] of shattered) {
       const counts = islands.map(i => parts.filter(o => i.members.includes(o)).length);
@@ -516,7 +580,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   title.title = title.textContent;
   const help = element("details", "", "debug-help"), tips = element("ul");
   for (const tip of ["Drag a piece anywhere. Touching a group joins it; open space makes a new group.",
-    "Drag a group by its blob or ⠿ name. Drop it on another group to merge.",
+    "Drag a group by its blob or ⠿ name. Over another group, the middle says MERGE (become one group) and the edge says NEST (sit inside it, like maths inside a sentence).",
+    "Drag a nested group out to open space to take it back out.",
     "Double-click a blob or name to drill in. Escape goes back.",
     "Double-click a question part to open what is inside it.",
     "Double-click a figure to break it apart, or one of its parts to pull it back together.",

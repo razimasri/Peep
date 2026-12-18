@@ -94,9 +94,9 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
       if (lines.length) add(o.pageIndex, id, lines);
     }
-    const kinds = { combine: "combine", "tie-text": "tie", "join-label": "one-label", "merge-as-latex": "maths" };
+    const kinds = { nest: "nest", combine: "combine", "tie-text": "tie", "join-label": "one-label", "merge-as-latex": "maths" };
     for (const op of [...merges.values(), ...structures.values()]) {
-      const tail = op.result.latex ? " → $" + op.result.latex + "$" : op.result.text ? " → " + quote(op.result.text) : "";
+      const tail = op.result.within ? " inside " + op.result.within.map(ref).join(" + ") : op.result.latex ? " → $" + op.result.latex + "$" : op.result.text ? " → " + quote(op.result.text) : "";
       add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + op.sourceObjectIds.map(ref).join(" + ") + tail]);
     }
     for (const c of rejected.values())
@@ -291,6 +291,11 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
           if (!island) islands.push(island = { key, name: op ? "Combined" : state(o).group || o.label || o.id, members: [] });
           island.members.push(o);
         }
+        // A recorded nest puts its island back inside the group holding its outer objects.
+        for (const island of islands) {
+          const op = [...structures.values()].find(op => op.type === "nest" && island.members.some(o => op.sourceObjectIds.includes(o.id)));
+          if (op) island.within = op.result.within;
+        }
         return islands;
       };
       const islands = toIslands(children);
@@ -394,6 +399,11 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       if (island.members.length > 1 && new Set(island.members.map(o => o.initial.group || o.id)).size > 1)
         added.push({ type: "combine", sourceObjectIds: island.members.map(o => o.id),
           result: { id: "combine:" + crypto.randomUUID(), pageIndex: page, box: union(island.members.map(region)) } });
+      // Nested: these objects sit inside the outer group's construct (maths in a sentence).
+      if (island.within?.length)
+        added.push({ type: "nest", sourceObjectIds: island.members.map(o => o.id),
+          result: { id: "nest:" + crypto.randomUUID(), pageIndex: page, within: island.within.map(o => o.id),
+            box: union(island.members.map(region)) } });
     }
     for (const o of binned) changes.push([o.id, { inclusion: "exclude" }]);
     // Retyping and moving to another part are hints about intent, kept per object.
@@ -472,7 +482,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
       const name = id => objects.get(id)?.label || id;
       const row = element("div", "", "actions");
       row.append(element("span", op.type === "combine" ? "Combined: " + op.sourceObjectIds.map(name).join(" + ") :
-        (op.type === "tie-text" ? "Keep together: " : "One label: ") + op.sourceObjectIds.map(name).join(" ")),
+        (op.type === "tie-text" ? "Keep together: " : op.type === "nest" ? "Inside another group: " : "One label: ") + op.sourceObjectIds.map(name).join(" ")),
         button("Remove", () => {
           const previous = op;
           undoStack.push(() => structures.set(previous.result.id, previous));
