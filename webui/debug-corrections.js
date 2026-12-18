@@ -7,7 +7,7 @@ import { button, digest, element } from "./ui.js";
 import { registrationMarks } from "./whiskers/geometry.js";
 
 // Development intent records, never extraction records or publication input.
-export function debugCorrections(file, revision, view, canvas, onChange) {
+export function debugCorrections(file, revision, view, canvas, onChange, onDeveloper) {
   const panel = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = "Extraction corrections · development only";
@@ -169,11 +169,12 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   popup.setAttribute("role","dialog");
   popup.setAttribute("aria-label","Source correction");
   const undoStack = [];
+  // Plain names for people; the report keeps the keys.
   const roles = new Map([
-    ["text","Text"], ["maths","Maths in a line"], ["equation","Maths on its own line"], ["caption","Caption (Fig./Table n)"],
-    ["table","Table"], ["figure","Diagram"], ["choice_marker","Choice letter"],
-    ["response_space","Answer space"], ["boilerplate","Boilerplate"], ["part","Question part"],
-    ["image","Image"], ["path","Vector path"], ["other","Other"],
+    ["text","Words"], ["maths","Maths"], ["equation","Maths on its own line"], ["caption","Caption (Fig. / Table n)"],
+    ["table","Table"], ["figure","Picture"], ["choice_marker","Choice letter (A, B…)"],
+    ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
+    ["image","Image"], ["path","Drawn line"], ["other","Something else"],
   ]);
   // One name per idea. Older drafts and pastes used formula/latex/math for maths;
   // diagram labels and answer-choice text are text that belongs to something,
@@ -195,10 +196,58 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
     return { ...o.initial, ...expected,
       roles: canon(expected.roles ?? (expected.classification ? [expected.classification] : o.initial.roles)) };
   }
+  // What a person would call an object: its type, a few of its words and its part.
+  function quoted(o) {
+    const text = String(o.original.text ?? (o.source === "saved" ? "" : o.label) ?? "").replace(/\s+/g, " ").trim();
+    return text ? "“" + (text.length > 40 ? text.slice(0, 40) + "…" : text) + "”" : "";
+  }
+  function plain(o) {
+    const s = state(o), r = o.original;
+    const kind = r.kind === "part" ? "Question part " + (r.partPath ?? "") :
+      r.figureOwners?.length && s.roles.join() === "text" ? "Label on a picture" :
+      r.choice && s.roles.join() === "text" ? "Answer choice " + r.choice :
+      s.roles.map(key => (roles.get(key) ?? key).replace(/ \(.*\)$/, "")).join(" + ");
+    return [kind, quoted(o), r.kind !== "part" && r.partPath ? "part " + r.partPath : "",
+      s.inclusion === "exclude" ? "doesn't belong" : ""].filter(Boolean).join(" · ");
+  }
+  // A group's name from what it holds: "Picture + 2 more", "Choice B", "Words: “The diagram…”".
+  function groupName(members, typeOf) {
+    if (!members.length) return "Empty";
+    const choice = members[0].original.choice;
+    if (choice && members.every(o => o.original.choice === choice)) return "Choice " + choice;
+    const types = members.map(typeOf), short = key => (roles.get(key) ?? key).replace(/ \(.*\)$/, "");
+    const main = ["figure", "table"].find(t => types.includes(t)) ?? types[0];
+    if (main === "figure" || main === "table") {
+      const others = types.filter(t => t !== main).length;
+      return short(main) + (others ? " + " + others + " more" : "");
+    }
+    const text = members.map(o => String(o.original.text ?? (o.source === "saved" ? "" : o.label) ?? ""))
+      .join(" ").replace(/\s+/g, " ").trim();
+    return short(main) + (text ? ": “" + (text.length > 28 ? text.slice(0, 28) + "…" : text) + "”" : "");
+  }
   function describe(o, message) {
+    if (!developer()) {
+      hint.textContent = message || (o ? plain(o) : "Point at something to see what Peep found. Click a part to zoom in, then choose Fix this part.");
+      return;
+    }
     hint.textContent = message || (o ? [o.label, state(o).group, state(o).inclusion].filter(Boolean).join(" · ") :
       "Session draft: " + (corrections.size + merges.size) + " · Hover for group, click to edit one object. Copy before closing.");
   }
+  // One switch keeps the older, technical tools out of the everyday flow.
+  const developerKey = "peep-debugger-developer-tools";
+  let remembered = false;
+  try { remembered = localStorage.getItem(developerKey) === "1"; } catch {}
+  const developerSwitch = check("Developer tools", remembered);
+  developerSwitch.className = "dev-switch";
+  developerSwitch.title = "Show evidence layers, raw objects, downloads and the detailed editor";
+  const developer = () => developerSwitch.firstChild.checked;
+  developerSwitch.firstChild.onchange = () => {
+    try { localStorage.setItem(developerKey, developer() ? "1" : "0"); } catch {}
+    closePopup();
+    if (!developer()) { multi.firstChild.checked = false; selected.clear(); }
+    overlay.refresh(); describe(null);
+    onDeveloper?.(developer());
+  };
   // Words are debugger-only pieces of a text object, cut where the PDF has a space.
   const wordGlyphs = new WeakMap();
   const textual = o => o.source === "text" || (o.source === "saved" &&
@@ -278,7 +327,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
         result: { id: existing?.result.id ?? "combine:" + crypto.randomUUID(), pageIndex: page,
           box: union(ids.map(id => state(objects.get(id)).box ?? objects.get(id).box)) } }, existing);
     },
-    explode(scope, children, region) {
+    explode(scope, children, region, picked) {
       // A text block comes apart into its words.
       if (textual(scope)) children = words(scope);
       // Initial islands: current groups, joined by any drafted combine.
@@ -335,10 +384,13 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
         rationale: o => state(o).rationale,
         roleOf: o => state(o).roles[0] ?? o.source,
         roleNames: new Map([...roles].filter(([key]) => !["part","image","path"].includes(key))),
-        places: places(scope),
+        places: places(scope), nameOf: plain, groupName,
         apply: final => applyIslands(final, region) });
     },
+    tooltip: o => plain(o),
     edit(o, overlaps, anchor) {
+      // Everyday clicks open the piece's part to fix; the detailed editor is a developer tool.
+      if (!developer()) return overlay.fix(o);
       if (!multi.firstChild.checked) return editObject(o, overlaps, anchor);
       if (selected.has(o.id)) selected.delete(o.id); else selected.add(o.id);
       overlay.select(o);
@@ -711,7 +763,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
   const includeHistory = check("Include edit history in downloads", false);
   const copyStatus = element("span");
   copyStatus.setAttribute("role", "status");
-  const copy = button("Copy all corrections", async () => {
+  const copy = button("Copy for the developer", async () => {
     try {
       // Identity is already resolved before enabling the button, preserving the click gesture.
       const text = brief();
@@ -733,15 +785,17 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
     const entry = element("span",title);
     entry.style.color = color; legend.append(entry);
   }
-  // Everyday controls stay visible; the older tools wait behind "More debug tools"
-  // until they are redesigned and brought back one at a time.
+  // Everyday controls stay visible; the older tools appear only with Developer tools on.
   const main = element("div", "", "actions");
+  const steps = element("ol", "", "debug-steps");
+  for (const title of ["Look", "Fix", "Check and copy"]) steps.append(element("li", title));
+  steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(navigation, undo, copy, copyStatus);
+  main.append(steps, navigation, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
-  const more = element("details", "", "debug-more");
-  more.append(element("summary", "More debug tools"), overlay.tools, legend, mergedList, panel);
+  const more = element("div", "", "debug-more dev-only");
+  more.append(overlay.tools, legend, mergedList, panel);
   toolbar.append(main, hint, popup, more);
   toolbar.hidden = true;
   const escape = event => {
@@ -757,6 +811,7 @@ export function debugCorrections(file, revision, view, canvas, onChange) {
     toolbar.hidden = panel.hidden = true;
   }
   return { panel: element("div"), toolbar, layer:overlay.layer, rail:overlay.rail, clearPage, escape,
+    developerSwitch, developer,
     // Candidate layers keep Undo and Copy, without the question overlay's tools.
     show(on, reviewing = false) {
       closePopup(); toolbar.hidden = !on && !reviewing; panel.hidden = !on;

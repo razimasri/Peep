@@ -15,7 +15,7 @@ import { button, element } from "./ui.js";
 const ICONS = { text:"¶", word:"¶", glyph:"¶", maths:"∑", equation:"∫", caption:"ⓒ", table:"▦", figure:"◩",
   choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
-  roleOf, roleNames, places = {}, apply }) {
+  roleOf, roleNames, places = {}, apply, nameOf = o => o.label || o.id, groupName = g => g.name }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
@@ -41,11 +41,11 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // previous and next parts (top and bottom right). Moving records a new owner.
   const retyped = new Map(), moved = new Map();
   const zones = [{ key: "bin", node: bin }];
-  for (const [key, corner, arrow, title] of [["parent","tl","↖","To parent"],["previous","tr","↗","To previous part"],["next","br","↘","To next part"]]) {
+  for (const [key, corner, arrow, title] of [["parent","tl","↖","Belongs to the bigger part"],["previous","tr","↗","Belongs to the part before"],["next","br","↘","Belongs to the part after"]]) {
     const place = places[key];
     if (!place) continue;
     const node = element("div", "", "debug-zone " + corner);
-    node.label = arrow + " " + title + " · " + (place.label || place.id);
+    node.label = arrow + " " + title + " · " + (place.original?.partPath ?? place.label ?? place.id);
     node.textContent = node.label;
     zones.push({ key, node, place, count: 0 });
   }
@@ -55,7 +55,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   function chooseType(objects, at, title) {
     menu.replaceChildren(element("strong", title));
     const pick = role => { for (const o of objects) if (role) retyped.set(o, role); else retyped.delete(o);
-      menu.hidden = true; badges(); note.textContent = role ? "Marked as " + (roleNames.get(role) ?? role) + ". Apply to record it." : "Back to each piece's own type."; };
+      menu.hidden = true; badges(); note.textContent = role ? "Marked as " + (roleNames.get(role) ?? role) + "." : "Back to each piece's own type."; };
     for (const [role, name] of roleNames) menu.append(button((ICONS[role] ?? "•") + " " + name, () => pick(role)));
     if (objects.length > 1) menu.append(button("Mixed · keep each piece's type", () => pick(null)));
     Object.assign(menu.style, { left: at[0] + "px", top: at[1] + "px" });
@@ -65,6 +65,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     for (const g of groups) {
       const icons = g.node?.querySelector(".debug-types");
       if (!icons) continue;
+      g.node.querySelector(".debug-group-name").textContent = groupName(g.members, typeOf);
       const counts = new Map();
       for (const o of g.members) counts.set(typeOf(o), (counts.get(typeOf(o)) ?? 0) + 1);
       icons.replaceChildren(...[...counts].map(([role, n]) => {
@@ -87,9 +88,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const within = (g, ancestor) => { for (let p = g?.parent; p; p = p.parent) if (p === ancestor) return true; return false; };
   const family = g => [g, ...groups.filter(other => within(other, g))];
   const depthBelow = g => Math.max(0, ...groups.filter(c => c.parent === g).map(c => 1 + depthBelow(c)));
+  // Nesting snaps the inner group to where it sits on the page relative to its parent.
   function nest(g, parent) {
     if (g === parent || within(parent, g)) return;
-    g.parent = parent; g.rx = g.ox - parent.ox; g.ry = g.oy - parent.oy; g.vx = g.vy = 0;
+    g.parent = parent; g.ox = parent.ox; g.oy = parent.oy; g.rx = g.ry = 0; g.vx = g.vy = 0;
     // Parents draw behind their children.
     for (let p = parent; p; p = p.parent) if (p.node) board.prepend(p.node);
   }
@@ -126,7 +128,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       inkOf(o, ctx, color);
     };
     node.paint(z);
-    node.title = o.label || o.id;
+    node.title = nameOf(o);
     const piece = { o, node, pad, box: [x0,y0,x1,y1], sized: 0, nx: 0, ny: 0, x: at?.[0] ?? x0, y: at?.[1] ?? y0, tilt: 0, link: null, burst: null };
     node.onpointerdown = e => start(e, { piece });
     node.ondblclick = () => piece.link ? unlink(piece) : piece.burst ? regather(piece) :
@@ -187,7 +189,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // Replace a part with the groups inside it. Only the view changes, not the groupings.
   function openPart(p) {
     const inner = open(p.o) ?? [];
-    if (!inner.length) { note.textContent = "Nothing was saved inside this part on this page."; return; }
+    if (!inner.length) { note.textContent = "Peep found nothing inside this part on this page."; return; }
     const g = groupOf(p.o), [l,t,r,b] = p.box, ox = g.ox + p.nx, oy = g.oy + p.ny;
     g.members = g.members.filter(o => o !== p.o);
     p.node.remove(); pieces.delete(p.o);
@@ -199,7 +201,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       for (const o of island.members) { const [x,y] = region(o); makePiece(o, [p.x + x - l, p.y + y - t]); opened.push(o); }
     }
     linkLines(inner.flatMap(island => island.members));
-    note.textContent = "Opened " + (p.o.label || p.o.id) + ".";
+    note.textContent = "Opened " + nameOf(p.o) + ".";
     focus(null);
   }
   function focus(g) {
@@ -220,7 +222,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const subject = p.leak?.figure ?? p.o, input = element("input");
     input.value = notes.get(subject) ?? rationale(subject) ?? "";
     input.placeholder = "What did the extractor get wrong?";
-    const label = element("label", "Note on " + (subject.label || subject.id) + " ");
+    const label = element("label", "Note on " + nameOf(subject) + " ");
     label.append(input);
     input.oninput = () => {
       notes.set(subject, input.value.trim());
@@ -229,7 +231,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     input.onkeydown = e => {
       if (e.key !== "Enter" && e.key !== "Escape") return;
       e.preventDefault(); e.stopPropagation();
-      note.textContent = input.value.trim() ? "Note kept. Apply to record it." : "";
+      note.textContent = input.value.trim() ? "Note kept." : "";
     };
     note.replaceChildren(label); input.focus();
   }
@@ -392,7 +394,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       p.node.remove(); pieces.delete(o);
       if (p.leak) leaked.push({ ...p.leak, glyph: o }); else binned.push(o);
     }
-    bin.textContent = "🗑 Bin · " + (binned.length + leaked.length);
+    bin.textContent = "🗑 Doesn't belong · " + (binned.length + leaked.length);
   }
   function end(e) {
     e.currentTarget.onpointermove = e.currentTarget.onpointerup = e.currentTarget.onpointercancel = null;
@@ -438,7 +440,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     } else {
       const target = groupAt(at, group, [], box);
       if (target && target === group.parent && mode !== "merge") {
-        group.rx = group.ox - target.ox; group.ry = group.oy - target.oy; // Repositioned inside its parent.
+        group.rx = group.ry = 0; // Still inside its parent: back to its page position.
       } else if (target && mode === "nest") {
         nest(group, target);
         note.textContent = group.name + " is now inside " + target.name + ". Drag it to open space to take it out.";
@@ -471,8 +473,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const handle = element("header");
     handle.onpointerdown = e => start(e, { group: g });
     handle.ondblclick = () => focus(focused === g ? null : g);
-    handle.textContent = "⠿ " + g.name;
-    handle.title = "Drag to move or merge · double-click to drill in · right-click to set its type";
+    handle.append("⠿ ", element("span", groupName(g.members, typeOf), "debug-group-name"));
+    handle.title = "Drag to move or join · double-click to zoom in · right-click to say what it is";
     handle.oncontextmenu = e => { e.preventDefault(); chooseType([...g.members], menuAt(e), "This group is"); };
     handle.append(element("span", "", "debug-types"));
     node.append(handle);
@@ -552,7 +554,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     // Rest until the next interaction once all that is left is invisible.
     if (motion > .05) frameId = requestAnimationFrame(frame);
   }
-  bin.textContent = "🗑 Bin";
+  bin.textContent = "🗑 Doesn't belong";
   const back = button("← All groups", () => focus(null));
   relink(children);
   back.hidden = true;
@@ -576,7 +578,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   });
   save.className = "primary";
   // Three strips that never overlap: title and actions, the board, then messages and bin.
-  const header = element("header", "", "panel-header"), title = element("h2", "Exploded · " + (scope.label || scope.id));
+  const header = element("header", "", "panel-header"), title = element("h2", "Fixing " + nameOf(scope));
   title.title = title.textContent;
   const help = element("details", "", "debug-help"), tips = element("ul");
   for (const tip of ["Drag a piece anywhere. Touching a group joins it; open space makes a new group.",

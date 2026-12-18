@@ -44,8 +44,25 @@ export function button(label, action) {
   return node;
 }
 
+export function icon(paths) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("icon");
+  for (const path of paths) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    node.setAttribute("d", path);
+    svg.append(node);
+  }
+  return svg;
+}
+
+function copyIcon() {
+  return icon(["M8 8h10v10H8z", "M6 6h10v10"]);
+}
+
 export function extractionRecordDetails(summary, report, currentComponents, copyLabel = "Copy extraction record") {
-  const details = diagnosticDetails(summary, report, copyLabel);
+  const details = diagnosticDetails(summary, report, copyLabel, true);
   if (report.importer?.startsWith("whiskers-js-")) currentComponents = versions().components;
   if (!currentComponents) return details;
 
@@ -93,7 +110,7 @@ export function extractionRecordDetails(summary, report, currentComponents, copy
   return details;
 }
 
-export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics") {
+export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics", iconOnly = false) {
   const details = element("details");
   details.hidden = !developerMode;
   const text = JSON.stringify(report, null, 2);
@@ -107,6 +124,12 @@ export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics
       status.textContent = "Could not copy. Select the text below to copy it.";
     }
   });
+  if (iconOnly) {
+    copy.replaceChildren(copyIcon());
+    copy.className = "copy-record-button";
+    copy.setAttribute("aria-label", copyLabel);
+    copy.title = copyLabel;
+  }
   details.append(element("summary", summary), copy, status, element("pre", text));
   return details;
 }

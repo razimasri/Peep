@@ -27,7 +27,7 @@ function savedRegions(revision) {
       const text = block.runs.map(run => run.text ?? run.latex).join("");
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
       const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null,
-        choiceMarker: !!block.choice_marker };
+        choiceMarker: !!block.choice_marker, text };
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {
@@ -65,7 +65,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   picker.min = "1";
   picker.value = initialPage || saved?.pages.keys().next().value || 1;
   const label = document.createElement("label");
-  label.append("Original PDF page ", picker);
+  label.append("Page ", picker);
   const layer = document.createElement("select");
   layer.setAttribute("aria-label", "PDF.js evidence overlay");
   for (const [value, title] of [
@@ -121,19 +121,27 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   observer.observe(viewport);
   const toolbar = document.createElement("div");
   toolbar.className = "actions";
-  toolbar.append(label, layer, zoom, rotate, download);
+  // Page and zoom are everyday controls; evidence layers and downloads are developer tools.
+  const developerControls = document.createElement("span");
+  developerControls.className = "actions dev-only";
+  developerControls.append(layer, rotate, download);
+  toolbar.append(label, zoom, developerControls);
   let pdf, evidence, canvas, preview, stopped = false, limitations = "";
   // Click a table or vector candidate to mark it out, and again to bring it back.
   const reviewing = () => ["tables", "paths"].includes(layer.value);
   let candidates = { tables: [], paths: [] }, hovered = null;
-  const corrections = debugCorrections(file, revision, view, overlay, () => { if (reviewing()) draw(); });
+  const corrections = debugCorrections(file, revision, view, overlay, () => { if (reviewing()) draw(); }, on => {
+    // Without developer tools the page always shows the question overlay.
+    if (!on && layer.value !== "inspect") { layer.value = "inspect"; draw(); }
+    else if (evidence) draw();
+  });
   const toggleAll = document.createElement("button");
   toggleAll.type = "button"; toggleAll.hidden = true;
   toggleAll.onclick = () => {
     const all = candidates[layer.value];
     corrections.judge(all.map(c => c.record), !all.every(c => corrections.isRejected(c.record.id)));
   };
-  toolbar.append(toggleAll);
+  developerControls.append(toggleAll);
   function pathShape(path) {
     const shape = new Path2D(path.segments.map(segment => segment.join(" ")).join(" "));
     const placed = new Path2D();
@@ -197,7 +205,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     const overview = saved ? revision.run.importer_name + " · revision " + revision.revision +
       " · pages " + ([...saved.pages.keys()].sort((a,b) => a-b).join(", ") || "unavailable") +
       " · " + (saved.pages.get(evidence.number)?.length ?? 0) + " saved regions" : "";
-    status.textContent = [overview, limitations, ...evidence.missing,
+    status.textContent = !corrections.developer() ? "" : [overview, limitations, ...evidence.missing,
       saved?.missing.length ? "Missing bounds: " + saved.missing.join("; ") : ""].filter(Boolean).join(" · ");
     corrections.show(interactive, reviewing());
     toggleAll.hidden = !reviewing() || !candidates[layer.value].length;
@@ -283,7 +291,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
     layer.disabled = picker.disabled = download.disabled = true;
     evidence = null;
     view.replaceChildren();
-    status.textContent = "Collecting PDF.js page evidence…";
+    status.textContent = "Loading the page…";
     try {
       if (!pdf) {
         const data = new Uint8Array(await file.arrayBuffer());
@@ -323,7 +331,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
       download.disabled = false;
     } catch (error) {
       if (!stopped)
-        status.textContent = "PDF.js inspection failed: " + error.message;
+        status.textContent = "Could not show this page: " + error.message;
     } finally {
       layer.disabled = picker.disabled = false;
     }
@@ -370,6 +378,7 @@ export function pdfjsInspection(file, initialPage, revision = null) {
   void inspect();
   return {
     panel,
+    developerSwitch: corrections.developerSwitch,
     close() {
       stopped = true;
       observer.disconnect();

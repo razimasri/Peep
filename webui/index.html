@@ -35,18 +35,22 @@
         <a href="#assessments" data-view="assessments"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="13" height="16" rx="2"/><path d="M9 3h7v4H9zM9 12h7m-7 4h5"/></svg>Assessments</a>
       </nav>
       <div class="sidebar-bottom">
+        <header class="toolbar">
+          <div class="actions">
+            <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
+            <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import</button>
+          </div>
+        </header>
         <nav aria-label="Configuration"><a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16m-11-2v4m6-9v4m-5-9v4"/></svg>Settings</a></nav>
+        <div class="library-switcher">
+          <strong id="bank-name"></strong>
+          <span id="save-status" role="status" class="muted"></span>
+          <button type="button" id="change-bank" class="icon-button" aria-label="Change library" title="Change library"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg></button>
+        </div>
       </div>
     </aside>
 
     <div class="main-shell">
-      <header class="toolbar">
-        <div class="actions"><strong id="bank-name"></strong><span id="save-status" role="status" class="muted"></span><button type="button" id="change-bank">Change library</button></div>
-        <div class="actions">
-          <button type="button" id="activity-toggle" aria-controls="activity" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-6 4 12 3-6h4"/></svg>Activity<span id="active-count" class="count" aria-hidden="true" hidden></span></button>
-          <button type="button" class="primary" data-import><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>Import</button>
-        </div>
-      </header>
       <p id="bank-status" class="notice" role="status" hidden></p>
       <main id="view" tabindex="-1">
         <section id="questions" class="work-view" data-workspace-view="questions" aria-labelledby="questions-title">
@@ -62,20 +66,28 @@
           </div>
           <div id="question-navigation" class="question-navigation" hidden>
             <nav aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
-            <div class="actions">
-              <button id="toggle-explorer" type="button" aria-expanded="true" aria-controls="question-explorer">Hide explorer</button>
-              <button id="toggle-materials" type="button" aria-expanded="true" aria-controls="question-materials">Hide materials</button>
-            </div>
           </div>
           <div class="question-workbench" id="question-workbench" hidden>
+            <button id="restore-explorer" class="panel-toggle" type="button" aria-expanded="false" aria-controls="question-explorer" aria-label="Show explorer" title="Show explorer" hidden><span>Explorer</span></button>
+            <button id="restore-results" class="panel-toggle panel-toggle-results" type="button" aria-expanded="false" aria-controls="question-results" aria-label="Show questions" title="Show questions" hidden><span>Questions</span></button>
+            <button id="restore-materials" class="panel-toggle panel-toggle-materials" type="button" aria-expanded="false" aria-controls="question-materials" aria-label="Show materials" title="Show materials" hidden><span>Materials</span></button>
             <aside id="question-explorer" class="question-explorer" aria-labelledby="explorer-title">
-              <div class="question-panel-header"><h2 id="explorer-title">Explorer</h2><label class="visually-hidden" for="question-grouping">Group questions</label><select id="question-grouping"></select></div>
+              <div class="question-panel-header">
+                <h2 id="explorer-title">Explorer</h2>
+                <label class="visually-hidden" for="question-grouping">Group questions</label>
+                <select id="question-grouping"></select>
+                <button id="toggle-explorer" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-explorer" aria-label="Hide explorer" title="Hide explorer">&lt;</button>
+              </div>
               <p id="scope-carried" class="scope-notice muted" hidden>The selected scope spans branches in this grouping.</p>
               <div id="question-tree" class="virtual-scroll" role="tree" aria-labelledby="explorer-title" tabindex="0"></div>
             </aside>
             <div class="workspace-resizer explorer-resizer" data-resize-panel="explorer" role="separator" aria-label="Resize explorer" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="245" tabindex="0"></div>
             <section id="question-results" class="question-index" aria-labelledby="results-title">
-              <div class="question-panel-header"><h2 id="results-title">Questions</h2><span id="questions-in-scope" class="muted"></span></div>
+              <div class="question-panel-header">
+                <h2 id="results-title">Questions</h2>
+                <span id="questions-in-scope" class="muted"></span>
+                <button id="toggle-results" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-results" aria-label="Hide questions" title="Hide questions">&lt;</button>
+              </div>
               <div class="question-search-tools">
                 <label class="visually-hidden" for="question-search">Search questions</label>
                 <input id="question-search" type="search" placeholder="Search within this scope">
@@ -89,11 +101,10 @@
               <article id="question-detail" aria-labelledby="question-title" hidden>
                 <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
                   <legend class="visually-hidden">Question font</legend>
-                  <label class="font-auto-label" for="font-auto">Auto</label>
                   <div class="font-switch">
                     <span class="font-switch-thumb" aria-hidden="true"></span>
                     <label class="font-option font-serif"><input type="radio" name="question-font" value="serif" aria-label="Serif"><span>Aa</span></label>
-                    <label class="font-option font-auto"><input id="font-auto" type="radio" name="question-font" value="auto" aria-label="Automatic" checked><span class="visually-hidden">Auto</span></label>
+                    <label class="font-option font-auto"><input id="font-auto" type="radio" name="question-font" value="auto" aria-label="Automatic" checked></label>
                     <label class="font-option font-sans"><input type="radio" name="question-font" value="sans-serif" aria-label="Sans serif"><span>Aa</span></label>
                   </div>
                 </fieldset>
@@ -112,10 +123,17 @@
             <aside id="question-materials" class="materials" aria-labelledby="materials-title">
               <h2 id="materials-title">Related material</h2>
               <div class="tabs" role="group" aria-label="Materials">
-                <button type="button" data-material="mark_scheme" aria-pressed="true">Mark scheme</button>
-                <button type="button" data-material="examiner_report" aria-pressed="false">Examiner report</button>
-                <button type="button" data-material="source" aria-pressed="false">Source</button>
+                <button type="button" data-material="mark_scheme" aria-label="Mark scheme" title="Mark scheme" aria-pressed="true">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12l2 2 4-4"/></svg>
+                </button>
+                <button type="button" data-material="examiner_report" aria-label="Examiner report" title="Examiner report" aria-pressed="false">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+                </button>
+                <button type="button" data-material="source" aria-label="Source" title="Source" aria-pressed="false">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/></svg>
+                </button>
               </div>
+              <button id="toggle-materials" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-materials" aria-label="Hide materials" title="Hide materials">&lt;</button>
               <div id="material-content"></div>
             </aside>
           </div>
@@ -165,7 +183,7 @@
   </div>
 
   <aside id="activity" class="activity-drawer" aria-labelledby="activity-title" hidden>
-    <header class="panel-header"><h2 id="activity-title" tabindex="-1">Activity</h2><div class="actions"><button type="button" id="activity-pause">Pause</button><button type="button" id="close-activity">Close</button></div></header>
+    <header class="panel-header"><h2 id="activity-title" tabindex="-1">Activity</h2><div class="actions"><button type="button" id="activity-pause">Pause</button><button type="button" id="close-activity" class="icon-button" aria-label="Close activity" title="Close activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div></header>
     <section class="activity-section" aria-label="Current status">
       <p id="activity-headline"></p>
       <progress id="activity-bar" aria-label="Progress" hidden></progress>

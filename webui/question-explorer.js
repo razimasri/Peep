@@ -190,7 +190,7 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     resultIndex = resultItems.findIndex(({ key }) => key === chosen);
     if (resultIndex < 0 && resultItems.length) resultIndex = 0;
     $("question-count").textContent = countLabel(resultItems.length);
-    $("questions-in-scope").textContent = countLabel(scoped.length) + " in scope";
+    $("questions-in-scope").textContent = countLabel(scoped.length);
     $("no-matches").hidden = Boolean(resultItems.length);
     $("no-matches").textContent = "No questions match " + (state.entireBank ? "this search." : "this scope and search.");
     results.hidden = !resultItems.length;
@@ -201,6 +201,10 @@ export function createQuestionExplorer({ preview, clearPreview }) {
 
   function selectScope(path, reveal = false) {
     state.scope = path;
+    if (path.length >= 6 && state.collapsed.results) {
+      state.collapsed.results = false;
+      renderPanels();
+    }
     scoped = model.members(state.scope, state.grouping);
     renderBreadcrumbs();
     renderTree(selectedPath(reveal), { reveal });
@@ -282,13 +286,22 @@ export function createQuestionExplorer({ preview, clearPreview }) {
   };
 
   function renderPanels() {
-    for (const panel of ["explorer", "materials"]) {
+    for (const panel of ["explorer", "results", "materials"]) {
       const collapsed = Boolean(state.collapsed[panel]);
       const toggle = $(`toggle-${panel}`);
       workbench.classList.toggle(`${panel}-collapsed`, collapsed);
       $(`question-${panel}`).hidden = collapsed;
       toggle.setAttribute("aria-expanded", !collapsed);
-      toggle.textContent = collapsed ? `Show ${panel}` : `Hide ${panel}`;
+      const label = collapsed ? `Show ${panel}` : `Hide ${panel}`;
+      toggle.setAttribute("aria-label", label);
+      toggle.title = label;
+      if (panel === "explorer" || panel === "results" || panel === "materials") {
+        const restore = $(`restore-${panel}`);
+        restore.hidden = !collapsed;
+        restore.setAttribute("aria-expanded", !collapsed);
+        restore.setAttribute("aria-label", label);
+        restore.title = label;
+      }
     }
     for (const panel of ["explorer", "results", "materials"]) {
       const width = state.widths[panel];
@@ -296,9 +309,16 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     }
   }
 
-  for (const panel of ["explorer", "materials"]) {
+  for (const panel of ["explorer", "results", "materials"]) {
     $(`toggle-${panel}`).onclick = () => {
       state.collapsed[panel] = !state.collapsed[panel];
+      renderPanels();
+      remember();
+    };
+  }
+  for (const panel of ["explorer", "results", "materials"]) {
+    $(`restore-${panel}`).onclick = () => {
+      state.collapsed[panel] = false;
       renderPanels();
       remember();
     };

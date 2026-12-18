@@ -140,7 +140,7 @@ function sketchGroup(ctx, scratch, { id, boxes }, color) {
   ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(scratch,0,0); ctx.restore();
 }
 
-export function debugOverlay({ view, canvas, state, edit, recover, describe, isMerged, combine, explode, structure }) {
+export function debugOverlay({ view, canvas, state, edit, recover, describe, isMerged, combine, explode, structure, tooltip }) {
   const layer = element("div", "", "debug-targets");
   const trace = element("div", "", "debug-trace");
   trace.hidden = true;
@@ -153,13 +153,14 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
   const draw = button("Trace to recover", () => tracing(!active));
   // Drill-down: only boxes directly inside the current scope are shown; the
   // rest of the page is greyed and the view zooms to the scope.
-  const up = button("↑ Up", () => enter(scopes.at(-2) ?? null));
+  const up = button("↑ Zoom out", () => enter(scopes.at(-2) ?? null));
   up.hidden = true;
-  const splitting = button("Explode", () => {
+  const splitting = button("Fix this part →", () => {
     const scope = scopes.at(-1);
     if (scope) explode(scope, shown.filter(o => o !== scope), extent);
   });
   splitting.hidden = true;
+  splitting.className = "primary";
   tools.append(draw, up, splitting);
   let dragging = null;
   let objects = [], visible = [], shown = [], ink, selected, hover, start, active = false;
@@ -415,6 +416,7 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       target.setAttribute("aria-label",(o.source === "glyph" ? "Character: " : "") + (o.label || o.id) +
         (o !== scope && hasChildren(o) ? " (open)" : ""));
       target.setAttribute("aria-pressed",selected.has(o.id));
+      if (tooltip) target.title = tooltip(o);
       // Drag a box onto a sibling to combine them.
       if (o !== scope) {
         target.draggable = true;
@@ -509,5 +511,15 @@ export function debugOverlay({ view, canvas, state, edit, recover, describe, isM
       enter(scopes.at(-2) ?? null); return true;
     },
     target(o) { return targets.get(o); },
+    // Open the part around a clicked piece in the workspace, with that piece picked.
+    fix(o) {
+      const scope = o.original.kind === "part" && hasChildren(o) ? o : parents.get(o) ?? null;
+      if (!scope) { describe(null, "Choose a part on the left first."); return; }
+      const chain = [];
+      for (let p = parents.get(scope); p; p = parents.get(p)) chain.unshift(p);
+      scopes = chain.filter(p => visible.includes(p));
+      enter(scope);
+      if (shown.some(x => x !== scope)) explode(scope, shown.filter(x => x !== scope), extent, o === scope ? null : o);
+    },
   };
 }

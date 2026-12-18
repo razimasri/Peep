@@ -14,7 +14,7 @@ import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { developerMode } from "./development-engine.js";
-import { button, diagnosticDetails, digest, element, extractionRecordDetails, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 installMathCopy($("question-detail"));
@@ -172,7 +172,11 @@ function pdfLink(file, label, page = null) {
   if (!sourceURLs.has(file)) {
     sourceURLs.set(file, URL.createObjectURL(new Blob([file], { type: file.type || "application/pdf" })));
   }
-  const link = element("a", label);
+  const link = element("a");
+  link.append(icon(["M14 5h5v5", "M19 5l-8 8", "M11 5H5v14h14v-6"]));
+  link.className = "icon-button source-open-button";
+  link.setAttribute("aria-label", label);
+  link.title = label;
   link.href = sourceURLs.get(file) + (page ? `#page=${page}` : "");
   link.target = "_blank";
   link.rel = "noopener";
@@ -187,13 +191,14 @@ function debuggerOverlayControl(source, question, originalPage) {
     const url = new URL(location.href); url.searchParams.set("developer", "1"); location.assign(url);
   });
   const wrap = element("div", "", "source-link actions-inline");
-  const label = `Show debugger for question ${question.label}`;
-  const control = button("\u{1F41B}", async () => {
+  const label = `Fix how question ${question.label} was read`;
+  const control = button("", async () => {
     control.disabled = true;
     const dialog = element("dialog", "", "debugger-dialog");
     dialog.setAttribute("aria-label", label);
     const header = element("header", "", "panel-header");
-    header.append(element("h2", `Debugger · question ${question.label}`), button("Close", () => dialog.close()));
+    const close = button("Close", () => dialog.close());
+    header.append(element("h2", `Question ${question.label} · how Peep read it`), close);
     const body = element("div", "", "dialog-body");
     const status = element("p", "Loading the original…");
     status.setAttribute("role", "status");
@@ -221,13 +226,16 @@ function debuggerOverlayControl(source, question, originalPage) {
       const revision = await bank.readDebugRevision(source.id, question.revision);
       if (!dialog.open) return;
       inspection = pdfjsInspection(file, originalPage, revision);
+      header.insertBefore(inspection.developerSwitch, close);
       body.append(inspection.panel);
       if (revision) {
-        const preview = element("details");
+        const preview = element("details", "", "dev-only");
         const content = element("div", "", "question-content");
         preview.append(element("summary", "Saved question content"), content);
-        body.append(preview, diagnosticDetails("Saved run diagnostics and missing evidence",
-          JSON.parse(revision.run.diagnostics_json ?? "[]")));
+        const diagnostics = diagnosticDetails("Saved run diagnostics and missing evidence",
+          JSON.parse(revision.run.diagnostics_json ?? "[]"));
+        diagnostics.classList.add("dev-only");
+        body.append(preview, diagnostics);
         const urls = [];
         dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
         if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
@@ -242,9 +250,11 @@ function debuggerOverlayControl(source, question, originalPage) {
       }
       status.textContent = "";
     } catch (error) {
-      if (dialog.open) status.textContent = `Could not load debugger: ${error.message}`;
+      if (dialog.open) status.textContent = `Could not open the question: ${error.message}`;
     }
   });
+  control.replaceChildren(icon(["M4 20h4l11-11-4-4L4 16z", "M13 7l4 4"]));
+  control.className = "icon-button source-debug-button";
   control.setAttribute("aria-label", label);
   control.title = label;
   wrap.append(control);
@@ -267,7 +277,8 @@ function sourceControl(source, page = null, question = null) {
   if (!source.saved || !saved) return element("span", "Original unavailable", "muted");
   const bank = saved;
   const wrap = element("div", "", "source-link");
-  const check = button(isPdf ? "Locate PDF" : "Locate original", async () => {
+  const locateLabel = isPdf ? "Locate PDF" : "Locate original";
+  const check = button("", async () => {
     check.disabled = true;
     state.textContent = "Matching original…";
     try {
@@ -289,6 +300,10 @@ function sourceControl(source, page = null, question = null) {
       check.disabled = false;
     }
   });
+  check.replaceChildren(icon(["M21 21l-4.35-4.35", "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"]));
+  check.className = "icon-button source-locate-button";
+  check.setAttribute("aria-label", locateLabel);
+  check.title = locateLabel;
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
   wrap.append(check, state);
@@ -502,6 +517,12 @@ function renderPartControls(parts) {
   const selectPart = (key) => {
     focusedPart = key;
     for (const [control, value] of controls) control.setAttribute("aria-pressed", String(value === key));
+    for (const group of nav.querySelectorAll(".part-control-group")) {
+      const value = group.dataset.partKey;
+      const associated = Boolean(key && (value === key || value.startsWith(`${key}/`) || key.startsWith(`${value}/`)));
+      group.dataset.associated = String(associated);
+      group.dataset.selected = String(value === key);
+    }
     for (const section of $("question-content").querySelectorAll("[data-part-key]")) {
       const value = section.dataset.partKey;
       section.hidden = Boolean(key && value !== key && !value.startsWith(`${key}/`) && !key.startsWith(`${value}/`));
@@ -526,8 +547,10 @@ function renderPartControls(parts) {
       const key = `${trail}/${index}`;
       if (!part.path && !part.label) { addParts(part.parts, parent, key); continue; }
       const group = element("span", "", "part-control-group");
-      const tokens = (part.path || part.label).match(/[^()\s.]+/g);
-      addControl(tokens?.at(-1) || part.label, key, group, `Focus part ${part.path || part.label}`);
+      const partLabel = part.path || part.label;
+      const localLabel = partLabel.split("/").at(-1);
+      group.dataset.partKey = key;
+      addControl(localLabel, key, group, `Focus part ${partLabel}`);
       addParts(part.parts, group, key);
       parent.append(group);
     }
@@ -660,9 +683,11 @@ function renderMaterial() {
   const showSources = (sources, page = null, includeState = false, debugQuestion = null) => {
     for (const source of sources) {
       const item = element("div", "", "material-source");
-      item.append(element("p", source.name));
+      const nameRow = element("div", "", "source-name-row");
+      nameRow.append(element("p", source.name));
+      nameRow.append(sourceControl(source, page, debugQuestion));
+      item.append(nameRow);
       if (includeState) item.append(element("p", sourceState(source), "muted"));
-      item.append(sourceControl(source, page, debugQuestion));
       const extraction = extractionControl(source);
       if (extraction) item.append(extraction);
       panel.append(item);

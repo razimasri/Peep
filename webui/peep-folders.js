@@ -79,6 +79,10 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   }
   const databaseClient = new ExtractionClient(() => {}, { keepAlive: true });
   const library = new LibraryClient();
+  // Question reads get their own connection so they never wait behind
+  // update planning or save preparation in the main library worker.
+  const reader = new LibraryClient();
+  const follow = file => reader.ask("rebase", { file });
   let generation = 0;
   let closed = false;
   // A sync client can replace the file between reads. Look again before failing.
@@ -92,15 +96,17 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     }
   }
   const view = (type, request) => settled(async () => {
-    try { return await library.ask(type, request); }
+    try { return await reader.ask(type, request); }
     catch (error) {
-      if (error.name === "LibraryChanged" && dbHandle && !closed) await library.ask("rebase", { file: await dbHandle.getFile() });
+      if (error.name === "LibraryChanged" && dbHandle && !closed) await follow(await dbHandle.getFile());
       throw error;
     }
   });
   try {
-    const contents = await settled(async () => library.ask("open", { file: dbHandle ? await dbHandle.getFile() : file }));
+    let first;
+    const contents = await settled(async () => library.ask("open", { file: first = dbHandle ? await dbHandle.getFile() : file }));
     await library.ask("accept");
+    await follow(first);
     let id;
     let storageIssue;
     if (handle) {
@@ -115,19 +121,21 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
-        const contents = await settled(async () => library.ask("open", { file: published ?? await dbHandle.getFile() }));
+        let opened;
+        const contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile() }));
         if (requested !== generation || closed) return;
         // Sample after the slow read so intervening navigation wins.
         const pin = visibleQuestion?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         await library.ask("accept", { pin: pin && { key: pin.key, revision: pin.revision } });
+        await follow(opened);
         Object.assign(this, contents);
         return true;
       },
       // A save that changed nothing on view.
-      rebase: file => library.ask("rebase", { file }),
+      rebase: async file => { await library.ask("rebase", { file }); await follow(file); },
       ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
-      assessVersions: async () => (await view("plan", {})).candidates,
+      assessVersions: async () => (await settled(() => library.ask("plan", {}))).candidates,
       plan(file, options) {
         let latest = file;
         return settled(async () => {
@@ -141,7 +149,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => view("question", { revision }),
       readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),
-      close() { closed = true; library.close(); databaseClient.cancel(); },
+      close() { closed = true; library.close(); reader.close(); databaseClient.cancel(); },
     };
   } catch (error) {
     databaseClient.cancel();
