@@ -25,6 +25,7 @@ import { vectorAsset } from "./assets.js";
 const artworkKinds = ["figure", "graph", "matching"];
 import { readScheme } from "./mark-scheme.js";
 import { mcqExpressions } from "./mcq-math.js";
+import { sectionPreamble } from "./mcq-sections.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -53,6 +54,8 @@ export async function reconstructDocument(
   }));
   const route = resolveRoute(filename, cover, options);
   const written = new WrittenLayout(),
+    // Multiple-choice sections: heading, instructions, response key, questions.
+    mcqSections = [],
     questions = [],
     references = [],
     missing = new Set(),
@@ -212,6 +215,17 @@ export async function reconstructDocument(
       } else {
         const lines = contentLines(data.lines),
           markers = questionMarkers(lines);
+        const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
+        if (preamble?.heading)
+          mcqSections.push({
+            label: preamble.heading,
+            title: null,
+            instruction: preamble.instruction,
+            page: number,
+            box: preamble.box,
+            key: preamble.key,
+            questions: [],
+          });
         const marks = registrationMarks(
           page.evidence.paths,
           data.width,
@@ -315,6 +329,7 @@ export async function reconstructDocument(
               text_overrides: text,
               formulas,
             }]);
+          joinStatementNumbers(math.blocks, text, formulas);
           const blocks = math.blocks.filter((block) => text.has(block));
           layouts.push({
             blocks,
@@ -323,12 +338,18 @@ export async function reconstructDocument(
             formulas,
             excluded: [],
           });
+          // In a multiple-completion section the key defines choices A–D.
+          const section = mcqSections.at(-1),
+            keyed = !Object.keys(result.markers).length && section?.key;
+          section?.questions.push(marker.text.trim());
           questions.push({
             label: marker.text.trim(),
             page: number,
             box,
             marker_box: [...marker.bbox],
-            choices: result.markers,
+            choices: keyed
+              ? Object.fromEntries(section.key.choices.map(({ label, box: cell }) => [label, [null, cell]]))
+              : result.markers,
             blocks,
           });
         }
@@ -443,7 +464,7 @@ export async function reconstructDocument(
     parts,
     questions,
     references,
-    sections: written.sections
+    sections: [...written.sections, ...mcqSections]
       .filter((section) => section.questions.length)
       .map(({ label, title, instruction, page, box, questions }) => ({
         label, title, instruction: instruction.join(" "), page, box, questions,
@@ -488,26 +509,47 @@ function joinInlineRow(blocks, text, formulas) {
           Math.min(left.box[3], other.box[3]) - Math.max(left.box[1], other.box[1]) > size * 0.5,
       );
       if (!right) continue;
-      const before = text.get(left).trimEnd() + " ",
-        value = text.get(right).trimStart(),
-        offset = Array.from(before).length;
-      text.set(left, before + value);
-      const spans = [
-        ...(formulas.get(left) ?? []),
-        ...(formulas.get(right) ?? []).map((span) => ({
-          ...span,
-          start: span.start + offset - (Array.from(text.get(right)).length - Array.from(value).length),
-          end: span.end + offset - (Array.from(text.get(right)).length - Array.from(value).length),
-        })),
-      ];
-      if (spans.length) formulas.set(left, spans);
-      left.lines = [...left.lines, ...right.lines];
-      left.box = union([left.box, right.box]);
-      blocks.splice(blocks.indexOf(right), 1);
-      text.delete(right);
-      formulas.delete(right);
+      mergeRight(blocks, text, formulas, left, right);
       changed = true;
       break;
     }
+  }
+}
+
+// Join right into left with a space, keeping right's formulas at their text.
+function mergeRight(blocks, text, formulas, left, right) {
+  const before = text.get(left).trimEnd() + " ",
+    value = text.get(right).trimStart(),
+    shift = Array.from(before).length - (Array.from(text.get(right)).length - Array.from(value).length);
+  text.set(left, before + value);
+  const spans = [
+    ...(formulas.get(left) ?? []),
+    ...(formulas.get(right) ?? []).map((span) => ({ ...span, start: span.start + shift, end: span.end + shift })),
+  ];
+  if (spans.length) formulas.set(left, spans);
+  left.lines = [...left.lines, ...right.lines];
+  left.box = union([left.box, right.box]);
+  blocks.splice(blocks.indexOf(right), 1);
+  text.delete(right);
+  formulas.delete(right);
+}
+
+// Numbered statements ("1", "2", … in a column at the margin) are one block
+// with the statement printed beside each number: "1 Sample X is at …".
+function joinStatementNumbers(blocks, text, formulas) {
+  const free = (block) => text.has(block) && !block.choice && !block.owner,
+    numbers = blocks.filter((block) => free(block) && block.kind === "text" && /^[1-9]$/.test(text.get(block).trim()));
+  for (const left of numbers) {
+    if (numbers.filter((other) => Math.abs(other.box[0] - left.box[0]) <= 2).length < 2) continue;
+    const size = left.box[3] - left.box[1],
+      right = blocks
+        .filter(
+          (other) =>
+            other !== left && free(other) && !numbers.includes(other) &&
+            other.box[0] >= left.box[2] && other.box[0] - left.box[2] <= size * 3 &&
+            Math.min(left.box[3], other.box[3]) - Math.max(left.box[1], other.box[1]) > size * 0.5,
+        )
+        .sort((a, b) => a.box[0] - b.box[0])[0];
+    if (right) mergeRight(blocks, text, formulas, left, right);
   }
 }

@@ -1,6 +1,6 @@
 // Fraction and directly printed notation rules from cambridge_mcq_math.py,
 // using provider-normalized anchors rather than reopening the PDF.
-import { mhchemSource } from "./chemistry.js";
+import { chemicalSpans, mhchemSource } from "./chemistry.js";
 import { quantitySpans } from "./quantities.js";
 import { centre, union } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
@@ -20,6 +20,7 @@ import {
   chemicalLatex,
   operatorLatex,
   scriptLineLatex,
+  scriptClusters,
 } from "./scripts.js";
 const normalize = (line) =>
   line.spans
@@ -123,9 +124,12 @@ function* standaloneFractions(layout, sources, rules) {
     const [[top, numerator], [bottom, denominator]] = [...items].sort(
       ([a], [b]) => centre(a.box)[1] - centre(b.box)[1],
     );
+    // A drawn radical reads "√2": a root of one letter or number.
     const a = numerator.map((g) => g.c).join(""),
-      b = denominator.map((g) => g.c).join("");
-    if (!/^(?:[A-Za-z]|\d+)$/.test(a) || !/^(?:[A-Za-z]|\d+)$/.test(b))
+      b = denominator.map((g) => g.c).join(""),
+      part = /^√?(?:[A-Za-z]|\d+)$/,
+      latex = (value) => (value.startsWith("√") ? "\\sqrt{" + value.slice(1) + "}" : value);
+    if (!part.test(a) || !part.test(b))
       continue;
     const size = Math.max(...[...numerator, ...denominator].map((g) => g.size)),
       upper = Math.max(...numerator.map((g) => g.origin[1])),
@@ -152,9 +156,98 @@ function* standaloneFractions(layout, sources, rules) {
         [...top.lines, ...bottom.lines],
         [...numerator, ...denominator],
         a + "/" + b,
-        "\\frac{" + a + "}{" + b + "}",
+        "\\frac{" + latex(a) + "}{" + latex(b) + "}",
         [bars[0]],
       ),
+    ];
+  }
+}
+// A stacked fraction whose parts are several glyphs or blocks ("V_out over
+// V_in", "1 over (n − 1)"), alone in a choice or between prose pieces on the
+// bar's row: "Which expression gives the ratio of V_out/V_in ?".
+function* stackedFractions(layout, sources, rules, lines, raw) {
+  const used = new Set();
+  const glyphsOf = (block) => sources.get(block) ?? blockGlyphs(block, lines, raw, true);
+  const free = (block) => !used.has(block) && block.kind === "text" && !block.owner && glyphsOf(block).length;
+  const middle = (box) => (box[0] + box[2]) / 2;
+  const part = (blocks) => {
+    const spans = blocks.flatMap((block) => block.lines.flatMap((id) => lines[id].spans)).sort((a, b) => a.bbox[0] - b.bbox[0]),
+      text = spans.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim();
+    return { text, latex: scriptLineLatex({ spans }) ?? operatorLatex(text).replace(/\s+/g, " ") };
+  };
+  for (const rule of rules) {
+    if (width(rule) < 2 || width(rule) > 80 || height(rule) >= 0.8) continue;
+    const near = (block, side) => {
+      const h = height(block.box);
+      return rule[0] - 1 <= middle(block.box) && middle(block.box) <= rule[2] + 1 &&
+        (side === "up"
+          ? block.box[3] <= rule[1] + 1 && rule[1] - block.box[3] <= h * 0.8
+          : block.box[1] >= rule[3] - 1 && block.box[1] - rule[3] <= h * 0.8);
+    };
+    // A part takes the blocks touching it on its row (a lowered "in" of V_in).
+    const grow = (found) => {
+      for (let added = true; added; ) {
+        added = false;
+        for (const block of layout)
+          if (free(block) && !found.includes(block) && found.some((other) => {
+            const h = Math.min(height(other.box), height(block.box));
+            return Math.min(other.box[3], block.box[3]) - Math.max(other.box[1], block.box[1]) > h * 0.3 &&
+              Math.max(block.box[0] - other.box[2], other.box[0] - block.box[2]) <= h * 0.3 &&
+              rule[0] - 1 <= middle(block.box) && middle(block.box) <= rule[2] + 1;
+          })) {
+            found.push(block);
+            added = true;
+          }
+      }
+      return found;
+    };
+    const upper = grow(layout.filter((block) => free(block) && near(block, "up"))),
+      lower = grow(layout.filter((block) => free(block) && near(block, "down") && !upper.includes(block)));
+    if (upper.some((block) => lower.includes(block))) continue;
+    if (!upper.length || !lower.length) continue;
+    const choice = upper[0].choice ?? null;
+    if ([...upper, ...lower].some((block) => (block.choice ?? null) !== choice)) continue;
+    const top = part(upper), bottom = part(lower);
+    if (!top.text || !bottom.text || !/^[\p{L}\d()+\-−–×√ ]+$/u.test(top.text + bottom.text)) continue;
+    // Prose on the bar's row joins either side of the fraction.
+    const parts = [...upper, ...lower],
+      box = union([...parts.map((block) => block.box), rule]),
+      row = (block) =>
+        free(block) && !parts.includes(block) && (block.choice ?? null) === choice &&
+        !(block.choice && glyphsOf(block).map((g) => g.c).join("").trim() === block.choice) &&
+        block.box[1] < rule[1] && rule[1] < block.box[3],
+      left = layout.find((block) => row(block) && block.box[2] <= box[0] + 1 && box[0] - block.box[2] <= height(block.box) * 1.5),
+      right = layout.find((block) => row(block) && block.box[0] >= box[2] - 1 && block.box[0] - box[2] <= height(block.box) * 1.5);
+    const words = (block) => glyphsOf(block).map((g) => g.c).join("").trim();
+    const fraction = top.text + "/" + bottom.text,
+      before = left ? words(left) + " " : "",
+      after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + words(right) : "",
+      text = before + fraction + after,
+      start = Array.from(before).length,
+      glyphs = parts.flatMap(glyphsOf).filter((g) => g.c.trim()),
+      members = [left, ...parts, right].filter(Boolean);
+    for (const block of members) used.add(block);
+    yield [
+      members,
+      {
+        block: {
+          kind: left || right ? "text" : "equation",
+          box: union(members.map((block) => block.box)),
+          lines: members.flatMap((block) => block.lines),
+          choice,
+          owner: null,
+        },
+        text,
+        formulas: [{
+          start,
+          end: start + Array.from(fraction).length,
+          latex: "\\frac{" + top.latex + "}{" + bottom.latex + "}",
+          box: mathBounds(glyphs, [rule]),
+          font_family: glyphs[0].font.split(",")[0].replace(/MT$/, ""),
+          font_size: Math.max(...glyphs.map((g) => g.size)),
+          bounds_evidence: boundsEvidence(glyphs),
+        }],
+      },
     ];
   }
 }
@@ -394,12 +487,22 @@ function* fencedFractions(layout, sources, rules) {
   }
 }
 // A reaction as one mhchem equation; italic words are variables, kept as maths.
+// An italic letter continuing a symbol is the symbol's own (the italic l
+// printed in Cl and Al). A bold lone letter is an unknown coefficient, printed
+// bold: \ce{$\mathbf{a}$P4O10 + $\mathbf{b}$CaO -> …}.
 function reactionLatex(line) {
+  const operator = /^[+→⇌⇋←=]$/;
   return "\\ce{" + scriptFragments(line)
-    .map(([text, flags]) =>
-      flags & 2 && /^\p{L}+$/u.test(text.trim())
+    .map(([text, flags], index, fragments) =>
+      flags & 16 && /^[A-Za-z]$/.test(text.trim())
+        ? text.replace(/[A-Za-z]/, (letter) => "$\\mathbf{" + letter + "}$")
+        : flags & 2 && /^\p{L}+$/u.test(text.trim()) &&
+      !(text === text.trimStart() && /\p{L}$/u.test(fragments[index - 1]?.[0] ?? ""))
         ? text.replace(/[A-Za-z]+/g, (word) => "$\\mathit{" + word + "}$")
-        : mhchemSource(text),
+        // Spaces at an operator stay: "P4O10 + …", not the ion "P4O10+".
+        : (/^\s/.test(text) && (operator.test(text.trim()[0]) || operator.test((fragments[index - 1]?.[0] ?? "").trim().at(-1))) ? " " : "") +
+          mhchemSource(text) +
+          (/\s$/.test(text) && (operator.test(text.trim().at(-1)) || operator.test((fragments[index + 1]?.[0] ?? "").trim()[0])) ? " " : ""),
     )
     .join("")
     .replace(/\s+/g, " ")
@@ -418,6 +521,29 @@ function chemicalEquation(text) {
     if (/[→⇌]/.test(match[0]))
       return { text: match[0], start: Array.from(text.slice(0, match.index)).length };
   return null;
+}
+// An underlined species of a reaction ("the underlined substance") keeps its
+// underline: \ce{{\underline{\ce{C2H5OH}}} + O^{2-} -> …}. Each run of
+// underlined glyphs names the species token it spells.
+function underlineSpecies(latex, glyphs) {
+  if (!latex.startsWith("\\ce{")) return latex;
+  const runs = [];
+  let current = null;
+  for (const glyph of glyphs) {
+    if (!glyph.c.trim()) continue;
+    if (glyph.underline) {
+      if (!current) runs.push((current = []));
+      current.push(glyph);
+    } else current = null;
+  }
+  if (!runs.length) return latex;
+  const flat = (value) => value.normalize("NFKC").replace(/[\s{}^_]/g, "").replace(/[–−]/g, "-");
+  const tokens = latex.slice(4, -1).split(" ");
+  for (const run of runs) {
+    const index = tokens.findIndex((token) => !token.startsWith("{\\underline") && flat(token) === flat(run.map((glyph) => glyph.c).join("")));
+    if (index >= 0) tokens[index] = "{\\underline{\\ce{" + tokens[index] + "}}}";
+  }
+  return "\\ce{" + tokens.join(" ") + "}";
 }
 // Source glyphs of a fragment, comparing dashes and scripts by their base form.
 function rowFragment(glyphs, fragment) {
@@ -440,6 +566,51 @@ function spansBefore(line, glyphs, x) {
     );
     return kept.length ? [{ ...span, text: kept.map((glyph) => glyph.c).join(""), decoded_text: undefined }] : [];
   });
+}
+// An italic lone letter is a variable, with any number printed tight before
+// it as its coefficient ("the speed is 2v"), or one upright letter ("nR",
+// printed upright n and italic R: \mathrm{n}R). A letter touching other
+// letters is part of a word or symbol (the italic l of Cl), not a variable.
+// Each match carries its own glyphs: "v" alone is not unique in "vehicle".
+function variableMatches(line, text, anchors) {
+  const plain = line.spans.map((span) => span.decoded_text ?? span.text).join(""),
+    lead = Array.from(plain).length - Array.from(plain.trimStart()).length,
+    chars = Array.from(text),
+    found = [];
+  if (plain.trim() !== text) return found;
+  let at = 0;
+  for (const span of line.spans) {
+    const value = Array.from(span.decoded_text ?? span.text),
+      letter = value.findIndex((char) => char.trim());
+    at += value.length;
+    if (!(span.flags & 2) || span.flags & 16 || value.join("").trim().length !== 1 || !/[A-Za-z]/.test(value[letter]))
+      continue;
+    const end = at - value.length + letter - lead + 1,
+      glyphs = anchors.filter((glyph) => glyph.bbox[0] >= span.bbox[0] - 0.1 && glyph.bbox[2] <= span.bbox[2] + 0.1),
+      // Kerned glyphs may overlap the variable's box a little.
+      tight = (glyph) =>
+        glyph.bbox[0] < span.bbox[0] - 0.5 && glyph.bbox[2] <= span.bbox[0] + glyph.size * 0.3 &&
+        span.bbox[0] - glyph.bbox[2] < glyph.size * 0.6;
+    let start = end - 1,
+      latex = chars[start],
+      coefficient = [];
+    while (start > 0 && /\d/.test(chars[start - 1])) start--;
+    if (start < end - 1) {
+      coefficient = anchors.filter((glyph) => /\d/.test(glyph.c) && tight(glyph));
+      latex = chars.slice(start, end).join("");
+      if (start > 0 && chars[start - 1].trim()) [start, latex, coefficient] = [end - 1, chars[end - 1], []];
+    } else if (/[a-z]/.test(chars[start - 1] ?? "") && !/\p{L}/u.test(chars[start - 2] ?? "") && chars[end - 1] !== "l") {
+      const before = anchors.filter((glyph) => /[a-z]/.test(glyph.c) && tight(glyph));
+      if (before.length === 1) {
+        start--;
+        coefficient = before;
+        latex = "\\mathrm{" + chars[start] + "}" + chars[end - 1];
+      }
+    }
+    if (/\p{L}/u.test(chars[start - 1] ?? "") || /\p{L}/u.test(chars[end] ?? "") || !glyphs.length || start < 0) continue;
+    found.push([start, end, latex, [...coefficient, ...glyphs]]);
+  }
+  return found;
 }
 export function mcqExpressions(layout, lines, raw, paths) {
   const sources = new Map(
@@ -465,11 +636,14 @@ export function mcqExpressions(layout, lines, raw, paths) {
     fractionChoices,
     standaloneFractions,
     inlineFractions,
+    stackedFractions,
   ]) {
     for (const [inputs, replacement] of generator(
       layout.filter((block) => !consumed.has(block)),
       sources,
       rules,
+      lines,
+      raw,
     )) {
       if (inputs.some((block) => consumed.has(block))) continue;
       for (const block of inputs) consumed.add(block);
@@ -578,11 +752,15 @@ export function mcqExpressions(layout, lines, raw, paths) {
         const main = largest(line),
           shift = (main.origin[1] - base.origin[1]) / base.size,
           opener = ink(line)[0],
+          closer = previous && ink(previous).at(-1),
+          // A drawn bond ends a formula piece: no space follows it (CH₃CH=CH…).
+          bond = closer?.drawn && /[=≡]$/.test(closer.text.trim()) && opener.bbox[0] - previous.bbox[2] <= base.size * 0.3,
           gap =
             previous &&
-            opener.size < main.size * 0.85 &&
-            (opener.origin[1] - main.origin[1]) / main.size <= -0.12 &&
-            line.bbox[0] - previous.bbox[2] <= base.size * 0.15
+            (bond ||
+              (opener.size < main.size * 0.85 &&
+                (opener.origin[1] - main.origin[1]) / main.size <= -0.12 &&
+                line.bbox[0] - previous.bbox[2] <= base.size * 0.15))
               ? ""
               : " ";
         if (Math.abs(shift) < 0.3 && main.size >= base.size * 0.85)
@@ -608,7 +786,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
               chemicalLatex(equation.text.replace(/ +(?=[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])/g, "")),
             ]]
           : [];
-      for (const quantity of text ? quantitySpans(text) : [])
+      for (const quantity of text ? [...chemicalSpans(text), ...quantitySpans(text)] : [])
         if (!spans.some(([a, b]) => quantity[0] < b && a < quantity[1])) spans.push(quantity);
       const glyphs = ids.flatMap((id) => blockGlyphs({ lines: [id] }, lines, raw));
       for (const [start, end, latex] of spans.sort((a, b) => a[0] - b[0]))
@@ -617,7 +795,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
           formulas.push({
             start,
             end,
-            latex,
+            latex: underlineSpecies(latex, chosen),
             box: mathBounds(chosen),
             font_family: chosen[0].font.split(",")[0],
             font_size: Math.max(...chosen.map((g) => g.size)),
@@ -645,14 +823,19 @@ export function mcqExpressions(layout, lines, raw, paths) {
       if (closing)
         try {
           const left = Math.min(...rowFragment(anchors, Array.from(text).slice(closing[0], closing[1]).join("")).map((g) => g.bbox[0]));
-          const head = scriptLineLatex({ spans: spansBefore(line, raw[block.lines[0]] ?? [], left) });
+          const before = spansBefore(line, raw[block.lines[0]] ?? [], left),
+            plainHead = before.map((span) => span.decoded_text ?? span.text).join("").match(/^\s*([Δ∆δ]?)\s*([A-Za-z])\s*=\s*$/),
+            // A script-less symbol "∆H =" before the quantity.
+            head = scriptLineLatex({ spans: before }) ??
+              (plainHead ? (plainHead[1] ? (plainHead[1] === "δ" ? "\\delta " : "\\Delta ") : "") + plainHead[2] + " =" : null);
           if (head) whole = head + (/=$/.test(head) ? " " : "\\ ") + closing[2];
         } catch {}
       whole ??= scriptLineLatex(line);
     }
     if (whole) matches.push([0, Array.from(text).length, whole]);
     else if (block.owner) {
-      if (anchors.length && units.length) matches.push(...units);
+      const variables = variableMatches(line, text, anchors);
+      if (anchors.length && (units.length || variables.length)) matches.push(...units);
       else {
         rendered.set(block, { text, formulas: [] });
         continue;
@@ -685,12 +868,25 @@ export function mcqExpressions(layout, lines, raw, paths) {
       optionCandidates.get(block.choice) === text
     )
       matches.push([0, Array.from(text).length, chemicalLatex(text)]);
-    else matches.push(...quantitySpans(text));
+    else
+      for (const span of [...chemicalSpans(text), ...quantitySpans(text)])
+        if (!matches.some(([a, b]) => span[0] < b && a < span[1])) matches.push(span);
+    // Inline symbols with letter scripts in prose: "combustion, ΔH⦵c, of".
+    for (const [cluster, latex] of scriptClusters(line)) {
+      const at = text.indexOf(cluster);
+      if (at < 0 || text.indexOf(cluster, at + 1) >= 0) continue;
+      const start = Array.from(text.slice(0, at)).length,
+        end = start + Array.from(cluster).length;
+      if (!matches.some(([a, b]) => start < b && a < end)) matches.push([start, end, latex]);
+    }
+    for (const variable of variableMatches(line, text, anchors))
+      if (!matches.some(([a, b]) => variable[0] < b && a < variable[1])) matches.push(variable);
+    matches.sort((a, b) => a[0] - b[0]);
     const formulas = [];
-    for (const [start, end, latex] of matches) {
+    for (const [start, end, latex, given] of matches) {
       if (!anchors.length) continue;
-      let chosen;
-      try {
+      let chosen = given;
+      if (!chosen) try {
         chosen =
           start === 0 && end === Array.from(text).length
             ? anchors
@@ -709,7 +905,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
       formulas.push({
         start,
         end,
-        latex,
+        latex: underlineSpecies(latex, chosen),
         box: mathBounds(chosen),
         font_family: [...families].sort((a, b) => b[1] - a[1])[0][0],
         font_size: Math.max(...chosen.map((g) => g.size)),
@@ -755,6 +951,62 @@ export function mcqExpressions(layout, lines, raw, paths) {
     left.box = union([left.box, right.box]);
     layout.splice(layout.indexOf(right), 1);
     rendered.delete(right);
+  }
+  // Text stacked over a drawn arrow of a reaction is its condition:
+  // \ce{CH3CHBrCH3 ->[{reagent P}] Q ->[Br2(l)] CH3CHBrCH2Br}.
+  for (const block of [...layout]) {
+    const a = rendered.get(block);
+    if (!layout.includes(block) || block.kind !== "equation" || block.owner || a?.formulas?.length !== 1 || !a.formulas[0].latex.startsWith("\\ce{"))
+      continue;
+    const arrows = block.lines
+      .flatMap((id) => lines[id].spans)
+      .filter((span) => span.drawn && /^[→←⇌⇋]\s*$/.test(span.text))
+      .sort((p, q) => p.bbox[0] - q.bbox[0]);
+    const tokens = [...a.formulas[0].latex.matchAll(/<=>|<-|->/g)];
+    if (!arrows.length || arrows.length !== tokens.length) continue;
+    const height = block.box[3] - block.box[1],
+      taken = [],
+      conditions = arrows.map(({ bbox }) => {
+        const stack = [];
+        let top = bbox[1];
+        for (;;) {
+          const next = layout.find((other) =>
+            other !== block && !other.owner && !taken.includes(other) && !stack.includes(other) &&
+            ["text", "equation"].includes(other.kind) && (other.choice ?? null) === (block.choice ?? null) &&
+            bbox[0] <= centre(other.box)[0] && centre(other.box)[0] <= bbox[2] &&
+            other.box[3] <= top + 1 && top - other.box[3] <= height * 0.6);
+          if (!next) break;
+          stack.unshift(next);
+          top = next.box[1];
+        }
+        taken.push(...stack);
+        // Formulas stay chemistry; runs of words are one text group.
+        const parts = [];
+        for (const other of stack) {
+          const b = rendered.get(other),
+            whole = b?.formulas?.length === 1 && b.formulas[0].start === 0 && b.formulas[0].end === Array.from(b.text).length;
+          if (whole && b.formulas[0].latex.startsWith("\\ce{")) parts.push({ ce: b.formulas[0].latex.slice(4, -1) });
+          else {
+            const words = (b?.text ?? other.lines.map((id) => normalize(lines[id])).join(" ")).trim();
+            if (parts.at(-1)?.text) parts.at(-1).text += " " + words;
+            else parts.push({ text: words });
+          }
+        }
+        return parts.map((part) => part.ce ?? "{" + part.text + "}").join(" ");
+      });
+    if (!taken.length) continue;
+    let index = 0;
+    const latex = a.formulas[0].latex.replace(/<=>|<-|->/g, (arrow) => {
+      const condition = conditions[index++];
+      return condition ? arrow + "[" + condition + "]" : arrow;
+    });
+    rendered.set(block, { ...a, formulas: [{ ...a.formulas[0], latex, box: union([a.formulas[0].box, ...taken.map((other) => other.box)]) }] });
+    block.lines = [...block.lines, ...taken.flatMap((other) => other.lines)];
+    block.box = union([block.box, ...taken.map((other) => other.box)]);
+    for (const other of taken) {
+      layout.splice(layout.indexOf(other), 1);
+      rendered.delete(other);
+    }
   }
   const readingPosition = (block) => {
     const group = block.owner ?? block;

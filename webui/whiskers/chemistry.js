@@ -18,6 +18,8 @@ const digits = (text, from) => Array.from(text, (c) => (from.includes(c) ? Strin
 export function mhchemSource(text) {
   return text
     .trim()
+    // A printed blank (an omitted product) is a gap, not mhchem subscripts.
+    .replace(/_{3,}/g, (run) => "$\\underline{\\hspace{" + Math.round(run.length * 0.3) + "em}}$")
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (run) =>
       "^{" + digits(run, SUP).replace("⁺", "+").replace("⁻", "-") + "}")
     // Digits alone are mhchem's own subscripts; letters or signs need braces (CₙH₂ₙ₊₂).
@@ -29,6 +31,7 @@ export function mhchemSource(text) {
     .replace(/\s*(?:⇌|⇄|⥂|⥄)\s*/g, " <=> ")
     .replace(/\s*←\s*/g, " <- ")
     .replace(/\s*[·•]\s*/g, "*")
+    .replace(/≡/g, "#")
     .replace(/[−–]/g, "-")
     .replace(/×/g, "$\\times$")
     .replace(/α/g, "$\\alpha$")
@@ -41,7 +44,8 @@ export const mhchem = (text) => "\\ce{" + mhchemSource(text) + "}";
 // One formula: an optional coefficient, element units (or bracketed groups) with
 // subscripts, hydrate parts, then an optional charge and state symbol.
 const unit = "(?:[A-Z][a-z]?|\\((?:[A-Z][a-z]?[₀-₉]*)+\\))[₀-₉]*";
-const formula = "\\d*(?:" + unit + ")+(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:s|l|g|aq)\\))?";
+// Bonds join units inside a structural formula: CH₃CH=CHCH₃, HC≡CH.
+const formula = "\\d*(?:" + unit + ")+(?:[=≡](?:" + unit + ")+)*(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:s|l|g|aq)\\))?";
 const token = new RegExp("(?<![\\p{L}\\p{N}_])" + formula + "(?![\\p{L}\\p{N}_])", "gu");
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 

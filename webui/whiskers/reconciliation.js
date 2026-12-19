@@ -1,6 +1,7 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. Review candidates alone never authorize activation.
 import { nameSyllabus, rows } from "./records.js";
+import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { verifiedPipeline, versions } from "./versions.js";
 
 function hold(message) {
@@ -120,6 +121,7 @@ export function pruneRevisions(db, proof) {
       DELETE FROM question_choice WHERE part_id IN ${parts};
       DELETE FROM part_source WHERE part_id IN ${parts};
       DELETE FROM part_resource WHERE part_id IN ${parts};
+      DELETE FROM part_mark_entry WHERE part_id IN ${parts} AND review_state='proposed';
       DELETE FROM question_part WHERE id IN ${parts};
       DELETE FROM question_revision WHERE id IN (SELECT id FROM old_revision)`);
     // Regions and files can be shared, so check every column that refers to them.
@@ -181,14 +183,20 @@ export function revisionBaseline(db, source) {
       !rows(db, `SELECT 1 FROM document d JOIN local_file f ON d.file_id=f.id
         WHERE d.id=? AND f.relative_path=? AND f.byte_count=?`, [source.id, source.path, source.size]).length)
     hold("Original or extraction history changed.");
-  // finish_replacement also realigns schemes. Until that is ported, neither
-  // linked scheme documents nor existing links to historical parts are safe.
+  // Answers read by the JS scheme importer are relinked by label after
+  // activation (scheme-links.js). Anything else linked to this paper's schemes
+  // (other engines' scheme runs, alignment records, links a person reviewed)
+  // still needs alignment support, so it is held.
   if (rows(db, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
-      WHERE pd.paper_id=? AND d.kind='mark_scheme'
+      JOIN extraction_run er ON er.document_id=d.id
+      WHERE pd.paper_id=? AND d.kind='mark_scheme' AND er.importer_name<>'${SCHEME_IMPORTER}'
     UNION ALL SELECT 1 FROM mark_scheme_alignment WHERE paper_id=?
     UNION ALL SELECT 1 FROM part_mark_entry pm JOIN question_part p ON p.id=pm.part_id
       JOIN question_revision r ON r.id=p.revision_id JOIN question q ON q.id=r.question_id
-      WHERE q.paper_id=? LIMIT 1`, [target.paperId, target.paperId, target.paperId]).length)
+      JOIN mark_entry m ON m.id=pm.entry_id JOIN mark_scheme ms ON ms.id=m.scheme_id
+      LEFT JOIN extraction_run er ON er.id=ms.extraction_run_id
+      WHERE q.paper_id=? AND (pm.review_state<>'proposed' OR er.importer_name IS NOT '${SCHEME_IMPORTER}') LIMIT 1`,
+    [target.paperId, target.paperId, target.paperId]).length)
     hold("Linked scheme work requires alignment support before activation.");
   return {
     target,
@@ -325,8 +333,9 @@ export function reconcile(db, target, records) {
     const choices = rows(db, `SELECT p.part_path,c.label,c.position FROM question_choice c
       JOIN question_part p ON p.id=c.part_id WHERE p.revision_id=?`, [prior.previous]);
     const proposed = records.question_choice.filter(c => paths.has(c.part_id));
-    if (choices.length !== proposed.length || choices.some(c => !proposed.some(n =>
-      c.part_path === paths.get(n.part_id) && same(c, n, ["label", "position"]))))
+    // Choices are revision-local; an explicit re-extraction may replace them.
+    if (!target.reviewed && (choices.length !== proposed.length || choices.some(c => !proposed.some(n =>
+      c.part_path === paths.get(n.part_id) && same(c, n, ["label", "position"])))))
       hold("Choice identities changed; explicit review required.");
     mapped.set(q.id, prior.id);
   }

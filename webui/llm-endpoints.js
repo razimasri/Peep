@@ -6,8 +6,10 @@ const STORAGE_KEY = "peep.llm.endpoints";
 export const THINKING = ["none", "low", "medium", "high"];
 
 // An Ollama endpoint with nothing chosen thinks off: a long hidden chain of thought is
-// very slow on modest hardware. Returns "" when no setting should be sent.
-export const thinkingFor = (endpoint) => endpoint.thinking || (endpoint.type === "ollama" ? "none" : "");
+// very slow on modest hardware. Ollama is recognised by its preset or its default port 11434.
+// Returns "" when no setting should be sent.
+const isOllama = (endpoint) => endpoint.type === "ollama" || /:11434(\/|$)/.test(endpoint.baseUrl ?? "");
+export const thinkingFor = (endpoint) => endpoint.thinking || (isOllama(endpoint) ? "none" : "");
 
 export const presets = {
   ollama: { label: "Ollama (local)", baseUrl: "http://localhost:11434/v1", local: true, keyRequired: false },

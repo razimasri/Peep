@@ -23,6 +23,25 @@ function guardCellWidths(row) {
   void document.fonts?.ready.then(fit);
 }
 
+// A block that begins with a short label span ("1", "(a)", "ii") followed by
+// text whose every line starts at one indent further right is a hanging list
+// item. Returns the label and the remaining runs, or null.
+function hangingLabel(block) {
+  const spans = (block.source_spans ?? []).filter(span => /\S/.test(span.text ?? "") && span.bbox?.length === 4);
+  const label = spans[0]?.text.trim();
+  if (!label || !/^(?:\d{1,2}|[A-Za-z]|\(?[a-z]{1,4}\)|\(?\d{1,2}\)|[ivx]{1,4})\.?$/.test(label) || spans.length < 2) return null;
+  const rest = spans.slice(1), end = spans[0].bbox[2], indent = rest[0].bbox[0];
+  const height = spans[0].bbox[3] - spans[0].bbox[1];
+  if (indent - end < height * .4) return null;
+  // Every later line begins at the text indent, not back under the label.
+  const lineStarts = rest.filter((span, i) => i && span.bbox[1] > rest[i-1].bbox[3] - height * .3);
+  if (lineStarts.some(span => Math.abs(span.bbox[0] - indent) > height * .35)) return null;
+  const [head, ...tail] = block.runs;
+  const prefix = head?.text?.match(/^\s*(\S+)\s*/);
+  if (!prefix || prefix[1] !== label) return null;
+  return { label, labelSpan: spans[0], indent, runs: [{ ...head, text: head.text.slice(prefix[0].length) }, ...tail] };
+}
+
 export function appendTextFlow(blocks, parent, reference = blocks) {
   const rows = [];
   for (const block of blocks) {
@@ -49,12 +68,18 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
     for (let i = start; i < end; i++) rows[i].columns = columns;
     start = end;
   }
+  // One point-to-em scale for the whole flow: per-row text heights vary with
+  // the glyphs present (°, superscripts), which would misalign row columns.
+  const heights = rows.flatMap(row => row.blocks.map(region).filter(Boolean).map(r => r.box[3]-r.box[1]))
+    .sort((a, b) => a - b);
+  const flowUnit = (heights[heights.length >> 1] || 12) / 1.2;
   let previous, paragraph;
   for (const row of rows) {
     const first = region(row.blocks[0]);
     const height = first ? Math.min(...row.blocks.map(b => region(b).box[3]-region(b).box[1])) : 0;
     // Nearby fragments are prose; larger source gaps are tabs/columns.
-    const aligned = row.blocks.length > 1 && row.blocks.slice(1).some((b, index) =>
+    const hanging = row.blocks.length === 1 && row.blocks[0].kind === "text" ? hangingLabel(row.blocks[0]) : null;
+    const aligned = Boolean(hanging) || row.blocks.length > 1 && row.blocks.slice(1).some((b, index) =>
       region(b).box[0]-region(row.blocks[index]).box[2] > height*.75);
     const prior = previous && region(previous.blocks.at(-1));
     const caption = row.blocks.length === 1 && /^(?:Fig(?:ure)?\.?|Table)\s+\d+(?:\.\d+)+$/i.test(
@@ -82,8 +107,18 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
       paragraph.classList.add("question-text-row");
       const origins = reference.map(region).filter(r => samePage(r, first));
       const left = Math.min(first.box[0], ...origins.map(r => r.box[0]));
-      const unit = height / 1.2;
+      const unit = flowUnit;
       paragraph.style.marginInlineStart = `min(${(first.box[0]-left)/unit}em, 20%)`;
+      if (hanging) {
+        const width = (hanging.indent - hanging.labelSpan.bbox[0]) / unit;
+        paragraph.style.gridTemplateColumns = `minmax(min-content, ${width}em) minmax(0, 1fr)`;
+        const label = element("span", hanging.label);
+        const style = hanging.labelSpan;
+        if ((style.flags & 16) || /bold/i.test(style.font ?? "")) label.style.fontWeight = "bold";
+        const text = element("span");
+        appendBlockRuns(text, { ...row.blocks[0], runs: hanging.runs }, { inline: true });
+        paragraph.append(label, text);
+      } else {
       const widths = row.blocks.slice(0,-1).map((b,index) =>
         (region(row.blocks[index+1]).box[0]-region(b).box[0])/unit);
       const total = widths.reduce((sum, width) => sum + width, 0);
@@ -97,6 +132,7 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
         paragraph.append(cell);
       });
       guardCellWidths(paragraph);
+      }
     } else appendRuns(paragraph, row.blocks, row.blocks.length > 1);
     const final = row.blocks.at(-1);
     previous = {...row, aligned, caption, column: aligned && final.kind === "text" ?

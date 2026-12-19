@@ -349,9 +349,14 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .section-toggle { flex: 1; display: flex; align-items: center; gap: .3rem; min-width: 0; min-height: 0; padding: 0 .45rem 0 .28rem; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: .84rem; font-weight: 600; text-align: left; }
 .section-toggle:hover:not(:disabled) { background: var(--accent-wash); border: 0; }
 .section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.question-section { position: sticky; top: 0; z-index: 1; margin: 0 0 1rem; padding: .45rem .7rem; border-left: .22rem solid var(--orange); background: var(--paper); font-size: .9rem; }
+.question-section { margin: 0 0 1rem; padding: .45rem .7rem; border-left: .22rem solid var(--orange); background: var(--paper); font-size: .9rem; }
 .question-section > summary { cursor: pointer; font-weight: 600; }
-.question-section > p { margin: .3rem 0 0; color: var(--muted); }
+.question-section-instruction { margin: .3rem 0 0; color: var(--muted); font-size: .8rem; }
+.question-section-instruction p { margin: 0 0 .25rem; }
+/* A printed response key: letters over their statements, as on the paper. */
+.section-key { border-collapse: collapse; margin: .2rem 0 .4rem; }
+.section-key th { padding: 0 .8rem; font-weight: 700; text-align: center; }
+.section-key td { padding: .1rem .8rem; max-width: 7.5rem; text-align: center; vertical-align: top; }
 .result-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: .86rem; line-height: 1.3; margin-top: .2rem; }
 
 .question-preview { min-width: 0; overflow: auto; padding: clamp(1rem, 2.5vw, 2.2rem); }
@@ -782,6 +787,10 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-summary > div { min-width: 7.5rem; padding: .45rem .7rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--warm); }
 .import-summary dt { font-size: .82rem; color: var(--muted); }
 .import-summary dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.import-coverage { border-collapse: collapse; margin-block: .75rem; font-variant-numeric: tabular-nums; }
+.import-coverage caption { text-align: start; font-size: .82rem; color: var(--muted); padding-bottom: .3rem; }
+.import-coverage :is(th, td) { padding: .3rem .8rem .3rem 0; text-align: start; border-bottom: 1px solid var(--line); }
+.import-coverage td { text-align: end; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }

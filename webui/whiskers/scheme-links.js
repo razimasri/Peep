@@ -1,0 +1,81 @@
+// Machine-read mark-scheme entries in the library and their proposed links to
+// question parts. Links are by printed label only ("1(b)(i)" → question 1, part
+// b/i; "12" → question 12's root part) and always 'proposed': they are this
+// importer's own, so re-extraction may withdraw and recreate them. Approved or
+// rejected links are a person's decisions and are never touched here.
+// db: an open SQLite database (sqlite.js); the caller owns the transaction.
+export const SCHEME_IMPORTER = "whiskers-js-scheme";
+const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
+
+export function labelPath(label) {
+  const match = /^(\d+)((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
+  if (!match) return null;
+  return { question: match[1], path: [...match[2].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase()).join("/") };
+}
+
+// Link every entry of this importer's schemes for a paper to the parts of the
+// question readings that can be shown (draft or approved). Returns the labels
+// that matched no part.
+export function linkSchemeEntries(db, paperId, schemeId = null) {
+  const unlinked = [];
+  for (const [entryId, label] of values(db, `SELECT m.id, m.printed_label FROM mark_entry m
+      JOIN mark_scheme ms ON ms.id=m.scheme_id JOIN extraction_run er ON er.id=ms.extraction_run_id
+      JOIN paper_document pd ON pd.document_id=er.document_id
+      WHERE pd.paper_id=? AND er.importer_name=? AND (? IS NULL OR m.scheme_id=?) ORDER BY m.scheme_id, m.position`,
+      [paperId, SCHEME_IMPORTER, schemeId, schemeId])) {
+    const target = labelPath(label);
+    const parts = target ? values(db, `SELECT p.id FROM question q JOIN question_revision r ON r.question_id=q.id
+        JOIN question_part p ON p.revision_id=r.id AND p.part_path=?
+        WHERE q.paper_id=? AND q.printed_label=? AND r.review_state IN ('draft','approved')`,
+      [target.path, paperId, target.question]) : [];
+    if (!parts.length) unlinked.push(label);
+    for (const [part] of parts)
+      db.run("INSERT OR IGNORE INTO part_mark_entry (part_id, entry_id, review_state) VALUES (?, ?, 'proposed')", [part, entryId]);
+  }
+  return unlinked;
+}
+
+// Replace this importer's earlier reading of one scheme document with a new
+// one. Refuses when a person has approved or rejected any of its links.
+export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
+  const prior = values(db, "SELECT id FROM extraction_run WHERE document_id=? AND importer_name=?", [documentId, SCHEME_IMPORTER]).map(([id]) => id);
+  if (prior.length) {
+    const list = "(" + prior.join(",") + ")";
+    const entries = `(SELECT m.id FROM mark_entry m JOIN mark_scheme ms ON ms.id=m.scheme_id WHERE ms.extraction_run_id IN ${list})`;
+    if (values(db, `SELECT 1 FROM part_mark_entry WHERE entry_id IN ${entries} AND review_state<>'proposed' LIMIT 1`).length)
+      throw new Error("A person has reviewed answer links from this mark scheme; re-extraction is held for review.");
+    if (values(db, `SELECT 1 FROM mark_scheme_alignment WHERE scheme_id IN (SELECT id FROM mark_scheme WHERE extraction_run_id IN ${list}) LIMIT 1`).length)
+      throw new Error("This mark scheme has alignment records; re-extraction is held for review.");
+    db.run(`DELETE FROM part_mark_entry WHERE entry_id IN ${entries}`);
+    db.run(`DELETE FROM mark_entry_source WHERE entry_id IN ${entries}`);
+    db.run(`DELETE FROM mark_entry WHERE id IN ${entries}`);
+    db.run(`DELETE FROM mark_scheme WHERE extraction_run_id IN ${list}`);
+    db.run(`DELETE FROM extraction_run WHERE id IN ${list}`);
+  }
+  db.run(`INSERT INTO extraction_run (document_id, importer_name, importer_version, components_json, profile_key,
+      profile_version, configuration_json, state, diagnostics_json, started_at)
+      VALUES (?, ?, '1', ?, 'cambridge/scheme', '1', ?, 'started', '[]', ?)`,
+    [documentId, SCHEME_IMPORTER, JSON.stringify(scheme.components ?? {}),
+      JSON.stringify({ engine: "whiskers-js", resolved_path: "cambridge/scheme", evidence_provider: scheme.provider ?? "mupdf",
+        variant: scheme.structure?.variant ?? null }), startedAt]);
+  const runId = values(db, "SELECT last_insert_rowid()")[0][0];
+  db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
+    [runId, scheme.general_guidance ?? null, JSON.stringify(scheme.structure ?? {})]);
+  const schemeId = values(db, "SELECT last_insert_rowid()")[0][0];
+  scheme.entries.forEach((entry, position) => {
+    if (!labelPath(entry.label)) throw new Error("Unexpected question label in answer row " + (position + 1) + ".");
+    const marks = Number.isSafeInteger(entry.marks) && entry.marks >= 0 ? entry.marks : null;
+    db.run(`INSERT INTO mark_entry (scheme_id, position, printed_label, maximum_marks, answer_text, guidance_text, rules_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`, [schemeId, position, entry.label, marks, entry.answer ?? null, entry.guidance ?? null,
+      JSON.stringify(entry.rules ?? {})]);
+  });
+  const unlinked = linkSchemeEntries(db, paperId, schemeId);
+  const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
+  const diagnostics = unlinked.length ? [{ code: "unlinked_scheme_entries", message: "No question part for " + unlinked.join(", ") }] : [];
+  if (!choicesOnly) diagnostics.push({ code: "marking_logic_not_interpreted", message: "Written marking groups are captured; scoring logic needs review." });
+  db.run("UPDATE extraction_run SET state=?, diagnostics_json=? WHERE id=?",
+    [choicesOnly && !unlinked.length ? "succeeded" : "needs_review", JSON.stringify(diagnostics), runId]);
+  const linked = values(db, `SELECT count(DISTINCT pm.entry_id) FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
+    WHERE m.scheme_id=?`, [schemeId])[0][0];
+  return { entries: scheme.entries.length, linked, unlinked };
+}

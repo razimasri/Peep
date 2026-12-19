@@ -95,7 +95,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (paused || !getBank()?.handle) return;
     timer = setTimeout(async () => {
       // A long queue of updates must not push the next folder check back by minutes.
-      if (working || checking || blocked() || maintenanceActive()) { scheduleCheck(1000); return; }
+      // Import outranks library updates: the scan only reads the import folder
+      // and must not wait for maintenance; publication still takes the shared lock.
+      if (working || checking || blocked()) { scheduleCheck(1000); return; }
       await scanImport(true);
       scheduleCheck(Math.max(entries.length >= 1000 ? 600000 : 10000, Math.min(120000, 10000 * 2 ** failures)));
     }, delay);
@@ -222,6 +224,34 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return name;
   }
 
+  // Progress per top-level import folder (A-Level, IGCSE, …): distinct
+  // question papers found there against those already in the library.
+  function renderCoverage() {
+    const keys = getBank()?.keys ?? new Set();
+    const folders = new Map();
+    for (const item of review) {
+      const paper = item.classification?.paper;
+      if (item.classification?.kind !== "question_paper" || !paper || !item.path?.startsWith("import/")) continue;
+      const name = item.path.split("/")[1] ?? "import";
+      const folder = folders.get(name) ?? folders.set(name, { papers: new Map(), syllabi: new Map() }).get(name);
+      const key = paperKey(paper), stored = keys.has(key);
+      folder.papers.set(key, folder.papers.get(key) || stored);
+      folder.syllabi.set(paper[1], folder.syllabi.get(paper[1]) || stored);
+    }
+    const body = $("import-coverage").tBodies[0];
+    body.replaceChildren(...[...folders].sort(([a], [b]) => a.localeCompare(b)).map(([name, folder]) => {
+      const done = map => [...map.values()].filter(Boolean).length;
+      const papers = done(folder.papers);
+      const row = element("tr");
+      row.append(element("th", name), element("td", `${done(folder.syllabi).toLocaleString()} / ${folder.syllabi.size.toLocaleString()}`),
+        element("td", `${papers.toLocaleString()} / ${folder.papers.size.toLocaleString()}`),
+        element("td", (folder.papers.size - papers).toLocaleString()));
+      row.firstChild.setAttribute("scope", "row");
+      return row;
+    }));
+    $("import-coverage").hidden = !folders.size;
+  }
+
   const listLimit = 100;
   function renderSummary() {
     const counts = { ready: 0, attention: 0, duplicate: 0, unsupported: 0 };
@@ -277,6 +307,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       }
       return row;
     });
+    renderCoverage();
     $("import-unsupported-box").hidden = !counts.unsupported;
     $("import-unsupported-title").textContent = `Not importable yet (${counts.unsupported.toLocaleString()})`;
     $("import-unsupported").replaceChildren(...[...types].map(([type, count]) => element("li", `${type}: ${count.toLocaleString()}`)));
@@ -970,6 +1001,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   };
   return {
     isBusy: () => Boolean(working) || checking || streaming,
+    // Any import work, including background checks and ready papers waiting
+    // between batches; maintenance yields to it.
+    hasWork: () => Boolean(working) || checking || streaming || (!paused && review.some(item => item.include)),
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       scheduleCheck(0);

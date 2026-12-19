@@ -224,7 +224,10 @@ has a name, API root address, optional API key and model; **Fetch models** and
 `localStorage` (`peep.llm.endpoints`), never in a library folder, and the key is not
 encrypted. `llm-endpoints.js` holds the stored records, `llm-client.js` the
 `listModels`, `testConnection` and streaming `chat` calls, and `llm-settings.js` the
-Settings row and dialog. Nothing is sent to an endpoint until an AI-assisted task is
+Settings row and dialog. Each endpoint also has a **Thinking** setting for reasoning models
+(Off, Low, Medium, High, or the model's default), sent as `reasoning_effort`; an Ollama
+endpoint with nothing chosen is treated as Off, because a long hidden chain of thought is very
+slow on modest hardware. Suko also caps reply length and says so if a reply is cut off. Nothing is sent to an endpoint until an AI-assisted task is
 started. A page served over HTTPS can reach a local Ollama only if Ollama's
 `OLLAMA_ORIGINS` includes the page's origin. Document interpretation does not use
 these endpoints yet; see [AI-assisted document interpretation](../schema/ai-document/README.md).

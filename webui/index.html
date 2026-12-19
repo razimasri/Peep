@@ -123,7 +123,7 @@
                 </header>
                 <details id="question-section" class="question-section" open hidden>
                   <summary id="question-section-title"></summary>
-                  <p id="question-section-instruction"></p>
+                  <div id="question-section-instruction" class="question-section-instruction"></div>
                 </details>
                 <div id="question-content" class="question-content"></div>
               </article>
@@ -243,6 +243,7 @@
       <p id="import-status" role="status"></p>
       <progress id="import-progress" aria-label="Import folder scan progress" hidden></progress>
       <dl id="import-summary" class="import-summary" aria-label="Import folder summary"></dl>
+      <table id="import-coverage" class="import-coverage" hidden><caption>Question papers in the library, by import folder</caption><thead><tr><th scope="col">Folder</th><th scope="col">Syllabuses</th><th scope="col">Question papers</th><th scope="col">Remaining</th></tr></thead><tbody></tbody></table>
       <details id="import-attention-box" class="import-group" open hidden><summary id="import-attention-title">Needs attention</summary><ul id="import-attention" class="item-list"></ul></details>
       <details id="import-unsupported-box" class="import-group" hidden><summary id="import-unsupported-title">Not importable yet</summary><p class="muted">These files stay in the import folder. Peep will offer them again when it can import their document type.</p><ul id="import-unsupported" class="item-list"></ul></details>
       <details id="import-duplicate-box" class="import-group" hidden><summary id="import-duplicate-title">Already in library</summary><p class="muted">These copies are already imported. You can remove them from the import folder.</p><ul id="import-duplicate" class="item-list"></ul></details>

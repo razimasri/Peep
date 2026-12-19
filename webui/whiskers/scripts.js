@@ -220,3 +220,32 @@ export function scriptLineLatex(line) {
   latex = latex.replace(/(?:\\ )*=(?:\\ )*/g, " = ");
   return letters ? latex.trim().replace(/^(?:\\ )+|(?:\\ ?)+$/g, "").trim() : null;
 }
+// Symbols with letter or symbol scripts inside prose (ΔH⦵c, Mr): the short
+// token before the scripts plus the scripts, as [printed text, LaTeX]. The
+// token must hold a letter, so ordinals ("1st") stay text.
+export function scriptClusters(line) {
+  const text = (span) => span.decoded_text ?? span.text,
+    ink = line.spans.filter((span) => text(span).trim());
+  if (!ink.length) return [];
+  const normal = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+    script = (span) =>
+      Boolean(text(span).trim()) && span.size < normal.size * 0.85 && Math.abs(normal.origin[1] - span.origin[1]) >= 1.1,
+    letters = (span) => script(span) && !/^[\d+\-–−]+$/.test(text(span).trim()),
+    found = [];
+  for (let index = 1; index < line.spans.length; index++) {
+    const before = line.spans[index - 1];
+    if (!letters(line.spans[index]) || script(before)) continue;
+    let token = text(before).match(/[^\s,;:()]{1,3}$/)?.[0];
+    if (!token || !/\p{L}/u.test(token)) continue;
+    // A Δ printed tight before the symbol, in its own span, is part of it (∆Hf).
+    const delta = text(line.spans[index - 2] ?? { text: "" }).match(/[Δ∆δ]$/)?.[0];
+    if (delta && token === text(before)) token = delta + token;
+    let last = index;
+    while (last + 1 < line.spans.length && script(line.spans[last + 1])) last++;
+    const scripts = line.spans.slice(index, last + 1),
+      latex = scriptLineLatex({ spans: [{ ...before, text: token, decoded_text: undefined }, ...scripts] });
+    if (latex) found.push([token + scripts.map((span) => text(span).trim()).join(""), latex]);
+    index = last;
+  }
+  return found;
+}

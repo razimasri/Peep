@@ -6,6 +6,7 @@ import { checkBasename, digest, sourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
 import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
+import { linkSchemeEntries } from "./scheme-links.js";
 
 // Content-addressed, so a path always names the same bytes.
 const FIGURE_PATH = /^assets\/figures\/[0-9a-f]{64}\.svg$/;
@@ -452,6 +453,8 @@ function activateRevision(db, proof, target, reviewed) {
   const expected = new Map(proof.revisions.map(link => [link.questionId, link.candidateRevisionId]));
   if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
     throw new Error("Revision activation pointer validation failed.");
+  // Answers from the paper's mark scheme follow the new reading by label.
+  linkSchemeEntries(db, target.paperId);
   validate(db);
   db.run("COMMIT");
   return removedFigures;

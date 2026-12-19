@@ -73,6 +73,37 @@ function entryFor(label, answer, marking, guidance, simple, source, bbox) {
     bbox,
   };
 }
+// Older multiple-choice keys: an unruled "Question Number | Key" grid, often
+// two column pairs per page. Each number takes the nearest A–D letter on its
+// row to its right. Accepted only as one complete 1..N sequence.
+function keyGridEntries(pages) {
+  const found = [];
+  for (const [page, data] of pages.entries()) {
+    const lines = Object.entries(data.lines);
+    if (!lines.some(([, line]) => /^Key$/i.test(line.text.trim()))) continue;
+    const letters = lines.filter(([, line]) => /^[A-D]$/.test(line.text.trim()));
+    const taken = new Set();
+    for (const [key, line] of lines) {
+      if (!/^[1-9]\d{0,2}$/.test(line.text.trim())) continue;
+      const mid = (line.bbox[1] + line.bbox[3]) / 2, height = line.bbox[3] - line.bbox[1];
+      const match = letters
+        .filter(([id, other]) => !taken.has(id) && other.bbox[0] > line.bbox[2] &&
+          Math.abs((other.bbox[1] + other.bbox[3]) / 2 - mid) < height * 0.6)
+        .sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0];
+      if (!match) continue;
+      taken.add(match[0]);
+      found.push({ page, label: line.text.trim(), answer: match[1].text.trim(),
+        ids: [key, match[0]], bbox: union([line.bbox, match[1].bbox]) });
+    }
+  }
+  const labels = found.map((item) => Number(item.label)).sort((a, b) => a - b);
+  if (labels.length < 5 || labels.some((label, i) => label !== i + 1)) return { entries: [], used: [] };
+  return {
+    entries: found.sort((a, b) => a.label - b.label).map((item) => entryFor(item.label, item.answer, "1", "", true,
+      { page_index: item.page, line_ids: item.ids, region_coordinates: "displayed_page", method: "key_grid" }, item.bbox)),
+    used: found.flatMap((item) => item.ids.map((id) => usedKey(item.page, id))),
+  };
+}
 export function extractScheme(evidence, questionStructure = []) {
   let entries = [];
   const used = new Set(),
@@ -258,6 +289,12 @@ export function extractScheme(evidence, questionStructure = []) {
     entries = captured.entries;
     for (const key of captured.used) used.add(key);
     if (entries.length) variant = "scoped_answer_columns";
+  }
+  if (!entries.length) {
+    const captured = keyGridEntries(fallback());
+    entries = captured.entries;
+    for (const key of captured.used) used.add(key);
+    if (entries.length) variant = "key_grid";
   }
   if (!entries.length) {
     const captured = outlineEntries(fallback(), questionStructure);

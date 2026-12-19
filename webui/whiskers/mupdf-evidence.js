@@ -7,6 +7,8 @@ import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
 import { fontProgram, readDrawnGlyphs, undecodable } from "./glyph-identity.js";
+import { readUnderlines } from "./underlines.js";
+import { readRadicals } from "./radicals.js";
 
 const identity = [1, 0, 0, 1, 0, 0];
 const events = [
@@ -108,6 +110,54 @@ function fontInfo(font) {
     monospace: font.isMono(),
     serif: font.isSerif(),
   };
+}
+// Lower-case advances (per 1000 em) of the faces exam papers substitute:
+// Helvetica/Arial and Times, regular then bold. Letters whose widths agree
+// in both weights carry no evidence and are omitted.
+const WEIGHT_METRICS = [
+  [false, { b: 556, c: 500, d: 556, h: 556, i: 222, j: 222, k: 500, l: 222, m: 833, n: 556, o: 556, p: 556, q: 556, r: 333, s: 500, t: 278, u: 556, v: 500, x: 500, y: 500, z: 500 }],
+  [true, { b: 611, c: 556, d: 611, h: 611, i: 278, j: 278, k: 556, l: 278, m: 889, n: 611, o: 611, p: 611, q: 611, r: 389, s: 556, t: 333, u: 611, v: 556, x: 556, y: 556, z: 500 }],
+  [false, { a: 444, b: 500, d: 500, f: 333, h: 500, k: 500, m: 778, n: 500, p: 500, q: 500, r: 333, t: 278, u: 500, v: 500, w: 722, x: 500, y: 500 }],
+  [true, { a: 500, b: 556, d: 556, f: 333, h: 556, k: 556, m: 833, n: 556, p: 556, q: 556, r: 444, t: 333, u: 556, v: 500, w: 722, x: 500, y: 500 }],
+];
+// Subset fonts rarely flag italic, and italic advances match upright ones.
+// The maths italic font shows itself by use instead: a font, not bold, that
+// prints only lone letters, at least once inside a sentence set in another
+// font ("the speed of the vehicle is v, its acceleration is a").
+function mathItalicFonts(lines, fonts) {
+  const uses = new Map();
+  for (const line of lines)
+    line.spans.forEach((span, index) => {
+      const text = span.text.trim();
+      if (!text || fonts[span.font_id]?.bold) return;
+      const use = uses.get(span.font_id) ?? { letters: true, inline: false };
+      uses.set(span.font_id, use);
+      if (!/^[A-Za-z]$/.test(text)) {
+        use.letters = false;
+        return;
+      }
+      const words = (spans) => spans.some((other) => other.font_id !== span.font_id && /[A-Za-z]{2}/.test(other.text));
+      if (words(line.spans.slice(0, index)) && /[A-Za-z]{2}|[,.?;:]/.test(line.spans.slice(index + 1).map((other) => other.text).join("")))
+        use.inline = true;
+    });
+  return [...uses].filter(([, use]) => use.letters && use.inline).map(([id]) => id);
+}
+// A font is bold when its median advances match a bold face clearly better
+// than any regular face, on at least two distinguishing letters.
+function weightFromAdvances(advances) {
+  const bold = [];
+  for (const [id, byChar] of advances) {
+    const median = new Map([...byChar].map(([c, values]) => [c, values.toSorted((a, b) => a - b)[values.length >> 1]]));
+    const fits = WEIGHT_METRICS.map(([heavy, widths]) => {
+      const shared = [...median.keys()].filter((c) => c in widths);
+      const error = shared.reduce((sum, c) => sum + Math.abs(median.get(c) - widths[c]), 0) / Math.max(shared.length, 1);
+      return { heavy, error, shared: shared.length };
+    }).filter((fit) => fit.shared >= 2);
+    const best = fits.toSorted((a, b) => a.error - b.error)[0];
+    const regular = Math.min(...fits.filter((fit) => !fit.heavy).map((fit) => fit.error));
+    if (best?.heavy && best.error <= 12 && regular - best.error >= 25) bold.push(id);
+  }
+  return bold;
 }
 function quadBox(quad) {
   return union(
@@ -275,7 +325,8 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     raw = new Map(),
     owner = new WeakMap(),
     unresolved = new Map();
-  const trace = new Map();
+  const trace = new Map(),
+    advances = new Map();
   const glyphKey = (font, origin) =>
     JSON.stringify([font, ...origin.map((value) => Math.round(value * 1000))]);
   for (const run of evidence.textRuns)
@@ -306,6 +357,11 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
           (info.serif ? 4 : 0);
         const bbox = quadBox(quad),
           previous = line.spans.at(-1);
+        if (!info.bold && size > 0 && line.direction[0] > 0.999 && /^[a-z]$/.test(c)) {
+          const byChar = advances.get(id) ?? new Map();
+          advances.set(id, byChar);
+          (byChar.get(c) ?? byChar.set(c, []).get(c)).push(((bbox[2] - bbox[0]) / size) * 1000);
+        }
         const positioned = trace.get(glyphKey(id, origin)) ?? [];
         // The upstream structured-text wrapper uses fromCharCode. Recover
         // supplementary code points only when the device trace corroborates it.
@@ -367,6 +423,18 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
       },
       endLine() {
         if (!line.spans.length) return;
+        // A span drawn out of reading order (")" before the "1" to its left)
+        // reads left to right; overprinted glyphs keep their order.
+        for (const span of line.spans) {
+          const own = chars.filter((char) => owner.get(char) === span),
+            sorted = [...own].sort((a, b) => a.origin[0] - b.origin[0]);
+          if (sorted.every((char, index) => char === own[index])) continue;
+          if (sorted.some((char, index) => index && sorted[index - 1].bbox[2] - char.bbox[0] > (char.bbox[2] - char.bbox[0]) * 0.5))
+            continue;
+          if (own.map((char) => char.c).join("") !== span.text) continue;
+          span.text = sorted.map((char) => char.c).join("");
+          own.map((char) => chars.indexOf(char)).forEach((slot, index) => (chars[slot] = sorted[index]));
+        }
         line.text = line.spans
           .map((span) => span.text)
           .join("")
@@ -420,6 +488,20 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     });
   } finally {
     structured.destroy();
+  }
+  // Subset fonts often have opaque names (TTB70o00) and no bold flag or
+  // weight. Their drawn advances still identify the weight.
+  for (const id of weightFromAdvances(advances)) {
+    evidence.fonts[id].bold = true;
+    for (const fragment of lines)
+      for (const span of fragment.spans)
+        if (span.font_id === id) span.flags |= 16;
+  }
+  for (const id of mathItalicFonts(lines, evidence.fonts)) {
+    evidence.fonts[id].italic = true;
+    for (const fragment of lines)
+      for (const span of fragment.spans)
+        if (span.font_id === id) span.flags |= 2;
   }
   lines.sort(
     (a, b) =>
@@ -732,6 +814,8 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
         );
         textEvidence(list, evidence, registry, identities);
         await readDrawnGlyphs(evidence);
+        readUnderlines(evidence);
+        readRadicals(evidence);
         evidence.timings = { totalMs: performance.now() - started };
         return evidence;
       } catch (error) {

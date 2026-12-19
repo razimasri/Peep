@@ -23,7 +23,7 @@ const power = "[" + superscripts + "]+",
     "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
   pattern = new RegExp(
     "(?<![\\p{L}\\p{N}.,])" +
-      "(?:([–−-]?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
+      "(?:([+–−-]?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
       "[ \\u2009\\u200a]?" +
       "(" + unitToken + tokenPower + "(?: ?/ ?" + unitToken + tokenPower + "| " + laterToken + ")*)" +
       "(?![\\p{L}\\p{N}" + superscripts + "])",

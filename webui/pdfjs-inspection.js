@@ -25,9 +25,11 @@ function savedRegions(revision) {
       const title = [name, choice, block.choice_marker ? "choice marker" : block.kind,
         "#" + block.id, block.response_shape, block.asset?.media_type].filter(Boolean).join(" · ");
       const text = block.runs.map(run => run.text ?? run.latex).join("");
+      // The stored LaTeX, for editing: text around maths kept as \text{}.
+      const latex = block.runs.some(run => run.latex) ? block.runs.map(run => run.latex ?? (run.text?.trim() ? "\\text{" + run.text + "}" : run.text ?? "")).join("").trim() : null;
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
       const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null, asset: block.asset ?? null,
-        choiceMarker: !!block.choice_marker, text };
+        choiceMarker: !!block.choice_marker, text, latex };
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {

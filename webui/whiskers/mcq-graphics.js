@@ -29,6 +29,24 @@ function horizontalClusters(boxes, gap) {
   }
   return groups;
 }
+// Pieces of artwork within `gap` of each other (the dots of a dotted wave,
+// the strokes of one drawing) form one group.
+function nearbyGroups(boxes, gap) {
+  const parent = boxes.map((_, index) => index),
+    root = (index) => (parent[index] === index ? index : (parent[index] = root(parent[index])));
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++) {
+      const [a, b] = [boxes[i], boxes[j]];
+      if (a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3])
+        parent[root(i)] = root(j);
+    }
+  const groups = new Map();
+  boxes.forEach((box, index) => {
+    const key = root(index);
+    groups.set(key, [...(groups.get(key) ?? []), box]);
+  });
+  return [...groups.values()].map((members) => ({ box: union(members), members }));
+}
 export function pathBounds(path) {
   const boxes = [path.bbox];
   for (const item of path.items)
@@ -150,29 +168,64 @@ export function graphicBlocks(bounds, paths, images, markers, regular) {
     ? Math.min(...slots.map(([, slot]) => slot[1]))
     : bounds[3];
   slots = [[null, [bounds[0], bounds[1], bounds[2], top]], ...slots];
+  // A group of nearby artwork lying mostly in one choice's slot (a dotted
+  // wave rising above its letter, or dipping a dot past the slot edge) belongs
+  // whole to the slot holding its centre: it is neither cut nor shared. A
+  // group spread over several choices (drawings that touch) is split at the
+  // slot edges, piece by piece.
+  const holds = (slot, box) => {
+    const [x, y] = centre(box);
+    return slot[0] <= x && x < slot[2] && slot[1] <= y && y < slot[3];
+  };
+  const pieces = (boxes) => {
+    const groups = nearbyGroups(boxes.filter((box) => Math.max(box[2] - box[0], box[3] - box[1]) > 3), 3);
+    for (const group of groups) {
+      const reached = group.members
+        .map((box) => slots.find(([, slot]) => holds(slot, box))?.[0])
+        .filter(Boolean);
+      const most = Math.max(0, ...[...new Set(reached)].map((key) => reached.filter((other) => other === key).length));
+      group.whole = most >= reached.length * 0.8;
+    }
+    return groups;
+  };
+  const groups = {
+    stem: pieces(paths.map(pathBounds)),
+    choice: pieces(paths.flatMap(optionStrokeBoxes)),
+  };
   const figures = [];
   for (const [choice, slot] of slots) {
     const localImages = images.filter((image) => within(slot, image.bbox));
-    let boxes = paths
-      .flatMap((path) =>
-        choice ? optionStrokeBoxes(path) : [pathBounds(path)],
-      )
-      .filter(
-        (box) =>
-          intersection(slot, box) &&
-          Math.max(box[2] - box[0], box[3] - box[1]) > 3,
-      );
-    if (choice === null)
-      boxes = boxes.filter((box) => centre(box)[1] <= slot[3]);
-    boxes.push(...localImages.map((image) => image.bbox));
+    const owned = groups[choice ? "choice" : "stem"].filter((group) => group.whole && holds(slot, group.box));
+    let split = groups[choice ? "choice" : "stem"]
+      .filter((group) => !group.whole)
+      .flatMap((group) => group.members)
+      .filter((box) => intersection(slot, box))
+      .map((box) => intersection(slot, box));
+    if (choice === null) split = split.filter((box) => centre(box)[1] <= slot[3]);
+    const boxes = [
+      ...owned.map((group) => group.box),
+      ...split,
+      ...localImages.map((image) => image.bbox),
+    ];
     if (!boxes.length) continue;
+    const limit = union([
+      slot,
+      ...owned.map(({ box: [x0, y0, x1, y1] }) => [x0 - 1.25, y0 - 1.25, x1 + 1.25, y1 + 1.25]),
+    ]);
     const clusters =
       choice === null ? horizontalClusters(boxes, 24) : [union(boxes)];
     for (const cluster of clusters) {
       if (choice === null && centre(cluster)[1] < bounds[1] - 3) continue;
-      let box = intersection(slot, cluster);
-      if (!box || box[2] - box[0] < 13 || box[3] - box[1] < 7) continue;
-      box = intersection(slot, [
+      let box = intersection(limit, cluster);
+      // A short figure is kept when it is several marks (a row of dots), not
+      // one stray rule.
+      const marks =
+        owned
+          .filter((group) => within(cluster, group.box))
+          .reduce((count, group) => count + group.members.length, 0) +
+        split.filter((box) => within(cluster, box)).length;
+      if (!box || box[2] - box[0] < 13 || (box[3] - box[1] < 7 && marks < 3)) continue;
+      box = intersection(limit, [
         box[0] - 1.25,
         box[1] - 1.25,
         box[2] + 1.25,

@@ -5,6 +5,9 @@ import { readBank, readQuestion } from "./browse-questions.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
+import { saveSchemeEntries } from "./whiskers/scheme-links.js";
+// SQLite's own clock is not used: the on-demand file reader provides none.
+const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
 let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
@@ -138,6 +141,7 @@ const operations = {
   // an original already in the library and a paper the library does not hold.
   async catalogueSource({ file, schema, source }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
+    let summary = null;
     if (kind !== "mark_scheme") throw new Error("Only mark schemes can be kept as sources here.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
@@ -166,9 +170,35 @@ const operations = {
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
         db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
         db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
+        // Answers read from the scheme (answer keys or written groups), linked
+        // to the paper's questions by label.
+        if (source.scheme?.entries?.length) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
         db.run("COMMIT");
-      });
+      }).then((changes) => Object.assign(changes, { summary }));
+    } finally { reference.close(); }
+  },
+  // Read answers again for a mark scheme already in the library, replacing only
+  // this importer's earlier reading of it.
+  async extractScheme({ file, schema, documentId, sha256, scheme }) {
+    if (!scheme?.entries?.length) throw new Error("No answers were read from this mark scheme.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    let summary;
+    try {
+      reference.run(schema);
+      return await edit(file, db => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        if (!rows(db, `SELECT 1 FROM document d JOIN local_file f ON f.id=d.file_id
+            WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
+          throw new Error("This mark scheme is no longer in the library as it was.");
+        const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
+        if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
+        summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
+        if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The answers failed foreign-key validation.");
+        db.run("COMMIT");
+      }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
   },
   // Confirmed glyph readings, by assignment key.

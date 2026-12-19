@@ -465,6 +465,7 @@ export async function projectRecords(
         position: 0,
         response_kind: "single_choice",
       });
+      partIds.set(JSON.stringify([question.label, ""]), part);
       const choices = new Map(
         Object.keys(question.choices)
           .sort()

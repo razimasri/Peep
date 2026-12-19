@@ -4,6 +4,7 @@ import {
   choiceMarkers,
   regularChoices,
   choiceFor,
+  textChoiceFor,
   uniqueChoiceLines,
 } from "./mcq-boundaries.js";
 import { contentLines } from "./written-layout.js";
@@ -175,6 +176,20 @@ export function questionLayout(
   available = available.filter(
     (drawing) => !symbols.some((symbol) => symbol.paths.includes(drawing)),
   );
+  // A short rule with text just above and below it is a fraction bar: notation,
+  // not artwork. Its numerator goes with its denominator's choice.
+  const fractionBars = available.filter((drawing) => {
+    const [x0, y0, x1, y1] = drawing.bbox;
+    if (y1 - y0 > 1.2 || x1 - x0 < 2) return false;
+    const over = (line) => {
+      const box = line.content_box ?? line.bbox, middle = (box[0] + box[2]) / 2;
+      return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
+    };
+    const gap = (line) => (line.bbox[3] - line.bbox[1]) * 0.6;
+    return Object.values(lines).some((line) => over(line) && line.bbox[3] <= y0 + 1 && y0 - line.bbox[3] <= gap(line)) &&
+      Object.values(lines).some((line) => over(line) && line.bbox[1] >= y1 - 1 && line.bbox[1] - y1 <= gap(line));
+  });
+  available = available.filter((drawing) => !fractionBars.includes(drawing));
   const figures = graphicBlocks(bounds, available, images, markers, regular);
   for (const key of legend) delete key.paths;
   for (const symbol of symbols) {
@@ -228,7 +243,16 @@ export function questionLayout(
       layout.push({ kind: "text", box, lines: [number], choice: null, owner: null });
       continue;
     }
-    if (key === null && regular) key = choiceFor(box, markers);
+    if (key === null && regular) {
+      const bar = fractionBars.find((drawing) =>
+        box[3] <= drawing.bbox[1] + 1 && drawing.bbox[1] - box[3] <= height * 0.6 &&
+        drawing.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= drawing.bbox[2] + 1);
+      const below = bar && Object.values(lines).find((other) =>
+        other.bbox[1] >= bar.bbox[3] - 1 && other.bbox[1] - bar.bbox[3] <= height * 0.6 &&
+        bar.bbox[0] - 1 <= (other.bbox[0] + other.bbox[2]) / 2 && (other.bbox[0] + other.bbox[2]) / 2 <= bar.bbox[2] + 1);
+      key = below ? textChoiceFor(below.content_box ?? below.bbox, markers) : null;
+      if (key === null) key = textChoiceFor(box, markers);
+    }
     // A small prescript (the mass number of "¹⁵₇X") rises above its choice row.
     if (key === null && regular && line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
       key = choiceFor([box[0], box[3], box[2], box[3]], markers);
@@ -248,8 +272,14 @@ export function questionLayout(
       previousStem.box[1] < box[1] &&
       box[1] <= previousStem.box[3] + height * 0.5 &&
       !/[.?!:]$/.test(normalize(lines[previousStem.lines[0]]));
+    // Either side of a fraction bar is part of the fraction, never a label.
+    const inFraction = fractionBars.some((bar) =>
+      bar.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= bar.bbox[2] + 1 &&
+      ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
+        (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
     const candidates = figures.filter(
       (figure) =>
+        !inFraction &&
         !wrappedStem &&
         !stemSentence &&
         (figure.choice === key || (!regular && markerLines.has(number))) &&
@@ -297,6 +327,7 @@ export function questionLayout(
     }
     if (
       !owner &&
+      !inFraction &&
       !wrappedStem &&
       !stemSentence &&
       !markerLines.has(number) &&
@@ -341,6 +372,11 @@ export function questionLayout(
       return (a.endsRaised && !a.lowered && !b.lowered) || (a.endsLowered && b.startsRaised) ||
         /[→⇌⇋←+=]$/.test(normalize(left));
     };
+    // An arrow is printed with wide spaces either side ("CH₃CHBrCH₃ →" | "Q").
+    const meets = (gap, left, right) =>
+      gap <= height * 0.3
+        ? joins(left, right)
+        : gap <= height * 0.8 && (/[→⇌⇋←]$/.test(normalize(left)) || /^[→⇌⇋←]/.test(normalize(right)));
     const edge = (piece, side) =>
       piece.lines.map((id) => lines[id]).reduce((a, b) =>
         side === "right" ? (b.bbox[2] > a.bbox[2] ? b : a) : (b.bbox[0] < a.bbox[0] ? b : a));
@@ -351,8 +387,8 @@ export function questionLayout(
               piece.choice === key &&
               piece.lines.length &&
               Math.min(box[3], piece.box[3]) - Math.max(box[1], piece.box[1]) > height * 0.5 &&
-              ((Math.abs(box[0] - piece.box[2]) <= height * 0.3 && joins(edge(piece, "right"), line)) ||
-                (Math.abs(piece.box[0] - box[2]) <= height * 0.3 && joins(line, edge(piece, "left")))),
+              ((box[0] >= piece.box[2] - height * 0.3 && meets(box[0] - piece.box[2], edge(piece, "right"), line)) ||
+                (piece.box[0] >= box[2] - height * 0.3 && meets(piece.box[0] - box[2], line, edge(piece, "left")))),
           )
         : null;
     if (before) {

@@ -26,6 +26,80 @@ function nativeTableLines(root) {
   }
 }
 
+// mhchem right-aligns prescripts (^{16}_{8}O) with mpadded lspace="-1width".
+// MathML Core has no width pseudo-unit, so the scripts collapse onto the
+// nucleus. Rewrite each to native mmultiscripts with mprescripts.
+function nativePrescripts(root) {
+  const ns = "http://www.w3.org/1998/Math/MathML";
+  const phantomBase = node => node?.localName === "msubsup" &&
+    node.firstElementChild?.matches('mpadded[width="0px"]') && node.firstElementChild.firstElementChild?.localName === "mphantom";
+  const script = slot => {
+    let node = slot?.matches('mpadded[lspace="-1width"]') ? slot : slot?.querySelector(':scope > mpadded[lspace="-1width"]');
+    if (!node) return null;
+    while (node.localName === "mpadded" && node.childElementCount === 1) node = node.firstElementChild;
+    return node;
+  };
+  for (const scripts of [...root.querySelectorAll("msubsup")]) {
+    if (!phantomBase(scripts) || !scripts.querySelector('mpadded[lspace="-1width"]')) continue;
+    const nucleus = scripts.nextElementSibling;
+    const [, sub, sup] = scripts.children;
+    const lower = script(sub), upper = script(sup);
+    if (!nucleus || (!lower && !upper)) continue;
+    const multi = document.createElementNS(ns, "mmultiscripts");
+    const none = () => document.createElementNS(ns, "none");
+    multi.append(nucleus, document.createElementNS(ns, "mprescripts"), lower ?? none(), upper ?? none());
+    // The preceding all-phantom msubsup only reserved the prescripts' width.
+    if (phantomBase(scripts.previousElementSibling) && !scripts.previousElementSibling.querySelector('mpadded[lspace]'))
+      scripts.previousElementSibling.remove();
+    scripts.replaceWith(multi);
+  }
+}
+
+// mhchem/\pu emit each upright letter of a unit or formula as its own <mi>,
+// which loses the font's spacing ("kJ" collides). Join adjacent upright
+// letters into one word, and give text spaces a width independent of the
+// text font's narrow no-break space.
+function joinUprightLetters(root) {
+  const upright = node => node?.localName === "mi" && node.getAttribute("mathvariant") === "normal" &&
+    /^[A-Za-zμ]$/.test(node.textContent);
+  // \pu{… \mu F}: μ before an upright unit letter is the micro prefix, not
+  // a variable; mhchem leaves it italic.
+  for (const micro of root.querySelectorAll("mi")) {
+    if (micro.textContent === "μ" && !micro.hasAttribute("mathvariant") && upright(micro.nextElementSibling))
+      micro.setAttribute("mathvariant", "normal");
+  }
+  // The formula is not in the document yet, so track merged letters here.
+  const merged = new Set();
+  for (const letter of [...root.querySelectorAll("mi")]) {
+    if (merged.has(letter) || !upright(letter) || upright(letter.previousElementSibling)) continue;
+    while (upright(letter.nextElementSibling)) {
+      const next = letter.nextElementSibling;
+      letter.textContent += next.textContent;
+      merged.add(next);
+      next.remove();
+    }
+  }
+  const gapFor = text => {
+    const gap = document.createElementNS("http://www.w3.org/1998/Math/MathML", "mspace");
+    gap.setAttribute("width", `${0.3 * text.length}em`);
+    return gap;
+  };
+  for (const space of [...root.querySelectorAll("mtext")]) {
+    if (/^[\s\u00a0]+$/.test(space.textContent)) space.replaceWith(gapFor(space.textContent));
+  }
+  // KaTeX's DOM output can leave a space as a bare text node inside a layout
+  // element, where MathML ignores it; make it a real gap.
+  const tokens = new Set(["mi", "mn", "mo", "mtext", "ms", "annotation", "annotation-xml"]);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const bare = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode, parent = node.parentElement;
+    if (parent?.namespaceURI === "http://www.w3.org/1998/Math/MathML" && !tokens.has(parent.localName) &&
+      /^[\s\u00a0]+$/.test(node.data)) bare.push(node);
+  }
+  for (const node of bare) node.replaceWith(gapFor(node.data));
+}
+
 // LaTeX remains canonical. Typeset only explicit math runs; never scan prose.
 export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
   const span = document.createElement("span");
@@ -45,6 +119,8 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
       span.classList.add("math-stretchy");
     }
     nativeTableLines(span);
+    nativePrescripts(span);
+    joinUprightLetters(span);
     // Preserve source evidence per formula; a preview override can change it later.
     const fonts = sourceSpans.filter(source => /[A-Za-z0-9]/.test(source.text ?? '') && source.font)
       .map(source => source.font);

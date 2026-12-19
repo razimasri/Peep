@@ -377,11 +377,10 @@ function schemeFinder(papers, paperKeys) {
   state.setAttribute("role", "status");
   const label = "Find and import the mark scheme from this library's folder";
   const find = button("", async () => {
-    if (intake.isForegroundBusy()) { state.textContent = "Try again when the current import finishes."; return; }
     find.disabled = true;
-    state.textContent = "Looking in the library folder…";
     let result = null;
     try {
+      state.textContent = "Looking in the library folder…";
       const wanted = (file) => names.includes(file.name.toLowerCase());
       // The folder as listed when the library opened, then import/ as it is now.
       let found = bank.pdfs.find(wanted);
@@ -397,10 +396,12 @@ function schemeFinder(papers, paperKeys) {
         result = `${path} is already in the library but is not linked to this paper. Check its identity in the catalogue.`;
         return;
       }
-      state.textContent = `Importing ${path}…`;
       const { publishSchemeSource } = await import("./library-storage.js");
-      const saved_ = await publishSchemeSource(bank, found, { sourcePath: path, paperKeys });
-      result = `Imported ${found.name} (stored as repository/${saved_.path}).`;
+      const saved_ = await documentTurn(bank, (text) => { state.textContent = text; }, () => {
+        state.textContent = `Importing ${path}…`;
+        return publishSchemeSource(bank, found, { sourcePath: path, paperKeys });
+      });
+      result = `Imported ${found.name}: ${answerSummary(saved_.summary)} (stored as repository/${saved_.path}).`;
       notify(result);
       await publishChange(true);
     } catch (error) {
@@ -430,6 +431,68 @@ function sourceState(source) {
 // library change or the next successful re-extraction.
 let extractionWork, lastExtraction;
 const extractionControls = new Set();
+
+// "30 answers, 30 linked to questions; not matched: 4(c)".
+function answerSummary(summary) {
+  if (!summary) return "kept as a source; no answers could be read from its layout yet";
+  const missing = summary.unlinked ?? [];
+  return `${summary.entries} ${summary.entries === 1 ? "answer" : "answers"}, ${summary.linked} linked to questions` +
+    (missing.length ? `; not matched: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}` : "");
+}
+
+// Explicit document work takes its turn on the same queue as imports and
+// re-extraction (one document at a time) and goes ahead of the background
+// updater, as Re-extract does.
+async function documentTurn(bank, report, run) {
+  try {
+    if (whiskers.isBusy()) {
+      report("Stopping the background update…");
+      await whiskers.prepareSwitch("Making way for your request");
+    }
+    report("Waiting for the current import or extraction…");
+    return await navigator.locks.request("peep-whiskers:" + bank.id, run);
+  } finally {
+    whiskers.resumeAfterSwitch();
+  }
+}
+
+// Read a saved mark scheme's answers again (replacing only Peep's earlier
+// reading of it) and report how many were linked to the paper's questions.
+function schemeExtractionControl(source) {
+  if (!saved?.dbHandle || source.kind !== "mark_scheme" || !source.saved) return;
+  const bank = saved;
+  const wrap = element("div", "", "actions");
+  const status = element("span", "", "muted");
+  status.setAttribute("role", "status");
+  const label = source.state ? "Re-extract answers" : "Extract answers";
+  const extract = button("", async () => {
+    extract.disabled = true;
+    let message;
+    try {
+      const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
+      if (!file) throw new Error("Original unavailable. Use Find missing originals in the catalogue.");
+      const { publishSchemeExtraction } = await import("./library-storage.js");
+      const result = await documentTurn(bank, (text) => { status.textContent = text; }, () => {
+        status.textContent = "Reading the mark scheme…";
+        return publishSchemeExtraction(bank, source, file);
+      });
+      message = `Extracted ${source.name}: ${answerSummary(result.summary)}.`;
+      notify(message);
+      await publishChange(true);
+    } catch (error) {
+      message = `Answer extraction failed: ${error.message}`;
+    } finally {
+      extract.disabled = false;
+      if (message) status.textContent = message;
+    }
+  });
+  extract.append(icon(["M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7"]));
+  extract.className = "icon-button";
+  extract.setAttribute("aria-label", label);
+  extract.title = label;
+  wrap.append(extract, status);
+  return wrap;
+}
 
 function extractionControl(source) {
   if (!saved?.dbHandle || source.kind !== "question_paper") return;
@@ -598,7 +661,14 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     addBlocks(part.blocks, section, image, sequence, context);
     const visibleChoices = part.choices.filter(choice => !choiceIsComposed(choice, context.hidden) && !choiceInTable(choice,
       part.blocks.filter(block => !context.hidden.has(block.id))));
-    if (visibleChoices.length) {
+    // Web UI only (not exports or an exam builder): a multiple-completion
+    // question prints no choice text; its section's
+    // response key is the choice table, drawn where the choices would be.
+    const keyed = visibleChoices.length && visibleChoices.every(choice => !choice.blocks.length) &&
+      visibleChoices.every(choice => sectionKey.some(([label]) => label === choice.label.trim()));
+    if (keyed) {
+      section.append(keyTable(sectionKey.filter(([label]) => visibleChoices.some(choice => choice.label.trim() === label))));
+    } else if (visibleChoices.length) {
       const choices = element("ul", "", "choice-list");
       for (const choice of visibleChoices) {
         const item = element("li");
@@ -719,12 +789,51 @@ $("question-copy-llm").addEventListener("click", async () => {
 });
 // The question as shown, as portable HTML: blob-backed figures become data
 // URLs so the paste does not depend on this tab; MathML keeps its TeX.
+// A paste has no Peep stylesheet: carry each element's rendered layout and
+// typography as inline style, then drop classes and internal data. Inherited
+// properties are written only where they change from the parent.
+const COPY_INHERITED = ["font-family", "font-size", "font-weight", "font-style", "line-height", "color",
+  "text-align", "white-space", "font-variant-numeric"];
+const COPY_LAYOUT = {
+  display: ["inline", "block"], "grid-template-columns": ["none"], "column-gap": ["normal", "0px"], "row-gap": ["normal", "0px"],
+  "align-items": ["normal"], "justify-content": ["normal"], "vertical-align": ["baseline"],
+  "margin-top": ["0px"], "margin-bottom": ["0px"], "margin-left": ["0px"], "margin-right": ["0px"],
+  "padding-top": ["0px"], "padding-bottom": ["0px"], "padding-left": ["0px"], "padding-right": ["0px"],
+  "border-top": [], "border-bottom": [], "border-left": [], "border-right": [],
+  "max-width": ["none"], width: [], height: [], transform: ["none"], "transform-origin": [], "text-decoration-line": ["none"],
+};
+function inlineComputedStyles(source, copy) {
+  const sources = [source, ...source.querySelectorAll("*")], copies = [copy, ...copy.querySelectorAll("*")];
+  const styles = sources.map(node => getComputedStyle(node));
+  const index = new Map(sources.map((node, i) => [node, i]));
+  sources.forEach((node, i) => {
+    const style = styles[i], parent = styles[index.get(node.parentElement)] ?? null, target = copies[i];
+    // MathML lays itself out; only the formula root carries the font choice.
+    if (node.namespaceURI === "http://www.w3.org/1998/Math/MathML" && node.localName !== "math") return;
+    const declarations = [];
+    for (const name of COPY_INHERITED) {
+      const value = style.getPropertyValue(name);
+      if (!parent || parent.getPropertyValue(name) !== value) declarations.push(`${name}:${value}`);
+    }
+    for (const [name, defaults] of Object.entries(COPY_LAYOUT)) {
+      const value = style.getPropertyValue(name);
+      if (name.startsWith("border-") && /^0px|none/.test(value)) continue;
+      if ((name === "width" || name === "height") && !["svg", "img", "image", "foreignObject"].includes(node.localName)) continue;
+      if ((name === "transform-origin") && style.transform === "none") continue;
+      if (!defaults.includes(value)) declarations.push(`${name}:${value}`);
+    }
+    if (declarations.length) target.setAttribute("style", declarations.join(";"));
+    target.removeAttribute("class");
+    for (const key of Object.keys(target.dataset ?? {})) if (key !== "latex") delete target.dataset[key];
+  });
+}
 $("question-copy-html").addEventListener("click", async () => {
   const control = $("question-copy-html");
   const source = $("question-content");
   if (!questionDetail?.detail?.parts?.length) return;
   try {
     const copy = source.cloneNode(true);
+    inlineComputedStyles(source, copy);
     const asData = async url => {
       const blob = await (await fetch(url)).blob();
       return new Promise((resolve, reject) => {
@@ -805,8 +914,43 @@ function clearPreview() {
   suko.reset();
 }
 
+// The previewed question's section response key: [letter, statement] rows.
+let sectionKey = [];
+
+// A response key drawn as the paper prints it: letters over their statements.
+function keyTable(rows) {
+  const table = element("table", "", "section-key"), head = table.insertRow(), body = table.insertRow();
+  for (const [label, value] of rows) {
+    head.append(element("th", label));
+    body.insertCell().textContent = value;
+  }
+  return table;
+}
+
+// A section instruction; a run of "A<tab>statement" lines is the printed
+// response key.
+function sectionInstruction(target, text) {
+  target.replaceChildren();
+  sectionKey = [];
+  const rows = [];
+  const flush = () => {
+    if (!rows.length) return;
+    target.append(keyTable(rows));
+    sectionKey = [...sectionKey, ...rows];
+    rows.length = 0;
+  };
+  for (const line of text.split("\n")) {
+    const key = line.match(/^\s*([A-Z])\t(.+)$/);
+    if (key) { rows.push([key[1], key[2].trim()]); continue; }
+    flush();
+    if (line.trim()) target.append(element("p", line.trim()));
+  }
+  flush();
+}
+
 async function preview(question) {
-  whiskers.observe(question);
+  // Viewing promotes a paper's update only once imports are done: import first.
+  if (!intake.hasWork()) whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
   if (questionDetail?.question.key === question.key) question = questionDetail.question;
   if (selected !== question.key) focusedPart = "";
@@ -821,7 +965,7 @@ async function preview(question) {
   // The printed section and its instruction stay in view while reading the question.
   $("question-section").hidden = !question.section;
   $("question-section-title").textContent = question.section?.title ?? "";
-  $("question-section-instruction").textContent = question.section?.instruction ?? "";
+  sectionInstruction($("question-section-instruction"), question.section?.instruction ?? "");
   $("question-section-instruction").hidden = !question.section?.instruction;
 
   const content = $("question-content");
@@ -915,7 +1059,7 @@ function renderMaterial() {
       if (includeState) item.append(element("p", sourceState(source), "muted"));
       const tools = element("div", "", "source-name-row");
       tools.append(sourceControl(source, page, debugQuestion));
-      const extraction = extractionControl(source);
+      const extraction = extractionControl(source) ?? schemeExtractionControl(source);
       if (extraction) tools.append(extraction);
       item.append(tools);
       panel.append(item);
@@ -1010,7 +1154,7 @@ $("developer-mode").onchange = () => {
 const explorer = createQuestionExplorer({ preview, clearPreview });
 installLlmSettings();
 const whiskers = installWhiskers({
-  busy: manual => (!manual && intake.isForegroundBusy()), refresh: publishChange,
+  busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
     revision: questionDetail.question.revision } : null,
 });

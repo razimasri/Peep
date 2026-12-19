@@ -221,29 +221,73 @@ export async function publishGlyphAssignment(bank, assignment) {
   });
 }
 
-// Keep one verified mark scheme as a source of its paper, without extraction:
-// identify it, store the original in the repository, record and link it, then
-// reload and confirm it is there. Returns { path } or throws with the reason.
+// What is saved from a scheme capture (whiskers/mark-scheme.js readScheme):
+// one entry per printed marking group with its points, plus a compact
+// structure. Page evidence and regions stay in the original PDF.
+function schemePayload(capture) {
+  const entries = (capture?.entries ?? []).filter((entry) => /^\d+(\([a-z]+\))*$/i.test(entry.printed_label ?? "")).map((entry) => ({
+    label: entry.printed_label,
+    marks: entry.maximum_marks,
+    answer: entry.rules?.kind === "choice" ? entry.rules.correct_choice : entry.answer_text,
+    guidance: entry.guidance_text,
+    rules: {
+      ...entry.rules,
+      maximum_origin: entry.maximum_origin ?? null,
+      printed_total: entry.printed_total ?? null,
+      points: entry.points?.map(({ allocation_text, answer, guidance, alternative }) => ({ allocation_text, answer, guidance, alternative })),
+      alternatives: entry.alternatives?.map((alternative) => alternative.text),
+      diagnostics: entry.diagnostics,
+    },
+  }));
+  return {
+    entries,
+    components: capture?.components ?? {},
+    provider: "mupdf-1.28.6",
+    structure: {
+      schema_version: capture?.schema_version ?? 1, variant: capture?.variant ?? "unresolved_source",
+      components: capture?.components ?? {}, page_kinds: capture?.page_kinds?.map((page) => page.kind) ?? [],
+      levels: capture?.levels?.map(({ heading, scope, bands, pages }) => ({ heading, scope, pages,
+        bands: bands.map(({ level, min, max, descriptor }) => ({ level, min, max, descriptor })) })) ?? [],
+      issues: capture?.issues ?? [], skipped_groups: (capture?.entries?.length ?? 0) - entries.length,
+    },
+  };
+}
+
+// Identify a PDF and read its scheme with the shared engine (MuPDF evidence).
+async function readSchemeFile(file) {
+  const client = new ExtractionClient();
+  try {
+    const identified = await client.inspect(file);
+    if (identified.identification_engine !== "whiskers-js" || identified.kind !== "mark_scheme")
+      throw new Error(`${file.name} was not identified as a mark scheme.`);
+    if (identified.validation?.state !== "verified" || !identified.paper)
+      throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
+    const capture = (await client.reconstruct(file, { provider: "mupdf" })).mark_scheme;
+    return { identified, scheme: schemePayload(capture) };
+  } finally { client.cancel(); }
+}
+
+async function librarySchema() {
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  return response.text();
+}
+
+// Keep one verified mark scheme as a source of its paper, with any answers
+// read from it: identify it, store the original in the repository, record and
+// link it, then reload. Returns { path, summary } or throws with the reason.
 export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null } = {}) {
   const { dbHandle, dbDirectory, handle } = bank;
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
-  const client = new ExtractionClient();
-  let identified;
-  try { identified = await client.inspect(file); } finally { client.cancel(); }
-  if (identified.identification_engine !== "whiskers-js" || identified.kind !== "mark_scheme")
-    throw new Error(`${file.name} was not identified as a mark scheme.`);
-  if (identified.validation?.state !== "verified" || !identified.paper)
-    throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
+  const { identified, scheme } = await readSchemeFile(file);
   if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
     throw new Error(`${file.name} belongs to a different paper.`);
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
   const path = repositoryPath(identified.metadata);
   const sha256 = identified.sha256;
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const schema = await response.text();
+  const schema = await librarySchema();
   const source = { sha256, size: file.size, path, kind: "mark_scheme", filename: file.name, metadata: identified.metadata,
-    identification: identified, sourcePath, paper: identified.paper };
+    identification: identified, sourcePath, paper: identified.paper, scheme };
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
@@ -259,7 +303,27 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
     });
     if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     bank.matches.set(sha256, file);
-    return { path, sha256 };
+    return { path, sha256, summary: changes.summary };
+  });
+}
+
+// Read the answers of a mark scheme already in the library again, replacing
+// this importer's earlier reading. source: the library document; file: its original.
+export async function publishSchemeExtraction(bank, source, file) {
+  const { dbHandle, dbDirectory } = bank;
+  if (!dbHandle) throw new Error("Open the library folder with write access to extract.");
+  if (await digest(file) !== source.sha256) throw new Error("The original PDF does not match the saved mark scheme.");
+  const { identified, scheme } = await readSchemeFile(file);
+  if (identified.sha256 !== source.sha256) throw new Error("The original PDF changed while it was being read.");
+  if (!scheme.entries.length) throw new Error(`No answers could be read (layout: ${scheme.structure.variant}).`);
+  const schema = await librarySchema();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    await checkSidecars(dbDirectory, dbHandle.name);
+    const baseline = await dbHandle.getFile();
+    const changes = await bank.prepareSchemeExtraction(baseline, schema, { documentId: source.id, sha256: source.sha256, scheme });
+    const published = await commitLibrary(bank, baseline, changes);
+    if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    return { summary: changes.summary, variant: scheme.structure.variant };
   });
 }
 

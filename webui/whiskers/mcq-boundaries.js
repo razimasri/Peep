@@ -117,3 +117,23 @@ export function choiceFor(box, markers) {
     .filter(([, point]) => band - point[1] < 4)
     .sort(([, a], [, b]) => Math.abs(a[0] - x) - Math.abs(b[0] - x))[0][0];
 }
+
+// Text on the line of a row of choice letters reads after its letter: a
+// piece lying wholly between one letter and the next belongs to the letter on
+// its left, even when it ends nearer the next ("7.2 × 10⁻⁸" | "C" before "B").
+// Letters centred over their pictures keep the nearest letter.
+export function textChoiceFor(box, markers) {
+  const nearest = choiceFor(box, markers);
+  if (nearest === null) return null;
+  const row = markers[nearest][1];
+  if (Math.min(box[3], row[3]) - Math.max(box[1], row[1]) <= (row[3] - row[1]) / 2)
+    return nearest;
+  const band = Object.entries(markers)
+    .map(([key, [, anchor]]) => [key, anchor])
+    .filter(([, anchor]) => Math.abs(centre(anchor)[1] - centre(row)[1]) < 4)
+    .sort(([, a], [, b]) => a[0] - b[0]);
+  const index = band.findLastIndex(([, anchor]) => anchor[2] <= box[0]);
+  if (index < 0) return nearest;
+  const next = band[index + 1];
+  return !next || box[2] <= next[1][0] ? band[index][0] : nearest;
+}

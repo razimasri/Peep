@@ -1,0 +1,72 @@
+// Underlines drawn as rules under printed text ("the underlined substance").
+// The underline is part of the text's meaning, not artwork: the covered
+// characters are marked `underline` and the rule leaves evidence.paths, so no
+// figure captures it.
+
+// The horizontal segments of a path, in page space, or null when any part of
+// it is not a horizontal rule. A thin filled bar counts as one segment.
+function rules(path) {
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
+    point = (x, y) => [a * x + c * y + e, b * x + d * y + f];
+  if (/fill/.test(path.paint ?? "") && path.bbox) {
+    const [x0, y0, x1, y1] = path.bbox;
+    return path.paint === "fill" && y1 - y0 <= 1.2 && x1 - x0 >= (y1 - y0) * 3
+      ? [{ x0, x1, y: (y0 + y1) / 2 }]
+      : null;
+  }
+  if (path.paint !== "stroke" || !path.segments?.length) return null;
+  const found = [];
+  for (let index = 0; index < path.segments.length; index += 2) {
+    const [move, line] = [path.segments[index], path.segments[index + 1]];
+    if (move?.[0] !== "M" || line?.[0] !== "L") return null;
+    const [p, q] = [point(move[1], move[2]), point(line[1], line[2])];
+    if (Math.abs(p[1] - q[1]) > 0.2 || Math.abs(p[0] - q[0]) < 2) return null;
+    found.push({ x0: Math.min(p[0], q[0]), x1: Math.max(p[0], q[0]), y: (p[1] + q[1]) / 2 });
+  }
+  return found;
+}
+
+// The characters a rule underlines: ink whose centre lies over the rule, the
+// rule starting and ending with that run, just below its baseline. Ink just
+// beneath the rule makes it a fraction bar, not an underline.
+function underlined(rule, raw) {
+  const over = (char) => {
+    const middle = (char.bbox[0] + char.bbox[2]) / 2;
+    return char.c.trim() && rule.x0 - 0.5 <= middle && middle <= rule.x1 + 0.5;
+  };
+  const beneath = Object.values(raw).some((chars) =>
+    chars.some((char) => over(char) && char.bbox[1] >= rule.y - 0.5 && char.bbox[1] - rule.y <= char.size));
+  if (beneath) return null;
+  for (const chars of Object.values(raw)) {
+    const covered = chars.filter(over);
+    if (!covered.length) continue;
+    const main = covered.reduce((p, q) => (q.size > p.size ? q : p)),
+      size = main.size,
+      first = Math.min(...covered.map((char) => char.bbox[0])),
+      last = Math.max(...covered.map((char) => char.bbox[2])),
+      drop = rule.y - main.origin[1];
+    if (
+      drop >= -0.05 * size && drop <= 0.45 * size &&
+      Math.abs(rule.x0 - first) <= size * 0.5 && Math.abs(rule.x1 - last) <= size * 0.5 &&
+      covered.every((char) => char.bbox[1] < rule.y)
+    )
+      return covered;
+  }
+  return null;
+}
+
+export function readUnderlines(evidence) {
+  const raw = evidence.pageText?.raw;
+  if (!raw) return;
+  const read = new Set();
+  for (const path of evidence.paths) {
+    const found = rules(path);
+    if (!found?.length) continue;
+    const marks = found.map((rule) => underlined(rule, raw));
+    // A path is an underline only when every rule in it underlines text.
+    if (marks.some((covered) => !covered)) continue;
+    for (const covered of marks) for (const char of covered) char.underline = true;
+    read.add(path.seqno);
+  }
+  if (read.size) evidence.paths = evidence.paths.filter((path) => !read.has(path.seqno));
+}
