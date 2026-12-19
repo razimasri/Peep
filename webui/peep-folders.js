@@ -148,6 +148,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       prepareCorrection: (file, schema, record) => library.ask("correct", { file, schema, record }),
       prepareGlyphAssignment: (file, schema, assignment) => library.ask("assignGlyph", { file, schema, assignment }),
+      prepareSource: (file, schema, source) => library.ask("catalogueSource", { file, schema, source }),
       glyphAssignments: () => view("glyphAssignments", {}),
       interpretations: (revision) => view("interpretations", { revision }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),

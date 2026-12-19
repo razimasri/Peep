@@ -70,7 +70,7 @@
           <div class="question-workbench" id="question-workbench" hidden>
             <button id="restore-explorer" class="panel-toggle" type="button" aria-expanded="false" aria-controls="question-explorer" aria-label="Show explorer" title="Show explorer" hidden><span>Explorer</span></button>
             <button id="restore-results" class="panel-toggle panel-toggle-results" type="button" aria-expanded="false" aria-controls="question-results" aria-label="Show questions" title="Show questions" hidden><span>Questions</span></button>
-            <button id="restore-materials" class="panel-toggle panel-toggle-materials" type="button" aria-expanded="false" aria-controls="question-materials" aria-label="Show materials" title="Show materials" hidden><span>Materials</span></button>
+            <button id="restore-materials" class="panel-toggle panel-toggle-materials" type="button" aria-expanded="false" aria-controls="question-materials" aria-label="Show study aids" title="Show study aids" hidden><span>Study aids</span></button>
             <aside id="question-explorer" class="question-explorer" aria-labelledby="explorer-title">
               <div class="question-panel-header">
                 <h2 id="explorer-title">Explorer</h2>
@@ -128,10 +128,10 @@
                 <div id="question-content" class="question-content"></div>
               </article>
             </div>
-            <div class="workspace-resizer materials-resizer" data-resize-panel="materials" role="separator" aria-label="Resize related materials" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="230" tabindex="0"></div>
+            <div class="workspace-resizer materials-resizer" data-resize-panel="materials" role="separator" aria-label="Resize study aids" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="230" tabindex="0"></div>
             <aside id="question-materials" class="materials" aria-labelledby="materials-title">
-              <h2 id="materials-title">Related material</h2>
-              <div class="tabs" role="group" aria-label="Materials">
+              <h2 id="materials-title">Study aids</h2>
+              <div class="tabs" role="group" aria-label="Study aids">
                 <button type="button" data-material="mark_scheme" aria-label="Mark scheme" title="Mark scheme" aria-pressed="true">
                   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12l2 2 4-4"/></svg>
                 </button>
@@ -141,8 +141,11 @@
                 <button type="button" data-material="source" aria-label="Source" title="Source" aria-pressed="false">
                   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/></svg>
                 </button>
+                <button type="button" data-material="suko" aria-label="Suko, AI tutor" title="Suko, AI tutor" aria-pressed="false">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10h-8l-4 4v-4H5z"/><path d="M9 9h6M9 12h4"/></svg>
+                </button>
               </div>
-              <button id="toggle-materials" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-materials" aria-label="Hide materials" title="Hide materials">&gt;</button>
+              <button id="toggle-materials" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-materials" aria-label="Hide study aids" title="Hide study aids">&gt;</button>
               <div id="material-content"></div>
             </aside>
           </div>
@@ -183,6 +186,7 @@
           <div class="settings-list">
             <section class="settings-row"><div><h2>Library storage</h2><p>Use one application at a time to update this library. To back up or move it, finish any imports, close Peep, and copy the entire folder. Open the copy from its new location.</p></div></section>
 <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect JavaScript extraction component versions. Python is unavailable.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
+            <section class="settings-row" id="llm-settings"><div><h2>AI endpoints</h2><p>Connect a local model such as Ollama or an online provider that offers an OpenAI-compatible API. Details are stored in this browser only, not in the library, and nothing is sent until you start an AI-assisted task.</p><ul id="llm-endpoint-list" class="item-list" aria-label="AI endpoints"></ul><p id="llm-empty" class="muted">No endpoints yet.</p></div><button type="button" id="add-llm-endpoint">Add endpoint</button></section>
             <section class="settings-row"><div><h2>Developer mode</h2><p>Expose the interactive extraction debugger, correction drafts, verbose diagnostic exports and routing overrides. Changing this reloads Peep; finish imports and download correction drafts first.</p></div><label><input type="checkbox" id="developer-mode"> Enable developer mode</label></section>
             <section class="settings-row" id="developer-routing" hidden><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
@@ -204,6 +208,23 @@
     <details id="activity-done" class="activity-section" hidden><summary id="activity-done-summary">Done</summary><ul id="activity-done-list" class="item-list"></ul></details>
   </aside>
   <p id="job-announcement" class="visually-hidden" role="status"></p>
+
+  <dialog id="llm-dialog" aria-labelledby="llm-dialog-title">
+    <header class="panel-header"><h2 id="llm-dialog-title">Add AI endpoint</h2><div class="actions"><button type="submit" form="llm-form" class="primary">Save</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body">
+      <form id="llm-form" autocomplete="off">
+        <label>Provider<select id="llm-type"></select></label>
+        <label>Name<input id="llm-name" required></label>
+        <label>Address (API root)<input id="llm-url" type="url" required placeholder="http://localhost:11434/v1"></label>
+        <label>API key<input id="llm-key" type="password" autocomplete="off" spellcheck="false"></label>
+        <label>Model<input id="llm-model" list="llm-models" placeholder="For example llama3.2"></label>
+        <datalist id="llm-models"></datalist>
+        <div class="actions"><button type="button" id="llm-test">Test connection</button><button type="button" id="llm-fetch-models">Fetch models</button><button type="button" id="llm-delete" hidden>Delete endpoint</button></div>
+        <p id="llm-status" class="muted" role="status"></p>
+        <p id="llm-notice" class="muted"></p>
+      </form>
+    </div>
+  </dialog>
 
   <dialog id="import-dialog" aria-labelledby="import-title">
     <header class="panel-header"><h2 id="import-title">Import documents</h2><button type="button" data-close-dialog>Close</button></header>

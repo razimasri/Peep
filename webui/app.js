@@ -14,10 +14,13 @@ import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js"
 import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
+import { installLlmSettings } from "./llm-settings.js";
+import { createSuko } from "./suko-tutor.js";
 import { developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+const suko = createSuko({ bank: () => saved });
 installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
 const views = [...document.querySelectorAll("[data-workspace-view]")];
@@ -361,10 +364,10 @@ function sourceControl(source, page = null, question = null) {
   return wrap;
 }
 
-// Look for this paper's mark scheme in the library's import/ and repository
-// folders by the Cambridge name (…_qp_… → …_ms_…) and send it through the import
-// review, which catalogues and links it. Web discovery waits for an LLM route.
-function schemeFinder(papers) {
+// Find this paper's mark scheme in the library folder by its Cambridge name
+// (…_qp_… → …_ms_…) and import it as a source of the paper, without extraction.
+// Reports whether it worked. Web discovery waits for an LLM route.
+function schemeFinder(papers, paperKeys) {
   const names = [...new Set(papers.map((paper) => paper.name).filter((name) => /_qp_/i.test(name))
     .map((name) => name.replace(/_qp_/i, "_ms_").toLowerCase()))];
   const bank = saved;
@@ -372,33 +375,39 @@ function schemeFinder(papers) {
   const wrap = element("div", "", "source-link actions-inline");
   const state = element("span", "", "muted");
   state.setAttribute("role", "status");
-  const label = "Find the mark scheme in import or repository";
+  const label = "Find and import the mark scheme from this library's folder";
   const find = button("", async () => {
+    if (intake.isForegroundBusy()) { state.textContent = "Try again when the current import finishes."; return; }
     find.disabled = true;
-    state.textContent = "Looking in import and repository…";
+    state.textContent = "Looking in the library folder…";
+    let result = null;
     try {
       const wanted = (file) => names.includes(file.name.toLowerCase());
-      let found = null, inImport = false;
-      if (bank.handle) {
-        for await (const { path, file } of importEntries(bank)) if (wanted(file)) { found = { path, file }; inImport = true; break; }
+      // The folder as listed when the library opened, then import/ as it is now.
+      let found = bank.pdfs.find(wanted);
+      let path = found?.webkitRelativePath || found?.name;
+      if (!found && bank.handle) {
+        state.textContent = "Looking in import/…";
+        for await (const entry of importEntries(bank)) if (wanted(entry.file)) { found = entry.file; path = entry.path; break; }
       }
-      const other = !found && bank.pdfs.find(wanted);
-      if (other) found = { path: other.webkitRelativePath || other.name, file: other };
-      if (!found) { state.textContent = `No ${names.join(" or ")} in import or repository.`; return; }
+      if (!found) { result = `Not found: no ${names.join(" or ")} in this library's folder.`; return; }
       if (bank !== saved) return;
-      const hash = await digest(found.file);
+      const hash = await digest(found);
       if (documents.some((source) => source.sha256 === hash)) {
-        state.textContent = `${found.path} is already catalogued but is not linked to this paper. Check its identity in the catalogue.`;
+        result = `${path} is already in the library but is not linked to this paper. Check its identity in the catalogue.`;
         return;
       }
-      if (!bank.handle) { state.textContent = `Found ${found.path}. Open the library folder with write access to import it.`; return; }
-      if (intake.isBusy()) { state.textContent = `Found ${found.path}. Try again when the current import finishes.`; return; }
-      state.textContent = `Found ${found.path}. Sent to the import review; it is linked once imported.`;
-      await intake.review(found.file, inImport);
+      state.textContent = `Importing ${path}…`;
+      const { publishSchemeSource } = await import("./library-storage.js");
+      const saved_ = await publishSchemeSource(bank, found, { sourcePath: path, paperKeys });
+      result = `Imported ${found.name} (stored as repository/${saved_.path}).`;
+      notify(result);
+      await publishChange(true);
     } catch (error) {
-      state.textContent = `Could not search for the mark scheme. ${error.message}`;
+      result = `Import failed: ${error.message}`;
     } finally {
       find.disabled = false;
+      if (result) state.textContent = result;
     }
   });
   find.replaceChildren(icon(["M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13", "M15.5 15.5L20 20"]));
@@ -792,7 +801,8 @@ function clearPreview() {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
-  $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
+  $("material-content").replaceChildren(element("p", "Select a question to see its study aids.", "muted"));
+  suko.reset();
 }
 
 async function preview(question) {
@@ -891,6 +901,10 @@ function renderMaterial() {
   panel.replaceChildren();
   if (!questionDetail) return;
   const { question, detail } = questionDetail;
+  if (material === "suko") {
+    panel.append(suko.render(questionDetail));
+    return;
+  }
   const paperIds = question.entries.map(({ paper }) => paperKey(paper));
   const series = question.entries.map(({ paper }) => seriesKey(paper));
   const associated = (source) => source.papers.some((key) => paperIds.includes(key));
@@ -953,7 +967,7 @@ function renderMaterial() {
     panel.append(element("p", message, "muted"));
   }
   if (!schemes.length) {
-    const finder = schemeFinder(documents.filter((source) => source.kind === "question_paper" && associated(source)));
+    const finder = schemeFinder(documents.filter((source) => source.kind === "question_paper" && associated(source)), paperIds);
     if (finder) panel.append(finder);
   }
   showSources(schemes, null, false, question);
@@ -994,6 +1008,7 @@ $("developer-mode").onchange = () => {
   location.assign(url);
 };
 const explorer = createQuestionExplorer({ preview, clearPreview });
+installLlmSettings();
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.isForegroundBusy()), refresh: publishChange,
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,

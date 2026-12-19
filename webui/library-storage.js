@@ -1,5 +1,5 @@
 import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from "./repository.js";
-import { digest } from "./ui.js";
+import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
 
@@ -202,6 +202,48 @@ export async function publishGlyphAssignment(bank, assignment) {
     const baseline = await bank.dbHandle.getFile();
     const changes = await bank.prepareGlyphAssignment(baseline, schema, assignment);
     await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
+// Keep one verified mark scheme as a source of its paper, without extraction:
+// identify it, store the original in the repository, record and link it, then
+// reload and confirm it is there. Returns { path } or throws with the reason.
+export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null } = {}) {
+  const { dbHandle, dbDirectory, handle } = bank;
+  if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
+  const client = new ExtractionClient();
+  let identified;
+  try { identified = await client.inspect(file); } finally { client.cancel(); }
+  if (identified.identification_engine !== "whiskers-js" || identified.kind !== "mark_scheme")
+    throw new Error(`${file.name} was not identified as a mark scheme.`);
+  if (identified.validation?.state !== "verified" || !identified.paper)
+    throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
+  if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
+    throw new Error(`${file.name} belongs to a different paper.`);
+  const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
+  const path = repositoryPath(identified.metadata);
+  const sha256 = identified.sha256;
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  const schema = await response.text();
+  const source = { sha256, size: file.size, path, kind: "mark_scheme", filename: file.name, metadata: identified.metadata,
+    identification: identified, sourcePath, paper: identified.paper };
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    await checkSidecars(dbDirectory, dbHandle.name);
+    const baseline = await dbHandle.getFile();
+    const changes = await bank.prepareSource(baseline, schema, source);
+    const repository = await handle.getDirectoryHandle("repository", { create: true });
+    const unchanged = async () => { if (await digest(file) !== sha256) throw new Error(file.name + " changed while it was being imported."); };
+    const published = await commitLibrary(bank, baseline, changes, {
+      async before() {
+        await unchanged();
+        if (await inspectOriginal(repository, path, sha256, false) === "requires_copy") await publish(repository, path, file, sha256);
+      },
+      async after() { await inspectOriginal(repository, path, sha256, true); },
+    });
+    if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    bank.matches.set(sha256, file);
+    return { path, sha256 };
   });
 }
 

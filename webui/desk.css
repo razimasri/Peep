@@ -556,6 +556,25 @@ h1:focus, h2:focus, main:focus { outline: none; }
   height: 1rem;
 }
 .material-source, .answer-entry { margin-bottom: .75rem; }
+.suko { display: grid; gap: .5rem; }
+.suko-log { display: grid; gap: .5rem; }
+.suko-turn { padding: .4rem .55rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); white-space: pre-wrap; }
+.suko-turn[data-role="user"] { border-color: #d9a675; background: var(--accent-wash); }
+.suko-turn[data-role="assistant"] { white-space: normal; }
+.suko-meter { font-variant-numeric: tabular-nums; min-height: 1.2em; }
+.suko-text > * { margin: 0 0 .55rem; }
+.suko-text > :last-child { margin-bottom: 0; }
+.suko-text :is(ul, ol) { padding-left: 1.25rem; }
+.suko-text li + li { margin-top: .2rem; }
+.suko-text code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+.suko-text .math[data-display] { display: block; margin: .4rem 0; overflow-x: auto; overflow-y: hidden; text-align: center; }
+.suko-form { display: flex; gap: .4rem; align-items: flex-end; }
+.suko-form textarea {
+  flex: 1; min-width: 0; max-height: 10rem; resize: none; overflow-y: auto;
+  font: inherit; line-height: 1.35; color: var(--ink);
+  padding: var(--control-padding-y) var(--control-padding-x);
+  border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--paper);
+}
 .material-source p, .answer-entry p { margin-bottom: .2rem; white-space: pre-wrap; }
 
 .source-tools { margin-bottom: .65rem; }

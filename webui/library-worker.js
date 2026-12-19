@@ -133,6 +133,44 @@ const operations = {
       });
     } finally { reference.close(); }
   },
+  // A verified source document kept without extraction (v1: mark schemes),
+  // attached to its paper already in the library. One transaction; it refuses
+  // an original already in the library and a paper the library does not hold.
+  async catalogueSource({ file, schema, source }) {
+    const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
+    if (kind !== "mark_scheme") throw new Error("Only mark schemes can be kept as sources here.");
+    if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, db => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        if (rows(db, "SELECT 1 FROM local_file WHERE sha256=?", [sha256]).length)
+          throw new Error("This original is already in the library.");
+        if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
+          throw new Error("Another original is already stored at " + path + ".");
+        const [board, code, year, series, component, variant] = paper;
+        const papers = rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
+          JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
+          WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
+          [board, code, year, series, component, variant ?? ""]);
+        if (papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+        db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, 'application/pdf', ?)", [sha256, path, size]);
+        const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
+        db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
+          [fileId, kind, filename, JSON.stringify(metadata ?? {})]);
+        const documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
+        db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
+          VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
+        db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
+        db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
+        if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
+        db.run("COMMIT");
+      });
+    } finally { reference.close(); }
+  },
   // Confirmed glyph readings, by assignment key.
   glyphAssignments: () => glyphAssignments(current.db),
   // A person's reading of one glyph (text) or its removal (text null). It is an

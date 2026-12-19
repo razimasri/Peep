@@ -195,7 +195,8 @@ UI boundary. Never introduce alternative browser extraction heuristics.
 Next implementation work: source-manifest export, response upload/paste UI,
 domain-aware review, chunk reconciliation, normalized schema migrations and
 atomic persistence adapters. A provider/API-key integration is optional and can
-follow later. A full dedicated syllabus extractor is not a prerequisite.
+follow later. Endpoint configuration (local Ollama or any OpenAI-compatible API) now
+exists in Settings (see the Web UI guide), but no AI route calls it yet. A full dedicated syllabus extractor is not a prerequisite.
 External-AI work cannot be silently rerun by background maintenance: a replacement
 requires another user-submitted batch, or a configured and authorised API route.
 Changed source/model/prompt inputs produce new provenance rather than overwriting

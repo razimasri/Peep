@@ -215,6 +215,33 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+## AI endpoints
+
+**Settings → AI endpoints** stores connections to an OpenAI-compatible server, such
+as a local Ollama (`http://localhost:11434/v1`), OpenAI or OpenRouter. Each endpoint
+has a name, API root address, optional API key and model; **Fetch models** and
+**Test connection** call `GET /models`. Endpoints are kept in this browser's
+`localStorage` (`peep.llm.endpoints`), never in a library folder, and the key is not
+encrypted. `llm-endpoints.js` holds the stored records, `llm-client.js` the
+`listModels`, `testConnection` and streaming `chat` calls, and `llm-settings.js` the
+Settings row and dialog. Nothing is sent to an endpoint until an AI-assisted task is
+started. A page served over HTTPS can reach a local Ollama only if Ollama's
+`OLLAMA_ORIGINS` includes the page's origin. Document interpretation does not use
+these endpoints yet; see [AI-assisted document interpretation](../schema/ai-document/README.md).
+
+**Suko**, the AI tutor, is the fourth tab in the **Study aids** panel beside a question.
+It reads only the shown question and its linked mark-scheme answers (examiner reports
+and the syllabus are not read yet), sends them to the default endpoint when you press
+**Explain this question**, **Give me a hint** or ask a follow-up, and never writes to
+the question bank. Replies are typeset: Suko writes maths in LaTeX (`$x^2$`, `$$...$$`) and
+chemistry in mhchem (`$\ce{H2O}$`), and `suko-text.js` renders them as MathML with the same KaTeX
+renderer as questions, plus paragraphs, lists and bold, never as HTML. While it works, a meter
+shows the phase and speed in tokens per second, measured from the first generated token (about
+one token per streamed chunk, exact counts once the server reports them); the final speed is
+kept in the saved JSON. Each question's conversation is saved as JSON in the library's
+`suko/` folder (`suko-store.js`), which requires write access to the library folder;
+otherwise Suko offers to save into a folder you choose or to download the JSON.
+
 ## Run and verify
 
 ```powershell
