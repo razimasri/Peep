@@ -970,6 +970,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   };
   return {
     isBusy: () => Boolean(working) || checking || streaming,
+    // Bring one located original into the shared import review: a file already
+    // in import/ is rescanned, any other is staged as a copy first.
+    review: (file, inImport) => inImport ? scanImport() : stagePdf(file),
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       scheduleCheck(0);

@@ -1,4 +1,6 @@
 import katex from "./vendor/katex/katex.mjs";
+// Chemistry is written with mhchem: \ce{H2SO4}, \ce{2H2 + O2 -> 2H2O}, \ce{^{16}_{8}O}.
+import "./vendor/katex/contrib/mhchem.mjs";
 
 // Draw array lines as native table borders. Chromium ignores menclose, rowlines
 // and columnlines. KaTeX also names outer array edges transposed: \hline gives
@@ -65,6 +67,11 @@ export function mathElement(latex, { display = false, sourceSpans = [] } = {}) {
 export function setMathFont(formula, selection, observed) {
   const family = selection === 'auto' ? (formula.dataset.sourceMathFont || observed || 'serif') : selection;
   formula.dataset.mathFont = family;
+  // Unstretched operators and brackets can be drawn by the text font.
+  for (const operator of formula.querySelectorAll('mo')) {
+    if (operator.getAttribute('fence') === 'true' || operator.getAttribute('stretchy') === 'true') continue;
+    if (/^[+\-−=×÷±∓·,.;:()[\]{}/<>≤≥≈≠%′″]$/.test(operator.textContent)) operator.dataset.textOperator = '';
+  }
   for (const variable of formula.querySelectorAll('mi')) {
     if (!/^[A-Za-z]$/.test(variable.textContent) || variable.childElementCount) continue;
     if (!variable.hasAttribute('data-original-mathvariant')) {

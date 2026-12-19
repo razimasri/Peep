@@ -295,3 +295,149 @@ export function fontProgram({ kind, bytes, symbolic }) {
     },
   };
 }
+
+// A filled page drawing's shape wherever and however large it is drawn: its
+// segments relative to their own box, in fiftieths of the box height.
+export function pathFingerprint(path) {
+  const xs = [], ys = [];
+  for (const [, ...values] of path.segments)
+    values.forEach((value, i) => (i % 2 ? ys : xs).push(value));
+  if (!xs.length) return null;
+  const x0 = Math.min(...xs), y0 = Math.min(...ys),
+    scale = 50 / (Math.max(...ys) - y0 || 1);
+  return digest(
+    new TextEncoder().encode(
+      JSON.stringify(
+        path.segments.map(([op, ...values]) => [
+          op,
+          ...values.map((value, i) => Math.round((value - (i % 2 ? y0 : x0)) * scale)),
+        ]),
+      ),
+    ),
+  );
+}
+
+// A stroked arrow drawn as lines: each subpath a horizontal shaft from tail to
+// head, then a short barb back from the head. One shaft is → or ←; two stacked
+// shafts of similar length pointing opposite ways are ⇌ (upper pointing right)
+// or ⇋. Anything else (curves, closed shapes) is not an arrow.
+export function drawnArrow(path) {
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
+    point = (x, y) => [a * x + c * y + e, b * x + d * y + f],
+    subpaths = [];
+  for (const [op, ...values] of path.segments) {
+    if (op === "M") subpaths.push([point(values[0], values[1])]);
+    else if (op === "L" && subpaths.length) subpaths.at(-1).push(point(values[0], values[1]));
+    else return null;
+  }
+  const shafts = subpaths.map((points) => {
+    if (points.length !== 3) return null;
+    const [[x0, y0], [x1, y1], [x2, y2]] = points,
+      length = Math.abs(x1 - x0);
+    const barb = Math.hypot(x2 - x1, y2 - y1);
+    return length > 0 && Math.abs(y1 - y0) <= length * 0.05 &&
+      Math.sign(x2 - x1) === -Math.sign(x1 - x0) && barb < length * 0.5 && Math.abs(y2 - y1) > barb * 0.3
+      ? { right: x1 > x0, y: y0, length }
+      : null;
+  });
+  if (!shafts.length || shafts.some((shaft) => !shaft)) return null;
+  if (shafts.length === 1) return shafts[0].right ? "→" : "←";
+  const [upper, lower] = [...shafts].sort((p, q) => p.y - q.y);
+  return shafts.length === 2 && upper.right !== lower.right &&
+    Math.abs(upper.y - lower.y) < upper.length * 0.5 &&
+    Math.min(upper.length, lower.length) > Math.max(upper.length, lower.length) * 0.7
+    ? upper.right ? "⇌" : "⇋"
+    : null;
+}
+
+// Text drawn as filled outlines (an equation object converted to curves)
+// leaves a blank gap in its line, sometimes padded with spaces. Read a drawing
+// as text only when its shape is a reviewed "path:" entry and it sits in a
+// line's blank part or just beyond its ends; unknown shapes stay drawings.
+export async function readDrawnGlyphs(evidence) {
+  const lines = Object.entries(evidence.pageText.lines);
+  if (!lines.length) return;
+  const found = new Map(), loose = new Map();
+  for (const path of evidence.paths) {
+    if (!path.segments?.length) continue;
+    const arrow = path.paint === "stroke" ? drawnArrow(path) : null;
+    if (!arrow && (path.paint !== "fill" || path.stroke)) continue;
+    const [x0, y0, x1, y1] = path.bbox;
+    const fits = lines.filter(([, line]) => {
+      const size = Math.max(...line.spans.map((span) => span.size));
+      return (
+        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow ? 5 : 1.5) &&
+        Math.min(y1, line.bbox[3]) - Math.max(y0, line.bbox[1]) > (y1 - y0) * 0.5 &&
+        Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]) <= size
+      );
+    });
+    if (!fits.length) continue;
+    // Between two pieces of a row, a shape belongs to the nearer, then the left.
+    const distance = ([, line]) => Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]);
+    fits.sort((p, q) => distance(p) - distance(q) || p[1].bbox[0] - q[1].bbox[0]);
+    if (fits.length > 1 && distance(fits[0]) === distance(fits[1]) && fits[0][1].bbox[0] <= x0 === fits[1][1].bbox[0] <= x0) continue;
+    const [key] = fits[0];
+    const ink = evidence.pageText.raw[key].some(
+      (char) => char.c.trim() && Math.min(x1, char.bbox[2]) - Math.max(x0, char.bbox[0]) > 0.3,
+    );
+    if (ink) continue;
+    const text = arrow ?? outlines["path:" + (await pathFingerprint(path))],
+      into = text ? found : loose;
+    if (!into.has(key)) into.set(key, []);
+    into.get(key).push({ text, bbox: path.bbox, paints: [path.seqno] });
+  }
+  // Read shapes are text, not drawings: figures, tables and rules never see them.
+  const read = new Set();
+  for (const [key, glyphs] of found) {
+    // An unread part overlapping a read glyph (the bar through ⦵) is its own.
+    for (const part of loose.get(key) ?? []) {
+      const glyph = glyphs.find(({ bbox }) =>
+        bbox[0] < part.bbox[2] && bbox[2] > part.bbox[0] && bbox[1] < part.bbox[3] && bbox[3] > part.bbox[1]);
+      if (glyph) glyph.paints.push(...part.paints);
+    }
+    for (const glyph of glyphs) glyph.paints.forEach((seqno) => read.add(seqno));
+    const line = evidence.pageText.lines[key],
+      main = line.spans.reduce((a, b) => (b.size > a.size && b.text.trim() ? b : a)),
+      script = Math.min(...line.spans.map((span) => span.size).filter((size) => size < main.size * 0.85), main.size * 0.64),
+      left = Math.min(...glyphs.map((glyph) => glyph.bbox[0])),
+      right = Math.max(...glyphs.map((glyph) => glyph.bbox[2])),
+      ink = line.spans.filter((span) => span.text.trim()),
+      // The gap between the nearest printed text on either side.
+      from = Math.max(left - main.size, ...ink.map((span) => span.bbox[2]).filter((x) => x <= left + 0.5)),
+      to = Math.min(right + main.size, ...ink.map((span) => span.bbox[0]).filter((x) => x >= right - 0.5)),
+      covered = (box) => box[0] < to - 0.1 && box[2] > from + 0.1;
+    glyphs.sort((a, b) => a.bbox[0] - b.bbox[0]);
+    const spans = [], chars = [];
+    for (const { text, bbox, paints } of glyphs) {
+      // Letter-height shapes sit on the line's baseline; smaller ones are scripts.
+      const size = bbox[3] - bbox[1] >= main.size * 0.55 ? main.size : script,
+        origin = [bbox[0], size === main.size ? main.origin[1] : bbox[3]],
+        last = spans.at(-1);
+      // Shown as text, these paints leave any figure that captures them.
+      chars.push({ c: text, origin, bbox: [...bbox], font: "drawn outline", size, paints });
+      if (last && last.size === size && Math.abs(last.origin[1] - origin[1]) < size * 0.12) {
+        last.text += text;
+        last.bbox = [last.bbox[0], Math.min(last.bbox[1], bbox[1]), bbox[2], Math.max(last.bbox[3], bbox[3])];
+      } else
+        spans.push({ text, font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox: [...bbox], drawn: true });
+    }
+    // Padding spaces under the drawing are the placeholder, not text.
+    const kept = [];
+    for (const span of line.spans) {
+      if (!span.text.trim() && covered(span.bbox)) continue;
+      if (covered(span.bbox) && /\s{2,}$/.test(span.text)) span.text = span.text.trimEnd() + " ";
+      kept.push(span);
+    }
+    line.spans = [...kept, ...spans].sort((a, b) => a.bbox[0] - b.bbox[0]);
+    // One space after the drawing, unless punctuation follows it.
+    const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];
+    if (after && /^[^\s,.;:)\]]/.test(after.text)) spans.at(-1).text += " ";
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = [Math.min(line.bbox[0], left), line.bbox[1], Math.max(line.bbox[2], right), line.bbox[3]];
+    evidence.pageText.raw[key] = [
+      ...evidence.pageText.raw[key].filter((char) => char.c.trim() || !covered(char.bbox)),
+      ...chars,
+    ].sort((a, b) => a.origin[0] - b.origin[0]);
+  }
+  if (read.size) evidence.paths = evidence.paths.filter((path) => !read.has(path.seqno));
+}

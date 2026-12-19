@@ -15,7 +15,8 @@ import { button, element } from "./ui.js";
 const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
   choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
-  roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name }) {
+  roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name,
+  latexOf = () => "", mathElement = null, svgOf = () => null, svgPreview = null }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
@@ -40,6 +41,10 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // Corner drop zones: bin (bottom left), the enclosing part (top left), and the
   // previous and next parts (top and bottom right). Moving records a new owner.
   const retyped = new Map(), moved = new Map();
+  // LaTeX written for maths pieces: one piece, or several read as one expression.
+  const latexes = new Map(), latexKey = objects => objects.map(o => o.id).sort().join("|");
+  // SVG rewritten by hand for a saved picture.
+  const svgs = new Map();
   const zones = [{ key: "bin", node: bin }];
   for (const [key, corner, arrow, title] of [["parent","tl","↖","Belongs to the bigger part"],["previous","tr","↗","Belongs to the part before"],["next","br","↘","Belongs to the part after"]]) {
     const place = places[key];
@@ -53,13 +58,82 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const menu = element("div", "", "debug-type-menu");
   menu.hidden = true;
   function chooseType(objects, at, title) {
+    menu.classList.remove("wide");
     menu.replaceChildren(element("strong", title));
     const pick = role => { checkpoint(); for (const o of objects) if (role) retyped.set(o, role); else retyped.delete(o);
       menu.hidden = true; badges(); note.textContent = role ? "Marked as " + (roleNames.get(role) ?? role) + "." : "Back to each piece's own type."; };
     for (const [role, name] of roleNames) menu.append(button((ICONS[role] ?? "•") + " " + name, () => pick(role)));
     if (objects.length > 1) menu.append(button("Mixed · keep each piece's type", () => pick(null)));
+    if (mathElement && objects.every(o => typeOf(o) === "notation"))
+      menu.append(button("✎ Write LaTeX…", () => writeLatex(objects)));
+    const svg = svgPreview && objects.length === 1 ? svgOf(objects[0]) : null;
+    if (svg) menu.append(button("✎ Edit SVG…", () => writeSvg(objects[0], svg)));
     Object.assign(menu.style, { left: at[0] + "px", top: at[1] + "px" });
     menu.hidden = false;
+  }
+  // Edit a picture's SVG text, with a live preview. Starts from the stored file.
+  async function writeSvg(o, original) {
+    let start;
+    try { start = svgs.get(o) ?? await original; }
+    catch (error) { note.textContent = "Could not read this picture: " + error.message; menu.hidden = true; return; }
+    const input = element("textarea"), preview = element("div", "", "debug-svg-preview");
+    input.rows = 14; input.spellcheck = false; input.value = start;
+    const save = button("Keep SVG", () => {
+      checkpoint();
+      if (input.value.trim() === (start ?? "").trim() && !svgs.has(o)) { menu.hidden = true; return; }
+      svgs.set(o, input.value.trim());
+      pieces.get(o)?.node.classList.add("latexed");
+      menu.hidden = true; note.textContent = "SVG kept for " + nameOf(o) + ".";
+    });
+    save.className = "primary";
+    let timer;
+    const refresh = () => {
+      try { preview.replaceChildren(svgPreview(input.value)); save.disabled = false; }
+      catch (error) { preview.replaceChildren(element("small", "Not valid SVG yet: " + error.message)); save.disabled = true; }
+    };
+    input.oninput = () => { clearTimeout(timer); timer = setTimeout(refresh, 250); };
+    input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save.click(); if (e.key === "Escape") menu.hidden = true; };
+    menu.classList.add("wide");
+    menu.replaceChildren(element("strong", "SVG for " + nameOf(o)), input, preview, element("span", "", "actions"));
+    menu.lastChild.append(save, button("Cancel", () => { menu.hidden = true; }));
+    refresh(); input.focus();
+    // Wider than the type menu: keep it on screen.
+    menu.style.left = Math.max(8, Math.min(parseFloat(menu.style.left) || 0, dialog.clientWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(parseFloat(menu.style.top) || 0, dialog.clientHeight - menu.offsetHeight - 8)) + "px";
+  }
+  // Type or correct the LaTeX of maths pieces, with a live preview.
+  function writeLatex(objects) {
+    const key = latexKey(objects), input = element("textarea"), preview = element("div", "", "debug-latex-preview");
+    // Chemistry: Peep writes it as mhchem \ce{}. Plain maths typed here is still
+    // read as chemistry (a hint, not a transcription); a note can say otherwise.
+    const chem = element("label", "", "debug-chem"), flag = element("input");
+    flag.type = "checkbox";
+    input.rows = 3; input.spellcheck = false;
+    input.value = latexes.get(key)?.latex ?? (objects.length === 1 ? latexOf(objects[0]) ?? "" : "");
+    flag.checked = latexes.get(key)?.chemistry ?? /\\ce\{/.test(input.value);
+    chem.append(flag, " ⚛ Chemistry (write \\ce{…}; plain maths is read as chemistry)");
+    input.placeholder = String.raw`e.g. v = \frac{d}{t}`;
+    const save = button("Keep LaTeX", () => {
+      checkpoint();
+      latexes.set(key, { objects, latex: input.value.trim(), chemistry: flag.checked });
+      for (const o of objects) pieces.get(o)?.node.classList.add("latexed");
+      menu.hidden = true; note.textContent = "LaTeX kept for " + (objects.length > 1 ? objects.length + " pieces as one expression" : nameOf(objects[0])) + ".";
+    });
+    save.className = "primary";
+    const refresh = () => {
+      const latex = input.value.trim(), shown = latex && mathElement(latex, { display: true });
+      if (flag.checked && latex && !/\\ce\{/.test(latex)) shown && shown.setAttribute("title", "Shorthand: will be read as \\ce{" + latex + "}");
+      const valid = shown && !shown.classList.contains("math-unavailable");
+      preview.replaceChildren(valid ? shown : element("small", latex ? "Could not preview this LaTeX." : "Type LaTeX to see it."));
+      save.disabled = !valid;
+    };
+    input.oninput = refresh;
+    input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save.click(); if (e.key === "Escape") menu.hidden = true; };
+    menu.replaceChildren(element("strong", objects.length > 1 ? "LaTeX for these " + objects.length + " pieces" : "LaTeX for " + nameOf(objects[0])),
+      input, chem, preview, element("span", "", "actions"));
+    flag.onchange = refresh;
+    menu.lastChild.append(save, button("Cancel", () => { menu.hidden = true; }));
+    refresh(); input.focus();
   }
   function badges() {
     for (const g of groups) {
@@ -129,7 +203,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     return {
       groups: groups.map(g => ({ g, name: g.name, members: [...g.members], ox: g.ox, oy: g.oy, parent: g.parent, rx: g.rx, ry: g.ry, empty: g.empty })),
       pieces: [...made.values()].map(p => ({ p, on: pieces.has(p.o), nx: p.nx, ny: p.ny, burst: p.burst && { ...p.burst }, link: links.get(p) })),
-      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), shattered: new Map(shattered),
+      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
       moved: new Map(moved), retyped: new Map(retyped), counts: zones.map(z => z.count ?? 0),
     };
   }
@@ -151,7 +225,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     binned.splice(0, binned.length, ...s.binned); leaked.splice(0, leaked.length, ...s.leaked);
     opened.splice(0, opened.length, ...s.opened);
-    for (const [target, source] of [[notes, s.notes], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
+    for (const [target, source] of [[notes, s.notes], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
       target.clear(); for (const [k, v] of source) target.set(k, v);
     }
     zones.forEach((z, i) => { if (z.key !== "bin") { z.count = s.counts[i]; z.node.textContent = z.node.label + (z.count ? " · " + z.count : ""); } });
@@ -316,6 +390,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         if (!pieces.has(p.o)) return;
         parts = (parts ?? []).filter(o => !pieces.has(o));
         if (parts.length < 2) { note.textContent = "This picture is a single drawn part, so there is nothing to take apart."; return; }
+        if (parts.length > 300) { note.textContent = "This picture has " + parts.length + " drawn parts, too many to lay out here. Use Picture parts… in the page view instead."; return; }
         burst(p, parts, []);
         note.textContent = "Took the picture apart into " + parts.length + " drawn parts. Drag parts to another group for a separate picture; bin parts that don't belong.";
       }).catch(error => { note.textContent = "Could not open the picture: " + error.message; });
@@ -744,7 +819,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const islands = all.filter(i => i.members.length).map(({ group, ...island }) => island);
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, retyped, moved, pictures, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";

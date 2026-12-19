@@ -81,7 +81,9 @@ const operations = {
     recordFailure(db, candidate, message);
     db.run("COMMIT");
   }),
-  // Peep's, an LLM's and a person's reading of one question, newest first.
+  // Peep's, an LLM's and a person's reading of one question, in default order:
+  // LLM, Peep, then Human, whose corrections are hints rather than a finished
+  // reading (schema/native-formats.md, D2).
   // Revisions carry Peep's (extraction run) and an LLM's (AI derivation run);
   // a person's is the latest debugger corrections saved for the question's paper.
   interpretations({ revision }) {
@@ -104,7 +106,8 @@ const operations = {
         JOIN derivation_run d ON d.id=h.derivation_run_id WHERE h.document_id=? ORDER BY h.id DESC LIMIT 1`, [document])[0];
       if (row) result.push({ kind: "human", revision: row[0], at: row[1], report: row[2] });
     }
-    return result.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const priority = ["llm", "peep", "human"];
+    return result.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
   },
   // A person's debugger corrections, kept as a human derivation run. Changes no
   // revision. A later save from the same debugger session replaces the earlier.

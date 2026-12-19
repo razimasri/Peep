@@ -21,8 +21,8 @@ engine (tag `python-final`).
 | page_text | `mupdf-evidence.js`, `page-text.js`, `text-evidence.js`: lines, geometry, measured advances |
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
 | written_layout | `written-layout.js`, `written-tables.js`, `paragraphs.js` |
-| mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js` |
-| written_notation | `written-math.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js` |
+| mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js`, `chemistry.js` (mhchem `\ce{}` for all chemistry) |
+| written_notation | `written-math.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js`, `chemistry.js` |
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
@@ -119,8 +119,10 @@ Activation is withheld, and the job recorded as failed with the reason, when:
 - the run is not `succeeded`.
 
 Question IDs stay stable by source key. Saving a replacement keeps the revision
-it replaces and prunes older ones, with the regions and captured figures only
-they used. Run records are kept. Papers with protected work are held before this
+it replaces, and any revision that saved debugger corrections
+(`human_correction.question_revision_id`) were made against, and prunes older
+ones, with the regions and captured figures only they used. Corrections never
+block re-extraction ([native formats](native-formats.md), D1). Run records are kept. Papers with protected work are held before this
 point, so it is never pruned. The
 new revision becomes active by compare-and-set. The question currently on
 screen stays pinned to its revision until another question is selected.

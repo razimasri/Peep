@@ -6,7 +6,7 @@ import { union, transformBox } from "./geometry.js";
 import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
-import { fontProgram, undecodable } from "./glyph-identity.js";
+import { fontProgram, readDrawnGlyphs, undecodable } from "./glyph-identity.js";
 
 const identity = [1, 0, 0, 1, 0, 0];
 const events = [
@@ -731,6 +731,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           glyphAssignments,
         );
         textEvidence(list, evidence, registry, identities);
+        await readDrawnGlyphs(evidence);
         evidence.timings = { totalMs: performance.now() - started };
         return evidence;
       } catch (error) {

@@ -430,10 +430,17 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .math[data-math-font="sans-serif"] math :is(mi, mn, mtext) { font-family: var(--font); }
 /* Only variables setMathFont made upright; explicit \mathrm letters stay upright. */
 .math[data-math-font="sans-serif"] math mi[data-original-mathvariant=""][mathvariant="normal"] { font-style: italic; }
-.math[data-math-font="sans-serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text) { font-family: var(--font); }
+/* Plain operators, digits and brackets follow the text font too; stretched
+   delimiters and large operators keep the math font that can draw them. */
+.math[data-math-font="sans-serif"] math mo[data-text-operator] { font-family: var(--font); }
+.math[data-math-font="sans-serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text,
+  .mord, .mbin, .mrel, .mopen, .mclose, .mpunct):not(.delimsizing, .delimcenter, .op-symbol, .mathbb, .mathcal, .mathfrak, .mathscr) { font-family: var(--font); }
 .math[data-math-font="serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text) { font-family: "STIX Two Text", serif; }
-.math-stretchy .katex { font-size: 1em; }
-.math-stretchy .katex-display { overflow-x: auto; padding-block: .1em; }
+/* KaTeX's stylesheet enlarges formulas to 1.21em; match the surrounding text. */
+.math .katex { font-size: 1em; }
+/* overflow-x:auto makes the block scroll vertically too; scripts that rise a
+   few pixels above the line box must not produce scroll buttons. */
+.math-stretchy .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: .3em; }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
@@ -1171,5 +1178,18 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .human-corrections { margin: 0 0 1rem; padding: .5rem .7rem; border: 1px solid var(--orange); border-radius: 6px; background: var(--accent-wash); }
 .human-corrections summary { cursor: pointer; font-weight: 600; }
 .human-corrections pre { white-space: pre-wrap; font-size: .8rem; max-height: 22rem; overflow: auto; margin: .5rem 0 0; }
-#question-versions button { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+.question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#question-versions button, #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+#question-copy-llm { margin: .3rem 0 0; }
+#question-versions button.version-alternative {
+  border-color: color-mix(in srgb, var(--orange) calc(var(--recency) * 100%), var(--line));
+  background: color-mix(in srgb, var(--accent-wash) calc(var(--recency) * 100%), transparent);
+}
 #question-versions button[aria-pressed="true"] { color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash); font-weight: 600; }
+/* LaTeX for maths pieces, written in the islands view's right-click menu. */
+.debug-type-menu textarea { width: 18rem; font-family: ui-monospace, monospace; font-size: .85rem; }
+.debug-latex-preview { min-height: 2rem; padding: .3rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow-x: auto; }
+.debug-chunk.latexed { outline: 2px solid #00b4d8; outline-offset: 3px; }
+.debug-type-menu.wide textarea { width: min(40rem, 70vw); }
+.debug-svg-preview { max-height: 16rem; overflow: auto; padding: .3rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.debug-svg-preview svg { max-width: 100%; height: auto; max-height: 15rem; }

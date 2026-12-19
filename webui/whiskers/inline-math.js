@@ -4,6 +4,8 @@
 import { union } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
 import { superscripts, subscripts } from "./scripts.js";
+import { chemicalSpans } from "./chemistry.js";
+import { quantitySpans } from "./quantities.js";
 
 // One spelling for scripts and for the dashes printed as minus signs.
 const plain = (char) => {
@@ -147,26 +149,10 @@ const powers = "[" + superscripts + "]+",
     "gu",
   ),
   number = "(\\d+(?:\\.\\d+)?)",
-  unit = new RegExp(
-    "(?<![\\p{L}\\d.])(?:" +
-      number +
-      "\\s*)?(?:(kg|g|mol|N|J|W|[kcdm]?m)\\s*/\\s*)?([kcdmµn]?m|s)([²³]|⁻[¹²³])(?![\\p{L}" +
-      superscripts +
-      "])",
-    "gu",
-  ),
-  // A number and its plain unit, money or percentage: the values a remix alters.
-  measure = new RegExp(
-    "(?<![\\p{L}\\d.,])" +
-      number +
-      "\\s*(mm|cm|km|m|kg|g|ml|cl|l|min|h|s)(?![\\p{L}\\d²³⁻])",
-    "gu",
-  ),
+  // Money or a percentage: values a remix alters (units: quantities.js).
   money = new RegExp("(?<![\\p{L}\\d.,])\\$\\s?" + number + "(?![\\d])", "gu"),
   percent = new RegExp("(?<![\\p{L}\\d.,])" + number + "\\s?%", "gu");
-const power = (value) => "^{" + Array.from(value, plain).join("") + "}",
-  symbol = (value) => "\\mathrm{" + value.replace("µ", "\\mu ") + "}",
-  amount = (value) => (value ? value + "\\," : "");
+const power = (value) => "^{" + Array.from(value, plain).join("") + "}";
 // A word equation's symbolic side: numbers, operators and one-letter symbols
 // (optionally Δ-prefixed) around a final "=", or a symbol before the first "=".
 // A match that starts inside a longer expression is not a word equation.
@@ -187,24 +173,18 @@ const equationLatex = (text) =>
 // Quantities already printed in order in their text: powers of ten, numbers
 // with units (with or without powers), money and percentages.
 function inlineQuantities(value, glyphs) {
+  // Chemistry first, so a formula is never read as a quantity or a variable.
+  const chemistry = chemicalSpans(value);
   const matches = [
     ...[...value.matchAll(quantity)].map((match) => [
       match,
       (match[1] ? match[1] + " \\times " : "") + "10" + power(match[2]),
     ]),
-    ...[...value.matchAll(unit)].map((match) => [
-      match,
-      amount(match[1]) +
-        (match[2] ? symbol(match[2]) + "/" : "") +
-        symbol(match[3]) +
-        power(match[4]),
-      true,
-    ]),
-    ...[...value.matchAll(measure)].map((match) => [
-      match,
-      amount(match[1]) + symbol(match[2]),
-      true,
-    ]),
+    // A number with its unit is one \pu quantity (quantities.js).
+    ...quantitySpans(value).map(([start, end, latex]) => {
+      const index = Array.from(value).slice(0, start).join("").length;
+      return [{ index, 0: Array.from(value).slice(start, end).join("") }, latex, true];
+    }),
     ...[...value.matchAll(money)].map((match) => [match, "\\$" + match[1]]),
     ...[...value.matchAll(percent)].map((match) => [match, match[1] + "\\%"]),
     ...[value.match(rightSide), value.match(leftSide)]
@@ -219,9 +199,21 @@ function inlineQuantities(value, glyphs) {
       })
       .map((match) => [match, equationLatex(match[0])]),
   ];
-  const chars = matches.length ? placeGlyphs(value, glyphs) : null;
+  // A power of ten inside a quantity belongs to the quantity.
+  const spanOf = ([match]) => [match.index, match.index + match[0].length],
+    units = matches.filter((entry) => entry[2]).map(spanOf);
+  for (let index = matches.length - 1; index >= 0; index--) {
+    const [a, b] = spanOf(matches[index]);
+    if (!matches[index][2] && units.some(([c, d]) => a < d && c < b)) matches.splice(index, 1);
+  }
+  const chars = matches.length || chemistry.length ? placeGlyphs(value, glyphs) : null;
   if (!chars) return [];
-  return matches.flatMap(([match, latex, isUnit]) => {
+  const formulas = chemistry.flatMap(([start, end, latex]) => {
+    const own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
+    // Formulas are printed upright; italic letters are variables.
+    return own.length && !own.some((glyph) => /italic|oblique/i.test(glyph.font)) ? [formulaSpan(start, end, latex, own)] : [];
+  });
+  return formulas.concat(matches.flatMap(([match, latex, isUnit]) => {
     const start = Array.from(value.slice(0, match.index)).length,
       end = start + Array.from(match[0]).length,
       own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
@@ -229,7 +221,7 @@ function inlineQuantities(value, glyphs) {
     if (isUnit && own.some((glyph) => /italic|oblique/i.test(glyph.font)))
       return [];
     return [formulaSpan(start, end, latex, own)];
-  });
+  }));
 }
 // A smaller letter set directly against its base, off the baseline. Lowered
 // letters name a variable; raised ones are exponents only when italic, so

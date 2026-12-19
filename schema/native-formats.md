@@ -1,0 +1,885 @@
+# Native formats: storing what content is, not what it looks like
+
+Status: **proposal, not implemented; owner decisions D1–D3 recorded in §12.** No
+schema, engine or viewer change has been made. This document says how Peep should store question content in formats a
+machine understands, so that a future explainer or remixer LLM can tell what
+each piece *is*. It builds on the existing bank (`question_bank.sql`), the
+Whiskers versioning contract (`extraction-versioning.md`) and the AI-document
+contract (`ai-document/README.md`). The owner's decisions are collected at the
+end.
+
+## 1. Summary
+
+- **The meaning is the record; the picture is evidence.** Each meaningful piece
+  of content gets a *native object* in one documented format (LaTeX, mhchem,
+  SMILES, a netlist, a chart description and so on). Every native object links to
+  the source regions, glyphs and painted marks it came from. Captured SVG and
+  raster figures stay. They are the evidence, and they are what the Paper view
+  shows.
+- **Four separate layers per object.** (a) *As printed*, in the native format,
+  never corrected. (b) *Validity*, computed by software and never stored as a fact
+  about the paper. (c) *Intent*, a hint: a deliberate error, a distractor, a
+  suspected misprint, a suspected misreading, or unknown. (d) *Layout hint*: how
+  the paper drew it, kept apart from the meaning so a native renderer can match the
+  paper.
+- **Interpretations sit side by side.** Peep and an LLM each write whole question
+  revisions with their own provenance. A person's input is not quite a
+  correction. It is stored as a diff of hints, together with the Peep or LLM
+  revision it was made against, which is then kept. Re-extraction is always
+  allowed. The default view prefers LLM, then Peep, then Human, and the switch
+  shows by colour that alternatives exist and how much newer or older they are
+  (§7.4, §8.1).
+- **Additive schema.** Four new tables, created empty in older banks by
+  `addMissingTables`. No new columns and no new `content_block` kinds, because the
+  bank's exact-definition check makes those risky (§6.1).
+- **Two views: Paper and Native.** A viewer switch shows either the captured
+  figures (as now) or objects drawn from their native form. Native renderers copy
+  the paper's printed conventions from the layout hint, to avoid construct-irrelevant
+  variance (§8.3).
+- **Style-training export, later.** The same serialiser can export pairs of
+  paper picture, native value and layout hint, so an LLM can learn to draw in
+  the paper's house style (§10.1).
+- **Smallest useful first stage:** a read-only serialiser that gives an LLM
+  today's content in the target envelope, with picture-only figures marked as
+  such, plus the format registry. It needs no schema change and shows which gaps
+  matter most (§11).
+
+## 2. Principles
+
+1. **Store what is printed, faithfully. Never correct it.** Exams contain wrong
+   formulas, impossible structures, faulty working and distractors on purpose. An
+   unbalanced equation is stored unbalanced. A circuit with an ammeter in parallel
+   is stored with the ammeter in parallel. The only correction allowed in (a) is
+   fixing an *extraction* misreading, and that is a new revision, not an edit.
+2. **The meaning is the record; the picture is evidence.** A native object that
+   cannot be traced to source evidence is not accepted from any producer.
+3. **One native format and one canonical convention for each kind of content.**
+   Conventions are written once (§5) and used by the extractor, the debugger, the
+   AI-document prompt and the serialiser.
+4. **Interpretations live side by side with provenance.** None overwrites another.
+5. **No visual hacks in storage.** Positioning things so they look right is fine
+   at render time, worked out from evidence. It is not fine as the stored meaning.
+   Where layout carries meaning ("label X points at part Y"), store the meaning as
+   a relation.
+6. **Precision over recall** (as in `chemistry.js`). A missing native object
+   leaves the picture and the printed text, which is safe. A wrong one teaches
+   every later reader something false. Producers emit an object only when the
+   construct is recognised, and mark it `partial` when parts are unknown.
+
+## 3. Conceptual data model
+
+```
+question ─ revision (producer: Peep run | AI run | human run)
+             └ part ─ block (printed text, picture asset, source regions)
+                        ├ inline spans  : content_math  (LaTeX / \ce / \pu)
+                        │                 native_object (char range, e.g. a symbol)
+                        └ block objects : native_object (format, value, completeness)
+                                            ├ evidence : native_object_source + evidence_json
+                                            ├ links    : native_link (label → element, prompt, unit…)
+                                            ├ validity : computed on demand by validators
+                                            └ intent   : content_intent (hint, basis, note)
+```
+
+| Concept | Meaning | Where it lives |
+| --- | --- | --- |
+| **Printed text** | The characters on the page, in reading order | `content_block.plain_text` (unchanged) |
+| **Native object** | A typed reading of a block, or of characters in its text, in one canonical format | `content_math` for LaTeX-family spans; `native_object` for everything else |
+| **Layout hint** | How the paper drew it: positions, orientation, symbol style, grid density | the `layout` member of a JSON value; never needed to understand the meaning |
+| **Source evidence** | Regions, glyphs and paths the object stands for | `native_object_source` (regions), `evidence_json` (line ids, char ranges, path seqnos as in `math_sources`) |
+| **Links** | Relations between text blocks and elements inside an object | `native_link` |
+| **Validity** | What software can check: parses, balances, valence, circuit rules | computed by versioned validators; cache optional later (§7.3) |
+| **Intent** | Why the printed content is as it is, as a hint | `content_intent`; no row means unknown |
+| **Interpretation** | Peep or LLM: one producer's complete reading of a question. Human: a diff of hints over a kept Peep or LLM revision | `question_revision` + `extraction_run` or `derivation_run`; human: `human_correction` (`corrections_json`, base `question_revision_id`) |
+| **Provenance** | Which engine, components, model, prompt or person produced it | existing run tables; native objects inherit their revision's provenance, and human hints their correction's run |
+
+Three design choices sit behind this model.
+
+- **Native objects belong to a revision; human hints belong to a base.** Peep
+  and LLM native objects are rows in their revision and have no producer of their
+  own. A person's input is stored as a diff, not a copy:
+  - the diff is `human_correction.corrections_json`, holding report-v6
+    operations such as a format, points-at, intent or a printed reading;
+  - `human_correction.question_revision_id` names the contemporary Peep or LLM
+    revision it was made against, and that revision is then kept.
+
+  The Human view is that base with the hints applied, worked out when shown.
+  Storing a diff is cheaper than a copy, and it keeps the hint readable as a
+  hint, because a person's markup is not quite a correction (see the debugger
+  reading rules). Provenance stays simple: each revision has one author, and
+  each diff has one author and one base.
+- **Validity is computed, not stored.** It depends only on the format, the value
+  and the validator version. Storing it would either freeze stale results or tie
+  validator changes to whole-library re-extraction.
+- **Intent is a hint with a basis.** Its basis is the question's wording, the mark
+  scheme, an erratum, or the producer's judgement. The remixer must never "repair"
+  a deliberate error, and the explainer must say when content looks wrong but no
+  cue explains it.
+
+## 4. Intent vocabulary
+
+| Intent | Meaning | Typical basis |
+| --- | --- | --- |
+| `deliberate_error` | Printed wrong so that the candidate finds or corrects it ("State what is wrong…", "Balance the equation") | `question_wording` |
+| `distractor` | A wrong MCQ option, or a wrong diagram among options | `mark_scheme` (key); usually *computed* from scheme alignment, not stored |
+| `faulty_working` | A step of a shown student's working that is wrong on purpose | `question_wording` |
+| `misprint_suspected` | The paper itself is probably wrong | `erratum` document, or `producer_judgement` |
+| `misreading_suspected` | Peep may have misread the source; check the picture | `producer_judgement` (for example invalid content with no cue) |
+| `as_intended` | Confirmed correct as printed, typically after an invalid result | `mark_scheme`, `producer_judgement` |
+
+When validity fails and there is no intent row, the serialiser reports the
+contradiction as "unexplained: check the source". Peep never guesses which of
+`deliberate_error`, `misprint_suspected` or `misreading_suspected` applies
+without a basis.
+
+## 5. Format registry
+
+Each format has an id, an integer `format_version` (the data shape, like
+`payload_version`), a canonical convention, a renderer and a fallback. The code
+registry is `webui/native/formats.js`, shared by the viewer, debugger, serialiser
+and validators. Whiskers imports only the ids and shapes, never the validators or
+renderers. JSON shapes are in `schema/native/<format>.schema.json`. Readers accept
+the versions they know. An unknown format or version falls back to the printed
+text and the picture.
+
+Every JSON value has the same top level: `{"v":1, …meaning…, "layout":{…}}`.
+Element keys inside a value (`"R1"`, `"axis:x"`, `"node:3"`) are what
+`native_link.element_key` and `content_intent.element_key` refer to.
+
+### 5.1 Priorities
+
+Value is to an explainer or remixer. Difficulty is for the Whiskers heuristics. An
+AI or a person can often produce a hard format earlier.
+
+| Rank | Content | Value | Heuristic difficulty | First producer |
+| --- | --- | --- | --- | --- |
+| 1 | Answer spaces and response formats | high | low (shapes, prompts and units are already detected) | Peep |
+| 2 | Quantities (number + unit) | high (the values a remixer changes) | low (exists as LaTeX) | Peep |
+| 3 | Labelled diagrams: label → element | high | low to medium (ownership exists; needs leader-line anchors) | Peep |
+| 4 | Tables: roles, quantity headers, rich cells | high | low to medium | Peep |
+| 5 | Column arithmetic | medium | low (already recognised) | Peep |
+| 6 | Charts, number lines, axes and scales | very high | medium (axes, scales and captions are partly recognised) | Peep for axes; AI or human for series |
+| 7 | Flowcharts and other directed graphs (food webs, cycles) | high (CS flowcharts are equivalent to code) | medium | Peep or AI |
+| 8 | Logic-gate circuits | high | medium (fixed shapes) | AI, then Peep |
+| 9 | Electrical circuits (netlist) and inline symbols | high | medium to hard | AI or human, then Peep |
+| 10 | Probability trees, Venn diagrams | high (maths remixing) | medium | AI |
+| 11 | Molecular structures (SMILES) and reactions | high (chemistry) | hard from vectors | AI or human |
+| 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
+| 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
+
+### 5.2 Formats in detail
+
+**Maths: LaTeX.** *Wanted; exists.* Stored in `content_math.latex`, rendered by
+KaTeX (MIT, vendored). Canonical convention: italic quantity symbols, upright
+descriptors and units (`M_{\mathrm{r}}`, `\Delta H^{\ominus}_{\mathrm{c}}`);
+`\frac`, `\sqrt` and arrays only for real mathematical structure. Produced by
+`*-math.js` and `inline-math.js`. If unknown, it stays printed text. Display
+equations stay `equation` blocks.
+
+**Chemistry: mhchem `\ce{}`.** *Wanted; exists* (`chemistry.js`). Stored in
+`content_math`; `\ce{…}` marks the span as chemistry. Rendered by KaTeX's mhchem
+contrib (KaTeX wrapper MIT, mhchemParser Apache-2.0; vendored). Convention as in
+`chemistry.js` and the AI prompt: `\ce{H2SO4}`, `\ce{SO4^2-}`,
+`\ce{2H2 + O2 -> 2H2O}`, `\ce{^{16}_{8}O}`. If unknown, it stays text.
+**Validator:** parse and atom and charge balance, a small pure-JS check over the
+mhchem grammar. An unbalanced equation stays unbalanced.
+
+**Quantities: `\pu{}` spans.** *Wanted; recommended change.* Today a quantity is
+`1331\,\mathrm{cm}^{3}`, which reads correctly but makes a remixer parse layout
+conventions. Proposed canonical form: `\pu{1331 cm^3}`, `\pu{3.0E8 m/s}`. The
+number keeps its printed string, because trailing zeros are significant figures.
+`\pu` belongs to the vendored mhchem, so no new dependency is needed. Before
+adopting it, check that the vendored version renders `E` as × and `e` as ·,
+matching the printed form. Money and percentages keep `\$1.12` and `45\%`. A
+bare unit is `\pu{cm}`. Symbols such as `v_0` stay maths, not quantities.
+**Validator:** the number parses and every unit is a known SI or school unit.
+
+**Molecular structures: SMILES plus depiction.** *Wanted; later.* A
+`native_object` with format `molecule`:
+`{"v":1,"smiles":"[H]C([H])([H])C(=O)O","depiction":"displayed","layout":{…}}`.
+`depiction` is one of `displayed`, `skeletal`, `structural` (condensed),
+`ball_and_stick` or `space_filling`. The canonical convention keeps what was
+printed and does not canonicalise it away:
+
+- hydrogens drawn as atoms are explicit `[H]`;
+- Kekulé rings drawn with alternating bonds are written as Kekulé, and an aromatic
+  circle as aromatic;
+- drawn wedges become stereo marks;
+- a structure that breaks valence is written as printed, which SMILES can express.
+
+The layout hint holds 2D atom positions read from the page, so a native drawing
+can match the paper. Canonical SMILES for search and comparison is computed by
+the validator and not stored. If unknown, the figure stays a picture; a formula
+printed beside it can still be `\ce{}`. **Rendering and validity:** RDKit.js
+MinimalLib (BSD-3-Clause) can parse without sanitising, report valence errors and
+draw SVG, but it is a WASM download of several megabytes, so it should load only
+when a molecule object is shown. OpenChemLib JS (BSD-3-Clause) is a smaller
+alternative. SmilesDrawer (MIT) draws but does not validate. *Recommendation:*
+RDKit.js, lazy-loaded. Measure its size before adopting it. **chemfig** (a LaTeX
+package; KaTeX cannot render it) is only a generated output for print export.
+
+**Reaction schemes: reaction SMILES.** Format `reaction`:
+`{"v":1,"smiles":"CC=C.O>[H+]>CC(O)C","conditions":[{"text":"…","math_ref":…}]}`.
+Rule: if any species is drawn as a structure, use reaction SMILES. If every
+species is a formula, use `\ce{}`. Conditions printed over the arrow (temperature,
+catalyst) are linked text blocks, because they are prose or quantities.
+**Validator:** atom balance.
+
+**Graphs and charts: chart description.** *Wanted; native graphs are the goal*
+(§8.3). Format `chart`:
+```json
+{"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
+ "axes":[{"key":"axis:x","quantity":"time","unit":"\\pu{s}","scale":"linear",
+          "min":0,"max":60,"major":10,"minor":2,"origin_label":"0"}],
+ "series":[{"key":"s1","kind":"points|curve|bars","points":[[0,0],[10,4.2]],
+            "read_from":"plotted|printed_table|described"}],
+ "grid":{"printed":true},"measurable":true,
+ "layout":{"axis_positions":…,"tick_label_font":…,"aspect":1.41}}
+```
+Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the shape described
+(`"shape":"increasing, decreasing gradient"`). Number lines are a one-axis chart
+with marked points (open or closed) and arrows. `measurable` is true when a
+question asks to read off or measure. Points read off a drawn curve keep
+`read_from:"plotted"`, so a reader knows they are estimates. Axis captions,
+scales and keys already recognised (`mcq-labels.js`, written artwork) supply
+`axes` and links. Series need an AI or a person at first.
+
+**Circuits: netlist.** Format `netlist.electric`:
+```json
+{"v":1,
+ "components":[{"key":"B1","type":"cell","value":"\\pu{1.5 V}","terminals":{"+":"n1","-":"n0"}},
+               {"key":"S1","type":"switch","state":"closed","terminals":{"a":"n1","b":"n2"}},
+               {"key":"L1","type":"lamp","label":"L","terminals":{"a":"n2","b":"n3"}},
+               {"key":"A1","type":"ammeter","terminals":{"+":"n2","-":"n3"}},
+               {"key":"R1","type":"resistor","value":"\\pu{10 Ω}","terminals":{"a":"n3","b":"n0"}}],
+ "layout":{"positions":{"B1":[40,10,0]},"style":"iec"}}
+```
+`type` comes from a fixed list based on the IEC 60617 school symbol set: cell,
+battery, power_supply (ac or dc), switch, push_switch, two_way_switch, lamp,
+resistor, variable_resistor, potentiometer, fuse, ammeter, voltmeter,
+galvanometer, ohmmeter, diode, led, ldr, thermistor, capacitor, inductor, motor,
+generator, bell, buzzer, loudspeaker, microphone, relay, transformer, heater,
+earth, junction. Polarity is carried by named terminals. Switch state is a field.
+Labels and values printed beside components are `native_link`s with role
+`label` or `value` to the component's key. The layout hint (position and
+orientation) lets a native drawing keep the paper's arrangement.
+**Validator:** finds ammeters in parallel, voltmeters in series, a short across a
+source, an open loop, reversed diodes, and each component's series or parallel
+grouping. These are validity findings. A diagram that breaks them on purpose gets
+`deliberate_error` or `distractor` intent, never a corrected netlist.
+**Inline symbols** in prose and tables ("the lamp ⊗ …") become a span
+`native_object` with format `symbol` and value `{"v":1,"type":"lamp"}`, placed
+over a U+FFFC character in `plain_text`. That gives the bank the inline-figure
+construct it lacks today (0654_s16_qp_11 Q15). **Rendering:** draw our own SVG
+symbols following the conventions, not copied from the IEC database's artwork.
+There is no permissive browser library that lays out schematics; Falstad
+CircuitJS is GPL-2.0 and should not be bundled. Until the renderer exists, the
+Native view shows the Paper picture.
+
+**Logic circuits.** Format `netlist.logic`: gates (AND, OR, NOT, NAND, NOR, XOR,
+XNOR) with input and output nets, named inputs and outputs, and
+`layout.style: "ansi"|"iec"` for distinctive versus rectangular shapes.
+**Validator:** computes the truth table and Boolean expression, then compares
+them with a printed truth table or expression in the same question. A mismatch
+is a validity finding; intent decides whether it is the point of the question.
+High value for CS papers; the shapes are regular enough for heuristics later.
+
+**Ray and force diagrams.** Format `optics`: optical elements (converging and
+diverging lenses with principal focuses, plane and curved mirrors, prisms,
+blocks), rays as polylines with interaction events (reflect or refract at an
+element), normals and labelled angles. Format `forces`: a body, then forces with
+application point, direction, `type` (weight, normal_contact, friction,
+tension, drag, thrust, upthrust, magnetic, electric) and a magnitude quantity.
+**Validators:** the law of reflection, refraction direction against the stated
+media, rays through the focus, and the resultant force. Exams draw wrong rays on
+purpose, so the same printed / validity / intent split applies. Later stage.
+
+**Labelled diagrams.** Format `labelled_figure`: the figure's named elements,
+each with a key, an optional controlled-vocabulary `type` (apparatus: beaker,
+burette, thermometer…; biology: stamen…) and an evidence region. Each label is a
+`native_link` from a text block to an element key, with `anchor_x`/`anchor_y`
+where the leader line touches. Where a label names no recognisable element, the
+link targets the whole object and keeps only the anchor. That still records
+"label B points here". This is the semantic layer missing from today's composite
+figures. `figure_component` stays as the ownership record; `native_link` adds
+the meaning. If unknown, the picture keeps its labels.
+
+**Tables.** *Exists in part.* `payload_json.cells` and `header_rows` stay as the
+printed grid, for older readers. A `table` native object adds:
+
+- cell roles: `header`, `given`, `response` and `blank`;
+- column and row quantities parsed from the "quantity / unit" header convention
+  (`time / s` gives quantity `time`, unit `\pu{s}`);
+- rich cells: runs that may hold content_math-style spans;
+- legends ("key ✓ = yes ✗ = no") as symbol-to-meaning maps;
+- links from a choice to its table row, replacing the string matching in
+  `choiceInTable`.
+
+Special tables are `role`s on the same format: `punnett` (gametes on the
+headers), `truth_table`, `results`, `frequency`. Rendering is the existing
+`nativeTable`.
+
+**Answer spaces and response formats.** Format `response`, one per answer space:
+`{"v":1,"form":"line|lines|box|checkbox|table_cell|grid|drawing|number_line|circle_one|tick_one",
+"lines":2,"expects":"number|word|expression|sentences|drawing|plot|choice",
+"prompt_ref":…,"unit_ref":…}`. `prompt` (`w =`) and `unit` (`cm`) are
+`native_link`s to their text or maths. That covers the debugger's existing
+`nest … inside` operation, and a renamed variable stays consistent. Response
+spaces already have `response_shape` (`dotted`, `box`). Rendering is native HTML
+in both views, as table answer leaders are today, but from data rather than from
+dots matched by a regular expression.
+
+**Column arithmetic and worked layouts.** Format `column_arithmetic`:
+`{"v":1,"operation":"add|subtract|multiply|long_division","base":2,
+"operands":["10011011","00010011"],"result":null,"carries":null,
+"align":"right|decimal_point"}`. The printed result can be null (a blank to
+fill), printed, or printed wrong (with intent). The existing LaTeX array becomes
+the *rendering* generated from this object, not the record. **Validator:**
+computes the result. **Worked working** (shown steps, often deliberately faulty)
+is an `equation` block with format `working`: a list of LaTeX steps, each with an
+element key, so `faulty_working` can point at one step.
+
+**Directed graphs.** Format `flow_graph`: nodes (text links, a `shape` such as
+terminator, process, decision, io, box or organism) and edges (direction, label,
+`meaning` such as `flow`, `energy_to` or `becomes`). Covers flowcharts, food
+chains and webs, cycles and process diagrams. Arrow direction conventions matter;
+in a food web, energy flows to the eater. Mermaid (MIT) could render it later but
+is large; our own SVG with the layout hint matches the paper better.
+
+**Other common content.**
+- **Probability trees:** format `tree`; branches carry probabilities as quantities
+  or blanks with `response` links.
+- **Venn diagrams:** format `venn`; sets and region contents (counts or members),
+  with shading as a response form.
+- **Geometry constructions:** format `geometry`; points, segments, circles,
+  angles with values and marks, equal or parallel ticks, right-angle marks, and
+  `not_to_scale`. When "NOT TO SCALE" is printed, measured geometry is not
+  meaning. When it is not printed and the question says "measure", the figure is
+  `measurable` and the Paper picture is authoritative.
+- **Pedigrees:** format `pedigree`; individuals (sex, affected), matings and
+  generations.
+- **Micrographs, photographs and maps:** stay raster. A scale bar is a link with
+  role `scale` and a quantity, so magnification questions work.
+- **Dot-and-cross and shell diagrams:** keep the picture; record the species in
+  `\ce{}` and the electron arrangement as text. Low priority.
+- **Code and pseudocode:** a later `code` format (language, whitespace kept).
+  Monospace typography runs cover it for now.
+
+## 6. Schema changes
+
+### 6.1 Why only new tables
+
+`requireSchema` (`webui/whiskers/private-append.js`) compares every table's
+stored SQL with the canonical schema text, and refuses the bank on any
+difference. `ALTER TABLE … ADD COLUMN` rewrites the stored text in SQLite's own
+form, so the canonical file would have to reproduce that text exactly. Widening a
+CHECK (such as `content_block.kind`) needs the `writable_schema` rewrite already
+used for figure captions (`CAPTIONLESS`). Both work, but they are fragile. New
+tables need only one more name in `ADDED_TABLES`; older banks get them empty, and
+older readers ignore them. A format list is therefore **not** a SQL CHECK. The
+JS registry validates it, so adding a format never changes the schema.
+
+### 6.2 Proposed tables (added to `question_bank.sql`)
+
+```sql
+-- A typed reading of a block, or of characters in its text when char_start is
+-- set. value is the canonical form of format (schema/native-formats.md).
+-- LaTeX, mhchem and \pu spans stay in content_math. Belongs to its block's
+-- revision and producer; never corrected to pass validation.
+CREATE TABLE native_object (
+    id INTEGER PRIMARY KEY,
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    char_start INTEGER CHECK (char_start >= 0),
+    char_end INTEGER,
+    format TEXT NOT NULL CHECK (length(format) > 0 AND format NOT GLOB '*[^a-z0-9_.]*'),
+    format_version INTEGER NOT NULL CHECK (format_version > 0),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    completeness TEXT NOT NULL CHECK (completeness IN ('complete', 'partial')),
+    evidence_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(evidence_json)),
+    CHECK ((char_start IS NULL AND char_end IS NULL) OR
+           (char_start IS NOT NULL AND char_end > char_start)),
+    UNIQUE (block_id, position)
+) STRICT;
+
+CREATE TABLE native_object_source (
+    object_id INTEGER NOT NULL REFERENCES native_object(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (object_id, position)
+) STRICT;
+
+-- A text block plays a role for an element of a native object: a label names a
+-- part, a prompt or unit belongs to an answer space, a caption titles an axis.
+-- anchor_x/y: where a leader line touches, in PDF points on the object's page.
+CREATE TABLE native_link (
+    object_id INTEGER NOT NULL REFERENCES native_object(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    role TEXT NOT NULL CHECK (length(role) > 0),
+    element_key TEXT NOT NULL DEFAULT '',
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    anchor_x REAL,
+    anchor_y REAL,
+    CHECK ((anchor_x IS NULL) = (anchor_y IS NULL)),
+    PRIMARY KEY (object_id, position)
+) STRICT;
+
+-- Why printed content is as it is, as a hint. No row means unknown. Validity is
+-- computed, never stored here.
+CREATE TABLE content_intent (
+    id INTEGER PRIMARY KEY,
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    choice_id INTEGER REFERENCES question_choice(id),
+    block_id INTEGER REFERENCES content_block(id),
+    math_id INTEGER REFERENCES content_math(id),
+    object_id INTEGER REFERENCES native_object(id),
+    element_key TEXT NOT NULL DEFAULT '',
+    intent TEXT NOT NULL CHECK (intent IN ('deliberate_error', 'distractor',
+        'faulty_working', 'misprint_suspected', 'misreading_suspected', 'as_intended')),
+    basis TEXT NOT NULL CHECK (basis IN ('question_wording', 'mark_scheme',
+        'erratum', 'producer_judgement')),
+    note TEXT,
+    evidence_region_id INTEGER REFERENCES source_region(id)
+) STRICT;
+
+CREATE INDEX native_object_block ON native_object(block_id, position);
+CREATE INDEX native_object_format ON native_object(format);
+CREATE INDEX native_object_source_region ON native_object_source(region_id);
+CREATE INDEX native_link_block ON native_link(block_id);
+CREATE INDEX content_intent_part ON content_intent(part_id);
+CREATE INDEX content_intent_region ON content_intent(evidence_region_id);
+```
+
+Notes:
+
+- `ADDED_TABLES` gains the four names. The canonical-index sync in
+  `upgradeSchema` already builds their indexes. Every reference column is
+  indexed, following the lesson recorded in `full-library-scans`.
+- Native objects keep no producer column. Provenance is the revision's
+  `extraction_run_id` or `derivation_run_id`.
+- A human diff's base is `human_correction.question_revision_id` (existing
+  column). An LLM revision made from a Peep revision rather than from the PDF
+  records `based_on_run` in `derivation_run.configuration_json`. Run records are
+  never pruned, so this needs no new column.
+- **Pruning (precondition for D1).** `pruneRevisions`
+  (`webui/whiskers/reconciliation.js`) deletes every revision of a question
+  except the new one and the previous one. Today that is safe only because
+  maintenance holds papers with derived work before pruning is reached. Once
+  re-extraction is always allowed, it must also keep:
+  - every revision with a `derivation_run_id` (LLM interpretations);
+  - every revision named by `human_correction.question_revision_id` (bases of
+    human diffs).
+
+  It must delete the native rows of the revisions it does prune (object, source,
+  link and intent rows, through block and part). Its existing shared-reference
+  check already keeps regions and assets used elsewhere. These checks guard bank
+  integrity and are an essential verification exception under AGENTS.md.
+- `content_math` is unchanged. `\ce` and `\pu` prefixes are how a reader tells
+  chemistry and quantities from maths. That is a convention, not a column.
+
+## 7. Versioning and maintenance
+
+### 7.1 Producers are components
+
+Every heuristic that writes native objects is a versioned Whiskers component or
+part of one, registered in `versions.js`. Suggested mapping:
+
+| Output | Component |
+| --- | --- |
+| `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
+| `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
+| `labelled_figure` links and anchors, `chart` axes | `written_artwork`, `mcq_artwork` (bump) |
+| `table` roles and quantity headers | layout components (bump) |
+| `column_arithmetic` | `written_notation` (bump) |
+| wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
+| `netlist.*`, `flow_graph`, `chart` series | new components (`circuit_reading`, `diagram_graphs`) when built, each depending on `figure_capture` and its pipeline's artwork |
+
+Adding a component to a pipeline changes `componentSnapshot`, so every run
+becomes non-current and maintenance re-extracts the library in the background,
+newest papers first. That is the usual cost of a bump. Batch new producers with
+other bumps where possible.
+
+### 7.2 Format versions are not component versions
+
+`format_version` describes the data shape, so readers know how to parse a value.
+A component bump can keep the format version, and a format change requires one.
+Readers must keep reading older format versions, because derived revisions are
+never re-extracted.
+
+### 7.3 Validators sit outside the semantic graph
+
+Validators live in `webui/native/` (host code: they may lazy-load RDKit.js).
+Like rendering and debugger code, they never invalidate extraction. They are
+versioned in a separate `validators` export in `versions.js`, outside the
+component graph. Validity is computed when shown or serialised. If search ever
+needs it ("find unbalanced equations"), add a content-addressed cache table keyed
+by `(format, sha256(value), validator, validator_version)`. Losing that cache is
+harmless, and it holds no fact about any paper.
+
+### 7.4 Interpretations and maintenance
+
+Today activation is withheld when any revision is derived (§ "Revision safety"
+in `extraction-versioning.md`). With side-by-side interpretations, that would
+freeze Peep's extraction for every question an AI or person has read.
+**Decided (D1): re-extraction is always allowed.**
+
+- LLM and human interpretations never hold re-extraction. Peep's revisions form
+  their own chain; `question.active_revision_id` follows Peep's head.
+- What changes is storage, not permission. A human diff keeps its contemporary
+  base (the Peep or LLM revision it was made against). LLM revisions are kept
+  whole. Neither is pruned, re-extracted or stamped with current versions.
+- Holds that guard against doubtful *Peep output* stay as they are: changed
+  question identities (split or merge), competing originals, a run that did not
+  succeed. Holds that only protected *other people's work* (derived, manual or
+  pinned revisions) are removed, because that work now keeps its base.
+  Annotations, syllabus tags, exemplars and scheme mappings refer to parts of a
+  revision, so they need the same treatment (keep their revision, or re-anchor
+  by source key) before their holds go. That is part of the stage-4 work.
+- When Peep's head is newer than a human diff's base, the Human view still
+  applies the hints to their own base. A later tool may offer to re-apply them
+  to the new head, as hints for review, never automatically.
+- External-AI work is never rerun by maintenance (as `ai-document/README.md`
+  already states).
+
+## 8. Viewer and rendering
+
+### 8.1 Interpretation switch
+
+The question view already has a Peep / LLM / Human toggle. It becomes a choice
+of interpretation heads. **Decided (D2):**
+
+- **Default priority LLM → Peep → Human.** The LLM interpretation opens when one
+  exists, otherwise Peep's. Human is never the default, because human input is
+  hints over a base, not a finished correction. The person can switch, and the
+  choice is held for the tab like the other viewer preferences.
+- **Alternatives are signalled by colour.** Each option the person is not
+  viewing is tinted when it exists. The tint is stronger the newer that
+  alternative is than the one being viewed, and fades as it gets older. An
+  absent option is greyed out. Suggested scale: tint strength from the age
+  difference on a log scale (same day, a week, a month or more), using `desk.css`
+  accent colours. The tooltip gives the exact date and producer. Colour is never
+  the only signal: the option's accessible label says "newer" or "older".
+
+### 8.2 Licences
+
+| Need | Choice | Licence | Notes |
+| --- | --- | --- | --- |
+| Maths, chemistry, quantities | KaTeX + mhchem contrib (vendored) | MIT / Apache-2.0 | `\pu` included |
+| Tables, responses, arithmetic | native HTML (`nativeTable`) and KaTeX arrays | n/a | arrays generated from `column_arithmetic` |
+| Molecules, reactions | RDKit.js MinimalLib, lazy-loaded | BSD-3-Clause | alternatives: OpenChemLib JS (BSD-3), SmilesDrawer (MIT, display only) |
+| Molecule drawing in the debugger (later) | Ketcher | Apache-2.0 | large; only if humans draw structures |
+| Charts, number lines | own SVG from `chart` + layout | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily |
+| Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
+| Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
+| Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
+| Print export (optional) | chemfig, CircuiTikZ | LPPL | generated output only, never stored |
+
+Every addition must be checked for licence and static delivery before adoption,
+per AGENTS.md. Sizes quoted by projects change, so measure before committing.
+
+### 8.3 Paper and Native views, and construct-irrelevant variance
+
+**Yes, native graphs are the goal.** A remixed question has no picture, so
+remixing needs native rendering. The Paper view is also the evidence for checking
+native output, so the two must coexist.
+
+- **A viewer switch, Paper | Native**, placed and kept like the Aa font switch:
+  it persists across workspace navigation and is held per tab.
+  - **Paper** draws each figure from the captured picture and composites its
+    labels, as now. The text, maths, tables and answer spaces are native in both
+    views, as today.
+  - **Native** draws each object whose native form is `complete` and whose
+    renderer exists, and falls back figure by figure to the picture with a small
+    "picture: no native form yet" note. Partial objects always fall back.
+  - Default: **Paper** (decided, D3), so a student never sees an unchecked
+    native drawing. A
+    question with `measurable` content stays Paper in both views until a
+    scale-faithful renderer exists.
+- **Faithfulness through the layout hint, not through the meaning.** Students
+  and teachers are used to how the paper draws things, so a different look adds
+  difficulty that has nothing to do with what is assessed. Native renderers use a
+  **paper house style**: printed fonts (the existing font routing), symbol style
+  (`ansi`/`iec`, Kekulé or circle), axis placement, tick and grid density, aspect
+  ratio and positions from `layout`. The goal is that Native and Paper look nearly
+  the same for extracted questions. A remix can keep the layout or let the
+  renderer lay out afresh in the same house style.
+- **Checking.** The debugger shows Native beside the source page. A difference
+  that changes what is assessed (scale, grid, orientation, symbol identity) is a
+  renderer or extraction bug. A purely stylistic difference is tolerated but kept
+  small. When enough of a format matches, its Native rendering can become
+  eligible as the default, format by format. That is a later owner decision.
+- **No visual hacks underneath.** Compositing labels by source position stays a
+  Paper-view rendering technique. The stored meaning is the `native_link`.
+
+## 9. Debugger, report and AI contract
+
+### 9.1 Debugger
+
+- The ⚛ flag becomes a **format picker** on a notation or figure object: LaTeX,
+  ⚛ mhchem, quantity (`\pu`), and later SMILES, netlist and chart. Entry is
+  validated live. An invalid entry is **never blocked**: the debugger asks "Is
+  this how it is printed?" "Yes" records the value plus an intent hint, or a
+  `note: as printed`. "No" lets the person correct a typo. This keeps "the paper
+  is wrong" apart from "I typed it wrong" and "Peep misread it".
+- **Points at:** dragging from a label to a spot on the figure records a
+  `native_link` hint with an anchor. The existing grouping still records
+  ownership.
+- **Intent:** a small menu on any object: deliberate error, distractor, faulty
+  working, suspected misprint, suspected misreading, with a note.
+- The lite SVG editor stays a hint tool. Its splits can name elements ("this
+  path is R1").
+
+### 9.2 Report format v6 (`peep-extraction-intent`)
+
+Additive `=` operations, keeping v5 readable:
+
+```
+= format #812 smiles "[H]C([H])=C([H])[H]" depiction=displayed
+= points-at #815 → #812@(212.4,388.0) element=stamen
+= intent #812 deliberate_error basis=question_wording  note: "which diagram is wrong"
+= intent #820 misreading_suspected  note: superscript looks like 2 in the PDF
+= quantity #803[4:11] \pu{25.0 cm^3}
+```
+
+Human hints keep their reading rules (`benchmark/extraction-errors.md`). A terse
+or plain hint is probably incomplete, not an unusual convention. Under ⚛, plain
+LaTeX means `\ce{}`. A plain number followed by a unit means `\pu{}`. A
+`+` line states what is *printed*, never what is *correct*. Corrections to
+meaning go in `intent`.
+
+### 9.3 AI-document contract
+
+- Add the namespace `peep.native.v1` for block `data`: `{format, format_version,
+  value, completeness, evidence, links, intent}` using the same registry and
+  conventions. Update `prompt.txt` with §5 conventions, the printed-not-correct
+  rule, and "omit a native object rather than guess; mark partial".
+- Add a `question_paper` profile later, so an AI can return a whole question
+  interpretation that projects into an AI revision. The same validation applies:
+  every object needs evidence, keys must resolve, and no current heuristic
+  versions are copied onto AI work.
+- AI-proposed intent always has a basis. `producer_judgement` from an AI is shown
+  as the AI's opinion.
+
+## 10. How an explainer or remixer consumes it
+
+The serialiser (`webui/question-serialise.js`, read-only) produces one envelope
+per question and revision. It is JSON for tools; a compact text projection for
+prompts can be generated from it. The example below is an **original fictional
+question**, not a transcription of any paper.
+
+```json
+{
+  "peep_question": 1,
+  "interpretation": {"producer": "peep", "run": 1412, "engine": "whiskers-js",
+                     "components": {"written_artwork": 5, "written_notation": 10}},
+  "source": {"document_sha256": "…", "pages": [5]},
+  "question": "4",
+  "parts": [
+    {"path": "a", "marks": 1,
+     "content": [
+       {"type": "text", "printed": "A student sets up the circuit in Fig. 4.1 to measure the current in lamp L.",
+        "evidence": [{"page": 5, "box": [56, 102, 520, 116]}]},
+       {"type": "figure", "picture": "assets/figures/9f3c….svg", "caption": "Fig. 4.1",
+        "native": {"format": "netlist.electric", "version": 1, "completeness": "complete",
+          "value": {"components": [
+            {"key": "B1", "type": "cell", "value": "\\pu{1.5 V}", "terminals": {"+": "n1", "-": "n0"}},
+            {"key": "S1", "type": "switch", "state": "closed", "terminals": {"a": "n1", "b": "n2"}},
+            {"key": "L1", "type": "lamp", "label": "L", "terminals": {"a": "n2", "b": "n3"}},
+            {"key": "A1", "type": "ammeter", "terminals": {"+": "n2", "-": "n3"}},
+            {"key": "R1", "type": "resistor", "value": "\\pu{10 Ω}", "terminals": {"a": "n3", "b": "n0"}}]},
+          "validity": {"validator": "netlist.electric@1", "status": "invalid",
+            "findings": ["A1 is in parallel with L1, so it does not measure the current in L1"]},
+          "intent": [{"intent": "deliberate_error", "element": "A1", "basis": "question_wording",
+            "note": "part (a) asks what is wrong with the ammeter"}]},
+        "evidence": [{"page": 5, "box": [140, 124, 430, 260]}]},
+       {"type": "text", "printed": "State what is wrong with the position of the ammeter."},
+       {"type": "response", "form": "lines", "lines": 2, "expects": "sentences"}]},
+    {"path": "b", "marks": 2,
+     "content": [
+       {"type": "text", "printed": "The student corrects the circuit and records the readings in Table 4.1."},
+       {"type": "table", "caption": "Table 4.1",
+        "columns": [{"quantity": "potential difference", "unit": "\\pu{V}"},
+                    {"quantity": "current", "unit": "\\pu{A}"}],
+        "rows": [[{"printed": "1.5", "role": "given"}, {"printed": "0.30", "role": "given"}],
+                 [{"printed": "3.0", "role": "given"}, {"role": "response"}]]},
+       {"type": "text", "printed": "Calculate the resistance of the lamp when the current is 0.30 A.",
+        "spans": [{"chars": [51, 57], "quantity": "\\pu{0.30 A}"}]},
+       {"type": "response", "form": "line", "expects": "number",
+        "prompt": "resistance =", "unit": "\\pu{Ω}"}]},
+    {"path": "c", "marks": 1,
+     "content": [
+       {"type": "text", "printed": "Balance the equation for the reaction of iron with oxygen.",
+        "spans": []},
+       {"type": "equation", "printed": "Fe + O2 → Fe2O3", "latex": "\\ce{Fe + O2 -> Fe2O3}",
+        "validity": {"validator": "mhchem@1", "status": "invalid", "findings": ["Fe 1→2, O 2→3: unbalanced"]},
+        "intent": [{"intent": "deliberate_error", "basis": "question_wording",
+          "note": "the task is to balance it"}]}]}
+  ],
+  "unrepresented": [
+    {"kind": "picture_only", "note": "no structured reading of figure 2 on page 6"}
+  ],
+  "alternatives": [{"producer": "human", "kind": "hints", "base_revision": 3,
+                    "base_producer": "peep", "base_run": 1398, "created": "2026-12-20"}]
+}
+```
+
+What a consumer can rely on:
+
+- `printed` is always the paper's own text. `native.value`, `latex` and spans are
+  readings of it.
+- `validity` says what software found. `intent` says why it may be so, and on
+  what basis. The remixer keeps deliberate errors deliberate (it may produce a
+  *different* wrong circuit for a new variant). The explainer says when content
+  is invalid and unexplained.
+- Quantities are addressable (`\pu{…}`), so a remixer changes `0.30 A` to
+  `0.25 A` and recomputes, without touching symbols.
+- `unrepresented` lists what exists only as a picture, so the consumer knows to
+  look at the PDF or picture instead of assuming nothing is there.
+- `alternatives` lists other interpretations, so a tool can ask for them. Human
+  hints are offered as hints with their base, not as an answer key.
+
+### 10.1 Style-training export (later)
+
+To draw remixed figures in the paper's house style, an LLM (or a fine-tuned
+model) needs examples. The same serialiser can export, for each `complete`
+native object:
+
+- the evidence picture crop (SVG, or PNG at a stated scale);
+- the native value;
+- the layout hint;
+- Peep's own native rendering;
+- the format version, validator results and provenance.
+
+This also serves as an evaluation set for the native renderers (§8.3).
+
+Peep is a static browser app with no server, so the "endpoint" is:
+
+- an in-app **Export** that downloads JSONL plus an assets folder, filtered by
+  format, board, syllabus and years;
+- the same function behind a Node CLI (`tools/`, beside `whiskers.mjs`) for
+  scripted use.
+
+A network API would need a server and is out of scope for static delivery.
+
+Rules:
+
+- Partial objects are excluded unless asked for.
+- Human hints are exported only as labelled hints.
+- Exports stay local and out of Git. Exam papers are copyrighted, so sending an
+  export to any training service is the owner's explicit act, as with
+  AI-document uploads.
+
+## 11. Staged plan
+
+Every stage is independently useful and reversible. Verification stays
+proportionate (AGENTS.md); bank-integrity checks on pruning and schema upgrade
+are the stated exception.
+
+**Done (2026-12-19):**
+- **Stage 1:** `webui/native/formats.js` (registry; `inlineFormat` classifies
+  `content_math` spans as `latex`, `mhchem` or `quantity`) and
+  `webui/question-serialise.js` (the §10 envelope from current rows).
+  `readQuestion` now also returns each block's printed text and notation spans.
+  The question header has **Copy for LLM**, which copies the envelope of the
+  interpretation shown.
+- **D1, first part:** pruning keeps the revisions that saved human corrections
+  were made against, so corrections no longer make re-extraction fail. LLM
+  revisions still hold maintenance until the stage-4 work.
+- **D2:** the interpretation switch defaults to LLM, then Peep, then Human, and
+  tints the alternatives by age.
+
+1. **Consumer first: registry and serialiser (no schema change).** Write
+   `webui/native/formats.js` with the §5 ids and conventions. Write the
+   read-only `question-serialise.js`, producing §10 from current rows:
+   - `content_math` spans, classified as `\ce` or maths;
+   - tables from `cells` and `header_rows`;
+   - `response_shape` responses;
+   - `figure_component` labels and captions;
+   - evidence regions and picture paths;
+   - `unrepresented` entries for picture-only figures.
+
+   This is the smallest useful stage. An explainer prototype can start, and the
+   output shows which gaps matter most.
+2. **Storage and cheap producers.** Add the four tables (`ADDED_TABLES`, pruning
+   rules). Produce:
+   - `response` objects with prompt and unit links;
+   - `\pu` quantities (notation bump);
+   - label `native_link`s with anchors from existing ownership and leader lines;
+   - `table` roles and quantity headers;
+   - `column_arithmetic`.
+
+   Add the Paper | Native switch. At this stage it changes only arithmetic and
+   tables, but it sets up the mechanism.
+3. **Validity and intent.** `mhchem`, `\pu` and arithmetic validators; the
+   `intent_cues` component (wording cues, kept in named per-board data);
+   computed MCQ distractors once scheme alignment exists; debugger format picker,
+   points-at, intent and report v6.
+4. **Interpretations.** First, pruning that keeps LLM revisions and human-diff
+   bases; then the D1 hold changes. Human hints as diffs (`corrections_json` v6)
+   applied over their base in the Human view; the AI `question_paper` profile with
+   `peep.native.v1`; the LLM → Peep → Human default with colour-graded
+   alternatives (D2).
+5. **Figures by priority.** Chart axes, then series (AI or human first), with the
+   native chart renderer in paper house style; number lines; flowcharts and food
+   webs; logic circuits; electrical netlists, inline symbols and the own SVG
+   symbol set; probability trees and Venn diagrams; molecules and reactions with
+   RDKit.js; ray, force and geometry diagrams.
+6. **Style-training export** (§10.1), once a few formats have complete objects
+   and checked renderers.
+
+## 12. Owner decisions (2026-12-19)
+
+- **D1. Re-extraction is always allowed.** LLM and human work never holds it.
+  For efficiency, a human version is stored as a diff together with a copy of
+  the contemporary Peep or LLM extraction it was made against (§3, §6.2, §7.4).
+- **D2. Default priority LLM → Peep → Human.** Human input is not quite a
+  correction. The switch shows that alternatives exist with a tint that grows
+  stronger the newer they are than the shown interpretation and fades as they
+  get older (§8.1).
+- **D3. Paper is the default everywhere.** Native becomes the default one format
+  at a time, only after its drawings have been checked against the paper (§8.3).
+- **Later:** a style-training export (§10.1).
+
+Still open: the exact tint scale and colours, and how annotations, tags and
+scheme mappings follow a re-extraction once their holds are lifted (§7.4).
+
+## 13. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Wrong native objects mislead more than pictures do | Precision over recall; `partial`; evidence required; Native view falls back; Paper is the default |
+| Two sources of truth (printed text vs native value) drift | `plain_text` is always the printed characters; native objects are readings that point at spans or blocks; renderers never rewrite text |
+| A remixer or explainer "fixes" deliberate errors | Intent with basis in every serialisation; validity never alters (a) |
+| Layout hints creep back in as meaning | `layout` is optional and ignorable by definition; the meaning must stand without it, and the format schemas reject meaning in `layout` |
+| Whole-library re-extraction on each new producer | Batch bumps; maintenance is background and newest-first |
+| Schema fragility | New tables only; formats validated in JS, not SQL CHECK |
+| Bundle size and licences | Lazy loading; own SVG where libraries do not fit; avoid GPL; check at adoption |
+| AI-invented structure (a netlist that is not on the page) | Evidence per element; review before projection; unknown provenance never stamped |
+| Board- and language-specific intent cues | `intent_cues` reads named per-board data, as the generalisation standard requires |
+| Always-on re-extraction prunes a human diff's base or an LLM revision | Pruning keeps them (§6.2) before any hold is lifted; bank-integrity check |
+| Human hints read as an answer key | Human is never the default; hints are serialised and exported as hints with their base |
+| Scope creep | Stages ship separately; stage 1 is read-only |
+
+## 14. Audit: content captured as a picture of itself today
+
+| Current capture | Where | Native target |
+| --- | --- | --- |
+| Composite figures: labels overlaid by source box in `foreignObject`, font-fitted, skewed and rotated, with no record of what each label names | `compositeFigure` in `webui/question-layout.js`; `figure_component` | `labelled_figure` + `native_link` (element key, anchor); compositing stays a Paper-view technique |
+| Answer lines inside figures drawn as dashed SVG lines | `compositeFigure` (`response_space` branch) | `response` objects, drawn natively |
+| Dotted leaders in table cells stored as dot characters and found by regex at render | `nativeTable` in `question-layout.js` | `table` cell role `response` |
+| Column sums stored as a LaTeX array of digits with `\hline`, plus owned rules | `written-math.js`, `math_sources` | `column_arithmetic`; the array is generated from it |
+| Text left painted inside SVG (undecoded or control-code glyphs kept by the capture filter; raster text) | `figure_capture`; glyph stopgap | glyph assignment for text, AI or human readings for raster labels; one destination per glyph |
+| Inline drawn symbols (⊗, component symbols) become a separate figure after the sentence | MCQ layout (0654_s16_qp_11 Q15) | span `symbol` object over U+FFFC |
+| Axis scales joined into one label string; axis captions as labels | `mcq-labels.js`, written artwork | `chart.axes` (min, max, step, quantity, unit) + links |
+| Keys and legends as text blocks owned by a table or figure | MCQ layout ("key ✓ = yes ✗ = no") | legend map in `table` or `chart` |
+| MCQ choice rows matched to table rows by string comparison | `choiceInTable` | choice-to-row link in `table` |
+| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` |
+| Quantities as maths layout (`1331\,\mathrm{cm}^{3}`) | `inline-math.js` | `\pu{1331 cm^3}` |
+| Circuits, molecules, ray and force diagrams, geometry, graphs with data | captured SVG only | the formats of §5 |
+| Diagram choices ("which diagram shows…") as pictures | MCQ choices | native object per choice + computed `distractor` intent |
+| Shading and plotting grids captured as figures | written layout (0580 grids) | `response` with `form: grid`, plus `chart` axes when printed |
+| Debugger "combine" planned as figures composited in page layout | manual-revision plan | keep as evidence; meaning through a native object |
+
+Already semantic and kept as they are: `\ce` chemistry and nuclides,
+`content_math` LaTeX, table `cells`/`header_rows`, figure captions
+(`figure_component` kind `caption`), sections and resources, typography style
+runs, and figure replay manifests (evidence).

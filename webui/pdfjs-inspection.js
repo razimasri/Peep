@@ -55,7 +55,7 @@ function savedRegions(revision) {
   return { pages, missing };
 }
 
-export function pdfjsInspection(file, initialPage, revision = null, { readAsset = null, saveCorrections = null, roleSet = "question_paper" } = {}) {
+export function pdfjsInspection(file, initialPage, revision = null, { readAsset = null, saveCorrections = null, roleSet = "question_paper", startPart = null } = {}) {
   if (!developerMode) throw new Error("Enable developer mode in Settings to inspect extraction evidence.");
   const saved = revision && savedRegions(revision);
   const panel = document.createElement("section");
@@ -220,6 +220,10 @@ export function pdfjsInspection(file, initialPage, revision = null, { readAsset 
     partBar.append(jump);
   }
   partBar.hidden = partList.length < 2;
+  // Start on the part chosen in the main view, else on the question itself
+  // (its outermost part), rather than at the top of the page.
+  const startAt = partList.findIndex(([partId]) => partId === startPart);
+  const opening = partBar.children[startAt >= 0 ? startAt : 0] ?? null;
   panel.append(toolbar, corrections.toolbar, status, partBar, stage, corrections.panel);
   function draw() {
     if (!evidence) return;
@@ -422,7 +426,7 @@ export function pdfjsInspection(file, initialPage, revision = null, { readAsset 
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  void inspect();
+  void inspect().then(() => { if (!stopped) opening?.click(); });
   return {
     panel,
     developerSwitch: corrections.developerSwitch,
@@ -447,11 +451,13 @@ export function pdfjsInspection(file, initialPage, revision = null, { readAsset 
       view.append(marker);
       marker.scrollIntoView({ block: "center", inline: "center" });
     },
+    // Resolves true once unsaved corrections reach the library, false if none.
     close() {
       stopped = true;
       observer.disconnect();
       corrections.clearPage();
       void pdf?.close().catch(() => {});
+      return corrections.persist();
     },
   };
 }

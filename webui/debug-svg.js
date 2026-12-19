@@ -16,6 +16,8 @@ function parse(svgText) {
     for (const attr of [...node.attributes]) if (/^on/i.test(attr.name)) node.removeAttribute(attr.name);
   return document.importNode(svg, true);
 }
+// A safe, inline copy of SVG text for previewing a person's edit.
+export const svgPreview = svgText => parse(svgText);
 // Splits path data at each move-to. Every piece starts with an absolute M at the
 // point where it began, so relative commands inside it still land correctly.
 function subpaths(d) {
@@ -76,6 +78,8 @@ export async function svgParts(svgText, pageBox) {
   holder.append(svg); document.body.append(holder);
   try {
     const marks = marksOf(svg), page = toPage(svg, pageBox), source = new XMLSerializer().serializeToString(svg);
+    const v = (svg.getAttribute("viewBox") ?? "").split(/[\s,]+/).map(Number);
+    const frame = v.length === 4 && v.every(Number.isFinite) ? [v[0], v[1], v[0] + v[2], v[1] + v[3]] : null;
     const parts = [];
     // A path drawing several separate strokes (graph lines, grid ticks) comes
     // apart into each stroke; those are named "element.stroke", e.g. 12.3.
@@ -85,6 +89,9 @@ export async function svgParts(svgText, pageBox) {
       const own = userBox(svg, node);
       if (d != null) node.setAttribute("d", original);
       if (!own) return;
+      // Nothing to see: spaces (no size) and marks wholly outside the picture's frame.
+      if (own[2] - own[0] < .01 && own[3] - own[1] < .01) return;
+      if (frame && (own[2] < frame[0] || own[0] > frame[2] || own[3] < frame[1] || own[1] > frame[3])) return;
       const pad = .6, box = [own[0] - pad, own[1] - pad, own[2] + pad, own[3] + pad];
       const alone = parse(source), others = marksOf(alone);
       others.forEach((other, i) => { if (i !== index) other.remove(); });
@@ -96,9 +103,13 @@ export async function svgParts(svgText, pageBox) {
       parts.push({ index, sub, ref: sub == null ? String(index) : index + "." + sub, box: page(box), url,
         tag: node.nodeName.toLowerCase(), text: node.textContent?.trim() ?? "" });
     };
+    const strokesOf = marks.map(node => { const s = node.nodeName.toLowerCase() === "path" ? subpaths(node.getAttribute("d") ?? "") : [];
+      return s.length > 1 && s.length <= 400 ? s : []; });
+    // Splitting into strokes only while the board stays usable.
+    const split = strokesOf.reduce((n, s) => n + Math.max(1, s.length), 0) <= 300;
     marks.forEach((node, index) => {
-      const strokes = node.nodeName.toLowerCase() === "path" ? subpaths(node.getAttribute("d") ?? "") : [];
-      if (strokes.length > 1 && strokes.length <= 400) strokes.forEach((d, sub) => piece(node, index, sub, d));
+      const strokes = split ? strokesOf[index] : [];
+      if (strokes.length) strokes.forEach((d, sub) => piece(node, index, sub, d));
       else piece(node, index, null, null);
     });
     return parts;

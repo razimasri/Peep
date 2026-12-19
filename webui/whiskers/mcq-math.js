@@ -1,5 +1,7 @@
 // Fraction and directly printed notation rules from cambridge_mcq_math.py,
 // using provider-normalized anchors rather than reopening the PDF.
+import { mhchemSource } from "./chemistry.js";
+import { quantitySpans } from "./quantities.js";
 import { centre, union } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
 import {
@@ -7,7 +9,6 @@ import {
   glyphBox,
   mathBounds,
   formulaBlock,
-  glyphsForFragment,
 } from "./math-glyphs.js";
 import {
   scriptText,
@@ -18,6 +19,7 @@ import {
   superscript,
   chemicalLatex,
   operatorLatex,
+  scriptLineLatex,
 } from "./scripts.js";
 const normalize = (line) =>
   line.spans
@@ -391,17 +393,53 @@ function* fencedFractions(layout, sources, rules) {
     ];
   }
 }
+// A reaction as one mhchem equation; italic words are variables, kept as maths.
 function reactionLatex(line) {
-  return scriptFragments(line)
+  return "\\ce{" + scriptFragments(line)
     .map(([text, flags]) =>
       flags & 2 && /^\p{L}+$/u.test(text.trim())
-        ? operatorLatex(
-            text.replace(/[A-Za-z]+/g, (word) => "\\mathit{" + word + "}"),
-          )
-        : chemicalLatex(text),
+        ? text.replace(/[A-Za-z]+/g, (word) => "$\\mathit{" + word + "}$")
+        : mhchemSource(text),
     )
     .join("")
-    .trim();
+    .replace(/\s+/g, " ")
+    .trim() + "}";
+}
+// A chemical equation in text with Unicode scripts: species (coefficient,
+// symbols, subscripts, charge, state) joined by + and at least one arrow.
+const species =
+  "(?:\\d+[ \\u2009\\u200a]?)?(?:[A-Z][a-z]?[₀-₉]*|\\((?:[A-Z][a-z]?[₀-₉]*)+\\)[₀-₉]*)+(?: ?[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:aq|s|l|g)\\))?";
+const equationPattern = new RegExp(
+  "(?<![\\p{L}\\p{N}])" + species + "(?:\\s*[+→⇌]\\s*" + species + ")+(?![\\p{L}\\p{N}])",
+  "gu",
+);
+function chemicalEquation(text) {
+  for (const match of text.matchAll(equationPattern))
+    if (/[→⇌]/.test(match[0]))
+      return { text: match[0], start: Array.from(text.slice(0, match.index)).length };
+  return null;
+}
+// Source glyphs of a fragment, comparing dashes and scripts by their base form.
+function rowFragment(glyphs, fragment) {
+  const unify = (value) => value.normalize("NFKC").replace(/\s+/gu, "").replace(/[–−]/g, "-");
+  const expanded = glyphs.flatMap((glyph) => Array.from(unify(glyph.c), (char) => [char, glyph]));
+  const haystack = expanded.map(([char]) => char).join(""),
+    needle = unify(fragment),
+    start = haystack.indexOf(needle);
+  if (start < 0 || haystack.indexOf(needle, start + 1) >= 0) throw new Error("No unique source for the fragment.");
+  const at = Array.from(haystack.slice(0, start)).length;
+  return [...new Set(expanded.slice(at, at + Array.from(needle).length).map(([, glyph]) => glyph))];
+}
+// A line's spans left of x, cutting a span that crosses it by its glyphs.
+function spansBefore(line, glyphs, x) {
+  return line.spans.flatMap((span) => {
+    if (span.bbox[2] <= x + 0.5) return [span];
+    if (span.bbox[0] >= x - 0.5) return [];
+    const kept = glyphs.filter(
+      (glyph) => glyph.origin[0] >= span.bbox[0] - 0.1 && glyph.bbox[2] <= x + 0.5 && glyph.size === span.size,
+    );
+    return kept.length ? [{ ...span, text: kept.map((glyph) => glyph.c).join(""), decoded_text: undefined }] : [];
+  });
 }
 export function mcqExpressions(layout, lines, raw, paths) {
   const sources = new Map(
@@ -521,28 +559,110 @@ export function mcqExpressions(layout, lines, raw, paths) {
     [...optionCandidates.values()].some((value) =>
       Array.from(value).some((char) => subscripts.includes(char)),
     );
-  const quantityContext = Object.values(lines).some((line) =>
-    scriptText(line).includes("cm³"),
-  );
   for (const block of layout) {
-    if (
-      rendered.has(block) ||
-      block.kind !== "text" ||
-      block.lines.length !== 1
-    )
+    if (rendered.has(block) || block.kind !== "text") continue;
+    if (block.lines.length !== 1) {
+      // Pieces of one printed row keep their scripts: "3.0 × 10⁸" + "m s⁻¹ to",
+      // and a raised ion charge line joins its formula: "NH₂" + "–" → "NH₂⁻".
+      // A piece opening with a superscript continues the symbol before it
+      // ("CrO₄" | "²⁻(aq)"); other pieces are separate words.
+      const ink = (line) => line.spans.filter((span) => span.text.trim()),
+        largest = (line) => ink(line).reduce((a, b) => (b.size > a.size ? b : a)),
+        ids = block.lines
+          .filter((id) => ink(lines[id]).length)
+          .sort((a, b) => lines[a].bbox[0] - lines[b].bbox[0]),
+        row = ids.map((id) => lines[id]),
+        base = row.length && largest(row[0]);
+      let text = "", previous = null;
+      for (const line of base ? row : []) {
+        const main = largest(line),
+          shift = (main.origin[1] - base.origin[1]) / base.size,
+          opener = ink(line)[0],
+          gap =
+            previous &&
+            opener.size < main.size * 0.85 &&
+            (opener.origin[1] - main.origin[1]) / main.size <= -0.12 &&
+            line.bbox[0] - previous.bbox[2] <= base.size * 0.15
+              ? ""
+              : " ";
+        if (Math.abs(shift) < 0.3 && main.size >= base.size * 0.85)
+          text += (text ? gap : "") + scriptText(line).trim();
+        else if (shift <= -0.12 && ink(line).every((span) => span.size < base.size * 0.85))
+          text += superscript(normalize(line).replace(/[–−]/g, "-"));
+        else {
+          text = "";
+          break;
+        }
+        previous = line;
+      }
+      text = text.replace(/ {2,}/g, " ");
+      const formulas = [];
+      // A chemical equation printed inside a sentence is inline notation, and
+      // so is each quantity (\pu) outside it.
+      const equation = text && chemicalEquation(text),
+        spans = equation
+          ? [[
+              equation.start,
+              equation.start + Array.from(equation.text).length,
+              // A charge belongs to the symbol before it, across a stray space.
+              chemicalLatex(equation.text.replace(/ +(?=[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])/g, "")),
+            ]]
+          : [];
+      for (const quantity of text ? quantitySpans(text) : [])
+        if (!spans.some(([a, b]) => quantity[0] < b && a < quantity[1])) spans.push(quantity);
+      const glyphs = ids.flatMap((id) => blockGlyphs({ lines: [id] }, lines, raw));
+      for (const [start, end, latex] of spans.sort((a, b) => a[0] - b[0]))
+        try {
+          const chosen = rowFragment(glyphs, Array.from(text).slice(start, end).join(""));
+          formulas.push({
+            start,
+            end,
+            latex,
+            box: mathBounds(chosen),
+            font_family: chosen[0].font.split(",")[0],
+            font_size: Math.max(...chosen.map((g) => g.size)),
+            bounds_evidence: boundsEvidence(chosen),
+          });
+        } catch {}
+      if (formulas.length === 1 && formulas[0].start === 0 && formulas[0].end === Array.from(text).length)
+        block.kind = "equation";
+      if (text) rendered.set(block, { text, formulas });
       continue;
+    }
     const line = lines[block.lines[0]],
       text = scriptText(line),
       anchors = blockGlyphs(block, lines, raw),
       matches = [];
-    if (block.owner) {
-      rendered.set(block, { text, formulas: [] });
-      continue;
+    // Notation with letter or symbol scripts (Mr, ΔH⦵c, ∆H o) is one LaTeX
+    // line; a quantity or unit closing it is \pu: "ΔH⦵c / kJ mol⁻¹",
+    // "∆H o = –92 kJ mol⁻¹". Labels always; other lines when no word is left
+    // outside their quantities.
+    const units = quantitySpans(text),
+      closing = units.at(-1)?.[1] === Array.from(text).length ? units.at(-1) : null,
+      words = Array.from(text).filter((_, index) => !units.some(([a, b]) => index >= a && index < b)).join("");
+    let whole = null;
+    if (anchors.length && (block.owner || !/\p{L}{2,}/u.test(words))) {
+      if (closing)
+        try {
+          const left = Math.min(...rowFragment(anchors, Array.from(text).slice(closing[0], closing[1]).join("")).map((g) => g.bbox[0]));
+          const head = scriptLineLatex({ spans: spansBefore(line, raw[block.lines[0]] ?? [], left) });
+          if (head) whole = head + (/=$/.test(head) ? " " : "\\ ") + closing[2];
+        } catch {}
+      whole ??= scriptLineLatex(line);
+    }
+    if (whole) matches.push([0, Array.from(text).length, whole]);
+    else if (block.owner) {
+      if (anchors.length && units.length) matches.push(...units);
+      else {
+        rendered.set(block, { text, formulas: [] });
+        continue;
+      }
     }
     const algebra = block.choice
       ? text.match(/^([A-Z])\s*=\s*([A-Z])\s*([×÷−–*/+\-])\s*([A-Z])$/)
       : null;
-    if (algebra)
+    if (matches.length);
+    else if (algebra)
       matches.push([
         0,
         Array.from(text).length,
@@ -565,23 +685,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
       optionCandidates.get(block.choice) === text
     )
       matches.push([0, Array.from(text).length, chemicalLatex(text)]);
-    else if (quantityContext)
-      for (const match of text.matchAll(
-        /(?<![\p{L}\p{N}_])(\d+(?:\.\d+)?)\s*(g\s*\/\s*cm³|cm³|g)(?![\p{L}\p{N}_])/gu,
-      )) {
-        const unit = match[2].replace(/ /g, ""),
-          units = {
-            g: "\\mathrm{g}",
-            "cm³": "\\mathrm{cm}^{3}",
-            "g/cm³": "\\mathrm{g}/\\mathrm{cm}^{3}",
-          };
-        const start = Array.from(text.slice(0, match.index)).length;
-        matches.push([
-          start,
-          start + Array.from(match[0]).length,
-          match[1] + "\\," + units[unit],
-        ]);
-      }
+    else matches.push(...quantitySpans(text));
     const formulas = [];
     for (const [start, end, latex] of matches) {
       if (!anchors.length) continue;
@@ -590,7 +694,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
         chosen =
           start === 0 && end === Array.from(text).length
             ? anchors
-            : glyphsForFragment(
+            : rowFragment(
                 anchors,
                 Array.from(text).slice(start, end).join(""),
               );
@@ -619,6 +723,38 @@ export function mcqExpressions(layout, lines, raw, paths) {
     )
       block.kind = "equation";
     rendered.set(block, { text, formulas });
+  }
+  // A reaction and its enthalpy change printed on one row are one statement:
+  // \ce{2H2(g) + CO(g) <=> CH3OH(g)} \qquad \Delta H^{\ominus} = \pu{-92 kJ mol-1}.
+  for (const left of [...layout]) {
+    const a = rendered.get(left);
+    if (!layout.includes(left) || left.kind !== "equation" || left.owner || a?.formulas?.length !== 1 || !a.formulas[0].latex.startsWith("\\ce{"))
+      continue;
+    const height = left.box[3] - left.box[1],
+      right = layout.find((other) => {
+        const b = rendered.get(other);
+        return other !== left && other.kind === "equation" && !other.owner &&
+          (other.choice ?? null) === (left.choice ?? null) && b?.formulas?.length === 1 &&
+          /^[Δ∆]/.test(b.text) && other.box[0] >= left.box[2] &&
+          Math.min(other.box[3], left.box[3]) - Math.max(other.box[1], left.box[1]) > height * 0.5;
+      });
+    if (!right) continue;
+    const b = rendered.get(right),
+      text = a.text + "  " + b.text;
+    rendered.set(left, {
+      text,
+      formulas: [{
+        ...a.formulas[0],
+        start: 0,
+        end: Array.from(text).length,
+        latex: a.formulas[0].latex + " \\qquad " + b.formulas[0].latex,
+        box: union([a.formulas[0].box, b.formulas[0].box]),
+      }],
+    });
+    left.lines = [...left.lines, ...right.lines];
+    left.box = union([left.box, right.box]);
+    layout.splice(layout.indexOf(right), 1);
+    rendered.delete(right);
   }
   const readingPosition = (block) => {
     const group = block.owner ?? block;

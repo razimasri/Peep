@@ -120,6 +120,10 @@ To act on a `peep-extraction-intent` report:
    symbols); whether it is inline or on its own line comes from layout, not the report. `caption` a "Fig. 1.2"/"Table 2.5" caption whose `→` names its figure or table.
    Diagram labels and answer-choice text are `text` with an owner or group; older reports may say
    `formula`, `latex`, `maths`, `equation`, `figure_label` or `mcq_answer`.
+   `⚛` marks chemistry, which Peep writes in mhchem (`\ce{…}`, `webui/whiskers/chemistry.js`).
+   A human's LaTeX is a hint: under `⚛`, plain maths such as `H_2O` is shorthand for `\ce{H2O}`.
+   Read a terse or plain hint as lazy or incomplete, not as an unusual convention, unless the
+   human's note says otherwise.
 3. Locate objects by page and geometry. `page` is one-based, `pageIndex` zero-based, coordinates
    are unrotated PDF points, and PDF.js object IDs are not MuPDF extractor IDs.
 4. Check the run in `savedRevision` (`runId` in a copy) against the current components. The fault may
@@ -607,6 +611,36 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   (filename/cover disagreement, no questions, missing assets, a supplied
   edition that excludes the exam year) still block.
 
+### MCQ stems and choices split into printed lines
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; paragraphs and rows
+- **Source:** Cambridge 8780_w11_qp_1 (debugger intent, run 91) Q3, Q6, Q8, Q10, Q12
+- **Symptom:** wrapped stems and choices saved one block per printed line; a row
+  broken after a superscript ("3.0 × 10⁸" | "m s⁻¹ to", "7.2 × 10⁻⁸" | "C");
+  "Space for working" in choice A; ion charges ("–", "+") as separate blocks;
+  nuclide mass numbers above the choice row left in the stem; ¹⁶₈O cut out of
+  its sentence.
+- **Cause:** the MCQ route never ran `joinParagraphs`; MuPDF ends a line after a
+  superscript; the margin line took the nearest choice column.
+- **General rule:** a piece touching a line that ends in a superscript, on the
+  same row and in the same choice (or the stem), continues it; rows with
+  subscripts are left to the reaction rules. Wrapped lines join per choice
+  through `joinParagraphs`. A line in the question-number margin below every
+  figure and choice marker belongs to no choice. A small raised charge line
+  touching the end of a formula is its superscript. A script-size line reaching
+  into a choice row takes that row's choice. Stem nuclides use the written
+  route's `joinNuclides`, then the pieces of their row join around them.
+- **Must not change:** nuclide and reaction assemblies (Q10, Q13, Q25, Q29);
+  axis labels beside choice graphs (Q2).
+- **Scope checked:** whole of 8780_w11_qp_1 diffed against the previous run:
+  only Q1, Q3, Q5, Q6, Q8, Q9, Q15, Q16, Q21, Q24, Q26, Q28 changed, all joins;
+  then Q10, Q12, Q13 and Q25 (now "⁴⁰₁₈Ar and ⁴⁰₂₀Ca") as intended, nothing else.
+- **Change:** `mcq-layout.js`, `mcq-math.js` (row pieces keep scripts),
+  `kernel.js`; `mcq_layout` 4 → 5, `mcq_notation` 3 → 4.
+- **Not done:** Q8 choices not recognised as choices. Quantities: see
+  "Quantities as \pu notation".
+
 ### Roman numerals that open a question nested under "(i)"
 
 - **Status:** fixed, awaiting review
@@ -775,6 +809,118 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `visibleBox` in `mupdf-evidence.js`, used by `written-artwork.js`
   (within written_artwork 3 → 4).
 - **Not verified:** text and image-mask clips (treated as the outer clip area).
+
+### Thermochemical equation: drawn arrow, raised o, split statement
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** glyphs (drawn arrow); MCQ layout; notation
+- **Source:** Cambridge 8780_w11_qp_1 Q26 (debugger intent, run 587)
+- **Symptom:** "2H₂(g) + CO(g) CH₃OH(g)" with the ⇌ saved as a figure;
+  "∆H o = –92 kJ mol⁻¹" as text with a letter o; two separate blocks.
+- **Expected:** one notation: `\ce{2H2(g) + CO(g) <=> CH3OH(g)} \qquad \Delta H^{\ominus} = \pu{-92 kJ mol-1}`.
+- **General rule:** a stroked path whose subpaths are horizontal shafts with one
+  barb back from the head is an arrow (`drawnArrow`): one shaft → or ←; two
+  stacked, similar, opposite shafts ⇌ (upper right) or ⇋. It is read as text in
+  a line gap (within one text size of the line; between two row pieces it goes
+  to the nearer, then the left). A row piece ending in an operator (→ ⇌ + =)
+  joins the touching piece after it. A raised o, ° or θ on ΔH/ΔG/ΔS is ⦵; ∆
+  (U+2206) is Δ. A line with letter scripts and no words outside its quantities
+  is whole-line notation (closing quantity as `\pu`). A `\ce` reaction followed
+  on its row by a Δ statement is one notation (`\qquad` between).
+- **Scope checked:** CLI on 8780_w11_qp_1 (only Q26 changed) and 0625_s16_qp_41 (unchanged).
+- **Change:** `drawnArrow`, line fit in `readDrawnGlyphs` (`glyph-identity.js`);
+  `joins` (`mcq-layout.js`); `scriptLineLatex` (`scripts.js`); `spansBefore`,
+  whole-line notation and reaction combine (`mcq-math.js`). glyphs 4 → 5,
+  mcq_layout 6 → 7, mcq_notation 9 → 10.
+- **Not done:** full arrowheads drawn as two barbs, or as filled triangles, are not
+  recognised; the written route does not yet combine a reaction with its ΔH.
+
+### Quantities as \pu notation
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** notation; quantities (both routes)
+- **Source:** Cambridge 8780_w11_qp_1 Q6, Q8, Q14 (debugger intents); user
+  decision 2026-12-19: quantities are mhchem `\pu`, semantic data for AI.
+- **Symptom:** MCQ quantities left as text ("30 µs", "7.2 × 10⁻⁸ C",
+  "3.0 × 10⁸ m s⁻¹"); written units split (`m $\mathrm{s}^{-1}$`).
+- **General rule:** `quantitySpans` in `quantities.js` reads a number (sign
+  attached, digit groups joined, optional "× 10ⁿ") or a bare power of ten,
+  then a unit: an SI or common unit with optional prefix (p n µ m c d k M G) and
+  power; compounds by a slash (any unit) or a space (a powered unit or a word
+  unit, so "3 m A" stays "3 m"). A powered unit alone ("/ m s⁻¹") counts too.
+  Output `\pu{7.2E-8 C}` (capital E prints ×), `\pu{30 \mu s}`, `\pu{36000 m}`.
+  Written route: `inlineQuantities` (italic glyphs stay variables). MCQ:
+  single-line text, multi-line rows and labels (a closing unit of a label with
+  letter scripts: `\Delta H^{\ominus}_{\text{c}}\ /\ \pu{kJ mol-1}`).
+- **Known limits:** a bare integer before a capital unit ("Question 2 A") is
+  read as a quantity; no italic flag in MCQ fonts, so "s²" can be a unit.
+- **Scope checked:** CLI on 8780_w11_qp_1 (Q4, Q5, Q6, Q8, Q14, Q21, Q26, Q28
+  quantities; nothing else) and 0625_s16_qp_41 (18 quantities, no `\mathrm` units left).
+- **Change:** `quantities.js` (new); `inline-math.js`, `mcq-math.js`
+  (written_notation 9 → 10, mcq_notation 8 → 9).
+
+### Chemical equation split at stacked charges
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; notation
+- **Source:** Cambridge 8780_w11_qp_1 Q16 D, Q29, Q30 (debugger intent, run 587)
+- **Symptom:** "The equation 2CrO₄" | "²⁻(aq) + 2H⁺(aq) → Cr₂O₇" | "²⁻(aq) + H₂O(l)
+  represents…": three pieces; only the middle became notation, with ²⁻ left as
+  characters. Q29/Q30 reactions split the same way.
+- **Cause:** MuPDF ends a line where a charge stacks on a subscript (₄²⁻); the
+  row join refused pieces with subscripts and only looked left, while y
+  rounding put the left piece last.
+- **General rule:** touching pieces of one row join in either direction when
+  the left ends in a superscript (no subscripts on either side, protecting
+  nuclide prescripts) or a charge opens right after the left's closing
+  subscript. A piece opening with a superscript continues the symbol before it
+  (no space). A chemical equation (species with optional coefficient, which can
+  be followed by a hair space, subscripts, charge and state, joined by +, with an
+  arrow) inside the row is inline notation; a row that is only the equation is
+  notation. The LaTeX is mhchem via `chemicalLatex` (other session's chemistry.js).
+- **Must not change:** Q6/Q8/Q21 spaces before units; Q10/Q25 nuclides.
+- **Scope checked:** CLI on 8780_w11_qp_1 (only Q16, Q29, Q30 changed by this).
+- **Change:** `joins` in `mcq-layout.js`; multi-line rows, `chemicalEquation`
+  and `rowFragment` in `mcq-math.js` (mcq_layout 5 → 6, mcq_notation 7 → 8).
+- **Not done:** Q30 "HCl + NH₃ → NH₄Cl." (single-line path) now gives
+  `\ce{HCl+ NH3 -> NH4Cl.}`: lost space reads as HCl⁺, full stop inside.
+
+### Text drawn as outlines left a gap
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** glyphs; page text
+- **Source:** Cambridge 8780_w11_qp_1 Q14 (stem and table header)
+- **Symptom:** "standard enthalpy change of combustion, , of the four
+  compounds" and "/ kJ mol⁻¹": ΔH⦵c missing from both.
+- **Expected:** "ΔH⦵c" in the sentence and the column heading, not also in the artwork.
+- **Cause:** an equation object was converted to filled outlines (Δ, H, the
+  plimsoll ring plus a separate bar, c); the text layer holds only padding
+  spaces in a tiny font. No other PDF marker: the paths are CMYK like every
+  pasted figure in the paper.
+- **General rule:** a filled drawing becomes text only when its shape matches a
+  reviewed `path:` entry in `glyph-outlines.js` and it sits in a line's blank
+  part (or within one text size beyond its ends). Letter-height shapes take the
+  line's baseline; smaller ones are scripts. Padding spaces between the drawing
+  and the nearest printed text are dropped. An unread part overlapping a read
+  glyph (the ⦵ bar) belongs to it. Read shapes leave the page's drawings (no
+  figure, table or rule grouping uses them) and figure artwork by paint.
+  Unknown shapes stay drawings. Before this, the stem's ΔH⦵c stretched the
+  table figure up into the stem (196,314,431,458 instead of 196,351,401,458).
+- **Must not change:** cover outlines; other questions in the paper.
+- **Scope checked:** CLI on 8780_w11_qp_1 (only Q14 changed: its text, figure box
+  and the stem now one paragraph; no new diagnostics).
+- **Change:** `pathFingerprint` and `readDrawnGlyphs` in `glyph-identity.js`,
+  called by `mupdf-evidence.js`; drawn paints excluded in `kernel.js`
+  (glyphs 3 → 4).
+- **Labels:** an MCQ figure or table label whose scripts are letters or symbols
+  (no plain-text form) becomes notation via `scriptLineLatex` in `scripts.js`:
+  `\Delta H^{\ominus}_{\text{c}}\ /\ \text{kJ mol}^{-1}`, `M_{\text{r}}`
+  (mcq_notation 4 → 6). A single base letter is a quantity symbol (italic);
+  words, units and script letters (descriptors: the r of Mr) are upright
+  `\text{}`. The fonts carry no italic flag, so this follows the convention,
+  which matches the print here.
+- **Not done:** the stem's inline ΔH⦵c stays flat text; written-route labels
+  unchanged; the pdf.js provider does not read drawn glyphs; other papers not checked.
 
 ## Checking a change
 

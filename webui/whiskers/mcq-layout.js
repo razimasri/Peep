@@ -24,6 +24,47 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// Small raised or lowered spans of a line. MuPDF ends a line after a
+// superscript; subscripted (chemical) rows are left to the reaction rules.
+function scripts(line) {
+  const ink = line.spans.filter((span) => span.text.trim());
+  if (!ink.length) return { endsRaised: false, endsLowered: false, startsRaised: false, lowered: false };
+  const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+    shift = (span) =>
+      span.size < main.size * 0.85
+        ? (span.origin[1] - main.origin[1]) / main.size
+        : 0;
+  return {
+    endsRaised: shift(ink.at(-1)) <= -0.12,
+    endsLowered: shift(ink.at(-1)) >= 0.12,
+    startsRaised: shift(ink[0]) <= -0.12,
+    lowered: ink.some((span) => shift(span) >= 0.12),
+  };
+}
+// An ion charge printed as its own small raised line ("–", "2+") touching the
+// end of a formula line: charge line → formula line.
+function ionCharges(lines, assigned) {
+  const result = new Map();
+  for (const [number, line] of Object.entries(lines)) {
+    if (assigned.has(number) || !/^\d?[+\-–−]$/.test(normalize(line))) continue;
+    const sign = line.spans.find((span) => span.text.trim());
+    const host = Object.entries(lines).find(([other, candidate]) => {
+      if (other === number || assigned.has(other)) return false;
+      const ink = candidate.spans.filter((span) => span.text.trim());
+      if (!ink.length || !/\p{Lu}/u.test(normalize(candidate))) return false;
+      const main = ink.reduce((a, b) => (b.size > a.size ? b : a));
+      return (
+        sign.size < main.size * 0.85 &&
+        sign.origin[1] <= main.origin[1] - main.size * 0.12 &&
+        sign.origin[1] >= main.origin[1] - main.size &&
+        Math.abs(sign.bbox[0] - candidate.bbox[2]) <= main.size * 0.3 &&
+        candidate.bbox[0] < sign.bbox[0]
+      );
+    });
+    if (host) result.set(number, host[0]);
+  }
+  return result;
+}
 export function questionLines(allLines, bounds, marker, raw) {
   const result = {};
   let legalFooter = null;
@@ -157,15 +198,40 @@ export function questionLayout(
     layout.push(...choiceCaptions(figures, lines, markers, assigned));
   layout.push(...keyLegends(lines, assigned, layout));
   let previousStem = null;
+  const rowPieces = [];
+  const contentBottom = Math.max(
+    -Infinity,
+    ...figures.map((figure) => figure.box[3]),
+    ...[...markerLines.keys()].map((number) => lines[number].bbox[3]),
+  );
   const firstLine = Object.values(lines)[0],
     stemLeft = firstLine ? (firstLine.content_box ?? firstLine.bbox)[0] : null;
+  const charges = ionCharges(lines, assigned);
+  const markerSize = Math.max(
+    0,
+    ...[...markerLines.keys()].map((number) => lines[number].spans[0]?.size ?? 0),
+  );
   for (const [number, line] of Object.entries(lines)) {
-    if (assigned.has(number)) continue;
+    if (assigned.has(number) || charges.has(number)) continue;
     let box = line.content_box ?? line.bbox,
       key = markerLines.get(number) ?? null;
-    if (key === null && regular) key = choiceFor(box, markers);
     const text = normalize(line),
       height = box[3] - box[1];
+    // A line in the question-number margin below every figure and choice
+    // ("Space for working") belongs to no choice and labels no figure.
+    const margin =
+      key === null &&
+      stemLeft !== null &&
+      box[0] < stemLeft - height &&
+      box[1] >= contentBottom;
+    if (margin) {
+      layout.push({ kind: "text", box, lines: [number], choice: null, owner: null });
+      continue;
+    }
+    if (key === null && regular) key = choiceFor(box, markers);
+    // A small prescript (the mass number of "¹⁵₇X") rises above its choice row.
+    if (key === null && regular && line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
+      key = choiceFor([box[0], box[3], box[2], box[3]], markers);
     const stemSentence =
       key === null &&
       stemLeft !== null &&
@@ -263,9 +329,47 @@ export function questionLayout(
             table.cells?.some((row) => row[0] === key) &&
             within(table.box, box),
         ) ?? null;
+    // MuPDF ends a line after a superscript ("3.0 × 10⁸" | "m s⁻¹ to"): a piece
+    // touching the text line before it on the same row, in the stem or the
+    // same choice, continues that line.
+    // Two touching pieces of one printed row: the left ends in a superscript
+    // (neither has subscripts, which nuclide prescripts would), or a charge
+    // stacks on the left's closing subscript ("CrO₄" | "²⁻(aq) + …").
+    // A piece ending in an operator ("CO(g) ⇌" | "CH₃OH(g)") continues too.
+    const joins = (left, right) => {
+      const a = scripts(left), b = scripts(right);
+      return (a.endsRaised && !a.lowered && !b.lowered) || (a.endsLowered && b.startsRaised) ||
+        /[→⇌⇋←+=]$/.test(normalize(left));
+    };
+    const edge = (piece, side) =>
+      piece.lines.map((id) => lines[id]).reduce((a, b) =>
+        side === "right" ? (b.bbox[2] > a.bbox[2] ? b : a) : (b.bbox[0] < a.bbox[0] ? b : a));
+    const before =
+      owner === null && !markerLines.has(number)
+        ? rowPieces.find(
+            (piece) =>
+              piece.choice === key &&
+              piece.lines.length &&
+              Math.min(box[3], piece.box[3]) - Math.max(box[1], piece.box[1]) > height * 0.5 &&
+              ((Math.abs(box[0] - piece.box[2]) <= height * 0.3 && joins(edge(piece, "right"), line)) ||
+                (Math.abs(piece.box[0] - box[2]) <= height * 0.3 && joins(line, edge(piece, "left")))),
+          )
+        : null;
+    if (before) {
+      before.box = union([before.box, box]);
+      before.lines.push(number);
+      continue;
+    }
     const block = { kind: "text", box, lines: [number], choice: key, owner };
     layout.push(block);
+    if (owner === null && !markerLines.has(number)) rowPieces.push(block);
     if (key === null && owner === null) previousStem = block;
+  }
+  for (const [charge, host] of charges) {
+    const block = layout.find((other) => other.kind === "text" && other.lines.includes(host));
+    if (!block) continue;
+    block.lines.push(charge);
+    block.box = union([block.box, lines[charge].bbox]);
   }
   linkScaleNotes(
     layout,

@@ -1,6 +1,7 @@
 // Script/chemistry helpers from cambridge_notation.py, store_paper12_math.py,
 // and written_notation.join_raised_powers at 1ba451e.
 import { union } from "./geometry.js";
+import { mhchem } from "./chemistry.js";
 
 const normalDigits = "0123456789+-";
 export const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
@@ -54,19 +55,8 @@ export function scriptLatex(text, symbols, operator) {
     (value) => operator + "{" + translate(value, symbols, normalDigits) + "}",
   );
 }
-export function chemicalLatex(text) {
-  const source = text
-    .replace(/(?<=[A-Za-z)])\d+/g, (value) =>
-      translate(value, normalDigits, subscripts),
-    )
-    .replace(/[A-Za-z]+/g, (word) => "\\mathrm{" + word + "}");
-  return scriptLatex(source, subscripts, "_")
-    .replaceAll("×", "\\times ")
-    .replaceAll("÷", "\\div ")
-    .replaceAll("−", "-")
-    .replaceAll("–", "-")
-    .replaceAll("→", "\\rightarrow ");
-}
+// Chemistry is mhchem (see chemistry.js): digits after a symbol are subscripts there.
+export const chemicalLatex = (text) => mhchem(text);
 export function operatorLatex(text) {
   return text
     .replaceAll("×", "\\times ")
@@ -196,4 +186,37 @@ function joinRaisedPowers(blocks, lines, raw, text) {
     ...blocks.filter((block) => !consumed.has(block)),
   );
   for (const block of consumed) text.delete(block);
+}
+// A line whose scripts are letters or symbols (Mr, ΔH⦵c) has no plain-text
+// form, so it is written as LaTeX: a single base letter is a quantity symbol
+// (italic M, H); words, units and script letters, which are descriptors (the
+// r of Mr, the c of ΔHc), are upright text. Null when every script is digits
+// and signs.
+const symbolLatex = { "Δ": "\\Delta ", "∆": "\\Delta ", "δ": "\\delta ", "⦵": "\\ominus ", "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-" };
+const latexPiece = (text, script = false) =>
+  text
+    .replace(script ? /([A-Za-z]+(?: [A-Za-z]+)*)|( +)|(.)/gu : /([A-Za-z]{2,}(?: [A-Za-z]{2,})*)|( +)|(.)/gu, (_, word, space, char) =>
+      word ? "\\text{" + word + "}" : space ? "\\ " : symbolLatex[char] ?? char);
+export function scriptLineLatex(line) {
+  const spans = line.spans.map((span) => ({ span, text: (span.decoded_text ?? span.text).replace(/\s+/g, " ") })),
+    ink = spans.filter(({ text }) => text.trim());
+  if (!ink.length) return null;
+  const normal = ink.reduce((a, b) => (b.span.size > a.span.size ? b : a)).span;
+  let letters = false, latex = "", base = "";
+  for (const { span, text } of spans) {
+    const shift = normal.origin[1] - span.origin[1];
+    if (text.trim() && span.size < normal.size * 0.85 && Math.abs(shift) >= 1.1) {
+      if (!/^[\d+\-–−]+$/.test(text.trim())) letters = true;
+      // A raised o, ° or θ on ΔH, ΔG or ΔS is the standard-state sign ⦵; a
+      // script attaches to the symbol before it, across padding spaces.
+      const standard = shift > 0 && /^[o°θ⊖⦵]$/.test(text.trim()) && /[Δ∆][HGSU]\s*$/.test(base);
+      latex += latexPiece(base.replace(/\s+$/, "")) + (shift > 0 ? "^{" : "_{") +
+        (standard ? "\\ominus" : latexPiece(text.trim(), true).trim()) + "}";
+      base = /\s$/.test(text) ? " " : "";
+    } else base += text;
+  }
+  latex += latexPiece(base);
+  // "=" is spaced by LaTeX itself.
+  latex = latex.replace(/(?:\\ )*=(?:\\ )*/g, " = ");
+  return letters ? latex.trim().replace(/^(?:\\ )+|(?:\\ ?)+$/g, "").trim() : null;
 }

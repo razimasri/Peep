@@ -11,6 +11,8 @@ Read the actual pages and images. Prioritise the newest supplied syllabus editio
 but do not infer content or assessments in older editions from newer ones.
 Preserve the source wording, mathematical meaning, lists, tables, code indentation,
 scope limits, exceptions and relationships. Do not replace outcomes with summaries.
+Write chemistry (formulas, ions, equations, nuclides) in mhchem LaTeX: \ce{H2SO4},
+\ce{SO4^2-}, \ce{2H2 + O2 -> 2H2O}, \ce{^{16}_{8}O}; never as plain maths.
 Keep notes/guidance/examples distinct from mandatory outcomes, with explicit links.
 Do not treat all material in the right-hand column as Supplement: column meanings
 vary by subject. Preserve continued entries as one logical node with all evidence.

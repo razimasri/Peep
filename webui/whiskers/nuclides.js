@@ -68,13 +68,14 @@ export function* nuclides(glyphs) {
       (/^\d+$/.test(upper) ? superscript(upper) : "^{" + upper + "}") +
       subscript(lower) +
       name;
+    // mhchem isotope notation: \ce{^{16}_{8}O}, \ce{^{4}_{2}$\alpha$}.
     let latex =
-      "{}^{" +
+      "^{" +
       upper +
       "}_{" +
       lower +
       "}" +
-      (name === "α" ? "\\alpha" : "\\mathrm{" + name + "}");
+      (name === "α" ? "$\\alpha$" : name);
     const group = new Set([...mass, ...number, ...symbol]);
     if (charges.length === 1) {
       const sign = charges[0].c === "+" ? "+" : "-";
@@ -82,6 +83,6 @@ export function* nuclides(glyphs) {
       latex += "^{" + sign + "}";
       group.add(charges[0]);
     }
-    yield { group, text, latex };
+    yield { group, text, latex: "\\ce{" + latex + "}" };
   }
 }

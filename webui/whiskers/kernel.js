@@ -1,4 +1,4 @@
-import { registrationMarks } from "./geometry.js";
+import { registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
@@ -245,6 +245,28 @@ export async function reconstructDocument(
             drawings.images.filter((image) => contains(box, image.bbox)),
             tables.filter((table) => contains(box, table.bbox)),
           );
+          // A nuclide printed inside a stem sentence ("An oxygen nucleus, ¹⁶₈O, is")
+          // is typeset in place, as in written papers.
+          const plainText = (block) =>
+            block.lines
+              .map((id) =>
+                result.lines[id].spans
+                  .map((span) => span.decoded_text ?? span.text)
+                  .join("")
+                  .trim(),
+              )
+              .join(" ");
+          const inline = {
+            blocks: new Map([[number, result.blocks]]),
+            text_overrides: new Map(
+              result.blocks
+                .filter((block) => block.kind === "text" && !block.choice && !block.owner)
+                .map((block) => [block, plainText(block)]),
+            ),
+            formulas: new Map(),
+          };
+          joinNuclides(number, data.raw, [inline]);
+          joinInlineRow(result.blocks, inline.text_overrides, inline.formulas);
           const math = mcqExpressions(
             result.blocks,
             result.lines,
@@ -254,7 +276,8 @@ export async function reconstructDocument(
           const text = new Map(
             math.blocks.map((block) => [
               block,
-              math.rendered.get(block)?.text ??
+              (inline.formulas.has(block) ? inline.text_overrides.get(block) : null) ??
+                math.rendered.get(block)?.text ??
                 block.lines
                   .map((id, index) => {
                     const line = result.lines[id],
@@ -279,16 +302,25 @@ export async function reconstructDocument(
                   .join(""),
             ]),
           );
+          const formulas = new Map([
+            ...[...math.rendered]
+              .filter(([, value]) => value.formulas)
+              .map(([block, value]) => [block, value.formulas]),
+            ...inline.formulas,
+          ]);
+          // Wrapped lines of the stem, or of one choice, read as one paragraph.
+          for (const choice of new Set(math.blocks.map((block) => block.choice ?? null)))
+            joinParagraphs(number, result.lines, [{
+              blocks: new Map([[number, math.blocks.filter((block) => (block.choice ?? null) === choice)]]),
+              text_overrides: text,
+              formulas,
+            }]);
+          const blocks = math.blocks.filter((block) => text.has(block));
           layouts.push({
-            blocks: math.blocks,
+            blocks,
             lines: result.lines,
             text,
-            formulas: new Map(
-              [...math.rendered].map(([block, value]) => [
-                block,
-                value.formulas,
-              ]),
-            ),
+            formulas,
             excluded: [],
           });
           questions.push({
@@ -297,24 +329,28 @@ export async function reconstructDocument(
             box,
             marker_box: [...marker.bbox],
             choices: result.markers,
-            blocks: math.blocks,
+            blocks,
           });
         }
       }
       // Every glyph is shown once: text that became a block, of any kind or
       // owner, is left out of every figure captured on this page.
-      const textGlyphs = layouts.flatMap((layout) =>
+      const shown = layouts.flatMap((layout) =>
         layout.blocks
           .filter((block) => !artworkKinds.includes(block.kind))
           .flatMap((block) => block.lines)
-          .flatMap((id) => data.raw?.[id] ?? [])
-          // A glyph text cannot show (unmapped symbol fonts decode to control
-          // or private-use codes) stays in the artwork until it is decoded.
-          .filter(
-            (glyph) => glyph.c.trim() && !/[\p{Cc}\p{Co}\uFFFD]/u.test(glyph.c),
-          )
-          .map((glyph) => [glyph.origin[0], glyph.origin[1]]),
+          .flatMap((id) => data.raw?.[id] ?? []),
       );
+      // Text read from drawn outlines leaves by paint, not glyph origin.
+      const drawnPaints = shown.flatMap((glyph) => glyph.paints ?? []);
+      const textGlyphs = shown
+        .filter((glyph) => !glyph.paints)
+        // A glyph text cannot show (unmapped symbol fonts decode to control
+        // or private-use codes) stays in the artwork until it is decoded.
+        .filter(
+          (glyph) => glyph.c.trim() && !/[\p{Cc}\p{Co}\uFFFD]/u.test(glyph.c),
+        )
+        .map((glyph) => [glyph.origin[0], glyph.origin[1]]);
       for (const layout of layouts) {
         for (const block of layout.blocks) {
           block.text = layout.text.get(block) ?? "";
@@ -336,6 +372,7 @@ export async function reconstructDocument(
                     ...new Set([
                       ...layout.excluded,
                       ...(block.excluded_paints ?? []),
+                      ...drawnPaints,
                     ]),
                   ],
                   excludedGlyphs: textGlyphs,
@@ -431,4 +468,46 @@ export async function reconstructDocument(
         : "artwork assets",
     ],
   };
+}
+
+// Pieces of one printed stem row around an inline formula read as one line:
+// "An oxygen nucleus," + "¹⁶₈O," + "is subjected to …".
+function joinInlineRow(blocks, text, formulas) {
+  const pieces = () =>
+    blocks.filter((block) => text.has(block) && !block.choice && !block.owner);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const left of pieces()) {
+      const size = left.box[3] - left.box[1];
+      const right = pieces().find(
+        (other) =>
+          other !== left &&
+          (formulas.has(left) || formulas.has(other)) &&
+          other.box[0] >= left.box[2] - size * 0.2 &&
+          other.box[0] - left.box[2] <= size * 0.6 &&
+          Math.min(left.box[3], other.box[3]) - Math.max(left.box[1], other.box[1]) > size * 0.5,
+      );
+      if (!right) continue;
+      const before = text.get(left).trimEnd() + " ",
+        value = text.get(right).trimStart(),
+        offset = Array.from(before).length;
+      text.set(left, before + value);
+      const spans = [
+        ...(formulas.get(left) ?? []),
+        ...(formulas.get(right) ?? []).map((span) => ({
+          ...span,
+          start: span.start + offset - (Array.from(text.get(right)).length - Array.from(value).length),
+          end: span.end + offset - (Array.from(text.get(right)).length - Array.from(value).length),
+        })),
+      ];
+      if (spans.length) formulas.set(left, spans);
+      left.lines = [...left.lines, ...right.lines];
+      left.box = union([left.box, right.box]);
+      blocks.splice(blocks.indexOf(right), 1);
+      text.delete(right);
+      formulas.delete(right);
+      changed = true;
+      break;
+    }
+  }
 }

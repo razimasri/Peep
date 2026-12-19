@@ -81,8 +81,9 @@ export function revertActivation(db, proof) {
 }
 
 // Keep one version back. Call on a private image holding a validated candidate,
-// before activation: each question retains its candidate and the revision it
-// replaces. Older content, and regions and figures only it used, are removed;
+// before activation: each question retains its candidate, the revision it
+// replaces and any base of saved human corrections. Older content, and regions
+// and figures only it used, are removed;
 // extraction_run rows stay as the record of what ran. The caller has already
 // held papers with approved, annotated, derived or scheme-linked revisions.
 // Returns the paths of figure files the library no longer refers to; the host
@@ -92,8 +93,9 @@ export function pruneRevisions(db, proof) {
   // The caller runs foreign_key_check on the complete image before saving it.
   db.run("PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   db.run("CREATE TEMP TABLE old_revision(id INTEGER PRIMARY KEY)");
+  const keepBases = hasCorrections(db) ? " AND " + KEEP_CORRECTION_BASES : "";
   for (const link of proof.revisions)
-    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?)",
+    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?)" + keepBases,
       [link.questionId, link.candidateRevisionId, link.previousRevisionId]);
   let figures = [];
   if (rows(db, "SELECT 1 FROM old_revision LIMIT 1").length) {
@@ -147,7 +149,21 @@ export function pruneRevisions(db, proof) {
   return figures;
 }
 
-// retained: the replaced revisions, the only earlier content an activated image keeps.
+// The revisions a person's saved debugger corrections were made against. The
+// corrections are a diff over that base, so it is kept with them and
+// re-extraction is never blocked by them (schema/native-formats.md, D1).
+const KEEP_CORRECTION_BASES = `id NOT IN (SELECT question_revision_id FROM human_correction
+  WHERE question_revision_id IS NOT NULL)`;
+const hasCorrections = db => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_correction'").length > 0;
+function correctionBases(db, paperId) {
+  if (!hasCorrections(db)) return [];
+  return rows(db, `SELECT DISTINCT h.question_revision_id AS id FROM human_correction h
+    JOIN question_revision r ON r.id=h.question_revision_id JOIN question q ON q.id=r.question_id
+    WHERE q.paper_id=?`, [paperId]).map(row => row.id);
+}
+
+// retained: the replaced revisions and correction bases, the only earlier
+// content an activated image keeps.
 function revisionHistory(db, target, excludedRun, retained) {
   const revisions = rows(db, `SELECT r.* FROM question_revision r JOIN question q ON q.id=r.question_id
     WHERE q.paper_id=? AND r.extraction_run_id IS NOT ? ORDER BY r.id`, [target.paperId, excludedRun])
@@ -177,7 +193,8 @@ export function revisionBaseline(db, source) {
   return {
     target,
     runIds: new Set(rows(db, "SELECT id FROM extraction_run").map(row => row.id)),
-    history: revisionHistory(db, target, null, new Set(target.questions.map(q => q.previous))),
+    history: revisionHistory(db, target, null,
+      new Set([...target.questions.map(q => q.previous), ...correctionBases(db, target.paperId)])),
   };
 }
 

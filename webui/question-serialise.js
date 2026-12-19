@@ -1,0 +1,128 @@
+// One question as an explainer or remixer LLM should read it: what is printed,
+// how Peep reads it in native formats, and the source evidence, kept apart.
+// Pictures are evidence; a figure with no structured reading is listed under
+// "unrepresented" so a reader knows to look at it. Read-only and transient:
+// the envelope is never stored. Contract: schema/native-formats.md §10.
+import { FORMATS, inlineFormat } from "./native/formats.js";
+
+const RESPONSE_FORMS = { dotted: "line", box: "box" };
+
+const evidence = (regions = []) => regions.map(({ document, page, box }) =>
+  ({ document, page: page + 1, box: box.map(value => Math.round(value * 10) / 10) }));
+
+// Notation spans over the printed text, in code points as stored.
+function spans(block) {
+  return (block.math_spans ?? []).map(([start, end, latex]) => ({
+    chars: [start, end], format: inlineFormat(latex), value: latex,
+    printed: Array.from(block.printed ?? "").slice(start, end).join(""),
+  }));
+}
+
+function textItem(block, type = "text") {
+  const item = { type, printed: block.printed ?? "" };
+  const found = spans(block);
+  if (found.length) item.notation = found;
+  if (block.regions?.length) item.evidence = evidence(block.regions);
+  return item;
+}
+
+function blockItem(block, blocks, unrepresented) {
+  if (block.kind === "table" && block.table) {
+    const item = { type: "table", format: "table", cells: block.table.cells };
+    if (Array.isArray(block.table.header_rows) && block.table.header_rows.length) item.header_rows = block.table.header_rows;
+    if (block.regions?.length) item.evidence = evidence(block.regions);
+    return item;
+  }
+  if (block.kind === "response_space") {
+    const item = { type: "response", format: "response", form: RESPONSE_FORMS[block.response_shape] ?? "unknown" };
+    if (block.printed) item.printed = block.printed;
+    if (block.regions?.length) item.evidence = evidence(block.regions);
+    return item;
+  }
+  if (block.asset) {
+    const item = { type: "figure", kind: block.kind, format: "picture", picture: block.asset.path };
+    for (const component of block.components ?? []) {
+      const owned = blocks.get(component.block_id);
+      if (!owned || !["label", "caption"].includes(component.kind)) continue;
+      const entry = textItem(owned, component.kind);
+      delete entry.type;
+      (item[component.kind === "label" ? "labels" : "captions"] ??= []).push(entry);
+    }
+    if (block.regions?.length) item.evidence = evidence(block.regions);
+    unrepresented.push({ kind: "picture_only", figure: block.asset.path,
+      note: "No structured reading of this figure yet; look at the picture or the original." });
+    return item;
+  }
+  if (block.kind === "equation") return textItem(block, "equation");
+  if (block.kind === "reference") return textItem(block, "reference");
+  return textItem(block);
+}
+
+function contentOf(list, blocks, owned, unrepresented) {
+  return list.filter(block => !owned.has(block.id)).map(block => blockItem(block, blocks, unrepresented));
+}
+
+function partItem(part, blocks, owned, unrepresented) {
+  const item = { path: part.path || "", label: part.label ?? null };
+  if (part.marks != null) item.marks = part.marks;
+  item.content = contentOf(part.blocks, blocks, owned, unrepresented);
+  if (part.choices.length)
+    item.choices = part.choices.map(choice => ({
+      label: choice.label, content: contentOf(choice.blocks, blocks, owned, unrepresented),
+    }));
+  if (part.parts.length) item.parts = part.parts.map(child => partItem(child, blocks, owned, unrepresented));
+  return item;
+}
+
+// question: the explorer entry; detail: readQuestion's result for the shown
+// revision; chosen: the interpretation shown; versions: all interpretations.
+// papers: printed paper names, as the explorer shows them.
+export function serialiseQuestion({ question, detail, chosen = null, versions = [], papers = [] }) {
+  const blocks = new Map();
+  const collect = parts => parts.forEach(part => {
+    [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)].forEach(block => blocks.set(block.id, block));
+    collect(part.parts);
+  });
+  collect(detail.parts ?? []);
+  // Labels and captions are written with the figure that owns them.
+  const owned = new Set([...blocks.values()].flatMap(block => block.asset
+    ? (block.components ?? []).filter(c => ["label", "caption"].includes(c.kind) && blocks.has(c.block_id)).map(c => c.block_id)
+    : []));
+  const unrepresented = [];
+  const producer = chosen?.kind ?? "peep";
+  const interpretation = { producer, revision: chosen?.revision ?? question.revision ?? null };
+  if (chosen?.at) interpretation.saved_at = chosen.at;
+  if (detail.run) {
+    let configuration = {};
+    try { configuration = JSON.parse(detail.run.configuration_json ?? "{}"); } catch { /* Legacy run. */ }
+    let components = {};
+    try { components = JSON.parse(detail.run.components_json ?? "{}"); } catch { /* Legacy run. */ }
+    // A Human view shows corrections over a base revision: the run is the base's.
+    interpretation[producer === "human" ? "base_run" : "run"] = { id: detail.run.id, engine: configuration.engine ?? "unknown",
+      engine_revision: configuration.engine_revision ?? null,
+      components: Object.fromEntries(Object.entries(components).map(([name, value]) => [name, value?.version ?? null])) };
+  }
+  const envelope = {
+    peep_question: 1,
+    conventions: {
+      document: "schema/native-formats.md",
+      printed: "printed is the paper's own text, never corrected; deliberate errors stay as printed",
+      formats: Object.fromEntries(Object.entries(FORMATS).filter(([, f]) => f.status === "active")
+        .map(([id, f]) => [id, { version: f.version, content: f.content }])),
+    },
+    interpretation,
+    source: { papers, page: detail.page ?? null },
+    question: question.label ?? null,
+    section: question.section ?? null,
+    parts: (detail.parts ?? []).map(part => partItem(part, blocks, owned, unrepresented)),
+  };
+  if (producer === "human") {
+    // A person's corrections are hints over the base revision, not a finished reading.
+    envelope.human_hints = { base_revision: chosen.revision, report: chosen.report ?? "" };
+  }
+  if (detail.answers?.length) envelope.mark_scheme = detail.answers;
+  envelope.unrepresented = unrepresented;
+  envelope.alternatives = versions.filter(version => version !== chosen)
+    .map(({ kind, revision, at }) => ({ producer: kind, revision, saved_at: at ?? null }));
+  return envelope;
+}

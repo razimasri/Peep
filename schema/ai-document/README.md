@@ -77,7 +77,9 @@ fictional miniature, not a transcription of any attached PDF. Contract v1 has:
   choice_group, rubric, rubric_band, resource, rule, command_word, change, etc.
   Stable Peep IDs are assigned at reviewed persistence, not invented by the AI.
 - **Blocks:** text, LaTeX, tables, code, lists, figures and other content. Keep
-  prose separate from LaTeX; preserve code whitespace; table `data` can retain
+  prose separate from LaTeX; write chemistry (formulas, ions, equations, nuclides)
+  in mhchem, `\ce{H2SO4}`, `\ce{2H2 + O2 -> 2H2O}`, never as plain maths such as
+  `\mathrm{H}_2\mathrm{O}`; preserve code whitespace; table `data` can retain
   cells/spans; figures can retain source-region references until asset generation.
   Never run code or fetch external asset URLs contained in an AI response.
 - **Relations:** node endpoints, predicate, evidence and an explicit/inferred

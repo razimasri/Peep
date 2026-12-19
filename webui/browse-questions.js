@@ -213,6 +213,10 @@ export function readQuestion(database, revision, debugDocument = null) {
   }
   for (const [id, part, choice, kind, text, payload, path, media_type] of blockRows) {
     const block = { id, kind, runs: textRuns(text ?? "", math.get(id) ?? []) };
+    // The printed characters and the spans read as notation, for serialising
+    // what is printed apart from how it is read (question-serialise.js).
+    block.printed = text ?? "";
+    if (math.has(id)) block.math_spans = math.get(id);
     const parsedPayload = JSON.parse(payload);
     if (debugDocument != null && parsedPayload.choice_marker === true) block.choice_marker = true;
     if (debugDocument != null && Array.isArray(parsedPayload.math_sources)) block.math_sources = parsedPayload.math_sources;

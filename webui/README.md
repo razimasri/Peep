@@ -27,7 +27,7 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.2 uses JavaScript on all hosts. Sources and Catalogue expose
+Alpha 0.3 uses JavaScript on all hosts. Sources and Catalogue expose
 **Re-extract**, which replaces the saved extraction in one step and then offers
 **Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
@@ -96,6 +96,20 @@ rest of the interface unchanged. Serif text uses STIX Two Text, mathematics uses
 STIX Two Math, and programming and pseudocode use Nimbus Mono PS. Automatic
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
+
+When a question has more than one reading, the **Peep / LLM / Human** switch
+chooses between them. It opens the LLM reading first, then Peep's. Human is a
+person's debugger corrections shown over the revision they were made against.
+Each alternative is tinted more strongly the newer it is than the reading
+shown. **Copy for LLM** copies the shown reading as structured data:
+- printed text;
+- notation in its native format;
+- tables and answer spaces;
+- figures with their labels;
+- source evidence;
+- a list of figures that exist only as pictures.
+
+See [native formats](../schema/native-formats.md).
 
 The open library's grouping, expanded branches, scope, search, selected question and
 panel preferences are kept during workspace navigation. With a directly opened library,

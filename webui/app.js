@@ -7,9 +7,10 @@ import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
+import { serialiseQuestion } from "./question-serialise.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
-import { manageSavedBank, findOriginal } from "./peep-folders.js";
+import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
@@ -189,6 +190,13 @@ function openOriginal(file, page, download, view = null) {
   else window.open(url, "_blank");
 }
 
+// The saved part chosen in the main view's part selector, or null for the whole question.
+function focusedPartId() {
+  let items = questionDetail?.detail?.parts, part = null;
+  for (const index of focusedPart.split("/").slice(1)) { part = items?.[Number(index)]; items = part?.parts; }
+  return part?.id ?? null;
+}
+
 function debuggerOverlayControl(source, question, originalPage) {
   const bank = saved;
   // Mark schemes open in the same debugger with the scheme role set, read live
@@ -220,9 +228,13 @@ function debuggerOverlayControl(source, question, originalPage) {
       if (!file) throw new Error("Original unavailable.");
       return file;
     })();
-    let inspection;
+    let inspection, correctionsSaved = false;
     dialog.addEventListener("close", () => {
-      inspection?.close();
+      inspection?.close().then(saved => {
+        if (saved) notify("Debugger corrections saved to the library.");
+        // Saved corrections add a Human version: show its toggle on the open question.
+        if ((saved || correctionsSaved) && questionDetail?.question) void preview(questionDetail.question);
+      }, error => notify("Could not save debugger corrections: " + error.message));
       dialog.remove();
       control.disabled = false;
     }, { once: true });
@@ -250,9 +262,11 @@ function debuggerOverlayControl(source, question, originalPage) {
       const revision = await bank.readDebugRevision(source.id, question.revision);
       if (!dialog.open) return;
       inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
+        startPart: focusedPartId(),
         saveCorrections: async record => {
           const { publishHumanCorrection } = await import("./library-storage.js");
           await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
+          correctionsSaved = true;
         } });
       header.insertBefore(inspection.developerSwitch, close);
       body.append(inspection.panel);
@@ -344,6 +358,54 @@ function sourceControl(source, page = null, question = null) {
   wrap.append(check, state);
   const debug = debuggerOverlayControl(source, question, page);
   if (debug) wrap.append(debug);
+  return wrap;
+}
+
+// Look for this paper's mark scheme in the library's import/ and repository
+// folders by the Cambridge name (…_qp_… → …_ms_…) and send it through the import
+// review, which catalogues and links it. Web discovery waits for an LLM route.
+function schemeFinder(papers) {
+  const names = [...new Set(papers.map((paper) => paper.name).filter((name) => /_qp_/i.test(name))
+    .map((name) => name.replace(/_qp_/i, "_ms_").toLowerCase()))];
+  const bank = saved;
+  if (!names.length || !bank) return null;
+  const wrap = element("div", "", "source-link actions-inline");
+  const state = element("span", "", "muted");
+  state.setAttribute("role", "status");
+  const label = "Find the mark scheme in import or repository";
+  const find = button("", async () => {
+    find.disabled = true;
+    state.textContent = "Looking in import and repository…";
+    try {
+      const wanted = (file) => names.includes(file.name.toLowerCase());
+      let found = null, inImport = false;
+      if (bank.handle) {
+        for await (const { path, file } of importEntries(bank)) if (wanted(file)) { found = { path, file }; inImport = true; break; }
+      }
+      const other = !found && bank.pdfs.find(wanted);
+      if (other) found = { path: other.webkitRelativePath || other.name, file: other };
+      if (!found) { state.textContent = `No ${names.join(" or ")} in import or repository.`; return; }
+      if (bank !== saved) return;
+      const hash = await digest(found.file);
+      if (documents.some((source) => source.sha256 === hash)) {
+        state.textContent = `${found.path} is already catalogued but is not linked to this paper. Check its identity in the catalogue.`;
+        return;
+      }
+      if (!bank.handle) { state.textContent = `Found ${found.path}. Open the library folder with write access to import it.`; return; }
+      if (intake.isBusy()) { state.textContent = `Found ${found.path}. Try again when the current import finishes.`; return; }
+      state.textContent = `Found ${found.path}. Sent to the import review; it is linked once imported.`;
+      await intake.review(found.file, inImport);
+    } catch (error) {
+      state.textContent = `Could not search for the mark scheme. ${error.message}`;
+    } finally {
+      find.disabled = false;
+    }
+  });
+  find.replaceChildren(icon(["M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13", "M15.5 15.5L20 20"]));
+  find.className = "icon-button source-open-button";
+  find.setAttribute("aria-label", label);
+  find.title = label;
+  wrap.append(find, state);
   return wrap;
 }
 
@@ -601,19 +663,97 @@ function renderPartControls(parts) {
 
 let imageURLs = [];
 let observedQuestionFont = null;
-// The interpretation chosen per question: Peep's, an LLM's or a person's. Newest by default.
+// The interpretation chosen per question: Peep's, an LLM's or a person's. The
+// default order is LLM, Peep, Human. Each alternative is tinted more strongly
+// the newer it is than the one shown, and fades the older it is.
 const shownVersion = new Map();
 const VERSION_NAMES = { peep: "Peep", llm: "LLM", human: "Human" };
+const savedTime = at => Date.parse(String(at ?? "").replace(" ", "T") + (/[zZ]|[+-]\d\d:?\d\d$/.test(at ?? "") ? "" : "Z"));
 function renderVersions(question, versions, chosen) {
   const bar = $("question-versions");
   bar.hidden = versions.length < 2;
+  const shownAt = savedTime(chosen?.at);
   bar.replaceChildren(...versions.map(version => {
     const choice = button(VERSION_NAMES[version.kind], () => { shownVersion.set(question.key, version.kind); void preview(question); });
     choice.setAttribute("aria-pressed", String(version === chosen));
-    choice.title = (version.kind === "human" ? "Corrections saved from the debugger " : "Saved ") + (version.at ?? "");
+    let age = "";
+    const at = savedTime(version.at);
+    if (version !== chosen && Number.isFinite(at) && Number.isFinite(shownAt)) {
+      const days = (at - shownAt) / 864e5;
+      // Same day, a week, a month or more on a log scale.
+      const scale = Math.min(1, Math.log10(1 + Math.abs(days)) / Math.log10(31));
+      choice.style.setProperty("--recency", String(days >= 0 ? 0.45 + 0.55 * scale : 0.45 - 0.35 * scale));
+      choice.classList.add("version-alternative");
+      age = days >= 0 ? "newer than the version shown" : "older than the version shown";
+      choice.setAttribute("aria-label", `${VERSION_NAMES[version.kind]}, ${age}`);
+    }
+    choice.title = [(version.kind === "human" ? "Corrections saved from the debugger " : "Saved ") + (version.at ?? ""), age]
+      .filter(Boolean).join(" · ");
     return choice;
   }));
 }
+// The shown interpretation as structured data for an LLM (schema/native-formats.md).
+$("question-copy-llm").addEventListener("click", async () => {
+  const shown = questionDetail;
+  if (!shown?.detail?.parts?.length) return;
+  const control = $("question-copy-llm");
+  const envelope = serialiseQuestion({ ...shown,
+    papers: shown.question.entries.map(({ paper }) => paperLabel(paper)) });
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(envelope, null, 2));
+    control.textContent = "Copied";
+  } catch (error) {
+    control.textContent = "Copy failed";
+    control.title = error.message;
+  }
+  setTimeout(() => { control.textContent = "Copy for LLM"; }, 1500);
+});
+// The question as shown, as portable HTML: blob-backed figures become data
+// URLs so the paste does not depend on this tab; MathML keeps its TeX.
+$("question-copy-html").addEventListener("click", async () => {
+  const control = $("question-copy-html");
+  const source = $("question-content");
+  if (!questionDetail?.detail?.parts?.length) return;
+  try {
+    const copy = source.cloneNode(true);
+    const asData = async url => {
+      const blob = await (await fetch(url)).blob();
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    };
+    for (const img of copy.querySelectorAll("img[src^='blob:']")) img.src = await asData(img.src);
+    for (const image of copy.querySelectorAll("image[href^='blob:']")) image.setAttribute("href", await asData(image.getAttribute("href")));
+    copy.querySelectorAll("figcaption").forEach(caption => { if (/^Loading figure/.test(caption.textContent)) caption.remove(); });
+    // KaTeX's HTML layout needs its stylesheet; a paste keeps the MathML only.
+    copy.querySelectorAll(".katex-html").forEach(layout => layout.remove());
+    copy.querySelectorAll(".katex-mathml").forEach(wrapper => wrapper.replaceWith(...wrapper.childNodes));
+    // Plain text writes formulas as their LaTeX, as text selection copy does.
+    const plain = source.cloneNode(true);
+    plain.querySelectorAll(".math[data-latex]").forEach(formula => formula.replaceWith(
+      formula.hasAttribute("data-display") ? `\n$$${formula.dataset.latex}$$\n` : `$${formula.dataset.latex}$`));
+    plain.setAttribute("aria-hidden", "true");
+    plain.style.cssText = "position:fixed;left:-10000px;top:0;white-space:pre-wrap";
+    document.body.append(plain);
+    const text = plain.innerText.trim();
+    plain.remove();
+    const wrapper = element("article");
+    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...copy.childNodes);
+    const html = wrapper.outerHTML;
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], { type: "text/html" }),
+      "text/plain": new Blob([text], { type: "text/plain" }),
+    })]);
+    control.textContent = "Copied";
+  } catch (error) {
+    control.textContent = "Copy failed";
+    control.title = error.message;
+  }
+  setTimeout(() => { control.textContent = "Copy HTML"; }, 1500);
+});
 const previewFontReferences = new Map();
 function previewReferences(placements) {
   const key = JSON.stringify(placements);
@@ -649,6 +789,7 @@ function clearPreview() {
   $("question-paper").textContent = "";
   $("question-section").hidden = true;
   $("question-versions").hidden = true;
+  $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
   $("material-content").replaceChildren(element("p", "Select a question to see related material.", "muted"));
@@ -689,6 +830,7 @@ async function preview(question) {
   content.replaceChildren();
   $("question-parts").replaceChildren();
   $("question-versions").hidden = true;
+  $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   try {
     const bank = saved;
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
@@ -704,7 +846,8 @@ async function preview(question) {
       notes.append(element("summary", "Human corrections to Peep's extraction of this paper"), element("pre", chosen.report));
       content.append(notes);
     }
-    questionDetail = { question, detail };
+    questionDetail = { question, detail, chosen, versions };
+    $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {
         const file = await bank.files.repositoryFile(path);
@@ -808,6 +951,10 @@ function renderMaterial() {
       : schemes.length ? "A source is available. Its answers have yet to be extracted for this question."
       : "No mark scheme is linked to this paper.";
     panel.append(element("p", message, "muted"));
+  }
+  if (!schemes.length) {
+    const finder = schemeFinder(documents.filter((source) => source.kind === "question_paper" && associated(source)));
+    if (finder) panel.append(finder);
   }
   showSources(schemes, null, false, question);
 }

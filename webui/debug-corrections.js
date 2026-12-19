@@ -4,6 +4,7 @@ import { mathsReassignment } from "./maths-reassignment.js";
 import { explodeView } from "./debug-explode.js";
 import { svgLiteEditor, svgParts } from "./debug-svg.js";
 import { mathElement } from "./math.js";
+import { svgPreview } from "./debug-svg.js";
 import { button, digest, element } from "./ui.js";
 import { registrationMarks } from "./whiskers/geometry.js";
 
@@ -116,7 +117,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const describe = (o, s) => [(s.roles ?? []).join("+") || o.source, ref(o.id), quote(words(o)),
       s.group ? "group " + quote(s.group) : "", s.owner ? "→ " + ref(s.owner) : "",
       s.inclusion === "exclude" ? "EXCLUDE" : s.inclusion === "include" ? "include" : "",
-      s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
+      s.chemistry ? "⚛" : "", s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
     const sections = new Map();
     const add = (pageIndex, id, lines) => {
       const key = (pageIndex + 1) + "\u0000" + part(id);
@@ -129,13 +130,16 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const o = objects.get(id);
       if (!o) continue;
       const before = o.initial, after = state(o), lines = [];
-      const changed = ["roles","group","owner","inclusion","latex","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      const changed = ["roles","group","owner","inclusion","latex","chemistry","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
       if (changed.length && !(grouped.has(id) && changed.every(k => k === "group"))) {
         lines.push("- " + describe(o, before), "+ " + describe(o, after) +
           (expected.box ? "  box " + expected.box.map(n).join(",") : ""));
       }
       for (const leak of expected.textLeaks ?? [])
         lines.push("! " + ref(id) + " leaks text " + quote(leak.text) + " @" + leak.box.map(n).join(",") + " belongs to " + ref(leak.belongsTo));
+      // A hand-written SVG: short ones inline, long ones left to the corrections record.
+      if (expected.svg) lines.push("  " + ref(id) + " svg rewritten by hand: " + (expected.svg.length <= 3000
+        ? expected.svg.replace(/\s+/g, " ") : expected.svg.length + " characters (full text in the saved corrections)"));
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
       if (lines.length) add(o.pageIndex, id, lines);
     }
@@ -150,7 +154,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     }).map(words).join(" ");
     for (const op of [...merges.values(), ...structures.values()]) {
       const line = op.result.summary ? op.sourceObjectIds.map(ref).join(" + ") + " " + op.result.summary : op.type === "nest" ? named(op.sourceObjectIds) + " inside " + named(op.result.within) :
-        op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → $" + op.result.latex + "$" :
+        op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → " + (op.result.chemistry ? "⚛ " : "") + "$" + op.result.latex + "$" :
           op.result.text ? " → " + quote(op.result.text) : op.type === "combine" ? " → " + quote(reading(op.sourceObjectIds)) : "");
       add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + line]);
     }
@@ -164,6 +168,9 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       roleSetting.legend,
       "# tie = words that must stay together in order. nest A inside B = A belongs within B: maths inside a sentence, or a prompt or unit",
       "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
+      "# ⚛ = chemistry: Peep writes it in mhchem, \\ce{H2SO4}, \\ce{SO4^2-}, \\ce{2H2 + O2 -> 2H2O}, \\ce{^{16}_{8}O}. Human LaTeX is a hint: under ⚛,",
+      "# plain maths such as H_2O is shorthand for \\ce{H2O}, so convert it, never copy it. Assume a lazy or incomplete hint, not an",
+      "# unusual convention; only the human's note can say otherwise.",
       "source: " + id.filename + "  sha256 " + id.sha256,
       ...(revision ? ["run: " + revision.run?.id + " · " + (revision.run?.importer_name ?? "") + " (covers every question corrected in this session)"] : []),
     ];
@@ -458,7 +465,12 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         rationale: o => state(o).rationale,
         roleOf: o => state(o).roles[0] ?? o.source,
         roleNames: new Map([...roles].filter(([key]) => !["part","image","path"].includes(key))),
-        places: where, nameOf: plain, groupName, pictureParts,
+        places: where, nameOf: plain, groupName, pictureParts, mathElement, svgPreview,
+        svgOf: o => pictureParts(o, true) ? (state(o).svg ? Promise.resolve(state(o).svg) : readAsset(o.original.asset.path).then(file => {
+          if (!file) throw new Error("the picture file is missing from the library");
+          return typeof file.text === "function" ? file.text() : new TextDecoder().decode(file);
+        })) : null,
+        latexOf: o => state(o).latex ?? o.original?.latex ?? o.original?.formulas?.[0]?.latex ?? "",
         apply: final => applyIslands(final, region) }); }
       catch (error) { console.error(error); hint.textContent = "Could not open the islands view: " + error.message; }
     },
@@ -543,8 +555,19 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     })().catch(error => { pictureCache.delete(o.id); throw error; }));
     return pictureCache.get(o.id);
   }
-  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), pictures = [], involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
     for (const { figure, result } of pictures) recordPicture(figure, result);
+    // Several pieces read as one expression: one maths object with this LaTeX.
+    for (const { objects, latex, chemistry } of latexes.filter(entry => entry.objects.length > 1)) {
+      const sources = objects.map(o => o.id), same = ids => ids.length === sources.length && ids.every(id => sources.includes(id));
+      const previous = [...merges.values()].find(op => op.type === "merge-as-latex" && same(op.sourceObjectIds));
+      const id = previous?.result.id ?? "maths:" + crypto.randomUUID();
+      const operation = { type: "merge-as-latex", sourceObjectIds: sources,
+        result: { id, pageIndex: page, kind: "latex", roles: ["notation"], latex, ...(chemistry ? { chemistry: true } : {}), box: union(objects.map(region)) } };
+      undoStack.push(() => previous ? merges.set(id, previous) : merges.delete(id));
+      merges.set(id, operation);
+      history.push({ action: "merge-as-latex", operation });
+    }
     const ids = new Set(involved.map(o => o.id));
     const touched = [...structures.values()].filter(op => op.sourceObjectIds.some(id => ids.has(id)));
     const changes = [], added = [];
@@ -579,6 +602,10 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         ({ glyphId: glyph.id, text: glyph.label, box: region(glyph), belongsTo: label.id })) }]);
     for (const [o, text] of notes)
       if (text !== (state(o).rationale ?? "")) changes.push([o.id, { rationale: text }]);
+    for (const [o, svg] of svgs) if (svg !== (state(o).svg ?? "")) changes.push([o.id, { svg }]);
+    for (const { objects: [o], latex, chemistry } of latexes.filter(entry => entry.objects.length === 1))
+      if (latex !== (state(o).latex ?? o.original?.latex ?? "") || chemistry !== !!state(o).chemistry)
+        changes.push([o.id, { latex, chemistry, roles: ["notation"] }]);
     for (const members of joins) {
       const tie = members.every(o => o.source === "word");
       if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.
@@ -586,7 +613,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         result: { ...(tie ? { text: members.map(o => o.label).join(" ") } : {}), id: "join:" + crypto.randomUUID(), pageIndex: page, box: union(members.map(region)) } });
     }
     const signature = ops => ops.map(op => op.type + op.sourceObjectIds).sort().join("|");
-    if (!changes.length && signature(touched) === signature(added)) return;
+    if (!changes.length && signature(touched) === signature(added)) { if (latexes.some(e => e.objects.length > 1)) changed(); return; }
     const previous = changes.map(([id]) => [id, corrections.get(id)]);
     undoStack.push(() => {
       for (const [id, record] of previous) record ? corrections.set(id, record) : corrections.delete(id);
@@ -897,22 +924,22 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     } catch (error) {
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }
+    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
+      error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
   });
   // Kept in the library as the human reading of this paper: evidence of
   // extraction pain points for later extraction. Changes no question revision.
-  const save = button("Save to library", async () => {
-    save.disabled = true;
-    copyStatus.textContent = "Saving corrections…";
-    try {
-      sourceIdentity = await identity; update();
-      await saveCorrections({ session: store.session, run: revision?.run?.id ?? null,
-        revision: revision?.revision ?? null, report: brief(), corrections: payload(false) });
-      copyStatus.textContent = "Corrections saved to the library.";
-    } catch (error) {
-      copyStatus.textContent = "Could not save corrections: " + error.message;
-    } finally { save.disabled = false; }
-  });
-  save.hidden = !saveCorrections;
+  // Saved with every Copy and when the debugger closes; a later save from the
+  // same session replaces the earlier one. Resolves false when nothing changed.
+  async function persist() {
+    const mark = history.length;
+    if (!saveCorrections || mark === (store.savedAt ?? 0)) return false;
+    sourceIdentity = await identity; update();
+    await saveCorrections({ session: store.session, run: revision?.run?.id ?? null,
+      revision: revision?.revision ?? null, report: brief(), corrections: payload(false) });
+    store.savedAt = Math.max(store.savedAt ?? 0, mark);
+    return true;
+  }
   copy.disabled = true;
   identity.then(() => { copy.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
@@ -931,7 +958,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(steps, navigation, undo, copy, save, copyStatus);
+  main.append(steps, navigation, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("div", "", "debug-more dev-only");
   more.append(overlay.tools, legend, mergedList, panel);
@@ -949,7 +976,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     closePopup(); overlay.cancel(); selected.clear(); current = []; list.replaceChildren();
     toolbar.hidden = panel.hidden = true;
   }
-  return { panel: element("div"), toolbar, layer:overlay.layer, rail:overlay.rail, clearPage, escape,
+  return { panel: element("div"), toolbar, layer:overlay.layer, rail:overlay.rail, clearPage, escape, persist,
     // Drill into a question part on the page now shown; false if it is not on it.
     openPart(partId) {
       const o = current.find(o => o.source === "saved" && o.original.kind === "part" && o.original.partId === partId);
