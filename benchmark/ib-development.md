@@ -114,3 +114,42 @@ All stay `unverified`, as intended.
 No PDFs were copied into `repository/IBO/`. There were no identification changes,
 extraction runs or AI reference transcriptions. Humanities, languages and
 2010–2020 are out of scope.
+
+## Session 2: 18 December 2026, identification (stage 2)
+
+Built `webui/whiskers/ib-identification.js`, dispatched from `identifyDocument`
+when a cover has IB evidence and no Cambridge evidence. `catalogue.js` reads PDF page 2
+after an IB licence page (both `readCover` adapters now take a page number). IB results get a
+placement such as `["IB","PHYSI",2021,"may","HP2","TZ2"]` and a repository path, and no route.
+Identification only: nothing is extracted or imported.
+
+**Additional evidence.** Old-style markscheme references for all nine in-scope subjects
+(2021 to May 2023) give these codes: `BIOLO CHEMI PHYSI COMSC DESTE ENVSO SPEXS MATHX MATHY`.
+The level and paper token is `H`/`S`/`B` + `P` + paper, with `M` for an MCQ Paper 1. `TZ0` means a single zone.
+Markscheme covers name no publisher; the IB reference or the `…M` document number is the board evidence.
+
+**Printed variants found during checking** (each now handled, with a comment at its rule):
+
+- `2224 –7108M`: no space after the dash (Maths AA HL P3 TZ2 markscheme, May 2024).
+- `Higher` without "level" (Physics HL P1 markscheme, Nov 2024).
+- May-session papers dated `29 April 2025` (Physics 1B). The session comes from April/May
+  or October/November and is cross-checked against the document-number digit.
+- Source typo, held: the Nov 2021 Physics HL P1 markscheme cover prints `N21/4/PHISI/…`,
+  but its page 2 prints `PHYSI`. The printed claims conflict, so it stays unverified for review.
+
+**Checks.** `inspectDocument` was run through MuPDF on two seeded samples (seeds 1812 and
+2412). Each sample had 4 documents per session for each of the 9 sessions, plus 2 non-English documents.
+
+| Sample | English verified | English held | Non-English held |
+| --- | ---: | ---: | ---: |
+| Seed 1812 | 35 / 36 | 1 (PHISI typo) | 2 / 2 |
+| Seed 2412 (held out) | 36 / 36 | 0 | 2 / 2 |
+
+The seed 1812 run also included two Cambridge documents (0478_s15 QP and MS): both are still verified,
+with routes `cambridge/written` and `cambridge/scheme`. Spot-checked identities matched
+their filenames and covers. No whole-corpus run was made, so the verified rate across all
+2021–2025 documents is unknown.
+
+**Not done:** CS case studies, question booklets and resource booklets other than ESS have no
+cover rules; they stay unverified. Pairing by document number, persistence,
+`sessionLabel` names for IB, and the browser intake view were not exercised.

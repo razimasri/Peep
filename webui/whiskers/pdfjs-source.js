@@ -7,14 +7,15 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url,
 ).href;
 
-export async function readCover(data) {
+export async function readCover(data, pageNumber = 1) {
   const task = pdfjs.getDocument({ data: data.slice(), stopAtErrors: true });
   task.onPassword = () => task.destroy();
   try {
     const pdf = await task.promise;
     if (!pdf.numPages)
       throw new Error("PDF is empty, invalid or requires a password.");
-    const page = await pdf.getPage(1);
+    if (pageNumber > pdf.numPages) return "";
+    const page = await pdf.getPage(pageNumber);
     const text = await page.getTextContent({ disableNormalization: true });
     let cover = "";
     for (const item of text.items) {

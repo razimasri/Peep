@@ -1,4 +1,5 @@
 // Faithful port of identification.py, routing.py and kernel.resolve_route at 1ba451e.
+import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
 const kinds = {
   qp: "question_paper",
   ms: "mark_scheme",
@@ -167,15 +168,15 @@ export function parseFirstPage(text) {
   }
   return result;
 }
+const cambridgeEvidence = (text) =>
+  /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase());
 export function identifyDocument(filename, text) {
+  if (!cambridgeEvidence(text) && hasIbEvidence(text))
+    return identifyIbDocument(filename, text);
   const printed = parseFirstPage(text),
     claims = parseFileName(filename),
     issues = [];
-  if (
-    !/\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(
-      text.toUpperCase(),
-    )
-  )
+  if (!cambridgeEvidence(text))
     issues.push(
       "No Cambridge publisher or qualification evidence on the cover.",
     );
@@ -216,6 +217,8 @@ export function resolveRoute(
 ) {
   const identity = identifyDocument(filename, cover),
     m = identity.metadata;
+  if (identity.board === "IB")
+    throw new Error("IB documents are identified only; extraction is not available yet.");
   if (identity.validation.state !== "verified")
     throw new Error("The filename and cover do not match.");
   if (!["qp", "ms"].includes(m.type))

@@ -1,0 +1,229 @@
+// IB Diploma filename and printed-cover identification. Evidence and decisions:
+// benchmark/ib-development.md. Identification only: IB documents get no route.
+export const IB_IDENTIFICATION_REVISION = 1;
+
+// Printed subject names and the IB codes their pre-2023 markscheme references use.
+const subjects = {
+  "biology": "BIOLO",
+  "chemistry": "CHEMI",
+  "physics": "PHYSI",
+  "computer science": "COMSC",
+  "design technology": "DESTE",
+  "environmental systems and societies": "ENVSO",
+  "sports, exercise and health science": "SPEXS",
+  "mathematics: analysis and approaches": "MATHX",
+  "mathematics: applications and interpretation": "MATHY",
+};
+const levels = {
+  "higher level": "H",
+  "standard level": "S",
+  "higher level and standard level": "B",
+  // Some covers print the level without "level" (Physics HL markscheme, N24).
+  "higher": "H",
+  "standard": "S",
+};
+const fileLevels = { HL: "H", SL: "S", HLSL: "B" };
+const fileSubjects = Object.fromEntries(
+  Object.entries(subjects).map(([name, code]) => [
+    name.replace(/[:,]/g, "").replace(/\s+/g, "_"),
+    code,
+  ]),
+);
+// Examinations of the May session can start in late April (Physics 1B, 29 April 2025).
+const months = { april: "may", may: "may", october: "nov", november: "nov" };
+const metadata = (values) => ({
+  syllabus: [],
+  session: null,
+  year: null,
+  type: null,
+  paper: null,
+  timezone: null,
+  ...values,
+});
+const component = (level, paper) =>
+  level && paper ? level + "P" + paper : null;
+// A recognised level line means the cover was read, so a missing subject is out of scope.
+const readLevel = (text) =>
+  /^\s*(?:Higher|Standard)(?: level)?(?: and standard level)?\s*$/m.test(text);
+const zone = (tz) => (tz && tz !== "TZ0" ? tz : null);
+
+// Question papers are distributed with a licence notice before the cover.
+export function isIbLicencePage(text) {
+  const flat = text.replace(/\s+/g, " ");
+  return (
+    /© International Baccalaureate Organization \d{4}/.test(flat) &&
+    /All rights reserved/.test(flat) &&
+    !/^\s*Markscheme\s*$/m.test(text) &&
+    !/^\s*(?:Higher|Standard) level\b/m.test(text)
+  );
+}
+// Markscheme covers name no publisher; their IB reference or document number does.
+export function hasIbEvidence(text) {
+  const flat = text.replace(/\s+/g, " ");
+  return (
+    /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
+    /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
+    (/^\s*Markscheme\s*$/m.test(text) && /\b[28]\d{3} ?[–-] ?\d{4}M\b/.test(flat))
+  );
+}
+
+const fileGrammar =
+  /^(.+?)_paper_(\d[AB]?)(?:_+([a-z][^[]*?))?_+(?:(TZ\d)_+)?(?:\[([^\]]+)\]_)?(HL|SL|HLSL)(?:_(markscheme))?(?:_([A-Za-z]+))?(?:\s*\(\d+\))?$/;
+export function parseIbFileName(filename) {
+  const stem = filename
+    .split(/[\\/]/)
+    .at(-1)
+    .replace(/\.[^.]*$/, "");
+  const m = stem.match(fileGrammar);
+  if (!m) return null;
+  const [, subject, paper, descriptor, tz, bracketLanguage, level, ms, suffix] =
+    m;
+  const language = bracketLanguage ?? suffix ?? "English";
+  const booklet = descriptor?.replace(/_+/g, " ");
+  return metadata({
+    syllabus: fileSubjects[subject.toLowerCase()]
+      ? [fileSubjects[subject.toLowerCase()]]
+      : [],
+    type: ms
+      ? "ms"
+      : /resource booklet|text booklet/.test(booklet ?? "")
+        ? "resource"
+        : !booklet || booklet === "question booklet"
+          ? "qp"
+          : null,
+    paper: component(fileLevels[level], paper),
+    timezone: zone(tz),
+    language,
+  });
+}
+
+export function parseIbCover(text) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const flat = lines.join(" ");
+  const result = metadata({});
+  const at = lines.findIndex((line) => levels[line.toLowerCase()]);
+  if (at >= 0) {
+    const level = levels[lines[at].toLowerCase()];
+    for (const span of [1, 2, 3]) {
+      if (at - span < 0) break;
+      const name = lines
+        .slice(at - span, at)
+        .join(" ")
+        .toLowerCase();
+      if (subjects[name]) {
+        result.syllabus = [subjects[name]];
+        break;
+      }
+    }
+    const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
+    if (paper) {
+      result.paper = component(level, paper[1].toUpperCase());
+      result.booklet = paper[2]?.toLowerCase() ?? null;
+    }
+  }
+  const markscheme = lines.some((line) => line === "Markscheme");
+  result.type = markscheme
+    ? "ms"
+    : result.booklet && /resource booklet|text booklet/.test(result.booklet)
+      ? "resource"
+      : result.paper && !result.booklet
+        ? "qp"
+        : null;
+  const date = flat.match(
+    /\b(?:\d{1,2} )?(April|May|October|November) (20\d{2})\b/,
+  );
+  if (date) {
+    result.session = months[date[1].toLowerCase()];
+    result.year = date[2].slice(-2);
+  }
+  // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
+  const reference = flat.match(
+    /\b([MN])(\d{2})\/\d\/([A-Z]{5})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/XX(?:\/M)?\b/,
+  );
+  if (reference) {
+    result.reference = reference[0];
+    result.reference_claims = {
+      session: reference[1] === "M" ? "may" : "nov",
+      year: reference[2],
+      syllabus: [reference[3]],
+      paper: component(reference[4], reference[5] === "M" ? "1" : reference[5]),
+      language: reference[6],
+    };
+    result.timezone = zone(reference[7]);
+  }
+  // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M.
+  const number = flat.match(/\b([28]\d(\d{2})) ?[–-] ?(\d{4})(M?)\b/);
+  if (number) {
+    result.document_number = number[1] + " – " + number[3] + number[4];
+    result.number_claims = {
+      session: number[1][0] === "2" ? "may" : "nov",
+      year: number[2],
+      markscheme: number[4] === "M",
+    };
+  }
+  return result;
+}
+
+export function identifyIbDocument(filename, text) {
+  const printed = parseIbCover(text),
+    claims = parseIbFileName(filename),
+    issues = [];
+  for (const field of ["syllabus", "session", "year", "type", "paper"]) {
+    if (!printed[field] || (Array.isArray(printed[field]) && !printed[field].length))
+      issues.push("Missing printed " + field + ".");
+  }
+  if (!printed.syllabus.length && readLevel(text))
+    issues.push("IB subject not in the supported scope yet.");
+  for (const [source, values] of [
+    ["reference", printed.reference_claims],
+    ["document number", printed.number_claims],
+  ]) {
+    for (const field of ["session", "year", "syllabus", "paper"]) {
+      const value = printed[field];
+      if (values?.[field] && value?.length &&
+          JSON.stringify(values[field]) !== JSON.stringify(value))
+        issues.push("Printed " + source + " " + field + " disagrees with the cover.");
+    }
+  }
+  if (printed.number_claims && printed.number_claims.markscheme !== (printed.type === "ms"))
+    issues.push("Printed document number disagrees with the document type.");
+  if (printed.reference_claims && printed.reference_claims.language !== "ENG")
+    issues.push("Only English IB documents are supported yet.");
+  // Question papers never print the time zone; the filename is the only claim.
+  let variantEvidence = printed.timezone ? "printed" : null;
+  if (claims) {
+    if (claims.language !== "English")
+      issues.push("Only English IB documents are supported yet.");
+    for (const field of ["syllabus", "type", "paper"]) {
+      const value = claims[field];
+      if (value !== null && JSON.stringify(value) !== "[]" &&
+          JSON.stringify(value) !== JSON.stringify(printed[field]))
+        issues.push("Filename " + field + " disagrees with the printed cover.");
+    }
+    if (printed.reference && claims.timezone !== printed.timezone)
+      issues.push("Filename timezone disagrees with the printed cover.");
+    else if (!printed.reference && claims.timezone) {
+      printed.timezone = claims.timezone;
+      variantEvidence = "filename";
+    }
+  } else if (/_paper_/i.test(filename))
+    issues.push("Unrecognised IB filename structure; review its claims.");
+  return {
+    board: "IB",
+    kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource" }[printed.type] ?? "other",
+    metadata: { ...printed, variant_evidence: variantEvidence },
+    filename_metadata: claims,
+    validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)] },
+    specimen: false,
+  };
+}
+
+export function ibSourcePath(m) {
+  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.timezone]
+    .filter(Boolean)
+    .join("_") + ".pdf";
+  return ["IBO", m.syllabus[0], String(2000 + Number(m.year)), name].join("/");
+}

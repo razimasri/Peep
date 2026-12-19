@@ -105,7 +105,9 @@ splitting, syllabus extraction or validation bypass was introduced.
 **Shared architecture and persistence**
 
 `webui/whiskers/identification.js` owns all filename and printed-cover rules
-and routing. `webui/whiskers/catalogue.js` owns source inspection and
+and routing. It delegates covers with IB evidence and no Cambridge evidence to
+`webui/whiskers/ib-identification.js` (see [IB groundwork](ib-groundwork.md)).
+`webui/whiskers/catalogue.js` owns source inspection and
 `webui/whiskers/archive.js` ZIP expansion. Intake and the CLI use these modules;
 no other code classifies documents.
 

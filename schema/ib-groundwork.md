@@ -100,13 +100,29 @@ Each stage starts only on request, after Cambridge work allows.
 1. **Corpus census, 2021–2025.** Filename grammar, cover conventions and a
    stratified sample, recorded in the log. Next: a wider cover sample (every
    in-scope subject, each style of reference) and settling the open decisions.
-2. **Identification only.** Board detection and IB rules, source paths, and verified
-   catalogue identities. No routes. Cambridge identification output must be unchanged.
+2. **Identification only (built 2026-12-18).** `webui/whiskers/ib-identification.js`
+   holds board detection, IB rules, source paths and verified catalogue identities. There are no routes:
+   `resolveRoute` refuses IB, and intake lists IB documents as not importable yet.
+   Cambridge rules are unchanged. The IB revision is `identification_components.ib_metadata`
+   = 1, kept outside `versions.js` so that maintenance signatures stay unchanged; register it there with
+   the first IB pipeline.
 3. **MCQ.** An `ib/mcq` route, extracted by hand in the debugger. Maintenance stays off.
 4. **Written papers.**
 5. **Markschemes.** An IB template and alignment.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.
+
+## Defaults taken in stage 2 (reversible; revisit before importing)
+
+- Identity: `IB` / subject code (`PHYSI`, `MATHX`…) / year / `may`|`nov` /
+  component `HP1`, `SP1A`, `BP2` / variant `TZ1`–`TZ3` (`TZ0` or none → `''`).
+  The MCQ `HPM` in old references is read as `HP1`, matching the printed "Paper 1".
+- Scope: the nine science, computer science and maths subjects. Other subjects are unverified with an
+  "IB subject not in the supported scope yet" issue. Only English is supported.
+- Question-paper time zone: the filename claim is accepted and marked
+  `metadata.variant_evidence: "filename"`. Where a markscheme prints a reference, its
+  time zone must agree with the filename.
+- Repository path: `IBO/<CODE>/<year>/<CODE>_<session><yy>_<type>_<component>[_<TZ>].pdf`.
 
 ## Open decisions
 

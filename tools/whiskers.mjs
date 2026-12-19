@@ -78,8 +78,8 @@ export async function runDocument(
             data,
             filename,
             {
-              readCover: async () =>
-                Object.values((await document.page(1)).evidence.pageText.lines)
+              readCover: async (_, page = 1) =>
+                Object.values((await document.page(page)).evidence.pageText.lines)
                   .map((line) => line.text)
                   .join("\n"),
               syllabusIndex: await referenceData(),

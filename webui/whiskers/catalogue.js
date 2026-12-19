@@ -1,4 +1,9 @@
 import { identifyDocument, resolveRoute } from "./identification.js";
+import {
+  IB_IDENTIFICATION_REVISION,
+  ibSourcePath,
+  isIbLicencePage,
+} from "./ib-identification.js";
 
 export function checkBasename(filename) {
   if (
@@ -116,12 +121,16 @@ export async function inspectDocument(
       media_type: mediaType(filename) ?? "application/octet-stream",
     };
   }
-  const cover = await readCover(data);
+  let cover = await readCover(data, 1);
+  // IB question papers carry a licence notice before the printed cover.
+  if (isIbLicencePage(cover)) cover += "\n" + (await readCover(data, 2));
   Object.assign(result, identifyDocument(filename, cover), {
     media_type: "application/pdf",
   });
+  const board = result.board ?? "Cambridge";
   // These revisions identify the port itself, never pretend Python parity.
-  result.identification_components = { metadata: 1 };
+  result.identification_components =
+    board === "IB" ? { ib_metadata: IB_IDENTIFICATION_REVISION } : { metadata: 1 };
   result.identification_engine = "whiskers-js";
   if (result.validation.state !== "verified") {
     result.issue =
@@ -130,12 +139,13 @@ export async function inspectDocument(
     return result;
   }
   const m = result.metadata;
-  if (cover.toUpperCase().includes("IGCSE") && m.year) {
+  if (board === "IB") result.repository_path = ibSourcePath(m);
+  else if (cover.toUpperCase().includes("IGCSE") && m.year) {
     result.repository_path = sourcePath(m);
   }
   if (m.syllabus.length === 1 && m.year) {
     result.series = [
-      "Cambridge",
+      board,
       m.syllabus[0],
       2000 + Number(m.year),
       m.session,
@@ -147,7 +157,10 @@ export async function inspectDocument(
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
   }
-  if (
+  if (board === "IB") {
+    result.capability.reason =
+      "IB documents are identified only; extraction is not available yet.";
+  } else if (
     ["question_paper", "mark_scheme"].includes(result.kind) &&
     result.paper
   ) {

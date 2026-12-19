@@ -5,8 +5,8 @@ import { reconstructDocument } from "./whiskers/kernel.js";
 import { extractDocument } from "./whiskers/extract.js";
 import { versions } from "./whiskers/versions.js";
 import { fileSource, openSqlite } from "./sqlite.js";
-const readCover = async (data) =>
-  (await import("./whiskers/pdfjs-source.js")).readCover(data);
+const readCover = async (data, page) =>
+  (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
 
 let index;
 let schema;
