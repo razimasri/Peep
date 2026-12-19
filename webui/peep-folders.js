@@ -1,7 +1,7 @@
 ﻿import { bankFiles } from "./bank-files.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
-import { checkSidecars } from "./library-storage.js";
+import { checkSidecars, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst } from "./intake-order.js";
 
@@ -112,6 +112,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     if (handle) {
       try { id = await browserLibrary(handle); }
       catch (error) { id = crypto.randomUUID(); storageIssue = "Could not remember this library. " + error.message; }
+      removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     }
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,

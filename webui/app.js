@@ -1,5 +1,5 @@
 ﻿import { createCatalogue } from "./catalogue.js";
-import { appendTextFlow } from "./text-flow.js";
+import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
 import { setPreviewFont } from "./preview-font.js";

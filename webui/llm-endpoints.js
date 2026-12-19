@@ -1,6 +1,14 @@
 // AI endpoint settings live in this browser profile only, never in a library folder.
 const STORAGE_KEY = "peep.llm.endpoints";
 
+// How hard a reasoning model thinks before answering ("none" turns thinking off). Empty means
+// the model's own default, which for Qwen-style models is to think at length.
+export const THINKING = ["none", "low", "medium", "high"];
+
+// An Ollama endpoint with nothing chosen thinks off: a long hidden chain of thought is
+// very slow on modest hardware. Returns "" when no setting should be sent.
+export const thinkingFor = (endpoint) => endpoint.thinking || (endpoint.type === "ollama" ? "none" : "");
+
 export const presets = {
   ollama: { label: "Ollama (local)", baseUrl: "http://localhost:11434/v1", local: true, keyRequired: false },
   openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", local: false, keyRequired: true },
@@ -60,6 +68,7 @@ export function saveEndpoint(endpoint, makeDefault = false) {
     baseUrl: normalizeBaseUrl(endpoint.baseUrl),
     apiKey: String(endpoint.apiKey ?? "").trim(),
     model: String(endpoint.model ?? "").trim(),
+    thinking: THINKING.includes(endpoint.thinking) ? endpoint.thinking : "",
   };
   const index = state.endpoints.findIndex((item) => item.id === saved.id);
   if (index < 0) state.endpoints.push(saved);

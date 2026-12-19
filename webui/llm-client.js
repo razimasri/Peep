@@ -89,12 +89,14 @@ export async function testConnection(endpoint, options = {}) {
 // `onThinking` fires while a reasoning model is still working before its answer, and
 // `onStats` reports each generated chunk (about one token) and the server's exact
 // token counts once it sends them.
-export async function chat(endpoint, { messages, model = endpoint.model, onToken, onThinking, onStats, responseFormat, temperature, signal, timeoutMs } = {}) {
+export async function chat(endpoint, { messages, model = endpoint.model, onToken, onThinking, onStats, responseFormat, temperature, maxTokens, reasoningEffort, signal, timeoutMs } = {}) {
   if (!model) throw new LlmError("Choose a model for this endpoint first.", "config");
   const payload = { model, messages, stream: Boolean(onToken) };
   if (onToken) payload.stream_options = { include_usage: true };
   if (responseFormat) payload.response_format = responseFormat;
   if (temperature !== undefined) payload.temperature = temperature;
+  if (maxTokens) payload.max_tokens = maxTokens;
+  if (reasoningEffort) payload.reasoning_effort = reasoningEffort;
   const { response, release } = await request(endpoint, "/chat/completions", {
     method: "POST", body: payload, signal, timeoutMs: timeoutMs ?? 300000, stream: Boolean(onToken),
   });
@@ -129,6 +131,7 @@ async function readStream(response, onToken, onThinking, onStats) {
       try { event = JSON.parse(data); } catch { continue; }
       if (event.usage) onStats?.({ chunks, promptTokens: event.usage.prompt_tokens, completionTokens: event.usage.completion_tokens });
       const delta = event.choices?.[0]?.delta ?? {};
+      if (event.choices?.[0]?.finish_reason) onStats?.({ chunks, finish: event.choices[0].finish_reason });
       const thinking = delta.reasoning || delta.reasoning_content;
       if (thinking) { chunks++; onThinking?.(); onStats?.({ chunks }); }
       if (delta.content) { chunks++; text += delta.content; onToken(delta.content, text); onStats?.({ chunks }); }

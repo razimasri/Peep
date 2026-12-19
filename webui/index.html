@@ -7,7 +7,7 @@
 <title>Peep alpha · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
-  <script type="module" src="./app.js?v=printed-overlay-local-reader"></script>
+  <script type="module" src="./app.js?v=choice-columns"></script>
 </head>
 <body>
   <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
@@ -219,6 +219,8 @@
         <label>API key<input id="llm-key" type="password" autocomplete="off" spellcheck="false"></label>
         <label>Model<input id="llm-model" list="llm-models" placeholder="For example llama3.2"></label>
         <datalist id="llm-models"></datalist>
+        <label>Thinking<select id="llm-thinking"><option value="">Model default</option><option value="none">Off (fastest)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        <p class="muted">For models that reason before answering. Off is much quicker on modest hardware. Providers that do not support this setting may reject it, so leave it at Model default for those.</p>
         <div class="actions"><button type="button" id="llm-test">Test connection</button><button type="button" id="llm-fetch-models">Fetch models</button><button type="button" id="llm-delete" hidden>Delete endpoint</button></div>
         <p id="llm-status" class="muted" role="status"></p>
         <p id="llm-notice" class="muted"></p>

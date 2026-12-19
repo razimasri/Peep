@@ -71,6 +71,20 @@ export function choiceMarkers(source) {
       .map(([label, entries]) => [label, entries[0]]),
   );
   if (Object.keys(markers).length === 4) return markers;
+  const lines = uniqueChoiceLines(source);
+  // A printed label is never touching text before it. A unit such as "C"
+  // (coulomb) follows its value's exponent on the same row.
+  const glued = ([number]) => {
+    const line = lines[number],
+      height = line.bbox[3] - line.bbox[1];
+    return Object.entries(lines).some(
+      ([other, { bbox }]) =>
+        other !== number &&
+        Math.min(line.bbox[3], bbox[3]) - Math.max(line.bbox[1], bbox[1]) > height * 0.5 &&
+        line.bbox[0] - bbox[2] >= -0.5 &&
+        line.bbox[0] - bbox[2] <= height * 0.3,
+    );
+  };
   const combinations = Object.values(options).reduce(
     (count, entries) => count * entries.length,
     1,
@@ -83,9 +97,12 @@ export function choiceMarkers(source) {
           for (const d of options.D) {
             const candidate = { A: a, B: b, C: c, D: d };
             if (regularChoices(candidate)) aligned.push(candidate);
-            if (aligned.length > 1) return markers;
           }
     if (aligned.length === 1) return aligned[0];
+    const separate = aligned.filter(
+      (candidate) => !Object.values(candidate).some(glued),
+    );
+    if (separate.length === 1) return separate[0];
   }
   return markers;
 }

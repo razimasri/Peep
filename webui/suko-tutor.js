@@ -2,7 +2,7 @@
 // its linked mark-scheme answers; it never writes to the question bank. Replies are
 // saved as JSON in the library's suko/ folder (see suko-store.js).
 import { button, element, paperLabel } from "./ui.js";
-import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
+import { defaultEndpoint, isLocalUrl, thinkingFor } from "./llm-endpoints.js";
 import { chat } from "./llm-client.js";
 import { renderTutorText } from "./suko-text.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -158,7 +158,8 @@ export function createSuko({ bank = () => undefined } = {}) {
     where.hidden = !endpoint?.model;
     if (endpoint?.model) {
       const host = new URL(endpoint.baseUrl).host;
-      where.textContent = `${endpoint.model} on ${host}.` + (isLocalUrl(endpoint.baseUrl) ? "" : " Asking sends this question and its mark scheme text to that server.");
+      const effort = thinkingFor(endpoint);
+      where.textContent = `${endpoint.model} on ${host}, thinking ${effort === "none" ? "off" : effort || "at the model's default"}.` + (isLocalUrl(endpoint.baseUrl) ? "" : " Asking sends this question and its mark scheme text to that server.");
     }
     actions.hidden = !ready;
     explain.disabled = hint.disabled = busy;
@@ -229,6 +230,8 @@ export function createSuko({ bank = () => undefined } = {}) {
     const paint = () => { clearTimeout(paintTimer); paintTimer = 0; reply.replaceChildren(renderTutorText(partial)); };
     const tick = () => { meter.textContent = speedText(run, performance.now()); };
     const ticker = setInterval(tick, 500);
+    // With thinking off a tutoring answer is short; a cap stops a runaway reply from filling the context.
+    const effort = thinkingFor(endpoint);
     controller = new AbortController();
     status.textContent = "";
     tick();
@@ -237,12 +240,14 @@ export function createSuko({ bank = () => undefined } = {}) {
     try {
       const answer = await chat(endpoint, {
         messages: conversation, temperature: 0.3, signal: controller.signal,
+        reasoningEffort: effort, maxTokens: effort === "none" ? 2048 : 4096,
         onThinking: () => { if (!partial) run.phase = "Thinking…"; },
-        onStats: ({ chunks, promptTokens, completionTokens }) => {
+        onStats: ({ chunks, promptTokens, completionTokens, finish }) => {
           if (chunks && !run.firstAt) run.firstAt = performance.now();
           run.chunks = chunks;
           if (promptTokens != null) run.promptTokens = promptTokens;
           if (completionTokens != null) run.completionTokens = completionTokens;
+          if (finish) run.finish = finish;
         },
         onToken: (_, text) => {
           partial = text;
@@ -255,9 +260,13 @@ export function createSuko({ bank = () => undefined } = {}) {
       if (answer.trim()) {
         partial = answer;
         paint();
-        record.push({ role: "assistant", text: answer, at: new Date().toISOString(), stats: summarise(run).stats });
+        const cut = run.finish === "length";
+        if (cut) reply.append(element("small", "(Cut off at the length limit. Ask Suko to continue, or ask for a shorter answer.)", "muted"));
+        record.push({ role: "assistant", text: answer, at: new Date().toISOString(), stats: { ...summarise(run).stats, thinking: effort || "default", truncated: cut } });
         keep = true;
-      } else reply.textContent = "Suko sent no text back. Try again, or choose another model in Settings.";
+      } else reply.textContent = run.finish === "length"
+        ? "Suko used the whole length limit thinking and wrote no answer. Set Thinking to Off for this endpoint in Settings."
+        : "Suko sent no text back. Try again, or choose another model in Settings.";
     } catch (error) {
       run.endedAt = performance.now();
       if (owner !== generation) return;

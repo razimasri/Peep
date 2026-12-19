@@ -6,6 +6,9 @@ function rows(database, sql, params = []) {
 }
 
 export function readBank(database) {
+  const timings = [];
+  let last = performance.now();
+  const mark = step => { const now = performance.now(); timings.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
   const identities = new Map();
   for (const [id, board, code, title, year, series, component, variant, qualification] of rows(database, `
     SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification
@@ -76,9 +79,16 @@ export function readBank(database) {
     }
   }
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
+  // Only the latest run per document is shown in full; skipping older runs'
+  // diagnostics avoids reading every run's JSON when the library opens.
   for (const [id, runId, state, components, diagnostics, configuration, importer, version, profile, profileVersion] of rows(database, `
-    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"}, er.diagnostics_json, er.configuration_json, er.importer_name, er.importer_version, er.profile_key, er.profile_version
-    FROM extraction_run er ORDER BY er.id
+    SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"},
+      CASE WHEN latest.id IS NULL THEN '[]' ELSE er.diagnostics_json END,
+      CASE WHEN latest.id IS NULL THEN '{}' ELSE er.configuration_json END,
+      er.importer_name, er.importer_version, er.profile_key, er.profile_version
+    FROM extraction_run er
+    LEFT JOIN (SELECT max(id) AS id FROM extraction_run GROUP BY document_id) latest ON latest.id = er.id
+    ORDER BY er.id
   `)) {
     const source = documents.get(id);
     if (source) {
@@ -90,6 +100,7 @@ export function readBank(database) {
     }
   }
 
+  mark("documents and runs");
   const questions = new Map(rows(database, `
     SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
            p.exam_year, p.series_code
@@ -109,18 +120,24 @@ export function readBank(database) {
       origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
     }];
   }));
+  mark("questions");
+  const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
+  // Read only the shown revisions, not every revision ever saved.
+  const shown = JSON.stringify([...activeRevisions].filter(id => id != null));
   const textByRevision = new Map(rows(database, `
     SELECT revision_id, group_concat(plain_text, ' ') FROM (
-      SELECT p.revision_id, b.plain_text FROM content_block b JOIN question_part p ON p.id = b.part_id
+      SELECT p.revision_id, b.plain_text FROM json_each(?) a
+      JOIN question_part p ON p.revision_id = a.value
+      JOIN content_block b ON b.part_id = p.id
       WHERE b.plain_text IS NOT NULL ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
     ) GROUP BY revision_id
-  `));
-  const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
+  `, [shown]));
+  mark("text");
   const parts = new Map();
   const roots = new Map();
-  for (const [id, revision, parent, marks] of rows(database,
-    "SELECT id, revision_id, parent_id, maximum_marks FROM question_part")) {
-    if (!activeRevisions.has(revision)) continue;
+  for (const [id, revision, parent, marks] of rows(database, `
+    SELECT p.id, p.revision_id, p.parent_id, p.maximum_marks FROM json_each(?) a
+    JOIN question_part p ON p.revision_id = a.value`, [shown])) {
     parts.set(id, { revision, parent, marks, parts: [] });
   }
   for (const part of parts.values()) {
@@ -143,6 +160,8 @@ export function readBank(database) {
     question.section = sectionByRevision.get(question.revision) ?? null;
     question.marks = questionMarks(roots.get(question.revision) ?? []);
   }
+  mark("parts and sections");
+  console.log(`Peep library read: ${timings.join(", ")}`);
   return {
     documents: [...documents.values()], questions: [...questions.values()],
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),

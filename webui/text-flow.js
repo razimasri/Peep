@@ -10,6 +10,19 @@ function appendRuns(parent, blocks, inline = false) {
 }
 
 // Presentation of stored rectangles only: never alter extracted text/ownership.
+// Browsers can report MathML as narrower than it paints (operator spacing, scripts),
+// so a cell that overflows its column keeps its painted width as a minimum and
+// can no longer sit under the next cell.
+function guardCellWidths(row) {
+  const fit = () => {
+    for (const cell of [...row.children].slice(0, -1)) {
+      if (cell.scrollWidth > cell.clientWidth + 1) cell.style.minWidth = `${Math.ceil(cell.scrollWidth)}px`;
+    }
+  };
+  if (typeof ResizeObserver === "function") new ResizeObserver(fit).observe(row);
+  void document.fonts?.ready.then(fit);
+}
+
 export function appendTextFlow(blocks, parent, reference = blocks) {
   const rows = [];
   for (const block of blocks) {
@@ -71,16 +84,19 @@ export function appendTextFlow(blocks, parent, reference = blocks) {
       const left = Math.min(first.box[0], ...origins.map(r => r.box[0]));
       const unit = height / 1.2;
       paragraph.style.marginInlineStart = `min(${(first.box[0]-left)/unit}em, 20%)`;
-      const tracks = row.blocks.slice(0,-1).map((b,index) => {
-        const width = (region(row.blocks[index+1]).box[0]-region(b).box[0])/unit;
-        return `minmax(0, min(${width}em, ${70/(row.columns-1)}%))`;
-      });
+      const widths = row.blocks.slice(0,-1).map((b,index) =>
+        (region(row.blocks[index+1]).box[0]-region(b).box[0])/unit);
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      // Keep source column starts stable while there is room; only shrink, in
+      // proportion, when the pane is narrower than the source row.
+      const tracks = widths.map(width => `minmax(min-content, min(${width}em, ${70*width/total}%))`);
       paragraph.style.gridTemplateColumns = [...tracks, "minmax(0, 1fr)"].join(" ");
       row.blocks.forEach((block,index) => {
         const cell = element("span"); appendRuns(cell,[block],true);
         if (index < row.blocks.length-1) cell.append(document.createTextNode(" "));
         paragraph.append(cell);
       });
+      guardCellWidths(paragraph);
     } else appendRuns(paragraph, row.blocks, row.blocks.length > 1);
     const final = row.blocks.at(-1);
     previous = {...row, aligned, caption, column: aligned && final.kind === "text" ?

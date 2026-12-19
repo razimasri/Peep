@@ -1,5 +1,5 @@
 import { button, element } from "./ui.js";
-import { isLocalUrl, listEndpoints, presets, removeEndpoint, saveEndpoint, setDefaultEndpoint, validateEndpoint } from "./llm-endpoints.js";
+import { isLocalUrl, listEndpoints, presets, removeEndpoint, saveEndpoint, setDefaultEndpoint, thinkingFor, validateEndpoint } from "./llm-endpoints.js";
 import { listModels, testConnection } from "./llm-client.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +20,7 @@ export function installLlmSettings() {
 
   function readForm() {
     return { id: editingId, type: $("llm-type").value, name: $("llm-name").value, baseUrl: $("llm-url").value,
-      apiKey: $("llm-key").value, model: $("llm-model").value };
+      apiKey: $("llm-key").value, model: $("llm-model").value, thinking: $("llm-thinking").value };
   }
 
   function say(message) {
@@ -49,6 +49,7 @@ export function installLlmSettings() {
     $("llm-url").value = endpoint?.baseUrl ?? presets.ollama.baseUrl;
     $("llm-key").value = endpoint?.apiKey ?? "";
     $("llm-model").value = endpoint?.model ?? "";
+    $("llm-thinking").value = endpoint ? thinkingFor(endpoint) : thinkingFor({ type: "ollama" });
     $("llm-delete").hidden = !endpoint;
     say("");
     applyPreset();
@@ -103,6 +104,8 @@ export function installLlmSettings() {
     if (!url || Object.values(presets).some((preset) => preset.baseUrl === url)) $("llm-url").value = presets[next].baseUrl;
     const name = $("llm-name").value.trim();
     if (!name || Object.keys(presets).some((key) => presetName(key) === name)) $("llm-name").value = presetName(next);
+    // Follow the provider's sensible default unless a thinking level was chosen on purpose.
+    if (["", "none"].includes($("llm-thinking").value)) $("llm-thinking").value = thinkingFor({ type: next });
     applyPreset();
   };
   $("llm-url").oninput = updateNotice;

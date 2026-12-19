@@ -13,6 +13,22 @@ export async function checkSidecars(directory, name) {
   }
 }
 
+// Chrome stages each save in "<name>.N.crswap" and leaves it behind when a
+// save is interrupted. Under the library lock no save of ours is running;
+// the age check spares one from another browser on a synced folder.
+export function removeStaleSwaps(directory, name, id) {
+  return navigator.locks.request("peep-library:" + id, async () => {
+    const pattern = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\.\\d+)?\\.crswap$`);
+    for await (const [entry, handle] of directory.entries()) {
+      if (handle.kind !== "file" || !pattern.test(entry)) continue;
+      try {
+        if (Date.now() - (await handle.getFile()).lastModified < 3600_000) continue;
+        await directory.removeEntry(entry);
+      } catch {}
+    }
+  });
+}
+
 export async function publishInitialJsAppend(bank, source, options = {}, signal) {
   const client = new ExtractionClient();
   const cancel = () => client.cancel();
