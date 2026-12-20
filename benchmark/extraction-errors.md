@@ -1424,3 +1424,41 @@ Only explicit human review approves a snapshot.
   previous code for 12 papers, including 8281_w23_qp_02 and 8001_w14_qp_21.
 - **Not verified:** PDF.js adapter; papers whose imprint is not aligned with
   their numbers would be shifted wrongly (none found).
+
+### Right-to-left papers: reading order and mirrored layout
+
+- **Status:** fixed for structure and Arabic text (page_text 6 → 7, written_layout 15 → 16); Urdu text open
+- **Category and first failing stage:** segmentation and text order; page text (line
+  order), written layout (question roots, parts, marks)
+- **Source:** Cambridge 8680_s25_qp_22 (Arabic, SHA-256 6ddf7f47…a38b7; reference
+  interpretation in the library's database/ai-interpretations), 8680_s24_qp_22,
+  _w24_qp_22, _w23_qp_21, 8686_s25_qp_02 and _w23_qp_02 (Urdu). Attention register
+  snapshot 69146f1fe649: "No written questions found."
+- **Symptom:** no question opened. Question numbers stand at the right margin
+  (≈ 538 pt), part labels right of the text, marks at the left before the answer
+  line ("[1] ……", "[المجموع: 5]"). Line text was scrambled: the producer draws some
+  runs in visual order and others in logical order on one line ("ةقرو يف" for
+  "في ورقة"), and the existing left-to-right span repair reversed more of it.
+- **General rule:** a line containing right-to-left letters is ordered from glyph
+  positions by the Unicode Bidirectional Algorithm (one paragraph level from the
+  majority script; digits and Latin as left-to-right runs; neutrals by their
+  neighbours, numbers counting as right-to-left). Combining marks stay on the
+  letter they are drawn over. A bracket in a right-to-left run opens before a word
+  and closes after one, whichever character the producer named. A page whose
+  right-to-left letters outnumber Latin ones is read as a mirror image: margins
+  from the right edge, rows right to left, a marker shares a row when it lies
+  within the line's height, marks and totals at the left; ")a(" is part (a) and
+  "[5 :word]" a total.
+- **Change:** new `bidi.js`; right-to-left lines in `mupdf-evidence.js` `endLine`;
+  `inset`, `rightToLeftRowOrder`, `leadingMarkPattern`, `drawnTotalPattern`,
+  `mirroredLabel` and the mirror test in `written-layout.js`.
+- **Scope checked:** CLI: 8680 s25/s24/w24/w23 Paper 2 (5 questions, 22–25 parts;
+  s25 matches the reference interpretation's 5 questions and 25 parts, totals
+  5/5/20/20/20); 8686_s25_qp_02 (5 questions, 22 parts). Question/part trees
+  unchanged against the previous code for 11 left-to-right papers. Lines without
+  right-to-left letters take the previous code path unchanged.
+- **Not verified:** PDF.js adapter (its line assembly is not reordered); Hebrew.
+  Still open: unmapped glyphs (2% of Arabic text, lam-alef and alef-hamza forms in a
+  CID CFF font without glyph names; 58% of Urdu Nastaliq), which need CFF outline
+  identity or OCR; 8680_w23 prints no mark brackets; 8680 Paper 3 essays carry no
+  totals; 2009–2013 Arabic and 2018 Urdu Paper 3 have no usable text layer.

@@ -4,6 +4,7 @@ import * as mupdf from "../vendor/mupdf-1.28.6/dist/mupdf.js";
 import { evidenceDocument } from "./document.js";
 import { union, transformBox } from "./geometry.js";
 import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
+import { hasRightToLeft, logicalOrder } from "./bidi.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
 import { fontProgram, readDrawnGlyphs, undecodable } from "./glyph-identity.js";
@@ -423,6 +424,24 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
       },
       endLine() {
         if (!line.spans.length) return;
+        if (hasRightToLeft(line.spans.map((span) => span.text).join(""))) {
+          // Right-to-left script: the reading order comes from glyph positions,
+          // and the spans are rebuilt in that order from the drawn ones.
+          const ordered = logicalOrder(chars),
+            rebuilt = [];
+          for (const char of ordered) {
+            const drawn = owner.get(char),
+              last = rebuilt.at(-1);
+            if (last?.drawn === drawn) {
+              last.span.text += char.c;
+              last.span.bbox = union([last.span.bbox, char.bbox]);
+            } else
+              rebuilt.push({ drawn, span: { ...drawn, text: char.c, origin: [...char.origin], bbox: [...char.bbox] } });
+            owner.set(char, rebuilt.at(-1).span);
+          }
+          line.spans = rebuilt.map((entry) => entry.span);
+          chars.splice(0, chars.length, ...ordered);
+        } else
         // A span drawn out of reading order (")" before the "1" to its left)
         // reads left to right; overprinted glyphs keep their order.
         for (const span of line.spans) {
