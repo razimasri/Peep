@@ -1,5 +1,6 @@
 ﻿import { questionMarks } from "./question-summary.js";
 import { paperKey, seriesKey } from "./ui.js";
+import { hasRightToLeft } from "./whiskers/bidi.js";
 
 function rows(database, sql, params = []) {
   return database.exec(sql, params)[0]?.values ?? [];
@@ -9,7 +10,9 @@ const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
 
 // Stored facts about a question's shown revision, as bits of question.flags,
 // for the list filters (question-filters.js).
-export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32 };
+export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32, rightToLeft: 64 };
+// Drawn content read on first use (readContentFacts), as bits per revision.
+export const CONTENT = { table: 1, response: 2 };
 
 // scope: { documents: [id…] } reads only those documents, the papers they
 // belong to, those papers' other documents and questions. The page merges the
@@ -145,7 +148,7 @@ export function readBank(database, scope) {
   `).map(([id, label, paper, revision, reviewState, document, runState, year, session, hasLlm]) => {
     const source = documents.get(document);
     return [id, {
-      key: `saved:${id}`, label: label ?? id, paper, revision, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
+      key: `saved:${id}`, label: label ?? id, paper, revision, document, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
       entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
       origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
     }];
@@ -215,6 +218,15 @@ export function readBank(database, scope) {
     question.flags |= (content?.flags ?? 0) | (top.some(choices) ? FLAGS.choices : 0);
   }
   mark("parts and sections");
+  // A paper with right-to-left script in its stored question text, by the test
+  // Whiskers uses to order such lines (bidi.js); scoped reads hold whole papers.
+  const rightToLeft = new Set();
+  for (const question of questions.values()) {
+    const paper = question.paper ?? question;
+    if (!rightToLeft.has(paper) && hasRightToLeft(question.text)) rightToLeft.add(paper);
+  }
+  for (const question of questions.values()) if (rightToLeft.has(question.paper ?? question)) question.flags |= FLAGS.rightToLeft;
+  mark("right-to-left script");
   console.log(`Peep library read${scope ? " (changed papers)" : ""}: ${timings.join(", ")}`);
   const ids = list => list === "NULL" ? [] : list.split(",").map(Number);
   return {
@@ -222,6 +234,31 @@ export function readBank(database, scope) {
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
     ...(scope && { scope: { documents: ids(docs), papers: ids(papers) } }),
   };
+}
+
+// Tables and answer spaces the preview draws, for the given revisions: [[revision,
+// CONTENT bits]] for those with either. Read on first use, never at open: kind
+// is not in block_part, so this reads content_block rows (the overflow of large
+// payloads only for tables). Many revisions scan the table once in file order;
+// a few (after a scoped reload) look up their own blocks.
+export function readContentFacts(database, revisions) {
+  const started = performance.now();
+  // As readQuestion: a table block draws as a table only when its cells are rows.
+  const drawn = `(b.kind = 'response_space' OR (b.kind = 'table' AND json_type(b.payload_json, '$.cells') = 'array'
+    AND NOT EXISTS (SELECT 1 FROM json_each(b.payload_json, '$.cells') WHERE type <> 'array')))`;
+  const few = revisions.length <= 500;
+  const found = few
+    ? rows(database, `SELECT DISTINCT p.revision_id, b.kind FROM json_each(?) a
+        CROSS JOIN question_part p ON p.revision_id = a.value CROSS JOIN content_block b ON b.part_id = p.id
+        WHERE ${drawn}`, [JSON.stringify(revisions)])
+    : rows(database, `SELECT DISTINCT p.revision_id, b.kind FROM content_block b
+        CROSS JOIN question_part p ON p.id = b.part_id WHERE ${drawn}`);
+  const wanted = new Set(revisions), facts = new Map();
+  for (const [revision, kind] of found) {
+    if (wanted.has(revision)) facts.set(revision, (facts.get(revision) ?? 0) | (kind === "table" ? CONTENT.table : CONTENT.response));
+  }
+  console.log(`Peep tables and answer spaces read (${few ? `${revisions.length} revisions` : "all blocks"}): ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  return [...facts];
 }
 
 // Project saved rows onto the same question presentation used by browser runs.

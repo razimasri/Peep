@@ -24,10 +24,11 @@ function summary(filter, state, options) {
 // key → label of the options present, filters (definitions as FILTERS; a set
 // filter with single: true takes one option, as radios), counts(id) → Map key
 // → matches with that option given the other filters, panel: the options
-// panel's element id }. For questions, base() → questions in the scope and
+// panel's element id, pending(id) → a note while that filter's options cannot
+// be counted yet, else "" }. For questions, base() → questions in the scope and
 // search gives the counts.
 export function createFilterBar(container, { active, change, domains, base, filters: definitions = FILTERS,
-  counts = (id) => countOptions(base(), active(), id), panel: panelId = "question-filter-panel" }) {
+  counts = (id) => countOptions(base(), active(), id), panel: panelId = "question-filter-panel", pending = () => "" }) {
   const filterById = new Map(definitions.map((filter) => [filter.id, filter]));
   const groups = [...new Set(definitions.map(({ group }) => group))];
   let open = null; // null, "menu" or a filter id
@@ -96,10 +97,15 @@ export function createFilterBar(container, { active, change, domains, base, filt
   function options(panel, filter) {
     const state = active()[filter.id];
     const known = domains().get(filter.id) ?? new Map();
-    const found = counts(filter.id);
-    const count = (key) => (found.get(key) ?? 0).toLocaleString();
+    const note = pending(filter.id);
+    const found = note ? new Map() : counts(filter.id);
+    const count = (key) => note ? "" : (found.get(key) ?? 0).toLocaleString();
     const fieldset = element("fieldset");
     fieldset.append(element("legend", filter.name));
+    if (note) {
+      fieldset.disabled = true;
+      fieldset.append(element("p", note, "muted"));
+    }
     panel.setAttribute("aria-label", `${filter.name} filter`);
     let first;
     if (filter.kind === "set") {
@@ -119,7 +125,7 @@ export function createFilterBar(container, { active, change, domains, base, filt
           else next.delete(key);
           update(filter.id, [...next]);
         };
-        option.classList.toggle("filter-option-empty", !found.get(key));
+        option.classList.toggle("filter-option-empty", !note && !found.get(key));
         option.append(box, element("span", label, "filter-option-label"), element("span", count(key), "filter-count"));
         fieldset.append(option);
         first ??= box;
@@ -155,14 +161,17 @@ export function createFilterBar(container, { active, change, domains, base, filt
         fieldset.append(option);
       }
     }
-    if (first) first.dataset.first = `first:${filter.id}`;
     const actions = element("div", "", "filter-actions");
     if (isActive(filter, state)) actions.append(control(button("Remove", () => {
       open = null;
       update(filter.id, null);
       render("add");
     }), "panel-remove"));
-    actions.append(control(button("Done", close), "panel-done"));
+    const done = control(button("Done", close), "panel-done");
+    actions.append(done);
+    // Disabled options cannot take focus; Done holds it until they can.
+    if (note) first = done;
+    if (first) first.dataset.first = `first:${filter.id}`;
     panel.append(fieldset, actions);
   }
 

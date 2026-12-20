@@ -2,7 +2,7 @@
 // Pure: no DOM. Paper identity filters must all hold for one placement
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
-import { FLAGS } from "./browse-questions.js";
+import { CONTENT, FLAGS } from "./browse-questions.js";
 import { paperKey, seriesKey, sessionLabel } from "./ui.js";
 
 // Linked study aids, decided from documents as the materials panel does.
@@ -16,6 +16,14 @@ const link = (bit, yes, no) => yesNo((question) => question.links & bit, yes, no
 const states = { needs_review: "Needs review", succeeded: "Extracted", failed: "Extraction failed", started: "Run unfinished" };
 const identity = (index, option) => ({ identity: index, kind: "set", option,
   keys: (entry) => [JSON.stringify(entry.paper[index] ?? null)] });
+// Facts read on first use rather than at open (question-explorer.js): until
+// question.facts[name] is set the fact is unknown and the question matches no
+// option. Their options are known in advance (order), their counts only later.
+const known = (question, name) => question.facts?.[name] !== undefined;
+const later = (name, read, yes, no) => ({ fact: name, kind: "set", order: ["yes", "no"],
+  keys: (question) => known(question, name) ? [read(question.facts[name]) ? "yes" : "no"] : [],
+  option: (key) => key === "yes" ? yes : no });
+const versions = { current: "Current", outdated: "Outdated", provenance: "Unknown version", none: "Not assessed" };
 
 // Set filters give option keys (strings) for a question or, for identity
 // filters, for one placement. Range filters read a number or null and keep
@@ -29,6 +37,8 @@ export const FILTERS = [
   { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
     ...identity(5, (code) => code == null ? "Unknown variant" : code === "" ? "No variant" : `Variant ${code}`) },
+  { id: "script", name: "Right-to-left script", group: "Paper",
+    ...flag(FLAGS.rightToLeft, "Paper with right-to-left script", "Paper without right-to-left script") },
   { id: "type", name: "Type", group: "Question", kind: "set", order: ["choice", "written"],
     keys: (question) => [question.flags & FLAGS.choices ? "choice" : "written"],
     option: (key) => key === "choice" ? "Multiple choice" : "Written" },
@@ -42,9 +52,16 @@ export const FILTERS = [
   { id: "chart", name: "Chart", group: "Content", ...flag(FLAGS.chart, "With a chart reading", "Without a chart reading") },
   { id: "maths", name: "Maths", group: "Content", ...flag(FLAGS.maths, "With maths", "Without maths") },
   { id: "chemistry", name: "Chemistry", group: "Content", ...flag(FLAGS.chemistry, "With chemistry notation", "Without chemistry notation") },
+  { id: "table", name: "Table", group: "Content", ...later("content", (bits) => bits & CONTENT.table, "With a table", "Without a table") },
+  { id: "answer", name: "Answer space", group: "Content",
+    ...later("content", (bits) => bits & CONTENT.response, "With an answer space", "Without an answer space") },
   { id: "status", name: "Extraction", group: "Status", kind: "set", keys: (question) => [question.runState ?? ""],
     option: (key) => states[key] ?? (key || "No extraction run") },
+  // The Catalogue's version states of the question paper the shown revision was extracted from.
+  { id: "version", name: "Extraction version", group: "Status", fact: "version", kind: "set", order: Object.keys(versions),
+    keys: (question) => known(question, "version") ? [question.facts.version] : [], option: (key) => versions[key] ?? key },
   { id: "llm", name: "LLM reading", group: "Status", ...flag(FLAGS.llm, "With an LLM reading", "Without an LLM reading") },
+  { id: "human", name: "Human reading", group: "Status", ...later("human", Boolean, "With a Human reading", "Without a Human reading") },
   { id: "scheme", name: "Mark scheme", group: "Status", ...link(LINKS.scheme, "Mark scheme linked", "No mark scheme linked") },
   { id: "report", name: "Examiner report", group: "Status", ...link(LINKS.report, "Examiner report linked", "No examiner report linked") },
 ];
@@ -128,8 +145,11 @@ export function countOptions(questions, active, id) {
   return counts;
 }
 
+// Whether some question still lacks the fact a filter reads on first use.
+const pendingFact = (filter, questions) => Boolean(filter.fact) && questions.some((question) => !known(question, filter.fact));
+
 // The options present in the library, per filter: Map id → Map key → label,
-// in display order.
+// in display order. A filter over a fact not yet read lists all its options.
 export function filterDomains(questions) {
   const found = new Map(FILTERS.map((filter) => [filter.id, new Map()]));
   const note = (filter, subject) => {
@@ -143,6 +163,10 @@ export function filterDomains(questions) {
     for (const entry of question.entries) for (const filter of placements) note(filter, entry);
   }
   for (const filter of FILTERS) {
+    if (pendingFact(filter, questions)) {
+      found.set(filter.id, new Map(filter.order.map((key) => [key, filter.option(key)])));
+      continue;
+    }
     const options = [...found.get(filter.id)];
     if (filter.kind === "range") options.sort(([a], [b]) => a === "null" ? 1 : b === "null" ? -1 : JSON.parse(a) - JSON.parse(b));
     else if (filter.order) options.sort(([a], [b]) => filter.order.indexOf(a) - filter.order.indexOf(b));
