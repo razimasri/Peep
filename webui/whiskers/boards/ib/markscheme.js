@@ -5,8 +5,9 @@
 // mark-scheme.js. Evidence: benchmark/ib-development.md.
 import { componentSnapshot } from "../../versions.js";
 
-// Subjects whose written markschemes use the table.
-const tabular = new Set(["BIOLO", "CHEMI", "PHYSI"]);
+// Subjects whose written markschemes use the table (Paper 1 of these is
+// multiple choice, read by scheme.js).
+const tabular = new Set(["BIOLO", "CHEMI", "PHYSI", "DESTE", "SPEXS"]);
 export const isWrittenMarkscheme = (metadata) =>
   metadata.type === "ms" && tabular.has(metadata.syllabus?.[0]) && !/^[HSB]P1A?$/.test(metadata.paper ?? "");
 
@@ -40,13 +41,13 @@ function columnText(spans) {
     .replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
 }
 
-// "1." "(b)" "(ii)", in older schemes "1." "b" "ii", sometimes one span
-// "6. (b) (i)": the printed label 1(b)(ii).
+// "1." "(b)" "(ii)", in older schemes "1." "b" "ii" or "1." "c" "i.",
+// sometimes one span "6. (b) (i)": the printed label 1(b)(ii).
 function rowLabel(spans) {
   const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").trim();
-  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?)*)$/.exec(text);
+  const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
   if (!match) return null;
-  return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?/g)].map((part) => "(" + part[1] + ")").join("");
+  return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
 }
 
 // pages: [{ pageText, tables }]. Each table row is one entry; a row whose
@@ -98,6 +99,10 @@ export function readMarkscheme(pages) {
       }
     }
   });
+  // A guidance page may show a sample row ("4. (b)(ii)", Design technology and
+  // Sports science); the answers begin with question 1.
+  const first = entries.findIndex((entry) => /^1(?:\(|$)/.test(entry.printed_label));
+  if (first > 0) entries.splice(0, first);
   for (const entry of entries) {
     const unresolved = entry.maximum_marks == null ? ["non_scalar_or_missing_mark_allocation"] : [];
     entry.rules = {

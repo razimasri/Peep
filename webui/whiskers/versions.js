@@ -20,12 +20,12 @@ export const components = Object.freeze({
   ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
-  ib_markscheme_layout: { version: 1, dependencies: ["page_text"] },
+  ib_markscheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   ib_maths_markscheme_layout: { version: 1, dependencies: ["page_text"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 3, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 4, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

@@ -31,15 +31,20 @@ const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
 // Stray control characters at a line's edges ("\u0007Use the chain rule",
-// "(i)\u0003", ".\b"). The shared layout drops a short line with one as
-// unreadable, which loses part labels, so they are removed from the line and
-// its spans; a line with control characters inside keeps them.
+// "(i)\u0003", ".\b") and inside part labels ("(\u0007a)", Sports science
+// 2021). The shared layout drops a short line with one as unreadable, which
+// loses part labels, so they are removed from the line and its spans; any
+// other line with control characters inside keeps them.
+const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const edgeControls = /^[\x00-\x08\x0b\x0c\x0e-\x1f]+|[\x00-\x08\x0b\x0c\x0e-\x1f]+$/g;
 const inner = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+const labelOnly = /^(?:\((?:[a-z]|[ivx]{2,4})\)|[1-9]\d?\.)$/;
 function trimControls(line) {
-  const text = line.text.trim().replace(edgeControls, "");
+  const all = labelOnly.test(line.text.trim().replace(controls, ""));
+  const pattern = all ? controls : edgeControls;
+  const text = line.text.trim().replace(pattern, "");
   if (text === line.text.trim() || inner.test(text)) return line;
-  const strip = (value) => typeof value === "string" ? value.replace(edgeControls, "") : value;
+  const strip = (value) => typeof value === "string" ? value.replace(pattern, "") : value;
   return { ...line, text, spans: line.spans.map((span) => ({ ...span, text: strip(span.text), decoded_text: strip(span.decoded_text) })) };
 }
 

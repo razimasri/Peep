@@ -348,3 +348,44 @@ integrity and foreign keys clean. A Cambridge scheme (9702 m24 ms 12) reads as b
   METHOD alternatives and mark codes stay in the answer text in printed order.
 - Pre-2021 Mathematics (Mathematical studies, Mathematics SL/HL) and Further mathematics
   are not routed. Maintenance does not re-read IB schemes.
+
+## Session 7: 21 December 2026, more science markschemes (stage 5)
+
+**Survey** (May 2025, Experimental sciences). Design technology (`DESTE`) and Sports, exercise
+and health science (`SPEXS`) print their written markschemes as the same Question | Answers
+| Notes | Total table; their Paper 1 is multiple choice (answer keys, already routed).
+Computer science (`COMSC`) and Environmental systems and societies (`ENVSO`) are not tables
+and stay unrouted: Computer science is running text whose marks appear only as "Award max
+[4]."; ESS repeats each question with its "[4]" at the right margin, followed by lettered
+points "a. … ;" under "Pros [3max]:"-style headings. All sampled documents identify as
+verified.
+
+**Changes.**
+- `boards/ib/markscheme.js` (`ib_markscheme_layout` 1 → 2): `DESTE` and `SPEXS` route to
+  the table reader. A guidance page shows a sample table row ("4. (b)(ii)"); entries before
+  the first entry of question 1 are dropped. Labels may print a full stop after each token
+  ("1." "c" "i.", Design technology 2023).
+- `boards/ib/written.js` (`ib_written_layout` 3 → 4): control characters inside a line that
+  is only a part label or question number ("(\u0007a)", Sports science HL P2 M21) are
+  removed, as at line edges; before, those labels were dropped and 3(a), 4(a)… merged into
+  their questions. Across 24 sampled IB papers only that paper changes.
+
+**Checks.** CLI reading against the extracted papers:
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| Design technology P2 M25 TZ1 | 26 | 90 | 26 of 26, marks agree |
+| Design technology P3 HL M25 TZ1 | 12 | 40 | 12 of 12 |
+| Design technology P2 M23 | 26 | 90 | 26 of 26 |
+| Design technology P2 M21 | 26 | 90 | 26 of 26 |
+| SEHS P2 SL M25 TZ1 | 25 | 90 | 25 of 25 |
+| SEHS P3 HL M25 | 46 | 100 | 46 of 46 |
+| SEHS P2 HL M23 | 40 | 126 | 40 of 40; 8(e) prints no total (paper: 4) |
+| SEHS P2 HL M21 | 42 | 136 | 41 entries match; see below |
+
+SEHS HL P2 M21 prints scheme quirks that the reading keeps as printed: the Total column
+gives 9(b)(i) and (ii) the group total 6 ("Award [2 max] for each part"; the paper gives 2
+each) and 9(b)(iii) none; 11(a) is one row for (i)–(iii), linked to the part 11(a). The five
+Biology, Chemistry and Physics markschemes of session 5 read as before.
+
+**Open.** Computer science and ESS markschemes need readers of their own.
