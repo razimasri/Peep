@@ -1,11 +1,10 @@
-// The filter chips under the question search and their options, shown inline
-// below the chips so they follow the Questions box wherever it is placed.
-// question-explorer.js owns the active filters; this draws and edits them.
-import { FILTERS, countOptions, filterById, isActive } from "./question-filters.js";
+// Filter chips and their options, shown inline below the chips so they follow
+// the list they filter: the question list (question-explorer.js) and the
+// Catalogue (catalogue.js). The caller owns the active filters; this draws and
+// edits them. Filters defaults to the question filters.
+import { FILTERS, countOptions, isActive } from "./question-filters.js";
 import { button, element } from "./ui.js";
 
-const PANEL = "question-filter-panel";
-const groups = [...new Set(FILTERS.map(({ group }) => group))];
 const boolean = (filter) => filter.order?.[0] === "yes";
 
 // "Year: 2021–2024", "Marks: 4+", "Syllabus: 9702 · Physics +1", "With a figure".
@@ -21,9 +20,16 @@ function summary(filter, state, options) {
   return `${filter.name}: ${[range, unknown ? (range ? "or unknown" : "unknown") : ""].filter(Boolean).join(" ")}`;
 }
 
-// options: { active() → filters, change(filters), base() → questions in the
-// scope and search, domains() → filterDomains() of the library }.
-export function createFilterBar(container, { active, change, base, domains }) {
+// options: { active() → filters, change(filters), domains() → Map id → Map
+// key → label of the options present, filters (definitions as FILTERS; a set
+// filter with single: true takes one option, as radios), counts(id) → Map key
+// → matches with that option given the other filters, panel: the options
+// panel's element id }. For questions, base() → questions in the scope and
+// search gives the counts.
+export function createFilterBar(container, { active, change, domains, base, filters: definitions = FILTERS,
+  counts = (id) => countOptions(base(), active(), id), panel: panelId = "question-filter-panel" }) {
+  const filterById = new Map(definitions.map((filter) => [filter.id, filter]));
+  const groups = [...new Set(definitions.map(({ group }) => group))];
   let open = null; // null, "menu" or a filter id
 
   function close() {
@@ -54,7 +60,7 @@ export function createFilterBar(container, { active, change, base, domains }) {
     edit.className = "filter-chip-value";
     edit.title = text;
     edit.setAttribute("aria-expanded", String(open === filter.id));
-    edit.setAttribute("aria-controls", PANEL);
+    edit.setAttribute("aria-controls", panelId);
     const remove = control(button("×", () => {
       if (open === filter.id) open = null;
       update(filter.id, null);
@@ -73,7 +79,7 @@ export function createFilterBar(container, { active, change, base, domains }) {
     const filters = active(), known = domains();
     panel.setAttribute("aria-label", "Add a filter");
     for (const group of groups) {
-      const available = FILTERS.filter((filter) => filter.group === group &&
+      const available = definitions.filter((filter) => filter.group === group &&
         (known.get(filter.id)?.size > 1 || isActive(filter, filters[filter.id])));
       if (!available.length) continue;
       const list = element("div", "", "filter-menu-list");
@@ -90,8 +96,8 @@ export function createFilterBar(container, { active, change, base, domains }) {
   function options(panel, filter) {
     const state = active()[filter.id];
     const known = domains().get(filter.id) ?? new Map();
-    const counts = countOptions(base(), active(), filter.id);
-    const count = (key) => (counts.get(key) ?? 0).toLocaleString();
+    const found = counts(filter.id);
+    const count = (key) => (found.get(key) ?? 0).toLocaleString();
     const fieldset = element("fieldset");
     fieldset.append(element("legend", filter.name));
     panel.setAttribute("aria-label", `${filter.name} filter`);
@@ -103,15 +109,17 @@ export function createFilterBar(container, { active, change, base, domains }) {
       for (const [key, label] of shown) {
         const option = element("label", "", "filter-option");
         const box = control(element("input"), `option:${filter.id}:${key}`);
-        box.type = "checkbox";
+        box.type = filter.single ? "radio" : "checkbox";
+        if (filter.single) box.name = `${panelId}-${filter.id}`;
         box.checked = selected.has(key);
         box.onchange = () => {
+          if (filter.single) return update(filter.id, [key]);
           const next = new Set(isActive(filter, active()[filter.id]) ? active()[filter.id] : []);
           if (box.checked) next.add(key);
           else next.delete(key);
           update(filter.id, [...next]);
         };
-        option.classList.toggle("filter-option-empty", !counts.get(key));
+        option.classList.toggle("filter-option-empty", !found.get(key));
         option.append(box, element("span", label, "filter-option-label"), element("span", count(key), "filter-count"));
         fieldset.append(option);
         first ??= box;
@@ -162,9 +170,9 @@ export function createFilterBar(container, { active, change, base, domains }) {
     const focused = focusKey ?? (container.contains(document.activeElement) ? document.activeElement.dataset.focus : null);
     const filters = active();
     const row = element("div", "", "filter-row");
-    const chips = FILTERS.filter((filter) => isActive(filter, filters[filter.id]));
+    const chips = definitions.filter((filter) => isActive(filter, filters[filter.id]));
     for (const filter of chips) row.append(chip(filter, filters[filter.id]));
-    const offered = FILTERS.some((filter) => domains().get(filter.id)?.size > 1);
+    const offered = definitions.some((filter) => domains().get(filter.id)?.size > 1);
     if (offered || open === "menu") {
       const add = control(button("+ Filter", () => {
         open = open === "menu" ? null : "menu";
@@ -173,7 +181,7 @@ export function createFilterBar(container, { active, change, base, domains }) {
       }), "add");
       add.className = "filter-add";
       add.setAttribute("aria-expanded", String(open === "menu"));
-      add.setAttribute("aria-controls", PANEL);
+      add.setAttribute("aria-controls", panelId);
       row.append(add);
     }
     if (chips.length > 1) {
@@ -189,7 +197,7 @@ export function createFilterBar(container, { active, change, base, domains }) {
     const parts = row.childElementCount ? [row] : [];
     if (open) {
       const panel = element("div", "", "filter-panel");
-      panel.id = PANEL;
+      panel.id = panelId;
       panel.setAttribute("role", "group");
       if (open === "menu") menu(panel);
       else options(panel, filterById.get(open));

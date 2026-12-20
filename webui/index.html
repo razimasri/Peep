@@ -152,11 +152,8 @@
           <header class="view-heading"><h1 id="sources-title" tabindex="-1">Catalogue</h1><div class="actions"><span id="catalogue-count" class="muted" role="status"></span><button type="button" id="reset-catalogue" hidden>Return to overview</button><button type="button" id="refresh-catalogue" disabled>Refresh catalogue</button></div></header>
           <div class="filters catalogue-filters">
             <label class="search-field">Search catalogue<input id="source-search" type="search" placeholder="Syllabus, session, component or filename"></label>
-            <label>Document type<select id="source-filter"><option value="">All document types</option></select></label>
             <label>View<select id="catalogue-view"><option value="matrix">By syllabus</option><option value="year">By year</option><option value="list">Document list</option></select></label>
-            <label>Year<select id="catalogue-year"><option value="">All years</option></select></label>
-            <label>Syllabus<select id="catalogue-syllabus"><option value="">All syllabuses</option></select></label>
-            <label>Coverage and processing<select id="catalogue-status"><option value="">All entries</option><option value="incomplete">Incomplete coverage / processing</option><option value="failed">Extraction failures</option><option value="outdated">Outdated content</option><option value="missing">Missing originals for recorded papers</option><option value="duplicated">Conflicting resources</option><option value="pending">Pending extraction</option><option value="review">Review required</option><option value="provenance">Unknown version</option><option value="unknown">Unknown coverage</option></select></label>
+            <div id="catalogue-filter-bar" class="catalogue-filter-bar"></div>
           </div>
           <div id="catalogue-summary" class="actions" aria-label="Catalogue summary"></div>
           <div class="catalogue-help"><p id="catalogue-version-status" class="muted" role="status"></p><details class="catalogue-key"><summary>Key and coverage rules</summary><p class="muted catalogue-note">Papers run down; years and recorded sessions run across. Shared resources appear once at their own scope. A dot means coverage unknown, not missing. Missing is reserved for a recorded paper without its question-paper original. Historical applicability is never inferred.</p><div id="catalogue-legend"></div></details></div>
