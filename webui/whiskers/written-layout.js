@@ -6,6 +6,8 @@ import { unitOnly } from "./quantities.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // A heading that names the question in words, alone on its line:
 // "Question 1" (General Paper) or "もんだい　1" (Japanese).
+// Left edge of the standard text block, where question numbers stand.
+const textEdge = 49.6;
 const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
 // One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part,
 // nor is the start of a range of parts: "(a)～(e)のことばは…", "(a)–(e) refer to…".
@@ -23,7 +25,8 @@ const roman = new Set([
   "x",
 ]);
 // A centred "Section A" heading, with or without a title: "Section B: Roman Epic".
-const sectionPattern = /^section\s+([A-Z])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
+// Older papers number them in words: "SECTION ONE: ALEXANDER THE GREAT".
+const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
@@ -397,6 +400,8 @@ export class WrittenLayout {
     this.question = null;
     this.path = "";
     this.lastQuestion = 0;
+    // Offset of the text block from the standard 49.6 pt edge (see page()).
+    this.indent = 0;
     this.issues = [];
     // Printed sections, each with its heading, instruction and questions.
     this.sections = [];
@@ -464,6 +469,14 @@ export class WrittenLayout {
   page(number, source, margin = null) {
     const data = { ...source, lines: contentLines(source.lines) };
     const boundaries = [[48, this.current() ?? null]];
+    // The "© UCLES" imprint stands on the text block's left edge, as do the
+    // question numbers: 49.6 pt on most papers, 58 or 64 pt on some (8685 2020,
+    // 9274 2011). Margins are measured from it; a page without one keeps the last.
+    const imprint = Object.values(source.lines).find(
+      (line) => line.bbox[1] >= data.height * 0.85 && /^©\s*UCLES\b/.test(line.text.trim()),
+    );
+    const shift = imprint && imprint.bbox[0] - textEdge;
+    if (shift !== undefined && -8 <= shift && shift <= 24) this.indent = shift;
     const heading = margin === null ? splitExaminerHeading(data) : new Set();
     const footer = Math.min(
       pageLimit,
@@ -504,7 +517,9 @@ export class WrittenLayout {
     for (const [key, line] of markersFirst(entries.sort(rowOrder))) {
       const rawText = line.text,
         box = line.bbox,
-        [left, top] = box;
+        // Horizontal rules below are for a text block at the standard edge.
+        left = box[0] - this.indent,
+        top = box[1];
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
