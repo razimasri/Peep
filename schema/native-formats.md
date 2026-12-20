@@ -898,10 +898,7 @@ native output, so the two must coexist.
   and title. A `complete` flow graph (`webui/native/flow-graph.js`) is drawn
   from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
   its owned labels composited over it as in Paper; partial flow graphs stay
-  Paper. The chart renderer gives the elements it adds semantic classes
-  (`native-chart`, `gridline-minor`, `gridline-major`, `bar`, `annotation`,
-  `leader`) as a first step toward the paper sheet below; its stylistic
-  values are still in code.
+  Paper. Both renderers take their look from the paper sheet (D6, below).
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -920,8 +917,26 @@ native output, so the two must coexist.
   the Aa font switch: large print, high contrast, colour-vision-safe, wider
   spacing. They may change how things look but never what is assessed: scale
   relationships stay uniform, nothing is added or removed, and `measurable`
-  content keeps its proportions. Today's renderers still hold some values in
-  code. Move them into the paper sheet as formats mature.
+  content keeps its proportions.
+  Done (2026-12-21) for charts, number lines and flow graphs:
+  `webui/native/paper.css`, linked in `index.html`, is the paper sheet. The
+  renderers emit classes (`native-chart`, `number-line`, `axis`, `tick`,
+  `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
+  `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
+  `marker marker-<style>`, `arrowhead`, `legend-swatch`, `legend-label`,
+  `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
+  `native-flow-graph`, `node`, `edge`) and put measured values on the element
+  (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
+  properties: `--paper-ink`, `--paper-background`, `--paper-font`,
+  `--paper-font-size` and `--paper-tick-length` (also read by `chart.js` for
+  layout), `--paper-px-per-pt`, `--paper-stroke-scale`, `--paper-line-width`,
+  `--paper-grid-{minor,major}-{width,opacity}`, `--paper-dash`. A flow graph
+  is a picture, so it carries a copy of the page's `native-flow-graph` rules.
+  The default sheet draws exactly as before. Left: a sheet switch in the
+  viewer and accommodation sheets; dashed gridlines and 2D axis arrowheads
+  need extraction fields (`layout.grid` records no dash and 2D
+  `layout.axes[key]` no `arrows`); flow-graph node text and edge labels are
+  still composited from the page.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept
@@ -1290,8 +1305,8 @@ this list says what is done and what comes next.
    on the changed figures, and by rasterising the renderer's SVG outside the
    browser; not in a browser.
    D7 left: annotations beside line or curve ends and on bar charts; dashed
-   gridlines are drawn solid; a debugger Native panel to host the overlay;
-   the rest of the paper sheet (D6).
+   gridlines are drawn solid (no extraction field yet); a debugger Native
+   panel to host the overlay. The paper sheet itself is done (§8.3, D6).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
