@@ -533,7 +533,8 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     inputs = {};
   for (const fragment of raw.values())
     for (const char of fragment)
-      if (char.decoded_by === "assignment") inputs[char.glyph_key] = char.decoded;
+      if (char.glyph_key)
+        inputs[char.glyph_key] = char.decoded_by === "assignment" ? char.decoded : null;
   for (const [char, { id, gid, identity }] of unresolved) {
     const font = evidence.fonts[id]?.name ?? id,
       group = id + ":" + gid;

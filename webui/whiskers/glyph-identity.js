@@ -6,6 +6,16 @@
 import { digest } from "./catalogue.js";
 import { zapfDingbats } from "./glyph-names.js";
 import outlines from "./glyph-outlines.js";
+import { transformPoint, union } from "./geometry.js";
+
+// Embedded CFF names, not character codes: subset glyph IDs can change.
+const mathNames = new Map([
+  ["name:NewMathExtn/lpar", "("],
+  ["name:NewMathExtn/rpar", ")"],
+  ["name:NewMathExtn/lparBBB", "("],
+  ["name:NewMathExtn/rparBBB", ")"],
+  ["name:NewMathSymb/sum", "∑"],
+]);
 
 // Text a reader cannot show: controls, private use, replacement character.
 export const undecodable = (text) =>
@@ -273,6 +283,8 @@ export function fontProgram({ kind, bytes, symbolic }) {
           : null;
       const byName = assigned(nameKey, { name });
       if (byName) return byName;
+      if (mathNames.has(nameKey))
+        return { text: mathNames.get(nameKey), rule: "glyph-name", name, key: nameKey };
       const named = glyphNameText(name, symbolic);
       if (named) return { text: named, rule: "glyph-name", name };
       if (kind !== "truetype")
@@ -366,11 +378,24 @@ export function drawnArrow(path) {
     : null;
 }
 
-// An arrow drawn as two paints: a straight stroked shaft and a small filled
-// head at one end (→ when the head is on the right). Returns [{ text, bbox,
-// paints, parts }] for each shaft that has exactly one such head.
-function filledArrows(paths) {
-  const heads = paths.filter((path) => path.paint === "fill" && !path.stroke && path.bbox),
+// A separate open head is a symmetric V whose tip meets a shaft endpoint.
+function openHead(path, x0, x1, y) {
+  const [[ax, ay], [tx, ty], [bx, by]] = path.segments.map((segment) =>
+    transformPoint(segment.slice(1), path.matrix ?? [1, 0, 0, 1, 0, 0]));
+  const length = x1 - x0, tolerance = length * 0.05,
+    depth = tx - (ax + bx) / 2, height = Math.abs(ay - by);
+  return Math.abs(ax - bx) <= tolerance && Math.abs(ty - (ay + by) / 2) <= tolerance &&
+    Math.abs(ty - y) <= tolerance && Math.abs(tx - (depth > 0 ? x1 : x0)) <= tolerance &&
+    Math.abs(depth) > tolerance && Math.abs(depth) < length * 0.5 &&
+    height > Math.abs(depth) && height < length * 0.8;
+}
+
+// A straight shaft with exactly one filled or stroked head.
+function pairedArrows(paths) {
+  const heads = paths.filter((path) => path.bbox && (
+    path.paint === "fill" && !path.stroke ||
+    path.paint === "stroke" && path.segments?.length === 3 &&
+    path.segments.map(([op]) => op).join("") === "MLL")),
     arrows = [];
   for (const shaft of paths) {
     if (shaft.paint !== "stroke" || shaft.segments?.length !== 2 || shaft.segments[1][0] !== "L") continue;
@@ -378,17 +403,23 @@ function filledArrows(paths) {
       length = x1 - x0;
     if (length <= 0 || y1 - y0 > length * 0.05) continue;
     const y = (y0 + y1) / 2;
-    const found = heads.filter(({ bbox: [hx0, hy0, hx1, hy1] }) =>
-      hy1 - hy0 >= 1 && hy1 - hy0 <= length * 0.4 && hx1 - hx0 <= length * 0.5 &&
-      Math.abs((hy0 + hy1) / 2 - y) <= (hy1 - hy0) * 0.25 &&
-      ((hx0 - 0.5 <= x1 && x1 <= hx1 + 0.5) !== (hx0 - 0.5 <= x0 && x0 <= hx1 + 0.5)),
-    );
+    const found = heads.filter((head) => {
+      const [hx0, hy0, hx1, hy1] = head.bbox;
+      if (head.paint === "stroke")
+        return hx0 <= x1 + length * 0.05 && hx1 >= x0 - length * 0.05 &&
+          hy0 < y && y < hy1 && openHead(head, x0, x1, y);
+      return (
+        hy1 - hy0 >= 1 && hy1 - hy0 <= length * 0.4 && hx1 - hx0 <= length * 0.5 &&
+        Math.abs((hy0 + hy1) / 2 - y) <= (hy1 - hy0) * 0.25 &&
+        ((hx0 - 0.5 <= x1 && x1 <= hx1 + 0.5) !== (hx0 - 0.5 <= x0 && x0 <= hx1 + 0.5))
+      );
+    });
     if (found.length !== 1) continue;
     const [head] = found,
       right = head.bbox[0] + head.bbox[2] > x0 + x1;
     arrows.push({
       text: right ? "→" : "←",
-      bbox: [Math.min(x0, head.bbox[0]), Math.min(y0, head.bbox[1]), Math.max(x1, head.bbox[2]), Math.max(y1, head.bbox[3])],
+      bbox: union([shaft.bbox, head.bbox]),
       paints: [shaft.seqno, head.seqno],
       parts: [shaft, head],
     });
@@ -404,7 +435,7 @@ export async function readDrawnGlyphs(evidence) {
   const lines = Object.entries(evidence.pageText.lines);
   if (!lines.length) return;
   const found = new Map(), loose = new Map();
-  const paired = filledArrows(evidence.paths),
+  const paired = pairedArrows(evidence.paths),
     pairedParts = new Set(paired.flatMap((arrow) => arrow.parts));
   const candidates = [
     ...paired.map(({ text, bbox, paints }) => ({ arrow: text, bbox, paints, between: true })),

@@ -779,6 +779,29 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   written_layout 7 → 8, written_artwork 3 → 4.
 - **Not verified:** fractions without a drawn bar, nested fractions, drawn roots.
 
+### Displayed notation fragmented by line breaks
+
+- **Status:** fixed for the examples below, awaiting review
+- **Category and first failing stage:** glyph decoding, written layout and notation
+- **Sources:** Cambridge 8780_w17_qp_3 Q1, Q6 and Q8 (PDF pp. 2, 7, 8, 11;
+  SHA-256 d21cc165…d0f9); 9231_s18_qp_12 Q5 (p. 8; b5df7eb7…5c4f).
+- **Symptom:** a numerator split across fonts and scripts left twelve text blocks
+  and a figure. Reactions broke at paired harpoons or a separate stroked head.
+  Unread parentheses and a sum sorted above the question number broke the next stem.
+- **General rule:** assemble aligned glyphs and painted marks around an operator
+  before assigning text to parts; order the resulting object by its baseline,
+  not the top of its limits, and retain the source lines and owned paints.
+- **Change:** MMVariableA printable slots in the font defaults, NewMath embedded
+  glyph names and open arrowheads in `glyph-identity.js` (glyphs 9 → 10).
+  `written-display.js` assembles ruled fractions, sums and reactions before
+  line splitting (written_layout 10 → 11; written_notation 14 → 15).
+- **Scope checked:** several Cambridge syllabuses, MuPDF CLI. Validated extraction
+  stored one equation for each of the five 8780 displays, including the quantity
+  beside the equilibrium, and both sums and the bracketed result in 9231 Q5.
+  The neighbouring 8780 tables stayed tables. On 0654_s24_qp_53 p. 15, R = V/I
+  joined; the inline ratios stayed in (e) and the answer-line equals stayed separate.
+- **Not verified:** browser rendering, PDF.js, nested stacks or scanned notation.
+
 ### Filled-in example read as an answer space
 
 - **Status:** fixed, awaiting review
@@ -1135,8 +1158,8 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   `joins` (`mcq-layout.js`); `scriptLineLatex` (`scripts.js`); `spansBefore`,
   whole-line notation and reaction combine (`mcq-math.js`). glyphs 4 → 5,
   mcq_layout 6 → 7, mcq_notation 9 → 10.
-- **Not done:** full arrowheads drawn as two barbs, or as filled triangles, are not
-  recognised; the written route does not yet combine a reaction with its ΔH.
+- **Follow-up:** see Displayed notation fragmented by line breaks for separate
+  stroked heads and written reactions with a Δ statement.
 
 ### Quantities as \pu notation
 

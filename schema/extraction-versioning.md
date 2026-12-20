@@ -20,9 +20,9 @@ engine (tag `python-final`).
 | glyphs | `unicode.js`, `unicode-defaults.js`, `glyph-identity.js`, `glyph-names.js`, `glyph-outlines.js`, `typography.js`: Unicode and glyph interpretation, including glyph identity from embedded font programs |
 | page_text | `mupdf-evidence.js`, `page-text.js`, `text-evidence.js`: lines, geometry, measured advances |
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
-| written_layout | `written-layout.js`, `written-tables.js`, `paragraphs.js` |
+| written_layout | `written-layout.js`, `written-display.js` (row grouping), `written-tables.js`, `paragraphs.js` |
 | mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js`, `chemistry.js` (mhchem `\ce{}` for all chemistry) |
-| written_notation | `written-math.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js`, `chemistry.js` |
+| written_notation | `written-display.js`, `written-math.js`, `math-glyphs.js`, `scripts.js`, `inline-math.js`, `nuclides.js`, `chemistry.js` |
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |

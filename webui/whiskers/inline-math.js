@@ -1,7 +1,7 @@
 // Inline notation in written question text: nuclides, standard form, units with
 // powers and scripted variables. Each block keeps its plain text; a formula span
 // says how those characters are typeset.
-import { union } from "./geometry.js";
+import { union, within } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
 import { superscripts, subscripts } from "./scripts.js";
 import { chemicalSpans } from "./chemistry.js";
@@ -309,12 +309,16 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
     let source = "";
     for (const id of block.lines) {
       if (!lines[id]) continue;
-      for (const item of lineScripts(lines[id], raw[id] ?? []))
+      for (const item of lineScripts(lines[id], raw[id] ?? [])) {
+        // A built-up expression already owns its scripts. Its reading order
+        // need not match concatenated source lines (e.g. summation limits).
+        if (formulas.get(block)?.some((span) => within(span.box, item.box))) continue;
         found.push({
           ...item,
           start: item.start + source.length,
           end: item.end + source.length,
         });
+      }
       source += lines[id].spans
         .map((span) => span.decoded_text ?? span.text)
         .join("")

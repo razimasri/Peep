@@ -1,5 +1,7 @@
-// Generated from canonical unicode_map.py at 1ba451e; no local annotations.
+// Based on canonical unicode_map.py at 1ba451e, plus reviewed font encodings.
 export default {
+  // Extensible parentheses in printable character slots.
+  "MMVariableA": { "^": "(", "h": ")" },
   "Wingdings": {
     "": "✓",
     "ü": "✓",

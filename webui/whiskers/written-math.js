@@ -103,7 +103,7 @@ function filledRule(path) {
     return [];
   return [{ seqno: path.seqno, box: [ink[0], middle, ink[2], middle], ink }];
 }
-function rules(paths) {
+export function rules(paths) {
   return paths.flatMap((path) => {
     if (path.paint === "fill") return filledRule(path);
     if (

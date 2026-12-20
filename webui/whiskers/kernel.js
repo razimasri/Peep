@@ -134,22 +134,27 @@ export async function reconstructDocument(
               path.bbox[2] - path.bbox[0] <= 80,
           )
           .map((path) => path.bbox);
-        const { boundaries, lines } = written.page(number, { ...data, bars });
+        const tables = page.tables().tables;
+        const { boundaries, lines, displayPaints } = written.page(number, {
+          ...data, bars, paths: page.evidence.paths, tables,
+        });
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
+        const paths = page.evidence.paths.filter((path) => !displayPaints.has(path.seqno));
         const excluded = columnArithmetic(
           number,
           lines,
           parts,
-          page.evidence.paths,
+          paths,
           data.raw,
         );
+        for (const paint of displayPaints) excluded.add(paint);
         for (const id of stackedNumericFractions(
           number,
           lines,
           parts,
-          page.evidence.paths,
+          paths,
         ))
           excluded.add(id);
         for (const path of registrationMarks(
@@ -169,7 +174,7 @@ export async function reconstructDocument(
           number,
           boundaries,
           lines,
-          page.tables().tables,
+          tables,
           page.evidence.paths,
           excluded,
         );

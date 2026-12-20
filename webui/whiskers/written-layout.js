@@ -1,6 +1,7 @@
 // Written hierarchy and text/response blocks ported from written_layout.py,
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union } from "./geometry.js";
+import { displayRows } from "./written-display.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part.
 const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)\s*/;
@@ -245,20 +246,21 @@ export function bodyLine(line) {
 const rowOrder = ([, a], [, b]) =>
   Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
   a.bbox[0] - b.bbox[0];
-// A raised character makes its line's box start higher. A part marker still comes
-// before the text printed to its right on the same baseline.
+// A raised character makes its line's box start higher. A question or part
+// marker still comes before the text to its right on the same baseline.
+const isMarker = (line) => line.bbox[0] < 105 &&
+  (partPattern.test(normalize(line)) || (line.bbox[0] <= 53 && questionPattern.test(normalize(line))));
 function markersFirst(entries) {
-  const main = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a));
   for (let index = 1; index < entries.length; index++) {
     const line = entries[index][1];
-    if (line.bbox[0] >= 105 || !partPattern.test(normalize(line))) continue;
-    const { origin, size } = main(line);
+    if (!isMarker(line)) continue;
+    const { origin, size } = mainSpan(line);
     let at = index;
     while (at > 0) {
       const before = entries[at - 1][1];
       if (
         before.bbox[0] <= line.bbox[0] ||
-        Math.abs(main(before).origin[1] - origin[1]) > size * 0.15
+        Math.abs(mainSpan(before).origin[1] - origin[1]) > size * 0.15
       )
         break;
       at--;
@@ -392,7 +394,13 @@ export class WrittenLayout {
       if (!part.blocks.has(number)) part.blocks.set(number, []);
       part.blocks.get(number).push(block);
       part.text_overrides.set(block, value);
-      if (line.fraction && value === line.text) {
+      if (line.display) {
+        const { ids, box, formula } = line.display;
+        block.lines = ids;
+        block.box = box;
+        if (!formula.start && formula.end === Array.from(value).length) block.kind = "equation";
+        part.formulas.set(block, [formula]);
+      } else if (line.fraction && value === line.text) {
         block.box = line.fraction.box;
         part.formulas.set(block, [{
           start: 0,
@@ -425,7 +433,7 @@ export class WrittenLayout {
     return this.parts.get(JSON.stringify([this.question, this.path]));
   }
   page(number, source, margin = null) {
-    const data = { ...source, lines: stackFractions(contentLines(source.lines), source.bars) };
+    const data = { ...source, lines: contentLines(source.lines) };
     const boundaries = [[48, this.current() ?? null]];
     const heading = margin === null ? splitExaminerHeading(data) : new Set();
     const footer = Math.min(
@@ -438,21 +446,33 @@ export class WrittenLayout {
         )
         .map((line) => line.bbox[1]),
     );
-    const lines = Object.fromEntries(
-      Object.entries(data.lines).filter(
-        ([key, line]) =>
-          !heading.has(key) &&
-          line.bbox[1] < footer &&
-          (margin === null || line.bbox[0] < margin) &&
-          !edgeBarcode(line, data.height) &&
-          bodyLine(line),
-      ),
+    const body = Object.entries(data.lines).filter(
+      ([key, line]) =>
+        !heading.has(key) &&
+        line.bbox[1] < footer &&
+        (margin === null || line.bbox[0] < margin) &&
+        !edgeBarcode(line, data.height) &&
+        bodyLine(line),
     );
+    // Assemble displays before a short fraction or a part boundary can take
+    // individual pieces. Collapse only the ordering view, never the evidence.
+    const displays = displayRows(
+      body.filter(([, line]) => !isMarker(line)), source.raw, source.paths, source.tables,
+    );
+    const claimed = new Set(displays.flatMap((display) => display.ids));
+    const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars);
+    const entries = Object.entries(lines), displayPaints = new Set();
+    for (const display of displays) {
+      const { ids, base, text, box } = display;
+      for (const id of ids) lines[id] = data.lines[id];
+      entries.push([ids[0], {
+        text, display, spans: [{ ...base, text, decoded_text: text }],
+        bbox: [box[0], base.bbox[1], box[2], base.bbox[3]],
+      }]);
+    }
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [];
-    for (const [key, line] of markersFirst(
-      Object.entries(lines).sort(rowOrder),
-    )) {
+    for (const [key, line] of markersFirst(entries.sort(rowOrder))) {
       const rawText = line.text,
         box = line.bbox,
         [left, top] = box;
@@ -581,6 +601,8 @@ export class WrittenLayout {
         ]);
         text = text.slice(0, mark.index).trimEnd();
       }
+      if (line.display)
+        for (const path of line.display.formula.source_paths) displayPaints.add(path.seqno);
       this.addText(number, key, line, text, characters, rawText);
     }
     // A preface no question claimed on this page stays with the open question.
@@ -589,7 +611,7 @@ export class WrittenLayout {
     this.heading = null;
     for (const part of this.parts.values())
       if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
-    return { boundaries, lines };
+    return { boundaries, lines, displayPaints };
   }
   snapshot() {
     return [...this.parts.values()].map((part) => {
