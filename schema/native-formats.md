@@ -168,6 +168,7 @@ AI or a person can often produce a hard format earlier.
 | 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
 | 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
 | 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
+| 15 | Recognised standard diagrams (heart, digestive system, cells, eye, flower, apparatus) with house versions | very high (remixing and sharing without the publisher's drawings; a browsable catalogue) | medium: label vocabulary, question wording and figure shape identify most | Peep from labels, AI or human otherwise |
 
 ### 5.2 Formats in detail
 
@@ -512,6 +513,30 @@ labels get role `label` with an anchor and make the object partial.
   edge label. Partial reasons: `unresolved_arrow`, `unresolved_line`,
   `unlinked_label`, `unowned_text` (text inside a box that the figure does not
   own), `picture` (drawings such as organisms beside the nodes).
+
+**Recognised diagrams and house versions.** *Planned (D8).* Many figures are
+one of a small set of standard diagrams: the heart, the digestive system, plant
+and animal cells, the eye, a flower, a leaf section, common lab apparatus.
+Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
+"house:heart-section@1","parts":[{"key":"part:aorta","label_ref":…}],
+"fit":"exact|close|none"}`.
+- **Recognition.** From the owned label vocabulary ("aorta", "left ventricle"),
+  the question wording and the figure's shape, using named per-subject data,
+  never inline rules. AI or a person can identify the rest. Letters that point at
+  parts (A–E) map to part keys through the leader anchors.
+- **Catalogue.** A browsable catalogue of the diagrams found across the bank,
+  grouped by diagram and view, with every question that uses each. It opens as
+  a contextual panel of the Question bank, per the web UI conventions.
+- **House versions.** Peep's own drawings of the major diagrams: SVG in the
+  repository, under the repository's licence, drawn independently (never
+  traced from a paper), with named part anchors so the paper's labels and
+  leader lines attach to the right parts. Several views per diagram where
+  exams use them (external, section).
+- **Fidelity and the construct.** A house version is a substitute, not the
+  paper. It is used where the paper's picture cannot be distributed or
+  remixed, and only when `fit` is `exact`: every labelled or lettered part
+  the question uses exists in the house version, so the question asks the same
+  thing. Otherwise the picture stays. Paper remains the default (D3).
 
 **Other common content.**
 - **Probability trees:** format `tree`; branches carry probabilities as quantities
@@ -1201,6 +1226,10 @@ this list says what is done and what comes next.
    RDKit.js; ray, force and geometry diagrams; sheet music (§5.1 rank 14).
 6. **Style-training export** (§10.1), once a few formats have complete objects
    and checked renderers.
+7. **Recognised diagrams and house versions (D8).** Label-vocabulary recognition
+   for the commonest biology diagrams first (heart, digestive system, cells),
+   then the diagram catalogue panel, then house SVGs for the major diagrams with
+   part anchors, then other subjects (apparatus, optics, the eye).
 
 ## 12. Owner decisions (2026-12-19)
 
@@ -1243,6 +1272,11 @@ this list says what is done and what comes next.
     subject context (AI or human may add them). Text inside a graph's box
     outlines belongs to its node.
   - The `chart` format stays v1 until the AI chart contract is written.
+- **D8. Recognised diagrams (2026-12-20).** To avoid depending on the
+  publisher's drawings, Peep recognises standard diagrams (heart, digestive
+  system, cells…), offers a catalogue to browse them, and ships its own house
+  versions of the major ones, drawn independently. A house version replaces a
+  picture only when it fits every part the question uses (§5.2).
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and
