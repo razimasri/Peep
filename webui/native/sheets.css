@@ -1,0 +1,26 @@
+/* Accommodation sheets for native renderings (schema/native-formats.md §8.3, D6).
+   paper.css is the default sheet, which evokes the exam paper. Each sheet here
+   overrides only its --paper-* custom properties, chosen by data-native-sheet
+   on the root element (the viewer's sheet switch, a browser preference). A
+   sheet changes how a native object looks, never what is assessed: what is
+   drawn, values, scale and positions stay the object's. Larger text only
+   widens the margins around the plot; --paper-px-per-pt enlarges the whole
+   drawing uniformly. Add a sheet here and to NATIVE_SHEETS in app.js. */
+:root[data-native-sheet="large-print"] {
+  --paper-font-size: 13;
+  --paper-tick-length: 4;
+  --paper-px-per-pt: 1.75;
+  --paper-stroke-scale: 1.6;
+  --paper-grid-minor-width: .35px;
+  --paper-grid-major-width: .9px;
+}
+:root[data-native-sheet="high-contrast"] {
+  --paper-ink: #000;
+  --paper-background: #fff;
+  --paper-stroke-scale: 1.5;
+  --paper-line-width: 1.25px;
+  --paper-grid-minor-width: .45px;
+  --paper-grid-major-width: 1px;
+  --paper-grid-minor-opacity: .8;
+  --paper-grid-major-opacity: 1;
+}
