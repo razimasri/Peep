@@ -264,7 +264,7 @@ export async function reconstructDocument(
               // Plotted series (chart_series), read through the axes found.
               if (chart)
                 block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
-                  page.evidence.images) ?? chart;
+                  page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {
                 const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);

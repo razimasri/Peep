@@ -162,6 +162,27 @@ export function chartAxes(input) {
   return null;
 }
 
+// A schematic number line: two numeric labels (an inequality's end values,
+// increasing left to right), each under the only two ticks on the line, and a
+// circle (open or filled) set above each tick. No scale is implied; the
+// ticks' values come from their labels. Null otherwise.
+function schematic(line, candidates, marks, foreign) {
+  const [a, b] = [...candidates].sort((p, q) => p.pos - q.pos);
+  if (marks.length !== 2 || !(b.int > a.int)) return null;
+  const ticks = [a, b].map((c) => {
+    const [x0, , x1] = c.label.lineBox, under = marks.filter((s) => x0 - 1.5 <= s.at && s.at <= x1 + 1.5);
+    return under.length === 1 ? { c, mark: under[0] } : null;
+  });
+  if (ticks.some((t) => !t) || ticks[0].mark === ticks[1].mark) return null;
+  const circled = ticks.every(({ mark }) => foreign.some(([x0, y0, x1, y1]) => {
+    const size = Math.max(x1 - x0, y1 - y0);
+    return size >= 4 && size <= 16 && Math.abs(x1 - x0 - (y1 - y0)) <= 0.25 * size &&
+      Math.abs((x0 + x1) / 2 - mark.at) <= 1.5 && y1 <= line.at && line.at - y1 <= 40;
+  }));
+  if (!circled) return null;
+  return { ticks, slope: (ticks[1].mark.at - ticks[0].mark.at) / (b.int - a.int), error: 0, minors: [], minor: null, schematic: true };
+}
+
 // A number line (kind number_line, one axis): a horizontal line with evenly
 // spaced ticks standing on it, three or more numeric labels under them in an
 // arithmetic progression, and an arrowhead at one end or both. A long vertical
@@ -211,11 +232,15 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
         line.lo - 1.5 <= cx && cx <= line.hi + 1.5 ? [{ ...value, printed: label.text, pos: cx, label }] : [];
     });
     const places = Math.max(0, ...candidates.map((c) => c.places));
+    const marks = vertical.filter((s) => s.hi - s.lo <= 12 && s.lo - 1 <= line.at && line.at <= s.hi + 1 &&
+      line.lo - 1 <= s.at && s.at <= line.hi + 1);
+    if (candidates.length === 2) {
+      const plain = schematic(line, candidates.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), marks, foreign);
+      return plain ? [{ line, arrows, places, ...plain }] : [];
+    }
     const fitted = fit(candidates.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), tolerance);
     if (!fitted || fitted.scale !== "linear") return [];
     // A tick stands on the line at every label; the rest fall on a finer lattice.
-    const marks = vertical.filter((s) => s.hi - s.lo <= 12 && s.lo - 1 <= line.at && line.at <= s.hi + 1 &&
-      line.lo - 1 <= s.at && s.at <= line.hi + 1);
     // Label centres stray from their ticks (a wide minus), so snap within a tenth of a step.
     const predicted = (c) => fitted.first.pos + fitted.slope * (c.int - fitted.first.int),
       snap = Math.max(1, 0.1 * Math.abs(fitted.slope * fitted.step));
@@ -243,7 +268,7 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     return [{ line, arrows, fitted, places, ticks, slope, error, minors, minor, major }];
   });
   if (found.length !== 1) return null;
-  const { line, arrows, fitted, places, ticks, slope, error, minors, minor } = found[0];
+  const { line, arrows, fitted, places, ticks, slope, error, minors, minor, schematic: plain } = found[0];
   const used = new Set([...line.indices, ...ticks.map((t) => t.mark.index), ...minors.map((s) => s.index)]);
   // Short collinear pieces of another weight at the ends belong to the line.
   for (const s of horizontal)
@@ -260,7 +285,7 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     label.lineBox[1] - label.height / 2 <= line.at && line.at <= label.lineBox[3] + label.height / 2);
   const variable = letters.length === 1 ? letters[0] : null;
   if (variable) claimed.add(variable);
-  const decimalPlaces = places + 3, fine = (minor ? minor / Math.abs(slope) : fitted.step) / 10 ** places;
+  const decimalPlaces = places + 3, fine = plain ? null : (minor ? minor / Math.abs(slope) : fitted.step) / 10 ** places;
   const extent = (pos) => round(Math.round(at(pos) / (fine / 10)) * (fine / 10), decimalPlaces);
   const top = Math.min(box[1], line.at - 6), plot = [line.lo, top, line.hi, line.at];
   const tickKey = (c) => "tick:x:" + decimal(c.int, places);
@@ -270,11 +295,14 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     key: "axis:x",
     orientation: "x",
     ...(variable ? { variable: variable.text } : {}),
-    scale: "linear",
-    min: extent(line.lo),
-    max: extent(line.hi),
-    major: Number(decimal(fitted.step, places)),
-    ...(minor ? { minor: round(minor / Math.abs(slope) / 10 ** places, decimalPlaces) } : {}),
+    // A schematic line has no scale: only its two labelled ticks have values.
+    ...(plain ? { schematic: true } : {
+      scale: "linear",
+      min: extent(line.lo),
+      max: extent(line.hi),
+      major: Number(decimal(fitted.step, places)),
+      ...(minor ? { minor: round(minor / Math.abs(slope) / 10 ** places, decimalPlaces) } : {}),
+    }),
     ticks: ticks.map(({ c }) => ({ key: tickKey(c), label: c.printed, value: Number(decimal(c.int, places)) })),
   };
   const links = [
@@ -729,11 +757,15 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
   };
   const paints = [...new Set([...used].map((i) => segments[i].paint).filter((p) => p !== undefined))];
+  // The gridlines' paint sequence: chart-series compares it with the bars'.
+  const gridPaints = grid ? [...new Set(["x", "y"].flatMap((n) => gridLines[n].flatMap((l) => l.indices))
+    .map((i) => segments[i].paint).filter((p) => p !== undefined))] : [];
   return {
     value: { v: 1, axes: [out.x, out.y], ...(grid ? { grid: { key: "grid", printed: true } } : {}), layout },
     completeness: complete ? "complete" : "partial",
     links: linksOut,
     paints,
+    grid_paints: gridPaints,
     fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical).map((n) => ["axis:" + n, round(axes[n].error)])),
   };
 }

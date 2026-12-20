@@ -15,7 +15,7 @@ export const FORMATS = Object.freeze({
   response: { version: 1, status: "active", content: "answer space", storage: "content_block kind response_space; native_object: form, unit; native_link: prompt, unit" },
   picture: { version: 1, status: "active", content: "captured figure: evidence, not meaning", storage: "content_block asset" },
   labelled_figure: { version: 1, status: "active", content: "figure elements and the labels that name them", storage: "native_object; native_link: label, leader anchor" },
-  chart: { version: 1, status: "active", content: "axes, scales and data series; number lines", storage: "native_object; native_link: tick_label, axis_caption, series_label by element_key" },
+  chart: { version: 1, status: "active", content: "axes, scales and data series; number lines", storage: "native_object; native_link: tick_label, axis_caption, series_label, legend, annotation by element_key" },
   column_arithmetic: { version: 1, status: "planned", content: "stacked sums and long operations" },
   working: { version: 1, status: "planned", content: "shown working, step by step" },
   "netlist.electric": { version: 1, status: "planned", content: "electrical circuit" },

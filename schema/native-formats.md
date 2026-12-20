@@ -322,7 +322,7 @@ about 120 points). Values are rounded to a tenth of the finest gridline step
 unrecognised gridlines (three or more full-span strokes), arrowheads at axis
 ends, white label masks, dashed lines, and leader lines (one straight stroke
 from beside a loose label, or ending at a written_artwork leader anchor; the
-label stays a plain label, as it may name a point). A label names a series only
+label may name a point, below). A label names a series only
 when two or more lines are drawn and it sits at the end of exactly one. An
 empty grid gives no series. A raster image over the plot, marker glyphs (text
 "×", "+"), more than six open lines, or any other ink left over gives an
@@ -330,6 +330,25 @@ empty grid gives no series. A raster image over the plot, marker glyphs (text
 chart is `complete` only when every mark is read, both axes are captioned
 (a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
 are later.
+
+**Point labels** (`chart_series` 4) are chart annotations. Optional
+additions, so `chart` stays at version 1:
+```json
+{"annotations":[{"key":"annotation:X","label_ref":"X","at":[5,12],"anchor":"se"}],
+ "layout":{"annotations":{"annotation:X":{"label":[x0,y0,x1,y1],"leader":[[x,y],[x,y]]}}}}
+```
+A free label that is a letter followed by at most two letters, digits or
+primes ("X", "P1") names a point when exactly one leader runs from beside it
+to a point inside the plot (`at`, that end in data coordinates, rounded as
+series values are), or, with no leader near it, when it is set beside
+exactly one plotted marker (within a line height) and no other free label is
+as near that marker. `label_ref` is the printed label, `anchor` where the
+label sits as seen from the point (`n`, `ne`, `e`, …), and the label links
+with role `annotation` by `key` (`annotation:X`). `layout` keeps the label's
+printed box and the leader's ends in page points. Peep never adds a label:
+any other loose label stays a plain `label` and keeps the chart partial. A
+point label is never an axis title (the single-letter rule above). Not read
+on bar charts or number lines.
 
 **Number lines** (`written_chart` 3, `chart_series` 2) are charts with
 `kind:"number_line"` and one `axes` entry. Optional additions, so `chart` stays
@@ -359,12 +378,22 @@ labels under it in an increasing arithmetic progression (a minus may be an en
 dash, with a space), a tick at every label, any other ticks on one finer
 lattice (`minor`), no long vertical stroke meeting it and no parallel line of
 the same extent (a ruler's other edge). Two labelled ticks are not a scale and
-give nothing. Marks are read only on a printed tick or minor tick (within
+give nothing, except on a schematic line (below). Marks are read only on a printed tick or minor tick (within
 1.5 pt); a circle elsewhere, a stroke ending at neither a circle nor an
 arrowhead, or any other ink is `unread_marks`. A number line with no marks is
 also a `response` (`form:"number_line"`, `expects:"drawing"`) on the same
 figure block, where the student draws; the serialiser gives the figure a
 `response`.
+**Schematic number lines** (`written_chart` 6, `chart_series` 4,
+`written_artwork` 10): a line with arrowheads whose only numeric labels are
+an inequality's two end values, each under the only two ticks on the line
+with a circle set above each tick (0580_s21_qp_43 Q7(a), 0580_w22_qp_41
+Q3(a)), is read with `"schematic":true` on its axis in place of `scale`,
+`min`, `max`, `major` and `minor`: no scale is implied, and the two ticks
+take their values from their labels. Marks read only on those ticks (within
+1.5 pt). Renderers draw it as printed. `written_artwork` owns two numbers
+under a wide flat figure only when its variable letter is past the right
+end. All other number-line rules are unchanged.
 
 **Bar charts and histograms** (`written_artwork` 8, `written_chart` 4,
 `chart_series` 3). Optional additions, so `chart` stays at version 1:
@@ -398,19 +427,34 @@ sort into one series per paint; a stacked part keeps its base as `from`. On a
 bar chart each column must centre within half a step of one category and
 one paint appears once per category; a histogram needs two or more
 unstacked columns. Anything else leaves the bars unread (`unread_marks`).
-The key (`legend`) is read only when it lies in the chart's own figure
+The key (`legend`) is read when it lies in the chart's own figure
 block: each swatch (a small bar shape outside the plot, white counting as
 unfilled) matches exactly one series by paint and has exactly one free
 label just right of it, level with it ("= " dropped), which becomes the
 series `label` (`series_label` link); a lone "Key:" label is the `title`
-(`legend` link). A blank bar chart or histogram grid keeps its axes and no
+(`legend` link). Failing that (`chart_series` 4), a key printed as
+separate small figures is read by the same rules (0580_s25_qp_33 Q12): one
+small figure (at most 40 pt, owning no labels, within 80 pt of the chart)
+per bar series, each holding one swatch whose paint matches its series
+exactly, and the part's free text level with them giving the names and
+title. `layout.legend.separate:true` records it; the page's own blocks show
+that key, so renderers do not draw it again. Anything short of an exact
+match leaves the series unlabelled.
+**Paint order** (`chart_series` 4): `layout.grid.over_bars:true` when every
+recorded gridline is painted after every filled bar (0580_w23_qp_31 Q3(a),
+0580_s25_qp_33 Q12, 0580_m25_qp_22 Q11), so the gridlines show across filled
+bars; absent, filled bars hide them. Unfilled bars always hide the grid (it
+is printed broken there). A blank bar chart or histogram grid keeps its axes and no
 series. On these charts a caption may be a quantity without a unit
 ("Frequency density", "Number of students"), and a bracketed word is a unit
 ("Time (seconds)" → `\text{seconds}`). A histogram's lone letter past the
 x axis end ("v", or "300 v" with the last tick label) is its x `symbol`
 (`variable` before `written_chart` 5).
 Gridlines that bars hide are on the minor lattice with gaps (dashes of grid
-weight count). `written_artwork` 8 owns, for any figure, a row of three or
+weight count). **Axes past the margin** (`written_artwork` 10): a long
+horizontal stroke ending in a small filled arrowhead may run up to 562 pt,
+past the 554 pt artwork margin (the histogram 0580_s23_qp_41 Q5(b), called
+Q6(b) in earlier notes); other artwork keeps the margin. `written_artwork` 8 owns, for any figure, a row of three or
 more short evenly spaced labels under it and its one caption, a caption left
 of an owned numeric scale, and the short labels of a key inside it.
 
@@ -822,18 +866,26 @@ native output, so the two must coexist.
     scale-faithful renderer exists.
 - **v1 behaviour (2026-12-20).** The switch sits in the question toolbar beside
   the interpretation switch, in the same control style, and is remembered in
-  `localStorage`. It is hidden unless the shown question has a renderable chart
-  (`webui/native/chart.js`, `chartObject`) or flow graph (`flowGraphObject`). In Native, a chart is drawn from its
-  object in the paper's page points: gridlines at the recorded spacing and
-  widths, axes, ticks, printed tick labels and "quantity / unit" captions (unit
-  typeset by MathJax), and the read series: markers in their printed style and
-  size, lines and curves at their printed width. A `partial` chart has marks
-  that were not read, so the figure's picture is laid underneath, clipped to the
-  plot area and placed at the block's source region (same page coordinates),
-  with a muted "Plotted data from the paper." note; read series are drawn over
-  it, so a misplaced point shows. A `complete` chart is drawn from its object
-  alone, with no picture and no note. Blocks without a renderable chart stay
-  Paper. A number line is drawn from its one axis: the line (dashed when
+  `localStorage`. It is hidden unless the shown question has a `complete`
+  chart (`webui/native/chart.js`, `chartObject`) or a complete flow graph
+  (`flowGraphObject`). In Native, a `complete` chart is drawn from its
+  object alone in the paper's page points: gridlines at the recorded spacing
+  and widths, axes, ticks, printed tick labels and "quantity / unit" captions
+  (unit typeset by MathJax), and the read series: markers in their printed
+  style and size, lines and curves at their printed width. **A `partial`
+  chart shows the paper picture only (D7)**, as in Paper: no read series
+  over it and no picture under a native drawing, so students never see
+  duplicated marks. The read-over-picture overlay stays for checking:
+  `renderChart(object, { picture, region, overlay: true })` lays the
+  figure's picture under the plot (clipped to it, placed at the block's
+  source region) with the read series over it, so a misplaced mark shows.
+  The debugger has no Native panel beside the source page yet, so nothing
+  calls the overlay today; it is for that panel. Blocks without a complete
+  chart stay Paper. Point labels (`annotations`) are drawn at their printed
+  place with their leaders. Gridlines are drawn again across filled bars when
+  `layout.grid.over_bars` says the paper paints them after the bars. A key
+  printed as separate figures (`layout.legend.separate`) is left to the
+  page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
   tick labels, the variable past the arrow, and intervals, rays and circles at
   their printed height and size. Bars are drawn at their printed spans (bar
@@ -844,7 +896,10 @@ native output, so the two must coexist.
   and title. A `complete` flow graph (`webui/native/flow-graph.js`) is drawn
   from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
   its owned labels composited over it as in Paper; partial flow graphs stay
-  Paper.
+  Paper. The chart renderer gives the elements it adds semantic classes
+  (`native-chart`, `gridline-minor`, `gridline-major`, `bar`, `annotation`,
+  `leader`) as a first step toward the paper sheet below; its stylistic
+  values are still in code.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -1149,9 +1204,7 @@ this list says what is done and what comes next.
    variable, intervals, rays and circles. Checked with `tools/whiskers.mjs
    extract` on 0580 papers (five drawn inequalities, two blank lines) and
    by rasterising the renderer's SVG outside the browser; not in a browser.
-   Number lines left: two-tick schematic lines (only the inequality's end
-   values labelled, 0580_s21_qp_43 Q7(a), 0580_w22_qp_41 Q3(a)), which
-   give nothing; marks between ticks; open-V arrowheads; vertical scales; MCQ
+   Number lines left: marks between ticks; open-V arrowheads; vertical scales; MCQ
    number lines (with the mcq pipeline).
    Done (2026-12-20): **bar charts, histograms and keys** (§5):
    `written_chart` 4 reads categorical axes, `chart_series` 3 bars (single,
@@ -1164,19 +1217,16 @@ this list says what is done and what comes next.
    0580_s25_qp_43 Q24, 0580_w23_qp_41 Q7(b), 0580_w25_qp_42 Q16; blank grids
    0580_m24_qp_42 Q3(c), 0580_m23_qp_32 Q1(d)(ii)) and by rasterising the
    renderer's SVG outside the browser; not in a browser.
-   Bars left: a key drawn as separate figures (0580_s25_qp_33 Q12, so its
-   series stay unlabelled), letters on bars (0580_w25_qp_42 Q16), category
-   labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), axes
-   past the 554 pt artwork margin (0580_s23_qp_41 Q6(b)), blank bar charts
+   Bars left: letters on bars (0580_w25_qp_42 Q16), category
+   labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), blank bar charts
    with no numeric scale, unitless captions on charts without bars, pie
    charts and box plots.
    Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), keys of
    line and point series, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
    browser check of the Native series drawing. Captions left: unitless
-   quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), point labels
-   such as "X" on a leader (no chart annotation yet), and a middle gridline
-   weight.
+   quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), and a
+   middle gridline weight.
    Done (2026-12-20): **directed graphs** (§5): `flow_graph` v1 (depends on
    `written_artwork`) reads flowcharts, boxed food webs and cycles, process
    diagrams and food chains or webs of bare names; `written_artwork` 9 owns
@@ -1212,6 +1262,26 @@ this list says what is done and what comes next.
    fonts), so step (4) rarely applies; the quantity table is English only;
    stacked titles render on one line; arrowheads of complete charts are not
    drawn.
+   Done (2026-12-20): **D7 chart decisions** (§5, §8.3, §12): in Native a
+   `partial` chart shows the paper picture only; the read-over-picture
+   overlay is `renderChart`'s `overlay` option, kept for the debugger's
+   future Native panel (none exists yet). `chart_series` 4 records paint
+   order (`layout.grid.over_bars`, drawn by the renderer), point labels as
+   `annotations` (0654_m24_qp_42 Q3(a) "X" at (5.0, 12.0), now complete), a
+   key printed as separate figures (0580_s25_qp_33 Q12, series now "Week 1"
+   and "Week 2") and the marks of schematic number lines; `written_chart` 6
+   reads those lines (0580_s21_qp_43 Q7(a), 0580_w22_qp_41 Q3(a), both
+   complete intervals); `written_artwork` 10 lets an arrowed axis run to
+   562 pt (the histogram 0580_s23_qp_41 Q5(b) now has axes, partial for its
+   one drawn block) and owns a schematic line's two end values. Checked with
+   `tools/whiskers.mjs extract` on 11 papers (guards 0654_s23_qp_41,
+   0625_s22_qp_43, 0580_m25_qp_22, 0580_w25_qp_22, 0625_s25_qp_42 unchanged
+   apart from `over_bars` on 0580_m25_qp_22 Q11), Paper view before and after
+   on the changed figures, and by rasterising the renderer's SVG outside the
+   browser; not in a browser.
+   D7 left: annotations beside line or curve ends and on bar charts; dashed
+   gridlines are drawn solid; a debugger Native panel to host the overlay;
+   the rest of the paper sheet (D6).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

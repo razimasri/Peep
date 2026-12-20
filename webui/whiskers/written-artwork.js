@@ -85,7 +85,8 @@ function leaderLabels(blocks, box, leaders) {
 // just past its right end (the number line's variable). A minus may be set as
 // an en dash, with a space after it; a label's line box may start a little
 // above the figure's bottom edge. Labels it already owns (ticks can read as
-// leaders) count.
+// leaders) count. Two numbers are enough when the letter is there: a
+// schematic line labelled only at an inequality's end values.
 function numberLineLabels(box, blocks, text, owner) {
   const [left, top, right, bottom] = box;
   if (right - left < 5 * Math.max(bottom - top, 1)) return [];
@@ -105,7 +106,21 @@ function numberLineLabels(box, blocks, text, owner) {
       );
     })
     .sort((a, b) => centre(a.box)[0] - centre(b.box)[0]);
-  if (candidates.length < 3) return [];
+  const variable = blocks.filter((block) => {
+    const height = block.box[3] - block.box[1],
+      y = centre(block.box)[1];
+    return (
+      block.kind === "text" &&
+      (!block.owner || block.owner === owner) &&
+      height > 0 &&
+      -2 <= block.box[0] - right &&
+      block.box[0] - right <= height &&
+      top <= y &&
+      y <= bottom + height / 2 &&
+      /^\p{L}$/u.test((text.get(block) ?? "").trim())
+    );
+  });
+  if (candidates.length < (variable.length === 1 ? 2 : 3)) return [];
   const height = Math.min(
     ...candidates.map((block) => block.box[3] - block.box[1]),
   );
@@ -125,20 +140,6 @@ function numberLineLabels(box, blocks, text, owner) {
     Math.max(...steps) > Math.min(...steps) * 1.3
   )
     return [];
-  const variable = blocks.filter((block) => {
-    const height = block.box[3] - block.box[1],
-      y = centre(block.box)[1];
-    return (
-      block.kind === "text" &&
-      (!block.owner || block.owner === owner) &&
-      height > 0 &&
-      -2 <= block.box[0] - right &&
-      block.box[0] - right <= height &&
-      top <= y &&
-      y <= bottom + height / 2 &&
-      /^\p{L}$/u.test((text.get(block) ?? "").trim())
-    );
-  });
   return [...candidates, ...(variable.length === 1 ? variable : [])];
 }
 // The text of a chart drawn around its axes (bar charts, histograms): a row of
@@ -432,6 +433,33 @@ function rasterAnswerLines(images) {
   }
   return output;
 }
+// A chart axis may run a little past the 554 pt artwork margin (0580_s23_qp_41
+// Q5(b)): a long horizontal stroke whose right end carries a small filled
+// arrowhead, both ending within AXIS_MARGIN, with any other horizontal pieces
+// drawn along that line. Their seqnos; other artwork keeps the margin.
+const AXIS_MARGIN = 562;
+function axesPastMargin(paths) {
+  const flat = (path) => {
+    if (path.paint !== "stroke" || path.segments.length !== 2 || path.segments[0][0] !== "M" || path.segments[1][0] !== "L") return null;
+    const [a, b] = path.segments.map((segment) => transformPoint(segment.slice(1), path.matrix));
+    return Math.abs(a[1] - b[1]) <= 0.3 ? { y: (a[1] + b[1]) / 2, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]) } : null;
+  };
+  const out = new Set(), beyond = paths.filter((path) => path.bbox && path.bbox[2] > 554 && path.bbox[2] <= AXIS_MARGIN);
+  for (const path of beyond) {
+    const line = flat(path);
+    if (!line || line.hi - line.lo < 60) continue;
+    const heads = beyond.filter((head) => ["fill", "eoFill"].includes(head.paint) &&
+      Math.max(head.bbox[2] - head.bbox[0], head.bbox[3] - head.bbox[1]) <= 12 &&
+      Math.abs((head.bbox[1] + head.bbox[3]) / 2 - line.y) <= 2 && head.bbox[0] - 4 <= line.hi && line.hi <= head.bbox[2] + 4);
+    if (heads.length !== 1) continue;
+    out.add(path.seqno).add(heads[0].seqno);
+    for (const other of beyond) {
+      const piece = flat(other);
+      if (piece && Math.abs(piece.y - line.y) <= 0.3 && piece.lo >= line.lo - 1 && piece.hi <= line.hi + 1) out.add(other.seqno);
+    }
+  }
+  return out;
+}
 export function placeArtwork(
   page,
   evidence,
@@ -449,6 +477,7 @@ export function placeArtwork(
   windows ??= new Map(parts.map((part) => [part, figureWindows(part, page)]));
   excluded = new Set(excluded);
   inlineArrows(page, evidence.paths, boundaries, excluded);
+  const pastMargin = axesPastMargin(evidence.paths);
   const graphics = new Map(parts.map((part) => [part, []])),
     leaders = new Map(parts.map((part) => [part, []]));
   for (const path of evidence.paths) {
@@ -459,7 +488,7 @@ export function placeArtwork(
       !(
         43 <= box[0] &&
         box[0] <= box[2] &&
-        box[2] <= 554 &&
+        (box[2] <= 554 || pastMargin.has(path.seqno)) &&
         48 <= box[1] &&
         box[1] <= box[3] &&
         box[3] <= 788
