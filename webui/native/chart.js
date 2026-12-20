@@ -15,7 +15,8 @@ const finite = list => Array.isArray(list) && list.every(Number.isFinite);
 const point = p => Array.isArray(p) && p.length === 2 && finite(p);
 
 // The block's renderable chart object, or null: it needs a layout with a plot
-// box and both axes, and a single source region on the layout's page.
+// box and both axes (one for a number line), and a single source region on the
+// layout's page.
 export function chartObject(block) {
   const object = (block?.native ?? []).find(item => item.format === "chart");
   const layout = object?.value?.layout, region = singleRegion(block);
@@ -24,7 +25,7 @@ export function chartObject(block) {
   const [x0, y0, x1, y1] = layout.plot;
   if (!(x1 > x0 && y1 > y0)) return null;
   const axes = object.value.axes ?? [];
-  for (const orientation of ["x", "y"]) {
+  for (const orientation of object.value.kind === "number_line" ? ["x"] : ["x", "y"]) {
     const axis = axes.find(a => a.orientation === orientation);
     const line = layout.axes?.[axis?.key]?.line;
     if (!axis || !Array.isArray(line) || line.length !== 2 || !line.every(point)) return null;
@@ -81,12 +82,81 @@ function drawSeries(svg, value, layout, xAxis, yAxis) {
   }
 }
 
+// Paper picture underneath a partial chart: its box is the source region, so
+// the same page coordinates place it (x,y = region origin; width,height =
+// region size), clipped to the plot.
+function underlay(svg, [x0, y0, x1, y1], picture, box) {
+  const clip = svgElement("clipPath", { id: "chart-clip-" + Math.random().toString(36).slice(2) }, svg);
+  svgElement("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, clip);
+  const under = svgElement("g", { "clip-path": `url(#${clip.id})` }, svg);
+  svgElement("image", { href: picture, x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
+    preserveAspectRatio: "none" }, under);
+}
+
+// A filled arrowhead with its tip at x, pointing right (dir 1) or left (-1).
+function arrowhead(parent, x, y, dir) {
+  svgElement("polygon", { points: `${x - dir * 9},${y - 3.3} ${x},${y} ${x - dir * 9},${y + 3.3}`, fill: "currentColor" }, parent);
+}
+
+// A number line: the axis (dashed when printed so) with its arrowheads, ticks
+// and minor ticks at their printed lengths, tick labels, the variable past the
+// arrow, and the read marks: intervals and rays at their printed height ending
+// in open or closed circles, and lone points.
+function renderNumberLine(object, picture, box) {
+  const value = object.value, layout = value.layout, axis = value.axes?.find(a => a.orientation === "x");
+  const lay = layout.axes?.[axis?.key], [x0, y0, x1] = layout.plot;
+  if (!lay?.line?.every(point)) return null;
+  const [[lx0, ly], [lx1]] = lay.line, at = placer(axis, lay.ticks);
+  if (!at) return null;
+  const [up, down] = finite(lay.tick_pt) && lay.tick_pt.length === 2 ? lay.tick_pt : [0, TICK];
+  const [mup, mdown] = finite(lay.minor_tick_pt) && lay.minor_tick_pt.length === 2 ? lay.minor_tick_pt : [up, down];
+  const left = x0 - 14, top = y0 - 4, width = x1 - x0 + 40, height = ly + down + FONT + 8 - top;
+  const svg = svgElement("svg", { viewBox: `${left} ${top} ${width} ${height}`, role: "img",
+    "aria-label": "Number line drawn from the paper" });
+  svg.style.cssText = `display:block;width:100%;max-width:${width * 4 / 3}px;height:auto;` +
+    "font-family:var(--preview-font,var(--font));color:inherit";
+  if (object.completeness !== "complete") underlay(svg, layout.plot, picture, box);
+  const strokes = { stroke: "currentColor", "stroke-width": lay.width ?? 1, fill: "none" };
+  svgElement("line", { ...strokes, x1: lx0, y1: ly, x2: lx1, y2: ly, ...(lay.dashed ? { "stroke-dasharray": "4 3" } : {}) }, svg);
+  for (const end of lay.arrows ?? []) arrowhead(svg, end === "min" ? lx0 - 8 : lx1 + 8, ly, end === "min" ? -1 : 1);
+  for (const x of (lay.minor_ticks ?? []).filter(Number.isFinite))
+    svgElement("line", { ...strokes, x1: x, y1: ly - mup, x2: x, y2: ly + mdown }, svg);
+  const labels = svgElement("g", { fill: "currentColor", "font-size": FONT }, svg);
+  (axis.ticks ?? []).forEach((tick, i) => {
+    const x = lay.ticks?.[i];
+    if (!Number.isFinite(x)) return;
+    svgElement("line", { ...strokes, x1: x, y1: ly - up, x2: x, y2: ly + down }, svg);
+    if (tick.label) svgElement("text", { x, y: ly + down + FONT, "text-anchor": "middle" }, labels).textContent = tick.label;
+  });
+  if (axis.variable)
+    svgElement("text", { x: lx1 + 12, y: ly + FONT * 0.35, "font-style": "italic" }, labels).textContent = axis.variable;
+  for (const series of value.series ?? []) {
+    const style = layout.series?.[series.key] ?? {}, sbox = style.box;
+    if (!finite(sbox) || sbox.length !== 4) continue;
+    const y = (sbox[1] + sbox[3]) / 2, r = (style.marker_pt ?? 6) / 2;
+    const group = svgElement("g", { stroke: "currentColor", "stroke-width": style.width || 1, fill: "none" }, svg);
+    const circle = (x, filled) => svgElement("circle", { cx: x, cy: y, r, ...(filled ? { fill: "currentColor" } : {}) }, group);
+    if (series.kind === "points")
+      for (const [v] of series.points ?? []) if (Number.isFinite(at(v))) circle(at(v), series.marker === "dot");
+    if (series.kind !== "interval") continue;
+    // Each end is a circle at its value, or a ray's arrowhead at the box edge.
+    const ends = [[series.from, series.closed?.[0], sbox[0], -1], [series.to, series.closed?.[1], sbox[2], 1]]
+      .map(([v, closed, edge, dir]) => (Number.isFinite(v) ? { x: at(v), closed, circle: true, dir } : { x: edge, dir }));
+    if (!ends.every(e => Number.isFinite(e.x))) continue;
+    const [a, b] = ends.map(e => (e.circle ? e.x - e.dir * r : e.x - e.dir * 8));
+    svgElement("line", { x1: a, y1: y, x2: b, y2: y }, group);
+    for (const e of ends) e.circle ? circle(e.x, e.closed) : arrowhead(svg, e.x, y, e.dir);
+  }
+  return svg;
+}
+
 // object: a block.native chart; picture: URL of the figure's artwork;
 // region: the block's source region ({ box }), the picture's page rectangle.
 // Returns an SVG element, or null when something needed is missing.
 export function renderChart(object, { picture, region } = {}) {
   const value = object?.value, layout = value?.layout, box = region?.box;
   if (!picture || !finite(box) || box.length !== 4 || !layout || !finite(layout.plot) || layout.plot.length !== 4) return null;
+  if (value.kind === "number_line") return renderNumberLine(object, picture, box);
   const axisOf = orientation => (value.axes ?? []).find(a => a.orientation === orientation);
   const xAxis = axisOf("x"), yAxis = axisOf("y");
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
@@ -100,16 +170,7 @@ export function renderChart(object, { picture, region } = {}) {
   svg.style.cssText = `display:block;width:100%;max-width:${width * 4 / 3}px;height:auto;` +
     "font-family:var(--preview-font,var(--font));color:inherit";
 
-  // Paper picture underneath a partial chart: its box is the source region, so
-  // the same page coordinates place it (x,y = region origin; width,height =
-  // region size).
-  if (object.completeness !== "complete") {
-    const clip = svgElement("clipPath", { id: "chart-clip-" + Math.random().toString(36).slice(2) }, svg);
-    svgElement("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, clip);
-    const under = svgElement("g", { "clip-path": `url(#${clip.id})` }, svg);
-    svgElement("image", { href: picture, x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
-      preserveAspectRatio: "none" }, under);
-  }
+  if (object.completeness !== "complete") underlay(svg, layout.plot, picture, box);
 
   // Gridlines at the recorded spacing and widths, anchored at the first tick
   // (heavy lines at `major_at` when the paper sets them off the ticks).

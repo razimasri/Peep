@@ -1,5 +1,6 @@
 // Native chart axes (schema/native-formats.md §5): the axes, numeric ticks,
-// captions and printed grid of a written graph, from its labels and strokes.
+// captions and printed grid of a written graph, from its labels and strokes,
+// or the single axis of a number line.
 // Pure: geometry in, a "chart" value out. Any rule that fails gives null; a
 // plotted line or points make the reading partial, never a guess.
 import { headerQuantity, unitOnly } from "./quantities.js";
@@ -81,7 +82,154 @@ export function chartAxes(input) {
     const found = readChart(input, width);
     if (found) return found;
   }
-  return null;
+  return readNumberLine(input);
+}
+
+// A number line (kind number_line, one axis): a horizontal line with evenly
+// spaced ticks standing on it, three or more numeric labels under them in an
+// arithmetic progression, and an arrowhead at one end or both. A long vertical
+// stroke meeting it (a graph whose y axis was not read) or a parallel line of
+// the same extent (a ruler's other edge) gives null, as does more than one
+// such line. Marks on it are chart-series.js's.
+function readNumberLine({ box, page, labels, segments, foreign = [] }) {
+  const horizontal = [], vertical = [];
+  segments.forEach((s, index) => {
+    const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
+    if (Math.abs(dy) <= 0.3 && Math.abs(dx) >= 0.5)
+      horizontal.push({ index, at: (s.a[1] + s.b[1]) / 2, lo: Math.min(s.a[0], s.b[0]), hi: Math.max(s.a[0], s.b[0]), width: s.width, dashed: s.dashed });
+    else if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
+      vertical.push({ index, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]) });
+  });
+  // Collinear pieces of one weight join across dash gaps.
+  const lines = [];
+  for (const s of [...horizontal].sort((a, b) => a.lo - b.lo)) {
+    const line = lines.find((l) => Math.abs(l.at - s.at) <= 0.3 && Math.abs(l.width - s.width) <= 0.05 && s.lo <= l.hi + 6);
+    if (line) {
+      line.dashed ||= s.dashed || s.lo > line.hi + 1;
+      line.hi = Math.max(line.hi, s.hi);
+      line.indices.push(s.index);
+    } else lines.push({ ...s, indices: [s.index] });
+  }
+  const sized = labels.map((label) => {
+    const lineBox = union(label.lines), height = lineBox[3] - lineBox[1];
+    return { ...label, lineBox, height, text: String(label.text ?? "").trim() };
+  }).filter((label) => label.height > 0);
+  const found = lines.filter((l) => l.hi - l.lo >= 60).flatMap((line) => {
+    const length = line.hi - line.lo, tolerance = Math.max(0.75, 0.01 * length);
+    if (vertical.some((s) => s.hi - s.lo >= 30 && s.lo - 2 <= line.at && line.at <= s.hi + 2 &&
+      line.lo - 2 <= s.at && s.at <= line.hi + 2)) return [];
+    if (lines.some((l) => l !== line && Math.abs(l.lo - line.lo) <= 3 && Math.abs(l.hi - line.hi) <= 3)) return [];
+    // An arrowhead: a small filled shape centred on the line at an end.
+    const arrows = ["min", "max"].filter((end) => {
+      const x = end === "min" ? line.lo : line.hi;
+      return foreign.some((b) => Math.max(b[2] - b[0], b[3] - b[1]) <= 12 &&
+        Math.abs((b[1] + b[3]) / 2 - line.at) <= 2 && b[0] - 4 <= x && x <= b[2] + 4);
+    });
+    if (!arrows.length) return [];
+    // Labels under the line; a minus may be an en dash with a space after it.
+    const candidates = sized.flatMap((label) => {
+      const [x0, y0, x1] = label.lineBox, cx = (x0 + x1) / 2,
+        value = number(label.text.replace(/^([−–-])\s/, "$1"));
+      return value && y0 >= line.at - 0.3 * label.height && y0 - line.at <= 2 * label.height &&
+        line.lo - 1.5 <= cx && cx <= line.hi + 1.5 ? [{ ...value, printed: label.text, pos: cx, label }] : [];
+    });
+    const places = Math.max(0, ...candidates.map((c) => c.places));
+    const fitted = fit(candidates.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), tolerance);
+    if (!fitted || fitted.scale !== "linear") return [];
+    // A tick stands on the line at every label; the rest fall on a finer lattice.
+    const marks = vertical.filter((s) => s.hi - s.lo <= 12 && s.lo - 1 <= line.at && line.at <= s.hi + 1 &&
+      line.lo - 1 <= s.at && s.at <= line.hi + 1);
+    // Label centres stray from their ticks (a wide minus), so snap within a tenth of a step.
+    const predicted = (c) => fitted.first.pos + fitted.slope * (c.int - fitted.first.int),
+      snap = Math.max(1, 0.1 * Math.abs(fitted.slope * fitted.step));
+    const ticks = fitted.sorted.map((c) => ({ c, mark: marks.filter((s) => Math.abs(s.at - predicted(c)) <= snap)
+      .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0] }));
+    if (ticks.some((t) => !t.mark)) return [];
+    const [a, b] = [ticks[0], ticks.at(-1)];
+    const slope = (b.mark.at - a.mark.at) / (b.c.int - a.c.int), major = Math.abs(slope * fitted.step);
+    const error = Math.max(...ticks.map((t) => Math.abs(t.mark.at - (a.mark.at + slope * (t.c.int - a.c.int)))));
+    if (error > tolerance || major < 4 || slope <= 0) return [];
+    const majors = new Set(ticks.map((t) => t.mark));
+    const minors = marks.filter((s) => !majors.has(s)).sort((p, q) => p.at - q.at);
+    let minor = null;
+    if (minors.length) {
+      const all = [...marks].sort((p, q) => p.at - q.at),
+        gap = Math.min(...all.slice(1).map((s, i) => s.at - all[i].at)),
+        k = Math.round(major / gap);
+      if (k < 2 || k > 10) return [];
+      minor = major / k;
+      if (!minors.every((s) => {
+        const steps_ = (s.at - a.mark.at) / minor;
+        return Math.abs(steps_ - Math.round(steps_)) * minor <= Math.max(0.5, 0.1 * minor);
+      })) return [];
+    }
+    return [{ line, arrows, fitted, places, ticks, slope, error, minors, minor, major }];
+  });
+  if (found.length !== 1) return null;
+  const { line, arrows, fitted, places, ticks, slope, error, minors, minor } = found[0];
+  const used = new Set([...line.indices, ...ticks.map((t) => t.mark.index), ...minors.map((s) => s.index)]);
+  // Short collinear pieces of another weight at the ends belong to the line.
+  for (const s of horizontal)
+    if (Math.abs(s.at - line.at) <= 0.3 && s.hi - s.lo <= 4 && (s.lo >= line.hi - 4 || s.hi <= line.lo + 4))
+      used.add(s.index);
+  const first = ticks[0];
+  const at = (pos) => (first.c.int + (pos - first.mark.at) / slope) / 10 ** places;
+  const claimed = new Set(ticks.map((t) => t.c.label));
+  // The variable: one letter just past the right end, level with the line.
+  const end = Math.max(line.hi, ...foreign.filter((b) => Math.max(b[2] - b[0], b[3] - b[1]) <= 12 &&
+    Math.abs((b[1] + b[3]) / 2 - line.at) <= 2 && b[0] - 4 <= line.hi && line.hi <= b[2] + 4).map((b) => b[2]));
+  const letters = sized.filter((label) => !claimed.has(label) && /^\p{L}$/u.test(label.text) &&
+    label.lineBox[0] >= line.hi - 2 && label.lineBox[0] - end <= 2 * label.height &&
+    label.lineBox[1] - label.height / 2 <= line.at && line.at <= label.lineBox[3] + label.height / 2);
+  const variable = letters.length === 1 ? letters[0] : null;
+  if (variable) claimed.add(variable);
+  const decimalPlaces = places + 3, fine = (minor ? minor / Math.abs(slope) : fitted.step) / 10 ** places;
+  const extent = (pos) => round(Math.round(at(pos) / (fine / 10)) * (fine / 10), decimalPlaces);
+  const top = Math.min(box[1], line.at - 6), plot = [line.lo, top, line.hi, line.at];
+  const tickKey = (c) => "tick:x:" + decimal(c.int, places);
+  // Tick lengths above and below the line, as printed.
+  const reach = (list) => [line.at - Math.min(...list.map((s) => s.lo)), Math.max(...list.map((s) => s.hi)) - line.at].map((v) => round(Math.max(0, v)));
+  const axis = {
+    key: "axis:x",
+    orientation: "x",
+    ...(variable ? { variable: variable.text } : {}),
+    scale: "linear",
+    min: extent(line.lo),
+    max: extent(line.hi),
+    major: Number(decimal(fitted.step, places)),
+    ...(minor ? { minor: round(minor / Math.abs(slope) / 10 ** places, decimalPlaces) } : {}),
+    ticks: ticks.map(({ c }) => ({ key: tickKey(c), label: c.printed, value: Number(decimal(c.int, places)) })),
+  };
+  const links = [
+    ...ticks.map(({ c }) => ({ role: "tick_label", block: c.label.block, key: tickKey(c) })),
+    ...(variable ? [{ role: "axis_caption", block: variable.block, key: "axis:x" }] : []),
+    ...sized.filter((label) => !claimed.has(label)).map((label) => ({ role: "label", block: label.block, key: "" })),
+  ];
+  // Any other ink in the figure is marks for chart-series.js to read.
+  const marked = segments.some((s, index) => !used.has(index)) || foreign.some((b) =>
+    !(Math.max(b[2] - b[0], b[3] - b[1]) <= 12 && Math.abs((b[1] + b[3]) / 2 - line.at) <= 2 &&
+      arrows.some((e) => { const x = e === "min" ? line.lo : line.hi; return b[0] - 4 <= x && x <= b[2] + 4; })));
+  const layout = {
+    page,
+    plot: plot.map((v) => round(v)),
+    axes: { "axis:x": {
+      line: [[round(line.lo), round(line.at)], [round(line.hi), round(line.at)]],
+      ticks: ticks.map((t) => round(t.mark.at)),
+      tick_pt: reach(ticks.map((t) => t.mark)),
+      ...(minors.length ? { minor_ticks: minors.map((s) => round(s.at)), minor_tick_pt: reach(minors) } : {}),
+      arrows,
+      ...(line.dashed ? { dashed: true } : {}),
+      width: round(line.width),
+    } },
+    aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
+  };
+  return {
+    value: { v: 1, kind: "number_line", axes: [axis], layout },
+    completeness: !marked && sized.every((label) => claimed.has(label)) ? "complete" : "partial",
+    links,
+    paints: [...new Set([...used].map((i) => segments[i].paint).filter((p) => p !== undefined))],
+    fit_pt: { "axis:x": round(error) },
+  };
 }
 
 function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axisWidth) {
@@ -416,7 +564,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     const [a, b, c, d] = path.matrix, scale = Math.sqrt(Math.abs(a * d - b * c)) || 1;
     if (path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op)))
       for (const [from, to] of lineSegments(path))
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno });
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0 });
     else if (path.paint !== "endPath") {
       foreign.push(path.bbox);
       if (path.paint === "fill" && path.bbox[3] - path.bbox[1] <= 1.2 && path.bbox[2] - path.bbox[0] >= 4) bars.push(path.bbox);

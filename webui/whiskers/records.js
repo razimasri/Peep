@@ -109,6 +109,9 @@ function addNativeObjects(database, document, page, blocks, stored) {
           ...(block.chart.series_paints ? { series_paints: block.chart.series_paints } : {}),
         },
       });
+    // A number line with nothing on it is where the student draws.
+    if (block.chart?.value.kind === "number_line" && !block.chart.value.series && !block.chart.value.unrepresented)
+      object(block, "response", { form: "number_line", expects: "drawing" });
     if (block.owner && !charted.has(block)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);
       labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
