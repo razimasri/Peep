@@ -1,6 +1,6 @@
 // Native chart renderer (schema/native-formats.md §5 chart, §8.3). Host code: it
 // draws a `chart` native object (axes, ticks, gridlines, tick labels, captions
-// and plotted series) as SVG in the paper's own page points. A `partial` chart
+// plotted series, bars and a key) as SVG in the paper's own page points. A `partial` chart
 // has marks that were not read, so the figure's picture is laid underneath,
 // clipped to the plot area and aligned in the same points; a `complete` one
 // is drawn from its object alone.
@@ -57,6 +57,53 @@ function placer(axis, positions) {
   if (axis.scale === "log")
     return v0 > 0 && v1 > 0 ? v => v > 0 ? p0 + (Math.log10(v) - Math.log10(v0)) * (p1 - p0) / (Math.log10(v1) - Math.log10(v0)) : NaN : null;
   return v1 !== v0 ? v => p0 + (v - v0) * (p1 - p0) / (v1 - v0) : null;
+}
+
+// Bars are opaque in their printed paint (#rrggbb), an unpainted bar white, so
+// gridlines stop at a bar as on the paper.
+function barAttributes(style) {
+  const fill = /^#[0-9a-f]{6}$/i.test(style.fill ?? "") ? style.fill : "#ffffff";
+  return { stroke: style.width ? "currentColor" : "none", "stroke-width": style.width || 0, fill };
+}
+
+// Bars: a bar chart's stand across the category axis where printed and reach
+// their value along the other; a histogram's run from one class boundary to
+// the next. Outlines at their printed width, fills as printed.
+function drawBars(svg, value, layout, xAxis, yAxis) {
+  const flat = yAxis.scale === "categorical", numeric = flat ? xAxis : yAxis;
+  const along = placer(numeric, layout.axes[numeric.key]?.ticks);
+  const across = xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
+  const base = flat ? layout.axes[yAxis.key].line[0][0] : layout.axes[xAxis.key].line[0][1];
+  if (!along) return;
+  for (const series of value.series ?? []) {
+    if (series.kind !== "bars") continue;
+    const style = layout.series?.[series.key] ?? {};
+    const group = svgElement("g", barAttributes(style), svg);
+    (series.bars ?? []).forEach((bar, i) => {
+      const histogram = "height" in bar;
+      const span = histogram ? [across?.(bar.from), across?.(bar.to)] : style.bars?.[i];
+      const ends = [bar.from != null && !histogram ? along(bar.from) : base, along(histogram ? bar.height : bar.value)];
+      if (!finite(span) || span.length !== 2 || !finite(ends)) return;
+      const [c0, c1] = [Math.min(...span), Math.max(...span)], [a0, a1] = [Math.min(...ends), Math.max(...ends)];
+      svgElement("rect", flat ? { x: a0, y: c0, width: a1 - a0, height: c1 - c0 } : { x: c0, y: a0, width: c1 - c0, height: a1 - a0 }, group);
+    });
+  }
+}
+
+// A bar chart's key: each swatch as printed, its series' name beside it, and
+// the title ("Key:") where printed.
+function drawLegend(svg, value, layout, labels) {
+  const legend = layout.legend;
+  if (!legend?.entries) return;
+  for (const series of value.series ?? []) {
+    const box = legend.entries[series.key];
+    if (!finite(box) || box.length !== 4) continue;
+    svgElement("rect", { x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
+      ...barAttributes({ width: 1, ...(layout.series?.[series.key] ?? {}) }) }, svg);
+    if (series.label) svgElement("text", { x: box[2] + 6, y: (box[1] + box[3]) / 2 + FONT * 0.35 }, labels).textContent = series.label;
+  }
+  if (value.legend?.title && finite(legend.title) && legend.title.length === 4)
+    svgElement("text", { x: legend.title[0], y: legend.title[3] - FONT * 0.3 }, labels).textContent = value.legend.title;
 }
 
 // Plotted series: markers in their printed style and size, lines and curves
@@ -163,7 +210,12 @@ export function renderChart(object, { picture, region } = {}) {
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
   const [x0, y0, x1, y1] = layout.plot;
   const left = x0 - MARGIN.left, top = y0 - MARGIN.top;
-  const width = x1 - x0 + MARGIN.left + MARGIN.right, height = y1 - y0 + MARGIN.top + MARGIN.bottom;
+  // A key beside the plot widens the drawing to take its names.
+  const keyRight = Math.max(0, ...(value.series ?? []).map(series => {
+    const box = layout.legend?.entries?.[series.key];
+    return finite(box) ? box[2] + 8 + String(series.label ?? "").length * FONT * 0.55 - x1 : 0;
+  }));
+  const width = x1 - x0 + MARGIN.left + Math.max(MARGIN.right, keyRight), height = y1 - y0 + MARGIN.top + MARGIN.bottom;
 
   const svg = svgElement("svg", { viewBox: `${left} ${top} ${width} ${height}`, role: "img",
     "aria-label": "Chart drawn from the paper's axes" });
@@ -186,9 +238,10 @@ export function renderChart(object, { picture, region } = {}) {
     }
   }
 
+  drawBars(svg, value, layout, xAxis, yAxis);
   drawSeries(svg, value, layout, xAxis, yAxis);
 
-  // Axes, then ticks and printed tick labels.
+  // Axes, then ticks and printed tick labels (category names on a bar chart).
   const strokes = { stroke: "currentColor", "stroke-width": widths.axis ?? 1, fill: "none" };
   for (const line of [xLine, yLine]) svgElement("line", { ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   const labels = svgElement("g", { fill: "currentColor", "font-size": FONT }, svg);
@@ -206,6 +259,17 @@ export function renderChart(object, { picture, region } = {}) {
     svgElement("line", { ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
     label(tick.label, { x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
+  (xAxis.categories ?? []).forEach((category, i) => {
+    const x = layout.axes[xAxis.key].categories?.[i];
+    if (Number.isFinite(x)) label(category.label, { x, y: xBase + TICK + FONT, "text-anchor": "middle" });
+  });
+  (yAxis.categories ?? []).forEach((category, i) => {
+    const y = layout.axes[yAxis.key].categories?.[i];
+    if (Number.isFinite(y)) label(category.label, { x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
+  });
+  if (xAxis.variable)
+    label(xAxis.variable, { x: xLine[1][0] + 12, y: xBase + FONT * 0.35, "font-style": "italic" });
+  drawLegend(svg, value, layout, labels);
 
   // Captions "quantity / unit"; the unit goes through MathJax (\pu{…}).
   const caption = (axis, attributes, transform) => {

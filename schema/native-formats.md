@@ -271,6 +271,8 @@ slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
 "quantity /" or under a fraction bar, up to three words as `\text{…}`
 ("arbitrary units", "billion years", "counts/min"). A quantity ending in a word
 that is itself a unit ("speed m / s") is ambiguous and gives no caption.
+A single letter or a lone symbol is a point label, never a caption ("C" is
+not \pu{C}).
 `major_pt` is the spacing of the heaviest gridlines, which need not be the
 label step; `major_at` (page points, one heavy line per axis) is present only
 when those lines are off the first tick's lattice. Gridlines of a middle
@@ -332,6 +334,53 @@ arrowhead, or any other ink is `unread_marks`. A number line with no marks is
 also a `response` (`form:"number_line"`, `expects:"drawing"`) on the same
 figure block, where the student draws; the serialiser gives the figure a
 `response`.
+
+**Bar charts and histograms** (`written_artwork` 8, `written_chart` 4,
+`chart_series` 3). Optional additions, so `chart` stays at version 1:
+```json
+{"v":1,"kind":"bar",
+ "axes":[{"key":"axis:x","orientation":"x","quantity":"Month","scale":"categorical",
+          "categories":[{"key":"category:x:Jan","label":"Jan"},{"key":"category:x:Feb","label":"Feb"}]},
+         {"key":"axis:y","orientation":"y","quantity":"Percentage of sales","scale":"linear","min":0,"max":100,…}],
+ "series":[{"key":"s1","kind":"bars","bars":[{"category":"Jan","value":44}],"label":"Sales on website","read_from":"plotted"},
+           {"key":"s2","kind":"bars","bars":[{"category":"Jan","value":100,"from":44}],"label":"Sales in shops","read_from":"plotted"}],
+ "legend":{"key":"legend","title":"Key:"},
+ "layout":{"axes":{"axis:x":{"line":[…],"categories":[positions]}},
+           "series":{"s1":{"box":[…],"width":1,"fill":"#b2b2b2","bars":[[x0,x1]]}},
+           "legend":{"entries":{"s1":[x0,y0,x1,y1]},"title":[x0,y0,x1,y1]}}}
+```
+A histogram has two numeric axes and `kind:"histogram"`; its series' `bars`
+are `{"from":120,"to":160,"height":0.2}` in axis values. Peep sets `kind` to
+`bar` or `histogram` only when it reads bars. A categorical axis (`scale:
+"categorical"`, either orientation; on y the bars are horizontal) has no
+min, max or ticks: its `categories` are keyed by printed label
+(`category:x:Jan`), link as `tick_label`, and lie in `layout` at their
+centres. Category labels are two or more non-numeric labels under the x
+axis (lines under one another join only when touching) or left of the y
+axis, evenly spaced (within a third of the smallest step), unique, with a
+numeric scale on the other axis that shares only the corner label. A bar
+is a straight-sided four-corner outline or fill whose base lies on the
+axis (within 1.5 pt); shapes with one cross extent are one column, cut by
+rules across it and by shape ends into stacked parts, each painted with
+the last fill covering it (`fill`, `#rrggbb`, absent when unfilled). Parts
+sort into one series per paint; a stacked part keeps its base as `from`. On a
+bar chart each column must centre within half a step of one category and
+one paint appears once per category; a histogram needs two or more
+unstacked columns. Anything else leaves the bars unread (`unread_marks`).
+The key (`legend`) is read only when it lies in the chart's own figure
+block: each swatch (a small bar shape outside the plot, white counting as
+unfilled) matches exactly one series by paint and has exactly one free
+label just right of it, level with it ("= " dropped), which becomes the
+series `label` (`series_label` link); a lone "Key:" label is the `title`
+(`legend` link). A blank bar chart or histogram grid keeps its axes and no
+series. On these charts a caption may be a quantity without a unit
+("Frequency density", "Number of students"), and a bracketed word is a unit
+("Time (seconds)" → `\text{seconds}`). A histogram's lone letter past the
+x axis end ("v", or "300 v" with the last tick label) is its `variable`.
+Gridlines that bars hide are on the minor lattice with gaps (dashes of grid
+weight count). `written_artwork` 8 owns, for any figure, a row of three or
+more short evenly spaced labels under it and its one caption, a caption left
+of an owned numeric scale, and the short labels of a key inside it.
 
 **Circuits: netlist.** Format `netlist.electric`:
 ```json
@@ -701,7 +750,12 @@ native output, so the two must coexist.
   Paper. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
   tick labels, the variable past the arrow, and intervals, rays and circles at
-  their printed height and size.
+  their printed height and size. Bars are drawn at their printed spans (bar
+  charts) or from `from` to `to` (histograms), outlined at their printed width
+  and filled opaque with their printed paint (white when unpainted), so
+  gridlines stop at a bar; category labels sit under or beside their axis, a
+  histogram's variable past the x axis, and a key as swatches with its labels
+  and title.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -998,8 +1052,25 @@ this list says what is done and what comes next.
    values labelled, 0580_s21_qp_43 Q7(a), 0580_w22_qp_41 Q3(a)), which
    give nothing; marks between ticks; open-V arrowheads; vertical scales; MCQ
    number lines (with the mcq pipeline).
-   Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), legends
-   and keys, bars and histograms, marker glyphs, series on charts whose axes
+   Done (2026-12-20): **bar charts, histograms and keys** (§5):
+   `written_chart` 4 reads categorical axes, `chart_series` 3 bars (single,
+   grouped, stacked, horizontal) and histograms, and a key inside the chart's
+   figure, and `written_artwork` 8 owns category rows, captions and key
+   labels. Checked with `tools/whiskers.mjs extract` on 20 0580 papers
+   (bar charts 0580_w23_qp_31 Q3(a), 0580_w23_qp_32 Q1(a), 0580_w25_qp_11 Q10,
+   grouped 0580_s25_qp_33 Q12 and 0580_w23_qp_33 Q4(d) (horizontal, with key),
+   stacked 0580_m25_qp_22 Q11 (with key); histograms 0580_w24_qp_42 Q5(c),
+   0580_s25_qp_43 Q24, 0580_w23_qp_41 Q7(b), 0580_w25_qp_42 Q16; blank grids
+   0580_m24_qp_42 Q3(c), 0580_m23_qp_32 Q1(d)(ii)) and by rasterising the
+   renderer's SVG outside the browser; not in a browser.
+   Bars left: a key drawn as separate figures (0580_s25_qp_33 Q12, so its
+   series stay unlabelled), letters on bars (0580_w25_qp_42 Q16), category
+   labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), axes
+   past the 554 pt artwork margin (0580_s23_qp_41 Q6(b)), blank bar charts
+   with no numeric scale, unitless captions on charts without bars, pie
+   charts and box plots.
+   Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), keys of
+   line and point series, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
    browser check of the Native series drawing. Captions left: unitless
    quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), point labels
