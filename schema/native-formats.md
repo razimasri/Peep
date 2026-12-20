@@ -787,6 +787,21 @@ are the stated exception.
 - **D2:** the interpretation switch defaults to LLM, then Peep, then Human, and
   tints the alternatives by age.
 
+**Roadmap after 2026-12-20 (revised; not started):**
+- **Done elsewhere:** `\pu{}` quantities (`webui/whiskers/quantities.js`).
+  Maths now renders with MathJax, not KaTeX (commit `3b5a888`), so the §5 and §8.2
+  renderer notes need updating to MathJax and its mhchem extension. The
+  serialiser has a live consumer, `webui/suko-tutor.js`.
+- **Next (2a), no schema change:** answer-space prompt and unit (`w =`, `cm`),
+  and table cell roles and "quantity / unit" headers, in the block
+  `payload_json`. The serialiser and tutor read them at once. Move them into the
+  native tables when those exist.
+- **Then (2b):** the four native tables, with pruning covering them; label →
+  element links with leader-line anchors.
+- **Deferred:** the Paper | Native switch (wait for a first native figure
+  renderer), `column_arithmetic`, stage 3 intent and validity, LLM revisions no
+  longer holding maintenance (stage 4), and the style-training export.
+
 1. **Consumer first: registry and serialiser (no schema change).** Write
    `webui/native/formats.js` with the §5 ids and conventions. Write the
    read-only `question-serialise.js`, producing §10 from current rows:
