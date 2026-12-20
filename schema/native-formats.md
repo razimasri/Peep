@@ -797,6 +797,18 @@ native output, so the two must coexist.
   ratio and positions from `layout`. The goal is that Native and Paper look nearly
   the same for extracted questions. A remix can keep the layout or let the
   renderer lay out afresh in the same house style.
+- **House style as style sheets (D6).** Renderers emit structure (semantic SVG
+  and HTML classes such as axis, tick, gridline-minor, marker, bar, node, wire)
+  and take every stylistic value (fonts, stroke widths, grid weight and tone,
+  marker size, fills, spacing) from a style sheet, not from code. The default
+  sheet is the paper house style, which evokes the exam paper. What the paper
+  measures stays data from `layout` (positions, scale, grid spacing,
+  orientation, symbol identity). Accommodations are further sheets, chosen like
+  the Aa font switch: large print, high contrast, colour-vision-safe, wider
+  spacing. They may change how things look but never what is assessed: scale
+  relationships stay uniform, nothing is added or removed, and `measurable`
+  content keeps its proportions. Today's renderers still hold some values in
+  code. Move them into the paper sheet as formats mature.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept
@@ -1203,6 +1215,12 @@ this list says what is done and what comes next.
   at a time, only after its drawings have been checked against the paper (§8.3).
 - **D4. Missing AI provenance (2026-12-20).** When an AI response gives no model or prompt hash, projection stores `unknown`, the date it was received, and the last model identified for that producer, rather than relaxing the `derivation_run` CHECK. Projection into the bank is built together with the paste/review screen, not before.
 - **D5. Document language (2026-12-20).** A nullable BCP 47 `language` on the document row, with `language_source` (`filename`, `cover` or `manual`). NULL means unknown. Language versions of the same question are linked later through a table of their own.
+- **D6. Native with style sheets; construct-irrelevant variance (2026-12-20).**
+  The goal is native rendering of every format, styled by sheets that evoke the
+  exam paper. Accommodating construct-irrelevant variance is a core design
+  principle of Peep: look and accommodations (large print, contrast, colour,
+  spacing) vary through style sheets; the assessed construct, and anything
+  measurable, never varies (§8.3).
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and
