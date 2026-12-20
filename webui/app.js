@@ -165,12 +165,9 @@ function showPaper(key) {
 }
 
 function showSources(name) {
-  $("source-filter").value = "";
+  catalogue?.clearFilters();
   $("source-search").value = name;
   $("catalogue-view").value = "list";
-  $("catalogue-status").value = "";
-  $("catalogue-syllabus").value = "";
-  $("catalogue-year").value = "";
   renderSources(true);
   navigate("sources");
 }
@@ -1298,7 +1295,7 @@ manageSavedBank({
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
       $("source-search").value = "";
-      $("source-filter").value = "";
+      catalogue?.clearFilters("type");
       explorer.openBank(bank.id);
       notify("");
       loaded = true;

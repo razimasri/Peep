@@ -186,7 +186,7 @@ has no classification evidence.
   and focus styles from `desk.css`. Keep controls compact and question content
   readable in the central preview.
 - Use the shared toolbar for global actions, filters adjacent to the list they
-  affect, and the question split view for related materials. Use the Catalogue coverage matrix for corpus status and its contextual inspector
+  affect (a search box plus filter chips from `question-filter-bar.js`), and the question split view for related materials. Use the Catalogue coverage matrix for corpus status and its contextual inspector
   for document-level information.
 - The left sidebar collapses to an icon rail (`sidebar.js`, `peep:sidebar` in local storage); labels stay in the accessibility tree and become tooltips, so give any new sidebar control a `.nav-label` span.
 - Use links to navigate, buttons to make changes, and labelled inputs for filters
@@ -395,7 +395,10 @@ is re-extracted.
 Catalogue defaults to compact matrices grouped by syllabus and document role.
 Paper components and variants run down; years run across with narrow session
 subcolumns derived from recorded metadata. Symbols and tooltips show processing
-status; the inspector holds the full detail. Document-role filters include question
+status; the inspector holds the full detail. A search box and the **View** select
+(by syllabus, by year, document list) sit above filter chips like the question list's:
+**+ Filter** adds Syllabus or Type (several options each) or Year or Status (one
+option each), with document counts beside each option. Type covers question
 papers, mark schemes, reports, thresholds, syllabuses and other supported resources.
 Syllabus editions, year-wide and session-wide resources occupy their own shared rows.
 Redundant session membership of a component original does not create another copy.
