@@ -122,13 +122,14 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
 }
 
 // Gridlines at the recorded spacing and widths, anchored at the first tick
-// (heavy lines at `major_at` when the paper sets them off the ticks).
+// (heavy lines at `major_at` when the paper sets them off the ticks), dashed
+// where printed so.
 function drawGrid(parent, layout, [x0, y0, x1, y1], xTicks, yTicks) {
   const grid = layout.grid ?? {}, widths = grid.widths ?? {};
   for (const kind of ["minor", "major"]) {
     const [dx, dy] = grid[kind + "_pt"] ?? [];
     const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
-    const lines = svgElement("g", { class: "gridline-" + kind, ...printedWidth(widths[kind]) }, parent);
+    const lines = svgElement("g", { class: "gridline-" + kind + (grid.dashed?.[kind] ? " dashed" : ""), ...printedWidth(widths[kind]) }, parent);
     for (const x of steps(ax, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
     for (const y of steps(ay, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
   }
@@ -200,11 +201,17 @@ function underlay(svg, [x0, y0, x1, y1], picture, box) {
     preserveAspectRatio: "none" }, under);
 }
 
-// A filled arrowhead with its tip at x, pointing right (dir 1) or left (-1).
-function arrowhead(parent, x, y, dir) {
+// A filled arrowhead with its tip at x, y, pointing right (dir 1) or left
+// (-1), or with vertical, down (1) or up (-1).
+function arrowhead(parent, x, y, dir, vertical = false) {
   const [length, half] = GEOMETRY.arrow;
-  svgElement("polygon", { class: "arrowhead", points: `${x - dir * length},${y - half} ${x},${y} ${x - dir * length},${y + half}` }, parent);
+  const points = vertical ? `${x - half},${y - dir * length} ${x},${y} ${x + half},${y - dir * length}`
+    : `${x - dir * length},${y - half} ${x},${y} ${x - dir * length},${y + half}`;
+  svgElement("polygon", { class: "arrowhead", points }, parent);
 }
+// A 2D axis's arrowhead tip lies past the recorded line end by two thirds of
+// the head's length, as printed (schema/native-formats.md §5).
+const ARROW_REACH = (2 / 3) * GEOMETRY.arrow[0];
 
 // A number line: the axis (dashed when printed so) with its arrowheads, ticks
 // and minor ticks at their printed lengths, tick labels, the variable past the
@@ -278,7 +285,9 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   // histogram's as `variable`. A y symbol above the axis takes a line more.
   const endSymbol = axis => (axis.symbol && layout.axes[axis.key]?.symbol_at === "end" ? axis.symbol : axis.variable ?? null);
   const xEnd = endSymbol(xAxis), yEnd = endSymbol(yAxis);
-  const left = x0 - MARGIN.left, top = y0 - MARGIN.top - (yEnd ? FONT + 2 : 0);
+  const yArrows = layout.axes[yAxis.key]?.arrows ?? [], xArrows = layout.axes[xAxis.key]?.arrows ?? [];
+  const yReach = yArrows.includes("max") ? ARROW_REACH : 0;
+  const left = x0 - MARGIN.left, top = y0 - Math.max(MARGIN.top, yReach + 2) - (yEnd ? FONT + 2 : 0);
   // A key beside the plot widens the drawing to take its names.
   const keyRight = layout.legend?.separate ? 0 : Math.max(0, ...(value.series ?? []).map(series => {
     const box = layout.legend?.entries?.[series.key];
@@ -307,6 +316,11 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   // Axes, then ticks and printed tick labels (category names on a bar chart).
   const strokes = printedWidth(widths.axis);
   for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  // Arrowheads where printed: min is the left or bottom end, max the right or top.
+  const [xl, xr] = [Math.min(xLine[0][0], xLine[1][0]), Math.max(xLine[0][0], xLine[1][0])];
+  const [yt, yb] = [Math.min(yLine[0][1], yLine[1][1]), Math.max(yLine[0][1], yLine[1][1])];
+  for (const end of xArrows) arrowhead(svg, end === "max" ? xr + ARROW_REACH : xl - ARROW_REACH, xLine[0][1], end === "max" ? 1 : -1);
+  for (const end of yArrows) arrowhead(svg, yLine[0][0], end === "max" ? yt - ARROW_REACH : yb + ARROW_REACH, end === "max" ? -1 : 1, true);
   const labels = svgElement("g", { class: "labels" }, svg);
   const label = (text, attributes) => { if (text != null && text !== "") svgElement("text", attributes, labels).textContent = text; };
   const xBase = xLine[0][1], yBase = yLine[0][0];
@@ -337,7 +351,7 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
     holder.append(mathElement(latex));
   };
   if (xEnd) symbolAt(xEnd, xLine[1][0] + 12, xBase + FONT * 0.35);
-  if (yEnd) symbolAt(yEnd, yBase, Math.min(yLine[0][1], yLine[1][1]) - 4);
+  if (yEnd) symbolAt(yEnd, yBase, yt - yReach - 4);
   drawLegend(svg, value, layout, labels);
   drawAnnotations(svg, value, layout, labels);
 

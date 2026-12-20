@@ -57,6 +57,35 @@ export function subpaths(path) {
   return out.filter((points) => points.length > 1);
 }
 
+// A run of short collinear dashes: three or more straight pieces, each at
+// most 6 pt, on one line, with gaps of 0.5 to 4 pt between neighbours
+// (pieces that touch are one line drawn in parts).
+function dashRun(parts) {
+  if (parts.length < 3 || parts.some((points) => points.length !== 2 || distance(...points) > 6 || distance(...points) < 0.2)) return false;
+  const [a, b] = [parts[0][0], parts.at(-1)[1]], length = distance(a, b);
+  if (length < 1) return false;
+  const off = (p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length,
+    along = (p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / length;
+  if (parts.flat().some((p) => off(p) > 0.3)) return false;
+  const spans = parts.map((points) => points.map(along).sort((p, q) => p - q)).sort((p, q) => p[0] - q[0]);
+  return spans.every((span, i) => !i || (span[0] - spans[i - 1][1] >= 0.5 && span[0] - spans[i - 1][1] < 4));
+}
+
+// Caps of dashed strokes: every piece straight, at most 3 pt, on the line of
+// a dashed stroke's piece and within 3 pt beyond one of its ends.
+function dashCaps(parts, dashed) {
+  return parts.length > 0 && parts.every((points) => points.length === 2 && distance(...points) <= 3 &&
+    dashed.some(([a, b]) => {
+      const length = distance(a, b);
+      if (length < 1) return false;
+      const off = (p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length,
+        along = (p) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / length;
+      if (points.some((p) => off(p) > 0.3)) return false;
+      const [lo, hi] = points.map(along).sort((p, q) => p - q);
+      return (lo >= length - 0.1 && lo - length <= 3) || (hi <= 0.1 && -hi <= 3);
+    }));
+}
+
 // A small closed round path: one subpath with Béziers, as wide as high.
 function roundPath(path, parts) {
   const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
@@ -130,10 +159,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
 
   // Axis furniture the axes reading leaves: arrowheads (filled, or an open
   // "V") at axis ends, short tick marks standing on an axis. A plotted cross
-  // at the origin is two separate strokes, never an arrowhead.
+  // at the origin is two separate strokes, and a plotted dot or circle at an
+  // axis end is round, drawn with curves alone: never an arrowhead.
   for (const path of ink) {
     const [bx0, by0, bx1, by1] = path.bbox, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (Math.max(bx1 - bx0, by1 - by0) <= 12 && axisEnds.some((end) => distance(end, mid) <= 6) &&
+      !(path.segments.every(([op]) => op !== "L") && roundPath(path, subpaths(path))) &&
       (path.paint !== "stroke" || subpaths(path).some((points) => points.length >= 3))) unread.delete(path);
     else if (path.paint === "stroke" && Math.max(bx1 - bx0, by1 - by0) <= 10 && Math.min(bx1 - bx0, by1 - by0) <= 0.5 &&
       subpaths(path).every((points) => points.length === 2 && points.some(onAxis))) unread.delete(path);
@@ -211,10 +242,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
 
   // 3. Lines and curves: open strokes of some length inside the plot.
+  // Dashed construction lines (reading-off lines) are not lines: strokes with
+  // a dash pattern, runs of short collinear dashes, and the short caps drawn
+  // apart at a dashed stroke's ends. They stay unread.
+  const dashedPieces = [...unread].filter((path) => path.paint === "stroke" && path.dash?.length)
+    .flatMap((path) => subpaths(path).filter((points) => points.length === 2));
   const lines = [], gridlike = [], leaders = [];
   for (const path of unread) {
     // An unread bar's outline is not a line.
     if (path.paint !== "stroke" || path.dash?.length || markerPaths.has(path) || barOutline(path)) continue;
+    if (dashRun(subpaths(path)) || dashCaps(subpaths(path), dashedPieces)) continue;
     const parts = subpaths(path);
     const [bx0, by0, bx1, by1] = path.bbox;
     if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) continue;
@@ -243,13 +280,16 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (!categorical) lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
-  // Pieces of one line drawn as separate paths join end to end.
+  // Pieces of one line drawn as separate paths or subpaths join end to end,
+  // listed in either order.
   const chains = [];
   for (const line of lines)
     for (const points of line.parts) {
-      const join = chains.find((c) => c.width === line.path.lineWidth && distance(c.points.at(-1), points[0]) <= 0.5);
+      const after = chains.find((c) => c.width === line.path.lineWidth && distance(c.points.at(-1), points[0]) <= 0.5),
+        join = after ?? chains.find((c) => c.width === line.path.lineWidth && distance(c.points[0], points.at(-1)) <= 0.5);
       if (join) {
-        join.points.push(...points.slice(1));
+        if (after) join.points.push(...points.slice(1));
+        else join.points.unshift(...points.slice(0, -1));
         join.paths.add(line.path);
         join.curved ||= line.curved;
       } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length });
