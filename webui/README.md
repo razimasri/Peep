@@ -83,9 +83,18 @@ general document editing is provided.
 
 Select a branch label to browse all its questions. The chevron opens or closes its
 children independently. In the tree, arrow keys move focus and expand or collapse
-branches. Enter or Space selects the focused scope. Breadcrumbs move up that scope.
+branches. Enter or Space selects the focused scope. Breadcrumbs at the top of the
+Questions box move up that scope; in a narrow box the crumbs shorten and the row
+scrolls sideways. While the Questions box is closed the scope shows only in the tree.
 Search uses the current branch unless **Search entire library** is checked. The results
 show the source, question number, available marks, and an excerpt of stored text.
+The lines button in the Questions header switches to compact one-line rows, where the
+excerpt and then the paper reference shorten to fit. **Sort** orders the matches after
+scope, search and filters: paper order (the default), year newest or oldest first (the
+latest or earliest placement year), marks highest or lowest first, or needs review first
+(the Extraction filter's *Needs review* state). Unknown years and marks sort last; equal
+keys keep paper order. Printed-section breakers, and collapsing sections, apply only in
+paper order. Opening a paper from elsewhere returns to paper order.
 The Questions workspace is a docking layout (`dock.js`) of seven boxes: Explorer,
 Questions, Preview and the study aids Mark scheme, Examiner report, Source and Suko,
 which start stacked as tabs on the right. Drag a box by its header or tab onto
@@ -135,8 +144,8 @@ shown. **Copy for LLM** copies the shown reading as structured data:
 
 See [native formats](../schema/native-formats.md).
 
-The open library's grouping, expanded branches, scope, search, filters, selected question and
-collapsed sections are kept during workspace navigation. With a directly opened library,
+The open library's grouping, expanded branches, scope, search, filters, sort, row density,
+selected question and collapsed sections are kept during workspace navigation. With a directly opened library,
 the browser also remembers them on reload. A scope carries across grouping changes.
 When the new grouping expresses it as a single branch, Peep reveals that branch.
 Otherwise the breadcrumbs retain the scope while the new tree stays available.

@@ -111,7 +111,6 @@ function rebuildBank() {
   $("empty-copy").textContent = storageError ? "See the library status above."
     : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import. Peep imports them automatically.`
     : "This library is open for browsing. Open it with direct folder access to import questions.";
-  $("question-navigation").hidden = !questions.length;
   $("question-workbench").hidden = $("layout-menu").hidden = !questions.length;
   explorer.load(questions);
   if (!loaded && !questions.length) $("question-count").textContent = "";
