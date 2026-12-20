@@ -1,0 +1,175 @@
+// Filters for the question list: definitions, a matcher and option counts.
+// Pure: no DOM. Paper identity filters must all hold for one placement
+// (entries[].paper), never combine across a question's placements. Filters
+// combine with AND; the options selected in one filter combine with OR.
+import { FLAGS } from "./browse-questions.js";
+import { paperKey, seriesKey, sessionLabel } from "./ui.js";
+
+// Linked study aids, decided from documents as the materials panel does.
+export const LINKS = { scheme: 1, report: 2 };
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const yesNo = (read, yes, no) => ({ kind: "set", keys: (question) => [read(question) ? "yes" : "no"],
+  option: (key) => key === "yes" ? yes : no, order: ["yes", "no"] });
+const flag = (bit, yes, no) => yesNo((question) => question.flags & bit, yes, no);
+const link = (bit, yes, no) => yesNo((question) => question.links & bit, yes, no);
+const states = { needs_review: "Needs review", succeeded: "Extracted", failed: "Extraction failed", started: "Run unfinished" };
+const identity = (index, option) => ({ identity: index, kind: "set", option,
+  keys: (entry) => [JSON.stringify(entry.paper[index] ?? null)] });
+
+// Set filters give option keys (strings) for a question or, for identity
+// filters, for one placement. Range filters read a number or null and keep
+// { min, max, unknown }; unknown names the option for a missing value.
+export const FILTERS = [
+  { id: "board", name: "Exam board", group: "Paper", ...identity(0, (board) => board ?? "Unknown board") },
+  { id: "syllabus", name: "Syllabus", group: "Paper",
+    ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : [code, entry.title].filter(Boolean).join(" · ")) },
+  { id: "year", name: "Year", group: "Paper", identity: 2, kind: "range", value: (entry) => entry.paper[2] ?? null },
+  { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry.paper[0], code)) },
+  { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
+  { id: "variant", name: "Variant", group: "Paper",
+    ...identity(5, (code) => code == null ? "Unknown variant" : code === "" ? "No variant" : `Variant ${code}`) },
+  { id: "type", name: "Type", group: "Question", kind: "set", order: ["choice", "written"],
+    keys: (question) => [question.flags & FLAGS.choices ? "choice" : "written"],
+    option: (key) => key === "choice" ? "Multiple choice" : "Written" },
+  { id: "marks", name: "Marks", group: "Question", kind: "range", unknown: "Unknown marks", value: (question) => question.marks ?? null },
+  { id: "parts", name: "Parts", group: "Question", kind: "set", order: ["1", "2-3", "4+"],
+    keys: (question) => !question.partCount ? [] : [question.partCount === 1 ? "1" : question.partCount <= 3 ? "2-3" : "4+"],
+    option: (key) => key === "1" ? "1 part" : key === "2-3" ? "2–3 parts" : "4 or more parts" },
+  { id: "section", name: "Section", group: "Question", kind: "set",
+    keys: (question) => [question.section?.title ?? ""], option: (key) => key || "No printed section" },
+  { id: "figure", name: "Figure", group: "Content", ...flag(FLAGS.figure, "With a figure", "Without a figure") },
+  { id: "chart", name: "Chart", group: "Content", ...flag(FLAGS.chart, "With a chart reading", "Without a chart reading") },
+  { id: "maths", name: "Maths", group: "Content", ...flag(FLAGS.maths, "With maths", "Without maths") },
+  { id: "chemistry", name: "Chemistry", group: "Content", ...flag(FLAGS.chemistry, "With chemistry notation", "Without chemistry notation") },
+  { id: "status", name: "Extraction", group: "Status", kind: "set", keys: (question) => [question.runState ?? ""],
+    option: (key) => states[key] ?? (key || "No extraction run") },
+  { id: "llm", name: "LLM reading", group: "Status", ...flag(FLAGS.llm, "With an LLM reading", "Without an LLM reading") },
+  { id: "scheme", name: "Mark scheme", group: "Status", ...link(LINKS.scheme, "Mark scheme linked", "No mark scheme linked") },
+  { id: "report", name: "Examiner report", group: "Status", ...link(LINKS.report, "Examiner report linked", "No examiner report linked") },
+];
+export const filterById = new Map(FILTERS.map((filter) => [filter.id, filter]));
+
+const keysOf = (filter, subject) => filter.kind === "range" ? [JSON.stringify(filter.value(subject))] : filter.keys(subject);
+
+export function isActive(filter, state) {
+  if (filter.kind === "range") return Boolean(state) && (state.min != null || state.max != null || state.unknown === true);
+  return Array.isArray(state) && state.length > 0;
+}
+
+// The stored filters that still have the expected shape.
+export function validFilters(saved) {
+  const result = {};
+  if (!saved || typeof saved !== "object") return result;
+  const bound = (value) => Number.isFinite(value) ? value : null;
+  for (const filter of FILTERS) {
+    const state = saved[filter.id];
+    const clean = filter.kind === "range"
+      ? state && typeof state === "object" && { min: bound(state.min), max: bound(state.max), unknown: Boolean(filter.unknown) && state.unknown === true }
+      : Array.isArray(state) && [...new Set(state.filter((key) => typeof key === "string"))];
+    if (clean && isActive(filter, clean)) result[filter.id] = clean;
+  }
+  return result;
+}
+
+function test(filter, state) {
+  if (filter.kind === "set") {
+    const selected = new Set(state);
+    return (subject) => filter.keys(subject).some((key) => selected.has(key));
+  }
+  const { min, max, unknown } = state;
+  const ranged = min != null || max != null;
+  return (subject) => {
+    const value = filter.value(subject);
+    if (value == null) return unknown === true;
+    return ranged && (min == null || value >= min) && (max == null || value <= max);
+  };
+}
+
+function compile(active, except) {
+  const placement = [], question = [];
+  for (const filter of FILTERS) {
+    if (filter.id === except || !isActive(filter, active[filter.id])) continue;
+    (filter.identity != null ? placement : question).push(test(filter, active[filter.id]));
+  }
+  const placed = (entry) => placement.every((check) => check(entry));
+  return {
+    placed,
+    passes: (subject) => question.every((check) => check(subject)) &&
+      (!placement.length || subject.entries.some(placed)),
+    questionOnly: (subject) => question.every((check) => check(subject)),
+    empty: !placement.length && !question.length,
+  };
+}
+
+// A predicate for the active filters: (question) => boolean.
+export function matcher(active) {
+  const compiled = compile(active);
+  return compiled.empty ? () => true : compiled.passes;
+}
+
+// How many of questions would match with each option of one filter, given
+// the other active filters: Map key → count. One pass over questions.
+export function countOptions(questions, active, id) {
+  const filter = filterById.get(id);
+  const others = compile(active, id);
+  const counts = new Map();
+  const add = (key) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  for (const question of questions) {
+    if (filter.identity == null) {
+      if (others.passes(question)) for (const key of keysOf(filter, question)) add(key);
+      continue;
+    }
+    if (!others.questionOnly(question)) continue;
+    const entries = question.entries.filter(others.placed);
+    if (entries.length === 1) for (const key of keysOf(filter, entries[0])) add(key);
+    else if (entries.length) for (const key of new Set(entries.flatMap((entry) => keysOf(filter, entry)))) add(key);
+  }
+  return counts;
+}
+
+// The options present in the library, per filter: Map id → Map key → label,
+// in display order.
+export function filterDomains(questions) {
+  const found = new Map(FILTERS.map((filter) => [filter.id, new Map()]));
+  const note = (filter, subject) => {
+    const options = found.get(filter.id);
+    for (const key of keysOf(filter, subject)) if (!options.has(key)) options.set(key, optionLabel(filter, key, subject));
+  };
+  const placements = FILTERS.filter((filter) => filter.identity != null);
+  const own = FILTERS.filter((filter) => filter.identity == null);
+  for (const question of questions) {
+    for (const filter of own) note(filter, question);
+    for (const entry of question.entries) for (const filter of placements) note(filter, entry);
+  }
+  for (const filter of FILTERS) {
+    const options = [...found.get(filter.id)];
+    if (filter.kind === "range") options.sort(([a], [b]) => a === "null" ? 1 : b === "null" ? -1 : JSON.parse(a) - JSON.parse(b));
+    else if (filter.order) options.sort(([a], [b]) => filter.order.indexOf(a) - filter.order.indexOf(b));
+    else options.sort(([, a], [, b]) => collator.compare(a, b));
+    found.set(filter.id, new Map(options));
+  }
+  return found;
+}
+
+function optionLabel(filter, key, subject) {
+  if (filter.kind === "range") return key === "null" ? filter.unknown ?? "Unknown" : String(JSON.parse(key));
+  return filter.option(filter.identity != null ? JSON.parse(key) : key, subject);
+}
+
+// question.links: a mark scheme linked to one of its papers; an examiner
+// report linked to one of its papers or series (as app.js renderMaterial).
+export function linkStudyAids(questions, documents) {
+  const schemes = new Set(), reports = new Set(), series = new Set();
+  for (const source of documents) {
+    if (source.kind === "mark_scheme") for (const key of source.papers) schemes.add(key);
+    if (source.kind !== "examiner_report") continue;
+    for (const key of source.papers) reports.add(key);
+    for (const key of source.series) series.add(key);
+  }
+  for (const question of questions) {
+    const papers = question.entries.map(({ paper }) => paperKey(paper));
+    question.links = (papers.some((key) => schemes.has(key)) ? LINKS.scheme : 0) |
+      (papers.some((key) => reports.has(key)) || question.entries.some(({ paper }) => series.has(seriesKey(paper))) ? LINKS.report : 0);
+  }
+}

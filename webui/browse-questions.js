@@ -7,6 +7,10 @@ function rows(database, sql, params = []) {
 
 const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
 
+// Stored facts about a question's shown revision, as bits of question.flags,
+// for the list filters (question-filters.js).
+export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32 };
+
 // scope: { documents: [id…] } reads only those documents, the papers they
 // belong to, those papers' other documents and questions. The page merges the
 // result into its full view after a publish that changed only these.
@@ -121,9 +125,14 @@ export function readBank(database, scope) {
   }
 
   mark("documents and runs");
+  // An LLM reading: a current revision from an AI derivation run, as the
+  // Peep / LLM / Human switch offers it (library-worker.js interpretations).
+  const llm = tables.has("derivation_run") ? `EXISTS (SELECT 1 FROM question_revision c
+      JOIN derivation_run d ON d.id = c.derivation_run_id WHERE c.question_id = q.id
+      AND d.producer_kind = 'ai' AND c.review_state NOT IN ('rejected', 'superseded'))` : "0";
   const questions = new Map(rows(database, `
     SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
-           p.exam_year, p.series_code
+           p.exam_year, p.series_code, ${llm}
     FROM question q
     LEFT JOIN paper p ON p.id = q.paper_id
     LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
@@ -133,33 +142,49 @@ export function readBank(database, scope) {
     )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
     ${within("q.paper_id", "WHERE", papers)}
     ORDER BY q.id
-  `).map(([id, label, paper, revision, reviewState, document, runState, year, session]) => {
+  `).map(([id, label, paper, revision, reviewState, document, runState, year, session, hasLlm]) => {
     const source = documents.get(document);
     return [id, {
-      key: `saved:${id}`, label: label ?? id, paper, revision, reviewState, runState,
+      key: `saved:${id}`, label: label ?? id, paper, revision, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
       entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
       origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
     }];
   }));
-  mark("questions");
+  mark("questions and readings");
   const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
   // Read only the shown revisions, not every revision ever saved.
   const shown = JSON.stringify([...activeRevisions].filter(id => id != null));
-  const textByRevision = new Map(rows(database, `
-    SELECT revision_id, group_concat(plain_text, ' ') FROM (
-      SELECT p.revision_id, b.plain_text FROM json_each(?) a
+  // Content facts ride on the same walk of block_part, so content_block rows
+  // (and their large payloads) are never read: a captured figure is a block
+  // with an asset (block_asset index), notation is content_math by block, read
+  // by its canonical marker (native/formats.js), a chart is its native object.
+  const indexes = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
+  const figure = indexes.has("block_asset") ? "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)" : "0";
+  const notation = tables.has("content_math") ? String.raw`(SELECT sum(DISTINCT CASE substr(ltrim(m.latex), 1, 4)
+      WHEN '\ce{' THEN 2 WHEN '\pu{' THEN 0 ELSE 1 END) FROM content_math m WHERE m.block_id = b.id)` : "0";
+  const chart = tables.has("native_object") ? "b.id IN (SELECT block_id FROM native_object WHERE format = 'chart')" : "0";
+  const textByRevision = new Map();
+  for (const [revision, text, hasFigure, maths, chemistry, hasChart] of rows(database, `
+    SELECT revision_id, group_concat(plain_text, ' '), max(figure), max(notation & 1), max(notation & 2), max(chart) FROM (
+      SELECT p.revision_id, b.plain_text, ${figure} AS figure, ${notation} AS notation, ${chart} AS chart
+      FROM json_each(?) a
       JOIN question_part p ON p.revision_id = a.value
       JOIN content_block b ON b.part_id = p.id
-      WHERE b.plain_text IS NOT NULL ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
+      ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
     ) GROUP BY revision_id
-  `, [shown]));
-  mark("text");
+  `, [shown])) {
+    textByRevision.set(revision, { text, flags: (hasFigure ? FLAGS.figure : 0) | (maths ? FLAGS.maths : 0) |
+      (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) });
+  }
+  mark("text and content");
   const parts = new Map();
   const roots = new Map();
-  for (const [id, revision, parent, marks] of rows(database, `
-    SELECT p.id, p.revision_id, p.parent_id, p.maximum_marks FROM json_each(?) a
+  // Lettered options are recorded only for multiple-choice questions.
+  for (const [id, revision, parent, marks, choices] of rows(database, `
+    SELECT p.id, p.revision_id, p.parent_id, p.maximum_marks,
+      EXISTS (SELECT 1 FROM question_choice c WHERE c.part_id = p.id) FROM json_each(?) a
     JOIN question_part p ON p.revision_id = a.value`, [shown])) {
-    parts.set(id, { revision, parent, marks, parts: [] });
+    parts.set(id, { revision, parent, marks, choices, parts: [] });
   }
   for (const part of parts.values()) {
     if (part.parent != null) parts.get(part.parent)?.parts.push(part);
@@ -177,10 +202,17 @@ export function readBank(database, scope) {
     ${within("q.paper_id", "WHERE", papers)}
   `).filter(([revision]) => activeRevisions.has(revision)).map(([revision, paper, id, title, instruction]) =>
     [revision, { key: `${paper}:${title}`, id, title, instruction }]));
+  // Parts answered on their own: those without subparts.
+  const leaves = part => part.parts.length ? part.parts.reduce((sum, child) => sum + leaves(child), 0) : 1;
+  const choices = part => part.choices || part.parts.some(choices);
   for (const question of questions.values()) {
-    question.text = textByRevision.get(question.revision) ?? "";
+    const content = textByRevision.get(question.revision);
+    const top = roots.get(question.revision) ?? [];
+    question.text = content?.text ?? "";
     question.section = sectionByRevision.get(question.revision) ?? null;
-    question.marks = questionMarks(roots.get(question.revision) ?? []);
+    question.marks = questionMarks(top);
+    question.partCount = top.reduce((sum, part) => sum + leaves(part), 0);
+    question.flags |= (content?.flags ?? 0) | (top.some(choices) ? FLAGS.choices : 0);
   }
   mark("parts and sections");
   console.log(`Peep library read${scope ? " (changed papers)" : ""}: ${timings.join(", ")}`);
