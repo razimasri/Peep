@@ -755,7 +755,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
 | `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
-| `chart` axes, written | `written_chart` (depends on `written_artwork`); `mcq_chart` for MCQ (depends on `mcq_layout`) |
+| `chart` axes, written | `written_chart` (depends on `written_artwork`); `mcq_chart` for MCQ axes and series (depends on `mcq_layout`; shares `chart-axes.js` and `chart-series.js`, so changes there bump it too) |
 | `chart` series, written | `chart_series` (depends on `written_chart`; reads only that component's output and the page paths) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
@@ -1164,6 +1164,25 @@ this list says what is done and what comes next.
   is plotted; labels link to axis and tick element keys; lands with
   `intent_cues` in one written re-extraction.
 - **MCQ chart axes, done:** `mcq_chart` v1 (merged 2026-12-21, riding the `page_text` 8 re-extraction); shares `chart-axes.js`, so changes there bump `mcq_chart` as well as `written_chart`.
+- **MCQ chart series, done:** `mcq_chart` v2 reads plotted series through
+  `chart-series.js` (not forked; `chart_series` stays written-only). A series
+  drawn in one path with the axes is read from the segments the axes left; a
+  path drawn across the four option graphs is read by its pieces; axes beside a
+  plotted line of their weight are the pair meeting at the corner; a corner "0"
+  is not the origin of an axis that prints its own zero; a tick mark within the
+  label's own box confirms the label (MCQ label boxes sit about 1.3 pt off).
+  Precision over recall: no chart when a labelled tick has no mark, tick labels
+  are rotated (0654_s23_qp_11 Q13), or a two-line label's lines take different
+  parts (read whole instead: "tented arch", 0654_s23_qp_12 Q11); never complete
+  while ink reaches into the plot from outside the figure. Read in 39 MCQ
+  papers: velocity–time lines (0625_s23_qp_22 Q3, 0625_w22_qp_22 Q2 A/B/D and
+  0625_w22_qp_23 Q2 complete; 0625_s25_qp_22 Q3), decay curves (0625_w22_qp_21
+  Q39, 0625_s23_qp_23 Q36, 0654_s23_qp_12 Q39, 0654_w24_qp_11 Q40), points with
+  a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: dash caps
+  of construction lines count as lines (`too_many_lines`, 0625_s24_qp_23 Q4); a
+  line on the plot's edge is not ink (0625_w22_qp_22 Q2 C); the wave
+  0625_s22_qp_21 Q21 has unconfirmed ticks; thousands separators ("10 000");
+  qualitative sketch graphs with only "0" stay labelled figures.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -1222,7 +1241,7 @@ this list says what is done and what comes next.
    labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), blank bar charts
    with no numeric scale, unitless captions on charts without bars, pie
    charts and box plots.
-   Charts left: MCQ series (on `mcq_chart`), keys of
+   Charts left: MCQ series gaps (§11 MCQ chart series), keys of
    line and point series, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
    browser check of the Native series drawing. Captions left: unitless
