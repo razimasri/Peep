@@ -67,9 +67,6 @@
             <h2 id="empty-title">Your library is empty</h2>
             <p id="empty-copy"></p>
           </div>
-          <div id="question-navigation" class="question-navigation" hidden>
-            <nav aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
-          </div>
           <div class="question-workbench" id="question-workbench" hidden>
             <aside id="question-explorer" class="question-explorer" aria-labelledby="explorer-title">
               <div class="question-panel-header" data-dock-header>
@@ -84,11 +81,16 @@
               <div class="question-panel-header" data-dock-header>
                 <h2 id="results-title">Questions</h2>
                 <span id="questions-in-scope" class="muted"></span>
+                <button type="button" id="question-density" class="dock-control" aria-pressed="false" aria-label="Compact rows" title="Compact rows"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg></button>
               </div>
               <div class="question-search-tools">
+                <nav id="question-navigation" class="question-scope" aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
                 <label class="visually-hidden" for="question-search">Search questions</label>
                 <input id="question-search" type="search" placeholder="Search within this scope">
-                <label><input type="checkbox" id="entire-bank-search"> Search entire library</label>
+                <div class="question-list-options">
+                  <label><input type="checkbox" id="entire-bank-search"> Search entire library</label>
+                  <label>Sort <select id="question-sort"></select></label>
+                </div>
                 <div id="question-filters" class="question-filters"></div>
               </div>
               <p id="no-matches" class="scope-notice muted" hidden></p>

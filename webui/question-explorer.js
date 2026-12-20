@@ -1,12 +1,27 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { createFilterBar } from "./question-filter-bar.js";
-import { filterDomains, matcher, validFilters } from "./question-filters.js";
+import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
 import { button, element, paperLabel } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
 const $ = (id) => document.getElementById(id);
 const rootKey = scopeKey([]);
 const countLabel = (count) => count.toLocaleString() + (count === 1 ? " question" : " questions");
+const marksLabel = (marks) => marks === 1 ? " mark" : " marks";
+const rowHeights = { comfortable: 78, compact: 30 };
+
+// List orders. key gives a number per question, smaller first, or null for
+// unknown (always last). Equal keys keep paper order: the sort is stable.
+const years = (question) => question.entries.map(({ paper }) => paper[2] == null ? NaN : Number(paper[2])).filter(Number.isFinite);
+const needsReview = (question) => filterById.get("status").keys(question).includes("needs_review");
+const SORTS = {
+  paper: { name: "Paper order" },
+  newest: { name: "Year, newest first", key: (question) => years(question).length ? -Math.max(...years(question)) : null },
+  oldest: { name: "Year, oldest first", key: (question) => years(question).length ? Math.min(...years(question)) : null },
+  marksHigh: { name: "Marks, highest first", key: (question) => question.marks == null ? null : -question.marks },
+  marksLow: { name: "Marks, lowest first", key: (question) => question.marks ?? null },
+  review: { name: "Needs review first", key: (question) => needsReview(question) ? 0 : 1 },
+};
 
 function preferences(key) {
   let saved;
@@ -22,6 +37,8 @@ function preferences(key) {
     entireBank: Boolean(saved?.entireBank),
     filters: validFilters(saved?.filters),
     collapsedSections: new Set(Array.isArray(saved?.collapsedSections) ? saved.collapsedSections : []),
+    density: saved?.density === "compact" ? "compact" : "comfortable",
+    sort: Object.hasOwn(SORTS, saved?.sort) ? saved.sort : "paper",
   };
 }
 
@@ -31,7 +48,11 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   const results = $("question-list");
   const search = $("question-search");
   const entireBank = $("entire-bank-search");
+  const sort = $("question-sort");
+  const density = $("question-density");
+  const scopeNav = $("question-navigation");
   for (const [key, { name }] of Object.entries(hierarchies)) grouping.add(new Option(name, key));
+  for (const [key, { name }] of Object.entries(SORTS)) sort.add(new Option(name, key));
 
   let storageKey;
   let state = preferences();
@@ -50,9 +71,12 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   // filter options present in the library.
   let searched = [];
   let domains = new Map();
+  // Sort keys per order, indexed like model.questions; built on first use after load.
+  let sortKeys = {};
 
   const treeWindow = virtualList(tree, 30, drawBranch);
-  const resultWindow = virtualList(results, (item) => item.breaker ? 32 : 78,
+  const rowHeight = () => rowHeights[state.density];
+  const resultWindow = virtualList(results, (item) => item.breaker ? 32 : rowHeight(),
     (item, index) => item.breaker ? drawBreaker(item) : drawResult(item, index));
   const filterBar = createFilterBar($("question-filters"), {
     active: () => state.filters,
@@ -113,7 +137,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   }
 
   function drawResult(question, index) {
-    const row = element("div", "", "question-result");
+    const compact = state.density === "compact";
+    const row = element("div", "", compact ? "question-result question-result-compact" : "question-result");
     const reference = question.name || paperLabel(question.entries[0]?.paper) || "Unclassified";
     row.id = "question-result-" + index;
     row.dataset.questionKey = question.key;
@@ -124,14 +149,24 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     row.setAttribute("aria-setsize", matches.length);
     if (index === resultIndex) row.setAttribute("aria-current", "true");
 
-    const heading = element("div", "", "result-heading");
     const source = element("span", reference, "result-reference");
     source.title = reference;
-    heading.append(element("strong", "Question " + question.label), source);
-    if (question.marks != null) {
-      heading.append(element("span", question.marks + (question.marks === 1 ? " mark" : " marks"), "result-marks"));
+    const snippet = question.snippet || "Preview text unavailable";
+    if (compact) {
+      // One line: the excerpt gives way first, then the paper reference.
+      row.append(element("strong", "Q" + question.label), source);
+      if (question.marks != null) {
+        const marks = element("span", String(question.marks), "result-marks");
+        marks.append(element("span", marksLabel(question.marks), "visually-hidden"));
+        row.append(marks);
+      }
+      row.append(element("span", snippet, "result-snippet"));
+    } else {
+      const heading = element("div", "", "result-heading");
+      heading.append(element("strong", "Question " + question.label), source);
+      if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
+      row.append(heading, element("p", snippet, "result-snippet"));
     }
-    row.append(heading, element("p", question.snippet || "Preview text unavailable", "result-snippet"));
     row.onclick = () => {
       results.focus({ preventScroll: true });
       selectResult(index);
@@ -213,10 +248,19 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
         current.setAttribute("aria-current", "location");
         li.append(current);
       } else {
-        li.append(button(label, () => selectScope(state.scope.slice(0, index), true)));
+        const crumb = button(label, () => selectScope(state.scope.slice(0, index), true));
+        crumb.title = label;
+        li.append(crumb);
       }
       return li;
     }));
+    // In a narrow box the crumbs scroll sideways; keep the current one in view.
+    scopeNav.scrollLeft = scopeNav.scrollWidth;
+  }
+
+  function orderKeys(order) {
+    sortKeys[order] ??= Float64Array.from(model.questions, (question) => SORTS[order].key(question) ?? Infinity);
+    return sortKeys[order];
   }
 
   function changePreview(question) {
@@ -231,17 +275,24 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     const base = state.entireBank ? model.root(state.grouping).members : scoped;
     const filtered = matcher(state.filters);
     searched = [];
-    matches = [];
+    const matched = [];
     for (const ordinal of base) {
       const question = model.questions[ordinal];
       if (term && !question.search.includes(term)) continue;
       searched.push(question);
-      if (filtered(question)) matches.push(question);
+      if (filtered(question)) matched.push(ordinal);
     }
+    const paperOrder = state.sort === "paper";
+    if (!paperOrder) {
+      const keys = orderKeys(state.sort);
+      matched.sort((a, b) => keys[a] < keys[b] ? -1 : keys[a] > keys[b] ? 1 : 0);
+    }
+    matches = matched.map((ordinal) => model.questions[ordinal]);
     ordinals = new Map(matches.map((question, index) => [question, index]));
-    resultItems = [];
+    // Printed-section breakers only make sense in paper order.
+    resultItems = paperOrder ? [] : matches;
     let section = null, breaker = null;
-    for (const question of matches) {
+    for (const question of paperOrder ? matches : []) {
       const key = question.section?.key ?? null;
       if (key !== section) {
         section = key;
@@ -326,7 +377,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
 
   results.onkeydown = (event) => {
     if (!resultItems.length || event.altKey || event.ctrlKey || event.metaKey) return;
-    const page = Math.max(1, Math.floor(results.clientHeight / 78));
+    const page = Math.max(1, Math.floor(results.clientHeight / rowHeight()));
     const targets = {
       ArrowDown: [resultIndex + 1, 1], ArrowUp: [resultIndex - 1, -1], Home: [0, 1], End: [resultItems.length - 1, -1],
       PageDown: [resultIndex + page, 1], PageUp: [resultIndex - page, -1],
@@ -355,6 +406,17 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     renderResults({ start: true });
     remember();
   };
+  sort.onchange = () => {
+    state.sort = sort.value;
+    renderResults();
+    remember();
+  };
+  density.onclick = () => {
+    state.density = state.density === "compact" ? "comfortable" : "compact";
+    density.setAttribute("aria-pressed", String(state.density === "compact"));
+    renderResults();
+    remember();
+  };
 
   return {
     openBank(id) {
@@ -363,6 +425,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
       grouping.value = state.grouping;
       search.value = state.search;
       entireBank.checked = state.entireBank;
+      sort.value = state.sort;
+      density.setAttribute("aria-pressed", String(state.density === "compact"));
       filterBar.reset();
       treeItems = [];
       currentQuestion = undefined;
@@ -372,6 +436,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     },
     load(questions) {
       model = createQuestionIndex(questions);
+      sortKeys = {};
       domains = filterDomains(questions);
       scoped = model.members(state.scope, state.grouping);
       renderBreadcrumbs();
@@ -384,6 +449,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
       if (!placement) return false;
       search.value = state.search = "";
       entireBank.checked = state.entireBank = false;
+      sort.value = state.sort = "paper";
       state.filters = {};
       selectScope(paperScope(placement, state.grouping), true);
       return true;
