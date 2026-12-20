@@ -1,7 +1,8 @@
 IB Diploma examinations: groundwork
 ==================================
 
-Status, 2026-12-18: **stage 1 under way (corpus census), with no engine code changes.**
+Status, 2026-12-20: **stage 3 (MCQ) built on branch `ib-mcq`**: IB multiple-choice question
+papers import through `ib/mcq`; other IB documents are identified only. See the development log, session 3.
 The corpus is `\\192.168.1.202\examarchive\IBO\` (2010–2025); the current scope is
 2021–2025. Observed evidence is recorded in the [IB development log](../benchmark/ib-development.md),
 which supersedes the expectations below wherever they differ. Nothing has been identified
@@ -110,7 +111,13 @@ Each stage starts only on request, after Cambridge work allows.
    markscheme pairing by printed document number (`2225 – 6720` ↔ `…M`, from Nov 2023);
    IB names in `webui/ui.js` `sessionLabel`; a check of the browser intake view; and,
    with permission, a full 2021–2025 identification run to measure the verified rate.
-3. **MCQ.** An `ib/mcq` route, extracted by hand in the debugger. Maintenance stays off.
+3. **MCQ (built 2026-12-20).** The `ib/mcq` route: a verified IB question paper whose
+   cover prints "choose the answer you consider to be the best". IB extractors live in
+   `webui/whiskers/boards/ib/` (`mcq.js`: markers, options, furniture, end of content;
+   `records.js`: syllabus, format, maximum mark) and are registered as the
+   `ib_mcq_layout` component and the `ib_mcq` pipeline in `versions.js`; the kernel calls
+   the board module's hooks, and shared choice and block layout are declared
+   dependencies. Maintenance stays off for IB runs. Markscheme answer keys are next.
 4. **Written papers.**
 5. **Markschemes.** An IB template and alignment.
 6. **Subject-guide references** and syllabus tags.

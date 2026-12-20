@@ -1,9 +1,9 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 1;
+export const IB_IDENTIFICATION_REVISION = 2;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
-const subjects = {
+export const subjects = {
   "biology": "BIOLO",
   "chemistry": "CHEMI",
   "physics": "PHYSI",
@@ -132,7 +132,10 @@ export function parseIbCover(text) {
       : result.paper && !result.booklet
         ? "qp"
         : null;
-  const date = flat.match(
+  // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");
+  // dates and document numbers are read with those pieces rejoined.
+  const digits = flat.replace(/(\d) (?=\d)/g, "$1");
+  const date = digits.match(
     /\b(?:\d{1,2} )?(April|May|October|November) (20\d{2})\b/,
   );
   if (date) {
@@ -155,7 +158,7 @@ export function parseIbCover(text) {
     result.timezone = zone(reference[7]);
   }
   // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M.
-  const number = flat.match(/\b([28]\d(\d{2})) ?[–-] ?(\d{4})(M?)\b/);
+  const number = digits.match(/\b([28]\d(\d{2})) ?[–-] ?(\d{4})(M?)\b/);
   if (number) {
     result.document_number = number[1] + " – " + number[3] + number[4];
     result.number_claims = {

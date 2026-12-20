@@ -23,6 +23,8 @@ export function isSourcePath(path, metadata) {
   return Object.keys(QUALIFICATION_FOLDERS).some((name) => path === sourcePath(metadata, name));
 }
 export function sourcePath(metadata, qualification) {
+  // IB sessions are "may" and "nov"; Cambridge's are single letters.
+  if (["may", "nov"].includes(metadata.session)) return ibSourcePath(metadata);
   const codes = [...new Set(metadata.syllabus)].sort();
   const name =
     codes[0] +
@@ -165,7 +167,7 @@ export async function inspectDocument(
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
   }
-  if (board === "IB") {
+  if (board === "IB" && result.kind !== "question_paper") {
     result.capability.reason =
       "IB documents are identified only; extraction is not available yet.";
   } else if (

@@ -16,6 +16,8 @@ import {
   responseKind,
 } from "./written-layout.js";
 import { questionMarkers } from "./mcq-boundaries.js";
+import * as ibMcq from "./boards/ib/mcq.js";
+import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
@@ -41,9 +43,15 @@ export async function reconstructDocument(
     firstStarted = performance.now();
   const first = await document.page(1);
   let evidenceMs = performance.now() - firstStarted;
-  const cover = Object.values(first.evidence.pageText.lines)
+  let cover = Object.values(first.evidence.pageText.lines)
     .map((line) => line.text)
     .join("\n");
+  // IB question papers carry a licence notice before the printed cover.
+  if (isIbLicencePage(cover) && document.pageCount > 1) {
+    const second = await document.page(2);
+    cover += "\n" + Object.values(second.evidence.pageText.lines).map((line) => line.text).join("\n");
+    document.release(2);
+  }
   const coverLines = Object.values(first.evidence.pageText.lines);
   const codes = new Set(
     coverLines.flatMap((line) =>
@@ -240,8 +248,13 @@ export async function reconstructDocument(
           });
         }
       } else {
-        const lines = contentLines(data.lines),
-          markers = questionMarkers(lines);
+        // A board module supplies its own stages; Cambridge uses the defaults.
+        const board = route.path === "ib/mcq" ? ibMcq : null;
+        let lines = contentLines(data.lines);
+        if (board) lines = board.optionLines(lines);
+        const end = board ? board.contentEnd(lines) : Infinity;
+        const markers = (board ? board.questionMarkers(lines) : questionMarkers(lines))
+          .filter((marker) => marker.bbox[1] < end);
         const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
         if (preamble?.heading)
           mcqSections.push({
@@ -275,10 +288,10 @@ export async function reconstructDocument(
             Math.round(marker.bbox[1]) - 10,
             555,
             index + 1 === markers.length
-              ? 790
+              ? Math.min(790, end - 5)
               : Math.round(markers[index + 1].bbox[1]) - 15,
           ];
-          const selected = questionLines(lines, box, marker, data.raw);
+          const selected = questionLines(lines, box, marker, data.raw, board?.furniture);
           const result = questionLayout(
             box,
             selected,
@@ -368,9 +381,10 @@ export async function reconstructDocument(
           // In a multiple-completion section the key defines choices A–D.
           const section = mcqSections.at(-1),
             keyed = !Object.keys(result.markers).length && section?.key;
-          section?.questions.push(marker.text.trim());
+          const label = board ? board.label(marker.text) : marker.text.trim();
+          section?.questions.push(label);
           questions.push({
-            label: marker.text.trim(),
+            label,
             page: number,
             box,
             marker_box: [...marker.bbox],
