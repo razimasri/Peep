@@ -848,6 +848,25 @@ this list says what is done and what comes next.
    can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is
    done; its validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
+6. **Language support (paper content, added 2026-12-20).** IB papers come in
+   `ENG`, `SPA` and `FRE` (schema/ib-groundwork.md: "English first, others
+   held"); `intent_cues` data is already keyed `<board>/<lang>` with only `en`.
+   - **Identity:** a document language (from the IB filename code or the cover),
+     stored with the document and passed to every language-specific component.
+     Today nothing records it; adding it is a schema decision.
+   - **Extraction:** per-language named data, never inline rules. Wording cues
+     (`intent_cues`, command words), figure and table references ("Fig.",
+     "Figure", "Tableau", "Tabla"), answer prompts and units beside answer
+     lines, and caption conventions.
+   - **Quantities and validators:** a decimal comma, thin-space thousands and
+     localised unit words are read into the same canonical `\pu{…}`. The
+     printed text keeps the paper's form; validators accept the canonical form.
+   - **Envelope and AI contract:** `language` on the §10 envelope and on
+     `question_paper` drafts; `printed` stays in the paper's language.
+   - **Linking:** the same question in several languages is one item with
+     language versions, not separate questions (owner decision).
+   - Translating Peep's own interface is a separate question, not part of this
+     item.
 
 `column_arithmetic` is deferred until a paper needs it.
 
