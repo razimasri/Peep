@@ -101,6 +101,8 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   // Clipboard form: a patch of the question's outline, one line per object.
   // "-" is what the extractor saved, "+" what the human expects, "=" a structural
   // operation. Objects are references to look up, never copies of evidence.
+  // Saved corrections of the older ⚛ flag (chemistry: true) read as format mhchem.
+  const formatOf = s => s?.format ?? (s?.chemistry ? "mhchem" : null);
   function brief() {
     const n = v => Math.round(v);
     const quote = text => { text = String(text ?? "").replace(/\s+/g, " ").trim();
@@ -117,7 +119,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const describe = (o, s) => [(s.roles ?? []).join("+") || o.source, ref(o.id), quote(words(o)),
       s.group ? "group " + quote(s.group) : "", s.owner ? "→ " + ref(s.owner) : "",
       s.inclusion === "exclude" ? "EXCLUDE" : s.inclusion === "include" ? "include" : "",
-      s.chemistry ? "⚛" : "", s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
+      formatOf(s) === "mhchem" ? "⚛" : formatOf(s) === "quantity" ? "\\pu" : "", s.latex ? "latex $" + s.latex + "$" : ""].filter(Boolean).join("  ");
     const sections = new Map();
     const add = (pageIndex, id, lines) => {
       const key = (pageIndex + 1) + "\u0000" + part(id);
@@ -130,7 +132,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const o = objects.get(id);
       if (!o) continue;
       const before = o.initial, after = state(o), lines = [];
-      const changed = ["roles","group","owner","inclusion","latex","chemistry","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      const changed = ["roles","group","owner","inclusion","latex","chemistry","format","printed","intent","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
       if (changed.length && !(grouped.has(id) && changed.every(k => k === "group"))) {
         lines.push("- " + describe(o, before), "+ " + describe(o, after) +
           (expected.box ? "  box " + expected.box.map(n).join(",") : ""));
@@ -140,6 +142,14 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       // A hand-written SVG: short ones inline, long ones left to the corrections record.
       if (expected.svg) lines.push("  " + ref(id) + " svg rewritten by hand: " + (expected.svg.length <= 3000
         ? expected.svg.replace(/\s+/g, " ") : expected.svg.length + " characters (full text in the saved corrections)"));
+      // Notation format and intent hints: additive v6 lines.
+      const format = formatOf(expected), value = (expected.latex ?? "").replace(/\s+/g, " ").trim();
+      if (value && format === "quantity") lines.push("= quantity " + ref(id) + " " + (/\\pu\{/.test(value) ? value : "\\pu{" + value + "}"));
+      else if (value && format === "mhchem") lines.push("= format " + ref(id) + " mhchem " + quote(value));
+      if (expected.printed && format) lines.push("  " + ref(id) + " note: as printed");
+      const hint = expected.intent;
+      if (hint?.intent) lines.push("= intent " + ref(id) + " " + hint.intent + (hint.basis && hint.basis !== "producer_judgement" ? " basis=" + hint.basis : "") +
+        (hint.note ? "  note: " + quote(hint.note) : ""));
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
       if (lines.length) add(o.pageIndex, id, lines);
     }
@@ -154,7 +164,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     }).map(words).join(" ");
     for (const op of [...merges.values(), ...structures.values()]) {
       const line = op.result.summary ? op.sourceObjectIds.map(ref).join(" + ") + " " + op.result.summary : op.type === "nest" ? named(op.sourceObjectIds) + " inside " + named(op.result.within) :
-        op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → " + (op.result.chemistry ? "⚛ " : "") + "$" + op.result.latex + "$" :
+        op.sourceObjectIds.map(ref).join(" + ") + (op.result.latex ? " → " + (op.result.format === "quantity" ? "\\pu " : op.result.format === "mhchem" || op.result.chemistry ? "⚛ " : "") + "$" + op.result.latex + "$" :
           op.result.text ? " → " + quote(op.result.text) : op.type === "combine" ? " → " + quote(reading(op.sourceObjectIds)) : "");
       add(op.result.pageIndex, op.sourceObjectIds[0], ["= " + (kinds[op.type] ?? op.type) + " " + line]);
     }
@@ -162,13 +172,16 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       add(c.pageIndex, "", ["- " + c.kind + " candidate @" + c.box.map(n).join(",") + "  (" + c.verdict + ")"]);
     const id = sourceIdentity ?? { filename: file.name, sha256: "pending" };
     const head = [
-      "# peep-extraction-intent v5 · human expectations, not approved extraction; never applies automatically",
+      "# peep-extraction-intent v6 · human expectations, not approved extraction; never applies automatically",
       "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
       "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
       roleSetting.legend,
       "# tie = words that must stay together in order. nest A inside B = A belongs within B: maths inside a sentence, or a prompt or unit",
       "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
       "# ⚛ = chemistry: Peep writes it in mhchem, \\ce{H2SO4}, \\ce{SO4^2-}, \\ce{2H2 + O2 -> 2H2O}, \\ce{^{16}_{8}O}. Human LaTeX is a hint: under ⚛,",
+      "# \\pu = a quantity, \\pu{25.0 cm^3}. v6 lines: = format #id mhchem \"\\ce{…}\"   = quantity #id \\pu{…}   = intent #id <intent> [basis=question_wording]  note: …",
+      "# \"note: as printed\" = the person confirmed an entry that failed validation is how the paper prints it: keep it, never correct it.",
+      "# An intent (deliberate_error, distractor, faulty_working, misprint_suspected, misreading_suspected) is a hint about the paper, not an extraction fault.",
       "# plain maths such as H_2O is shorthand for \\ce{H2O}, so convert it, never copy it. Assume a lazy or incomplete hint, not an",
       "# unusual convention; only the human's note can say otherwise.",
       "source: " + id.filename + "  sha256 " + id.sha256,
@@ -185,7 +198,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex),
       ...[...rejected.values()].map(candidate => candidate.pageIndex)]);
     const result = {
-      format: "peep-extraction-intent", version: 3, developmentOnly: true,
+      format: "peep-extraction-intent", version: 4, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
@@ -470,6 +483,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
           if (!file) throw new Error("the picture file is missing from the library");
           return typeof file.text === "function" ? file.text() : new TextDecoder().decode(file);
         })) : null,
+        formatOf: o => formatOf(state(o)), intentOf: o => state(o).intent ?? null,
         latexOf: o => state(o).latex ?? o.original?.latex ?? o.original?.formulas?.[0]?.latex ?? "",
         apply: final => applyIslands(final, region) }); }
       catch (error) { console.error(error); hint.textContent = "Could not open the islands view: " + error.message; }
@@ -555,15 +569,15 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     })().catch(error => { pictureCache.delete(o.id); throw error; }));
     return pictureCache.get(o.id);
   }
-  function applyIslands({ islands, binned, joins, leaked, notes, retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
     for (const { figure, result } of pictures) recordPicture(figure, result);
     // Several pieces read as one expression: one maths object with this LaTeX.
-    for (const { objects, latex, chemistry } of latexes.filter(entry => entry.objects.length > 1)) {
+    for (const { objects, latex, format = "latex", printed } of latexes.filter(entry => entry.objects.length > 1)) {
       const sources = objects.map(o => o.id), same = ids => ids.length === sources.length && ids.every(id => sources.includes(id));
       const previous = [...merges.values()].find(op => op.type === "merge-as-latex" && same(op.sourceObjectIds));
       const id = previous?.result.id ?? "maths:" + crypto.randomUUID();
       const operation = { type: "merge-as-latex", sourceObjectIds: sources,
-        result: { id, pageIndex: page, kind: "latex", roles: ["notation"], latex, ...(chemistry ? { chemistry: true } : {}), box: union(objects.map(region)) } };
+        result: { id, pageIndex: page, kind: "latex", roles: ["notation"], latex, format, ...(format === "mhchem" ? { chemistry: true } : {}), ...(printed ? { printed: true } : {}), box: union(objects.map(region)) } };
       undoStack.push(() => previous ? merges.set(id, previous) : merges.delete(id));
       merges.set(id, operation);
       history.push({ action: "merge-as-latex", operation });
@@ -603,9 +617,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     for (const [o, text] of notes)
       if (text !== (state(o).rationale ?? "")) changes.push([o.id, { rationale: text }]);
     for (const [o, svg] of svgs) if (svg !== (state(o).svg ?? "")) changes.push([o.id, { svg }]);
-    for (const { objects: [o], latex, chemistry } of latexes.filter(entry => entry.objects.length === 1))
-      if (latex !== (state(o).latex ?? o.original?.latex ?? "") || chemistry !== !!state(o).chemistry)
-        changes.push([o.id, { latex, chemistry, roles: ["notation"] }]);
+    for (const { objects: [o], latex, format = "latex", printed } of latexes.filter(entry => entry.objects.length === 1))
+      if (latex !== (state(o).latex ?? o.original?.latex ?? "") || format !== (formatOf(state(o)) ?? "latex") || !!printed !== !!state(o).printed)
+        changes.push([o.id, { latex, format, printed: !!printed, chemistry: format === "mhchem", roles: ["notation"] }]);
+    for (const [o, hint] of intents)
+      if (JSON.stringify(hint) !== JSON.stringify(state(o).intent ?? null)) changes.push([o.id, { intent: hint }]);
     for (const members of joins) {
       const tie = members.every(o => o.source === "word");
       if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.

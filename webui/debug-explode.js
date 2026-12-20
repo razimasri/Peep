@@ -1,5 +1,6 @@
 import { button, element } from "./ui.js";
 import { mathRendered } from "./math.js";
+import { validate } from "./native/validators.js";
 
 // Exploded view: the scope's children float as bare vector ink in one page frame.
 // Groups start pushed outward from the scope's centre. Pieces and groups can be
@@ -13,11 +14,21 @@ import { mathRendered } from "./math.js";
 // Icons beside each group's name show what its members are identified as; a
 // mixed group shows each kind. Right-click the name to retype the whole group,
 // or right-click a piece to retype just that piece (people group messily).
+// Notation formats the picker offers; a new format is one more line here.
+// "wrap" turns a bare value into the form its validator reads.
+const FORMATS = {
+  latex: { label: "LaTeX" },
+  mhchem: { label: "⚛ mhchem", wrap: v => /\\ce\{/.test(v) ? v : "\\ce{" + v + "}" },
+  quantity: { label: "quantity (\\pu)", wrap: v => /\\pu\{/.test(v) ? v : "\\pu{" + v + "}" },
+};
+// Intent hints on an object; values are the contract's.
+const INTENTS = [["", "No intent"], ["deliberate_error", "Deliberate error"], ["distractor", "Distractor"],
+  ["faulty_working", "Faulty working"], ["misprint_suspected", "Suspected misprint"], ["misreading_suspected", "Suspected misreading"]];
 const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
   graph_sketch:"⟋", graph_full:"▦", choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
   roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name,
-  latexOf = () => "", mathElement = null, svgOf = () => null, svgPreview = null }) {
+  latexOf = () => "", formatOf = () => null, intentOf = () => null, mathElement = null, svgOf = () => null, svgPreview = null }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
@@ -37,7 +48,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     ticks = 0;
     if (!frameId && dialog.open) frameId = requestAnimationFrame(frame);
   }
-  const binned = [], leaked = [], notes = new Map(), shattered = new Map(), opened = [];
+  const binned = [], leaked = [], notes = new Map(), intents = new Map(), shattered = new Map(), opened = [];
   const bin = element("div", "", "debug-bin debug-zone bl"), note = element("small");
   // Corner drop zones: bin (bottom left), the enclosing part (top left), and the
   // previous and next parts (top and bottom right). Moving records a new owner.
@@ -105,25 +116,35 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   // Type or correct the LaTeX of maths pieces, with a live preview.
   function writeLatex(objects) {
     const key = latexKey(objects), input = element("textarea"), preview = element("div", "", "debug-latex-preview");
-    // Chemistry: Peep writes it as mhchem \ce{}. Plain maths typed here is still
+    // Peep writes chemistry as mhchem \ce{}; plain maths typed under mhchem is still
     // read as chemistry (a hint, not a transcription); a note can say otherwise.
-    const chem = element("label", "", "debug-chem"), flag = element("input");
-    flag.type = "checkbox";
+    const picker = element("select");
+    for (const [key, { label }] of Object.entries(FORMATS)) picker.add(new Option(label, key));
     input.rows = 3; input.spellcheck = false;
     input.value = latexes.get(key)?.latex ?? (objects.length === 1 ? latexOf(objects[0]) ?? "" : "");
-    flag.checked = latexes.get(key)?.chemistry ?? /\\ce\{/.test(input.value);
-    chem.append(flag, " ⚛ Chemistry (write \\ce{…}; plain maths is read as chemistry)");
+    picker.value = latexes.get(key)?.format ?? (objects.length === 1 ? formatOf(objects[0]) : null) ??
+      (/\\ce\{/.test(input.value) ? "mhchem" : /\\pu\{/.test(input.value) ? "quantity" : "latex");
     input.placeholder = String.raw`e.g. v = \frac{d}{t}`;
-    const save = button("Keep LaTeX", () => {
+    // An invalid entry is never blocked: ask whether it is printed that way.
+    const ask = element("span", "", "actions"), finish = printed => {
       checkpoint();
-      latexes.set(key, { objects, latex: input.value.trim(), chemistry: flag.checked });
+      latexes.set(key, { objects, latex: input.value.trim(), format: picker.value, ...(printed ? { printed: true } : {}) });
       for (const o of objects) pieces.get(o)?.node.classList.add("latexed");
-      menu.hidden = true; note.textContent = "LaTeX kept for " + (objects.length > 1 ? objects.length + " pieces as one expression" : nameOf(objects[0])) + ".";
+      menu.hidden = true; note.textContent = "LaTeX kept for " + (objects.length > 1 ? objects.length + " pieces as one expression" : nameOf(objects[0])) + (printed ? " (as printed)." : ".");
+    };
+    ask.hidden = true;
+    ask.append(element("small", "Is this how it is printed?"), button("Yes", () => finish(true)), button("No", () => { ask.hidden = true; input.focus(); }));
+    const save = button("Keep LaTeX", () => {
+      const found = checkOf(input.value.trim());
+      if (found?.status === "invalid") { ask.hidden = false; return; }
+      finish(false);
     });
     save.className = "primary";
+    const checkOf = text => text ? validate(picker.value, FORMATS[picker.value].wrap?.(text) ?? text) : null;
     const refresh = () => {
       const latex = input.value.trim(), shown = latex && mathElement(latex, { display: true });
-      if (flag.checked && latex && !/\\ce\{/.test(latex)) shown && shown.setAttribute("title", "Shorthand: will be read as \\ce{" + latex + "}");
+      ask.hidden = true;
+      if (picker.value === "mhchem" && latex && !/\\ce\{/.test(latex)) shown && shown.setAttribute("title", "Shorthand: will be read as \\ce{" + latex + "}");
       preview.replaceChildren(shown || element("small", "Type LaTeX to see it."));
       save.disabled = true;
       // Typesetting is asynchronous; enable saving once the formula has typeset.
@@ -136,8 +157,8 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     input.oninput = refresh;
     input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save.click(); if (e.key === "Escape") menu.hidden = true; };
     menu.replaceChildren(element("strong", objects.length > 1 ? "LaTeX for these " + objects.length + " pieces" : "LaTeX for " + nameOf(objects[0])),
-      input, chem, preview, element("span", "", "actions"));
-    flag.onchange = refresh;
+      picker, input, preview, ask, element("span", "", "actions"));
+    picker.onchange = refresh;
     menu.lastChild.append(save, button("Cancel", () => { menu.hidden = true; }));
     refresh(); input.focus();
   }
@@ -209,7 +230,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     return {
       groups: groups.map(g => ({ g, name: g.name, members: [...g.members], ox: g.ox, oy: g.oy, parent: g.parent, rx: g.rx, ry: g.ry, empty: g.empty })),
       pieces: [...made.values()].map(p => ({ p, on: pieces.has(p.o), nx: p.nx, ny: p.ny, burst: p.burst && { ...p.burst }, link: links.get(p) })),
-      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
+      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), intents: new Map(intents), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
       moved: new Map(moved), retyped: new Map(retyped), counts: zones.map(z => z.count ?? 0),
     };
   }
@@ -231,7 +252,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     binned.splice(0, binned.length, ...s.binned); leaked.splice(0, leaked.length, ...s.leaked);
     opened.splice(0, opened.length, ...s.opened);
-    for (const [target, source] of [[notes, s.notes], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
+    for (const [target, source] of [[notes, s.notes], [intents, s.intents], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
       target.clear(); for (const [k, v] of source) target.set(k, v);
     }
     zones.forEach((z, i) => { if (z.key !== "bin") { z.count = s.counts[i]; z.node.textContent = z.node.label + (z.count ? " · " + z.count : ""); } });
@@ -364,6 +385,16 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     input.placeholder = "What did the extractor get wrong?";
     const label = element("label", "Note on " + nameOf(subject) + " ");
     label.append(input);
+    // Intent hint: what the paper means by this object, with its own note.
+    const kind = element("select"), basis = element("select"), why = element("input"), now = intents.get(subject) ?? intentOf(subject) ?? {};
+    for (const [key, title] of INTENTS) kind.add(new Option(title, key));
+    basis.add(new Option("My judgement", "producer_judgement")); basis.add(new Option("Question wording says so", "question_wording"));
+    kind.value = now.intent ?? ""; basis.value = now.basis ?? "producer_judgement"; why.value = now.note ?? "";
+    why.placeholder = "Intent note (optional)";
+    const keep = () => { checkpoint(); if (kind.value) intents.set(subject, { intent: kind.value, basis: basis.value, ...(why.value.trim() ? { note: why.value.trim() } : {}) });
+      else intents.delete(subject); };
+    kind.onchange = basis.onchange = why.onchange = keep;
+    why.onkeydown = e => e.stopPropagation();
     input.oninput = () => {
       notes.set(subject, input.value.trim());
       p.node.classList.toggle("noted", !!input.value.trim());
@@ -373,7 +404,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       e.preventDefault(); e.stopPropagation();
       note.textContent = input.value.trim() ? "Note kept." : "";
     };
-    note.replaceChildren(label); input.focus();
+    note.replaceChildren(label, kind, basis, why); input.focus();
   }
   const unitOf = p => p.link ? [...p.link] : [p];
   function unlink(p) {
@@ -825,7 +856,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const islands = all.filter(i => i.members.length).map(({ group, ...island }) => island);
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, intents, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
