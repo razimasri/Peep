@@ -1,4 +1,4 @@
-name: Deploy Peep alpha 0.4
+name: Deploy Peep alpha 0.5
 
 on:
   push:
