@@ -9,6 +9,8 @@
 // Sizes are pixels along the split. In a split holding the fill box, that child
 // takes the remaining space; in other splits the sizes act as proportions.
 
+import { icon } from "./icons.js";
+
 export const MIN_WIDTH = 145;
 export const MIN_HEIGHT = 120;
 const SIDES = { left: ["row", true], right: ["row", false], top: ["column", true], bottom: ["column", false] };
@@ -152,8 +154,8 @@ const div = (className) => Object.assign(document.createElement("div"), { classN
 const lengthAcross = (rect, zone) => (zone === "left" || zone === "right" ? rect.width : rect.height);
 const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
 const icons = {
-  menu: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>',
-  close: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7"/></svg>',
+  menu: icon("more").outerHTML,
+  close: icon("close").outerHTML,
 };
 
 function part(rect, zone, fraction) {
