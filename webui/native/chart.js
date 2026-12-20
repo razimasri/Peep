@@ -1,8 +1,9 @@
 // Native chart renderer (schema/native-formats.md §5 chart, §8.3). Host code: it
-// draws a `chart` native object (axes, ticks, gridlines, tick labels, captions)
-// as SVG in the paper's own page points. The plotted series is not yet read
-// (every chart is `partial`), so the figure's picture is laid underneath,
-// clipped to the plot area and aligned in the same points.
+// draws a `chart` native object (axes, ticks, gridlines, tick labels, captions
+// and plotted series) as SVG in the paper's own page points. A `partial` chart
+// has marks that were not read, so the figure's picture is laid underneath,
+// clipped to the plot area and aligned in the same points; a `complete` one
+// is drawn from its object alone.
 import { singleRegion } from "../spatial.js";
 import { mathElement } from "../math.js";
 
@@ -46,6 +47,40 @@ function steps(anchor, step, lo, hi) {
   return out;
 }
 
+// Page position of a data value along an axis, from its printed ticks.
+function placer(axis, positions) {
+  const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
+    .filter(([pos, value]) => Number.isFinite(pos) && Number.isFinite(value));
+  if (ticks.length < 2) return null;
+  const [[p0, v0], [p1, v1]] = [ticks[0], ticks.at(-1)];
+  if (axis.scale === "log")
+    return v0 > 0 && v1 > 0 ? v => v > 0 ? p0 + (Math.log10(v) - Math.log10(v0)) * (p1 - p0) / (Math.log10(v1) - Math.log10(v0)) : NaN : null;
+  return v1 !== v0 ? v => p0 + (v - v0) * (p1 - p0) / (v1 - v0) : null;
+}
+
+// Plotted series: markers in their printed style and size, lines and curves
+// at their printed width.
+function drawSeries(svg, value, layout, xAxis, yAxis) {
+  const px = placer(xAxis, layout.axes[xAxis.key]?.ticks), py = placer(yAxis, layout.axes[yAxis.key]?.ticks);
+  if (!px || !py) return;
+  for (const series of value.series ?? []) {
+    const style = layout.series?.[series.key] ?? {}, width = style.width ?? 1;
+    const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
+    const group = svgElement("g", { stroke: "currentColor", "stroke-width": width, fill: "none" }, svg);
+    if (["line", "curve"].includes(series.kind) && points.length > 1)
+      svgElement("polyline", { points: points.map(p => p.join(",")).join(" "), "stroke-linejoin": "round" }, group);
+    if (series.kind !== "points") continue;
+    const r = (style.marker_pt ?? 4) / 2;
+    for (const [x, y] of points) {
+      if (series.marker === "cross" || series.marker === "plus") {
+        const [dx, dy] = series.marker === "cross" ? [r, r] : [r, 0];
+        svgElement("line", { x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
+        svgElement("line", { x1: x - dy, y1: y + dx, x2: x + dy, y2: y - dx }, group);
+      } else svgElement("circle", { cx: x, cy: y, r, ...(series.marker === "dot" ? { fill: "currentColor" } : {}) }, group);
+    }
+  }
+}
+
 // object: a block.native chart; picture: URL of the figure's artwork;
 // region: the block's source region ({ box }), the picture's page rectangle.
 // Returns an SVG element, or null when something needed is missing.
@@ -65,13 +100,16 @@ export function renderChart(object, { picture, region } = {}) {
   svg.style.cssText = `display:block;width:100%;max-width:${width * 4 / 3}px;height:auto;` +
     "font-family:var(--preview-font,var(--font));color:inherit";
 
-  // Paper picture underneath: its box is the source region, so the same page
-  // coordinates place it (x,y = region origin; width,height = region size).
-  const clip = svgElement("clipPath", { id: "chart-clip-" + Math.random().toString(36).slice(2) }, svg);
-  svgElement("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, clip);
-  const under = svgElement("g", { "clip-path": `url(#${clip.id})` }, svg);
-  svgElement("image", { href: picture, x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
-    preserveAspectRatio: "none" }, under);
+  // Paper picture underneath a partial chart: its box is the source region, so
+  // the same page coordinates place it (x,y = region origin; width,height =
+  // region size).
+  if (object.completeness !== "complete") {
+    const clip = svgElement("clipPath", { id: "chart-clip-" + Math.random().toString(36).slice(2) }, svg);
+    svgElement("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, clip);
+    const under = svgElement("g", { "clip-path": `url(#${clip.id})` }, svg);
+    svgElement("image", { href: picture, x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
+      preserveAspectRatio: "none" }, under);
+  }
 
   // Gridlines at the recorded spacing and widths, anchored at the first tick.
   const grid = layout.grid ?? {}, widths = grid.widths ?? {};
@@ -84,6 +122,8 @@ export function renderChart(object, { picture, region } = {}) {
       for (const y of steps(yTicks[0] ?? y1, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
     }
   }
+
+  drawSeries(svg, value, layout, xAxis, yAxis);
 
   // Axes, then ticks and printed tick labels.
   const strokes = { stroke: "currentColor", "stroke-width": widths.axis ?? 1, fill: "none" };

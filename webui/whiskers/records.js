@@ -68,6 +68,9 @@ function addNativeObjects(database, document, page, blocks, stored) {
     insert(database, "native_object_source", { object_id: id, position: 0, region_id: owner.source });
     if (more.plot)
       insert(database, "native_object_source", { object_id: id, position: 1, region_id: region(database, document, page, more.plot) });
+    // Then each plotted series, in series order (position 2 is s1).
+    (more.series ?? []).forEach((box, index) =>
+      insert(database, "native_object_source", { object_id: id, position: 2 + index, region_id: region(database, document, page, box) }));
     links.filter((link) => stored.has(link.block)).forEach((link, index) =>
       insert(database, "native_link", {
         object_id: id,
@@ -99,7 +102,12 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "chart", block.chart.value, block.chart.links, {
         completeness: block.chart.completeness,
         plot: block.chart.value.layout.plot,
-        evidence: { paints: block.chart.paints, fit_pt: block.chart.fit_pt },
+        series: block.chart.series_regions,
+        evidence: {
+          paints: block.chart.paints,
+          fit_pt: block.chart.fit_pt,
+          ...(block.chart.series_paints ? { series_paints: block.chart.series_paints } : {}),
+        },
       });
     if (block.owner && !charted.has(block)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);

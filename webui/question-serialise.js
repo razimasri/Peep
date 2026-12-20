@@ -59,7 +59,19 @@ function blockItem(block, blocks, unrepresented) {
   if (block.asset) {
     const item = { type: "figure", kind: block.kind, format: "picture", picture: block.asset.path };
     const chart = native(block, "chart");
-    if (chart) item.chart = { ...chart.value, completeness: chart.completeness };
+    if (chart) {
+      // Each plotted series points back at its marks on the page.
+      const document = block.regions?.[0]?.document, page = chart.value.layout?.page;
+      const series = (chart.value.series ?? []).map(entry => {
+        const box = chart.value.layout?.series?.[entry.key]?.box;
+        return box && page != null ? { ...entry, evidence: [{ document, page, box }] } : entry;
+      });
+      item.chart = { ...chart.value, ...(series.length ? { series } : {}), completeness: chart.completeness };
+      if (chart.value.unrepresented?.some(entry => entry.key === "series"))
+        unrepresented.push({ kind: "chart_series", figure: block.asset.path,
+          reasons: chart.value.unrepresented.find(entry => entry.key === "series").reasons,
+          note: "Some plotted marks on this chart were not read; look at the picture or the original." });
+    }
     for (const component of block.components ?? []) {
       const owned = blocks.get(component.block_id);
       if (!owned || !["label", "caption"].includes(component.kind)) continue;
