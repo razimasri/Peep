@@ -1367,3 +1367,35 @@ Only explicit human review approves a snapshot.
 - **Scope checked:** CLI block diff on 8780_w17_qp_3 only: just these five rows changed.
 - **Not verified:** other papers, PDF.js adapter; drawn reaction arrows are not
   written into the text; Q6's row stays text (no notation role for chemistry rows).
+
+### Questions headed by a label word
+
+- **Status:** fixed (written_layout 13 → 14)
+- **Category and first failing stage:** segmentation; written layout (question roots)
+- **Source:** Cambridge 8281_w23_qp_02 (Japanese, SHA-256 f38933f4…54b7d7) and
+  8281_w22_qp_02; 8001_w14_qp_21 and _23 (General Paper). Attention register
+  snapshot 69146f1fe649: "No written questions found."
+- **Symptom:** no question opened. The paper heads each question with a word and
+  a number alone on its line at the 48–53 pt margin ("Question 1", "もんだい　1"),
+  never a bare number, so every page was read as front matter. Japanese totals
+  "[合計点: 5]" were not read as totals; the instruction "(a)～(e)のことばは…" opened
+  part (a); in 8281_w22 an unmapped glyph (U+0007) after "(a)\t" dropped each part
+  line as unreadable.
+- **General rule:** at the question margin, a line that is only "Question N" or
+  "もんだい N" opens question N under the same next-number rule as a bare number.
+  "合計点" is a total like "Total". A part marker followed by a range dash and
+  another bracket is a reference to a range, not a part. A line is unreadable only
+  when control characters are at least a quarter of its visible characters; stray
+  ones are stripped as before.
+- **Change:** `labelledQuestionPattern`, `markPattern`, `partPattern` and
+  `bodyLine` in `written-layout.js`.
+- **Scope checked:** CLI on 8281 w23/w22/w21/w18/w15 Paper 2 (5 questions, totals
+  5/5/20/20/20; w23 and w22 23 parts, matching the reference interpretation of w23)
+  and 8001_w14_qp_21/_23 (3 questions). Question/part trees (labels, marks, first
+  50 characters) unchanged against the previous code for 9701_m24_qp_22,
+  9702_m24_qp_22, 9709_s24_qp_11, 9093_w19_qp_43, 9274_w17_qp_11 and four MCQ papers.
+- **Not verified:** PDF.js adapter; full text of unchanged papers; other papers
+  with stray control glyphs. Still open: furigana interleave with their base text
+  (page_text), numbered options 1–3 are text rather than choices, the reading
+  passages before a question are dropped, 8281 Paper 3 (essay choice) and 2010–2012
+  papers without a Japanese text layer.
