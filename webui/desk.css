@@ -1143,6 +1143,23 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   padding: var(--compact-control-padding-y);
   color: var(--orange-dark);
 }
+#sidebar-toggle { display: none; }
+@media (min-width: 47.0625rem) {
+  #sidebar-toggle { display: inline-flex; align-self: flex-end; }
+  #sidebar-toggle svg { transition: transform .15s; }
+  .workspace.sidebar-rail { --sidebar-width: 3.6rem; }
+  .sidebar-rail #sidebar-toggle { align-self: center; }
+  .sidebar-rail #sidebar-toggle svg { transform: scaleX(-1); }
+  .sidebar-rail .brand { padding-inline: 0; }
+  .sidebar-rail .brand img { width: 2.6rem; }
+  .sidebar-rail .nav-label, .sidebar-rail #save-status, .sidebar-rail #bank-name {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .sidebar-rail nav a, .sidebar-rail .toolbar button { justify-content: center; }
+  .sidebar-rail .toolbar button { position: relative; padding-inline: 0; }
+  .sidebar-rail #active-count { position: absolute; top: -.35rem; right: -.2rem; font-size: .68rem; line-height: 1.35; }
+  .sidebar-rail .library-switcher { display: flex; justify-content: center; padding-inline: 0; }
+}
 .question-search-tools input[type="search"] {
   min-height: var(--compact-control-height);
   border-radius: var(--compact-control-radius);

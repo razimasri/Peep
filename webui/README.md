@@ -156,6 +156,7 @@ has no classification evidence.
 - Use the shared toolbar for global actions, filters adjacent to the list they
   affect, and the question split view for related materials. Use the Catalogue coverage matrix for corpus status and its contextual inspector
   for document-level information.
+- The left sidebar collapses to an icon rail (`sidebar.js`, `peep:sidebar` in local storage); labels stay in the accessibility tree and become tooltips, so give any new sidebar control a `.nav-label` span.
 - Use links to navigate, buttons to make changes, and labelled inputs for filters
   and review. Use a dialog for choosing files or opening a library. Show background
   work and its outcomes in Activity.
