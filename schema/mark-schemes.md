@@ -98,8 +98,11 @@ scopes. No QP or scheme was changed to force agreement.
    through `publishSchemeIntake` (the magnifier's `publishSchemeSource`, then
    removal of the `import/` copy). Without its paper it waits in `import/`,
    held but not recorded as a failure, and is tried again on the next scan.
-   Remaining: let `maintenance.js` re-read schemes whose run predates the
-   current `scheme` pipeline versions, after question papers; keep a scheme
+   Maintenance: `maintenance.js` lists schemes whose latest
+   `whiskers-js-scheme` run predates the current `scheme` snapshot, evidence
+   provider or glyph assignments, after every question paper, and skips
+   schemes with reviewed links or alignments; `whiskers.js` re-reads them with
+   `publishSchemeExtraction`. Remaining: keep a scheme
    whose paper never arrives as a source (needs `paper_document` to be
    optional) and link it when the paper is appended (the initial append does
    not call `linkSchemeEntries`).
