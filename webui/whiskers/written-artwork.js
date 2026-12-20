@@ -268,10 +268,20 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   });
   for (const block of blocks) {
     const value = part.text_overrides.get(block) ?? "";
+    // A flowchart decision's line: numbers, a quoted literal, or up to 30
+    // characters either of names and numbers joined by operators ("Limit?",
+    // "TRUE?", "Limit – 1?", "Numbers[Count + 1]?") or holding a comparison
+    // and no lower-case word of three letters or more ("IS C = 5?").
     const decision =
       /^(?:[\d\s.+*/<>=!()−–-]+|"[^"\r\n]{1,30}"|'[^'\r\n]{1,30}')\s*\?$/.test(
         value,
-      );
+      ) ||
+      (value.length <= 30 &&
+        (/^[\p{L}\p{N}_[\]().]+(?:\s*(?:[-–−+*/<>=≤≥≠]+|\s(?:DIV|MOD|AND|OR)\s)\s*[\p{L}\p{N}_[\]().]+)*\s*\?$/u.test(
+          value,
+        ) ||
+          (/[=<>≤≥≠]/.test(value) && /\?$/.test(value) &&
+            !/(?:^|\P{L})\p{Ll}{3,}(?!\p{L})/u.test(value))));
     if (
       block.kind === "text" &&
       value.length <= 62 &&

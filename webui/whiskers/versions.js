@@ -21,8 +21,10 @@ export const components = Object.freeze({
   written_chart: { version: 4, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   chart_series: { version: 3, dependencies: ["written_chart"] },
+  // Directed graphs in written figures: flowcharts, food chains and webs, cycles.
+  flow_graph: { version: 1, dependencies: ["written_artwork"] },
   written_artwork: {
-    version: 8,
+    version: 9,
     dependencies: ["written_notation", "figure_capture"],
   },
 });
@@ -34,7 +36,7 @@ export const validators = Object.freeze({
 });
 const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
 };

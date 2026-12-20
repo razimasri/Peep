@@ -2,6 +2,7 @@ import { registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
+import { flowGraph } from "./flow-graph.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -229,6 +230,12 @@ export async function reconstructDocument(
               if (chart)
                 block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
                   page.evidence.images) ?? chart;
+              // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
+              else if (block.kind === "figure") {
+                const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
+                const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others);
+                if (flow) block.flow = flow;
+              }
             }
         for (const part of parts) {
           layouts.push({

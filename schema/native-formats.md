@@ -484,6 +484,35 @@ chains and webs, cycles and process diagrams. Arrow direction conventions matter
 in a food web, energy flows to the eater. Mermaid (MIT) could render it later but
 is large; our own SVG with the layout hint matches the paper better.
 
+*As implemented (`flow_graph` v1, `webui/whiskers/flow-graph.js`, written
+figures only, 2026-12-20).* Value:
+`{"kind":"flowchart"?, "nodes":[{"key":"node:1","shape":"terminator|process|decision|io|box|text"}],
+"edges":[{"key":"edge:1","from":"node:1","to":"node:2","meaning":"flow"?}],
+"unrepresented":[{"key":"graph","reasons":[…]}]?, "layout":{page, box,
+nodes:{key:{box, outline?, width?}}, wires:[{points,width,dashed?}],
+heads:[[…]], edges:{key:{wires,heads}}}}`. A node's text is never copied: each
+owned label is a `native_link` with role `node_text` (element key = node) or
+`edge_label` (element key = edge, for Yes/No and letters on an arrow); other
+labels get role `label` with an anchor and make the object partial.
+- **Nodes** are owned labels inside the innermost closed outline that holds
+  them (rect, diamond, parallelogram, rounded) or bare words (`text`; stacked
+  words form one node). `kind:"flowchart"` and the process, decision, io and
+  terminator shapes are given only when a diamond or parallelogram node is
+  present; otherwise shapes are `box`. `meaning: "flow"` is set only in
+  flowcharts; food-web direction (`energy_to`) and `organism` need context and
+  are not set.
+- **Edges** come from filled arrowheads and the stroked wires behind them:
+  elbow connectors, junctions (a head landing on another wire) and stubs that
+  stop short of a box are followed; a network with several sources that reach
+  several targets is not split, its arrows stay unresolved.
+- **Gate:** at least one edge between two distinct nodes, no more unresolved
+  arrows than resolved ones, and linked labels in the majority; otherwise no
+  object (the figure keeps `labelled_figure`).
+- **`complete`** only when every arrow resolves and every label is a node or an
+  edge label. Partial reasons: `unresolved_arrow`, `unresolved_line`,
+  `unlinked_label`, `unowned_text` (text inside a box that the figure does not
+  own), `picture` (drawings such as organisms beside the nodes).
+
 **Other common content.**
 - **Probability trees:** format `tree`; branches carry probabilities as quantities
   or blanks with `response` links.
@@ -630,7 +659,8 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
-| `netlist.*`, `flow_graph` | new components (`circuit_reading`, `diagram_graphs`) when built, each depending on `figure_capture` and its pipeline's artwork |
+| `flow_graph`, written | `flow_graph` (depends on `written_artwork`; reads its owned labels and the page paths) |
+| `netlist.*` | a new component (`circuit_reading`) when built, depending on `figure_capture` and its pipeline's artwork |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -737,7 +767,7 @@ native output, so the two must coexist.
 - **v1 behaviour (2026-12-20).** The switch sits in the question toolbar beside
   the interpretation switch, in the same control style, and is remembered in
   `localStorage`. It is hidden unless the shown question has a renderable chart
-  (`webui/native/chart.js`, `chartObject`). In Native, a chart is drawn from its
+  (`webui/native/chart.js`, `chartObject`) or flow graph (`flowGraphObject`). In Native, a chart is drawn from its
   object in the paper's page points: gridlines at the recorded spacing and
   widths, axes, ticks, printed tick labels and "quantity / unit" captions (unit
   typeset by MathJax), and the read series: markers in their printed style and
@@ -755,7 +785,10 @@ native output, so the two must coexist.
   and filled opaque with their printed paint (white when unpainted), so
   gridlines stop at a bar; category labels sit under or beside their axis, a
   histogram's variable past the x axis, and a key as swatches with its labels
-  and title.
+  and title. A `complete` flow graph (`webui/native/flow-graph.js`) is drawn
+  from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
+  its owned labels composited over it as in Paper; partial flow graphs stay
+  Paper.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -1076,6 +1109,24 @@ this list says what is done and what comes next.
    quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), point labels
    such as "X" on a leader (no chart annotation yet), and a middle gridline
    weight.
+   Done (2026-12-20): **directed graphs** (§5): `flow_graph` v1 (depends on
+   `written_artwork`) reads flowcharts, boxed food webs and cycles, process
+   diagrams and food chains or webs of bare names; `written_artwork` 9 owns
+   flowchart decision lines ending in "?" that are names joined by operators
+   ("Limit – 1?", "IS C = 5?"). The serialiser emits `flow_graph` with node
+   text and edge labels; the Native view draws complete graphs. Checked with
+   `tools/whiskers.mjs extract` on 18 0478 and 0654 papers (complete:
+   0478_s24_qp_21 Q6, 0478_m25_qp_22 Q7, 0478_s25_qp_21 Q10, 0478_s23_qp_22
+   Q9, 0478_w25_qp_21 Q7, 0654_s24_qp_43 Q10(a), 0654_s24_qp_41 Q10(a),
+   0654_s19_qp_43 Q2; partial: food webs with pictures or unresolved arrows),
+   by Paper view before and after on 0478_s24_qp_21, and by rasterising the
+   renderer's SVG outside the browser; not in a browser.
+   Graphs left: food webs whose arrows cross pictures or long gaps
+   (0654_s23_qp_42 Q7(a), 0654_s20_qp_42 Q7(a)), curved cycles with pictures
+   and a ground line (0654_s22_qp_42 Q4(a)), arrows printed as a text "→"
+   (0654_s21_qp_41 Q10(a)), labels of state changes beside curved arrows,
+   food-web `meaning` and `organism` shapes, MCQ flowcharts (mcq pipeline),
+   AI and human graphs, and a browser check.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
@@ -1187,7 +1238,7 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
 | Axis scales joined into one label string; axis captions as labels | `mcq-labels.js`, written artwork | `chart.axes` (min, max, step, quantity, unit) + links |
 | Keys and legends as text blocks owned by a table or figure | MCQ layout ("key ✓ = yes ✗ = no") | legend map in `table` or `chart` |
 | MCQ choice rows matched to table rows by string comparison | `choiceInTable` | choice-to-row link in `table` |
-| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` |
+| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` — written, done (v1, 2026-12-20); MCQ flowcharts left |
 | Quantities as maths layout (`1331\,\mathrm{cm}^{3}`) | `inline-math.js` | `\pu{1331 cm^3}` |
 | Circuits, molecules, ray and force diagrams, geometry, graphs with data | captured SVG only | the formats of §5 |
 | Diagram choices ("which diagram shows…") as pictures | MCQ choices | native object per choice + computed `distractor` intent |

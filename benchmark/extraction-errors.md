@@ -551,6 +551,17 @@ written-layout tests passed. Manual review remains pending: quoted decisions
 must stay in their diamonds; START/STOP, INPUT/OUTPUT, variables, decisions and
 Yes/No branches must use consistent monospace without changing surrounding prose.
 
+Decision continuations that are names or numbers joined by operators
+("Limit?", "TRUE?", "Limit – 1?", "Numbers[Count + 1]?") and comparisons with
+no lower-case word of three or more letters ("IS C = 5?") were also left as
+question text (0478_s24_qp_21 Q6, 0478_s23_qp_22 Q9). Labels of at most 30
+characters ending in "?" in either form are now owned; prose questions such as
+"Is the value > 5?" are not. Written artwork revision 9. Paper view before and
+after on 0478_s24_qp_21 Q6: the four loose labels are composited in their
+diamonds. Known looseness: "Why?" or "x?" inside a figure would also be owned.
+These flowcharts are now read as `flow_graph` objects (`webui/whiskers/flow-graph.js`,
+`schema/native-formats.md` §5).
+
 ### Wrapped checkbox options — 0478_m25_qp_12 Q1(c)
 
 The supplied HTML placed A/B's checkbox between the two lines of its option
