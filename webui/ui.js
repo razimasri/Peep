@@ -19,9 +19,12 @@ export const documentTypes = {
 export const paperKey = (identity) => identity ? JSON.stringify(identity) : "";
 export const seriesKey = (identity) => identity ? JSON.stringify(identity.slice(0, 4)) : "";
 
-const names = { s: "May/June", m: "February/March", w: "October/November" };
+const names = {
+  Cambridge: { s: "May/June", m: "February/March", w: "October/November" },
+  IB: { may: "May", nov: "November" },
+};
 
-export const sessionLabel = (board, code) => board === "Cambridge" && Object.hasOwn(names, code) ? names[code] : code;
+export const sessionLabel = (board, code) => Object.hasOwn(names[board] ?? {}, code) ? names[board][code] : code;
 
 export function paperLabel(identity) {
   if (!identity) return "";

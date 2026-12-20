@@ -63,6 +63,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const manual = requested.includes(doc.id);
     if (!run && !manual) continue;
     const config = run ? JSON.parse(run.configuration_json || "{}") : {};
+    // IB runs are not maintained yet (schema/ib-groundwork.md, stage 7).
+    if (config.resolved_path?.startsWith("ib/") && !manual) continue;
     const glyphChanges = changedGlyphInputs(config, assignments);
     const current = run?.state === "succeeded" && verifiedPipeline(run, evidence) && !glyphChanges.length;
     if (current && !manual) continue;

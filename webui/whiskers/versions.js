@@ -13,6 +13,11 @@ export const components = Object.freeze({
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
+  // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
+  // furniture around the shared MCQ choice and block layout.
+  ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
+  // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
+  ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -37,6 +42,9 @@ const pipelines = {
   written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
+  // IB runs are published but not maintained yet (maintenance skips them).
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
+  ib_scheme: ["ib_scheme_layout"],
 };
 export function componentSnapshot(pipeline) {
   if (!pipelines[pipeline])
@@ -70,12 +78,13 @@ export function componentSnapshot(pipeline) {
   for (const name of pipelines[pipeline]) visit(name);
   return snapshot;
 }
+// Published routes and the registered pipeline each runs.
+const routePipelines = { "cambridge/mcq": "mcq", "cambridge/written": "written", "ib/mcq": "ib_mcq" };
 export function verifiedPipeline(run, provider) {
   const config = JSON.parse(run.configuration_json);
-  const pipeline = config.resolved_path?.split("/").at(-1);
+  const pipeline = Object.hasOwn(routePipelines, config.resolved_path) ? routePipelines[config.resolved_path] : null;
   const current = versions();
-  if (!["mcq", "written"].includes(pipeline) ||
-      config.resolved_path !== "cambridge/" + pipeline ||
+  if (!pipeline ||
       config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
       config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
       run.components_json !== JSON.stringify(componentSnapshot(pipeline))) return null;

@@ -54,9 +54,9 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
   }
   db.run(`INSERT INTO extraction_run (document_id, importer_name, importer_version, components_json, profile_key,
       profile_version, configuration_json, state, diagnostics_json, started_at)
-      VALUES (?, ?, '1', ?, 'cambridge/scheme', '1', ?, 'started', '[]', ?)`,
-    [documentId, SCHEME_IMPORTER, JSON.stringify(scheme.components ?? {}),
-      JSON.stringify({ engine: "whiskers-js", resolved_path: "cambridge/scheme", evidence_provider: scheme.provider ?? "mupdf",
+      VALUES (?, ?, '1', ?, ?, '1', ?, 'started', '[]', ?)`,
+    [documentId, SCHEME_IMPORTER, JSON.stringify(scheme.components ?? {}), scheme.route ?? "cambridge/scheme",
+      JSON.stringify({ engine: "whiskers-js", resolved_path: scheme.route ?? "cambridge/scheme", evidence_provider: scheme.provider ?? "mupdf",
         variant: scheme.structure?.variant ?? null }), startedAt]);
   const runId = values(db, "SELECT last_insert_rowid()")[0][0];
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",

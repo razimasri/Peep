@@ -1,5 +1,6 @@
 // Relational projection of the shared model, following CambridgeStore and the
 // MCQ/written importers. The caller supplies a private, canonical-schema DB.
+import * as ibRecords from "./boards/ib/records.js";
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
@@ -449,6 +450,10 @@ export async function projectRecords(
   assigned = null,
 ) {
   const pipeline = model.route.path.split("/").at(-1);
+  // A board module supplies its own syllabus, format and maximum mark; its
+  // pipeline is registered separately in versions.js.
+  const board = model.route.path.startsWith("ib/") ? ibRecords : null,
+    registered = board ? "ib_" + pipeline : pipeline;
   // Wording cues are read for written papers only; the language is fixed to English.
   const intentSet = pipeline === "written" ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
   if (
@@ -465,13 +470,14 @@ export async function projectRecords(
     throw new Error(
       "Exam year must fall within the supplied syllabus edition.",
     );
-  const format = paperFormat(metadata, model.cover, pipeline, assigned),
+  const format = board ? board.format() : paperFormat(metadata, model.cover, pipeline, assigned),
     reference = syllabusIndex[metadata.syllabus[0]];
-  const maximum = model.cover.match(
+  const printedMaximum = board?.maximumMarks(model.cover);
+  const maximum = board ? (printedMaximum ? [null, printedMaximum] : null) : model.cover.match(
     /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
   );
   const printed = coverSyllabus(model.cover, metadata.syllabus[0]);
-  const syllabus = insert(database, "syllabus", {
+  const syllabus = insert(database, "syllabus", board ? board.syllabus(metadata.syllabus[0]) : {
     awarding_body: "Cambridge",
     code: metadata.syllabus[0],
     qualification: reference?.qualification ?? printed.qualification ?? "IGCSE",
@@ -565,10 +571,10 @@ export async function projectRecords(
       ? [{ reason: "Not extracted by this engine", not_extracted: model.not_extracted }]
       : []),
   ];
-  const components = componentSnapshot(pipeline);
+  const components = componentSnapshot(registered);
   const run = insert(database, "extraction_run", {
     document_id: document,
-    importer_name: "whiskers-js-" + pipeline,
+    importer_name: "whiskers-js-" + registered,
     importer_version: "1",
     profile_key: model.route.profile_key,
     profile_version: "1",

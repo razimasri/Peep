@@ -153,3 +153,40 @@ their filenames and covers. No whole-corpus run was made, so the verified rate a
 **Not done:** CS case studies, question booklets and resource booklets other than ESS have no
 cover rules; they stay unverified. Pairing by document number, persistence,
 `sessionLabel` names for IB, and the browser intake view were not exercised.
+
+## Session 3: 20 December 2026, multiple choice (stage 3)
+
+Built the `ib/mcq` route on branch `ib-mcq`. Routing: `identification.js` `ibRoute` gives
+`ib/mcq` to a verified IB question paper whose cover prints "choose the answer you consider
+to be the best"; everything else stays identified only. The kernel reads the IB cover from
+page 2 after the licence page. IB stages are a board module, `webui/whiskers/boards/ib/`,
+registered as `ib_mcq_layout` (depends on `page_text` and the shared `mcq_layout`) in the
+`ib_mcq` pipeline; Cambridge code paths are unchanged (questions identical on 9702/9701/9700
+m24 qp 12 and 9702 m24 qp 22).
+
+**Printed conventions.** Question numbers "12." at 42.5 pt; options "A." to "D." at 70.9 pt
+with their text at 99.2 pt; furniture "– 3 –", "2224 – 6201", "Turn over"; the last page
+ends with "Disclaimer:" and "References:" whose numbered entries are not questions. 2025
+Paper 1A covers state "The maximum mark for paper 1A is [40 marks]".
+
+**PDF.js covers.** Browser intake reads covers with PDF.js, which splits digit groups
+("8 May 20 24", "2 2 24 – 6201"); dates and document numbers are now read with the pieces
+rejoined (`ib_metadata` 1 → 2).
+
+**Checks.** CLI extract (MuPDF), all succeeded with labels 1..n in order: Biology HL S21,
+Chemistry SL S21, Biology SL and Physics HL M24, Chemistry HL M24 TZ1, Biology SL and
+Chemistry HL N24, Biology and Chemistry HL Paper 1A M25 (30 or 40 questions; 3.7 to 4
+options per question; options drawn on a graph, such as Chemistry M24 TZ1 Q19, are kept as
+the figure). Browser intake on a scratch library: Chemistry M24 and Biology 1A M25 saved
+(syllabus `IB`/`CHEMI`/`IBDP`, entries `may`/`HP1`/`TZ1`, runs `whiskers-js-ib_mcq`), the
+markscheme listed as not importable yet.
+
+**Not done:** IB markschemes (answer keys), written papers, maintenance, non-English papers,
+the reaction arrow drawn as a path in equations (Chemistry M24 Q19 reads "2HCl (aq)  S (s)").
+
+**Answer keys (same session).** `boards/ib/scheme.js` reads Paper 1 / 1A markschemes of
+BIOLO, CHEMI, PHYSI, DESTE and SPEXS (`ib/scheme`, component `ib_scheme_layout`): each "12."
+with the letter printed on its row, "–" for a question that does not exist. Checked: Chemistry
+HL M24 TZ1 (40), Biology HL 1A M25 (40), Chemistry SL M21 TZ1 (30), no issues. Browser intake
+on a scratch library imported both papers and both keys, 40/40 linked each; the scheme runs
+record `ib/scheme` as their route and profile.
