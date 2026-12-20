@@ -87,10 +87,33 @@ scopes. No QP or scheme was changed to force agreement.
 3. Associate document level schemes with groups by scope and model; link
    bracketed guidance codes ("max 4", "Dep on both M marks") via
    `scheme-semantics.js`.
-4. Store and publish: register an extraction run for `scheme`, project points to
-   `mark_entry` rows, then JS alignment (below) and debugger corrections saved as
-   human revisions.
+4. Store and publish: done for explicit actions (see Status). Remaining: JS
+   alignment (below) and debugger corrections saved as human revisions.
 5. Sample older years (2015–2021) and O Level before retiring any fallback.
+   Older unruled "Question Number | Key" answer keys are read by the
+   `key_grid` fallback (scheme_layout 2; checked on 8780 w11/w12/w14).
+6. **Schemes through intake and maintenance (large).** Let intake accept
+   schemes: match each to its paper as the magnifier does (paper_entry and
+   syllabus), publish with `catalogueSource`, and set aside unmatched ones for
+   review instead of guessing. Let `maintenance.js` re-read schemes whose run
+   predates the current `scheme` pipeline versions, after question papers. A
+   scheme without its paper stays a source and links when the paper arrives.
+   Update the intake rule in `AGENTS.md` when this lands.
+7. Written answers begin with the restated (bold) question text; strip it.
+
+### Revision holds (review, 20 December 2026)
+
+Most holds in `reconciliation.js` stop a changed *shape* rather than lost human
+work, and a held background job is not retried until versions change. Explicit
+Re-extract already accepts part and choice changes. A live-library count (1,408
+runs, 0 holds, about 100 papers updated since the last bumps) did not justify
+changing background behaviour yet; recheck `whiskers_job` failures after the
+next maintenance pass. If holds appear, in order: accept part/choice changes in
+maintenance and record them on the run; accept `needs_review` when no worse
+than the previous run; update cover codes, maximum marks and page geometry
+instead of holding; version shared resources per run like sections; design
+question split/merge (new and retired question rows, stable IDs; changes the
+`AGENTS.md` rule); protect approved questions individually, not per paper.
 
 The debugger opens a scheme from a question's **Mark scheme** tab (developer
 mode) at that question's group, with the mark-scheme role set (question label,
