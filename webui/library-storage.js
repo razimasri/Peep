@@ -308,6 +308,20 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   });
 }
 
+// Import a verified mark scheme from the bank's import folder: keep it as a
+// source of its question paper, already in the library, with the answers read
+// from it, then remove the import copy. Returns { path, sha256, summary, warning }.
+export async function publishSchemeIntake(bank, file, intakePath) {
+  const saved = await publishSchemeSource(bank, file, { sourcePath: intakePath });
+  try {
+    await cleanupSelectedIntake({ handle: bank.handle }, (path) => bank.files.read("repository/" + path),
+      [{ sha256: saved.sha256, intake_path: intakePath }], { [saved.sha256]: saved.path }, () => {});
+  } catch (error) {
+    saved.warning = "Library saved. Intake cleanup incomplete: " + (error?.message ?? String(error));
+  }
+  return saved;
+}
+
 // Read the answers of a mark scheme already in the library again, replacing
 // this importer's earlier reading. source: the library document; file: its original.
 export async function publishSchemeExtraction(bank, source, file) {
