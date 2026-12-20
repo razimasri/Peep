@@ -816,7 +816,10 @@ this list says what is done and what comes next.
 1. **Stage 2 remainder:** label → element keys once a figure format has
    elements (with stage 5).
 2. **Paper | Native switch**, once a first native figure renderer exists.
-3. **Stage 3 remainder:** `intent_cues`, debugger format picker, report v6.
+3. **Stage 3 remainder:** debugger format picker, points-at, report v6.
+   `intent_cues` (deliberate_error from wording) is built on branch
+   `native-intent-cues`; merge it with the next written-component bump so the
+   written library is re-extracted once, and spot-check its first real row.
 4. **Stage 4 remainder:** human hints as diffs over their base in the Human
    view; the AI `question_paper` profile with `peep.native.v1`.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
