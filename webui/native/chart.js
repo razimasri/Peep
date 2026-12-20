@@ -209,13 +209,17 @@ export function renderChart(object, { picture, region } = {}) {
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
   const [x0, y0, x1, y1] = layout.plot;
-  const left = x0 - MARGIN.left, top = y0 - MARGIN.top;
+  // An axis symbol printed past the arrow ("x", "p"); older runs kept the
+  // histogram's as `variable`. A y symbol above the axis takes a line more.
+  const endSymbol = axis => (axis.symbol && layout.axes[axis.key]?.symbol_at === "end" ? axis.symbol : axis.variable ?? null);
+  const xEnd = endSymbol(xAxis), yEnd = endSymbol(yAxis);
+  const left = x0 - MARGIN.left, top = y0 - MARGIN.top - (yEnd ? FONT + 2 : 0);
   // A key beside the plot widens the drawing to take its names.
   const keyRight = Math.max(0, ...(value.series ?? []).map(series => {
     const box = layout.legend?.entries?.[series.key];
     return finite(box) ? box[2] + 8 + String(series.label ?? "").length * FONT * 0.55 - x1 : 0;
   }));
-  const width = x1 - x0 + MARGIN.left + Math.max(MARGIN.right, keyRight), height = y1 - y0 + MARGIN.top + MARGIN.bottom;
+  const width = x1 - x0 + MARGIN.left + Math.max(MARGIN.right, keyRight), height = y1 - top + MARGIN.bottom;
 
   const svg = svgElement("svg", { viewBox: `${left} ${top} ${width} ${height}`, role: "img",
     "aria-label": "Chart drawn from the paper's axes" });
@@ -267,20 +271,35 @@ export function renderChart(object, { picture, region } = {}) {
     const y = layout.axes[yAxis.key].categories?.[i];
     if (Number.isFinite(y)) label(category.label, { x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
-  if (xAxis.variable)
-    label(xAxis.variable, { x: xLine[1][0] + 12, y: xBase + FONT * 0.35, "font-style": "italic" });
+  // A symbol is italic maths: a letter as italic text, anything else via MathJax.
+  const symbolAt = (latex, x, y) => {
+    if (/^\p{L}$/u.test(latex)) return label(latex, { x, y, "text-anchor": "middle", "font-style": "italic" });
+    const holder = svgElement("foreignObject", { x: x - FONT, y: y - FONT, width: 2 * FONT, height: FONT + 4 }, svg);
+    holder.append(mathElement(latex));
+  };
+  if (xEnd) symbolAt(xEnd, xLine[1][0] + 12, xBase + FONT * 0.35);
+  if (yEnd) symbolAt(yEnd, yBase, Math.min(yLine[0][1], yLine[1][1]) - 4);
   drawLegend(svg, value, layout, labels);
 
-  // Captions "quantity / unit"; the unit goes through MathJax (\pu{…}).
+  // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or
+  // "in unit" when so printed; the symbol and unit go through MathJax. A title
+  // Peep could not split is shown as its printed text.
   const caption = (axis, attributes, transform) => {
-    if (!axis.quantity && !axis.unit) return;
+    const lay = layout.axes[axis.key] ?? {}, symbol = axis.symbol && lay.symbol_at !== "end" ? axis.symbol : null;
+    if (!axis.title && !axis.quantity && !symbol && !axis.unit) return;
     const holder = svgElement("foreignObject", attributes, svg);
     if (transform) holder.setAttribute("transform", transform);
     const text = document.createElement("div");
     text.style.cssText = `font-size:${FONT}px;line-height:${FONT + 3}px;text-align:center;white-space:nowrap`;
-    text.append(axis.quantity ?? "");
-    if (axis.quantity && axis.unit) text.append(" / ");
-    if (axis.unit) text.append(mathElement(axis.unit));
+    if (axis.title) text.append(axis.title);
+    else {
+      text.append(axis.quantity ?? "");
+      if (symbol) text.append(axis.quantity ? " " : "", mathElement(symbol));
+      const named = axis.quantity || symbol, form = lay.title_form;
+      if (named && axis.unit) text.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
+      if (axis.unit) text.append(mathElement(axis.unit));
+      if (named && axis.unit && form === "bracket") text.append(")");
+    }
     holder.append(text);
   };
   caption(xAxis, { x: x0, y: y1 + TICK + FONT + 4, width: x1 - x0, height: FONT + 6 });
