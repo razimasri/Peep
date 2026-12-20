@@ -49,6 +49,11 @@ export const icons = {
   audio_recording: doc("file-audio", "Audio recording"),
   source_files: doc("file-code", "Source files"),
   transcript: doc("message-square-text", "Transcript"),
+  erratum: doc("file-warning", "Erratum"),
+  pre_release_material: doc("file-clock", "Pre-release material"),
+  administrative_notice: doc("megaphone", "Administrative notice"),
+  archive: doc("file-archive", "ZIP archive"),
+  resource: doc("file-stack", "Resource"),
   unknown: doc("file-question-mark", "Unknown document type"),
   // Assessment types. Only recorded types are ever shown on a paper or question.
   "multiple-choice": type("list-checks", "Multiple choice"),
