@@ -82,7 +82,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   // Question reads get their own connection so they never wait behind
   // update planning or save preparation in the main library worker.
   const reader = new LibraryClient();
-  const follow = file => reader.ask("rebase", { file });
+  // The database file the view last accepted, so callers can skip a redundant reload.
+  let current;
+  const follow = file => { current = file; return reader.ask("rebase", { file }); };
   let generation = 0;
   let closed = false;
   // A sync client can replace the file between reads. Look again before failing.
@@ -117,6 +119,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
+      get loadedFile() { return current; },
       // published: the file a publisher has just saved and checked.
       // scope: { documents } when only those documents changed; their papers'
       // rows are read again and merged into the current view.
@@ -203,7 +206,8 @@ export async function findOriginal(bank, source) {
   return bank.matches.get(source.sha256);
 }
 
-export async function* importEntries(bank) {
+// onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
+export async function* importEntries(bank, onSkip = () => {}) {
   let folder;
   try {
     folder = await bank.handle.getDirectoryHandle("import");
@@ -212,11 +216,22 @@ export async function* importEntries(bank) {
     throw error;
   }
   // Stream directory handles instead of sorting an entire flat archive first.
+  // A sync client can move or replace entries mid-walk. Skip what has gone;
+  // the next scan sees the folder as it then is.
+  const gone = error => error?.name === "NotFoundError";
   async function* walk(directory, prefix) {
-    for await (const entry of directory.values()) {
-      const path = prefix + entry.name;
-      if (entry.kind === "directory") yield* walk(entry, path + "/");
-      else yield { path, file: await entry.getFile() };
+    try {
+      for await (const entry of directory.values()) {
+        const path = prefix + entry.name;
+        if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
+        let file;
+        try { file = await entry.getFile(); }
+        catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
+        yield { path, file };
+      }
+    } catch (error) {
+      if (!gone(error)) throw error;
+      onSkip();
     }
   }
   yield* walk(folder, "import/");

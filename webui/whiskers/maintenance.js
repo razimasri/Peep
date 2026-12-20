@@ -82,6 +82,11 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     // Only JS runs have comparable component revisions; others are unknown.
     const unknown = config.engine !== engine.engine;
     const stored = unknown ? {} : JSON.parse(run.components_json || "{}");
+    // A run from newer engine code than this planner (Peep changed while open:
+    // extraction workers load fresh code, this worker does not) is not out of
+    // date. Re-extracting it would repeat the same paper indefinitely.
+    if (!unknown && !manual && (config.engine_revision > engine.engine_revision ||
+        Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0)))) continue;
     const components = Object.entries(engine.components)
       .filter(([name, version]) => unknown || (stored[name] && stored[name].version !== version))
       .map(([name]) => name);

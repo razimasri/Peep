@@ -59,7 +59,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // scanned: the last folder scan finished, so its summary is complete.
   let fingerprint, scanned = false, skipping = false, needsReview = 0;
   let databaseStamp;
-  let inventory, discovery;
+  let inventory, discovery, incomplete = false;
   let restored = 0;
   let lastCheckPaint = 0;
   let batchSize = 0, done = 0, failed = 0, skipped = 0, started = 0;
@@ -81,7 +81,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
 
   function reportCheck(message) {
-    if ($("import-status").textContent !== message) $("import-status").textContent = message;
+    if ($("import-status").textContent !== message) $("import-status").textContent = $("import-status").title = message;
     const progress = $("import-progress");
     progress.hidden = !checking && working !== "scan";
     progress.max = Math.max(total, 1);
@@ -99,7 +99,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       // and must not wait for maintenance; publication still takes the shared lock.
       if (working || checking || blocked()) { scheduleCheck(1000); return; }
       await scanImport(true);
-      scheduleCheck(Math.max(entries.length >= 1000 ? 600000 : 10000, Math.min(120000, 10000 * 2 ** failures)));
+      // A failed scan retries on its own backoff, not the large-folder interval.
+      scheduleCheck(failures ? Math.min(120000, 10000 * 2 ** failures) : entries.length >= 1000 ? 600000 : 10000);
     }, delay);
   }
 
@@ -520,6 +521,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           const ready = approved ? schemes.take(pending, existing().keys, finished) : pending;
           await prepareReview(ready, previous, defaultScheme);
           if (interrupted) break;
+          // The summary covers the whole scan so far, not just this batch.
+          if (approved) review = [...deferred, ...review];
           if (approved) {
             pending.length = 0;
             if (!streaming) {
@@ -557,7 +560,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const liveKeys = new Set(entries.map(item => JSON.stringify([item.path, stamp(item.file), options.router_path])));
         for (const key of inspections.keys()) if (!liveKeys.has(key)) inspections.delete(key);
       }
-      if (inventory && scanning) {
+      // A listing with vanished entries is partial: keep the cache of unseen files.
+      if (inventory && scanning && !incomplete) {
         const live = new Set(entries.map(item => item.path));
         const removed = [...inventory.rows.keys()].filter(path => !live.has(path));
         for (let i = 0; i < removed.length; i += 512) await checkpoint([], removed.slice(i, i + 512));
@@ -635,8 +639,47 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       attention, attentionTotal,
       warning: reopenRequired ? "Reopen the library to continue importing." : warning,
     });
+    publishAttention();
   }
   function renderActivity() { reportActivity(); }
+
+  // Development aid: on the local server (tools/serve.mjs), keep the full
+  // "Needs attention" list in the library's database/attention.json for an
+  // agent. The intake cache holds errors and failures across scans; the
+  // current review adds conflicts and unreadable files.
+  let attentionTimer, attentionSent = "", attentionOff = location.hostname !== "localhost" && location.hostname !== "127.0.0.1";
+  function publishAttention() {
+    if (attentionOff || attentionTimer) return;
+    attentionTimer = setTimeout(async () => {
+      attentionTimer = undefined;
+      const files = new Map();
+      const add = (path, entry) => { if (path && !files.has(path)) files.set(path, { path, ...entry }); };
+      for (const [path, job] of problems) add(path, { message: job.message, state: job.state });
+      for (const [path, row] of inventory?.rows ?? []) {
+        if (row.excluded || !(row.error || row.failure)) continue;
+        add(path, { message: row.failure ?? `Could not identify the PDF. ${row.error}`, state: row.failure ? row.state : "unidentified",
+          identification: row.classification && { kind: row.classification.kind, route: row.classification.route, paper: row.classification.paper } });
+      }
+      for (const item of review) {
+        if (item.excluded || category(item) !== "attention") continue;
+        add(item.path, { message: item.record?.failure ?? item.message, state: item.conflict ? "conflict" : "attention",
+          identification: item.classification && { kind: item.classification.kind, route: item.classification.route, paper: item.classification.paper } });
+      }
+      const list = [...files.values()].sort((a, b) => a.path.localeCompare(b.path));
+      const body = JSON.stringify({ library: getBank()?.name ?? null, files: list });
+      if (body === attentionSent) return;
+      const folder = getBank()?.dbDirectory;
+      if (!folder || await getBank().handle.queryPermission({ mode: "readwrite" }) !== "granted") return;
+      try {
+        const writer = await (await folder.getFileHandle("attention.json", { create: true })).createWritable();
+        await writer.write(JSON.stringify({ updated: new Date().toISOString(), library: getBank().name,
+          note: "Paths are relative to the library folder. Clicking Try again in Peep clears an entry.",
+          count: list.length, files: list }, null, 2));
+        await writer.close();
+        attentionSent = body;
+      } catch { /* A sync client may hold the file; the next change tries again. */ }
+    }, 3000);
+  }
 
   const missingComponent = /cover must identify a supported written component/i;
   function componentAction(item, message) {
@@ -786,7 +829,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       omitted = review.filter(item => !item.include && item.classification && !assignedSchemes.has(item.sha256)).length;
     }
     batchSize += batch.length;
-    review = [];
+    // Keep what is not being imported on view; the batch is tracked as jobs.
+    review = review.filter(item => !item.include);
     fingerprint = undefined;
     renderReview();
     // A pause that arrived since the check must survive into this batch.
@@ -899,7 +943,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const bank = getBank();
       if (bank.dbHandle) {
         const nextStamp = stamp(await bank.dbHandle.getFile());
-        if (databaseStamp !== undefined && databaseStamp !== nextStamp) {
+        // Saves from this tab already refreshed their papers; only reload for outside changes.
+        const loaded = bank.loadedFile && stamp(bank.loadedFile);
+        if (databaseStamp !== undefined && databaseStamp !== nextStamp && loaded !== nextStamp) {
           if (await reload() === false) throw new Error("Could not refresh the library database.");
         }
         databaseStamp = nextStamp;
@@ -914,7 +960,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const unchanged = new Map(entries.map(item => [item.path, stamp(item.file)]));
         const found = [];
         let changed = false;
-        for await (const entry of importEntries(bank)) {
+        incomplete = false;
+        for await (const entry of importEntries(bank, () => { incomplete = true; })) {
           if (interrupted) { setWorking(undefined); return; }
           if (unchanged.get(entry.path) !== stamp(entry.file)) changed = true;
           found.push(entry);
@@ -924,7 +971,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           return;
         }
         discovery = found.values();
-      } else discovery = importEntries(bank);
+      } else {
+        incomplete = false;
+        discovery = importEntries(bank, () => { incomplete = true; });
+      }
       fingerprint = signature;
       importRequested = !paused;
       setWorking(undefined);
