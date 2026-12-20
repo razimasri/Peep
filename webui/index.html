@@ -166,6 +166,7 @@
           <div class="catalogue-help"><p id="catalogue-version-status" class="muted" role="status"></p><details class="catalogue-key"><summary>Key and coverage rules</summary><p class="muted catalogue-note">Papers run down; years and recorded sessions run across. Shared resources appear once at their own scope. A dot means coverage unknown, not missing. Missing is reserved for a recorded paper without its question-paper original. Historical applicability is never inferred.</p><div id="catalogue-legend"></div></details></div>
           <div id="source-tools" class="source-tools actions" hidden>
             <button type="button" id="add-pdfs">Find missing originals</button>
+            <button type="button" id="add-syllabus">Add a syllabus reading…</button>
           </div>
           <p class="empty-state" id="catalogue-empty">Imported and linked source documents appear here.</p>
           <div class="catalogue-workbench">
@@ -253,6 +254,19 @@
         <button type="button" id="pause-auto-import">Pause activity</button>
         <button type="button" id="retry-review" hidden>Retry failed scans</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="syllabus-dialog" aria-labelledby="syllabus-title">
+    <header class="panel-header"><h2 id="syllabus-title">Add a syllabus reading</h2><div class="actions"><button type="button" class="primary" id="syllabus-accept" disabled>Accept and save</button><button type="button" data-close-dialog>Close</button></div></header>
+    <div class="dialog-body syllabus-form">
+      <p class="muted">A reading of a syllabus PDF in Peep's document format, from an external AI or a person. Peep checks it against the PDF and shows what it will save; nothing is saved until you accept. Accepting records that you have reviewed it.</p>
+      <label>Reading file (JSON)<input id="syllabus-file" type="file" accept=".json,application/json"></label>
+      <label>Or paste the reading<textarea id="syllabus-text" rows="5" spellcheck="false"></textarea></label>
+      <div class="actions"><button type="button" id="syllabus-check">Check reading</button></div>
+      <p id="syllabus-pdf-row" hidden><label id="syllabus-pdf-label">Choose the syllabus PDF <input id="syllabus-pdf" type="file" accept=".pdf,application/pdf"></label></p>
+      <p id="syllabus-status" role="status"></p>
+      <div id="syllabus-review"></div>
     </div>
   </dialog>
 

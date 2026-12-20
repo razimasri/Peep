@@ -1,10 +1,11 @@
-# AI-assisted document interpretation: proposed storage contract
+# AI-assisted document interpretation: storage contract
 
-This is a reviewed design foundation, not a finished syllabus importer. The
-JSON contract, prompt and validator are usable now; staging SQL is a proposal
-tested on an in-memory bank. No existing database is migrated or populated.
+The JSON contract, prompt and validator are usable. **Syllabus readings can now
+be reviewed and saved into a library** (first slice, 2026-12-20; see
+[Syllabus projection](#syllabus-projection-first-slice)). Question-paper
+readings are not projected yet.
 
-Python remains the canonical extraction engine. An **alternative AI-assisted
+Whiskers is Peep's extraction engine. An **alternative AI-assisted
 interpretation route** can accept structured results from a user's external AI,
 and later an API provider. Both routes should eventually share the same review
 and persistence adapters. There is no need to write a bespoke PDF syllabus parser
@@ -149,9 +150,65 @@ top-level `questions` are additive, and each profile carries its own `version`
   Owner decision D4 (`schema/native-formats.md` §12) says projection stores
   `unknown`, the receipt date and the producer's last identified model.
 
-**Projection into the bank is not implemented.** There is no validator for this
-profile and no writer of AI revisions; both wait for the paste/review screen.
+**Projection of question-paper readings is not implemented.** There is no
+validator for this profile and no writer of AI revisions; both wait for the
+paste/review screen (the syllabus dialog is the pattern to follow).
 Only the contract (schema, example, prompt, docs) exists.
+
+## Syllabus projection (first slice)
+
+Status, 2026-12-20: built on branch `syllabus-mapping`; checked in Node against
+scratch in-memory banks only, not yet in a browser or on a real library.
+
+- **Entry point:** Catalogue → **Add a syllabus reading…** (writable libraries
+  only). The dialog takes a `syllabus` reading as a JSON file or pasted text,
+  runs the structural checks in `webui/syllabus-projection.js`, finds each
+  source PDF by filename in `import/` (or asks for it) and binds it by SHA-256.
+  It shows identity, coverage, warnings and the node tree that will be saved.
+  **Accept and save** is the review: the batch is stored `approved` with
+  `reviewed_by = 'library user'`, and only then projected. Nothing is uploaded.
+- **Write:** library worker operation `importSyllabus` → `projectSyllabus`, in
+  one transaction with foreign keys on. It stores the whole response
+  (`document_import_batch`), the source binding (`document_import_source`), a
+  `derivation_run` (`purpose = 'syllabus-reading'`; missing model or prompt hash
+  stored as `unknown` with `last_identified_model`, per native-formats D4; the
+  producer's own `component_versions` only, never Peep's), the syllabus and
+  edition, and the nodes, with `syllabus_node_projection` mapping each batch
+  node ID to its row.
+- **Edition:** matched on `(syllabus, first year, last year, publication
+  version)`, otherwise created. Years must be continuous; a missing publication
+  version is refused rather than filled in. A placeholder syllabus title
+  (title = code) is replaced; a qualification mismatch is refused.
+- **Nodes:** only `discipline`, `topic`, `outcome`, `assessment_objective` and
+  `skill` are projected, with their printed label, title, position and block
+  text (`outcome_text`: prose, with LaTeX kept inside `\(…\)`). Other kinds
+  (components, routes, choice groups, guidance, clauses, rules, …) and anything
+  beneath them stay only in the stored reading, and the dialog says so. Tier is
+  set only for 0654-style `core`/`supplement` sets (`shared` for both); other
+  sets leave it null. Source regions are not created: syllabus PDFs are not
+  catalogued as documents, so evidence stays in the stored reading.
+- **Idempotence:** `node_key` is the path of printed labels (or titles) from the
+  root, prefixed with content sets for outcomes, e.g. `Biology/B2/B2.2/core:1`.
+  An identical reading (same digest) changes nothing. A different reading of the
+  same edition updates nodes with the same key in place (IDs, and so tags,
+  concepts and crosswalks, are kept), adds new ones and leaves unmentioned nodes
+  alone, so partial and chunked readings accumulate. Nothing is deleted.
+
+Remaining steps, in order:
+
+1. Browser check of the dialog on a scratch library; then a complete 0654
+   2028–2029 reading (the local draft has four content nodes).
+2. Show saved syllabus trees (Catalogue inspector or an explorer dimension, see
+   the Web UI guide's navigation model).
+3. Catalogue syllabus PDFs as documents so evidence can become `source_region`
+   rows and `syllabus_edition.document_id` can be set.
+4. Question-part tags (`part_syllabus_tag`, `review_state = 'proposed'`). Peep
+   has no deterministic signal for this, and policy forbids inventing a
+   deterministic syllabus component, so proposals should come from an AI route
+   (`origin = 'ai'` with a derivation run) or a person, and be reviewed. The
+   contract has no tagging profile yet.
+5. Schema extensions for the kinds not projected (above, item 3 of the storage
+   proposal) and a way to retire nodes a corrected reading drops.
 
 ## Storage proposal against the existing bank
 
@@ -159,11 +216,13 @@ Keep `document`, `document_page`, `source_region`, `syllabus`, `syllabus_edition
 `syllabus_node`, concepts, question tags and reviewed crosswalks. Do not replace
 working structures with an unqueryable JSON-only syllabus store.
 
-1. **Immutable staging:** proposed `staging.sql` adds `document_import_batch`
-   (whole response + payload digest + contract/profile versions + review state)
-   and `document_import_source` (batch source key → exact local document).
-   Multiple attempts/revisions are separate batches. Duplicate detection should
-   use source hashes plus response digest/profile, never globally unique filenames.
+1. **Immutable staging (in `question_bank.sql` since the first syllabus slice):**
+   `document_import_batch` (whole response + payload digest + contract/profile
+   versions + review state + derivation run; payload columns immutable by trigger)
+   and `document_import_source` (batch source key → exact original SHA-256 and
+   filename, plus the library document when the original is catalogued).
+   Multiple attempts/revisions are separate batches. Duplicate detection uses
+   the response digest, never globally unique filenames.
 2. **Reviewed curriculum projection:** syllabus identity → existing syllabus and
    edition; topic/outcome/skill/objective nodes → existing syllabus_node where
    semantics fit; regions → source_region. Keep a projection map from each batch
@@ -226,8 +285,9 @@ If validation moves into the browser, evaluate jsonschema and its rpds dependenc
 against the pinned Pyodide runtime or use a compatible schema validator at the
 UI boundary. Never introduce alternative browser extraction heuristics.
 
-Next implementation work: source-manifest export, response upload/paste UI,
-domain-aware review, chunk reconciliation, normalized schema migrations and
+Next implementation work: source-manifest export, domain-aware review (the
+syllabus dialog is a first, structural one), chunk reconciliation beyond keyed
+syllabus nodes, normalized schema migrations and
 atomic persistence adapters. A provider/API-key integration is optional and can
 follow later. Endpoint configuration (local Ollama or any OpenAI-compatible API) now
 exists in Settings (see the Web UI guide), but no AI route calls it yet. A full dedicated syllabus extractor is not a prerequisite.

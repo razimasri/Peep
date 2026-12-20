@@ -17,6 +17,7 @@ import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
+import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
@@ -1260,6 +1261,7 @@ $("developer-mode").onchange = () => {
 };
 const explorer = createQuestionExplorer({ preview, clearPreview });
 installLlmSettings();
+installSyllabusDialog(() => saved);
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
@@ -1289,6 +1291,7 @@ manageSavedBank({
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("source-tools").hidden = !saved.documents.length;
+    $("add-syllabus").hidden = !bank.handle;
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },

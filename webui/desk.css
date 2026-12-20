@@ -787,6 +787,12 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
+.syllabus-form label { display: grid; gap: .2rem; }
+#syllabus-status:empty { display: none; }
+#syllabus-review h3 { margin: 0; font-size: 1rem; }
+#syllabus-review p { margin: .2rem 0; overflow-wrap: anywhere; }
+.syllabus-tree, .syllabus-tree ul { margin: .25rem 0; padding-inline-start: 1.1rem; }
+.syllabus-tree div { white-space: pre-wrap; font-size: .9rem; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
 .import-row strong { overflow-wrap: anywhere; }
 .import-row p { margin: .15rem 0 .3rem; overflow-wrap: anywhere; font-size: .9rem; }

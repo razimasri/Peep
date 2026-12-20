@@ -82,14 +82,15 @@ function definitions(db) {
 }
 
 // Only tables that hold none of an older bank's data: they are created empty.
-const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "native_object_source", "native_link", "content_intent"];
+const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "native_object_source", "native_link", "content_intent",
+  "document_import_batch", "document_import_source", "syllabus_node_projection"];
 export function addMissingTables(db, reference) {
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;
     const sql = rows(reference, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql;
     if (!sql) continue;
     db.run(sql);
-    for (const index of rows(reference, "SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", [name]))
+    for (const index of rows(reference, "SELECT sql FROM sqlite_schema WHERE type IN ('index','trigger') AND tbl_name=? AND sql IS NOT NULL", [name]))
       db.run(index.sql);
   }
 }
