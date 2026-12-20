@@ -132,7 +132,9 @@ Each stage starts only on request, after Cambridge work allows.
    Mathematics markschemes (`MATHX`, `MATHY`; built 2026-12-21) route with
    `scheme: "maths"` to `boards/ib/maths-markscheme.js` (component
    `ib_maths_markscheme_layout`), which reads the labelled running text. Marking-point
-   semantics, Computer science and ESS remain. See the development log, sessions 5–7.
+   semantics remain. Computer science and ESS markschemes use the same reader with
+   `scheme: "text"` (component `ib_text_markscheme_layout`). See the development log,
+   sessions 5–7.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.
 

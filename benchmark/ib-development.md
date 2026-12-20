@@ -388,4 +388,43 @@ gives 9(b)(i) and (ii) the group total 6 ("Award [2 max] for each part"; the pap
 each) and 9(b)(iii) none; 11(a) is one row for (i)–(iii), linked to the part 11(a). The five
 Biology, Chemistry and Physics markschemes of session 5 read as before.
 
-**Open.** Computer science and ESS markschemes need readers of their own.
+**Computer science and ESS.** Both lay their markschemes out like Mathematics ("N.", "(a)",
+"(i)" and text between), so `boards/ib/maths-markscheme.js` now holds one labelled-text
+reader with three ways to find a part's mark: Mathematics closes a part with "[N marks]"
+(unchanged); ESS prints "[4]" ("[2 max]" in 2021) at the right margin of the reprinted
+question; Computer science prints the first "Award [2 max]", "Award max [4].", "Award [5] max"
+or "Award up to [2 max]" after the label. They route to `ib/scheme` with `scheme: "text"`
+(profile `ib-alpha-text-markscheme`, component `ib_text_markscheme_layout`, pipeline
+`ib_text_markscheme`). The shared label rules (`ib_maths_markscheme_layout` 1 → 2) also take
+a label without its opening bracket alone in its span ("c)", ESS 2025), a full stop after
+the bracket ("(c).") or no space before the text ("(c)Award"), and the letter restated before
+its next sub-part ("(b) (ii)"). Where each part prints its own mark, a part's stem before its
+sub-parts has none and is not flagged. The seven Mathematics schemes of session 6 read
+exactly as before.
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| ESS P2 SL M25 TZ1 | 27 | 105 | 27 of 27, marks agree |
+| ESS P1 SL M25 TZ1 | 20 | 35 | 20 of 20, marks agree |
+| ESS P2 SL N23 TZ1 | 27 | 105 | 27 of 27, marks agree |
+| ESS P2 SL M21 | 27 | 105 | all parts; 1(a) is a stem |
+| Computer science P1 HL M25 TZ2 | 30 | 100 | 30 of 30; the paper reading gives 13(b) 98 |
+| Computer science P2 SL M25 TZ2 | 63 | 174 | 63 of 63; 5(c), 9(d) differ (below) |
+| Computer science P2 SL N23 | 62 | 181 | 62 of 62; 8(c) 2 against 1 |
+
+Computer science marks are sometimes composite: 5(c) prints "Award [4 max]" and then "Award
+[2 max] for an evaluative statement" (paper: 6); 9(d) "Award upto [2 max] for each cluster"
+(paper: 6). The first award is kept.
+
+**Identification under PDF.js** (`ib_metadata` 3 → 4). The browser reads covers with PDF.js,
+which differs from MuPDF on three samples:
+- "2225 – 65 07 M" (Design technology P2 M25, Mathematics AA HL P2 N23 markschemes): spaces in
+  the number and before "M" are accepted; before, the cover was not recognised as IB.
+- "Mathematics : analysis and approaches" (AA SL P1 M21 markscheme): a space before a colon
+  or comma in the subject name is ignored.
+- "Candidate session number 24EP01 Environmental systems and societies" (ESS P2 M21 paper): a
+  line before the level that ends with a subject name gives the subject.
+All 58 sampled IB documents under their published names verify with both PDF.js and MuPDF;
+Cambridge samples (9702 m24 ms 12, qp 22) identify as before. Browser intake on a scratch
+library imported Computer science P1 HL, Design technology P2 and ESS P2 (May 2025) with their
+markschemes: 30/30, 26/26 and 27/27 linked; integrity and foreign keys clean.

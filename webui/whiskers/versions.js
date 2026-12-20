@@ -22,7 +22,9 @@ export const components = Object.freeze({
   // Notes | Total table, one entry per row.
   ib_markscheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 1, dependencies: ["page_text"] },
+  ib_maths_markscheme_layout: { version: 2, dependencies: ["page_text"] },
+  // Computer science and ESS markschemes: the same reader, marks printed per part.
+  ib_text_markscheme_layout: { version: 1, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   ib_written_layout: { version: 4, dependencies: ["page_text", "written_layout"] },
@@ -63,6 +65,7 @@ const pipelines = {
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   ib_maths_markscheme: ["ib_maths_markscheme_layout"],
+  ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
   ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series"],
   // Capture only: examiner reports are read, not stored.
