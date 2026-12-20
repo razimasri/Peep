@@ -787,7 +787,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function finishJob(job) {
     const path = job.document.path;
     problems.delete(path);
-    if (["failed", "held", "unknown"].includes(job.state)) { problems.set(path, job); return; }
+    // A scheme waiting for its paper is not a problem; it is tried again later.
+    if (["failed", "held", "unknown"].includes(job.state) && !job.waiting) { problems.set(path, job); return; }
     const actions = job.appended ? [{ label: "Browse questions", run() {
       openActivity(false);
       showPaper(paperKey(job.document.classification.paper));
@@ -795,7 +796,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     activity.finish({ key: "import:" + path, name: path, actions,
       note: [job.message, job.state === "partial" ? "Review recommended." : "",
         job.document.component ? `Component assigned by you: ${job.document.component.description}.` : ""].filter(Boolean).join(" ") },
-    job.state === "skipped" ? "skipped" : "imported");
+    job.state === "skipped" || job.waiting ? "skipped" : "imported");
   }
 
   async function runSchemeJob(job) {
