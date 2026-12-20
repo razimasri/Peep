@@ -1399,3 +1399,28 @@ Only explicit human review approves a snapshot.
   (page_text), numbered options 1–3 are text rather than choices, the reading
   passages before a question are dropped, 8281 Paper 3 (essay choice) and 2010–2012
   papers without a Japanese text layer.
+
+### Question margin offset from the page edge
+
+- **Status:** fixed (written_layout 14 → 15)
+- **Category and first failing stage:** segmentation; written layout (question roots)
+- **Source:** Cambridge 8685_w20_qp_21 (Spanish, 612×859 pt) and 9274_w11_qp_11,
+  _12, _13, _21 (Classical Studies, A4). Attention register snapshot
+  69146f1fe649: "No written questions found."
+- **Symptom:** no question opened. The text block starts at 57–58 pt (8685) or
+  63.8 pt (9274 2011) instead of 49.6 pt, so question numbers and EITHER/OR missed
+  the fixed 48–53 pt root and ≤ 60 pt connector margins. "SECTION TWO: SOCRATES"
+  was appended to the previous question: section labels were letters only.
+- **General rule:** horizontal margins are measured from the text block's left
+  edge, which the "© UCLES" imprint marks on each page (49.6 pt on standard
+  papers); a page without an imprint keeps the previous page's offset, and an
+  offset outside −8…24 pt is ignored. Section headings may be numbered in words
+  (ONE–SIX).
+- **Change:** `textEdge`, `indent` and `sectionPattern` in `written-layout.js`.
+- **Scope checked:** CLI: 8685_w20_qp_21 (5 questions with parts and marks),
+  9274_w11_qp_11 (10 questions), _12, _13, _21 (12 each). Imprint and question
+  numbers share one x on 35 sampled papers (23 from 2015–2025, 12 from 2002–2010;
+  two old ones have no imprint). Question/part trees unchanged against the
+  previous code for 12 papers, including 8281_w23_qp_02 and 8001_w14_qp_21.
+- **Not verified:** PDF.js adapter; papers whose imprint is not aligned with
+  their numbers would be shifted wrongly (none found).
