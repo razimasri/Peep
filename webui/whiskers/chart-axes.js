@@ -5,6 +5,7 @@
 // plotted line or points make the reading partial, never a guess.
 import { headerQuantity, unitOnly } from "./quantities.js";
 import { lineSegments } from "./written-tables.js";
+import { transformPoint } from "./geometry.js";
 
 const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
 const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
@@ -25,8 +26,9 @@ function decimal(int, places) {
   return (int < 0 ? "-" : "") + (text.includes(".") ? text.replace(/\.?0+$/, "") : text);
 }
 // A caption's unit: an SI unit as \pu{…}, a percentage as \%, and, where the
-// caption's form says it is the unit (after "quantity /", or under a fraction
-// bar), up to three words ("arbitrary units", "counts / min") as \text{…}.
+// caption's form says it is the unit (after "quantity /", in brackets after
+// the quantity, or under a fraction bar), up to three words ("arbitrary
+// units", "counts / min", "seconds") as \text{…}.
 const captionUnit = (text, words) => {
   const value = text.trim();
   if (value === "%") return "\\%";
@@ -42,7 +44,7 @@ const parseCaption = (text) => {
   const found = headerQuantity(value);
   if (found) return ambiguous(found.quantity) ? null : found;
   const bracket = /^(.*?\p{L}.*?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]$/u.exec(value),
-    unit = bracket && unitOnly(bracket[2]);
+    unit = bracket && captionUnit(bracket[2], true);
   if (unit) return { quantity: bracket[1].trim(), unit };
   const bare = /^[(\[]\s*([^()\[\]]+?)\s*[)\]]$/.exec(value),
     inner = bare && unitOnly(bare[1]);
@@ -72,17 +74,63 @@ function fit(candidates, tolerance) {
   return error <= tolerance ? { sorted, scale, u, first, slope, step: diff, error } : null;
 }
 
+// Category labels along one axis of a bar chart: under the x axis (lines set
+// one under another, touching, join), or left of the y axis; two or more,
+// evenly spaced (within a third of the smallest step), none numeric or a lone
+// lower-case letter (an axis variable). Null when they are not.
+function categories(labels, name, hx, vy) {
+  const placed = labels.filter((label) => {
+    const [x0, y0, x1, y1] = label.lineBox, h = label.height;
+    return !number(label.text) && /\p{L}/u.test(label.text) && !/^\p{Ll}$/u.test(label.text) && (name === "x"
+      ? y0 >= hx.at - 1 && y0 - hx.at <= 2 * h && hx.lo - 1.5 <= (x0 + x1) / 2 && (x0 + x1) / 2 <= hx.hi + 1.5
+      : x1 <= vy.at + 1.5 && vy.at - x1 <= 3 * h && vy.lo - 1.5 <= (y0 + y1) / 2 && (y0 + y1) / 2 <= vy.hi + 1.5);
+  }).sort((a, b) => a.lineBox[1] - b.lineBox[1]);
+  // The x categories hang from the line nearest the axis; the y categories
+  // end at one right edge. A caption further off is not one of them.
+  const top = Math.min(...placed.map((l) => l.lineBox[1])), right = Math.max(...placed.map((l) => l.lineBox[2]));
+  const starts = placed.filter((l) => (name === "x" ? l.lineBox[1] - top <= 0.3 * l.height : right - l.lineBox[2] <= l.height));
+  const groups = [];
+  for (const label of placed) {
+    const group = groups.find(({ labels: list }) => {
+      const last = list.at(-1).lineBox;
+      return label.lineBox[1] - last[3] <= 0.05 * label.height && label.lineBox[1] > (last[1] + last[3]) / 2 &&
+        Math.min(label.lineBox[2], last[2]) > Math.max(label.lineBox[0], last[0]);
+    });
+    if (group) group.labels.push(label);
+    else if (starts.includes(label)) groups.push({ labels: [label] });
+  }
+  if (groups.length < 2) return null;
+  for (const group of groups) {
+    const box = union(group.labels.map((l) => l.lineBox));
+    group.text = group.labels.map((l) => l.text).join(" ");
+    group.pos = name === "x" ? (box[0] + box[2]) / 2 : (box[1] + box[3]) / 2;
+  }
+  groups.sort((a, b) => a.pos - b.pos);
+  const steps = groups.slice(1).map((g, i) => Math.abs(g.pos - groups[i].pos));
+  if (Math.min(...steps) < groups[0].labels[0].height || Math.max(...steps) > (4 / 3) * Math.min(...steps) ||
+    new Set(groups.map((g) => g.text)).size !== groups.length) return null;
+  return groups;
+}
+
 // The heaviest stroke weight that forms a single pair of meeting axes, then the
 // next lighter: a plotted line can be heavier than the axes it is drawn on.
+// Failing that, a number line; failing that, the axes again with bar outlines
+// set aside: bars drawn at the axes' weight stand on them as extra strokes.
 export function chartAxes(input) {
-  const widths = [...new Set(input.segments.filter((s) =>
+  const widthsOf = (segments) => [...new Set(segments.filter((s) =>
     Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) >= 30).map((s) => Math.round(s.width * 20) / 20))]
     .sort((a, b) => b - a);
-  for (const width of widths.slice(0, 3)) {
+  for (const width of widthsOf(input.segments).slice(0, 3)) {
     const found = readChart(input, width);
     if (found) return found;
   }
-  return readNumberLine(input);
+  const line = readNumberLine(input);
+  if (line || !input.segments.some((s) => s.bar)) return line;
+  for (const width of widthsOf(input.segments.filter((s) => !s.bar)).slice(0, 3)) {
+    const found = readChart({ ...input, skipBars: true }, width);
+    if (found) return found;
+  }
+  return null;
 }
 
 // A number line (kind number_line, one axis): a horizontal line with evenly
@@ -232,9 +280,10 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
   };
 }
 
-function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axisWidth) {
+function readChart({ box, page, labels, segments, foreign = [], bars = [], barBoxes = [], skipBars = false }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   const strokes = segments.flatMap((s, index) => {
+    if (skipBars && s.bar) return [];
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
       return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width }];
@@ -268,7 +317,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
     const lineBox = union(label.lines), height = lineBox[3] - lineBox[1];
     return { ...label, lineBox, height, text: String(label.text ?? "").trim() };
   }).filter((label) => label.height > 0);
-  const candidates = { x: [], y: [] }, claimed = new Set(), links = [], rows = [];
+  const candidates = { x: [], y: [] }, claimed = new Set(), links = [], rows = [], lastLabels = [];
   const origin = (label, ints) => {
     candidates.x.push({ ...ints.x, pos: vy.at, label });
     candidates.y.push({ ...ints.y, pos: hx.at, label });
@@ -282,6 +331,12 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
         number(pair[1]).places === number(pair[2]).places ? number(pair[1]) : null,
       found = both ?? single,
       value = found && { ...found, printed: both ? pair[1] : label.text };
+    const lettered = !value && /^(\S+)\s+(\p{L})$/u.exec(label.text), last = lettered && number(lettered[1]);
+    if (last && y0 >= hx.at - 0.5 * h && y0 - hx.at <= 2 * h && hx.hi - 3 * h <= cx && x0 <= hx.hi + 1.5) {
+      // The last x label run together with the variable past the arrow ("300 v").
+      lastLabels.push({ ...last, printed: lettered[1], label, letter: lettered[2] });
+      continue;
+    }
     if (!value) {
       // Several numbers in one label under the x axis: a run of tick labels.
       if (/\s/.test(label.text) && label.text.split(/\s+/).every(number) && y0 >= hx.at - 1 &&
@@ -302,7 +357,20 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
     claimed.add(label);
   }
   const axes = {};
+  // One axis may name categories instead (a bar chart): no numbers of its own
+  // beyond the origin's, and two or more evenly spaced words.
+  const origins = new Set(candidates.x.filter((c) => candidates.y.some((d) => d.label === c.label)).map((c) => c.label));
+  const categorical = ["x", "y"].find((name) =>
+    candidates[name].every((c) => origins.has(c.label)) && candidates[name === "x" ? "y" : "x"].length >= 3);
+  if (categorical) {
+    const groups = categories(sized.filter((label) => !claimed.has(label)), categorical, hx, vy);
+    if (!groups) return null;
+    for (const group of groups) group.labels.forEach((label) => claimed.add(label));
+    candidates[categorical] = [];
+    axes[categorical] = { categorical: true, groups, name: categorical };
+  }
   for (const name of ["x", "y"]) {
+    if (name === categorical) continue;
     const list = candidates[name], places = Math.max(0, ...list.map((c) => c.places));
     const scaled = list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) }));
     const found = fit(scaled, Math.max(0.75, 0.01 * lengths[name]));
@@ -330,9 +398,36 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
     axis.sorted = [...axis.sorted, ...found].sort((a, b) => a.int - b.int);
     claimed.add(row);
   }
+  // The last x label set with the variable ("300 v") continues the progression
+  // when its value's position lies under the number.
+  let variable = null;
+  for (const end of axes.x.scale === "linear" ? lastLabels : []) {
+    const axis = axes.x, [x0, , x1] = end.label.lineBox;
+    if (end.places > axis.places) continue;
+    const int = end.int * 10 ** (axis.places - end.places),
+      pos = axis.first.pos + axis.slope * (int - axis.first.int),
+      share = x0 + ((x1 - x0) * end.printed.length) / end.label.text.length;
+    if ((int - axis.first.int) % axis.step || axis.sorted.some((c) => c.int === int) || pos < x0 || pos > share) continue;
+    axis.sorted = [...axis.sorted, { ...end, int, pos }].sort((a, b) => a.int - b.int);
+    claimed.add(end.label);
+    variable = end.letter;
+  }
+  // Or, on a histogram, a letter alone just past the x axis's end.
+  const standing = barBoxes.some(([x0, y0, x1, y1]) =>
+    (Math.abs(y1 - hx.at) <= 1.5 && hx.lo - 1.5 <= x0 && x1 <= hx.hi + 1.5) ||
+    (Math.abs(x0 - vy.at) <= 1.5 && vy.lo - 1.5 <= y0 && y1 <= vy.hi + 1.5));
+  const letters = axes.x.scale === "linear" && !variable && standing ? sized.filter((label) => !claimed.has(label) &&
+    /^\p{L}$/u.test(label.text) && label.lineBox[0] >= hx.hi - 2 && label.lineBox[0] - hx.hi <= 2 * label.height &&
+    label.lineBox[1] <= hx.at + label.height && label.lineBox[3] >= hx.at - label.height) : [];
+  const variableLabel = letters.length === 1 ? letters[0] : null;
+  if (variableLabel) {
+    claimed.add(variableLabel);
+    variable = variableLabel.text;
+  }
   // Short perpendicular marks at the axis snap predicted tick positions.
   const used = new Set([...vertical[0].indices, ...horizontal[0].indices]);
   for (const name of ["x", "y"]) {
+    if (name === categorical) continue;
     const axis = axes[name], along = name === "x" ? hx : vy, across = name === "x" ? vy : hx;
     const near = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 1 && s.hi - s.lo <= 10 &&
       s.lo - 1 <= along.at && along.at <= s.hi + 1 && !used.has(s.index));
@@ -362,7 +457,12 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
   // unit) are quantity over unit; otherwise a "quantity / unit" wrapped over
   // lines, its slash on the last line.
   const rest = sized.filter((label) => !claimed.has(label));
-  const tickBox = (name) => union(axes[name].ticks.map(({ c }) => c.label.lineBox));
+  const tickBox = (name) => union(name === categorical
+    ? axes[name].groups.flatMap((g) => g.labels.map((l) => l.lineBox))
+    : axes[name].ticks.map(({ c }) => c.label.lineBox));
+  // Bar charts and histograms are captioned in words alone ("Frequency
+  // density", "Country"): a categorical axis, or bars standing on an axis.
+  const unitless = Boolean(categorical) || standing;
   const centreY = (label) => (label.lineBox[1] + label.lineBox[3]) / 2;
   // A rule between two stacked lines (a fraction bar): a horizontal stroke or
   // thin filled bar across both, or one the text evidence read as an underline
@@ -375,7 +475,16 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
   const ruled = (upper, lower) => upper.underlined || rules.some(([r0, y, r1]) =>
     centreY(upper) < y && y < centreY(lower) &&
     [upper, lower].every(({ lineBox: [x0, , x1] }) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0)));
+  // A single letter or a lone symbol is a point label ("C", "×"), never a
+  // caption, whatever unit it spells.
   const readStack = (stack) => {
+    const words = stack.map((label) => label.text).join(" ").trim();
+    if (/^\p{L}$/u.test(words) || !/[\p{L}\p{N}]/u.test(words)) return null;
+    const found = readUnits(stack);
+    return found ?? (unitless && QUANTITY_WORDS.test(words) && !stack.some((label) => number(label.text))
+      ? { quantity: words, labels: stack } : null);
+  };
+  const readUnits = (stack) => {
     const texts = stack.map((label) => label.text);
     if (stack.length === 1) {
       const found = parseCaption(texts[0]);
@@ -437,17 +546,31 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
   const gridLines = { x: lines(true, lengths.y), y: lines(false, lengths.x) };
   const gaps = (list) => list.slice(1).map((l, i) => l.at - list[i].at);
   let grid = null;
-  if (["x", "y"].every((n) => gridLines[n].length >= 4 && gaps(gridLines[n]).every((g) =>
-    Math.abs(g - (gridLines[n].at(-1).at - gridLines[n][0].at) / (gridLines[n].length - 1)) <=
-      0.05 * ((gridLines[n].at(-1).at - gridLines[n][0].at) / (gridLines[n].length - 1))))) {
+  // Uniform spacing; along a categorical axis bars may hide some lines, so
+  // there every gap is a whole number of the smallest.
+  const spacing = (n) => {
+    const list = gridLines[n];
+    if (list.length < 4) return null;
+    const step = n === categorical ? Math.min(...gaps(list)) : (list.at(-1).at - list[0].at) / (list.length - 1);
+    return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
+  };
+  if (["x", "y"].every((n) => spacing(n))) {
     const widest = Math.max(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width))),
       narrowest = Math.min(...["x", "y"].flatMap((n) => gridLines[n].map((l) => l.width)));
-    const step = Object.fromEntries(["x", "y"].map((n) =>
-      [n, (gridLines[n].at(-1).at - gridLines[n][0].at) / (gridLines[n].length - 1)]));
+    const step = Object.fromEntries(["x", "y"].map((n) => [n, spacing(n)]));
     const whole = (value, tolerance) => Math.abs(value - Math.round(value)) <= tolerance;
     const heavy = {};
     const sound = ["x", "y"].every((n) => {
-      const tol = Math.max(0.75, 0.01 * lengths[n]), major = Math.abs(axes[n].slope * axes[n].step),
+      const tol = Math.max(0.75, 0.01 * lengths[n]);
+      // Gridlines along a categorical axis keep a lattice from the other axis.
+      if (n === categorical) {
+        const first = n === "x" ? vy.at : hx.at,
+          bold = widest - narrowest < 0.05 ? [] : gridLines[n].filter((l) => l.width >= widest - 0.05);
+        heavy[n] = bold.length >= 2 ? { pt: Math.min(...gaps(bold)), at: bold[0].at } : { pt: step[n], at: first };
+        return whole((gridLines[n][0].at - first) / step[n], tol / step[n]) &&
+          whole(heavy[n].pt / step[n], 0.02 * heavy[n].pt / step[n]);
+      }
+      const major = Math.abs(axes[n].slope * axes[n].step),
         first = axes[n].ticks[0].pos;
       if (!(axes[n].scale === "linear" && whole(major / step[n], 0.02 * major / step[n]) &&
         axes[n].ticks.every((t) => gridLines[n].some((l) => Math.abs(l.at - t.pos) <= tol) ||
@@ -477,6 +600,21 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
   const precision = (name) => axes[name].places + 3;
   const out = {}, linksOut = [];
   for (const name of ["x", "y"]) {
+    const caption_ = captions[name], words = {
+      key: "axis:" + name,
+      orientation: name,
+      ...(caption_?.quantity ? { quantity: caption_.quantity } : {}),
+      ...(caption_?.unit ? { unit: caption_.unit } : {}),
+    };
+    for (const label of caption_?.labels ?? []) claimed.add(label);
+    if (name === categorical) {
+      const key = (group) => "category:" + name + ":" + group.text;
+      out[name] = { ...words, scale: "categorical", categories: axes[name].groups.map((g) => ({ key: key(g), label: g.text })) };
+      for (const group of axes[name].groups)
+        for (const label of group.labels) linksOut.push({ role: "tick_label", block: label.block, key: key(group) });
+      for (const label of caption_?.labels ?? []) linksOut.push({ role: "axis_caption", block: label.block, key: "axis:" + name });
+      continue;
+    }
     const axis = axes[name], ends = name === "x" ? [hx.lo, hx.hi] : [vy.hi, vy.lo];
     const major = axis.scale === "linear" ? Number(decimal(axis.step, axis.places)) : undefined;
     // The printed step is major over a whole number of gridlines.
@@ -489,12 +627,9 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
       const k = minor ? Math.round(value / minor) : 0;
       return round(minor && Math.abs(value - k * minor) <= 0.05 * minor ? k * minor : value, precision(name));
     });
-    const caption_ = captions[name];
     out[name] = {
-      key: "axis:" + name,
-      orientation: name,
-      ...(caption_?.quantity ? { quantity: caption_.quantity } : {}),
-      ...(caption_?.unit ? { unit: caption_.unit } : {}),
+      ...words,
+      ...(name === "x" && variable ? { variable } : {}),
       scale: axis.scale,
       min, max,
       ...(major !== undefined ? { major } : {}),
@@ -505,10 +640,8 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
       const key = "tick:" + name + ":" + decimal(c.int, axis.places);
       linksOut.push({ role: "tick_label", block: c.label.block, key });
     }
-    for (const label of caption_?.labels ?? []) {
-      claimed.add(label);
-      linksOut.push({ role: "axis_caption", block: label.block, key: "axis:" + name });
-    }
+    for (const label of caption_?.labels ?? []) linksOut.push({ role: "axis_caption", block: label.block, key: "axis:" + name });
+    if (name === "x" && variableLabel) linksOut.push({ role: "axis_caption", block: variableLabel.block, key: "axis:x" });
   }
   for (const label of sized) if (!claimed.has(label)) linksOut.push({ role: "label", block: label.block, key: "" });
   // Plotted ink: anything inside the plot that is not an axis, tick, grid or arrowhead.
@@ -521,8 +654,9 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
   const complete = !plotted && captions.x && captions.y && sized.every((l) => claimed.has(l));
   const widths = grid ? { minor: round(grid.narrowest), major: round(grid.widest), axis: round(heaviest) } : null;
   // Heavy gridlines off the first tick's lattice record where one lies.
+  const anchor = (n) => (n === categorical ? (n === "x" ? vy.at : hx.at) : axes[n].ticks[0].pos);
   const offset = grid && ["x", "y"].some((n) => {
-    const k = (grid.heavy[n].at - axes[n].ticks[0].pos) / grid.heavy[n].pt;
+    const k = (grid.heavy[n].at - anchor(n)) / grid.heavy[n].pt;
     return Math.abs(k - Math.round(k)) * grid.heavy[n].pt > Math.max(0.75, 0.01 * lengths[n]);
   });
   const layout = {
@@ -530,7 +664,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
     plot: plot.map((v) => round(v)),
     axes: Object.fromEntries(["x", "y"].map((n) => ["axis:" + n, {
       line: n === "x" ? [[round(hx.lo), round(hx.at)], [round(hx.hi), round(hx.at)]] : [[round(vy.at), round(vy.lo)], [round(vy.at), round(vy.hi)]],
-      ticks: axes[n].ticks.map((t) => round(t.pos)),
+      ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)) } : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
     }])),
     ...(grid ? { grid: {
       minor_pt: [round(grid.step.x), round(grid.step.y)],
@@ -546,7 +680,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [] }, axi
     completeness: complete ? "complete" : "partial",
     links: linksOut,
     paints,
-    fit_pt: { "axis:x": round(axes.x.error), "axis:y": round(axes.y.error) },
+    fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical).map((n) => ["axis:" + n, round(axes[n].error)])),
   };
 }
 
@@ -558,17 +692,31 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
     around[1] <= path.bbox[1] && path.bbox[3] <= around[3];
-  const segments = [], foreign = [], bars = [];
+  const segments = [], foreign = [], bars = [], barBoxes = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || !inBox(path)) continue;
     const [a, b, c, d] = path.matrix, scale = Math.sqrt(Math.abs(a * d - b * c)) || 1;
-    if (path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op)))
-      for (const [from, to] of lineSegments(path))
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0 });
+    const bar = barOutline(path);
+    if (bar) barBoxes.push(bar);
+    if (path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op))) {
+      // A line drawn as dashes also counts whole (the dashes stay, as before).
+      const pieces = lineSegments(path), dashes = dashedLine(pieces);
+      for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(bar ? { bar: true } : {}) });
+      if (dashes) segments.at(-1).dashed = true;
+    }
     else if (path.paint !== "endPath") {
       foreign.push(path.bbox);
       if (path.paint === "fill" && path.bbox[3] - path.bbox[1] <= 1.2 && path.bbox[2] - path.bbox[0] >= 4) bars.push(path.bbox);
     }
+  }
+  // A rule across a bar (between stacked parts) is part of the bars.
+  for (const s of segments) {
+    const flat = Math.abs(s.a[1] - s.b[1]) <= 0.3, [lo, hi] = flat ? [s.a[0], s.b[0]].sort((p, q) => p - q) : [s.a[1], s.b[1]].sort((p, q) => p - q),
+      at = flat ? s.a[1] : s.a[0];
+    if (!s.bar && (flat || Math.abs(s.a[0] - s.b[0]) <= 0.3) && barBoxes.some(([x0, y0, x1, y1]) => flat
+      ? Math.abs(lo - x0) <= 0.75 && Math.abs(hi - x1) <= 0.75 && y0 < at && at < y1
+      : Math.abs(lo - y0) <= 0.75 && Math.abs(hi - y1) <= 0.75 && x0 < at && at < x1)) s.bar = true;
   }
   if (!segments.length) return null;
   return chartAxes({
@@ -588,5 +736,37 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     segments,
     foreign,
     bars,
+    barBoxes,
   });
+}
+
+// A line drawn as four or more separate dashes, each a straight piece along one
+// axis-parallel line with gaps under 3 pt: one segment end to end, or null.
+function dashedLine(pieces) {
+  if (pieces.length < 4) return null;
+  const flat = pieces.every(([a, b]) => Math.abs(a[1] - b[1]) <= 0.3 && Math.abs(a[1] - pieces[0][0][1]) <= 0.3),
+    upright = pieces.every(([a, b]) => Math.abs(a[0] - b[0]) <= 0.3 && Math.abs(a[0] - pieces[0][0][0]) <= 0.3);
+  if (!flat && !upright) return null;
+  const k = flat ? 0 : 1, spans = pieces.map(([a, b]) => [Math.min(a[k], b[k]), Math.max(a[k], b[k])]).sort((p, q) => p[0] - q[0]);
+  if (spans.some((span, i) => i && span[0] - spans[i - 1][1] > 3)) return null;
+  const [lo, hi] = [spans[0][0], Math.max(...spans.map((span) => span[1]))], at = pieces[0][0][1 - k];
+  return flat ? [[lo, at], [hi, at]] : [[at, lo], [at, hi]];
+}
+
+// A bar's outline: one straight-sided path through the four corners of its
+// box (closed, or open on one side where it stands on an axis), at least 2 pt
+// each way. Its page box, or null.
+export function barOutline(path) {
+  if (!path.bbox || !["stroke", "fill", "eoFill"].includes(path.paint) ||
+    path.segments.some(([op]) => !["M", "L", "Z"].includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
+  const points = path.segments.filter(([op]) => op !== "Z").map(([, ...values]) => transformPoint(values, path.matrix));
+  // A closed outline may repeat its first corner.
+  if (points.length === 5 && Math.hypot(points[0][0] - points[4][0], points[0][1] - points[4][1]) <= 0.5) points.pop();
+  const [x0, y0, x1, y1] = path.bbox;
+  if (points.length !== 4 || x1 - x0 < 2 || y1 - y0 < 2) return null;
+  const corner = ([x, y]) => (Math.abs(x - x0) <= 0.5 || Math.abs(x - x1) <= 0.5) && (Math.abs(y - y0) <= 0.5 || Math.abs(y - y1) <= 0.5);
+  const key = ([x, y]) => (Math.abs(x - x0) <= 0.5 ? "l" : "r") + (Math.abs(y - y0) <= 0.5 ? "t" : "b");
+  return points.every(corner) && new Set(points.map(key)).size === 4 &&
+    points.slice(1).every((p, i) => Math.abs(p[0] - points[i][0]) <= 0.5 || Math.abs(p[1] - points[i][1]) <= 0.5)
+    ? [x0, y0, x1, y1] : null;
 }

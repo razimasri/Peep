@@ -141,6 +141,124 @@ function numberLineLabels(box, blocks, text, owner) {
   });
   return [...candidates, ...(variable.length === 1 ? variable : [])];
 }
+// The text of a chart drawn around its axes (bar charts, histograms): a row of
+// three or more short labels (numbers or category words) on one baseline at
+// the figure's bottom edge or just under it, evenly spaced across it, and one caption line under that
+// row. When the figure owns a column of three or more numbers at its left edge
+// (a scale), the short text just left of them is its caption (up to three
+// lines). With either, short text that starts inside the figure or within a
+// line of its right edge, level with it (a key's entries), is its own.
+function chartLabels(box, blocks, text, owner) {
+  const [left, top, right, bottom] = box,
+    value = (block) => (text.get(block) ?? "").trim(),
+    height = (block) => block.box[3] - block.box[1],
+    number = /^[−–-]?\s?\d+(?:\.\d+)?$/;
+  const short = (block, words) => {
+    const v = value(block);
+    return (
+      block.kind === "text" &&
+      (!block.owner || block.owner === owner) &&
+      height(block) > 0 &&
+      v.length > 0 &&
+      v.length <= 30 &&
+      v.split(/\s+/).length <= words &&
+      !/[.?:;,]$/.test(v) &&
+      !caption.test(v)
+    );
+  };
+  const out = [];
+  const near = blocks
+    .filter((block) => {
+      const x = centre(block.box)[0];
+      return (
+        short(block, 3) &&
+        left <= x &&
+        x <= right &&
+        -0.6 * height(block) <= block.box[1] - bottom &&
+        block.box[1] - bottom <= height(block)
+      );
+    })
+    .sort((a, b) => centre(a.box)[0] - centre(b.box)[0]);
+  // The line most of them share (a caption may start within a line of it).
+  const level = (top) => near.filter((b) => Math.abs(b.box[1] - top) <= 0.3 * height(b)),
+    row = near.map((b) => level(b.box[1])).reduce((best, list) => (list.length > best.length ? list : best), []);
+  // A run of numbers set as one label ("90 100") joins the row but has no
+  // centre of its own to space.
+  // Nor has a letter at the end of the row (the variable past the arrow).
+  const run = (b) => /\s/.test(value(b)) && value(b).split(/\s+/).every((t) => number.test(t)),
+    singles = row.filter((b) => !run(b) && !(/^\p{L}$/u.test(value(b)) && b === row.at(-1)));
+  const lineHeight = row.length ? Math.min(...row.map(height)) : 0,
+    steps = singles.slice(1).map((block, i) => centre(block.box)[0] - centre(singles[i].box)[0]);
+  if (
+    singles.length >= 3 &&
+    Math.min(...steps) > 0.5 * lineHeight &&
+    Math.max(...steps) <= 1.3 * Math.min(...steps)
+  ) {
+    out.push(...row);
+    const rowTop = Math.min(...row.map((b) => b.box[1])),
+      rowBottom = Math.max(...row.map((b) => b.box[3]));
+    const under = blocks.filter((block) => {
+      const x = centre(block.box)[0];
+      return (
+        !row.includes(block) &&
+        short(block, 6) &&
+        left <= x &&
+        x <= right &&
+        block.box[1] >= rowTop + 0.5 * lineHeight &&
+        block.box[1] - rowBottom <= 1.5 * lineHeight
+      );
+    });
+    if (under.length === 1) out.push(under[0]);
+  }
+  // A scale down the left edge.
+  const scale = blocks.filter(
+    (block) =>
+      block.owner === owner &&
+      number.test(value(block)) &&
+      block.box[2] <= left + 4 &&
+      top <= centre(block.box)[1] &&
+      centre(block.box)[1] <= bottom,
+  );
+  if (scale.length < 3 && !out.length) return out;
+  const scaleLeft = scale.length >= 3 ? Math.min(...scale.map((b) => b.box[0])) : -Infinity;
+  const beside = blocks
+    .filter((block) => {
+      const y = centre(block.box)[1];
+      return (
+        short(block, 4) &&
+        !number.test(value(block)) &&
+        block.box[2] <= scaleLeft - 1 &&
+        scaleLeft - block.box[2] <= 6 * height(block) &&
+        top <= y &&
+        y <= bottom
+      );
+    })
+    .sort((a, b) => a.box[1] - b.box[1]);
+  // One stack: each line starts under the last, overlapping it across.
+  if (
+    beside.length &&
+    beside.length <= 3 &&
+    scaleLeft - Math.max(...beside.map((b) => b.box[2])) <= 3 * height(beside[0]) &&
+    beside.every(
+      (block, i) =>
+        !i ||
+        (block.box[1] - beside[i - 1].box[3] <= 0.5 * height(block) &&
+          Math.min(block.box[2], beside[i - 1].box[2]) > Math.max(block.box[0], beside[i - 1].box[0])),
+    )
+  )
+    out.push(...beside);
+  for (const block of blocks)
+    if (
+      (short(block, 4) || (block.kind === "text" && !block.owner && /^key\s*:$/i.test(value(block)))) &&
+      !/^\[\d+\]$/.test(value(block)) &&
+      left <= block.box[0] &&
+      block.box[0] <= right + height(block) &&
+      top - 2 <= block.box[1] &&
+      block.box[3] <= bottom + 2
+    )
+      out.push(block);
+  return out;
+}
 function storeGroup(part, page, box, members, kind, leaders = []) {
   const [x0, y0, x1, y1] = box,
     blocks = part.blocks.get(page),
@@ -167,6 +285,8 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   for (const label of leaderLabels(candidates, box, leaders))
     label.owner = owner;
   for (const label of numberLineLabels(box, blocks, part.text_overrides, owner))
+    label.owner = owner;
+  for (const label of chartLabels(box, blocks, part.text_overrides, owner))
     label.owner = owner;
   const dimensions = blocks.filter((block) => {
     const value = (part.text_overrides.get(block) ?? "").trim(),
