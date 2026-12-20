@@ -1338,9 +1338,9 @@ this list says what is done and what comes next.
 
    Each form is stored as its structure rather than as a picture of the
    layout, so remixing changes the content and keeps the task. It extends
-   `response` (§5) with new forms. Answering them in Peep belongs to the
-   revision platform ([ROADMAP.md](../ROADMAP.md#answering-questions)), not to
-   this plan. Like every native object, it is
+   `response` (§5) with new forms. Answering them in Peep is a separate
+   module ([ROADMAP.md](../ROADMAP.md#answering-questions)), not part of this
+   plan. Like every native object, it is
    complete only when every item and slot is read, and the picture is kept.
 
 `column_arithmetic` is deferred until a paper needs it.

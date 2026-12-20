@@ -1,11 +1,20 @@
 # Peep roadmap
 
-Peep's first job is building a faithful, source-linked library from examination
-papers. This roadmap covers what comes after: using that library as a revision
-and analysis platform. Work on each area waits until the extraction it depends
-on is trustworthy.
+Peep is a set of modules over one library. The library, a faithful,
+source-linked record of examination papers built by extraction, is the core;
+every other module reads it and none replaces it. A module waits until the
+extraction it depends on is trustworthy.
 
-Detailed roadmaps for each area:
+| Module | What it does | Status |
+| --- | --- | --- |
+| Library and extraction | Intake, Whiskers extraction, review, the SQLite library | in progress |
+| Corpus explorer | Browse, search and filter questions across sessions (the Question bank) | in progress |
+| Exam maker | Assemble papers and worksheets from library questions, with their mark schemes | planned |
+| Explainer and remixer | Explain questions and remix their content from native objects (native formats §10) | planned |
+| Answering | Students answer questions in Peep (below) | planned, far off |
+| Statistics and analysis | Trends and paper make-up by syllabus point, question type and other markers (below) | planned |
+
+Detailed roadmaps for the core:
 
 - [Extraction](benchmark/DEVELOPMENT.md#roadmap): paper coverage, mark
   schemes, double-entry notation.
@@ -16,8 +25,8 @@ Detailed roadmaps for each area:
 
 ## Answering questions
 
-Planned, far from current work. Students answer questions in Peep instead of
-on paper.
+Planned, far from current work. A module in which students answer questions
+in Peep instead of on paper.
 
 - Native task forms (matching, labelling a diagram, gap filling, ordering,
   sorting, choosing in place, completing a structure; see native formats
@@ -35,7 +44,8 @@ on paper.
 
 ## Statistics and analysis
 
-Planned. Teachers and students analyse a syllabus's papers across sessions.
+Planned. A module in which teachers and students analyse a syllabus's papers
+across sessions.
 
 - **Trends:** how often each syllabus point, topic, question type or task form
   appears, by year, session, component and variant; when a point was last
