@@ -1174,11 +1174,14 @@ function endPreviewWork() {
 }
 
 async function preview(question) {
-  endPreviewWork();
+  // Start the new placeholders before ending the old ones, so a placeholder
+  // already shown carries over and older content never shows through.
+  const earlier = previewWork;
   const work = previewWork = [busy($("question-preview-box"), { label: `Loading question ${question.label}…`,
     skeleton: { into: $("question-content"), kind: "preview" } }),
-  ...["mark_scheme", "examiner_report", "source"].map((kind) => busy(materialBox(kind), { label: "Loading study aids…",
+  ...["mark_scheme", "examiner_report", "source"].filter((kind) => dock.isVisible(kind)).map((kind) => busy(materialBox(kind), { label: "Loading study aids…",
     announce: false, skeleton: { into: materialBox(kind).querySelector(".material-content"), kind: "text" } }))];
+  for (const item of earlier) item.done();
   try {
     await renderPreview(question);
   } finally {

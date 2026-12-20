@@ -36,7 +36,10 @@ export function busy(target, options = {}) {
   state.latest = op;
   clearTimeout(state.hideTimer);
   target.setAttribute("aria-busy", "true");
-  op.timer = setTimeout(() => reveal(state, op), SHOW_DELAY);
+  // Where a placeholder already stands (an earlier request for the same box),
+  // take over at once so the content beneath it does not show through.
+  if (state.shown && op.skeleton?.into?.querySelector(":scope > .skeleton")) reveal(state, op);
+  else op.timer = setTimeout(() => reveal(state, op), SHOW_DELAY);
   paint(state);
   return {
     update(next) {
@@ -49,16 +52,24 @@ export function busy(target, options = {}) {
   };
 }
 
+// One live region for every box, outside them all: changes inside an
+// aria-busy element may be held back by assistive technology.
+let liveRegion;
+function announcer() {
+  if (!liveRegion) {
+    liveRegion = document.createElement("span");
+    liveRegion.className = "visually-hidden busy-status";
+    liveRegion.setAttribute("role", "status");
+    document.body.append(liveRegion);
+  }
+  return liveRegion;
+}
+
 function create(target) {
   const header = target.querySelector(":scope > [data-dock-header]");
   const line = document.createElement("progress");
   line.className = header ? "busy-line" : "busy-line busy-line-flow";
-  const status = document.createElement("span");
-  status.className = "visually-hidden busy-status";
-  status.setAttribute("role", "status");
-  // The live region stays in place so the first phrase put in it is announced.
-  if (header) header.append(status);
-  else target.before(status);
+  const status = announcer();
   const state = { target, header, line, status, ops: new Set(), latest: null, shown: false, shownAt: 0, hideTimer: 0, announced: "" };
   states.set(target, state);
   return state;
@@ -122,7 +133,6 @@ function finish(state, op) {
 function teardown(state) {
   if (state.ops.size) return;
   state.line.remove();
-  state.status.textContent = "";
   state.announced = "";
   if (!state.shown) return;
   state.shown = false;
