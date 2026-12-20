@@ -324,7 +324,6 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded)
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno });
     else if (path.paint !== "endPath") foreign.push(path.bbox);
   }
-  if (process.env.DBG && block.kind==="graph") console.error("DBG", number, block.box.map(Math.round), owned.map((l)=>JSON.stringify(text.get(l))+":"+l.box.map(v=>Math.round(v*10)/10)).join(" "), "axes", JSON.stringify(segments.filter(s=>Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1])>=30 && s.width>=0.9).map(s=>[s.a,s.b,s.width].map(v=>Array.isArray(v)?v.map(Math.round):Math.round(v*100)/100))));
   if (!segments.length) return null;
   return chartAxes({
     box: block.box,
