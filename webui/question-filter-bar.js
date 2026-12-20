@@ -2,7 +2,7 @@
 // the list they filter: the question list (question-explorer.js) and the
 // Catalogue (catalogue.js). The caller owns the active filters; this draws and
 // edits them. Filters defaults to the question filters.
-import { FILTERS, countOptions, isActive } from "./question-filters.js";
+import { FILTERS, countOptions, isActive, keyLabel } from "./question-filters.js";
 import { button, element } from "./ui.js";
 import { icon } from "./icons.js";
 
@@ -11,7 +11,7 @@ const boolean = (filter) => filter.order?.[0] === "yes";
 // "Year: 2021–2024", "Marks: 4+", "Syllabus: 9702 · Physics +1", "With a figure".
 function summary(filter, state, options) {
   if (filter.kind === "set") {
-    const labels = state.map((key) => options?.get(key) ?? key);
+    const labels = state.map((key) => options?.get(key) ?? keyLabel(filter, key));
     return boolean(filter) && labels.length === 1 ? labels[0]
       : `${filter.name}: ${labels[0]}${labels.length > 1 ? ` +${labels.length - 1}` : ""}`;
   }
@@ -24,12 +24,15 @@ function summary(filter, state, options) {
 // options: { active() → filters, change(filters), domains() → Map id → Map
 // key → label of the options present, filters (definitions as FILTERS; a set
 // filter with single: true takes one option, as radios), counts(id) → Map key
-// → matches with that option given the other filters, panel: the options
-// panel's element id, pending(id) → a note while that filter's options cannot
-// be counted yet, else "" }. For questions, base() → questions in the scope and
-// search gives the counts.
+// → matches with that option given the other filters, empty(id, key, counts)
+// → whether choosing that option would show nothing (default: a zero count),
+// panel: the options panel's element id, pending(id, opened) → a note while
+// that filter's options cannot be counted yet, else ""; opened is true when
+// its panel has just opened }. A definition's countNote names the unit of its
+// counts. For questions, base() → questions in the scope and search gives the counts.
 export function createFilterBar(container, { active, change, domains, base, filters: definitions = FILTERS,
-  counts = (id) => countOptions(base(), active(), id), panel: panelId = "question-filter-panel", pending = () => "" }) {
+  counts = (id) => countOptions(base(), active(), id), empty = (id, key, found) => !found.get(key),
+  panel: panelId = "question-filter-panel", pending = () => "" }) {
   const filterById = new Map(definitions.map((filter) => [filter.id, filter]));
   const groups = [...new Set(definitions.map(({ group }) => group))];
   let open = null; // null, "menu" or a filter id
@@ -97,10 +100,10 @@ export function createFilterBar(container, { active, change, domains, base, filt
     }
   }
 
-  function options(panel, filter) {
+  function options(panel, filter, opened) {
     const state = active()[filter.id];
     const known = domains().get(filter.id) ?? new Map();
-    const note = pending(filter.id);
+    const note = pending(filter.id, opened);
     const found = note ? new Map() : counts(filter.id);
     const count = (key) => note ? "" : (found.get(key) ?? 0).toLocaleString();
     const fieldset = element("fieldset");
@@ -108,13 +111,13 @@ export function createFilterBar(container, { active, change, domains, base, filt
     if (note) {
       fieldset.disabled = true;
       fieldset.append(element("p", note, "muted"));
-    }
+    } else if (filter.countNote) fieldset.append(element("p", filter.countNote, "muted"));
     panel.setAttribute("aria-label", `${filter.name} filter`);
     let first;
     if (filter.kind === "set") {
       const selected = new Set(isActive(filter, state) ? state : []);
       // A stored option missing from this library stays visible to be cleared.
-      const shown = new Map([...known, ...[...selected].filter((key) => !known.has(key)).map((key) => [key, key])]);
+      const shown = new Map([...known, ...[...selected].filter((key) => !known.has(key)).map((key) => [key, keyLabel(filter, key)])]);
       for (const [key, label] of shown) {
         const option = element("label", "", "filter-option");
         const box = control(element("input"), `option:${filter.id}:${key}`);
@@ -128,7 +131,7 @@ export function createFilterBar(container, { active, change, domains, base, filt
           else next.delete(key);
           update(filter.id, [...next]);
         };
-        option.classList.toggle("filter-option-empty", !note && !found.get(key));
+        option.classList.toggle("filter-option-empty", !note && empty(filter.id, key, found));
         option.append(box, element("span", label, "filter-option-label"), element("span", count(key), "filter-count"));
         fieldset.append(option);
         // A definition with icon(key) names a registry icon (icons.js) for each option.
@@ -141,7 +144,10 @@ export function createFilterBar(container, { active, change, domains, base, filt
       }
     } else {
       const current = isActive(filter, state) ? state : { min: null, max: null, unknown: false };
-      const values = [...known].filter(([key]) => key !== "null");
+      // A stored bound missing from this library stays visible, in order, to be changed.
+      const stored = [current.min, current.max].filter((value) => value != null).map((value) => JSON.stringify(value));
+      const values = [...known, ...[...new Set(stored)].filter((key) => !known.has(key)).map((key) => [key, keyLabel(filter, key)])]
+        .filter(([key]) => key !== "null").sort(([a], [b]) => JSON.parse(a) - JSON.parse(b));
       const range = element("div", "", "filter-range");
       for (const [bound, title] of [["min", "From"], ["max", "To"]]) {
         const label = element("label");
@@ -223,7 +229,7 @@ export function createFilterBar(container, { active, change, domains, base, filt
       panel.id = panelId;
       panel.setAttribute("role", "group");
       if (open === "menu") menu(panel);
-      else options(panel, filterById.get(open));
+      else options(panel, filterById.get(open), open !== shownPanel);
       if (open !== shownPanel) panel.classList.add("filter-panel-enter");
       parts.push(panel);
     }

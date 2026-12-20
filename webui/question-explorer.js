@@ -98,18 +98,20 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     },
     base: () => searched,
     domains: () => domains,
-    pending: (id) => need(filterById.get(id)?.fact),
+    // Opening a filter's panel again retries a read that failed.
+    pending: (id, opened) => need(filterById.get(id)?.fact, opened),
   });
 
   // A fact read on first use: "" once every loaded question has it, else a note
   // for the user while it is read (started here) or why it could not be. Kept on
   // the question objects, so a scoped reload asks only for its changed papers'
-  // new questions and a full reload asks again.
-  function need(name) {
+  // new questions and a full reload asks again. A failed read is asked again
+  // only on retry, never on every render.
+  function need(name, retry = false) {
     if (!name) return "";
     let status = factStatus.get(name);
     // After a reload, look again for questions without it once any read in progress ends.
-    if (status?.recheck && (status.done || status.error)) {
+    if ((status?.recheck || retry && status?.error) && (status.done || status.error)) {
       factStatus.delete(name);
       status = undefined;
     }
@@ -515,7 +517,10 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
       entireBank.checked = state.entireBank = false;
       sort.value = state.sort = "paper";
       state.filters = {};
-      selectScope(paperScope(placement, state.grouping), true);
+      // Show the paper's questions: open any printed section collapsed before.
+      const scope = paperScope(placement, state.grouping);
+      for (const ordinal of model.members(scope, state.grouping)) state.collapsedSections.delete(model.questions[ordinal].section?.key);
+      selectScope(scope, true);
       return true;
     },
   };

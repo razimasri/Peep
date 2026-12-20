@@ -31,9 +31,9 @@ const versions = { current: "Current", outdated: "Outdated", provenance: "Unknow
 export const FILTERS = [
   { id: "board", name: "Exam board", group: "Paper", ...identity(0, (board) => board ?? "Unknown board") },
   { id: "syllabus", name: "Syllabus", group: "Paper",
-    ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : [code, entry.title].filter(Boolean).join(" · ")) },
+    ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : [code, entry?.title].filter(Boolean).join(" · ")) },
   { id: "year", name: "Year", group: "Paper", identity: 2, kind: "range", value: (entry) => entry.paper[2] ?? null },
-  { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry.paper[0], code)) },
+  { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry?.paper[0], code)) },
   { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
     ...identity(5, (code) => code == null ? "Unknown variant" : code === "" ? "No variant" : `Variant ${code}`) },
@@ -175,6 +175,10 @@ export function filterDomains(questions) {
   }
   return found;
 }
+
+// A label from an option key alone, for a stored option this library lacks;
+// a definition without option labels (the Catalogue's) uses the key.
+export const keyLabel = (filter, key) => filter.kind === "range" || filter.option ? optionLabel(filter, key) : key;
 
 function optionLabel(filter, key, subject) {
   if (filter.kind === "range") return key === "null" ? filter.unknown ?? "Unknown" : String(JSON.parse(key));
