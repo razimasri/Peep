@@ -22,6 +22,10 @@ export default Object.freeze({
   "76d31deb303692a543b0e4c5f276ca09e06f979e51a8422e08a8afbadf76fd5b": "\u0635", // ص (final): النصّ
   "bdd482352b8ed11daca747607662a34a9b3a41409d48283ed0ceb5182da7f346": "\u0635", // ص (medial): النصَّين
   "a7fe4f7327226c01bb3cbe2f135f0bf0a53d56fc799f8f95e446f95772515dc1": "\u0638", // ظ (medial): نظرك
+  // Fathatan drawn over lam-alef (font "AllAndNone", ToUnicode "ا"): read only
+  // where it is placed like a mark. Confirmed by the owner on 2026-12-20, in
+  // 8680_s25_qp_22 Q3, Q4 and Q4(d): جُملًا, دليلًا.
+  "547045af9a500062958c1ad7a779a4a33f3454699411d840b229a2fa3192dbc3": "\u064b", // ً
   // Page drawings (glyph-identity.js pathFingerprint): text an equation
   // object left as filled outlines. Standard enthalpy symbol, "ΔH⦵c", drawn as
   // Δ, H, the plimsoll ring (its bar is a separate, unread rectangle) and c.

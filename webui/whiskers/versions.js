@@ -3,7 +3,7 @@
 export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
-  glyphs: { version: 11, dependencies: [] },
+  glyphs: { version: 12, dependencies: [] },
   page_text: { version: 7, dependencies: ["glyphs"] },
   mcq_layout: { version: 19, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
