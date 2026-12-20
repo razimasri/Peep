@@ -418,8 +418,11 @@ export const isPromptText = (text) => text.length <= 30 && /[=:]$/.test(text);
 export class WrittenLayout {
   // partMargin: part labels stand left of it, measured as `left` below (a board
   // module may nest its labels deeper than Cambridge's 105 pt).
-  constructor({ partMargin = 105 } = {}) {
+  // markEdge: where a mark's right edge must reach; by default 86% of the page
+  // width. A board whose marks end on its text edge sets it nearer.
+  constructor({ partMargin = 105, markEdge = null } = {}) {
     this.partMargin = partMargin;
+    this.markEdge = markEdge;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -662,7 +665,7 @@ export class WrittenLayout {
       // A total whose word is unmapped stays in drawn order: "[5 :�]".
       const drawnTotal = mirror && !mark && text.match(drawnTotalPattern);
       if (drawnTotal) mark = Object.assign([drawnTotal[0], "Total", drawnTotal[1]], { index: drawnTotal.index });
-      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= data.width * 0.86)) {
+      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= (this.markEdge ?? data.width * 0.86))) {
         if (mark[1]) {
           this.part("").marks = Number(mark[2]);
           this.part("").printed_at.push([

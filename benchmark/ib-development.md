@@ -408,7 +408,7 @@ exactly as before.
 | ESS P1 SL M25 TZ1 | 20 | 35 | 20 of 20, marks agree |
 | ESS P2 SL N23 TZ1 | 27 | 105 | 27 of 27, marks agree |
 | ESS P2 SL M21 | 27 | 105 | all parts; 1(a) is a stem |
-| Computer science P1 HL M25 TZ2 | 30 | 100 | 30 of 30; the paper reading gives 13(b) 98 |
+| Computer science P1 HL M25 TZ2 | 30 | 100 | 30 of 30, marks agree (after the fix below) |
 | Computer science P2 SL M25 TZ2 | 63 | 174 | 63 of 63; 5(c), 9(d) differ (below) |
 | Computer science P2 SL N23 | 62 | 181 | 62 of 62; 8(c) 2 against 1 |
 
@@ -428,3 +428,10 @@ All 58 sampled IB documents under their published names verify with both PDF.js 
 Cambridge samples (9702 m24 ms 12, qp 22) identify as before. Browser intake on a scratch
 library imported Computer science P1 HL, Design technology P2 and ESS P2 (May 2025) with their
 markschemes: 30/30, 26/26 and 27/27 linked; integrity and foreign keys clean.
+
+**Paper reading: marks on the text edge** (`ib_written_layout` 4 → 5). The paper reading gave
+Computer science P1 HL M25 13(b) 98 marks: array indices "[23] [24]" of a figure near the
+right margin (right edges 525 and 545 pt) counted as marks, since the shared layout accepts any
+bracketed number ending past 86% of the page width. IB marks are right-aligned on the text
+edge, 552.8 pt, so the board sets the shared layout's new `markEdge` option to 550 pt; Cambridge
+keeps the default. Across the 32 sampled IB papers only that part changes (13(b) now 4).

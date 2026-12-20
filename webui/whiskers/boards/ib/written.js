@@ -10,6 +10,10 @@ export const textEdge = 42.5;
 // Part labels: "(a)" at 70.9 pt and "(i)" at 99.2 pt, which measured from the
 // Cambridge edge (+7.1 pt) is 106.3 pt; the shared layout's limit is 105 pt.
 export const partMargin = 112;
+// Marks "[4]" are right-aligned on the text block's right edge, 552.8 pt; a
+// bracketed number ending short of it is figure text, such as array indices
+// "[23] [24]" (Computer science P1 HL M25).
+export const markEdge = 550;
 
 // Page 1 is the IB licence page and page 2 the cover; neither holds questions.
 export function frontPage(lines) {
