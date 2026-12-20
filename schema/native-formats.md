@@ -569,8 +569,13 @@ figures only, 2026-12-20).* Value:
 nodes:{key:{box, outline?, width?}}, wires:[{points,width,dashed?}],
 heads:[[…]], edges:{key:{wires,heads}}}}`. A node's text is never copied: each
 owned label is a `native_link` with role `node_text` (element key = node) or
-`edge_label` (element key = edge, for Yes/No and letters on an arrow); other
-labels get role `label` with an anchor and make the object partial.
+`edge_label` (element key = edge, for Yes/No and letters on an arrow) or,
+since v3, `edge_arrow` (element key = edge: an arrow printed as a text "→"
+between two nodes, which is the edge itself); an answer space inside a
+node's box gets role `node_response` (element key = node) and makes the
+object partial (`answer_space`, also for answer spaces elsewhere on the
+figure); other labels get role `label` with an anchor and make the object
+partial.
 - **Nodes** are owned labels inside the innermost closed outline that holds
   them (rect, diamond, parallelogram, rounded) or bare words (`text`; stacked
   words form one node). `kind:"flowchart"` and the process, decision, io and
@@ -581,7 +586,13 @@ labels get role `label` with an anchor and make the object partial.
 - **Edges** come from filled arrowheads and the stroked wires behind them:
   elbow connectors, junctions (a head landing on another wire) and stubs that
   stop short of a box are followed; a network with several sources that reach
-  several targets is not split, its arrows stay unresolved.
+  several targets is not split, its arrows stay unresolved. Since v3 an end
+  with nothing near is followed across a long gap: it points straight at one
+  node (text, box or picture) within four lines, with no other ink, label or
+  node on the way. A node's picture is the art just above, below or behind
+  it that carries no other label; a long straight stroke (a ground line) and a
+  raster under a whole label (a backdrop) do not join pictures together; an
+  empty outline inside a name's picture is that picture, not a blank box.
 - **Gate:** at least one edge between two distinct nodes, no more unresolved
   arrows than resolved ones, and linked labels in the majority; otherwise no
   object (the figure keeps `labelled_figure`).
@@ -1275,12 +1286,11 @@ this list says what is done and what comes next.
    0654_s19_qp_43 Q2; partial: food webs with pictures or unresolved arrows),
    by Paper view before and after on 0478_s24_qp_21, and by rasterising the
    renderer's SVG outside the browser; not in a browser.
-   Graphs left: food webs whose arrows cross pictures or long gaps
-   (0654_s23_qp_42 Q7(a), 0654_s20_qp_42 Q7(a)), curved cycles with pictures
-   and a ground line (0654_s22_qp_42 Q4(a)), arrows printed as a text "→"
-   (0654_s21_qp_41 Q10(a)), labels of state changes beside curved arrows,
-   food-web `meaning` and `organism` shapes, MCQ flowcharts (mcq pipeline),
-   AI and human graphs, and a browser check.
+   Graphs left: empty answer boxes as nodes (0625_w18_qp_33 Q4(a)), drawing
+   answer spaces inside nodes in Native, curved state-change
+   arrows (none found in local written papers), food-web `meaning` and
+   `organism` shapes, MCQ flowcharts (mcq pipeline), AI and human graphs, and
+   a browser check.
    Done (2026-12-20): `flow_graph` 2 links text that the figure left unowned
    to the node whose box outline alone holds it (D7; role `node_text`, an
    empty node-like box becomes a node); ownership and Paper are unchanged.
@@ -1289,6 +1299,26 @@ this list says what is done and what comes next.
    0478_s23_qp_21 Q7 is complete. Native composites such text in its box and
    leaves it out of the question text (`webui/app.js`); Paper is unchanged.
    Not checked in a browser.
+   Done (2026-12-21): `flow_graph` 3 follows long gaps (an end pointing
+   straight at one node within four lines, nothing on the way), attaches
+   pictures above, below or behind a node that carry no other label (wider
+   for short names; ground lines and backdrop rasters no longer join
+   pictures), treats an empty outline inside a name's picture as that picture,
+   and reads a text "→" between two nodes as an edge (role `edge_arrow`).
+   The kernel passes the question's answer spaces: one inside a node's box
+   is linked to it (role `node_response`), and any answer space on the
+   figure leaves the graph partial (`answer_space`), since Native does not
+   draw it in place. Ownership and Paper are unchanged. Checked by eye against page renders:
+   0654_s23_qp_42 Q7(a) 12/12 edges (was 10), 0654_s20_qp_42 Q7(a) 5/5 (was
+   3), 0654_s22_qp_42 Q4(a) 7/7 with labels A–E (was none), 0654_s19_qp_43
+   Q4(a) 7/7 (was 6), all partial for `picture` only; state changes
+   0654_s20_qp_42 Q2(a)(i) 4/4 with boiling and freezing (was 2) and
+   0654_s23_qp_41 Q2(a)(i) 4/4 with melting and condensing (was none), partial
+   for `picture` and `answer_space`; 0654_s21_qp_41 Q10(a) 8/8 (was 7), its
+   four blanks linked to their boxes, partial for `answer_space` only.
+   0654_w24_qp_31 Q8(a)(i) and the eight complete graphs listed above are
+   byte-identical; no new graphs on the other figures of 22 0478, 0625 and
+   0654 papers. Not checked in a browser.
    Done (2026-12-20): **axis titles** (§5): `written_chart` 5 reads
    `quantity [symbol] / unit`, `(unit)` and `in unit` titles with the
    per-language quantity table `webui/whiskers/quantity-names.js` (quantity

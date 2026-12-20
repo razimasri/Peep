@@ -274,7 +274,8 @@ export async function reconstructDocument(
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {
                 const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
-                const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others);
+                const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
+                const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
                 if (flow) block.flow = flow;
               }
             }

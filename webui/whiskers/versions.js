@@ -44,8 +44,8 @@ export const components = Object.freeze({
   written_chart: { version: 7, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   chart_series: { version: 4, dependencies: ["written_chart"] },
-  // Directed graphs in written figures: flowcharts, food chains and webs, cycles.
-  flow_graph: { version: 2, dependencies: ["written_artwork"] },
+  // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
+  flow_graph: { version: 3, dependencies: ["written_artwork"] },
   written_artwork: {
     version: 10,
     dependencies: ["written_notation", "figure_capture"],
