@@ -167,6 +167,7 @@ AI or a person can often produce a hard format earlier.
 | 11 | Molecular structures (SMILES) and reactions | high (chemistry) | hard from vectors | AI or human |
 | 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
 | 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
+| 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
 
 ### 5.2 Formats in detail
 
@@ -612,6 +613,7 @@ of interpretation heads. **Decided (D2):**
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
 | Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
+| Sheet music (later) | MusicXML stored (MEI as an alternative); render with Verovio or OpenSheetMusicDisplay, abcjs for short excerpts | Verovio LGPL-3.0; OSMD BSD-3-Clause; abcjs MIT | confirm terms and bundle size at adoption; playback is a possible extra |
 | Print export (optional) | chemfig, CircuiTikZ | LPPL | generated output only, never stored |
 
 Every addition must be checked for licence and static delivery before adoption,
@@ -988,7 +990,7 @@ this list says what is done and what comes next.
    native chart renderer in paper house style; number lines; flowcharts and food
    webs; logic circuits; electrical netlists, inline symbols and the own SVG
    symbol set; probability trees and Venn diagrams; molecules and reactions with
-   RDKit.js; ray, force and geometry diagrams.
+   RDKit.js; ray, force and geometry diagrams; sheet music (§5.1 rank 14).
 6. **Style-training export** (§10.1), once a few formats have complete objects
    and checked renderers.
 
