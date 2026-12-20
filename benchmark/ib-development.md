@@ -334,8 +334,14 @@ integrity and foreign keys clean. A Cambridge scheme (9702 m24 ms 12) reads as b
   number on its row, and a question none of whose parts prints a mark takes it. The Maths
   sample now reads 80, 110, 110, 55, 80 and 110 of the printed totals; the science papers
   of session 4 are unchanged.
-- AI HL P3 N23: a "(i)" label followed by a built-up formula is lost, so 1(a)(i) and 2(a)(i)
-  merge into their stems.
+- AI HL P3 N23: 1(a)(i) and 2(a)(i) were lost, merged into their stems. The label line reads
+  "(i)\u0003": IB papers put stray control characters at line edges ("\u0007Use…", ".\b"),
+  and the shared layout drops a short line in which they are more than a quarter of the
+  characters as unreadable. Fixed (`ib_written_layout` 2 → 3): the board removes control
+  characters at a line's edges (lines with them inside are unchanged). Across the 16 sampled
+  papers only these two labels change; text otherwise loses stray trailing spaces and keeps
+  full stops after built-up formulas, some of which now hold a formula's drawn bar as a small
+  figure (AI SL P2 M25 5(b), as 5(c) and 5(d) already did).
 
 **Known limits.**
 - Built-up formulas in the answers read as fragments on separate lines; "Note:" lines,

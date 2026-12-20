@@ -30,6 +30,18 @@ const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
 
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
+// Stray control characters at a line's edges ("\u0007Use the chain rule",
+// "(i)\u0003", ".\b"). The shared layout drops a short line with one as
+// unreadable, which loses part labels, so they are removed from the line and
+// its spans; a line with control characters inside keeps them.
+const edgeControls = /^[\x00-\x08\x0b\x0c\x0e-\x1f]+|[\x00-\x08\x0b\x0c\x0e-\x1f]+$/g;
+const inner = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+function trimControls(line) {
+  const text = line.text.trim().replace(edgeControls, "");
+  if (text === line.text.trim() || inner.test(text)) return line;
+  const strip = (value) => typeof value === "string" ? value.replace(edgeControls, "") : value;
+  return { ...line, text, spans: line.spans.map((span) => ({ ...span, text: strip(span.text), decoded_text: strip(span.decoded_text) })) };
+}
 
 // Each question's printed total: "[Maximum mark: 5]" on the row of its number
 // "1.". A question without parts has no other mark (mostly Mathematics).
@@ -58,6 +70,7 @@ const rewrite = (line, text) => ({
 //    block on are dropped.
 //  - "1." in the margin reads as the question number "1".
 //  - Unmapped dotted leaders read as dots, so they become answer space.
+//  - Stray control characters at a line's edges are removed.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
 export function pageLines(lines) {
@@ -70,7 +83,7 @@ export function pageLines(lines) {
     if (number.test(text) && Math.abs(line.bbox[0] - textEdge) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
     if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
-    return [[key, line]];
+    return [[key, trimControls(line)]];
   });
   const body = kept.filter(([, line]) => line.bbox[1] >= 48 && line.bbox[1] < 788 && clean(line.text));
   const answerOnly = body.length > 0 && body.every(([, line]) => /^(?:[.\u2026]\s*){5,}$/.test(clean(line.text)));
