@@ -334,6 +334,7 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     links,
     paints: [...new Set([...used].map((i) => segments[i].paint).filter((p) => p !== undefined))],
     fit_pt: { "axis:x": round(error) },
+    used,
   };
 }
 
@@ -345,7 +346,7 @@ function barBetween([r0, y, r1], upper, lower) {
     [upper, lower].every(([x0, , x1]) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0));
 }
 
-function readChart({ box, page, labels, segments, foreign = [], bars = [], barBoxes = [], skipBars = false }, axisWidth) {
+function readChart({ box, page, labels, segments, foreign = [], bars = [], barBoxes = [], skipBars = false, corner = false }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   // A caption's fraction bar ("count rate" over "counts/min") is never an
   // axis: a rule within a line of a label above and one below, no longer
@@ -381,7 +382,14 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
   const long = strokes.filter((s) => s.hi - s.lo >= 30);
   const heaviest = axisWidth;
   const heavy = long.filter((s) => Math.abs(s.width - axisWidth) <= 0.05);
-  const vertical = merge(heavy.filter((s) => s.vertical)), horizontal = merge(heavy.filter((s) => !s.vertical));
+  let vertical = merge(heavy.filter((s) => s.vertical)), horizontal = merge(heavy.filter((s) => !s.vertical));
+  // With input.corner, level or upright runs of a line plotted at the axes'
+  // weight leave several candidates: the axes are then the one pair meeting
+  // at the plot's lower left corner.
+  if (corner && (vertical.length > 1 || horizontal.length > 1)) {
+    const pairs = vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
+    if (pairs.length === 1) [vertical, horizontal] = [[pairs[0][0]], [pairs[0][1]]];
+  }
   if (vertical.length !== 1 || horizontal.length !== 1) return null;
   const [vy, hx] = [vertical[0], horizontal[0]];
   if (!(hx.lo - 2 <= vy.at && vy.at <= hx.hi + 2 && vy.lo - 2 <= hx.at && hx.at <= vy.hi + 2)) return null;
@@ -431,6 +439,12 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     if (below === beside) continue;
     candidates[below ? "x" : "y"].push({ ...value, pos: below ? cx : cy, label });
     claimed.add(label);
+  }
+  // With input.corner, a zero at the corner is not the origin of an axis that
+  // prints its own zero.
+  for (const name of corner ? ["x", "y"] : []) {
+    const other = candidates[name === "x" ? "y" : "x"], own = candidates[name].filter((c) => !other.some((d) => d.label === c.label));
+    candidates[name] = candidates[name].filter((c) => !(other.some((d) => d.label === c.label) && own.some((d) => d.int === c.int)));
   }
   const axes = {};
   // One axis may name categories instead (a bar chart): no numbers of its own
@@ -511,16 +525,25 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
   if (endLabels.x) variable = endLabels.x.text;
   // Short perpendicular marks at the axis snap predicted tick positions.
   const used = new Set([...vertical[0].indices, ...horizontal[0].indices]);
+  let unsnapped = false;
   for (const name of ["x", "y"]) {
     if (name === categorical) continue;
     const axis = axes[name], along = name === "x" ? hx : vy, across = name === "x" ? vy : hx;
     const near = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 1 && s.hi - s.lo <= 10 &&
       s.lo - 1 <= along.at && along.at <= s.hi + 1 && !used.has(s.index));
     const predicted = (c) => axis.first.pos + axis.slope * (axis.u(c) - axis.u(axis.first));
+    // With input.corner, a mark within the label's own extent along the axis
+    // also confirms it (MCQ label boxes sit a little off their ticks).
+    const own = (c, s) => {
+      const [lo, hi] = name === "x" ? [c.label.lineBox[0], c.label.lineBox[2]] : [c.label.lineBox[1], c.label.lineBox[3]];
+      return corner && lo <= s.at && s.at <= hi;
+    };
     axis.ticks = axis.sorted.map((c) => {
-      const mark = near.filter((s) => Math.abs(s.at - predicted(c)) <= 1)
+      const close = near.filter((s) => Math.abs(s.at - predicted(c)) <= 1);
+      const mark = (close.length ? close : near.filter((s) => own(c, s)))
         .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0];
       if (mark) used.add(mark.index);
+      else if (Math.abs(predicted(c) - across.at) > 0.3) unsnapped = true;
       return { c, pos: mark ? mark.at : predicted(c) };
     });
     const [a, b] = [axis.ticks[0], axis.ticks.at(-1)];
@@ -783,6 +806,9 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     paints,
     grid_paints: gridPaints,
     fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical).map((n) => ["axis:" + n, round(axes[n].error)])),
+    used,
+    // With input.corner, a labelled tick placed by the fit alone (no mark).
+    ...(corner && unsnapped ? { unsnapped: true } : {}),
   };
 }
 
@@ -790,7 +816,12 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
 // stroked lines inside it, as chartAxes inputs.
 // With options.curves, a stroked path that mixes lines and curves (axes and a
 // plotted curve drawn as one path) keeps its lines; each curve becomes its
-// chord, flagged so it can never be an axis, tick or gridline.
+// chord, flagged so it can never be an axis, tick or gridline. The axes are
+// then the pair meeting at the corner when a plotted line shares their weight,
+// a zero at the corner is not the origin of an axis that prints its own zero,
+// `unsnapped` flags a labelled tick with no mark to confirm it, and `residue`
+// lists the segments the axes left in the paths they used (a series drawn in
+// one path with its axes) for chart-series.js.
 export function chartOfBlock(block, number, owned, text, lines, paths, excluded, options = {}) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
@@ -806,11 +837,11 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       const pieces = lineSegments(path), dashes = dashedLine(pieces);
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(bar ? { bar: true } : {}) });
-      if (dashes) segments.at(-1).dashed = true;
+      if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true });
     }
     else if (options.curves && path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z", "C", "Q"].includes(op)))
-      for (const [from, to, curve] of mixedSegments(path))
-        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, ...(curve ? { curve: true } : {}) });
+      for (const [from, to, controls] of mixedSegments(path))
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, ...(controls ? { curve: true, controls } : {}) });
     else if (path.paint !== "endPath") {
       foreign.push(path.bbox);
       if (path.paint === "fill" && path.bbox[3] - path.bbox[1] <= 1.2 && path.bbox[2] - path.bbox[0] >= 4) bars.push(path.bbox);
@@ -825,7 +856,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       : Math.abs(lo - y0) <= 0.75 && Math.abs(hi - y1) <= 0.75 && x0 < at && at < x1)) s.bar = true;
   }
   if (!segments.length) return null;
-  return chartAxes({
+  const found = chartAxes({
     box: block.box,
     page: number,
     labels: owned.map((label) => ({
@@ -843,7 +874,12 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     foreign,
     bars,
     barBoxes,
+    ...(options.curves ? { corner: true } : {}),
   });
+  if (!found) return null;
+  const { used, ...chart } = found;
+  if (options.curves) chart.residue = segments.filter((s, i) => !used.has(i) && !s.whole && chart.paints.includes(s.paint));
+  return chart;
 }
 
 // A line drawn as four or more separate dashes, each a straight piece along one
@@ -877,7 +913,9 @@ export function barOutline(path) {
     ? [x0, y0, x1, y1] : null;
 }
 
-function mixedSegments(path) {
+// Each drawn segment of a path as [from, to, controls]: a curve's two cubic
+// control points in page space (a quadratic raised to a cubic), else null.
+export function mixedSegments(path) {
   let current, first;
   const result = [];
   for (const [op, ...values] of path.segments) {
@@ -885,10 +923,12 @@ function mixedSegments(path) {
     else if (!current) continue;
     else if (op === "L" || op === "C" || op === "Q") {
       const next = transformPoint(values.slice(-2), path.matrix);
-      result.push([current, next, op !== "L"]);
+      const at = (k) => transformPoint(values.slice(2 * k, 2 * k + 2), path.matrix);
+      const raise = (q, p) => [0, 1].map((i) => p[i] + (2 / 3) * (q[i] - p[i]));
+      result.push([current, next, op === "C" ? [at(0), at(1)] : op === "Q" ? [raise(at(0), current), raise(at(0), next)] : null]);
       current = next;
     } else if (op === "Z" && first) {
-      result.push([current, first, false]);
+      result.push([current, first, null]);
       current = first;
     }
   }

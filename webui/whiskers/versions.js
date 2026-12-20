@@ -29,9 +29,13 @@ export const components = Object.freeze({
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
-  // Numeric chart axes of multiple-choice graphs (native chart). Reads the
+  // MCQ axes and series (native chart) of multiple-choice graphs. Reads the
   // layout's owned labels and drawn strokes; the artwork only captures assets.
-  mcq_chart: { version: 1, dependencies: ["mcq_layout"] },
+  // Shares chart-axes.js and chart-series.js, so changes there bump mcq_chart too.
+  // v2: plotted series, series drawn in one path with the axes, axes beside a
+  // plotted line of their weight, separate zeros, ticks confirmed within the
+  // label's box; no chart with an unconfirmed tick or rotated tick labels.
+  mcq_chart: { version: 2, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).

@@ -26,6 +26,7 @@ engine (tag `python-final`).
 | mcq_typography / written_typography | `text-styles.js`: source font spans and typed runs |
 | figure_capture | `assets.js`, `layout-drawings.js`: retained vector/raster capture |
 | mcq_artwork / written_artwork | `mcq-graphics.js`, `written-artwork.js`: figure grouping and label ownership |
+| mcq_chart | `mcq-chart.js`: MCQ chart axes and series; `chart-axes.js` and `chart-series.js` (shared with `written_chart` and `chart_series`) also feed it |
 | scheme_layout | `scheme-layout.js`, `mark-scheme.js` (with the ported `scheme-*.js` fallbacks): ruled-grid mark-scheme reading, marking points, level descriptors |
 
 Published pipelines are `mcq` and `written` (question papers). The `scheme`

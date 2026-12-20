@@ -411,10 +411,10 @@ export async function reconstructDocument(
             }]);
           joinStatementNumbers(math.blocks, text, formulas);
           const blocks = math.blocks.filter((block) => text.has(block));
-          // Numeric axes of multiple-choice graphs (native chart).
+          // Numeric axes and plotted series of multiple-choice graphs (native chart).
           for (const block of blocks)
             if (["graph", "figure"].includes(block.kind)) {
-              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths);
+              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images);
               if (chart) block.chart = chart;
             }
           layouts.push({
