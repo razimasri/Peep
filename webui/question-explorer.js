@@ -42,7 +42,9 @@ function preferences(key) {
   };
 }
 
-export function createQuestionExplorer({ preview, clearPreview, showResults }) {
+// facts: name → async (questions) → one value per question, for filters over
+// facts read on first use (question-filters.js fact); see need().
+export function createQuestionExplorer({ preview, clearPreview, showResults, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -73,6 +75,9 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   let domains = new Map();
   // Sort keys per order, indexed like model.questions; built on first use after load.
   let sortKeys = {};
+  // Deferred facts: name → { done, error, recheck }; a fact absent here and
+  // from some question has not been asked for yet.
+  let factStatus = new Map();
 
   const treeWindow = virtualList(tree, 30, drawBranch);
   const rowHeight = () => rowHeights[state.density];
@@ -87,7 +92,39 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     },
     base: () => searched,
     domains: () => domains,
+    pending: (id) => need(filterById.get(id)?.fact),
   });
+
+  // A fact read on first use: "" once every loaded question has it, else a note
+  // for the user while it is read (started here) or why it could not be. Kept on
+  // the question objects, so a scoped reload asks only for its changed papers'
+  // new questions and a full reload asks again.
+  function need(name) {
+    if (!name) return "";
+    let status = factStatus.get(name);
+    // After a reload, look again for questions without it once any read in progress ends.
+    if (status?.recheck && (status.done || status.error)) {
+      factStatus.delete(name);
+      status = undefined;
+    }
+    if (status) return status.error ?? (status.done ? "" : "Counting…");
+    const missing = model.questions.filter((question) => question.facts?.[name] === undefined);
+    const entry = { done: !missing.length };
+    factStatus.set(name, entry);
+    if (entry.done) return "";
+    const read = loaders[name] ?? (() => Promise.reject(new Error("This library cannot provide it.")));
+    // forget() meanwhile discards this read; its questions are asked again.
+    read(missing).then((values) => {
+      if (factStatus.get(name) !== entry) return;
+      missing.forEach((question, index) => { (question.facts ??= {})[name] = values[index]; });
+      entry.done = true;
+    }, (error) => { entry.error = `Could not count these questions. ${error.message}`; }).finally(() => {
+      if (factStatus.get(name) !== entry) return;
+      domains = filterDomains(model.questions);
+      renderResults();
+    });
+    return "Counting…";
+  }
 
   function remember() {
     if (!storageKey) return;
@@ -273,6 +310,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   function renderResults({ start = false, reveal = true } = {}) {
     const term = state.search.trim().toLocaleLowerCase();
     const base = state.entireBank ? model.root(state.grouping).members : scoped;
+    // An active filter over a fact still being read matches only questions that have it.
+    const waiting = Object.keys(state.filters).map((id) => need(filterById.get(id)?.fact)).find(Boolean);
     const filtered = matcher(state.filters);
     searched = [];
     const matched = [];
@@ -315,8 +354,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     $("questions-in-scope").textContent = matches.length === base.length ? countLabel(base.length)
       : `${matches.length.toLocaleString()} of ${countLabel(base.length)}`;
     $("no-matches").hidden = Boolean(matches.length);
-    $("no-matches").textContent = "No questions match " + (state.entireBank ? "this search" : "this scope and search") +
-      (filtering ? " with these filters." : ".");
+    $("no-matches").textContent = waiting ? (waiting === "Counting…" ? "Counting questions for these filters…" : waiting)
+      : "No questions match " + (state.entireBank ? "this search" : "this scope and search") + (filtering ? " with these filters." : ".");
     results.hidden = !matches.length;
     $("question-detail").hidden = !matches.length;
     resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
@@ -437,11 +476,19 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     load(questions) {
       model = createQuestionIndex(questions);
       sortKeys = {};
+      for (const status of factStatus.values()) status.recheck = true;
       domains = filterDomains(questions);
       scoped = model.members(state.scope, state.grouping);
       renderBreadcrumbs();
       renderTree(selectedPath(!treeItems.length), { reveal: !treeItems.length });
       renderResults();
+    },
+    // A deferred fact changed without a reload (a saved debugger correction).
+    forget(name) {
+      for (const question of model.questions) if (question.facts) delete question.facts[name];
+      factStatus.delete(name);
+      domains = filterDomains(model.questions);
+      renderResults({ reveal: false });
     },
     hasPaper: (key) => Boolean(model.paper(key)),
     showPaper(key) {

@@ -121,12 +121,21 @@ show how many questions in the scope and search would match, given the other fil
 Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
 Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
 syllabus, year range, session, component, variant) must all hold for one placement.
+**Right-to-left script** marks every question of a paper whose stored question text has
+Arabic, Hebrew, Syriac or Thaana letters (the test Whiskers uses in `bidi.js`).
 Question filters are type (multiple choice when lettered options are recorded), marks
 range or unknown, number of parts without subparts, and printed section. Content filters
-are a captured figure (block asset), a chart (native chart object), and maths or chemistry
-(`content_math` spans by their `\ce{` marker). Status filters are extraction state, an LLM reading (a current
-AI-derived revision), and a mark scheme or examiner report linked as in the materials panel.
-`readBank` gathers these facts during its block walk without reading block rows.
+are a captured figure (block asset), a chart (native chart object), maths or chemistry
+(`content_math` spans by their `\ce{` marker), a table (a `table` block whose cells are
+rows, as the preview draws it) and an answer space (a `response_space` block). Status filters are extraction state,
+extraction version (the Catalogue's Current, Outdated or Unknown version for the question
+paper the shown revision was extracted from; Not assessed otherwise), an LLM reading (a current
+AI-derived revision), a Human reading (as the Peep / LLM / Human switch offers it), and a mark scheme or examiner report linked as in the materials panel.
+`readBank` gathers most of these facts during its block walk without reading block rows.
+Table, answer space, extraction version and Human reading are read only when one of those
+filters is first opened or restored: the panel shows *Counting…* until then, and the
+result is kept for the session. A publish reads them again only for the changed papers;
+a saved debugger correction reads Human readings again.
 Opening a paper from elsewhere clears the search and filters.
 
 The question preview starts with the syllabus catalogue font when available; otherwise

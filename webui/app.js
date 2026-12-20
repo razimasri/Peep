@@ -1,4 +1,4 @@
-﻿import { createCatalogue } from "./catalogue.js";
+﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
@@ -328,6 +328,7 @@ function debuggerOverlayControl(source, question, originalPage) {
         const { publishHumanCorrection } = await import("./library-storage.js");
         await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
         session.correctionsSaved = true;
+        explorer.forget("human");
       } });
     showSwitch(inspection.developerSwitch);
     body.append(inspection.panel);
@@ -1429,7 +1430,36 @@ $("layout-dialog").addEventListener("close", () => $("layout-menu").focus());
 // an inactive tab keeps it.
 if (developerMode) new MutationObserver(() => { if (debugSession && !dock.isOpen("debugger")) void endDebugger(); })
   .observe($("question-workbench"), { childList: true });
-const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results") });
+// List filter facts read on first use (question-filters.js): one value per question.
+const revisionsOf = (list) => list.map(({ revision }) => revision).filter((revision) => revision != null);
+const bankWith = (method) => {
+  if (!saved?.[method]) throw new Error("This library cannot be read for it.");
+  return saved;
+};
+const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results"), facts: {
+  async content(list) {
+    const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
+    return list.map(({ revision }) => bits.get(revision) ?? 0);
+  },
+  async human(list) {
+    const found = new Set(await bankWith("humanReadings").humanReadings(revisionsOf(list)));
+    return list.map(({ revision }) => found.has(revision));
+  },
+  // The Catalogue's states for the question paper the shown revision was
+  // extracted from. The planner assesses only PDF question papers.
+  async version(list) {
+    const bank = bankWith("assessVersions"), started = performance.now();
+    const assessments = new Map((await bank.assessVersions()).map((candidate) => [candidate.document_id, candidate]));
+    console.log(`Peep extraction versions assessed: ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    const sources = new Map(bank.documents.map((source) => [source.id, source]));
+    return list.map(({ document }) => {
+      const source = sources.get(document);
+      if (source?.kind !== "question_paper" || source.media_type !== "application/pdf") return "none";
+      const states = documentStates(source, assessments.get(source.id));
+      return states.includes("outdated") ? "outdated" : states.includes("provenance") ? "provenance" : "current";
+    });
+  },
+} });
 installLlmSettings();
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,

@@ -1,7 +1,7 @@
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
-import { readBank, readQuestion } from "./browse-questions.js";
+import { readBank, readContentFacts, readQuestion } from "./browse-questions.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
@@ -132,6 +132,24 @@ const operations = {
   // Same contents as far as the view is concerned, in a newly saved file.
   async rebase({ file }) { replace(await openReader(file)); },
   question: ({ revision, document }) => readQuestion(current.db, revision, document),
+  // List filters read on first use (question-explorer.js deferred facts).
+  contentFacts: ({ revisions }) => readContentFacts(current.db, revisions),
+  // The given shown revisions whose question the Peep / LLM / Human switch
+  // offers a Human reading: only revisions extracted from a corrected document
+  // can, and humanEntry decides each of those exactly as interpretations does.
+  humanReadings({ revisions }) {
+    const db = current.db, started = performance.now();
+    if (!rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_correction'").length) return [];
+    const wanted = new Set(revisions), found = [];
+    // The page shows no Human reading when interpretations fails; neither does this.
+    const offered = (question, document) => { try { return Boolean(humanEntry(db, question, document)); } catch { return false; } };
+    for (const [revision, question, document] of rows(db, `SELECT r.id, r.question_id, er.document_id
+        FROM (SELECT DISTINCT document_id FROM human_correction) h CROSS JOIN extraction_run er ON er.document_id = h.document_id
+        CROSS JOIN question_revision r ON r.extraction_run_id = er.id`))
+      if (wanted.has(revision) && offered(question, document)) found.push(revision);
+    console.log(`Peep Human readings read: ${((performance.now() - started) / 1000).toFixed(1)} s (${found.length} questions)`);
+    return found;
+  },
   // Figures stored in the database by older libraries.
   asset({ path }) {
     const value = rows(current.db, `SELECT f.media_type,c.content FROM local_file f
