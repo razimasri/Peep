@@ -111,15 +111,17 @@ export function renderChart(object, { picture, region } = {}) {
       preserveAspectRatio: "none" }, under);
   }
 
-  // Gridlines at the recorded spacing and widths, anchored at the first tick.
+  // Gridlines at the recorded spacing and widths, anchored at the first tick
+  // (heavy lines at `major_at` when the paper sets them off the ticks).
   const grid = layout.grid ?? {}, widths = grid.widths ?? {};
   const xTicks = layout.axes[xAxis.key].ticks ?? [], yTicks = layout.axes[yAxis.key].ticks ?? [];
   if (value.grid?.printed !== false) {
     for (const [kind, stroke] of [["minor", widths.minor ?? 0.25], ["major", widths.major ?? 0.7]]) {
       const [dx, dy] = grid[kind + "_pt"] ?? [];
+      const [ax, ay] = kind === "major" && point(grid.major_at) ? grid.major_at : [xTicks[0] ?? x0, yTicks[0] ?? y1];
       const lines = svgElement("g", { stroke: "currentColor", "stroke-width": stroke, opacity: kind === "minor" ? 0.45 : 0.7 }, svg);
-      for (const x of steps(xTicks[0] ?? x0, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
-      for (const y of steps(yTicks[0] ?? y1, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
+      for (const x of steps(ax, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
+      for (const y of steps(ay, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
     }
   }
 
