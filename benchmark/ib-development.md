@@ -284,3 +284,57 @@ attention. Cambridge scheme readings (9702 m24 ms 12 and 22) are unchanged.
 - Marking points are not separated: the tick (✔) after each point, lettered points "a. … ;",
   "OR" alternatives and "max" caps stay in the answer text.
 - Maintenance does not re-read IB schemes.
+
+## Session 6: 21 December 2026, mathematics markschemes (stage 5)
+
+**Sample.** Seven markschemes with their papers, both courses, all three papers, SL and HL:
+AA SL P1 M21 TZ1, AI HL P2 M21 TZ1, AA HL P2 N23 TZ2, AI HL P3 N23, AA HL P1 M25 TZ1,
+AI SL P2 M25 TZ2, AA HL P3 M25 TZ3. All identify as verified (`MATHX` = Analysis and
+approaches, `MATHY` = Applications and interpretation).
+
+**Route.** Markschemes of `MATHX` and `MATHY` route to `ib/scheme` with `scheme: "maths"`
+(profile `ib-alpha-maths-markscheme`); the kernel reads them with
+`boards/ib/maths-markscheme.js` (component `ib_maths_markscheme_layout`, pipeline
+`ib_maths_markscheme`). These schemes are running text, not tables: a question opens with
+"N.", parts with "(a)" and "(i)", mark codes (A1, (M1), R1, AG) sit at the right edge, a
+part ends with "[N marks]" ("[1 mark]", "[3marks]") and a question with "Total [N marks]" or
+"[Total: 28 marks]". Label columns differ between schemes (parts at x 42.6, 70.9, 78.6 or
+85.2; "7. (a)" and "(a) normals of" can be one span), so labels are taken by sequence: the
+next question number, the next letter, the next roman numeral; "(i)" after "(h)" is a
+sub-part unless the letter already has sub-parts. A "1." restarts the reading until the
+first question total, which passes over the numbered instructions (items 1–10 at the front).
+A part total shared by sub-parts ("(a) (i) … (ii) … [5 marks]") goes to the last of them,
+as the question paper extraction does, and every entry of the group records
+`rules.shared_total`. Marking printed before a part's sub-parts (AI HL P2 M21 2(b), 7(b))
+stays a part-level entry in the group. Parts still open at the question total take what it
+leaves, which also gives a question without parts its marks. Each question's part marks are
+checked against its total.
+
+**Checks.** CLI reading, every entry labelled, no issues; label comparison with the
+extracted papers:
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| AA SL P1 M21 TZ1 | 28 | 80 | 28 of 28 leaf parts |
+| AI HL P2 M21 TZ1 | 45 | 110 | 43 of 43 leaves, 2 part-level groups |
+| AA HL P2 N23 TZ2 | 37 | 110 | 37 of 37 |
+| AI HL P3 N23 | 27 | 55 | 25 leaves; 1(a)(i), 2(a)(i) missing from the paper reading |
+| AA HL P1 M25 TZ1 | 33 | 110 | 33 of 33 |
+| AI SL P2 M25 TZ2 | 41 | 80 | 41 of 41 |
+| AA HL P3 M25 TZ3 | 20 | 55 | 20 of 20 |
+
+Every mark the paper reading has agrees with the scheme. Browser intake on a scratch library
+imported AA HL P1 M25 and AI SL P2 M25 with their markschemes: 33/33 and 41/41 linked;
+integrity and foreign keys clean. A Cambridge scheme (9702 m24 ms 12) reads as before.
+
+**Found in the paper readings** (`ib/written`, not changed here).
+- Questions without parts get no marks: their only mark is "[Maximum mark: N]", which
+  `boards/ib/written.js` drops as furniture (AA HL P1 M25 reads 87 of 110).
+- AI HL P3 N23: a "(i)" label followed by a built-up formula is lost, so 1(a)(i) and 2(a)(i)
+  merge into their stems.
+
+**Known limits.**
+- Built-up formulas in the answers read as fragments on separate lines; "Note:" lines,
+  METHOD alternatives and mark codes stay in the answer text in printed order.
+- Pre-2021 Mathematics (Mathematical studies, Mathematics SL/HL) and Further mathematics
+  are not routed. Maintenance does not re-read IB schemes.
