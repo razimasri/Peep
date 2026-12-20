@@ -83,9 +83,9 @@ general document editing is provided.
 
 Select a branch label to browse all its questions. The chevron opens or closes its
 children independently. In the tree, arrow keys move focus and expand or collapse
-branches. Enter or Space selects the focused scope. Breadcrumbs at the top of the
-Questions box move up that scope; in a narrow box the crumbs shorten and the row
-scrolls sideways. While the Questions box is closed the scope shows only in the tree.
+branches. Enter or Space selects the focused scope. Breadcrumbs beside the
+Questions title move up that scope; in a narrow window the crumbs shorten and the row
+scrolls sideways.
 Search uses the current branch unless **Search entire library** is checked. The results
 show the source, question number, available marks, and an excerpt of stored text.
 The lines button in the Questions header switches to compact one-line rows, where the

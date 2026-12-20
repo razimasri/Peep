@@ -302,7 +302,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
       }
       return li;
     }));
-    // In a narrow box the crumbs scroll sideways; keep the current one in view.
+    // In a narrow window the crumbs scroll sideways; keep the current one in view.
     scopeNav.scrollLeft = scopeNav.scrollWidth;
   }
 

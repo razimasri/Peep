@@ -59,6 +59,7 @@
         <section id="questions" class="work-view" data-workspace-view="questions" aria-labelledby="questions-title">
           <header class="view-heading">
             <h1 id="questions-title" tabindex="-1">Questions</h1>
+            <nav id="question-navigation" class="question-scope" aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
             <span id="question-count" class="muted" role="status"></span>
             <button type="button" id="layout-menu" hidden>Boxes</button>
           </header>
@@ -85,7 +86,6 @@
                 <button type="button" id="question-density" class="dock-control" aria-pressed="false" aria-label="Compact rows" title="Compact rows"><svg class="icon" data-icon="density" aria-hidden="true"></svg></button>
               </div>
               <div class="question-search-tools">
-                <nav id="question-navigation" class="question-scope" aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
                 <label class="visually-hidden" for="question-search">Search questions</label>
                 <input id="question-search" type="search" placeholder="Search within this scope">
                 <div class="question-list-options">

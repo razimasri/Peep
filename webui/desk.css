@@ -311,10 +311,11 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .section-key th { padding: 0 .8rem; font-weight: 700; text-align: center; }
 .section-key td { padding: .1rem .8rem; max-width: 7.5rem; text-align: center; vertical-align: top; }
 .result-snippet { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: .86rem; line-height: 1.3; margin-top: .2rem; }
-/* Questions box: scope breadcrumbs on one line (crumbs shorten, then the row
-   scrolls sideways), list options, and the compact one-line row. */
-.question-scope { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-#question-breadcrumbs { display: flex; align-items: center; gap: .15rem; margin: 0; padding: 0; list-style: none; font-size: .82rem; white-space: nowrap; }
+/* Scope breadcrumbs sit in the Questions heading beside the title, on one line
+   (crumbs shorten, then the row scrolls sideways). Then the Questions box's
+   list options and compact one-line row. */
+.question-scope { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+#question-breadcrumbs { display: flex; align-items: center; gap: .15rem; margin: 0; padding: 0; list-style: none; font-size: .9rem; white-space: nowrap; }
 #question-breadcrumbs li { display: flex; flex: 0 1 auto; align-items: center; gap: .15rem; min-width: 2.5rem; }
 #question-breadcrumbs li:last-child { flex-shrink: 0; min-width: 0; }
 #question-breadcrumbs li + li::before { content: "›"; color: var(--muted); }
@@ -836,6 +837,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .settings-row { grid-template-columns: 1fr; }
   .settings-row button { justify-self: start; }
   .view-heading { flex-wrap: wrap; }
+  .view-heading > .question-scope { order: 3; flex-basis: 100%; }
 }
 
 .question-semantic-table th { overflow-wrap: normal; }
