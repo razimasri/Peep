@@ -13,6 +13,8 @@ import { icon } from "./icons.js";
 
 export const MIN_WIDTH = 145;
 export const MIN_HEIGHT = 120;
+// The fill box's least share of its split; mirrors .dock-fill in desk.css.
+const FILL_SHARE = .3;
 const SIDES = { left: ["row", true], right: ["row", false], top: ["column", true], bottom: ["column", false] };
 const STEP = 16;
 const EDGE = 24;
@@ -148,6 +150,22 @@ export function validLayout(node, ids, seen = new Set()) {
     && node.children.every((child) => validLayout(child, ids, seen));
 }
 
+// A stored layout reduced to the boxes in ids (a box can be registered in one
+// mode and not another), repaired; null when nothing valid is left.
+export function pruneLayout(node, ids) {
+  const strip = (part) => {
+    if (!part || typeof part !== "object") return part;
+    if (part.type === "tabs") return Array.isArray(part.boxes) ? { ...part, boxes: part.boxes.filter((id) => ids.includes(id)) } : part;
+    return Array.isArray(part.children) ? { ...part, children: part.children.map(strip) } : part;
+  };
+  try {
+    const pruned = normalise(strip(node));
+    return validLayout(pruned, ids) ? pruned : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---- Rendering and interaction.
 
 const div = (className) => Object.assign(document.createElement("div"), { className });
@@ -203,10 +221,15 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   for (const box of boxes) decorate(box);
   render();
 
+  // A stored box that is not registered now is left out of what is shown; the
+  // stored layout keeps it until the user next changes or resizes the layout.
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
-      if (saved?.version === version && (saved.layout === null || validLayout(saved.layout, ids))) return saved.layout;
+      if (saved?.version === version) {
+        const pruned = saved.layout === null ? null : pruneLayout(saved.layout, ids);
+        if (saved.layout === null || pruned) return pruned;
+      }
     } catch {}
     return structuredClone(layout);
   }
@@ -390,13 +413,23 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     handle.setAttribute("aria-label", `Resize ${titles(node.children[index])} and ${titles(node.children[index + 1])}`);
     handle.setAttribute("aria-valuemin", min);
     const measure = () => node.children.map((child) => elements.get(child).getBoundingClientRect()[axis]);
-    const describe = () => {
-      const sizes = measure();
-      handle.setAttribute("aria-valuenow", Math.round(sizes[index]));
-      handle.setAttribute("aria-valuemax", Math.round(sizes[index] + sizes[index + 1] - min));
+    // The least sizes of the two sides, as desk.css holds them: the fill box
+    // keeps FILL_SHARE of the split.
+    const floors = () => {
+      const filled = node.children.findIndex((child) => boxesIn(child).includes(fill));
+      const share = FILL_SHARE * elements.get(node).getBoundingClientRect()[axis];
+      return [index, index + 1].map((at) => (at === filled ? Math.max(min, share) : min));
     };
+    const describe = () => {
+      const sizes = measure(), [least, other] = floors();
+      handle.setAttribute("aria-valuemin", Math.round(least));
+      handle.setAttribute("aria-valuenow", Math.round(sizes[index]));
+      handle.setAttribute("aria-valuemax", Math.round(sizes[index] + sizes[index + 1] - other));
+    };
+    // Never steps against delta, and never shrinks a side at or below its least size.
     const resize = (start, delta) => {
-      const step = Math.max(min - start[index], Math.min(start[index + 1] - min, delta));
+      const [least, other] = floors();
+      const step = Math.max(Math.min(0, least - start[index]), Math.min(Math.max(0, start[index + 1] - other), delta));
       const sizes = [...start];
       sizes[index] += step;
       sizes[index + 1] -= step;
@@ -559,6 +592,9 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     const swallow = (click) => { click.stopPropagation(); click.preventDefault(); };
     const move = (moveEvent) => {
       if (moveEvent.pointerId !== pointer) return;
+      // Released where no pointerup reached us (outside the window): a touch or
+      // pen in contact, like a held mouse button, reports button 1 down.
+      if (!(moveEvent.buttons & 1)) { stop(); return; }
       if (!preview) {
         if (Math.hypot(moveEvent.clientX - origin[0], moveEvent.clientY - origin[1]) < DRAG_START) return;
         menu.hide();
@@ -589,28 +625,28 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
       key.stopPropagation();
       stop();
     };
+    // Every way out of the drag passes here (a drop is applied after it); it
+    // leaves the layout alone and is safe to call twice.
+    const listeners = [["pointermove", move], ["pointerup", finish], ["pointercancel", finish], ["keydown", cancel, true], ["blur", stop]];
     function stop() {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", finish);
-      removeEventListener("pointercancel", finish);
-      removeEventListener("keydown", cancel, true);
+      for (const [type, listener, capture] of listeners) removeEventListener(type, listener, capture);
       if (!preview) return;
       preview.remove();
+      preview = null;
       root.classList.remove("dock-dragging");
       // The click that ends a drag is not a press of the header or tab.
       addEventListener("click", swallow, true);
       setTimeout(() => removeEventListener("click", swallow, true));
     }
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", finish);
-    addEventListener("pointercancel", finish);
-    addEventListener("keydown", cancel, true);
+    for (const [type, listener, capture] of listeners) addEventListener(type, listener, capture);
   }
 
-  // Replaces the whole arrangement; false when the tree is not a valid layout of these boxes.
+  // Replaces the whole arrangement, leaving out boxes that are not registered;
+  // false when nothing valid is left.
   function apply(next) {
-    if (!validLayout(next, ids)) return false;
-    tree = structuredClone(next);
+    const pruned = pruneLayout(next, ids);
+    if (!pruned) return false;
+    tree = pruned;
     render();
     save();
     return true;

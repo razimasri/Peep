@@ -188,12 +188,15 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .dock-column { flex-direction: column; }
 .dock-row > :not(.workspace-resizer) { min-width: 145px; min-height: 0; }
 .dock-column > :not(.workspace-resizer) { min-height: 120px; min-width: 0; }
+/* 30% is FILL_SHARE in dock.js, which clamps the splitters to it. */
 .dock-row > .dock-fill { min-width: max(145px, 30%); }
 .dock-column > .dock-fill { min-height: max(120px, 30%); }
 .dock-group { display: flex; flex: 1 1 0px; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .dock-group > * { flex: 1 1 0px; min-width: 0; min-height: 0; }
 .dock-empty { margin: auto; padding: 1rem; }
 [data-dock-header] { cursor: grab; user-select: none; }
+/* A finger on a header or tab drags the box rather than panning the page. */
+[data-dock-header], .dock-tab { touch-action: none; }
 .dock-dragging, .dock-dragging * { cursor: grabbing !important; user-select: none; }
 .dock-preview { position: absolute; z-index: 3; pointer-events: none; border: 2px solid var(--orange); border-radius: var(--radius); background: color-mix(in srgb, var(--accent-wash) 70%, transparent); }
 .workspace-resizer { flex: 0 0 6px; background: var(--canvas); border-inline: 1px solid var(--line); cursor: col-resize; touch-action: none; }
@@ -824,6 +827,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   /* Docking is off: boxes stack in layout order. */
   .question-workbench, .dock-split, .dock-group { display: block; height: auto; }
   [data-dock-header] { cursor: auto; }
+  [data-dock-header], .dock-tab { touch-action: auto; }
   .workspace-resizer { display: none; }
   .question-explorer, .question-index { border-bottom: 1px solid var(--line); }
   .question-explorer .virtual-scroll { flex: none; height: 11rem; }
