@@ -3,7 +3,7 @@ import { editBounds } from "./debug-bounds.js";
 import { mathsReassignment } from "./maths-reassignment.js";
 import { explodeView } from "./debug-explode.js";
 import { svgLiteEditor, svgParts } from "./debug-svg.js";
-import { mathElement } from "./math.js";
+import { mathElement, mathRendered } from "./math.js";
 import { svgPreview } from "./debug-svg.js";
 import { button, digest, element } from "./ui.js";
 import { registrationMarks } from "./whiskers/geometry.js";
@@ -21,11 +21,11 @@ const roleSets = {
   question_paper: {
     roles: [
       ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
-      ["table","Table"], ["figure","Picture"], ["choice_marker","Choice letter (A, B…)"],
+      ["table","Table"], ["figure","Picture"], ["graph_sketch","Graph: sketch (small axes, no grid)"], ["graph_full","Graph: full (plotted on a grid)"], ["choice_marker","Choice letter (A, B…)"],
       ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
       ["image","Image"], ["path","Drawn line"], ["other","Something else"],
     ],
-    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table), table, figure, choice_marker, response_space, boilerplate, other.",
+    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table/graph), table, figure, graph_sketch (small sketched axes), graph_full (full graph on a grid: axes, scales, labels, plotted data), choice_marker, response_space, boilerplate, other.",
   },
   mark_scheme: {
     roles: [
@@ -719,9 +719,14 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     function refreshPreview() {
       const latex = input.value.trim();
       const rendered = latex && mathElement(latex, { display:true });
-      const valid = rendered && !rendered.classList.contains("math-unavailable");
-      preview.replaceChildren(valid ? rendered : element("p", latex ? "Could not preview this LaTeX." : "Enter LaTeX to preview the result."));
-      save.disabled = !valid;
+      preview.replaceChildren(rendered || element("p", "Enter LaTeX to preview the result."));
+      save.disabled = true;
+      // Typesetting is asynchronous; enable saving once the formula has typeset.
+      if (rendered) void mathRendered(rendered).then(valid => {
+        if (!rendered.isConnected) return;
+        if (!valid) preview.replaceChildren(element("p", "Could not preview this LaTeX."));
+        save.disabled = !valid;
+      });
     }
     input.oninput = refreshPreview;
     body.append(element("h2", "Merge as LaTeX"), list, label, preview, save, button("Cancel", () => dialog.close()));

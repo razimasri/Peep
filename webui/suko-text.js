@@ -1,5 +1,5 @@
-// Turns Suko's reply into DOM: LaTeX between $...$ or $$...$$ becomes MathML through the same
-// KaTeX renderer as the questions (mathElement); everything else is plain text with
+// Turns Suko's reply into DOM: LaTeX between $...$ or $$...$$ is typeset by the same
+// MathJax renderer as the questions (mathElement); everything else is plain text with
 // paragraphs, simple lists, **bold** and `code`. Nothing is inserted as HTML.
 import { mathElement } from "./math.js";
 

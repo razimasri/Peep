@@ -1,6 +1,7 @@
 import { element } from "./ui.js";
 import { appendBlockRuns } from "./question-typography.js";
 import { samePage, singleRegion } from './spatial.js';
+import { mathSettled } from "./math.js";
 
 // Figure labels remain semantic choices, but their visible content is already
 // composed into the figure. Keep partially represented choices in the list.
@@ -242,6 +243,8 @@ export function compositeFigure(block, parent, blocks, image, current) {
   };
   fitLabels();
   void document.fonts.ready.then(fitLabels);
+  // Formulas typeset asynchronously; fit again once they have their size.
+  void mathSettled().then(fitLabels);
   void image(block.asset).then(url => {
     if (!current()) return;
     if (url) { artwork.setAttribute("href",url); status.remove(); }

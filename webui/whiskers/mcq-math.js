@@ -509,9 +509,11 @@ function reactionLatex(line) {
     .trim() + "}";
 }
 // A chemical equation in text with Unicode scripts: species (coefficient,
-// symbols, subscripts, charge, state) joined by + and at least one arrow.
+// symbols, subscripts, charge, state) or electrons (2e⁻) joined by + and at
+// least one arrow. A stray space can precede the charge or state where the
+// source draws a letter in another font (the italic l of Al).
 const species =
-  "(?:\\d+[ \\u2009\\u200a]?)?(?:[A-Z][a-z]?[₀-₉]*|\\((?:[A-Z][a-z]?[₀-₉]*)+\\)[₀-₉]*)+(?: ?[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:aq|s|l|g)\\))?";
+  "(?:\\d+[ \\u2009\\u200a]?)?(?:(?:[A-Z][a-z]?[₀-₉]*|\\((?:[A-Z][a-z]?[₀-₉]*)+\\)[₀-₉]*)+(?: ?[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?: ?\\((?:aq|s|l|g)\\))?|e⁻)";
 const equationPattern = new RegExp(
   "(?<![\\p{L}\\p{N}])" + species + "(?:\\s*[+→⇌]\\s*" + species + ")+(?![\\p{L}\\p{N}])",
   "gu",
@@ -858,8 +860,11 @@ export function mcqExpressions(layout, lines, raw, paths) {
           algebra[4],
       ]);
     else if (
-      text.includes("→") &&
-      Array.from(text).some((char) => subscripts.includes(char))
+      (text.includes("→") &&
+        Array.from(text).some((char) => subscripts.includes(char))) ||
+      // A line that is wholly an equation of charged species and electrons,
+      // without subscripts: Al⁺(g) → Al³⁺(g) + 2e⁻.
+      chemicalEquation(text)?.text === text.trim()
     )
       matches.push([0, Array.from(text).length, reactionLatex(line)]);
     else if (

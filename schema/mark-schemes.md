@@ -2,14 +2,25 @@
 
 ## Status
 
-**v0.1 capture (18 December 2026).** Whiskers reads mark schemes with the
-geometry-first `scheme_layout` component (`webui/whiskers/scheme-layout.js`,
-entry point `readScheme` in `mark-scheme.js`). Output is a schema 2 capture
-returned by `reconstruct` (CLI and browser kernel) and shown in the debugger.
-It is **not yet stored or published**: `extract` still refuses schemes, intake
-and maintenance hold them, and there is no JS alignment. Existing banks may hold
-Python-captured schemes and alignments; they stay readable, with unknown
-provenance, and their papers are withheld from automatic re-extraction.
+**v0.1 capture (18 December 2026); stored from 19 December.** Whiskers reads mark
+schemes with the geometry-first `scheme_layout` component
+(`webui/whiskers/scheme-layout.js`, entry point `readScheme` in
+`mark-scheme.js`). The library stores them through two explicit actions, not
+intake (which still holds schemes): the Mark scheme tab's **find and import**
+(magnifier) and **Extract answers** (re-extract). Both run the capture,
+save the original in the repository and one `whiskers-js-scheme` extraction run
+with a `mark_scheme` and one `mark_entry` per printed group (answer keys and
+written groups, points in `rules_json`), and propose `part_mark_entry` links by
+label (`1(b)(i)` → question 1, part `b/i`) in `whiskers/scheme-links.js`.
+Re-extracting a scheme replaces only that importer's earlier reading, and is
+refused once a person has approved or rejected one of its links. Question-paper
+re-extraction prunes those proposed links with the old reading and relinks by
+label after activation; other engines' scheme runs, alignment records and
+reviewed links still hold re-extraction. Answer-key runs succeed when every key
+links; written runs are `needs_review` (scoring logic not interpreted). There is
+no full alignment yet. Existing banks may hold Python-captured schemes and
+alignments; they stay readable, with unknown provenance, and their papers are
+withheld from automatic re-extraction.
 
 ## One reader, three marking models (not one schema per qualification)
 

@@ -30,12 +30,21 @@ function hangingLabel(block) {
   const spans = (block.source_spans ?? []).filter(span => /\S/.test(span.text ?? "") && span.bbox?.length === 4);
   const label = spans[0]?.text.trim();
   if (!label || !/^(?:\d{1,2}|[A-Za-z]|\(?[a-z]{1,4}\)|\(?\d{1,2}\)|[ivx]{1,4})\.?$/.test(label) || spans.length < 2) return null;
-  const rest = spans.slice(1), end = spans[0].bbox[2], indent = rest[0].bbox[0];
-  const height = spans[0].bbox[3] - spans[0].bbox[1];
+  const end = spans[0].bbox[2], height = spans[0].bbox[3] - spans[0].bbox[1];
+  // Stored spans are not always in reading order (a line's first fragment can
+  // come last), so group them into lines by vertical overlap and take each
+  // line's start from its leftmost span.
+  const lines = [];
+  for (const { bbox: [left, top, , bottom] } of spans.slice(1)) {
+    const line = lines.find(line => Math.min(bottom, line.bottom) - Math.max(top, line.top) > (bottom - top) * .3);
+    if (!line) lines.push({ left, top, bottom });
+    else Object.assign(line, { left: Math.min(line.left, left), top: Math.min(line.top, top), bottom: Math.max(line.bottom, bottom) });
+  }
+  lines.sort((a, b) => a.top - b.top);
+  const indent = lines[0].left;
   if (indent - end < height * .4) return null;
   // Every later line begins at the text indent, not back under the label.
-  const lineStarts = rest.filter((span, i) => i && span.bbox[1] > rest[i-1].bbox[3] - height * .3);
-  if (lineStarts.some(span => Math.abs(span.bbox[0] - indent) > height * .35)) return null;
+  if (lines.some(line => Math.abs(line.left - indent) > height * .35)) return null;
   const [head, ...tail] = block.runs;
   const prefix = head?.text?.match(/^\s*(\S+)\s*/);
   if (!prefix || prefix[1] !== label) return null;

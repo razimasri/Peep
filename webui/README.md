@@ -92,8 +92,9 @@ and use the left and right arrows. Explorer and materials can be collapsed.
 The question preview starts with the syllabus catalogue font when available; otherwise
 extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
 switch in the top-right corner selects serif, automatic or sans serif. The choice stays in effect while browsing in the tab, and leaves the
-rest of the interface unchanged. Serif text uses STIX Two Text, mathematics uses
-STIX Two Math, and programming and pseudocode use Nimbus Mono PS. Automatic
+rest of the interface unchanged. Serif text uses STIX Two Text and programming and
+pseudocode use Nimbus Mono PS. Mathematics is typeset by MathJax 4 as SVG, with its
+STIX2 maths font beside serif text and its Fira maths font beside sans-serif text. Automatic
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
 

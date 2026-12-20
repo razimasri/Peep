@@ -188,11 +188,36 @@ export function graphicBlocks(bounds, paths, images, markers, regular) {
     }
     return groups;
   };
+  const figures = [];
+  // Letters stacked in one column beside a single connected drawing that runs
+  // through three or more of their rows are its labels (parts of one diagram
+  // named A to D), not separate answer drawings: keep the drawing whole.
+  const column =
+    slots.length > 3 &&
+    slots.slice(1).every(([, slot]) => slot[0] === bounds[0] && slot[2] === bounds[2]);
+  if (column) {
+    for (const group of nearbyGroups(paths.flatMap(optionStrokeBoxes), 3)) {
+      const rows = new Set(
+        group.members
+          .map((box) => slots.find(([, slot]) => holds(slot, box))?.[0])
+          .filter(Boolean),
+      );
+      if (rows.size < 3) continue;
+      const inside = (box) => within(group.box, box, 1.25);
+      paths = paths.filter((path) => !inside(pathBounds(path)));
+      const localImages = images.filter((image) => inside(image.bbox));
+      images = images.filter((image) => !inside(image.bbox));
+      const [x0, y0, x1, y1] = group.box;
+      figures.push({
+        ...block([x0 - 1.25, y0 - 1.25, x1 + 1.25, y1 + 1.25], null, localImages),
+        labelled: true,
+      });
+    }
+  }
   const groups = {
     stem: pieces(paths.map(pathBounds)),
     choice: pieces(paths.flatMap(optionStrokeBoxes)),
   };
-  const figures = [];
   for (const [choice, slot] of slots) {
     const localImages = images.filter((image) => within(slot, image.bbox));
     const owned = groups[choice ? "choice" : "stem"].filter((group) => group.whole && holds(slot, group.box));

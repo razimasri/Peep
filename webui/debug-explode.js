@@ -1,4 +1,5 @@
 import { button, element } from "./ui.js";
+import { mathRendered } from "./math.js";
 
 // Exploded view: the scope's children float as bare vector ink in one page frame.
 // Groups start pushed outward from the scope's centre. Pieces and groups can be
@@ -13,7 +14,7 @@ import { button, element } from "./ui.js";
 // mixed group shows each kind. Right-click the name to retype the whole group,
 // or right-click a piece to retype just that piece (people group messily).
 const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
-  choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
+  graph_sketch:"⟋", graph_full:"▦", choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
   roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name,
   latexOf = () => "", mathElement = null, svgOf = () => null, svgPreview = null }) {
@@ -123,9 +124,14 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const refresh = () => {
       const latex = input.value.trim(), shown = latex && mathElement(latex, { display: true });
       if (flag.checked && latex && !/\\ce\{/.test(latex)) shown && shown.setAttribute("title", "Shorthand: will be read as \\ce{" + latex + "}");
-      const valid = shown && !shown.classList.contains("math-unavailable");
-      preview.replaceChildren(valid ? shown : element("small", latex ? "Could not preview this LaTeX." : "Type LaTeX to see it."));
-      save.disabled = !valid;
+      preview.replaceChildren(shown || element("small", "Type LaTeX to see it."));
+      save.disabled = true;
+      // Typesetting is asynchronous; enable saving once the formula has typeset.
+      if (shown) void mathRendered(shown).then(valid => {
+        if (!shown.isConnected) return;
+        if (!valid) preview.replaceChildren(element("small", "Could not preview this LaTeX."));
+        save.disabled = !valid;
+      });
     };
     input.oninput = refresh;
     input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) save.click(); if (e.key === "Escape") menu.hidden = true; };

@@ -1,7 +1,8 @@
 // Physical quantities as mhchem \pu: a number (optionally × 10ⁿ, or a bare
 // power of ten) with its unit, marked as one quantity so a reader or an AI
 // knows the value and the unit, and a remixer knows what may change.
-// \pu{7.2E-8 C} prints 7.2 × 10⁻⁸ C (capital E gives ×); µ is \mu. A bare
+// \pu{7.2E-8 C} prints 7.2 × 10⁻⁸ C (capital E gives ×); the micro prefix stays
+// the micro sign µ, printed upright (\mu would be the Greek variable). A bare
 // integer before a capital unit ("2 A") is ambiguous with a label; it is read
 // as a quantity, since option letters arrive as their own blocks. Digit
 // groups ("36 000") are one number, written without separators.
@@ -38,7 +39,7 @@ const bareUnit = new RegExp(
 const unitLatex = (unit) =>
   unit
     .replace(/ ?\/ ?/g, "/")
-    .replace(/[µμ]/g, "\\mu ")
+    .replace(/μ/g, "µ")
     .replace(new RegExp("[" + superscripts + "]+", "g"), plain);
 
 // [start, end, latex] in code points for each quantity in text.

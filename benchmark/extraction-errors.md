@@ -638,8 +638,29 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   then Q10, Q12, Q13 and Q25 (now "⁴⁰₁₈Ar and ⁴⁰₂₀Ca") as intended, nothing else.
 - **Change:** `mcq-layout.js`, `mcq-math.js` (row pieces keep scripts),
   `kernel.js`; `mcq_layout` 4 → 5, `mcq_notation` 3 → 4.
-- **Not done:** Q8 choices not recognised as choices. Quantities: see
-  "Quantities as \pu notation".
+- **Not done:** Quantities: see "Quantities as \pu notation". Q8 choices: see
+  "Unit after a superscript keyed to the next choice".
+
+### Unit after a superscript keyed to the next choice
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; choice keying
+- **Source:** Cambridge 8780_w11_qp_1 Q8 (debugger intent, run 868)
+- **Symptom:** "7.2 × 10⁻⁸" in choice A, its unit "C" in choice B; B's "C" in
+  choice C. Neither became a quantity.
+- **Cause:** MuPDF ends the line after the superscript, and `choiceFor` keys each
+  line to the nearest letter centre; the trailing unit is nearer the next
+  letter, so the existing superscript row join (same choice only) refused it.
+- **General rule:** text on the line of a row of choice letters reads after its
+  letter: a piece lying wholly between one letter and the next belongs to the
+  letter on its left (`textChoiceFor`). Text off the letter line (letters
+  centred over pictures, Q2) keeps the nearest letter.
+- **Not taken from the intent:** combining the letter into the choice text. The
+  letter stays the choice marker; the debugger groups it with its choice.
+- **Scope checked:** CLI on 8780_w11_qp_1: only Q8 changed, to
+  `\pu{7.2E-8 C}` and `\pu{1.4E-7 C}`; 8024_s16_qp_1 and 8024_s17_qp_1 unchanged.
+  PDF.js adapter not checked.
+- **Change:** `mcq-boundaries.js`, `mcq-layout.js`; `mcq_layout` 8 → 9.
 
 ### Roman numerals that open a question nested under "(i)"
 
@@ -810,6 +831,288 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   (within written_artwork 3 → 4).
 - **Not verified:** text and image-mask clips (treated as the outer clip area).
 
+### Dotted-particle choice figures cut, shared or dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; artwork slots
+- **Source:** Cambridge 8780_w13_qp_1 Q5 (user report: "special images")
+- **Symptom:** each choice is a row of tiny filled ellipses (air particles).
+  Slots start 3 pt above each choice letter and artwork was clipped to its
+  slot, so wave A's crests went to the stem graph and wave B's crests to A.
+  Rows C and D (5 pt tall) fell under the 7 pt minimum and vanished.
+- **General rule:** `graphicBlocks` (`mcq-graphics.js`) groups artwork pieces
+  within 3 pt of each other. A group with at least 80% of its choice-slot
+  pieces in one slot belongs whole, unclipped, to the slot holding its
+  centre. A group spread over several choices (touching drawings) is still
+  split at the slot edges as before. A figure under 7 pt tall is kept when it
+  is three or more marks (a row of dots), not one rule.
+- **Scope checked:** CLI on 8780_w11_qp_1, 8780_w12_qp_1, 8780_w13_qp_1
+  against a fresh baseline: w11 and w12 unchanged; w13 Q5 graph, A–D correct;
+  w13 Q20's arrows then became a figure; see the next entry. Diagnostics
+  unchanged.
+- **Change:** `mcq-graphics.js`; mcq_layout 12 → 13.
+
+### Ionisation equations split into text and pieces of notation
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ notation; chemistry
+- **Source:** Cambridge 8780_w13_qp_1 Q12 (user paste)
+- **Symptom:** "Al⁺(g) → Al³⁺(g) + 2e⁻" became "Al ⁺(g) → $\ce{Al^{3+}(g)}$ +
+  2e⁻". A whole choice line was notation only when it had subscripts, so these
+  charge-only equations went to the piecewise matcher: electrons are not
+  formulas, and the space page text puts after the italic l of Al (another
+  font, 1.6 pt gap) split "Al ⁺(g)" and "Al (g)".
+- **General rule:** the equation species pattern also takes electrons (2e⁻)
+  and a space before a charge or state symbol. A choice line that is wholly
+  such an equation goes to `reactionLatex`, like a line with subscripts.
+- **Result:** `\ce{Al^{+}(g) -> Al^{3+}(g) + 2e^{-}}`, `\ce{Al(g) -> Al^{3+}(g) + 3e^{-}}`.
+- **Scope checked:** CLI on 8780_w11_qp_1 and w13: only the four w13 Q12
+  choices changed. Written papers not checked (written notation unchanged).
+- **Change:** `mcq-math.js`; mcq_notation 19 → 20.
+
+### Reaction with bold coefficients and a printed blank; "+" read as a charge
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ notation; chemistry
+- **Source:** Cambridge 8780_w12_qp_1 Q17 (user paste and intent: the blank is
+  a response space within the notation)
+- **Symptom:** "**a**P₄O₁₀ + **b**CaO → **c**____" became
+  `\ce{aP4O10+bCaO -> c____…}`: the bold unknown coefficients fused into the
+  formulas, the blank's underscores went to mhchem as subscripts, and
+  "P4O10+" rendered as the ion P₄O₁₀⁺. `reactionLatex` trimmed every fragment,
+  so every "+" lost its spaces: "TiO2+ 2Cl2+" (w12 Q18), "N2+ O2" (w12 Q19),
+  "HCl+ NH3" (w11 Q30) all rendered as ions.
+- **General rule:** `reactionLatex` keeps a fragment's edge spaces where it or
+  its neighbour is an operator (+ → ⇌ ⇋ ← =), and writes a bold lone letter as
+  `$\mathbf{a}$`. `mhchemSource` writes a run of three or more underscores as
+  a blank, `$\underline{\hspace{…em}}$` (0.3 em per underscore).
+- **Result:** `\ce{$\mathbf{a}$P4O10 + $\mathbf{b}$CaO -> $\mathbf{c}$$\underline{\hspace{6em}}$}`
+  (KaTeX: coefficients bold, P₄O₁₀ and CaO intact, blank underlined).
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: only spacing at "+" in
+  w11 Q30, w12 Q18, Q19, w13 Q27, and w12 Q17. Diagnostics unchanged.
+- **Change:** `mcq-math.js`, `chemistry.js`; mcq_notation 17 → 18,
+  written_notation 12 → 13.
+- **Not done:** the prose "a, b and c" stay bold text (bold capitals such as
+  "reagent **P**" are names, not variables, so bold letters are not taken as
+  variables in prose); the blank is not linked as a response space.
+
+### Script-less ΔH and signed quantities outside notation
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ notation; quantities
+- **Source:** Cambridge 8780_w12_qp_1 Q16 (user intent: combine the reaction
+  and "∆H = +96 kJ mol⁻¹")
+- **Symptom:** "∆H = +96 kJ mol⁻¹" stayed text with only the quantity as `\pu`
+  (whole-line notation needed scripts), so the reaction-plus-ΔH combine never
+  saw it. A plus sign stayed outside `\pu` ("+$\pu{242 kJ mol-1}$",
+  "= +\ \pu{2 kJ mol-1}"). In the stem, "∆$H_{\text{f}}$" left ∆ outside.
+- **General rule:** `quantities.js` takes an attached + as a sign, like −.
+  `mcq-math.js`: a script-less head "Δ? letter =" before a closing quantity is
+  `\Delta H =`. `scripts.js` `scriptClusters`: a Δ/δ printed tight before the
+  symbol, in its own span, is part of the cluster.
+- **Result:** `\ce{Fe2O3(s) + 3H2(g) -> 2Fe(s) + 3H2O(g)} \qquad \Delta H =
+  \pu{+96 kJ mol-1}`; "… of $\ce{Fe2O3}$, $\Delta H_{\text{f}}$, is …".
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: w11 unchanged; w12 Q16,
+  Q29; w13 Q19 (signs into `\pu`). Diagnostics unchanged. Written papers not
+  rechecked (quantities are shared).
+- **Change:** `quantities.js`, `scripts.js`, `mcq-math.js`; mcq_notation
+  16 → 17, written_notation 11 → 12.
+
+### Stacked fractions taken as artwork; upright coefficient letters
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page text (glyph order); MCQ layout
+  (fraction bars, labels); MCQ notation
+- **Source:** Cambridge 8780_w12_qp_1 Q10 (user intent; "nR is upright n and
+  italic R")
+- **Symptom:** the circuit figure's box ran down over "Which expression gives
+  the ratio of V_out/V_in ?", whose fraction bar it took as artwork, so the
+  fraction's pieces and C's numerator became figure labels. C and D,
+  1/(n − 1) and 1/(n + 1), were scattered pieces: the numerators sat above the
+  choice row (stem), and ")" drawn before the "1" to its left read ")1".
+  "nR" was plain text; only R was a variable.
+- **General rule:**
+  - `mupdf-evidence.js`: a span drawn out of reading order is put left to
+    right (overprints, overlapping by more than half a glyph, keep theirs).
+  - `mcq-layout.js`: a short rule with a text line just above and just below
+    it is a fraction bar: not artwork, and neither side is a figure label. A
+    line above a bar takes the choice of the line below it.
+  - `mcq-math.js` `stackedFractions`: parts of several glyphs or blocks (with
+    their touching scripts) over and under a bar are one `\frac`, alone in a
+    choice or joined with the prose on the bar's row (never a choice letter).
+    Part LaTeX comes from `scriptLineLatex` (V_{\text{out}}).
+  - Variables (`variableMatches`): one upright lower-case letter printed tight
+    before an italic variable is its coefficient, `\mathrm{n}R` (not before an
+    italic l). Figure labels get variables too ("energy $E$", "$F$").
+- **Result:** "…resistances of $\mathrm{n}R$ and $R$…", "Which expression
+  gives the ratio of $\frac{V_{\text{out}}}{V_{\text{in}}}$?",
+  C `\frac{1}{(n-1)}`, D `\frac{1}{(n+1)}`.
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: w11 unchanged; w12 only
+  Q10; w13 Q14 and Q23 labels become variables. Diagnostics unchanged.
+- **Change:** `mupdf-evidence.js`, `mcq-layout.js`, `mcq-math.js`; page_text
+  5 → 6, mcq_layout 14 → 15, mcq_notation 15 → 16.
+- **Not done:** the n in the choices is printed upright in fonts with no
+  italic evidence either way, so fraction letters stay plain (italic) LaTeX;
+  only a letter in the body font is known to be upright.
+
+### Drawn radical in a fraction choice; italic variables in prose
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page evidence (glyphs, page text);
+  MCQ notation
+- **Source:** Cambridge 8780_w12_qp_1 Q4 (user export; "v and 2v and a in the
+  question should be variables, at the very least italicised")
+- **Symptom:** choice C, a/√2, became a figure with labels "a" and "2": the √
+  is drawn as strokes, and its rising stroke and overbar share one path with
+  the fraction bar. The stem's v, 2v and a, and choice D's a, were plain
+  upright text: their subset font (TT2D2o00) has no italic flag, an
+  ItalicAngle of 0, and Arial italic advances equal upright ones.
+- **General rule:**
+  - `readRadicals` (`radicals.js`): a stroked subpath rising steeply then
+    running flat, with up to two hook strokes chained from its foot, over ink
+    on one line, is "√" before that ink (marked `radical`). Its strokes leave
+    the artwork; a path keeps strokes that were not read (the fraction bar),
+    with its clip box narrowed to them. `standaloneFractions` accepts √ before
+    a letter or number: `\frac{a}{\sqrt{2}}`.
+  - `mathItalicFonts` (`mupdf-evidence.js`): a font, not bold, that prints only
+    lone letters, at least once inside a sentence set in another font, is the
+    paper's maths italic; its spans are flagged italic.
+  - `mcq-math.js`: an italic, non-bold lone letter in prose, not touching
+    another letter, is a variable (`$v$`), with a number printed tight before
+    it as its coefficient (`$2v$`). In `reactionLatex`, an italic letter
+    continuing a symbol (Cambridge's italic l in Cl, Al) is chemistry, not
+    `\mathit`.
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: w11 unchanged; w12 Q4
+  fixed, Q10 R and Q21 v become variables; w13 Q23 F becomes a variable;
+  diagnostics unchanged. Typography now marks italic l in Cl as italic, as
+  printed. Written papers not rechecked (their variables use the same italic
+  flag and will change).
+- **Change:** `radicals.js` (new), `mupdf-evidence.js`, `mcq-math.js`; glyphs
+  8 → 9, page_text 4 → 5, mcq_notation 14 → 15.
+- **Not done:** "nR" (Q10) prints n upright in the body font, so only R is a
+  variable; products of variables are not assembled. Radicands longer than
+  one letter or number are not written as `\sqrt` in fractions.
+
+### Drawn underlines read as a figure
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page evidence (glyphs); MCQ notation
+- **Source:** Cambridge 8780_w13_qp_1 Q27 (user report: figure EXCLUDE, rows
+  combined at stacked charges)
+- **Symptom:** "In which equations is the underlined substance acting as a
+  Brønsted-Lowry acid?" Each equation's first species is underlined by one
+  stroked path of four rules. The rules became a figure that claimed the four
+  equations as labels: the numbers merged as "1 2 3 4" and rows 3 and 4 stayed
+  split at their stacked charges. The underline, the question's key fact, was
+  lost.
+- **General rule:** `readUnderlines` (`underlines.js`, after the drawn-glyph
+  reader) reads a path whose every subpath is a horizontal rule (or a thin
+  filled bar) just below the baseline of a run of ink, starting and ending with
+  it. Ink directly beneath the rule makes it a fraction bar instead (w12 Q4,
+  Q10). Covered characters are marked `underline`; the path leaves the
+  artwork. In `mcq-math.js` an underlined species of a `\ce` equation is
+  written `{\underline{\ce{…}}}` (KaTeX mhchem keeps the chemistry only in
+  this form; `\underline{C2H5OH}` inside `\ce` loses the subscripts).
+- **Result:** `1 \ce{{\underline{\ce{C2H5OH}}} + O^{2-} -> C2H5O^{-}+ OH^{-}}`
+  and likewise 2–4.
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: only w13 Q27 changed;
+  diagnostics unchanged. Written papers not rechecked.
+- **Change:** `underlines.js` (new), `mupdf-evidence.js`, `mcq-math.js`;
+  glyphs 7 → 8, mcq_notation 13 → 14.
+- **Not done:** underlined prose (no typography flag yet; the rule is still
+  removed from artwork); underlines in the written route's notation.
+
+### Reaction scheme with drawn arrows and conditions
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** drawn glyphs; MCQ layout and notation
+- **Source:** Cambridge 8780_w13_qp_1 Q20 (user: "vectors entirely matching
+  glyphs should be dropped after a glyph check")
+- **Symptom:** "CH₃CHBrCH₃ —reagent P→ Q —Br₂(l)→ CH₃CHBrCH₂Br" had each arrow
+  drawn as a stroked shaft plus a filled head. The arrows were dropped (or,
+  after the dotted-figure change, became a figure) and the row split into five
+  blocks.
+- **General rule:** `filledArrows` (`glyph-identity.js`) pairs a straight
+  stroked shaft with one small filled head at one end as → or ←. Such a pair
+  is read only with text on both sides of it on its row, never as a figure's
+  leader pointing at one label (w11 Q1 "→ D" without this). Drawn arrows and
+  bonds take the line's main size, never script size, and get a space before
+  them when printed apart. In `mcq-layout.js`, row pieces meeting at an arrow
+  join across up to 0.8× the line height. In `mcq-math.js`, text stacked over
+  a drawn arrow of a `\ce` equation, within its width, becomes the arrow's
+  condition: words as one `{…}` group, formulas as chemistry.
+- **Result:** `\ce{CH3CHBrCH3 ->[{reagent P}] Q ->[Br2(l)] CH3CHBrCH2Br}`.
+- **Scope checked:** CLI on 8780_w11_qp_1, w12, w13: only w13 Q20 changed;
+  diagnostics unchanged. Written papers (the reader runs there too) not
+  rechecked.
+- **Change:** `glyph-identity.js`, `mcq-layout.js`, `mcq-math.js`; glyphs 6 → 7,
+  mcq_layout 13 → 14, mcq_notation 12 → 13.
+
+### Numbered statements split from their numbers
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; block assembly
+- **Source:** Cambridge 8780_w11_qp_1 Q29 (user report)
+- **Symptom:** statements 1–4 of multiple-completion questions were separate
+  blocks: the number alone, then the statement (text or a `\ce` equation).
+- **General rule:** `joinStatementNumbers` (`kernel.js`): a lone digit 1–9
+  block, aligned in a column with another such digit, joins the free block
+  that starts to its right on the same row (gap ≤ 3× its height, vertical
+  overlap > half). Formulas shift with the text.
+- **Scope checked:** CLI on 8780_w11_qp_1: only Q21–30 changed, each to four
+  "n statement" blocks; diagnostics unchanged.
+- **Change:** `kernel.js`; mcq_layout 11 → 12.
+
+### MCQ sections and the multiple-completion response key dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; sections
+- **Source:** Cambridge 8780_w11_qp_1 (user report); also checked 8780_w12_qp_1
+- **Symptom:** "Section A"/"Section B" headings and instructions were dropped
+  (lines above a page's first question fall outside every question box). Section
+  B's response key ("A 1, 2 and 3 only are correct" … "D 4 only is correct") was
+  lost, so Q21–30 had no choices ("incomplete choice markers").
+- **General rule:** `sectionPreamble` (`mcq-sections.js`) reads the lines above
+  a page's first question: a "Section X" heading opens a section; its
+  instructions follow; a key grid (the letters A–D alone on one row, cells
+  below by nearest column) is read as A–D texts. Questions belong to the latest
+  section. A question with no printed choices in a keyed section takes choices
+  A–D from the key. A key repeated at the top of later pages adds nothing.
+  Sections are stored as for written papers: a `paper_resource` (kind section)
+  linked to each question; the key sits in its text as one "A<tab>statement"
+  line per response, which the viewer (`sectionInstruction` in `app.js`) draws
+  as the printed table. A question whose choices are all empty and match the
+  key's letters shows that table in place of the empty choice list (user
+  decision for this construct, web UI only: stored choices stay empty, so an
+  exam builder or export lays out the key its own way).
+- **Scope checked:** CLI on 8780_w11_qp_1 and 8780_w12_qp_1 (Section A Q1–20,
+  Section B Q21–30, all with four choices; question text unchanged).
+- **Change:** `mcq-sections.js` (new), `kernel.js`, `records.js` (MCQ parts are
+  registered for section links), `app.js`, `index.html`, `desk.css`; mcq_layout 9 → 11.
+- **Not done:** the key is stored in the section's text, not as structured
+  choice text on each question; viewer and native export display not checked.
+
+### Structural formula split at drawn double bonds
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** glyphs (drawn bond); MCQ notation
+- **Source:** Cambridge 8780_w11_qp_1 Q20 (debugger intent, run 890)
+- **Symptom:** "CH₃CH" | "CHCH₂CH(CH₃)CH" | "C(CH₃)₂": the = bonds are
+  stroked pairs of bars, so the formula split into three text blocks.
+- **Expected:** `\ce{CH3CH=CHCH2CH(CH3)CH=C(CH3)2}`.
+- **General rule:** two or three equal, aligned, stacked stroked bars in a line
+  gap are a bond (= or ≡, `drawnArrow`). A row piece ending in a drawn bond joins
+  the next with no space (the thin space after it is the equation object's
+  padding; the same thin space before a unit is real, so width cannot decide).
+  `chemicalSpans` allows bonds between formula units (≡ → mhchem #) and now
+  also runs on MCQ text, so formulas in prose are `\ce` (SiO₂, NaBH₄, H₂SO₄, H⁺(aq)).
+- **Scope checked:** CLI on 8780_w11_qp_1 (Q20 plus formulas in Q11, Q12, Q13,
+  Q27, Q28, Q30, all correct) and 0625_s16_qp_41 (unchanged).
+- **Change:** `glyph-identity.js`, `chemistry.js`, `mcq-math.js` (glyphs 5 → 6,
+  mcq_notation 11 → 12, written_notation 10 → 11).
+- **Not done:** HC≡CH-style formulas of one-letter elements without subscripts
+  stay text (the detector favours precision); "AlCl₃" with an italic l is missed.
+
 ### Thermochemical equation: drawn arrow, raised o, split statement
 
 - **Status:** fixed, awaiting review
@@ -919,7 +1222,11 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   words, units and script letters (descriptors: the r of Mr) are upright
   `\text{}`. The fonts carry no italic flag, so this follows the convention,
   which matches the print here.
-- **Not done:** the stem's inline ΔH⦵c stays flat text; written-route labels
+- **Inline:** in MCQ prose a short token (with a letter) followed by letter or
+  symbol scripts is inline notation (`scriptClusters` in `scripts.js`): the stem
+  reads "combustion, $\Delta H^{\ominus}_{\text{c}}$, of" (mcq_notation 10 → 11).
+  Ordinals ("1st") stay text.
+- **Not done:** inline clusters in multi-line MCQ rows; written-route labels
   unchanged; the pdf.js provider does not read drawn glyphs; other papers not checked.
 
 ## Checking a change

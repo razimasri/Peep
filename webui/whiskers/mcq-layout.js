@@ -341,6 +341,9 @@ export function questionLayout(
         arrowheadOwner(box, local, available);
     }
     if (owner && markerLines.has(number) && regular) owner = null;
+    // A letter naming part of one labelled diagram belongs to that diagram.
+    if (markerLines.has(number))
+      owner = figures.find((figure) => figure.labelled && within(figure.box, box, height)) ?? owner;
     if (
       owner &&
       line.spans.some((span) => !span.text.trim()) &&

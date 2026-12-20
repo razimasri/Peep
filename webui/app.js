@@ -808,8 +808,8 @@ function inlineComputedStyles(source, copy) {
   const index = new Map(sources.map((node, i) => [node, i]));
   sources.forEach((node, i) => {
     const style = styles[i], parent = styles[index.get(node.parentElement)] ?? null, target = copies[i];
-    // MathML lays itself out; only the formula root carries the font choice.
-    if (node.namespaceURI === "http://www.w3.org/1998/Math/MathML" && node.localName !== "math") return;
+    // Typeset SVG is positioned by its own attributes; only its root needs layout.
+    if (node.namespaceURI === "http://www.w3.org/2000/svg" && node.localName !== "svg") return;
     const declarations = [];
     for (const name of COPY_INHERITED) {
       const value = style.getPropertyValue(name);
@@ -833,7 +833,10 @@ $("question-copy-html").addEventListener("click", async () => {
   if (!questionDetail?.detail?.parts?.length) return;
   try {
     const copy = source.cloneNode(true);
+    const overlays = [...copy.querySelectorAll(".math-source")];
     inlineComputedStyles(source, copy);
+    // The transparent LaTeX over each formula serves selection only.
+    overlays.forEach(overlay => overlay.remove());
     const asData = async url => {
       const blob = await (await fetch(url)).blob();
       return new Promise((resolve, reject) => {
@@ -846,9 +849,9 @@ $("question-copy-html").addEventListener("click", async () => {
     for (const img of copy.querySelectorAll("img[src^='blob:']")) img.src = await asData(img.src);
     for (const image of copy.querySelectorAll("image[href^='blob:']")) image.setAttribute("href", await asData(image.getAttribute("href")));
     copy.querySelectorAll("figcaption").forEach(caption => { if (/^Loading figure/.test(caption.textContent)) caption.remove(); });
-    // KaTeX's HTML layout needs its stylesheet; a paste keeps the MathML only.
-    copy.querySelectorAll(".katex-html").forEach(layout => layout.remove());
-    copy.querySelectorAll(".katex-mathml").forEach(wrapper => wrapper.replaceWith(...wrapper.childNodes));
+    // Formulas paste as their self-contained SVG. MathJax's hidden MathML copy
+    // is hidden only by its stylesheet, which a paste does not carry.
+    copy.querySelectorAll("mjx-assistive-mml").forEach(mathml => mathml.remove());
     // Plain text writes formulas as their LaTeX, as text selection copy does.
     const plain = source.cloneNode(true);
     plain.querySelectorAll(".math[data-latex]").forEach(formula => formula.replaceWith(
@@ -859,7 +862,15 @@ $("question-copy-html").addEventListener("click", async () => {
     const text = plain.innerText.trim();
     plain.remove();
     const wrapper = element("article");
-    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...copy.childNodes);
+    // The printed section heading and its response key belong to the question, so they travel with it.
+    const section = $("question-section");
+    const sectionCopy = [];
+    if (!section.hidden) {
+      const details = section.cloneNode(true);
+      details.open = true;
+      sectionCopy.push(details);
+    }
+    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...sectionCopy, ...copy.childNodes);
     const html = wrapper.outerHTML;
     await navigator.clipboard.write([new ClipboardItem({
       "text/html": new Blob([html], { type: "text/html" }),

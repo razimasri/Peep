@@ -1,5 +1,4 @@
 ﻿@import url("./fonts.css");
-@import url("./vendor/katex/katex.min.css");
 
 :root {
   --canvas: #f5f2ed;
@@ -430,29 +429,19 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 .math { font-size: 1em; }
-.math math { font-family: "STIX Two Math", math; }
-.math[data-math-font="sans-serif"] math,
-.math[data-math-font="sans-serif"] math :is(mi, mn, mtext) { font-family: var(--font); }
-/* Only variables setMathFont made upright; explicit \mathrm letters stay upright. */
-.math[data-math-font="sans-serif"] math mi[data-original-mathvariant=""][mathvariant="normal"] { font-style: italic; }
-/* Plain operators, digits and brackets follow the text font too; stretched
-   delimiters and large operators keep the math font that can draw them. */
-.math[data-math-font="sans-serif"] math mo[data-text-operator] { font-family: var(--font); }
-.math[data-math-font="sans-serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text,
-  .mord, .mbin, .mrel, .mopen, .mclose, .mpunct):not(.delimsizing, .delimcenter, .op-symbol, .mathbb, .mathcal, .mathfrak, .mathscr) { font-family: var(--font); }
-.math[data-math-font="serif"] .katex-html :is(.mathnormal, .mathit, .mathrm, .text) { font-family: "STIX Two Text", serif; }
-/* KaTeX's stylesheet enlarges formulas to 1.21em; match the surrounding text. */
-.math .katex { font-size: 1em; }
-/* overflow-x:auto makes the block scroll vertically too; scripts that rise a
-   few pixels above the line box must not produce scroll buttons. */
-.math-stretchy .katex-display { overflow-x: auto; overflow-y: hidden; padding-block: .3em; }
+/* Formulas are MathJax SVG (math.js), drawn the same in every browser. */
+.math mjx-container[jax="SVG"][display="true"] { margin: .5em 0; }
+/* Transparent LaTeX over each drawn line (math.js): selection highlights it
+   and copies it; the drawing itself is not selected, so it is tinted once. */
+.math mjx-container > svg { user-select: none; }
+.math-source { display: inline-block; overflow: hidden; white-space: pre; text-align: left; color: transparent; }
+.math-source::selection { color: transparent; background: color-mix(in srgb, Highlight 35%, transparent); }
 .math-unavailable { font-family: ui-monospace, Consolas, monospace; font-size: .93em; }
 .choice-list { list-style: none; padding: 0; margin-block: .65rem; }
 .choice-list li { display: grid; grid-template-columns: 1.65rem minmax(0, 1fr); align-items: baseline; gap: .45rem; padding: .2rem 0; }
 .choice-list p { margin: 0; }
 /* Keep display-style fractions beside their choice marker. */
-.choice-list .math > .katex > math[display="block"] { display: inline math; }
-.choice-list .katex-display > .katex { text-align: start; }
+.choice-list .math mjx-container[jax="SVG"][display="true"] { display: inline-block; margin: 0; text-align: start; }
 .choice-label { text-align: center; font-weight: 600; }
 .choice-list li:has(> div > figure) { align-items: center; }
 .choice-list > li > div > figure > :is(img, svg) { margin-inline: 0 auto; }
