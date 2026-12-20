@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 2;
+export const IB_IDENTIFICATION_REVISION = 3;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 export const subjects = {
@@ -57,13 +57,17 @@ export function isIbLicencePage(text) {
     !/^\s*(?:Higher|Standard) level\b/m.test(text)
   );
 }
+// The dash of a document number is sometimes a glyph without a mapping, read as
+// one to three arbitrary characters: "2224�œ�6002M" (MuPDF), "2224ௗ±ௗ6002M"
+// (PDF.js). Never digits, spaces or Latin letters ("2024 May 2024" is a date).
+const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
 // Markscheme covers name no publisher; their IB reference or document number does.
 export function hasIbEvidence(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*Markscheme\s*$/m.test(text) && /\b[28]\d{3} ?[–-] ?\d{4}M\b/.test(flat))
+    (/^\s*Markscheme\s*$/m.test(text) && new RegExp("\\b[28]\\d{3}" + numberDash + "\\d{4}M\\b").test(flat))
   );
 }
 
@@ -158,7 +162,7 @@ export function parseIbCover(text) {
     result.timezone = zone(reference[7]);
   }
   // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M.
-  const number = digits.match(/\b([28]\d(\d{2})) ?[–-] ?(\d{4})(M?)\b/);
+  const number = digits.match(new RegExp("\\b([28]\\d(\\d{2}))" + numberDash + "(\\d{4})(M?)\\b"));
   if (number) {
     result.document_number = number[1] + " – " + number[3] + number[4];
     result.number_claims = {
@@ -200,6 +204,13 @@ export function identifyIbDocument(filename, text) {
   if (claims) {
     if (claims.language !== "English")
       issues.push("Only English IB documents are supported yet.");
+    // A 2025 Paper 1B markscheme cover prints only "Paper 1": the filename's
+    // 1A or 1B is the more specific claim.
+    if (printed.type === "ms" && claims.paper && printed.paper && claims.paper === printed.paper + claims.paper.slice(-1) &&
+        /[AB]$/.test(claims.paper)) {
+      printed.paper = claims.paper;
+      printed.paper_evidence = "filename";
+    }
     for (const field of ["syllabus", "type", "paper"]) {
       const value = claims[field];
       if (value !== null && JSON.stringify(value) !== "[]" &&

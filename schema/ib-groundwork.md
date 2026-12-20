@@ -125,7 +125,11 @@ Each stage starts only on request, after Cambridge work allows.
    `ib_written`) drops the licence and cover pages and IB furniture, reads "1." question
    numbers, unmapped answer lines and the deeper part margin, then hands each page to the
    shared written layout. Known limits are in the development log, session 4.
-5. **Markschemes.** An IB template and alignment.
+5. **Markschemes (written science schemes built 2026-12-20).** Biology, Chemistry and
+   Physics markschemes other than Paper 1 / 1A route to `ib/scheme` (`scheme: "written"`);
+   `boards/ib/markscheme.js` (component `ib_markscheme_layout`) reads the Question | Answers |
+   Notes | Total table, one entry per row, linked by label like Cambridge entries.
+   Mathematics schemes and marking-point semantics remain. See the development log, session 5.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.
 

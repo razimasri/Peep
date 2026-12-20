@@ -20,6 +20,7 @@ import { questionMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 import { readAnswerKey } from "./boards/ib/scheme.js";
+import { readMarkscheme } from "./boards/ib/markscheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
@@ -118,7 +119,7 @@ export async function reconstructDocument(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: route.path === "ib/scheme" ? readAnswerKey(evidence)
+      mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readMarkscheme(evidence) : readAnswerKey(evidence))
         : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],

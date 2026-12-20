@@ -18,6 +18,9 @@ export const components = Object.freeze({
   ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
+  // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
+  // Notes | Total table, one entry per row.
+  ib_markscheme_layout: { version: 1, dependencies: ["page_text"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   ib_written_layout: { version: 1, dependencies: ["page_text", "written_layout"] },
@@ -53,6 +56,7 @@ const pipelines = {
   // IB runs are published but not maintained yet (maintenance skips them).
   ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
   ib_scheme: ["ib_scheme_layout"],
+  ib_markscheme: ["ib_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.
   ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series"],
   // Capture only: examiner reports are read, not stored.

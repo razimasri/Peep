@@ -241,3 +241,46 @@ registered components.
 - Mathematics: a frequency table read as stacked fractions; a subscript lost ("un" for uₙ).
 - Figures were not reviewed visually. Computer science papers were not sampled.
 - Maintenance stays off for IB runs.
+
+## Session 5: 20 December 2026, written markschemes (stage 5)
+
+**Route.** Markschemes of Biology, Chemistry and Physics other than Paper 1 / 1A route to
+`ib/scheme` with `scheme: "written"` (profile `ib-alpha-markscheme`); the kernel reads them
+with `boards/ib/markscheme.js` (component `ib_markscheme_layout`, pipeline `ib_markscheme`).
+The schemes are landscape ruled tables, one row per smallest sub-part. The first row of each
+table holds the header cells Question, Answers, Notes (not in every scheme) and Total; their
+cell edges give the columns, because the headings may be centred (2021, 2024) or left
+aligned (2025). The question cell prints "1." "(b)" "(ii)", in older schemes "1." "b" "ii",
+sometimes in one span "6. (b) (i)". A row without a question label continues the previous
+entry across a page break. Each entry keeps the answers and notes as printed lines and the
+Total as its maximum mark. Saved scheme runs need review, as Cambridge written schemes do.
+
+**Identification** (`ib_metadata` 2 → 3).
+- The dash of a markscheme's document number can be a glyph without a mapping, read as
+  "2224�œ�6002M" (MuPDF) or "2224ௗ±ௗ6002M" (PDF.js; Biology HL P2 M24). The separator is now
+  one to three characters other than digits, spaces and Latin letters.
+- The 2025 Paper 1B markscheme cover prints "Paper 1" (the 1A cover prints "Paper 1A"); a
+  filename 1A/1B then refines the printed Paper 1, recorded as `paper_evidence: "filename"`.
+
+**Checks.** CLI reading, every row labelled and totalled, no issues:
+
+| Markscheme | Entries | Marks | Matches the paper's parts |
+| --- | --- | --- | --- |
+| Physics HL P2 M21 TZ1 | 49 | 90 | 49 of 49 leaf parts |
+| Biology HL P2 M24 TZ1 | 35 | 85 | 35 of 35 |
+| Chemistry HL P2 M24 TZ1 | 61 | 90 | 61 of 61 |
+| Chemistry HL P2 M25 TZ1 | 56 | 90 | 56 of 56 |
+| Physics HL P1B M25 TZ1 | 13 | 20 | 13 of 13 |
+
+Browser intake on a scratch library imported Chemistry HL P2 M25 and Biology HL P2 M24 with
+their markschemes: 56/56 and 35/35 linked; integrity and foreign keys clean; nothing needing
+attention. Cambridge scheme readings (9702 m24 ms 12 and 22) are unchanged.
+
+**Known limits.**
+- Mathematics markschemes are not tables (method and accuracy marks in running text) and
+  are not routed yet; nor are other subjects' written markschemes.
+- Built-up formulas in the answers (fractions, Word equation objects) read out of order, and
+  some equation glyphs map to unrelated characters ("퐽퐽 푚푚푚푚" in Chemistry M25).
+- Marking points are not separated: the tick (✔) after each point, lettered points "a. … ;",
+  "OR" alternatives and "max" caps stay in the answer text.
+- Maintenance does not re-read IB schemes.
