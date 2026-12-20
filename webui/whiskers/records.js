@@ -5,6 +5,7 @@ import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
 import { unitOnly } from "./quantities.js";
 import { FORMATS } from "../native/formats.js";
+import { INTENT_CUES, intentCues } from "./intent-cues.js";
 
 // "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
 function headerQuantity(text) {
@@ -274,6 +275,35 @@ function captionTargets(blocks) {
   }
   return targets;
 }
+// Wording cues (schema/native-formats.md §10): one deliberate_error hint per
+// part, from the first part-level text block that states it. Labels, captions,
+// choices and response prompts or units are not part-level wording.
+function addIntentCues(database, partId, blocks, stored, cues) {
+  if (!cues?.set || cues.done) return;
+  const skip = new Set([...captionTargets(blocks).keys()]);
+  for (const space of blocks.filter((block) => block.kind === "response_space"))
+    for (const side of [-1, 1]) {
+      const near = beside(blocks, space, side);
+      if (near) skip.add(near);
+    }
+  const texts = blocks
+    .filter((block) => block.kind === "text" && !block.owner && !block.choice && !skip.has(block) && stored.has(block))
+    .map((block) => ({ block, text: block.text }));
+  const hit = intentCues(texts, cues.set)[0];
+  if (!hit) return;
+  const owner = stored.get(hit.block);
+  insert(database, "content_intent", {
+    part_id: partId,
+    block_id: owner.id,
+    object_id: null,
+    element_key: "",
+    intent: hit.intent,
+    basis: "question_wording",
+    note: `cue:${hit.rule}: ${hit.sentence.slice(0, 120)}`,
+    evidence_region_id: owner.source,
+  });
+  cues.done = true;
+}
 function storeBlocks(
   database,
   document,
@@ -284,6 +314,7 @@ function storeBlocks(
   assets,
   positions,
   markers,
+  cues = null,
 ) {
   const stored = new Map();
   for (const block of blocks) {
@@ -384,6 +415,7 @@ function storeBlocks(
     });
   }
   addNativeObjects(database, blocks, stored);
+  addIntentCues(database, partId, blocks, stored, cues);
 }
 export async function projectRecords(
   database,
@@ -396,6 +428,8 @@ export async function projectRecords(
   assigned = null,
 ) {
   const pipeline = model.route.path.split("/").at(-1);
+  // Wording cues are read for written papers only; the language is fixed to English.
+  const intentSet = pipeline === "written" ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
   if (
     !["mcq", "written"].includes(pipeline) ||
     metadata.type !== "qp" ||
@@ -664,7 +698,8 @@ export async function projectRecords(
           (!part.path || other.path.startsWith(part.path + "/")),
       );
       addPartSources(database, document, id, part, descendants);
-      const positions = new Map();
+      const positions = new Map(),
+        cues = intentSet ? { set: intentSet, done: false } : null;
       for (const [page, blocks] of Object.entries(part.pages).sort(
         ([a], [b]) => Number(a) - Number(b),
       )) {
@@ -678,6 +713,7 @@ export async function projectRecords(
           assets,
           positions,
           null,
+          cues,
         );
       }
     }

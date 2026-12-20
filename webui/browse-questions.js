@@ -312,6 +312,12 @@ export function readQuestion(database, revision, debugDocument = null) {
       ORDER BY l.object_id,l.position`, [revision, revision]))
       objects.get(object_id)?.links.push({ role, element_key, block_id, ...(x == null ? {} : { anchor: [x, y] }) });
   }
+  // Wording-cue intent hints (schema/native-formats.md §10), per part.
+  if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='content_intent'").length)
+    for (const [part_id, intent, basis, note, block_id] of rows(database, `
+      SELECT i.part_id,i.intent,i.basis,i.note,i.block_id FROM content_intent i
+      JOIN question_part p ON p.id=i.part_id WHERE p.revision_id=? ORDER BY i.id`, [revision]))
+      if (parts.has(part_id)) (parts.get(part_id).intent ??= []).push({ intent, basis, note, block_id });
   if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='figure_component'").length) {
     for (const [id, kind, block_id, path, media_type, regionId, document, page, ...box] of rows(database, `
       SELECT fc.figure_block_id,fc.kind,fc.label_block_id,f.relative_path,f.media_type,
