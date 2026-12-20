@@ -1216,11 +1216,33 @@ this list says what is done and what comes next.
 - **D4. Missing AI provenance (2026-12-20).** When an AI response gives no model or prompt hash, projection stores `unknown`, the date it was received, and the last model identified for that producer, rather than relaxing the `derivation_run` CHECK. Projection into the bank is built together with the paste/review screen, not before.
 - **D5. Document language (2026-12-20).** A nullable BCP 47 `language` on the document row, with `language_source` (`filename`, `cover` or `manual`). NULL means unknown. Language versions of the same question are linked later through a table of their own.
 - **D6. Native with style sheets; construct-irrelevant variance (2026-12-20).**
-  The goal is native rendering of every format, styled by sheets that evoke the
-  exam paper. Accommodating construct-irrelevant variance is a core design
+  The goal is native rendering of every format that is **able to look like the
+  paper**: the paper house sheet reproduces it, and other sheets may look
+  different. Extraction therefore captures everything that sheet needs (fills,
+  paint order, every printed label); the look itself is a choice of sheet. Accommodating construct-irrelevant variance is a core design
   principle of Peep: look and accommodations (large print, contrast, colour,
   spacing) vary through style sheets; the assessed construct, and anything
   measurable, never varies (§8.3).
+- **D7. Chart and graph decisions (2026-12-20)**, following D6 and fidelity to
+  the paper:
+  - Units and wording stay as printed: a word unit stays a word (`\text{minutes}`),
+    never `\pu{min}`; Cambridge Lower Secondary and Primary are future targets.
+  - Axis titles are always kept, with or without a unit; quantity, symbol and
+    unit are resolved from a named quantities table; the italic letter at an
+    axis arrow is the axis symbol.
+  - Students never see duplicated marks: in Native, a partial chart shows the
+    paper picture only; the read-over-picture overlay belongs to the debugger.
+  - Record what the paper sheet needs: bar fills and paint order (gridlines over
+    or under bars), point labels as chart annotations, keys printed as separate
+    figures, axes past the artwork margin.
+  - Number lines with only the inequality's end ticks labelled are read and
+    flagged as schematic (no scale). A number line with no marks is a
+    `number_line` answer space. Peep may set a chart's `kind`.
+  - Fraction bars are not underlines (fix in `underlines.js`).
+  - Flow graphs keep arrows as printed; no `energy_to` or `organism` from
+    subject context (AI or human may add them). Text inside a graph's box
+    outlines belongs to its node.
+  - The `chart` format stays v1 until the AI chart contract is written.
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and
