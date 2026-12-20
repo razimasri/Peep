@@ -416,7 +416,13 @@ function lineBlocks(number, line, text, characters, dotsSource) {
 // The short text before an answer space that names what to write: "w =".
 export const isPromptText = (text) => text.length <= 30 && /[=:]$/.test(text);
 export class WrittenLayout {
-  constructor() {
+  // partMargin: part labels stand left of it, measured as `left` below (a board
+  // module may nest its labels deeper than Cambridge's 105 pt).
+  // markEdge: where a mark's right edge must reach; by default 86% of the page
+  // width. A board whose marks end on its text edge sets it nearer.
+  constructor({ partMargin = 105, markEdge = null } = {}) {
+    this.partMargin = partMargin;
+    this.markEdge = markEdge;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -602,7 +608,7 @@ export class WrittenLayout {
       } else if (root && this.question === null) continue;
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
-        if (this.question !== null && left < 105 && partPattern.test(text)) {
+        if (this.question !== null && left < this.partMargin && partPattern.test(text)) {
           for (const item of pending.splice(0)) this.addText(number, ...item.text);
           this.preface = false;
         } else {
@@ -620,7 +626,7 @@ export class WrittenLayout {
         }
         continue;
       }
-      if (left < 105) {
+      if (left < this.partMargin) {
         let marker;
         while ((marker = text.match(partPattern))) {
           const label = marker[1],
@@ -659,7 +665,7 @@ export class WrittenLayout {
       // A total whose word is unmapped stays in drawn order: "[5 :�]".
       const drawnTotal = mirror && !mark && text.match(drawnTotalPattern);
       if (drawnTotal) mark = Object.assign([drawnTotal[0], "Total", drawnTotal[1]], { index: drawnTotal.index });
-      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= data.width * 0.86)) {
+      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= (this.markEdge ?? data.width * 0.86))) {
         if (mark[1]) {
           this.part("").marks = Number(mark[2]);
           this.part("").printed_at.push([
@@ -710,6 +716,13 @@ export class WrittenLayout {
           copy.chart = {
             ...block.chart,
             links: block.chart.links
+              .filter((link) => copies.has(link.block))
+              .map((link) => ({ ...link, block: copies.get(link.block) })),
+          };
+        if (block.flow)
+          copy.flow = {
+            ...block.flow,
+            links: block.flow.links
               .filter((link) => copies.has(link.block))
               .map((link) => ({ ...link, block: copies.get(link.block) })),
           };

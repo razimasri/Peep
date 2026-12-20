@@ -4,9 +4,10 @@ Peep constructs private, source-linked libraries of examination content.
 Teachers create, update and browse a library in the browser; the library is a
 folder holding one SQLite database plus the original PDFs and extracted assets.
 Assessments and revision tools are downstream consumers.
-[Library architecture and responsibilities](schema/library.md)
+[Library architecture and responsibilities](schema/library.md) ·
+[Roadmap: modules](ROADMAP.md)
 
-Peep **alpha 0.4** is deployed from `main` to
+Peep **alpha 0.5** is deployed from `main` to
 [GitHub Pages](https://razimasri.github.io/Peep/).
 
 Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).

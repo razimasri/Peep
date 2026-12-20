@@ -66,15 +66,15 @@ function ionCharges(lines, assigned) {
   }
   return result;
 }
-export function questionLines(allLines, bounds, marker, raw) {
+// furniture: page furniture to drop (mcq-boundaries.js conventions).
+export function questionLines(allLines, bounds, marker, raw,
+  furniture = /^(?:©|\*\d|\[Turn over|BLANK PAGE|\d{4}\/\d{2}\/[A-Z]\/)/i) {
   const result = {};
   let legalFooter = null;
   for (const [number, line] of Object.entries(contentLines(allLines))) {
     if (
       !within(bounds, line.bbox) ||
-      /^(?:©|\*\d|\[Turn over|BLANK PAGE|\d{4}\/\d{2}\/[A-Z]\/)/i.test(
-        line.text.trim(),
-      )
+      furniture.test(line.text.trim())
     )
       continue;
     const [lead, ...body] = line.spans;

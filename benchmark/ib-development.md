@@ -153,3 +153,285 @@ their filenames and covers. No whole-corpus run was made, so the verified rate a
 **Not done:** CS case studies, question booklets and resource booklets other than ESS have no
 cover rules; they stay unverified. Pairing by document number, persistence,
 `sessionLabel` names for IB, and the browser intake view were not exercised.
+
+## Session 3: 20 December 2026, multiple choice (stage 3)
+
+Built the `ib/mcq` route on branch `ib-mcq`. Routing: `identification.js` `ibRoute` gives
+`ib/mcq` to a verified IB question paper whose cover prints "choose the answer you consider
+to be the best"; everything else stays identified only. The kernel reads the IB cover from
+page 2 after the licence page. IB stages are a board module, `webui/whiskers/boards/ib/`,
+registered as `ib_mcq_layout` (depends on `page_text` and the shared `mcq_layout`) in the
+`ib_mcq` pipeline; Cambridge code paths are unchanged (questions identical on 9702/9701/9700
+m24 qp 12 and 9702 m24 qp 22).
+
+**Printed conventions.** Question numbers "12." at 42.5 pt; options "A." to "D." at 70.9 pt
+with their text at 99.2 pt; furniture "– 3 –", "2224 – 6201", "Turn over"; the last page
+ends with "Disclaimer:" and "References:" whose numbered entries are not questions. 2025
+Paper 1A covers state "The maximum mark for paper 1A is [40 marks]".
+
+**PDF.js covers.** Browser intake reads covers with PDF.js, which splits digit groups
+("8 May 20 24", "2 2 24 – 6201"); dates and document numbers are now read with the pieces
+rejoined (`ib_metadata` 1 → 2).
+
+**Checks.** CLI extract (MuPDF), all succeeded with labels 1..n in order: Biology HL S21,
+Chemistry SL S21, Biology SL and Physics HL M24, Chemistry HL M24 TZ1, Biology SL and
+Chemistry HL N24, Biology and Chemistry HL Paper 1A M25 (30 or 40 questions; 3.7 to 4
+options per question; options drawn on a graph, such as Chemistry M24 TZ1 Q19, are kept as
+the figure). Browser intake on a scratch library: Chemistry M24 and Biology 1A M25 saved
+(syllabus `IB`/`CHEMI`/`IBDP`, entries `may`/`HP1`/`TZ1`, runs `whiskers-js-ib_mcq`), the
+markscheme listed as not importable yet.
+
+**Not done:** IB markschemes (answer keys), written papers, maintenance, non-English papers,
+the reaction arrow drawn as a path in equations (Chemistry M24 Q19 reads "2HCl (aq)  S (s)").
+
+**Answer keys (same session).** `boards/ib/scheme.js` reads Paper 1 / 1A markschemes of
+BIOLO, CHEMI, PHYSI, DESTE and SPEXS (`ib/scheme`, component `ib_scheme_layout`): each "12."
+with the letter printed on its row, "–" for a question that does not exist. Checked: Chemistry
+HL M24 TZ1 (40), Biology HL 1A M25 (40), Chemistry SL M21 TZ1 (30), no issues. Browser intake
+on a scratch library imported both papers and both keys, 40/40 linked each; the scheme runs
+record `ib/scheme` as their route and profile.
+
+## Session 4: 20 December 2026, written papers (stage 4)
+
+**Route.** A verified IB question paper that is not multiple choice routes to `ib/written`
+(profile `ib-alpha-written`). `boards/ib/written.js` (component `ib_written_layout`, pipeline
+`ib_written`) prepares each page for the shared written layout:
+
+- Pages 1 (licence) and 2 (cover) hold no questions.
+- Question numbers print as "1." at 42.5 pt (Cambridge: "1" at 49.6 pt). They read as "1",
+  and margins are measured from that edge. Part labels stand at 70.9 pt "(a)" and 99.2 pt
+  "(i)", deeper than the shared 105 pt limit allows once shifted, so the board sets its
+  own part margin (a `WrittenLayout` option; Cambridge keeps 105).
+- Furniture: "(Question 5 continued)", "(This question continues on the following page)"
+  or "on page 7", "Turn over", "All other texts, graphics and illustrations ©…", and from
+  "Disclaimer:"/"References:" on. Mathematics heads each question with "[Maximum mark: 6]",
+  which its parts' marks already give.
+- Answer lines in the answer boxes are unmapped glyphs, read as "\b�����…". They read as dots,
+  so they become answer space. A page of nothing but answer lines (the shared answer pages
+  after Section B) belongs to no single question and is left out.
+- No IB wording cues exist yet, so `intent_cues` is not in the pipeline.
+
+**Checks.** CLI extract (MuPDF), no errors, question labels in order:
+
+| Paper | Questions | Parts | Marks / printed |
+| --- | --- | --- | --- |
+| Biology HL P2 M21 TZ1 | 8 | 39 | 85 / 72 (Section B choice) |
+| Physics HL P2 M21 TZ1 | 10 | 70 | 90 / 90 |
+| Biology HL P2 M24 TZ1 | 8 | 45 | 85 / 72 (Section B choice) |
+| Chemistry HL P2 M24 TZ1 | 7 | 84 | 90 / 90 |
+| Chemistry HL P3 M24 TZ1 | 24 | 136 | 135 / 45 (options) |
+| Physics SL P2 M24 TZ1 | 8 | 37 | 50 / 50 |
+| Biology SL P2 M25 TZ1 | 7 | 33 | 64 / 50 (Section B choice) |
+| Chemistry HL P2 M25 TZ1 | 8 | 78 | 90 / 90 |
+| Physics HL P1B M25 TZ1 | 3 | 19 | 20 / 20 |
+| Maths AA SL P1 M24 TZ1 | 9 | 40 | 80 / 80 |
+
+Browser intake on a scratch library saved Chemistry HL P2 M25 and Physics SL P2 M24
+(runs `whiskers-js-ib_written`, format `ib-written`, maximum marks 90 and 50, part marks
+90 and 50; integrity and foreign keys clean; nothing needing attention). Cambridge written
+output (9702 m24 qp 22, 0654 s17 qp 41 and 42) is unchanged apart from the provenance list of
+registered components.
+
+**Known limits.**
+- Optional questions (Biology Section B "answer two", Chemistry Paper 3 options) are not
+  marked as alternatives; their parts' marks exceed the printed total, which is reported.
+- Symbol-font glyphs without a reading (SymbolEP, MT-Extra, SymbolMT; for example the
+  equilibrium arrow) are missing from equations and reported as undecoded. Readings belong
+  in `glyph-outlines.js`, which is shared with Cambridge.
+- Mathematics: a frequency table read as stacked fractions; a subscript lost ("un" for uₙ).
+- Figures were not reviewed visually. Computer science papers were not sampled.
+- Maintenance stays off for IB runs.
+
+## Session 5: 20 December 2026, written markschemes (stage 5)
+
+**Route.** Markschemes of Biology, Chemistry and Physics other than Paper 1 / 1A route to
+`ib/scheme` with `scheme: "written"` (profile `ib-alpha-markscheme`); the kernel reads them
+with `boards/ib/markscheme.js` (component `ib_markscheme_layout`, pipeline `ib_markscheme`).
+The schemes are landscape ruled tables, one row per smallest sub-part. The first row of each
+table holds the header cells Question, Answers, Notes (not in every scheme) and Total; their
+cell edges give the columns, because the headings may be centred (2021, 2024) or left
+aligned (2025). The question cell prints "1." "(b)" "(ii)", in older schemes "1." "b" "ii",
+sometimes in one span "6. (b) (i)". A row without a question label continues the previous
+entry across a page break. Each entry keeps the answers and notes as printed lines and the
+Total as its maximum mark. Saved scheme runs need review, as Cambridge written schemes do.
+
+**Identification** (`ib_metadata` 2 → 3).
+- The dash of a markscheme's document number can be a glyph without a mapping, read as
+  "2224�œ�6002M" (MuPDF) or "2224ௗ±ௗ6002M" (PDF.js; Biology HL P2 M24). The separator is now
+  one to three characters other than digits, spaces and Latin letters.
+- The 2025 Paper 1B markscheme cover prints "Paper 1" (the 1A cover prints "Paper 1A"); a
+  filename 1A/1B then refines the printed Paper 1, recorded as `paper_evidence: "filename"`.
+
+**Checks.** CLI reading, every row labelled and totalled, no issues:
+
+| Markscheme | Entries | Marks | Matches the paper's parts |
+| --- | --- | --- | --- |
+| Physics HL P2 M21 TZ1 | 49 | 90 | 49 of 49 leaf parts |
+| Biology HL P2 M24 TZ1 | 35 | 85 | 35 of 35 |
+| Chemistry HL P2 M24 TZ1 | 61 | 90 | 61 of 61 |
+| Chemistry HL P2 M25 TZ1 | 56 | 90 | 56 of 56 |
+| Physics HL P1B M25 TZ1 | 13 | 20 | 13 of 13 |
+
+Browser intake on a scratch library imported Chemistry HL P2 M25 and Biology HL P2 M24 with
+their markschemes: 56/56 and 35/35 linked; integrity and foreign keys clean; nothing needing
+attention. Cambridge scheme readings (9702 m24 ms 12 and 22) are unchanged.
+
+**Known limits.**
+- Mathematics markschemes are not tables (method and accuracy marks in running text) and
+  are not routed yet; nor are other subjects' written markschemes.
+- Built-up formulas in the answers (fractions, Word equation objects) read out of order, and
+  some equation glyphs map to unrelated characters ("퐽퐽 푚푚푚푚" in Chemistry M25).
+- Marking points are not separated: the tick (✔) after each point, lettered points "a. … ;",
+  "OR" alternatives and "max" caps stay in the answer text.
+- Maintenance does not re-read IB schemes.
+
+## Session 6: 21 December 2026, mathematics markschemes (stage 5)
+
+**Sample.** Seven markschemes with their papers, both courses, all three papers, SL and HL:
+AA SL P1 M21 TZ1, AI HL P2 M21 TZ1, AA HL P2 N23 TZ2, AI HL P3 N23, AA HL P1 M25 TZ1,
+AI SL P2 M25 TZ2, AA HL P3 M25 TZ3. All identify as verified (`MATHX` = Analysis and
+approaches, `MATHY` = Applications and interpretation).
+
+**Route.** Markschemes of `MATHX` and `MATHY` route to `ib/scheme` with `scheme: "maths"`
+(profile `ib-alpha-maths-markscheme`); the kernel reads them with
+`boards/ib/maths-markscheme.js` (component `ib_maths_markscheme_layout`, pipeline
+`ib_maths_markscheme`). These schemes are running text, not tables: a question opens with
+"N.", parts with "(a)" and "(i)", mark codes (A1, (M1), R1, AG) sit at the right edge, a
+part ends with "[N marks]" ("[1 mark]", "[3marks]") and a question with "Total [N marks]" or
+"[Total: 28 marks]". Label columns differ between schemes (parts at x 42.6, 70.9, 78.6 or
+85.2; "7. (a)" and "(a) normals of" can be one span), so labels are taken by sequence: the
+next question number, the next letter, the next roman numeral; "(i)" after "(h)" is a
+sub-part unless the letter already has sub-parts. A "1." restarts the reading until the
+first question total, which passes over the numbered instructions (items 1–10 at the front).
+A part total shared by sub-parts ("(a) (i) … (ii) … [5 marks]") goes to the last of them,
+as the question paper extraction does, and every entry of the group records
+`rules.shared_total`. Marking printed before a part's sub-parts (AI HL P2 M21 2(b), 7(b))
+stays a part-level entry in the group. Parts still open at the question total take what it
+leaves, which also gives a question without parts its marks. Each question's part marks are
+checked against its total.
+
+**Checks.** CLI reading, every entry labelled, no issues; label comparison with the
+extracted papers:
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| AA SL P1 M21 TZ1 | 28 | 80 | 28 of 28 leaf parts |
+| AI HL P2 M21 TZ1 | 45 | 110 | 43 of 43 leaves, 2 part-level groups |
+| AA HL P2 N23 TZ2 | 37 | 110 | 37 of 37 |
+| AI HL P3 N23 | 27 | 55 | 25 leaves; 1(a)(i), 2(a)(i) missing from the paper reading |
+| AA HL P1 M25 TZ1 | 33 | 110 | 33 of 33 |
+| AI SL P2 M25 TZ2 | 41 | 80 | 41 of 41 |
+| AA HL P3 M25 TZ3 | 20 | 55 | 20 of 20 |
+
+Every mark the paper reading has agrees with the scheme. Browser intake on a scratch library
+imported AA HL P1 M25 and AI SL P2 M25 with their markschemes: 33/33 and 41/41 linked;
+integrity and foreign keys clean. A Cambridge scheme (9702 m24 ms 12) reads as before.
+
+**Found in the paper readings** (`ib/written`).
+- Questions without parts got no marks: their only mark is "[Maximum mark: N]", which
+  `boards/ib/written.js` drops as furniture (AA HL P1 M25 read 87 of 110). Fixed
+  (`ib_written_layout` 1 → 2): the board reads each "[Maximum mark: N]" with the question
+  number on its row, and a question none of whose parts prints a mark takes it. The Maths
+  sample now reads 80, 110, 110, 55, 80 and 110 of the printed totals; the science papers
+  of session 4 are unchanged.
+- AI HL P3 N23: 1(a)(i) and 2(a)(i) were lost, merged into their stems. The label line reads
+  "(i)\u0003": IB papers put stray control characters at line edges ("\u0007Use…", ".\b"),
+  and the shared layout drops a short line in which they are more than a quarter of the
+  characters as unreadable. Fixed (`ib_written_layout` 2 → 3): the board removes control
+  characters at a line's edges (lines with them inside are unchanged). Across the 16 sampled
+  papers only these two labels change; text otherwise loses stray trailing spaces and keeps
+  full stops after built-up formulas, some of which now hold a formula's drawn bar as a small
+  figure (AI SL P2 M25 5(b), as 5(c) and 5(d) already did).
+
+**Known limits.**
+- Built-up formulas in the answers read as fragments on separate lines; "Note:" lines,
+  METHOD alternatives and mark codes stay in the answer text in printed order.
+- Pre-2021 Mathematics (Mathematical studies, Mathematics SL/HL) and Further mathematics
+  are not routed. Maintenance does not re-read IB schemes.
+
+## Session 7: 21 December 2026, more science markschemes (stage 5)
+
+**Survey** (May 2025, Experimental sciences). Design technology (`DESTE`) and Sports, exercise
+and health science (`SPEXS`) print their written markschemes as the same Question | Answers
+| Notes | Total table; their Paper 1 is multiple choice (answer keys, already routed).
+Computer science (`COMSC`) and Environmental systems and societies (`ENVSO`) are not tables
+and stay unrouted: Computer science is running text whose marks appear only as "Award max
+[4]."; ESS repeats each question with its "[4]" at the right margin, followed by lettered
+points "a. … ;" under "Pros [3max]:"-style headings. All sampled documents identify as
+verified.
+
+**Changes.**
+- `boards/ib/markscheme.js` (`ib_markscheme_layout` 1 → 2): `DESTE` and `SPEXS` route to
+  the table reader. A guidance page shows a sample table row ("4. (b)(ii)"); entries before
+  the first entry of question 1 are dropped. Labels may print a full stop after each token
+  ("1." "c" "i.", Design technology 2023).
+- `boards/ib/written.js` (`ib_written_layout` 3 → 4): control characters inside a line that
+  is only a part label or question number ("(\u0007a)", Sports science HL P2 M21) are
+  removed, as at line edges; before, those labels were dropped and 3(a), 4(a)… merged into
+  their questions. Across 24 sampled IB papers only that paper changes.
+
+**Checks.** CLI reading against the extracted papers:
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| Design technology P2 M25 TZ1 | 26 | 90 | 26 of 26, marks agree |
+| Design technology P3 HL M25 TZ1 | 12 | 40 | 12 of 12 |
+| Design technology P2 M23 | 26 | 90 | 26 of 26 |
+| Design technology P2 M21 | 26 | 90 | 26 of 26 |
+| SEHS P2 SL M25 TZ1 | 25 | 90 | 25 of 25 |
+| SEHS P3 HL M25 | 46 | 100 | 46 of 46 |
+| SEHS P2 HL M23 | 40 | 126 | 40 of 40; 8(e) prints no total (paper: 4) |
+| SEHS P2 HL M21 | 42 | 136 | 41 entries match; see below |
+
+SEHS HL P2 M21 prints scheme quirks that the reading keeps as printed: the Total column
+gives 9(b)(i) and (ii) the group total 6 ("Award [2 max] for each part"; the paper gives 2
+each) and 9(b)(iii) none; 11(a) is one row for (i)–(iii), linked to the part 11(a). The five
+Biology, Chemistry and Physics markschemes of session 5 read as before.
+
+**Computer science and ESS.** Both lay their markschemes out like Mathematics ("N.", "(a)",
+"(i)" and text between), so `boards/ib/maths-markscheme.js` now holds one labelled-text
+reader with three ways to find a part's mark: Mathematics closes a part with "[N marks]"
+(unchanged); ESS prints "[4]" ("[2 max]" in 2021) at the right margin of the reprinted
+question; Computer science prints the first "Award [2 max]", "Award max [4].", "Award [5] max"
+or "Award up to [2 max]" after the label. They route to `ib/scheme` with `scheme: "text"`
+(profile `ib-alpha-text-markscheme`, component `ib_text_markscheme_layout`, pipeline
+`ib_text_markscheme`). The shared label rules (`ib_maths_markscheme_layout` 1 → 2) also take
+a label without its opening bracket alone in its span ("c)", ESS 2025), a full stop after
+the bracket ("(c).") or no space before the text ("(c)Award"), and the letter restated before
+its next sub-part ("(b) (ii)"). Where each part prints its own mark, a part's stem before its
+sub-parts has none and is not flagged. The seven Mathematics schemes of session 6 read
+exactly as before.
+
+| Markscheme | Entries | Marks | Against the paper |
+| --- | --- | --- | --- |
+| ESS P2 SL M25 TZ1 | 27 | 105 | 27 of 27, marks agree |
+| ESS P1 SL M25 TZ1 | 20 | 35 | 20 of 20, marks agree |
+| ESS P2 SL N23 TZ1 | 27 | 105 | 27 of 27, marks agree |
+| ESS P2 SL M21 | 27 | 105 | all parts; 1(a) is a stem |
+| Computer science P1 HL M25 TZ2 | 30 | 100 | 30 of 30, marks agree (after the fix below) |
+| Computer science P2 SL M25 TZ2 | 63 | 174 | 63 of 63; 5(c), 9(d) differ (below) |
+| Computer science P2 SL N23 | 62 | 181 | 62 of 62; 8(c) 2 against 1 |
+
+Computer science marks are sometimes composite: 5(c) prints "Award [4 max]" and then "Award
+[2 max] for an evaluative statement" (paper: 6); 9(d) "Award upto [2 max] for each cluster"
+(paper: 6). The first award is kept.
+
+**Identification under PDF.js** (`ib_metadata` 3 → 4). The browser reads covers with PDF.js,
+which differs from MuPDF on three samples:
+- "2225 – 65 07 M" (Design technology P2 M25, Mathematics AA HL P2 N23 markschemes): spaces in
+  the number and before "M" are accepted; before, the cover was not recognised as IB.
+- "Mathematics : analysis and approaches" (AA SL P1 M21 markscheme): a space before a colon
+  or comma in the subject name is ignored.
+- "Candidate session number 24EP01 Environmental systems and societies" (ESS P2 M21 paper): a
+  line before the level that ends with a subject name gives the subject.
+All 58 sampled IB documents under their published names verify with both PDF.js and MuPDF;
+Cambridge samples (9702 m24 ms 12, qp 22) identify as before. Browser intake on a scratch
+library imported Computer science P1 HL, Design technology P2 and ESS P2 (May 2025) with their
+markschemes: 30/30, 26/26 and 27/27 linked; integrity and foreign keys clean.
+
+**Paper reading: marks on the text edge** (`ib_written_layout` 4 → 5). The paper reading gave
+Computer science P1 HL M25 13(b) 98 marks: array indices "[23] [24]" of a figure near the
+right margin (right edges 525 and 545 pt) counted as marks, since the shared layout accepts any
+bracketed number ending past 86% of the page width. IB marks are right-aligned on the text
+edge, 552.8 pt, so the board sets the shared layout's new `markEdge` option to 550 pt; Cambridge
+keeps the default. Across the 32 sampled IB papers only that part changes (13(b) now 4).

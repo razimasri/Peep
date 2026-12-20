@@ -159,7 +159,7 @@ AI or a person can often produce a hard format earlier.
 | 3 | Labelled diagrams: label → element | high | low to medium (ownership exists; needs leader-line anchors) | Peep |
 | 4 | Tables: roles, quantity headers, rich cells | high | low to medium | Peep |
 | 5 | Column arithmetic | medium | low (already recognised) | Peep |
-| 6 | Charts, number lines, axes and scales | very high | medium (axes, scales and captions are partly recognised) | Peep for axes; AI or human for series |
+| 6 | Charts, number lines, axes and scales | very high | medium (axes, scales and captions are partly recognised) | Peep for axes and vector series; AI or human otherwise |
 | 7 | Flowcharts and other directed graphs (food webs, cycles) | high (CS flowcharts are equivalent to code) | medium | Peep or AI |
 | 8 | Logic-gate circuits | high | medium (fixed shapes) | AI, then Peep |
 | 9 | Electrical circuits (netlist) and inline symbols | high | medium to hard | AI or human, then Peep |
@@ -167,6 +167,9 @@ AI or a person can often produce a hard format earlier.
 | 11 | Molecular structures (SMILES) and reactions | high (chemistry) | hard from vectors | AI or human |
 | 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
 | 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
+| 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
+| 15 | Recognised standard diagrams (heart, digestive system, cells, eye, flower, apparatus) with house versions | very high (remixing and sharing without the publisher's drawings; a browsable catalogue) | medium: label vocabulary, question wording and figure shape identify most | Peep from labels, AI or human otherwise |
+| 16 | Native structure for common question task forms (matching, labelling a diagram, gap filling, ordering, sorting, choosing in place, completing a structure) | medium (the task stays the same when the content is remixed) | low to medium: the layouts are regular, the response model is what needs designing | Peep; low priority (owner, 2026-12-21) |
 
 ### 5.2 Formats in detail
 
@@ -230,37 +233,255 @@ catalyst) are linked text blocks, because they are prose or quantities.
 (§8.3). Format `chart`, version 1:
 ```json
 {"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
- "axes":[{"key":"axis:x","orientation":"x","quantity":"time","unit":"\\pu{s}","scale":"linear",
+ "axes":[{"key":"axis:x","orientation":"x","quantity":"time","symbol":"t","unit":"\\pu{s}","scale":"linear",
           "min":0,"max":800,"major":200,"minor":20,
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
                    {"key":"tick:x:200","label":"200","value":200}]}],
- "series":[{"key":"s1","kind":"points|curve|bars","points":[[0,0],[10,4.2]],
+ "series":[{"key":"s1","kind":"points|line|curve|bars","points":[[0,0],[10,4.2]],
+            "marker":"cross|plus|circle|dot","label":"A",
             "read_from":"plotted|printed_table|described"}],
+ "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks"]}],
  "grid":{"key":"grid","printed":true},"measurable":true,
  "layout":{"page":16,"plot":[x0,y0,x1,y1],
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
-           "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],
+           "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],"major_at":[x,y],
                    "widths":{"minor":0.25,"major":0.7,"axis":1}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
            "aspect":1.6}}
 ```
-`kind`, `series` and `measurable` are optional and absent from the axes-only
-reading; only an AI or a person adds them. Tick keys are by value
-(`tick:x:200`, `tick:y:0.1`), never by index, so a re-extraction or an edit
-keeps them. `major` is the step between printed labels and `minor` the step
+`kind` and `measurable` are optional and absent from Peep's reading of graphs;
+only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
+lines it reads (below). `series` is absent when no plotted marks are read.
+Tick keys are by value (`tick:x:200`, `tick:y:0.1`), never by index, so a
+re-extraction or an edit keeps them. `major` is the step between printed labels and `minor` the step
 of the finest gridline; `label` keeps the printed string. Completeness is the
-object's `completeness` column: a plotted line or points make a chart
+object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
-a one-axis chart with marked points (open or closed) and arrows. `measurable`
+a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
 Written graphs get their axes from `webui/whiskers/chart-axes.js`: heavy
 perpendicular strokes, numeric labels fitted to an arithmetic (or log)
-progression by position, captions ("quantity / unit", or a title over a unit),
-and a uniform grid that agrees with the ticks. Any failed rule gives no chart.
+progression by position (a run of tick labels set as one label, "10.0 12.0
+14.0", joins when each value lies under its share of the run), captions, and a
+uniform grid that agrees with the ticks. Any failed rule gives no chart.
+Captions sit left of the y tick labels or below the x tick labels; labels
+stacked line under line read as one: words over a fraction bar or over a bare
+unit are quantity over unit, otherwise a "quantity / unit" wrapped with its
+slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
+"quantity /" or under a fraction bar, up to three words as `\text{…}`
+("arbitrary units", "billion years", "counts/min"). A unit printed as a word
+is stored as printed (`\text{minutes}`), never converted to a symbol
+(`\pu{min}`): papers for younger children may spell units out on purpose
+(owner decision, 2026-12-20).
+**Axis titles** (`written_chart` 5) read as `quantity [symbol] / unit`,
+`quantity [symbol] (unit)` or `quantity [symbol] in unit`, on one line or
+stacked as above. `symbol` is optional inline maths, the printed letter in
+the notation convention (`m`, `\theta`: italic, as symbols are printed);
+`quantity` keeps the paper's words and `unit` the printed unit. A last letter
+before the unit is resolved with the quantity table
+(`webui/whiskers/quantity-names.js`, named per-language data of quantity
+words, their usual symbols and their units, SI prefixes generic; word units
+listed only to count as compatible, never to rewrite): (1) a usual symbol of
+the named quantity followed by a unit that measures it is symbol and unit
+("mass m / kg", "time t / s"); (2) else a letter that, with the rest, forms a
+unit measuring the quantity starts the unit ("speed m / s" is speed in
+\pu{m/s}, no symbol); (3) else the only reading that forms (a letter and a
+unit, or the longer unit) is taken; (4) else an italic letter is a symbol;
+(5) else the printed string is kept whole as `title`, with no quantity, symbol
+or unit, so it is never lost. A lone letter before a unit ("t / s") is a
+symbol. "in" is plain English too, so that form needs a unit the table says
+measures the quantity ("number of people in group A" is no title). Words
+alone are a unitless title ("Cumulative frequency", "Percentage") when no
+stack reads with a unit: on bar charts and histograms anywhere in the caption
+area, on other charts centred on their axis (within a quarter of its
+length). A single letter or a lone symbol is a point label, never a caption
+("C" is not \pu{C}). A letter alone just past a numeric axis's end, level
+with it (right of the x axis; above or beside the top of the y axis), or run
+into the last x tick label ("300 v"), is that axis's `symbol` when the title
+gives none; `layout.axes[key].symbol_at:"end"` records that it is printed
+there, not in the title. `layout.axes[key].title_form` is `bracket` or `in`
+when the title is so printed (absent for "/"). Runs before `written_chart` 5
+stored a histogram's end letter as `variable`; readers take it as the
+x symbol. Number lines keep `variable` (below).
+`major_pt` is the spacing of the heaviest gridlines, which need not be the
+label step; `major_at` (page points, one heavy line per axis) is present only
+when those lines are off the first tick's lattice. Gridlines of a middle
+weight are drawn at the minor width.
+**Dashes, arrowheads, digit groups** (`written_chart` 8, optional additions,
+so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
+`{"major":true}` or both when every gridline of that class is printed dashed
+or dotted (a dash pattern, or pieces standing apart; pieces that touch are a
+solid line drawn in parts); the heaviest lines are major and the rest minor,
+and with one weight every line is both. A class with solid and dashed lines
+records nothing. `layout.axes[key].arrows` lists the ends of a 2D axis that
+carry a printed arrowhead, as on number lines: `min` is the left (x) or bottom
+(y) end, `max` the right or top. An arrowhead is a small filled triangle or
+dart (its back straight or curved) straddling the axis line, its tip a sharp
+corner on the line at the end or up to 12 pt past it. The tip is not
+recorded: the axis stroke runs about a third into the head, so the tip lies
+about two thirds of the head's length past the recorded `line` end (5.7 pt
+for Cambridge's 9.1 pt head; 4.3 to 6.9 pt measured), and renderers draw it
+there. Open "V" arrowheads are not recorded. Tick labels may group digits in
+threes ("10 000", "25 000 000") when each space is set narrow (a span of its
+own narrower than half a digit); `label` keeps the printed string and `value`
+the number. A run of tick labels set as one label ("0 1 2 3", "100 200 300")
+has wide gaps and is never read as one number.
 Labels link by `element_key` (`tick_label`, `axis_caption`, else `label`).
-Source position 0 is the figure, position 1 the plot rectangle. Series need an
-AI or a person at first.
+Source position 0 is the figure, position 1 the plot rectangle, and position
+2 onwards each series' marks, in series order.
+Written series come from `webui/whiskers/chart-series.js` (`chart_series`):
+ink inside the plot that the axes did not use, read through the printed
+ticks. Pairs of short crossing strokes are `cross` or `plus` markers and small
+closed round paths `circle` (stroked) or `dot` (filled); three or more of one
+style make a `points` series. Open strokes inside the plot make `line` series,
+or `curve` when drawn with Béziers or as a dense polyline (sampled, at most
+about 120 points). Values are rounded to a tenth of the finest gridline step
+(three significant figures on log axes). Not data: axes, ticks, recognised and
+unrecognised gridlines (three or more full-span strokes), arrowheads at axis
+ends (never a round mark drawn with curves alone, which is a plotted dot or
+circle), white label masks, dashed lines (a dash pattern, a run of three or
+more short collinear dashes, or the short caps drawn apart at a dashed
+stroke's ends: `chart_series` 5; they stay unread, so the chart is partial,
+but never count as lines), and leader lines (one straight stroke
+from beside a loose label, or ending at a written_artwork leader anchor; the
+label may name a point, below). A label names a series only
+when two or more lines are drawn and it sits at the end of exactly one. An
+empty grid gives no series. A raster image over the plot, marker glyphs (text
+"×", "+"), more than six open lines (pieces of one line, listed in either
+order, join end to end first), or any other ink left over gives an
+`unrepresented` entry instead of a guess, and keeps the chart `partial`. A
+chart is `complete` only when every mark is read, both axes are captioned
+(a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
+are later.
+
+**Point labels** (`chart_series` 4) are chart annotations. Optional
+additions, so `chart` stays at version 1:
+```json
+{"annotations":[{"key":"annotation:X","label_ref":"X","at":[5,12],"anchor":"se"}],
+ "layout":{"annotations":{"annotation:X":{"label":[x0,y0,x1,y1],"leader":[[x,y],[x,y]]}}}}
+```
+A free label that is a letter followed by at most two letters, digits or
+primes ("X", "P1") names a point when exactly one leader runs from beside it
+to a point inside the plot (`at`, that end in data coordinates, rounded as
+series values are), or, with no leader near it, when it is set beside
+exactly one plotted marker (within a line height) and no other free label is
+as near that marker. `label_ref` is the printed label, `anchor` where the
+label sits as seen from the point (`n`, `ne`, `e`, …), and the label links
+with role `annotation` by `key` (`annotation:X`). `layout` keeps the label's
+printed box and the leader's ends in page points. Peep never adds a label:
+any other loose label stays a plain `label` and keeps the chart partial. A
+point label is never an axis title (the single-letter rule above). Not read
+on bar charts or number lines.
+
+**Number lines** (`written_chart` 3, `chart_series` 2) are charts with
+`kind:"number_line"` and one `axes` entry. Optional additions, so `chart` stays
+at version 1:
+```json
+{"v":1,"kind":"number_line",
+ "axes":[{"key":"axis:x","orientation":"x","variable":"x","scale":"linear",
+          "min":-6,"max":6.5,"major":1,"minor":0.5,"ticks":[…]}],
+ "series":[{"key":"s1","kind":"interval","from":-3,"to":4,"closed":[false,true],"read_from":"plotted"},
+           {"key":"s2","kind":"interval","from":-1,"to":null,"closed":[false,null],"extends":"max","read_from":"plotted"},
+           {"key":"s3","kind":"points","marker":"circle","points":[[2]],"read_from":"plotted"}],
+ "layout":{"page":5,"plot":[x0,y0,x1,y1],
+           "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions],"tick_pt":[above,below],
+                             "minor_ticks":[positions],"minor_tick_pt":[above,below],
+                             "arrows":["min","max"],"dashed":true,"width":1}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":11.3}},"aspect":19.8}}
+```
+`variable` is the letter printed past the arrow (`x`, `n`); it links as the
+`axis_caption`. An `interval` runs from `from` to `to`; `closed` says per end
+whether the circle is filled (closed, ≤) or open (<); a ray has `null` for its
+unbounded end and `extends` toward it (`min` or `max`). Circles not on a
+stroke are `points` with one value each (`circle` open, `dot` closed). The plot
+is the band above the line, where the marks are; `plot[3]` is the line. Peep
+reads a number line only when 2D axes are not found and there is exactly one
+horizontal line with: an arrowhead at one end or both, three or more numeric
+labels under it in an increasing arithmetic progression (a minus may be an en
+dash, with a space), a tick at every label, any other ticks on one finer
+lattice (`minor`), no long vertical stroke meeting it and no parallel line of
+the same extent (a ruler's other edge). Two labelled ticks are not a scale and
+give nothing, except on a schematic line (below). Marks are read only on a printed tick or minor tick (within
+1.5 pt); a circle elsewhere, a stroke ending at neither a circle nor an
+arrowhead, or any other ink is `unread_marks`. A number line with no marks is
+also a `response` (`form:"number_line"`, `expects:"drawing"`) on the same
+figure block, where the student draws; the serialiser gives the figure a
+`response`.
+**Schematic number lines** (`written_chart` 6, `chart_series` 4,
+`written_artwork` 10): a line with arrowheads whose only numeric labels are
+an inequality's two end values, each under the only two ticks on the line
+with a circle set above each tick (0580_s21_qp_43 Q7(a), 0580_w22_qp_41
+Q3(a)), is read with `"schematic":true` on its axis in place of `scale`,
+`min`, `max`, `major` and `minor`: no scale is implied, and the two ticks
+take their values from their labels. Marks read only on those ticks (within
+1.5 pt). Renderers draw it as printed. `written_artwork` owns two numbers
+under a wide flat figure only when its variable letter is past the right
+end. All other number-line rules are unchanged.
+
+**Bar charts and histograms** (`written_artwork` 8, `written_chart` 4,
+`chart_series` 3). Optional additions, so `chart` stays at version 1:
+```json
+{"v":1,"kind":"bar",
+ "axes":[{"key":"axis:x","orientation":"x","quantity":"Month","scale":"categorical",
+          "categories":[{"key":"category:x:Jan","label":"Jan"},{"key":"category:x:Feb","label":"Feb"}]},
+         {"key":"axis:y","orientation":"y","quantity":"Percentage of sales","scale":"linear","min":0,"max":100,…}],
+ "series":[{"key":"s1","kind":"bars","bars":[{"category":"Jan","value":44}],"label":"Sales on website","read_from":"plotted"},
+           {"key":"s2","kind":"bars","bars":[{"category":"Jan","value":100,"from":44}],"label":"Sales in shops","read_from":"plotted"}],
+ "legend":{"key":"legend","title":"Key:"},
+ "layout":{"axes":{"axis:x":{"line":[…],"categories":[positions]}},
+           "series":{"s1":{"box":[…],"width":1,"fill":"#b2b2b2","bars":[[x0,x1]]}},
+           "legend":{"entries":{"s1":[x0,y0,x1,y1]},"title":[x0,y0,x1,y1]}}}
+```
+A histogram has two numeric axes and `kind:"histogram"`; its series' `bars`
+are `{"from":120,"to":160,"height":0.2}` in axis values. Peep sets `kind` to
+`bar` or `histogram` only when it reads bars. A categorical axis (`scale:
+"categorical"`, either orientation; on y the bars are horizontal) has no
+min, max or ticks: its `categories` are keyed by printed label
+(`category:x:Jan`), link as `tick_label`, and lie in `layout` at their
+centres. Category labels are two or more non-numeric labels under the x
+axis (lines under one another join only when touching) or left of the y
+axis, evenly spaced (within a third of the smallest step), unique, with a
+numeric scale on the other axis that shares only the corner label. A bar
+is a straight-sided four-corner outline or fill whose base lies on the
+axis (within 1.5 pt); shapes with one cross extent are one column, cut by
+rules across it and by shape ends into stacked parts, each painted with
+the last fill covering it (`fill`, `#rrggbb`, absent when unfilled). Parts
+sort into one series per paint; a stacked part keeps its base as `from`. On a
+bar chart each column must centre within half a step of one category and
+one paint appears once per category; a histogram needs two or more
+unstacked columns. Anything else leaves the bars unread (`unread_marks`).
+The key (`legend`) is read when it lies in the chart's own figure
+block: each swatch (a small bar shape outside the plot, white counting as
+unfilled) matches exactly one series by paint and has exactly one free
+label just right of it, level with it ("= " dropped), which becomes the
+series `label` (`series_label` link); a lone "Key:" label is the `title`
+(`legend` link). Failing that (`chart_series` 4), a key printed as
+separate small figures is read by the same rules (0580_s25_qp_33 Q12): one
+small figure (at most 40 pt, owning no labels, within 80 pt of the chart)
+per bar series, each holding one swatch whose paint matches its series
+exactly, and the part's free text level with them giving the names and
+title. `layout.legend.separate:true` records it; the page's own blocks show
+that key, so renderers do not draw it again. Anything short of an exact
+match leaves the series unlabelled.
+**Paint order** (`chart_series` 4): `layout.grid.over_bars:true` when every
+recorded gridline is painted after every filled bar (0580_w23_qp_31 Q3(a),
+0580_s25_qp_33 Q12, 0580_m25_qp_22 Q11), so the gridlines show across filled
+bars; absent, filled bars hide them. Unfilled bars always hide the grid (it
+is printed broken there). A blank bar chart or histogram grid keeps its axes and no
+series. On these charts a caption may be a quantity without a unit
+("Frequency density", "Number of students"), and a bracketed word is a unit
+("Time (seconds)" → `\text{seconds}`). A histogram's lone letter past the
+x axis end ("v", or "300 v" with the last tick label) is its x `symbol`
+(`variable` before `written_chart` 5).
+Gridlines that bars hide are on the minor lattice with gaps (dashes of grid
+weight count). **Axes past the margin** (`written_artwork` 10): a long
+horizontal stroke ending in a small filled arrowhead may run up to 562 pt,
+past the 554 pt artwork margin (the histogram 0580_s23_qp_41 Q5(b), called
+Q6(b) in earlier notes); other artwork keeps the margin. `written_artwork` 8 owns, for any figure, a row of three or
+more short evenly spaced labels under it and its one caption, a caption left
+of an owned numeric scale, and the short labels of a key inside it.
 
 **Circuits: netlist.** Format `netlist.electric`:
 ```json
@@ -363,6 +584,71 @@ terminator, process, decision, io, box or organism) and edges (direction, label,
 chains and webs, cycles and process diagrams. Arrow direction conventions matter;
 in a food web, energy flows to the eater. Mermaid (MIT) could render it later but
 is large; our own SVG with the layout hint matches the paper better.
+
+*As implemented (`flow_graph` v1, `webui/whiskers/flow-graph.js`, written
+figures only, 2026-12-20).* Value:
+`{"kind":"flowchart"?, "nodes":[{"key":"node:1","shape":"terminator|process|decision|io|box|text"}],
+"edges":[{"key":"edge:1","from":"node:1","to":"node:2","meaning":"flow"?}],
+"unrepresented":[{"key":"graph","reasons":[…]}]?, "layout":{page, box,
+nodes:{key:{box, outline?, width?}}, wires:[{points,width,dashed?}],
+heads:[[…]], edges:{key:{wires,heads}}}}`. A node's text is never copied: each
+owned label is a `native_link` with role `node_text` (element key = node) or
+`edge_label` (element key = edge, for Yes/No and letters on an arrow) or,
+since v3, `edge_arrow` (element key = edge: an arrow printed as a text "→"
+between two nodes, which is the edge itself); an answer space inside a
+node's box gets role `node_response` (element key = node) and makes the
+object partial (`answer_space`, also for answer spaces elsewhere on the
+figure); other labels get role `label` with an anchor and make the object
+partial.
+- **Nodes** are owned labels inside the innermost closed outline that holds
+  them (rect, diamond, parallelogram, rounded) or bare words (`text`; stacked
+  words form one node). `kind:"flowchart"` and the process, decision, io and
+  terminator shapes are given only when a diamond or parallelogram node is
+  present; otherwise shapes are `box`. `meaning: "flow"` is set only in
+  flowcharts; food-web direction (`energy_to`) and `organism` need context and
+  are not set.
+- **Edges** come from filled arrowheads and the stroked wires behind them:
+  elbow connectors, junctions (a head landing on another wire) and stubs that
+  stop short of a box are followed; a network with several sources that reach
+  several targets is not split, its arrows stay unresolved. Since v3 an end
+  with nothing near is followed across a long gap: it points straight at one
+  node (text, box or picture) within four lines, with no other ink, label or
+  node on the way. A node's picture is the art just above, below or behind
+  it that carries no other label; a long straight stroke (a ground line) and a
+  raster under a whole label (a backdrop) do not join pictures together; an
+  empty outline inside a name's picture is that picture, not a blank box.
+- **Gate:** at least one edge between two distinct nodes, no more unresolved
+  arrows than resolved ones, and linked labels in the majority; otherwise no
+  object (the figure keeps `labelled_figure`).
+- **`complete`** only when every arrow resolves and every label is a node or an
+  edge label. Partial reasons: `unresolved_arrow`, `unresolved_line`,
+  `unlinked_label`, `unowned_text` (unowned text inside a box that is not
+  one node's alone; since v2, unowned text inside exactly one node's box is
+  that node's `node_text`), `picture` (drawings such as organisms beside the nodes).
+
+**Recognised diagrams and house versions.** *Planned (D8).* Many figures are
+one of a small set of standard diagrams: the heart, the digestive system, plant
+and animal cells, the eye, a flower, a leaf section, common lab apparatus.
+Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
+"house:heart-section@1","parts":[{"key":"part:aorta","label_ref":…}],
+"fit":"exact|close|none"}`.
+- **Recognition.** From the owned label vocabulary ("aorta", "left ventricle"),
+  the question wording and the figure's shape, using named per-subject data,
+  never inline rules. AI or a person can identify the rest. Letters that point at
+  parts (A–E) map to part keys through the leader anchors.
+- **Catalogue.** A browsable catalogue of the diagrams found across the bank,
+  grouped by diagram and view, with every question that uses each. It opens as
+  a contextual panel of the Question bank, per the web UI conventions.
+- **House versions.** Peep's own drawings of the major diagrams: SVG in the
+  repository, under the repository's licence, drawn independently (never
+  traced from a paper), with named part anchors so the paper's labels and
+  leader lines attach to the right parts. Several views per diagram where
+  exams use them (external, section).
+- **Fidelity and the construct.** A house version is a substitute, not the
+  paper. It is used where the paper's picture cannot be distributed or
+  remixed, and only when `fit` is `exact`: every labelled or lettered part
+  the question uses exists in the house version, so the question asks the same
+  thing. Otherwise the picture stays. Paper remains the default (D3).
 
 **Other common content.**
 - **Probability trees:** format `tree`; branches carry probabilities as quantities
@@ -505,11 +791,13 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
 | `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
-| `chart` axes, written | `written_chart` (depends on `written_artwork`; MCQ charts follow with the next MCQ bump) |
+| `chart` axes, written | `written_chart` (depends on `written_artwork`); `mcq_chart` for MCQ axes and series (depends on `mcq_layout`; shares `chart-axes.js` and `chart-series.js`, so changes there bump it too) |
+| `chart` series, written | `chart_series` (depends on `written_chart`; reads only that component's output and the page paths) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
-| `netlist.*`, `flow_graph`, `chart` series | new components (`circuit_reading`, `diagram_graphs`) when built, each depending on `figure_capture` and its pipeline's artwork |
+| `flow_graph`, written | `flow_graph` (depends on `written_artwork`; reads its owned labels and the page paths) |
+| `netlist.*` | a new component (`circuit_reading`) when built, depending on `figure_capture` and its pipeline's artwork |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -589,6 +877,7 @@ of interpretation heads. **Decided (D2):**
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
 | Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
+| Sheet music (later) | MusicXML stored (MEI as an alternative); render with Verovio or OpenSheetMusicDisplay, abcjs for short excerpts | Verovio LGPL-3.0; OSMD BSD-3-Clause; abcjs MIT | confirm terms and bundle size at adoption; playback is a possible extra |
 | Print export (optional) | chemfig, CircuiTikZ | LPPL | generated output only, never stored |
 
 Every addition must be checked for licence and static delivery before adoption,
@@ -614,16 +903,37 @@ native output, so the two must coexist.
     scale-faithful renderer exists.
 - **v1 behaviour (2026-12-20).** The switch sits in the question toolbar beside
   the interpretation switch, in the same control style, and is remembered in
-  `localStorage`. It is hidden unless the shown question has a renderable chart
-  (`webui/native/chart.js`, `chartObject`). In Native, a chart is drawn from its
-  object in the paper's page points: gridlines at the recorded spacing and
-  widths, axes, ticks, printed tick labels and "quantity / unit" captions (unit
-  typeset by MathJax). Charts are all `partial` today because the plotted series
-  is not read yet, so the figure's picture is laid underneath, clipped to the plot
-  area and placed at the block's source region (same page coordinates), with a
-  muted "Plotted data from the paper." note. Blocks without a renderable chart
-  stay Paper. When the series is read, the underlay goes and `complete` charts
-  need no note.
+  `localStorage`. It is hidden unless the shown question has a `complete`
+  chart (`webui/native/chart.js`, `chartObject`) or a complete flow graph
+  (`flowGraphObject`). In Native, a `complete` chart is drawn from its
+  object alone in the paper's page points: gridlines at the recorded spacing
+  and widths, axes, ticks, printed tick labels and "quantity / unit" captions
+  (unit typeset by MathJax), and the read series: markers in their printed
+  style and size, lines and curves at their printed width. **A `partial`
+  chart shows the paper picture only (D7)**, as in Paper: no read series
+  over it and no picture under a native drawing, so students never see
+  duplicated marks. The read-over-picture overlay stays for checking:
+  `renderChart(object, { picture, region, overlay: true })` lays the
+  figure's picture under the plot (clipped to it, placed at the block's
+  source region) with the read series over it, so a misplaced mark shows.
+  The debugger has no Native panel beside the source page yet, so nothing
+  calls the overlay today; it is for that panel. Blocks without a complete
+  chart stay Paper. Point labels (`annotations`) are drawn at their printed
+  place with their leaders. Gridlines are drawn again across filled bars when
+  `layout.grid.over_bars` says the paper paints them after the bars. A key
+  printed as separate figures (`layout.legend.separate`) is left to the
+  page's own blocks. A number line is drawn from its one axis: the line (dashed when
+  printed so), its arrowheads, ticks and minor ticks at their printed lengths,
+  tick labels, the variable past the arrow, and intervals, rays and circles at
+  their printed height and size. Bars are drawn at their printed spans (bar
+  charts) or from `from` to `to` (histograms), outlined at their printed width
+  and filled opaque with their printed paint (white when unpainted), so
+  gridlines stop at a bar; category labels sit under or beside their axis, a
+  histogram's variable past the x axis, and a key as swatches with its labels
+  and title. A `complete` flow graph (`webui/native/flow-graph.js`) is drawn
+  from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
+  its owned labels composited over it as in Paper; partial flow graphs stay
+  Paper. Both renderers take their look from the paper sheet (D6, below).
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -632,6 +942,47 @@ native output, so the two must coexist.
   ratio and positions from `layout`. The goal is that Native and Paper look nearly
   the same for extracted questions. A remix can keep the layout or let the
   renderer lay out afresh in the same house style.
+- **House style as style sheets (D6).** Renderers emit structure (semantic SVG
+  and HTML classes such as axis, tick, gridline-minor, marker, bar, node, wire)
+  and take every stylistic value (fonts, stroke widths, grid weight and tone,
+  marker size, fills, spacing) from a style sheet, not from code. The default
+  sheet is the paper house style, which evokes the exam paper. What the paper
+  measures stays data from `layout` (positions, scale, grid spacing,
+  orientation, symbol identity). Accommodations are further sheets, chosen like
+  the Aa font switch: large print, high contrast, colour-vision-safe, wider
+  spacing. They may change how things look but never what is assessed: scale
+  relationships stay uniform, nothing is added or removed, and `measurable`
+  content keeps its proportions.
+  Done (2026-12-21) for charts, number lines and flow graphs:
+  `webui/native/paper.css`, linked in `index.html`, is the paper sheet. The
+  renderers emit classes (`native-chart`, `number-line`, `axis`, `tick`,
+  `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
+  `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
+  `marker marker-<style>`, `arrowhead`, `legend-swatch`, `legend-label`,
+  `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
+  `native-flow-graph`, `node`, `edge`) and put measured values on the element
+  (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
+  properties: `--paper-ink`, `--paper-background`, `--paper-font`,
+  `--paper-font-size` and `--paper-tick-length` (also read by `chart.js` for
+  layout), `--paper-px-per-pt`, `--paper-stroke-scale`, `--paper-line-width`,
+  `--paper-grid-{minor,major}-{width,opacity}`, `--paper-dash`,
+  `--paper-grid-dash`. A flow graph
+  is a picture, so it carries a copy of the page's `native-flow-graph` rules.
+  The default sheet draws exactly as before. Dashed gridlines
+  (`layout.grid.dashed`) take class `dashed` on their group and the sheet's
+  `--paper-grid-dash` (fine dots, as on graph paper; other dashed lines use
+  `--paper-dash`); 2D axis arrowheads (`layout.axes[key].arrows`) are drawn
+  as `arrowhead`s past the axis ends (2026-12-21). Sheet switch done
+  (2026-12-21): `webui/native/sheets.css` holds the accommodation sheets,
+  **Large print** and **High contrast**, as `:root[data-native-sheet="…"]`
+  blocks that override only `--paper-*` properties. In Native, the viewer's
+  View group offers a sheet select after Paper | Native; the choice is a
+  browser preference (`peep.nativeSheet`), set on the root element, and
+  visible charts and flow graphs are redrawn in place. Paper style draws
+  exactly as before; the others keep every data position. Left: colour-
+  vision-safe and wider-spacing sheets, a marker-size property, flow-graph
+  pictures that follow `--paper-px-per-pt`; flow-graph node text and edge
+  labels are still composited from the page.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept
@@ -873,14 +1224,41 @@ this list says what is done and what comes next.
   chart axes so the written library is re-extracted once.
 - **Stage 5 chart axes (written):** `written_chart` v1, partial whenever a series
   is plotted; labels link to axis and tick element keys; lands with
-  `intent_cues` in one written re-extraction; MCQ charts follow with the next
-  MCQ bump.
+  `intent_cues` in one written re-extraction.
+- **MCQ chart axes, done:** `mcq_chart` v1 (merged 2026-12-21, riding the `page_text` 8 re-extraction); shares `chart-axes.js`, so changes there bump `mcq_chart` as well as `written_chart`.
+- **MCQ chart series, done:** `mcq_chart` v2 reads plotted series through
+  `chart-series.js` (not forked; `chart_series` stays written-only). A series
+  drawn in one path with the axes is read from the segments the axes left; a
+  path drawn across the four option graphs is read by its pieces; axes beside a
+  plotted line of their weight are the pair meeting at the corner; a corner "0"
+  is not the origin of an axis that prints its own zero; a tick mark within the
+  label's own box confirms the label (MCQ label boxes sit about 1.3 pt off).
+  Precision over recall: no chart when a labelled tick has no mark, tick labels
+  are rotated (0654_s23_qp_11 Q13), or a two-line label's lines take different
+  parts (read whole instead: "tented arch", 0654_s23_qp_12 Q11); never complete
+  while ink reaches into the plot from outside the figure. Read in 39 MCQ
+  papers: velocity–time lines (0625_s23_qp_22 Q3, 0625_w22_qp_22 Q2 A/B/D and
+  0625_w22_qp_23 Q2 complete; 0625_s25_qp_22 Q3), decay curves (0625_w22_qp_21
+  Q39, 0625_s23_qp_23 Q36, 0654_s23_qp_12 Q39, 0654_w24_qp_11 Q40), points with
+  a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: a
+  line on the plot's edge is not ink (0625_w22_qp_22 Q2 C); the wave
+  0625_s22_qp_21 Q21 has unconfirmed ticks; qualitative sketch graphs with
+  only "0" stay labelled figures. Dash caps and thousands separators are done
+  (2026-12-21, below).
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
 - **Stage 5 renderer:** native charts (axes, grid, ticks, captions) with the
   paper picture underneath for plotted data; Paper | Native switch on questions
   with a native chart.
+- **Stage 5 plotted series (written), done (2026-12-20):** `chart_series` v1
+  (depends on `written_chart`) reads point markers, lines and curves into data
+  coordinates (§5); empty grids stay empty, and unreadable marks become an
+  `unrepresented` note. The serialiser gives each series its evidence box and
+  lists unread series under `unrepresented`; the renderer draws the series and
+  drops the picture for `complete` charts. Adding the component re-extracts the
+  written library once. Checked with `tools/whiskers.mjs extract` on six
+  written papers; not yet seen in a browser.
 
 **Next, in order:**
 1. **Stage 2 remainder:** label → element keys is done for written charts
@@ -894,12 +1272,158 @@ this list says what is done and what comes next.
    can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is
    done; its validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
-6. **Language support (paper content, added 2026-12-20).** IB papers come in
+   Done (2026-12-20): `written_chart` v2 reads stacked and fraction captions,
+   `%` and word units, runs of tick labels set as one label, and heavy
+   gridlines off the ticks (`major_at`); checked with `tools/whiskers.mjs
+   extract` on nine written papers, not in a browser.
+   Done (2026-12-20): **number lines** (§5): `written_chart` 3 reads a
+   one-axis `kind:"number_line"` chart, `chart_series` 2 its intervals, rays
+   and points, and `written_artwork` 7 owns the labels under it (en-dash
+   minus, a label box starting just above the figure's edge, labels the figure
+   already owned through tick "leaders") and the variable letter past the
+   arrow. A blank number line also gets a `response` (`number_line`,
+   `drawing`). The native renderer draws the line, arrowheads, ticks, labels,
+   variable, intervals, rays and circles. Checked with `tools/whiskers.mjs
+   extract` on 0580 papers (five drawn inequalities, two blank lines) and
+   by rasterising the renderer's SVG outside the browser; not in a browser.
+   Number lines left: marks between ticks; open-V arrowheads; vertical scales; MCQ
+   number lines (with the mcq pipeline).
+   Done (2026-12-20): **bar charts, histograms and keys** (§5):
+   `written_chart` 4 reads categorical axes, `chart_series` 3 bars (single,
+   grouped, stacked, horizontal) and histograms, and a key inside the chart's
+   figure, and `written_artwork` 8 owns category rows, captions and key
+   labels. Checked with `tools/whiskers.mjs extract` on 20 0580 papers
+   (bar charts 0580_w23_qp_31 Q3(a), 0580_w23_qp_32 Q1(a), 0580_w25_qp_11 Q10,
+   grouped 0580_s25_qp_33 Q12 and 0580_w23_qp_33 Q4(d) (horizontal, with key),
+   stacked 0580_m25_qp_22 Q11 (with key); histograms 0580_w24_qp_42 Q5(c),
+   0580_s25_qp_43 Q24, 0580_w23_qp_41 Q7(b), 0580_w25_qp_42 Q16; blank grids
+   0580_m24_qp_42 Q3(c), 0580_m23_qp_32 Q1(d)(ii)) and by rasterising the
+   renderer's SVG outside the browser; not in a browser.
+   Bars left: letters on bars (0580_w25_qp_42 Q16), category
+   labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), blank bar charts
+   with no numeric scale, unitless captions on charts without bars, pie
+   charts and box plots.
+   Charts left: MCQ series gaps (§11 MCQ chart series), keys of
+   line and point series, marker glyphs, series on charts whose axes
+   are not read, AI and human series (with the paste/review screen), and a
+   browser check of the Native series drawing. Captions left: unitless
+   quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), and a
+   middle gridline weight.
+   Done (2026-12-20): **directed graphs** (§5): `flow_graph` v1 (depends on
+   `written_artwork`) reads flowcharts, boxed food webs and cycles, process
+   diagrams and food chains or webs of bare names; `written_artwork` 9 owns
+   flowchart decision lines ending in "?" that are names joined by operators
+   ("Limit – 1?", "IS C = 5?"). The serialiser emits `flow_graph` with node
+   text and edge labels; the Native view draws complete graphs. Checked with
+   `tools/whiskers.mjs extract` on 18 0478 and 0654 papers (complete:
+   0478_s24_qp_21 Q6, 0478_m25_qp_22 Q7, 0478_s25_qp_21 Q10, 0478_s23_qp_22
+   Q9, 0478_w25_qp_21 Q7, 0654_s24_qp_43 Q10(a), 0654_s24_qp_41 Q10(a),
+   0654_s19_qp_43 Q2; partial: food webs with pictures or unresolved arrows),
+   by Paper view before and after on 0478_s24_qp_21, and by rasterising the
+   renderer's SVG outside the browser; not in a browser.
+   Graphs left: empty answer boxes as nodes (0625_w18_qp_33 Q4(a)), drawing
+   answer spaces inside nodes in Native, curved state-change
+   arrows (none found in local written papers), food-web `meaning` and
+   `organism` shapes, MCQ flowcharts (mcq pipeline), AI and human graphs, and
+   a browser check.
+   Done (2026-12-20): `flow_graph` 2 links text that the figure left unowned
+   to the node whose box outline alone holds it (D7; role `node_text`, an
+   empty node-like box becomes a node); ownership and Paper are unchanged.
+   `unowned_text` is gone from 0478_s21_qp_21 Q5, 0478_s24_qp_23 Q5,
+   0478_w25_qp_22 Q5 and 0478_w25_qp_23 Q6 (still partial for other reasons);
+   0478_s23_qp_21 Q7 is complete. Native composites such text in its box and
+   leaves it out of the question text (`webui/app.js`); Paper is unchanged.
+   Not checked in a browser.
+   Done (2026-12-21): `flow_graph` 3 follows long gaps (an end pointing
+   straight at one node within four lines, nothing on the way), attaches
+   pictures above, below or behind a node that carry no other label (wider
+   for short names; ground lines and backdrop rasters no longer join
+   pictures), treats an empty outline inside a name's picture as that picture,
+   and reads a text "→" between two nodes as an edge (role `edge_arrow`).
+   The kernel passes the question's answer spaces: one inside a node's box
+   is linked to it (role `node_response`), and any answer space on the
+   figure leaves the graph partial (`answer_space`), since Native does not
+   draw it in place. Ownership and Paper are unchanged. Checked by eye against page renders:
+   0654_s23_qp_42 Q7(a) 12/12 edges (was 10), 0654_s20_qp_42 Q7(a) 5/5 (was
+   3), 0654_s22_qp_42 Q4(a) 7/7 with labels A–E (was none), 0654_s19_qp_43
+   Q4(a) 7/7 (was 6), all partial for `picture` only; state changes
+   0654_s20_qp_42 Q2(a)(i) 4/4 with boiling and freezing (was 2) and
+   0654_s23_qp_41 Q2(a)(i) 4/4 with melting and condensing (was none), partial
+   for `picture` and `answer_space`; 0654_s21_qp_41 Q10(a) 8/8 (was 7), its
+   four blanks linked to their boxes, partial for `answer_space` only.
+   0654_w24_qp_31 Q8(a)(i) and the eight complete graphs listed above are
+   byte-identical; no new graphs on the other figures of 22 0478, 0625 and
+   0654 papers. Not checked in a browser.
+   Done (2026-12-20): **axis titles** (§5): `written_chart` 5 reads
+   `quantity [symbol] / unit`, `(unit)` and `in unit` titles with the
+   per-language quantity table `webui/whiskers/quantity-names.js` (quantity
+   words → usual symbols → units), so "speed m / s" is speed in \pu{m/s}
+   and "time t / s" is time, symbol t, in \pu{s}; an undecided split keeps
+   the printed `title`. Unitless titles ("Cumulative frequency") are read on
+   every chart when centred on their axis, and a letter past an axis end is
+   that axis's `symbol` (the histogram `variable` before). The renderer shows
+   titles as printed ("time *t* / s", "Height (cm)") and end symbols past the
+   arrow. Checked with `tools/whiskers.mjs extract` on 14 papers and by
+   rasterising the renderer's SVG outside the browser; not in a browser.
+   Titles left: no local chart prints a quantity, symbol and unit other than
+   "time t / s" (0625_s25_qp_42 Q1), so "mass m / kg"-style resolution is
+   checked only through that one; italic evidence is often missing (subset
+   fonts), so step (4) rarely applies; the quantity table is English only;
+   stacked titles render on one line. Arrowheads of complete charts are
+   drawn since 2026-12-21 (below).
+   Done (2026-12-20): **D7 chart decisions** (§5, §8.3, §12): in Native a
+   `partial` chart shows the paper picture only; the read-over-picture
+   overlay is `renderChart`'s `overlay` option, kept for the debugger's
+   future Native panel (none exists yet). `chart_series` 4 records paint
+   order (`layout.grid.over_bars`, drawn by the renderer), point labels as
+   `annotations` (0654_m24_qp_42 Q3(a) "X" at (5.0, 12.0), now complete), a
+   key printed as separate figures (0580_s25_qp_33 Q12, series now "Week 1"
+   and "Week 2") and the marks of schematic number lines; `written_chart` 6
+   reads those lines (0580_s21_qp_43 Q7(a), 0580_w22_qp_41 Q3(a), both
+   complete intervals); `written_artwork` 10 lets an arrowed axis run to
+   562 pt (the histogram 0580_s23_qp_41 Q5(b) now has axes, partial for its
+   one drawn block) and owns a schematic line's two end values. Checked with
+   `tools/whiskers.mjs extract` on 11 papers (guards 0654_s23_qp_41,
+   0625_s22_qp_43, 0580_m25_qp_22, 0580_w25_qp_22, 0625_s25_qp_42 unchanged
+   apart from `over_bars` on 0580_m25_qp_22 Q11), Paper view before and after
+   on the changed figures, and by rasterising the renderer's SVG outside the
+   browser; not in a browser.
+   D7 left: annotations beside line or curve ends and on bar charts; a
+   debugger Native panel to host the overlay. The paper sheet itself is done
+   (§8.3, D6); dashed gridlines are done (below).
+   Done (2026-12-21): **chart fields** (§5): `written_chart` 8 records dashed
+   gridlines (`layout.grid.dashed`), printed arrowheads on 2D axes
+   (`layout.axes[key].arrows`, tip drawn two thirds of a head past the line
+   end) and reads tick labels grouped by narrow spaces ("10 000");
+   `chart_series` 5 leaves dashed construction lines and their caps out of
+   the line count, joins a line's pieces listed in either order and never
+   takes a round dot at an axis end for an arrowhead; `mcq_chart` 3 follows.
+   `chart.js` draws both fields with the paper sheet (`--paper-grid-dash`).
+   Checked with `tools/whiskers.mjs extract` on 17 papers against main:
+   dashed grids and `max` arrowheads on both axes of 0580_s21_qp_43 Q3(b),
+   Q3(d) and 0580_s23_qp_41 Q5(a), Q5(b), Q6(a), Q8(b) (all dotted on the
+   paper; no `min` arrows, none printed, also where the axes cross in Q6(a)), the y arrow and dashed grid of 0580_w23_qp_31
+   Q3(a), the dotted grid of 0580_m25_qp_22 Q11 (drawn as separate dots);
+   no arrows on 0654_s23_qp_41, 0625_s22_qp_43, 0654_m24_qp_42,
+   0625_s25_qp_42 or any MCQ chart. MCQ: 0625_s24_qp_22 Q37 (y 0–10 000) and
+   0625_m25_qp_22 Q40 (y 0–25 000 000) now have charts with their dots and
+   curve or line (partial: a y caption and a "10²⁵ m" unit unread);
+   0625_s24_qp_23 Q4 reads its line (0,0)–(15,20)–(30,20)–(35,15)–(45,15)–(50,0),
+   partial for its dashed reading-off lines; 0625_s22_qp_23 Q40 reads its
+   decay curve (pieces listed right to left, not dash caps), partial for its
+   uncaptioned y axis. Every other chart object in the 17 papers is identical
+   apart from the new fields. Native SVG rasterised in headless Chrome
+   outside the app; not checked in the app. Not exercised: a run of separate
+   short dashes as a construction line (no local case), grids mixing solid
+   and dashed lines of one class, open "V" arrowheads (not recorded).
+6. **Language support (paper content, added 2026-12-20).**
+   **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
+   IB papers come in
    `ENG`, `SPA` and `FRE` (schema/ib-groundwork.md: "English first, others
    held"); `intent_cues` data is already keyed `<board>/<lang>` with only `en`.
    - **Identity:** a document language (from the IB filename code or the cover),
-     stored with the document and passed to every language-specific component.
-     Today nothing records it; adding it is a schema decision.
+     stored on the document row as decided in D5 (§12) and passed to every
+     language-specific component. The schema change lands when this item is built.
    - **Extraction:** per-language named data, never inline rules. Wording cues
      (`intent_cues`, command words), figure and table references ("Fig.",
      "Figure", "Tableau", "Tabla"), answer prompts and units beside answer
@@ -913,6 +1437,35 @@ this list says what is done and what comes next.
      language versions, not separate questions (owner decision).
    - Translating Peep's own interface is a separate question, not part of this
      item.
+
+7. **Native structure for common question task forms (added 2026-12-21).**
+   **Low priority (owner)**: recorded, not scheduled. Keep it generic: one
+   model for every task form, not one format per question type. A task form
+   is a set of **items** (words, phrases, values, diagram parts), a set of
+   **slots** to fill (a gap, a label line, a table cell, a position in an
+   order, a group, a box), the **rule** that joins them (each item used once,
+   more than once or not at all; one or several per slot; order matters or
+   not) and, when the mark scheme is aligned, the **key**. Forms seen in the
+   papers so far:
+   - matching: lines drawn between two lists;
+   - labelling a diagram: label lines or boxes on a figure, free or from a
+     word bank (slots anchored to `labelled_figure` parts);
+   - gap filling: blanks in a sentence, equation or word equation, free or
+     from a word bank;
+   - ordering: putting steps, events or values in sequence;
+   - sorting: items into the groups or columns of a table;
+   - choosing in place: circling, underlining or crossing out the correct
+     word in each pair, ticking boxes or true/false cells in a grid;
+   - completing a structure: a table, key, flowchart, food web, Punnett
+     square or diagram with parts left blank (the slots belong to that
+     structure's own native format).
+
+   Each form is stored as its structure rather than as a picture of the
+   layout, so remixing changes the content and keeps the task. It extends
+   `response` (§5) with new forms. Answering them in Peep is a separate
+   module ([ROADMAP.md](../ROADMAP.md#answering-questions)), not part of this
+   plan. Like every native object, it is
+   complete only when every item and slot is read, and the picture is kept.
 
 `column_arithmetic` is deferred until a paper needs it.
 
@@ -951,9 +1504,13 @@ this list says what is done and what comes next.
    native chart renderer in paper house style; number lines; flowcharts and food
    webs; logic circuits; electrical netlists, inline symbols and the own SVG
    symbol set; probability trees and Venn diagrams; molecules and reactions with
-   RDKit.js; ray, force and geometry diagrams.
+   RDKit.js; ray, force and geometry diagrams; sheet music (§5.1 rank 14).
 6. **Style-training export** (§10.1), once a few formats have complete objects
    and checked renderers.
+7. **Recognised diagrams and house versions (D8).** Label-vocabulary recognition
+   for the commonest biology diagrams first (heart, digestive system, cells),
+   then the diagram catalogue panel, then house SVGs for the major diagrams with
+   part anchors, then other subjects (apparatus, optics, the eye).
 
 ## 12. Owner decisions (2026-12-19)
 
@@ -967,6 +1524,40 @@ this list says what is done and what comes next.
 - **D3. Paper is the default everywhere.** Native becomes the default one format
   at a time, only after its drawings have been checked against the paper (§8.3).
 - **D4. Missing AI provenance (2026-12-20).** When an AI response gives no model or prompt hash, projection stores `unknown`, the date it was received, and the last model identified for that producer, rather than relaxing the `derivation_run` CHECK. Projection into the bank is built together with the paste/review screen, not before.
+- **D5. Document language (2026-12-20).** A nullable BCP 47 `language` on the document row, with `language_source` (`filename`, `cover` or `manual`). NULL means unknown. Language versions of the same question are linked later through a table of their own.
+- **D6. Native with style sheets; construct-irrelevant variance (2026-12-20).**
+  The goal is native rendering of every format that is **able to look like the
+  paper**: the paper house sheet reproduces it, and other sheets may look
+  different. Extraction therefore captures everything that sheet needs (fills,
+  paint order, every printed label); the look itself is a choice of sheet. Accommodating construct-irrelevant variance is a core design
+  principle of Peep: look and accommodations (large print, contrast, colour,
+  spacing) vary through style sheets; the assessed construct, and anything
+  measurable, never varies (§8.3).
+- **D7. Chart and graph decisions (2026-12-20)**, following D6 and fidelity to
+  the paper:
+  - Units and wording stay as printed: a word unit stays a word (`\text{minutes}`),
+    never `\pu{min}`; Cambridge Lower Secondary and Primary are future targets.
+  - Axis titles are always kept, with or without a unit; quantity, symbol and
+    unit are resolved from a named quantities table; the italic letter at an
+    axis arrow is the axis symbol.
+  - Students never see duplicated marks: in Native, a partial chart shows the
+    paper picture only; the read-over-picture overlay belongs to the debugger.
+  - Record what the paper sheet needs: bar fills and paint order (gridlines over
+    or under bars), point labels as chart annotations, keys printed as separate
+    figures, axes past the artwork margin.
+  - Number lines with only the inequality's end ticks labelled are read and
+    flagged as schematic (no scale). A number line with no marks is a
+    `number_line` answer space. Peep may set a chart's `kind`.
+  - Fraction bars are not underlines (fix in `underlines.js`).
+  - Flow graphs keep arrows as printed; no `energy_to` or `organism` from
+    subject context (AI or human may add them). Text inside a graph's box
+    outlines belongs to its node.
+  - The `chart` format stays v1 until the AI chart contract is written.
+- **D8. Recognised diagrams (2026-12-20).** To avoid depending on the
+  publisher's drawings, Peep recognises standard diagrams (heart, digestive
+  system, cells…), offers a catalogue to browse them, and ships its own house
+  versions of the major ones, drawn independently. A house version replaces a
+  picture only when it fits every part the question uses (§5.2).
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and
@@ -1002,7 +1593,7 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
 | Axis scales joined into one label string; axis captions as labels | `mcq-labels.js`, written artwork | `chart.axes` (min, max, step, quantity, unit) + links |
 | Keys and legends as text blocks owned by a table or figure | MCQ layout ("key ✓ = yes ✗ = no") | legend map in `table` or `chart` |
 | MCQ choice rows matched to table rows by string comparison | `choiceInTable` | choice-to-row link in `table` |
-| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` |
+| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` — written, done (v1, 2026-12-20); MCQ flowcharts left |
 | Quantities as maths layout (`1331\,\mathrm{cm}^{3}`) | `inline-math.js` | `\pu{1331 cm^3}` |
 | Circuits, molecules, ray and force diagrams, geometry, graphs with data | captured SVG only | the formats of §5 |
 | Diagram choices ("which diagram shows…") as pictures | MCQ choices | native object per choice + computed `distractor` intent |

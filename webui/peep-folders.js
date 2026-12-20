@@ -166,6 +166,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareGlyphAssignment: (file, schema, assignment) => library.ask("assignGlyph", { file, schema, assignment }),
       prepareSource: (file, schema, source) => library.ask("catalogueSource", { file, schema, source }),
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
+      prepareSyllabus: (file, schema, request) => library.ask("importSyllabus", { file, schema, ...request }),
       glyphAssignments: () => view("glyphAssignments", {}),
       interpretations: (revision) => view("interpretations", { revision }),
       contentFacts: (revisions) => view("contentFacts", { revisions }),

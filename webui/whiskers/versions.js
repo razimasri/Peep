@@ -3,8 +3,8 @@
 export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
-  glyphs: { version: 11, dependencies: [] },
-  page_text: { version: 7, dependencies: ["glyphs"] },
+  glyphs: { version: 12, dependencies: [] },
+  page_text: { version: 8, dependencies: ["glyphs"] },
   mcq_layout: { version: 19, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 20, dependencies: ["mcq_layout", "glyphs"] },
@@ -13,14 +13,49 @@ export const components = Object.freeze({
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
+  // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
+  // furniture around the shared MCQ choice and block layout.
+  ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
+  // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
+  ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
+  // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
+  // Notes | Total table, one entry per row.
+  ib_markscheme_layout: { version: 2, dependencies: ["page_text"] },
+  // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
+  ib_maths_markscheme_layout: { version: 2, dependencies: ["page_text"] },
+  // Computer science and ESS markschemes: the same reader, marks printed per part.
+  ib_text_markscheme_layout: { version: 1, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
+  // question numbers and answer lines before the shared written layout.
+  ib_written_layout: { version: 5, dependencies: ["page_text", "written_layout"] },
+  // Examiner reports (boards/cambridge/examiner-report.js): components,
+  // sections and per-question comments. Capture only.
+  examiner_report_layout: { version: 1, dependencies: ["page_text"] },
+  // MCQ axes and series (native chart) of multiple-choice graphs. Reads the
+  // layout's owned labels and drawn strokes; the artwork only captures assets.
+  // Shares chart-axes.js and chart-series.js, so changes there bump mcq_chart too.
+  // v2: plotted series, series drawn in one path with the axes, axes beside a
+  // plotted line of their weight, separate zeros, ticks confirmed within the
+  // label's box; no chart with an unconfirmed tick or rotated tick labels.
+  // v3: written_chart 8 and chart_series 5 (dashed gridlines, axis arrowheads,
+  // thousands separators, dashed construction lines, pieces in either order).
+  mcq_chart: { version: 3, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
-  // Numeric chart axes of written graphs (native chart).
-  written_chart: { version: 1, dependencies: ["written_artwork"] },
+  // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
+  // v8: dashed gridlines (layout.grid.dashed), 2D axis arrowheads
+  // (layout.axes[key].arrows), digit groups with narrow spaces ("10 000").
+  written_chart: { version: 8, dependencies: ["written_artwork"] },
+  // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
+  // v5: dashed construction lines and their caps are not lines; pieces of one
+  // line join listed in either order; a round mark at an axis end is no arrowhead.
+  chart_series: { version: 5, dependencies: ["written_chart"] },
+  // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
+  flow_graph: { version: 3, dependencies: ["written_artwork"] },
   written_artwork: {
-    version: 6,
+    version: 10,
     dependencies: ["written_notation", "figure_capture"],
   },
 });
@@ -31,10 +66,20 @@ export const validators = Object.freeze({
   quantity: { version: 1 },
 });
 const pipelines = {
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
+  // IB runs are published but not maintained yet (maintenance skips them).
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart"],
+  ib_scheme: ["ib_scheme_layout"],
+  ib_markscheme: ["ib_markscheme_layout"],
+  ib_maths_markscheme: ["ib_maths_markscheme_layout"],
+  ib_text_markscheme: ["ib_maths_markscheme_layout", "ib_text_markscheme_layout"],
+  // No IB wording cues yet, so intent_cues is not part of it.
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series"],
+  // Capture only: examiner reports are read, not stored.
+  report: ["examiner_report_layout"],
 };
 export function componentSnapshot(pipeline) {
   if (!pipelines[pipeline])
@@ -68,12 +113,13 @@ export function componentSnapshot(pipeline) {
   for (const name of pipelines[pipeline]) visit(name);
   return snapshot;
 }
+// Published routes and the registered pipeline each runs.
+const routePipelines = { "cambridge/mcq": "mcq", "cambridge/written": "written", "ib/mcq": "ib_mcq", "ib/written": "ib_written" };
 export function verifiedPipeline(run, provider) {
   const config = JSON.parse(run.configuration_json);
-  const pipeline = config.resolved_path?.split("/").at(-1);
+  const pipeline = Object.hasOwn(routePipelines, config.resolved_path) ? routePipelines[config.resolved_path] : null;
   const current = versions();
-  if (!["mcq", "written"].includes(pipeline) ||
-      config.resolved_path !== "cambridge/" + pipeline ||
+  if (!pipeline ||
       config.engine !== current.engine || config.engine_revision !== current.engine_revision ||
       config.evidence_provider !== provider || run.importer_name !== "whiskers-js-" + pipeline ||
       run.components_json !== JSON.stringify(componentSnapshot(pipeline))) return null;

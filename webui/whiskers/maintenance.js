@@ -2,7 +2,8 @@
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
-import { verifiedPipeline, versions } from "./versions.js";
+import { componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { SCHEME_IMPORTER } from "./scheme-links.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
 // permits one new attempt for replacements rejected by an older activator.
@@ -62,6 +63,8 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const manual = requested.includes(doc.id);
     if (!run && !manual) continue;
     const config = run ? JSON.parse(run.configuration_json || "{}") : {};
+    // IB runs are not maintained yet (schema/ib-groundwork.md, stage 7).
+    if (config.resolved_path?.startsWith("ib/") && !manual) continue;
     const glyphChanges = changedGlyphInputs(config, assignments);
     const current = run?.state === "succeeded" && verifiedPipeline(run, evidence) && !glyphChanges.length;
     if (current && !manual) continue;
@@ -98,8 +101,59 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
       engine: config.engine ?? "python", options, signature, failure, exam_year: year, manual });
   }
   const recency = c => accessed[String(c.document_id)] ?? 0;
-  return candidates.sort((a, b) => b.exam_year - a.exam_year || recency(b) - recency(a) ||
-    a.document_id - b.document_id);
+  const order = (a, b) => b.exam_year - a.exam_year || recency(b) - recency(a) || a.document_id - b.document_id;
+  // Mark schemes follow every question paper: a scheme links to its paper's
+  // current parts, so it is read again after them.
+  return [...candidates.sort(order), ...staleSchemes(db, { jobs, attempts, requested, evidence, assignments }).sort(order)];
+}
+
+// Mark schemes whose latest Whiskers reading predates the current scheme
+// pipeline, evidence provider or glyph assignments. Only this importer's own
+// readings are renewed, and never once a person has reviewed one of its links
+// or aligned it (saveSchemeEntries would refuse).
+function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) {
+  const engine = versions(), snapshot = JSON.stringify(componentSnapshot("scheme"));
+  const schemes = [];
+  for (const doc of rows(db, `SELECT d.id,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
+      FROM document d JOIN local_file f ON f.id=d.file_id
+      WHERE d.kind='mark_scheme' AND f.media_type='application/pdf' ORDER BY d.id`)) {
+    const [run] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
+    if (!run || run.importer_name !== SCHEME_IMPORTER) continue;
+    // Only Cambridge scheme readings; other boards' are not maintained yet.
+    const route = JSON.parse(run.configuration_json || "{}").resolved_path ?? "cambridge/scheme";
+    if (route !== "cambridge/scheme") continue;
+    const manual = requested.includes(doc.id);
+    const config = JSON.parse(run.configuration_json || "{}");
+    const glyphChanges = changedGlyphInputs(config, assignments);
+    const stored = JSON.parse(run.components_json || "{}");
+    if (!manual && run.components_json === snapshot && config.evidence_provider === evidence && !glyphChanges.length) continue;
+    // Newer engine code than this planner (see scan) is not out of date.
+    if (!manual && Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0))) continue;
+    const reviewed = rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (
+        EXISTS (SELECT 1 FROM mark_scheme_alignment a WHERE a.scheme_id=ms.id) OR
+        EXISTS (SELECT 1 FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
+          WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')) LIMIT 1`, [run.id]).length;
+    if (reviewed) continue;
+    const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
+      componentSnapshot("scheme"), evidence,
+      ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
+    const job = jobs.get(doc.id), begun = attempts[doc.id];
+    let failure = job?.signature === signature && job.state === "failed" ? job.message || "Failed." : "";
+    if ((job?.signature === signature && job.state === "running" && job.attempts >= 2) ||
+        (begun?.signature === signature && begun.count >= 2))
+      failure = "Interrupted twice; automatic retries stopped.";
+    if (manual) failure = "";
+    const components = Object.keys(componentSnapshot("scheme"))
+      .filter(name => stored[name]?.version !== engine.components[name]);
+    if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
+    const year = rows(db, `SELECT max(exam_year) AS y FROM paper WHERE id IN
+      (SELECT paper_id FROM paper_document WHERE document_id=?)`, [doc.id])[0]?.y ?? 0;
+    schemes.push({ document_id: doc.id, run_id: run.id, kind: "mark_scheme", unknown: false, components,
+      distance: Math.max(0, ...components.map(n => engine.components[n] - (stored[n]?.version ?? engine.components[n]))),
+      name: doc.name, sha256: doc.sha256, path: doc.path, size: doc.size, engine: config.engine,
+      options: {}, signature, failure, exam_year: year, manual });
+  }
+  return schemes;
 }
 
 // Records a failed job in an open, writable image, after checking that the

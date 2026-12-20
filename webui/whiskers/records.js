@@ -1,5 +1,6 @@
 // Relational projection of the shared model, following CambridgeStore and the
 // MCQ/written importers. The caller supplies a private, canonical-schema DB.
+import * as ibRecords from "./boards/ib/records.js";
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
@@ -68,6 +69,9 @@ function addNativeObjects(database, document, page, blocks, stored) {
     insert(database, "native_object_source", { object_id: id, position: 0, region_id: owner.source });
     if (more.plot)
       insert(database, "native_object_source", { object_id: id, position: 1, region_id: region(database, document, page, more.plot) });
+    // Then each plotted series, in series order (position 2 is s1).
+    (more.series ?? []).forEach((box, index) =>
+      insert(database, "native_object_source", { object_id: id, position: 2 + index, region_id: region(database, document, page, box) }));
     links.filter((link) => stored.has(link.block)).forEach((link, index) =>
       insert(database, "native_link", {
         object_id: id,
@@ -80,9 +84,11 @@ function addNativeObjects(database, document, page, blocks, stored) {
       }));
   };
   const labels = new Map();
-  // A chart's tick labels and captions are linked to its axes, not left as
+  // A chart's tick labels and captions are linked to its axes, and a flow
+  // graph's labels to its nodes and edges, not left as
   // plain figure labels.
-  const charted = new Set(blocks.flatMap((block) => block.chart?.links.map((link) => link.block) ?? []));
+  const charted = new Set(blocks.flatMap((block) => [...(block.chart?.links ?? []), ...(block.flow?.links ?? [])]
+    .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
     if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
@@ -99,8 +105,21 @@ function addNativeObjects(database, document, page, blocks, stored) {
       object(block, "chart", block.chart.value, block.chart.links, {
         completeness: block.chart.completeness,
         plot: block.chart.value.layout.plot,
-        evidence: { paints: block.chart.paints, fit_pt: block.chart.fit_pt },
+        series: block.chart.series_regions,
+        evidence: {
+          paints: block.chart.paints,
+          fit_pt: block.chart.fit_pt,
+          ...(block.chart.series_paints ? { series_paints: block.chart.series_paints } : {}),
+        },
       });
+    if (block.flow)
+      object(block, "flow_graph", block.flow.value, block.flow.links, {
+        completeness: block.flow.completeness,
+        evidence: { paints: block.flow.paints },
+      });
+    // A number line with nothing on it is where the student draws.
+    if (block.chart?.value.kind === "number_line" && !block.chart.value.series && !block.chart.value.unrepresented)
+      object(block, "response", { form: "number_line", expects: "drawing" });
     if (block.owner && !charted.has(block)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);
       labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
@@ -438,6 +457,10 @@ export async function projectRecords(
   assigned = null,
 ) {
   const pipeline = model.route.path.split("/").at(-1);
+  // A board module supplies its own syllabus, format and maximum mark; its
+  // pipeline is registered separately in versions.js.
+  const board = model.route.path.startsWith("ib/") ? ibRecords : null,
+    registered = board ? "ib_" + pipeline : pipeline;
   // Wording cues are read for written papers only; the language is fixed to English.
   const intentSet = pipeline === "written" ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
   if (
@@ -454,13 +477,14 @@ export async function projectRecords(
     throw new Error(
       "Exam year must fall within the supplied syllabus edition.",
     );
-  const format = paperFormat(metadata, model.cover, pipeline, assigned),
+  const format = board ? board.format(pipeline) : paperFormat(metadata, model.cover, pipeline, assigned),
     reference = syllabusIndex[metadata.syllabus[0]];
-  const maximum = model.cover.match(
+  const printedMaximum = board?.maximumMarks(model.cover);
+  const maximum = board ? (printedMaximum ? [null, printedMaximum] : null) : model.cover.match(
     /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
   );
   const printed = coverSyllabus(model.cover, metadata.syllabus[0]);
-  const syllabus = insert(database, "syllabus", {
+  const syllabus = insert(database, "syllabus", board ? board.syllabus(metadata.syllabus[0]) : {
     awarding_body: "Cambridge",
     code: metadata.syllabus[0],
     qualification: reference?.qualification ?? printed.qualification ?? "IGCSE",
@@ -554,10 +578,10 @@ export async function projectRecords(
       ? [{ reason: "Not extracted by this engine", not_extracted: model.not_extracted }]
       : []),
   ];
-  const components = componentSnapshot(pipeline);
+  const components = componentSnapshot(registered);
   const run = insert(database, "extraction_run", {
     document_id: document,
-    importer_name: "whiskers-js-" + pipeline,
+    importer_name: "whiskers-js-" + registered,
     importer_version: "1",
     profile_key: model.route.profile_key,
     profile_version: "1",

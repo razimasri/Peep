@@ -1,7 +1,9 @@
 IB Diploma examinations: groundwork
 ==================================
 
-Status, 2026-12-18: **stage 1 under way (corpus census), with no engine code changes.**
+Status, 2026-12-20: **stages 3 and 4 built**: IB multiple-choice papers import through
+`ib/mcq` (with their answer keys through `ib/scheme`) and other IB question papers through
+`ib/written`; other IB documents are identified only. See the development log, sessions 3 and 4.
 The corpus is `\\192.168.1.202\examarchive\IBO\` (2010–2025); the current scope is
 2021–2025. Observed evidence is recorded in the [IB development log](../benchmark/ib-development.md),
 which supersedes the expectations below wherever they differ. Nothing has been identified
@@ -110,9 +112,29 @@ Each stage starts only on request, after Cambridge work allows.
    markscheme pairing by printed document number (`2225 – 6720` ↔ `…M`, from Nov 2023);
    IB names in `webui/ui.js` `sessionLabel`; a check of the browser intake view; and,
    with permission, a full 2021–2025 identification run to measure the verified rate.
-3. **MCQ.** An `ib/mcq` route, extracted by hand in the debugger. Maintenance stays off.
-4. **Written papers.**
-5. **Markschemes.** An IB template and alignment.
+3. **MCQ (built 2026-12-20).** The `ib/mcq` route: a verified IB question paper whose
+   cover prints "choose the answer you consider to be the best". IB extractors live in
+   `webui/whiskers/boards/ib/` (`mcq.js`: markers, options, furniture, end of content;
+   `records.js`: syllabus, format, maximum mark) and are registered as the
+   `ib_mcq_layout` component and the `ib_mcq` pipeline in `versions.js`; the kernel calls
+   the board module's hooks, and shared choice and block layout are declared
+   dependencies. Maintenance stays off for IB runs. Answer keys of these papers import
+   through `ib/scheme` (`boards/ib/scheme.js`, component `ib_scheme_layout`).
+4. **Written papers (built 2026-12-20).** The `ib/written` route: any other verified IB
+   question paper. `boards/ib/written.js` (component `ib_written_layout`, pipeline
+   `ib_written`) drops the licence and cover pages and IB furniture, reads "1." question
+   numbers, unmapped answer lines and the deeper part margin, then hands each page to the
+   shared written layout. Known limits are in the development log, session 4.
+5. **Markschemes (written science schemes built 2026-12-20).** Biology, Chemistry,
+   Physics, Design technology and Sports, exercise and health science markschemes other than Paper 1 / 1A route to `ib/scheme` (`scheme: "written"`);
+   `boards/ib/markscheme.js` (component `ib_markscheme_layout`) reads the Question | Answers |
+   Notes | Total table, one entry per row, linked by label like Cambridge entries.
+   Mathematics markschemes (`MATHX`, `MATHY`; built 2026-12-21) route with
+   `scheme: "maths"` to `boards/ib/maths-markscheme.js` (component
+   `ib_maths_markscheme_layout`), which reads the labelled running text. Marking-point
+   semantics remain. Computer science and ESS markschemes use the same reader with
+   `scheme: "text"` (component `ib_text_markscheme_layout`). See the development log,
+   sessions 5–7.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.
 

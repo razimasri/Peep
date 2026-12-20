@@ -1,6 +1,9 @@
 import { registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
+import { chartSeries } from "./chart-series.js";
+import { flowGraph } from "./flow-graph.js";
+import { mcqChart } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -15,6 +18,12 @@ import {
   responseKind,
 } from "./written-layout.js";
 import { questionMarkers } from "./mcq-boundaries.js";
+import * as ibMcq from "./boards/ib/mcq.js";
+import * as ibWritten from "./boards/ib/written.js";
+import { readAnswerKey } from "./boards/ib/scheme.js";
+import { readMathsMarkscheme, readTextMarkscheme } from "./boards/ib/maths-markscheme.js";
+import { readMarkscheme } from "./boards/ib/markscheme.js";
+import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
@@ -25,6 +34,7 @@ import { vectorAsset } from "./assets.js";
 // Blocks shown as captured artwork rather than as text.
 const artworkKinds = ["figure", "graph", "matching"];
 import { readScheme } from "./mark-scheme.js";
+import { readExaminerReport } from "./boards/cambridge/examiner-report.js";
 import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 
@@ -40,9 +50,15 @@ export async function reconstructDocument(
     firstStarted = performance.now();
   const first = await document.page(1);
   let evidenceMs = performance.now() - firstStarted;
-  const cover = Object.values(first.evidence.pageText.lines)
+  let cover = Object.values(first.evidence.pageText.lines)
     .map((line) => line.text)
     .join("\n");
+  // IB question papers carry a licence notice before the printed cover.
+  if (isIbLicencePage(cover) && document.pageCount > 1) {
+    const second = await document.page(2);
+    cover += "\n" + Object.values(second.evidence.pageText.lines).map((line) => line.text).join("\n");
+    document.release(2);
+  }
   const coverLines = Object.values(first.evidence.pageText.lines);
   const codes = new Set(
     coverLines.flatMap((line) =>
@@ -54,7 +70,9 @@ export async function reconstructDocument(
     box: [...coverLines.find((line) => line.text.includes(code)).bbox],
   }));
   const route = resolveRoute(filename, cover, options);
-  const written = new WrittenLayout(),
+  // A board module supplies its written stages; Cambridge uses the defaults.
+  const writtenBoard = route.path === "ib/written" ? ibWritten : null;
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -64,9 +82,29 @@ export async function reconstructDocument(
     excludedPaints = {},
     tablePlacements = {},
     assets = new Map(),
-    pages = [];
+    pages = [],
+    // Printed question totals the board reads (IB "[Maximum mark: N]").
+    maxima = new Map();
   let assetMs = 0;
-  if (route.path === "cambridge/scheme") {
+  // Margins are measured from the board's text edge (no Cambridge imprint).
+  if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
+  if (route.path === "cambridge/report") {
+    const evidence = [];
+    for (let number = 1; number <= document.pageCount; number++) {
+      onProgress(number, document.pageCount);
+      const page = await document.page(number);
+      try {
+        evidence.push({ pageText: page.evidence.pageText });
+        for (const issue of page.evidence.missing) missing.add(issue);
+      } finally {
+        document.release(number);
+      }
+    }
+    return { status: "partial", route, parts: [], questions: [], assets: [], references: [],
+      examiner_report: readExaminerReport(evidence), missing: [...missing],
+      not_extracted: ["examiner report storage", "links to questions"] };
+  }
+  if (route.path === "cambridge/scheme" || route.path === "ib/scheme") {
     const evidence = [];
     for (let number = 1; number <= document.pageCount; number++) {
       onProgress(number, document.pageCount);
@@ -85,7 +123,10 @@ export async function reconstructDocument(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: readScheme(evidence, options.question_structure ?? []),
+      mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readMarkscheme(evidence)
+        : route.scheme === "maths" ? readMathsMarkscheme(evidence)
+        : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject) : readAnswerKey(evidence))
+        : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };
@@ -110,7 +151,9 @@ export async function reconstructDocument(
       // that identify glyphs supply these).
       Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
+      // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
+      if (writtenBoard?.frontPage(data.lines)) continue;
       const reference = referencePage(data);
       if (reference) {
         references.push({
@@ -123,7 +166,7 @@ export async function reconstructDocument(
         });
         continue;
       }
-      if (route.path === "cambridge/written") {
+      if (route.path === "cambridge/written" || writtenBoard) {
         // Short horizontal rules: candidate bars of stacked fractions.
         const bars = page.evidence.paths
           .filter(
@@ -136,8 +179,10 @@ export async function reconstructDocument(
           )
           .map((path) => path.bbox);
         const tables = page.tables().tables;
+        for (const [question, marks] of writtenBoard?.questionMaximum(data.lines) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, bars, paths: page.evidence.paths, tables,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines) : data.lines,
+          bars, paths: page.evidence.paths, tables,
         });
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
@@ -213,16 +258,27 @@ export async function reconstructDocument(
         for (const part of parts)
           for (const block of part.blocks.get(number) ?? [])
             if (["graph", "figure"].includes(block.kind)) {
+              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
               const chart = chartOfBlock(
                 block,
                 number,
-                (part.blocks.get(number) ?? []).filter((other) => other.owner === block),
+                owned,
                 part.text_overrides,
                 lines,
                 paths,
                 excluded,
               );
-              if (chart) block.chart = chart;
+              // Plotted series (chart_series), read through the axes found.
+              if (chart)
+                block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
+                  page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
+              // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
+              else if (block.kind === "figure") {
+                const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
+                const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
+                const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
+                if (flow) block.flow = flow;
+              }
             }
         for (const part of parts) {
           layouts.push({
@@ -234,8 +290,13 @@ export async function reconstructDocument(
           });
         }
       } else {
-        const lines = contentLines(data.lines),
-          markers = questionMarkers(lines);
+        // A board module supplies its own stages; Cambridge uses the defaults.
+        const board = route.path === "ib/mcq" ? ibMcq : null;
+        let lines = contentLines(data.lines);
+        if (board) lines = board.optionLines(lines);
+        const end = board ? board.contentEnd(lines) : Infinity;
+        const markers = (board ? board.questionMarkers(lines) : questionMarkers(lines))
+          .filter((marker) => marker.bbox[1] < end);
         const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
         if (preamble?.heading)
           mcqSections.push({
@@ -269,10 +330,10 @@ export async function reconstructDocument(
             Math.round(marker.bbox[1]) - 10,
             555,
             index + 1 === markers.length
-              ? 790
+              ? Math.min(790, end - 5)
               : Math.round(markers[index + 1].bbox[1]) - 15,
           ];
-          const selected = questionLines(lines, box, marker, data.raw);
+          const selected = questionLines(lines, box, marker, data.raw, board?.furniture);
           const result = questionLayout(
             box,
             selected,
@@ -352,6 +413,12 @@ export async function reconstructDocument(
             }]);
           joinStatementNumbers(math.blocks, text, formulas);
           const blocks = math.blocks.filter((block) => text.has(block));
+          // Numeric axes and plotted series of multiple-choice graphs (native chart).
+          for (const block of blocks)
+            if (["graph", "figure"].includes(block.kind)) {
+              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images);
+              if (chart) block.chart = chart;
+            }
           layouts.push({
             blocks,
             lines: result.lines,
@@ -362,9 +429,10 @@ export async function reconstructDocument(
           // In a multiple-completion section the key defines choices A–D.
           const section = mcqSections.at(-1),
             keyed = !Object.keys(result.markers).length && section?.key;
-          section?.questions.push(marker.text.trim());
+          const label = board ? board.label(marker.text) : marker.text.trim();
+          section?.questions.push(label);
           questions.push({
-            label: marker.text.trim(),
+            label,
             page: number,
             box,
             marker_box: [...marker.bbox],
@@ -465,6 +533,12 @@ export async function reconstructDocument(
     }
   }
   const parts = written.snapshot();
+  // A question none of whose parts prints a mark takes its printed total.
+  for (const [question, marks] of maxima) {
+    const own = parts.filter((part) => String(part.question) === question);
+    const root = own.find((part) => !part.path);
+    if (root && own.every((part) => part.marks == null)) root.marks = marks;
+  }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];

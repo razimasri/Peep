@@ -27,7 +27,7 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.4 uses JavaScript on all hosts. Sources and Catalogue expose
+Alpha 0.5 uses JavaScript on all hosts. Sources and Catalogue expose
 **Re-extract**, which replaces the saved extraction in one step and then offers
 **Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
@@ -146,6 +146,12 @@ pseudocode use Nimbus Mono PS. Mathematics is typeset by MathJax 4 as SVG, with 
 STIX2 maths font beside serif text and its Fira maths font beside sans-serif text. Automatic
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
+
+When a question has a complete chart or flow graph, **Paper | Native** chooses
+between the paper's picture and a drawing from its native object. In Native, a
+sheet select beside them chooses Paper style, Large print or High contrast
+(`native/sheets.css`). Sheets change presentation only, never values, scale or
+positions. Both choices are remembered in this browser.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
@@ -469,6 +475,12 @@ These counts describe recorded coverage, not a percentage of the entire examinat
 corpus. Available originals and successful extraction are separate indicators.
 Repeated source occurrences and competing originals are flagged for inspection;
 different bytes at the same scope are not asserted to be byte-identical duplicates.
+
+**Add a syllabus reading…** (writable libraries) reviews and saves a `syllabus`
+reading in Peep's document format, from an external AI or a person, checked
+against its PDF by SHA-256. See
+[Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
+Saved syllabus trees are not shown yet.
 
 Select a cell to inspect originals, associated resources at their actual scopes,
 extractor versions, diagnostics and run history. The Whiskers maintenance planner

@@ -733,6 +733,12 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
+.syllabus-form label { display: grid; gap: .2rem; }
+#syllabus-status:empty { display: none; }
+#syllabus-review h3 { margin: 0; font-size: 1rem; }
+#syllabus-review p { margin: .2rem 0; overflow-wrap: anywhere; }
+.syllabus-tree, .syllabus-tree ul { margin: .25rem 0; padding-inline-start: 1.1rem; }
+.syllabus-tree div { white-space: pre-wrap; font-size: .9rem; }
 .import-row { padding: .45rem 0; border-top: 1px solid var(--line); }
 .import-row strong { overflow-wrap: anywhere; }
 .import-row p { margin: .15rem 0 .3rem; overflow-wrap: anywhere; font-size: .9rem; }
@@ -1147,7 +1153,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .human-note { font-size: .75rem; border-left: 2px solid var(--orange); padding-left: .4rem; }
 .human-note p { margin: 0 0 .2rem; }
 .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-#question-versions button, #question-view button, #question-more { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+#question-versions button, #question-view :is(button, select), #question-more { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
 #question-more { margin: .3rem 0 0; padding-inline: .45rem; }
 #question-versions button.version-alternative {
   border-color: color-mix(in srgb, var(--orange) calc(var(--recency) * 100%), var(--line));

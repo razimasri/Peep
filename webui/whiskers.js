@@ -1,4 +1,4 @@
-import { publishMaintenanceFailure } from './library-storage.js';
+import { publishMaintenanceFailure, publishSchemeExtraction } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 
@@ -112,6 +112,21 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
     try {
       const source = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
       if (!source) throw new Error('This document changed. Refresh the catalogue and try again.');
+      if (candidate.kind === 'mark_scheme') {
+        // A scheme reading is short and not abortable; it is not skippable.
+        stage = 'Reading and saving the mark scheme';
+        phaseLabel = 'Reading marking information';
+        render();
+        const file = await bank.files.repositoryFile(candidate.path);
+        if (!file) throw new Error('The original PDF is missing from the repository.');
+        const saved = await publishSchemeExtraction(bank, source, file);
+        problems.delete(candidate.document_id);
+        panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name,
+          note: `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).` }, 'updated');
+        try { await refresh(true); }
+        catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
+        return;
+      }
       skippable = true;
       stage = 'Extracting and saving the question paper';
       phaseLabel = 'Extracting and saving questions';

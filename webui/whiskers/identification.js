@@ -1,4 +1,7 @@
 // Faithful port of identification.py, routing.py and kernel.resolve_route at 1ba451e.
+import { isAnswerKey } from "./boards/ib/scheme.js";
+import { isWrittenMarkscheme } from "./boards/ib/markscheme.js";
+import { isMathsMarkscheme, isTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
 const kinds = {
   qp: "question_paper",
@@ -216,6 +219,29 @@ export function identifyDocument(filename, text) {
     specimen: printed.session === "y",
   };
 }
+// IB question papers: only multiple choice (Paper 1 of the sciences), told by
+// its printed instruction, and their markschemes (answer keys). Other IB
+// documents are identified only.
+function ibRoute(identity, cover) {
+  const m = identity.metadata;
+  if (identity.validation.state !== "verified")
+    throw new Error("The filename and cover do not match.");
+  if (isAnswerKey(m))
+    return { path: "ib/scheme", profile_key: "ib-alpha-scheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+  // Written markschemes share the scheme route; the kernel reads their table.
+  if (isWrittenMarkscheme(m))
+    return { path: "ib/scheme", scheme: "written", profile_key: "ib-alpha-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+  if (isMathsMarkscheme(m))
+    return { path: "ib/scheme", scheme: "maths", profile_key: "ib-alpha-maths-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+  if (isTextMarkscheme(m))
+    return { path: "ib/scheme", scheme: "text", subject: m.syllabus[0], profile_key: "ib-alpha-text-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+  if (m.type !== "qp")
+    throw new Error("Only IB question papers and science and mathematics markschemes can be extracted yet.");
+  const year = 2000 + Number(m.year);
+  if (/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
+    return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
+  return { path: "ib/written", profile_key: "ib-alpha-written", edition: [year, year], provisional_edition: true };
+}
 export function resolveRoute(
   filename,
   cover,
@@ -223,10 +249,12 @@ export function resolveRoute(
 ) {
   const identity = identifyDocument(filename, cover),
     m = identity.metadata;
-  if (identity.board === "IB")
-    throw new Error("IB documents are identified only; extraction is not available yet.");
+  if (identity.board === "IB") return ibRoute(identity, cover);
   if (identity.validation.state !== "verified")
     throw new Error("The filename and cover do not match.");
+  // Examiner reports are read (capture only) through their own route.
+  if (m.type === "er")
+    return { path: "cambridge/report", profile_key: "cambridge-alpha-report", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (!["qp", "ms"].includes(m.type))
     throw new Error("Expected a question paper or mark scheme.");
   // Specimens import like any paper, filed under their first examination year.

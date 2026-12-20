@@ -92,13 +92,20 @@ scopes. No QP or scheme was changed to force agreement.
 5. Sample older years (2015–2021) and O Level before retiring any fallback.
    Older unruled "Question Number | Key" answer keys are read by the
    `key_grid` fallback (scheme_layout 2; checked on 8780 w11/w12/w14).
-6. **Schemes through intake and maintenance (large).** Let intake accept
-   schemes: match each to its paper as the magnifier does (paper_entry and
-   syllabus), publish with `catalogueSource`, and set aside unmatched ones for
-   review instead of guessing. Let `maintenance.js` re-read schemes whose run
-   predates the current `scheme` pipeline versions, after question papers. A
-   scheme without its paper stays a source and links when the paper arrives.
-   Update the intake rule in `AGENTS.md` when this lands.
+6. **Schemes through intake and maintenance.** Intake: done (20 December
+   2026). A verified standalone scheme is its own import job, run after the
+   batch's question papers; once its paper is in the library it publishes
+   through `publishSchemeIntake` (the magnifier's `publishSchemeSource`, then
+   removal of the `import/` copy). Without its paper it waits in `import/`,
+   held but not recorded as a failure, and is tried again on the next scan.
+   Maintenance: `maintenance.js` lists schemes whose latest
+   `whiskers-js-scheme` run predates the current `scheme` snapshot, evidence
+   provider or glyph assignments, after every question paper, and skips
+   schemes with reviewed links or alignments; `whiskers.js` re-reads them with
+   `publishSchemeExtraction`. Remaining: keep a scheme
+   whose paper never arrives as a source (needs `paper_document` to be
+   optional) and link it when the paper is appended (the initial append does
+   not call `linkSchemeEntries`).
 7. Written answers begin with the restated (bold) question text; strip it.
 
 ### Revision holds (review, 20 December 2026)

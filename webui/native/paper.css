@@ -1,0 +1,77 @@
+/* Paper style sheet for native renderings (schema/native-formats.md §8.3, D6).
+   The renderers (chart.js, flow-graph.js) emit structure and the values the
+   paper measures: positions, scales and spacing as geometry, printed stroke
+   widths and bar paints as --printed-width and --printed-fill on the element.
+   Everything else about the look is here. This default sheet evokes the exam
+   paper. An accommodation sheet linked after it may override the custom
+   properties below on :root (larger text, contrast, heavier lines) but never
+   the construct: what is drawn, and where, stays the renderer's.
+   --paper-font-size and --paper-tick-length are read by chart.js for layout,
+   so set them on :root. */
+:root {
+  --paper-ink: currentColor;        /* strokes, text, markers, arrowheads */
+  --paper-background: #ffffff;      /* bars printed without a paint */
+  /* --paper-font: unset, so charts follow the Aa preview font. */
+  --paper-font-size: 9;             /* chart text, page points */
+  --paper-tick-length: 3;           /* page points */
+  --paper-px-per-pt: calc(4 / 3);   /* drawn size of a page point at most */
+  --paper-stroke-scale: 1;          /* multiplies every stroke width */
+  --paper-line-width: 1px;          /* axes, ticks, series, leaders, graph lines not measured */
+  --paper-grid-minor-width: .25px;  /* gridlines not measured */
+  --paper-grid-major-width: .7px;
+  --paper-grid-minor-opacity: .45;
+  --paper-grid-major-opacity: .7;
+  --paper-dash: 4 3;                /* lines printed dashed */
+  --paper-grid-dash: 1 1;           /* gridlines printed dashed (fine, as on graph paper) */
+}
+
+.native-chart {
+  display: block;
+  width: 100%;
+  max-width: calc(var(--native-width) * var(--paper-px-per-pt));
+  height: auto;
+  font-family: var(--paper-font, var(--preview-font, var(--font)));
+  color: var(--paper-ink);
+}
+.native-chart :is(.axis, .tick, .series, .leader) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
+}
+.native-chart .series polyline { stroke-linejoin: round; }
+.native-chart .marker-dot { fill: var(--paper-ink); }
+.native-chart .arrowhead { fill: var(--paper-ink); stroke: none; }
+.native-chart .gridline-minor {
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, var(--paper-grid-minor-width)) * var(--paper-stroke-scale));
+  opacity: var(--paper-grid-minor-opacity);
+}
+.native-chart .gridline-major {
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, var(--paper-grid-major-width)) * var(--paper-stroke-scale));
+  opacity: var(--paper-grid-major-opacity);
+}
+.native-chart :is(.bar, .legend-swatch) {
+  fill: var(--printed-fill, var(--paper-background));
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, 0px) * var(--paper-stroke-scale));
+}
+.native-chart .labels { fill: var(--paper-ink); font-size: calc(var(--paper-font-size) * 1px); }
+.native-chart .axis-title > div {
+  font-size: calc(var(--paper-font-size) * 1px);
+  line-height: calc((var(--paper-font-size) + 3) * 1px);
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Flow graphs are drawn as pictures: flow-graph.js copies these rules, and
+   the custom properties they use, into the picture. */
+.native-flow-graph :is(.node, .edge) {
+  fill: none;
+  stroke: var(--paper-ink);
+  stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
+  stroke-linejoin: miter;
+}
+.native-flow-graph .arrowhead { fill: var(--paper-ink); }
+:is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
+.native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }

@@ -242,6 +242,7 @@ function schemePayload(capture) {
   }));
   return {
     entries,
+    route: capture?.route ?? "cambridge/scheme",
     components: capture?.components ?? {},
     provider: "mupdf-1.28.6",
     structure: {
@@ -308,6 +309,20 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   });
 }
 
+// Import a verified mark scheme from the bank's import folder: keep it as a
+// source of its question paper, already in the library, with the answers read
+// from it, then remove the import copy. Returns { path, sha256, summary, warning }.
+export async function publishSchemeIntake(bank, file, intakePath) {
+  const saved = await publishSchemeSource(bank, file, { sourcePath: intakePath });
+  try {
+    await cleanupSelectedIntake({ handle: bank.handle }, (path) => bank.files.read("repository/" + path),
+      [{ sha256: saved.sha256, intake_path: intakePath }], { [saved.sha256]: saved.path }, () => {});
+  } catch (error) {
+    saved.warning = "Library saved. Intake cleanup incomplete: " + (error?.message ?? String(error));
+  }
+  return saved;
+}
+
 // Read the answers of a mark scheme already in the library again, replacing
 // this importer's earlier reading. source: the library document; file: its original.
 export async function publishSchemeExtraction(bank, source, file) {
@@ -325,6 +340,23 @@ export async function publishSchemeExtraction(bank, source, file) {
     const published = await commitLibrary(bank, baseline, changes);
     if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     return { summary: changes.summary, variant: scheme.structure.variant };
+  });
+}
+
+// Save a syllabus reading the person has reviewed (syllabus-dialog.js).
+// verified: source key -> SHA-256 of the original PDF that was checked.
+export async function publishSyllabusReading(bank, text, verified) {
+  const { dbHandle, dbDirectory } = bank;
+  if (!dbHandle || !bank.handle) throw new Error("Open the library folder with write access to save a syllabus.");
+  const payloadSha256 = await digest(new TextEncoder().encode(text));
+  const schema = await librarySchema();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    await checkSidecars(dbDirectory, dbHandle.name);
+    const baseline = await dbHandle.getFile();
+    const changes = await bank.prepareSyllabus(baseline, schema, { text, payloadSha256, verified, reviewer: "library user" });
+    if (changes.summary.already) return changes.summary;
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+    return changes.summary;
   });
 }
 

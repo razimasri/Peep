@@ -1,7 +1,7 @@
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { publishInitialJsAppend } from "./library-storage.js";
+import { publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { newestFirst } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
@@ -37,8 +37,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function supportedPaper(item) {
     const c = item.classification;
     return c?.identification_engine === "whiskers-js" && c.kind === "question_paper" &&
-      c.validation?.state === "verified" && c.paper && ["cambridge/mcq", "cambridge/written"].includes(c.route) &&
+      c.validation?.state === "verified" && c.paper && ["cambridge/mcq", "cambridge/written", "ib/mcq", "ib/written"].includes(c.route) &&
       !item.containers?.length && !item.provenanceOnly && !item.scheme;
+  }
+  // A verified standalone mark scheme imports as a source of its question
+  // paper once that paper is in the library.
+  function supportedScheme(item) {
+    const c = item.classification;
+    return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && ["cambridge/scheme", "ib/scheme"].includes(c.route) &&
+      c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
   const dialog = $("import-dialog");
   const problems = new Map();
@@ -372,12 +379,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
     for (const item of eligible) {
-      if (!item.classification || supportedPaper(item)) continue;
+      if (!item.classification || supportedPaper(item) || (supportedScheme(item) && !item.blocked)) continue;
       item.blocked = true;
       item.include = false;
       if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
         item.unsupported = true;
-        item.message = "Not importable yet: only verified standalone question papers are supported.";
+        item.message = "Not importable yet: only verified standalone question papers and mark schemes are supported.";
       }
     }
     const groups = new Map();
@@ -402,7 +409,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.conflict = true;
           item.message = "Several files match this paper. Choose the copy to import.";
         }
-        if (!["cambridge/mcq", "cambridge/written"].includes(item.classification.route)) continue;
+        if (!["cambridge/mcq", "cambridge/written", "ib/mcq", "ib/written"].includes(item.classification.route)) continue;
         item.schemes = (byPaper.get(key) ?? []).filter(scheme => !scheme.record?.failure && !scheme.record?.excluded);
         const prior = previous.get(item.path);
         if (prior?.sha256 === item.sha256 && prior.schemes?.length) {
@@ -780,7 +787,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function finishJob(job) {
     const path = job.document.path;
     problems.delete(path);
-    if (["failed", "held", "unknown"].includes(job.state)) { problems.set(path, job); return; }
+    // A scheme waiting for its paper is not a problem; it is tried again later.
+    if (["failed", "held", "unknown"].includes(job.state) && !job.waiting) { problems.set(path, job); return; }
     const actions = job.appended ? [{ label: "Browse questions", run() {
       openActivity(false);
       showPaper(paperKey(job.document.classification.paper));
@@ -788,11 +796,44 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     activity.finish({ key: "import:" + path, name: path, actions,
       note: [job.message, job.state === "partial" ? "Review recommended." : "",
         job.document.component ? `Component assigned by you: ${job.document.component.description}.` : ""].filter(Boolean).join(" ") },
-    job.state === "skipped" ? "skipped" : "imported");
+    job.state === "skipped" || job.waiting ? "skipped" : "imported");
+  }
+
+  async function runSchemeJob(job) {
+    const { document } = job;
+    const bank = existing();
+    if (alreadyHasSource(document, bank)) {
+      job.state = "held";
+      job.message = "This source is already in the library.";
+      return;
+    }
+    if (!bank.keys.has(paperKey(document.classification.paper))) {
+      // Not a failure: the scheme stays in the import folder and is tried
+      // again once its question paper has been imported.
+      job.state = "held";
+      job.waiting = true;
+      job.message = "Waiting for its question paper to be imported.";
+      return;
+    }
+    job.began = true;
+    job.message = "Reading marking information";
+    renderActivity();
+    const saved = await publishSchemeIntake(getBank(), document.file, document.path);
+    const summary = saved.summary;
+    job.state = saved.warning || !summary || summary.unlinked?.length ? "partial" : "saved";
+    job.message = "Mark scheme saved" + (summary ? `: ${summary.entries ?? 0} answer groups, ${summary.linked ?? 0} linked.` : " as a source; no answers were read.") +
+      (saved.warning ? " " + saved.warning : "");
+    try { await refresh(); }
+    catch (error) {
+      job.state = "partial";
+      job.message += " Reopen the library to refresh the view. " + error.message;
+      stopForReopen();
+    }
   }
 
   async function runJob(job) {
     const { document, scheme } = job;
+    if (supportedScheme(document) && !scheme) return runSchemeJob(job);
     if (!supportedPaper(document) || scheme) {
       job.state = "held";
       job.message = "Only standalone initial question papers are supported.";
@@ -839,7 +880,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const selected = review.filter(item => item.include);
     if (!selected.length) return;
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
-    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).sort(newestFirst).map((document, index) => ({
+    // Papers before schemes, so a scheme finds a paper from the same batch.
+    const isScheme = (item) => item.classification?.kind === "mark_scheme";
+    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256))
+      .sort((a, b) => isScheme(a) - isScheme(b) || newestFirst(a, b)).map((document, index) => ({
       document, scheme: document.scheme, state: "queued", message: "Waiting to start",
       slot: { client: extractors[index % width] },
       options: document.component ? { ...options, component: document.component } : options,
@@ -939,14 +983,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (job.state !== "active") {
         done++;
         if (["failed", "unknown"].includes(job.state)) failed++;
-        if (job.state === "held") { skipped++; needsReview++; }
+        if (job.state === "held") { skipped++; if (!job.waiting) needsReview++; }
         if (job.state === "partial") needsReview++;
         if (job.state === "skipped") skipped++;
         for (const item of [job.document, job.scheme]) {
           if (!item) continue;
           item.attempted = true;
           if (item.record) {
-            item.record.failure = ["failed", "held", "unknown"].includes(job.state) ? job.message : undefined;
+            item.record.failure = ["failed", "held", "unknown"].includes(job.state) && !job.waiting ? job.message : undefined;
             item.record.failureEngine = item.record.failure ? engineStamp : undefined;
             item.record.state = job.state;
           }

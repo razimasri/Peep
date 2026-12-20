@@ -1,9 +1,9 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 1;
+export const IB_IDENTIFICATION_REVISION = 4;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
-const subjects = {
+export const subjects = {
   "biology": "BIOLO",
   "chemistry": "CHEMI",
   "physics": "PHYSI",
@@ -57,13 +57,18 @@ export function isIbLicencePage(text) {
     !/^\s*(?:Higher|Standard) level\b/m.test(text)
   );
 }
+// The dash of a document number is sometimes a glyph without a mapping, read as
+// one to three arbitrary characters: "2224�œ�6002M" (MuPDF), "2224ௗ±ௗ6002M"
+// (PDF.js). Never digits, spaces or Latin letters ("2024 May 2024" is a date).
+const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
 // Markscheme covers name no publisher; their IB reference or document number does.
 export function hasIbEvidence(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*Markscheme\s*$/m.test(text) && /\b[28]\d{3} ?[–-] ?\d{4}M\b/.test(flat))
+    (/^\s*Markscheme\s*$/m.test(text) &&
+      new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d ?M\\b").test(flat))
   );
 }
 
@@ -112,12 +117,19 @@ export function parseIbCover(text) {
       const name = lines
         .slice(at - span, at)
         .join(" ")
-        .toLowerCase();
+        .toLowerCase()
+        // PDF.js may read "Mathematics : analysis and approaches".
+        .replace(/\s+([:,])/g, "$1");
       if (subjects[name]) {
         result.syllabus = [subjects[name]];
         break;
       }
     }
+    // PDF.js may join the name to the box label before it: "Candidate session
+    // number 24EP01 Environmental systems and societies".
+    const joined = at > 0 && Object.keys(subjects).find((name) =>
+      lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
+    if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
       result.paper = component(level, paper[1].toUpperCase());
@@ -132,7 +144,10 @@ export function parseIbCover(text) {
       : result.paper && !result.booklet
         ? "qp"
         : null;
-  const date = flat.match(
+  // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");
+  // dates and document numbers are read with those pieces rejoined.
+  const digits = flat.replace(/(\d) (?=\d)/g, "$1");
+  const date = digits.match(
     /\b(?:\d{1,2} )?(April|May|October|November) (20\d{2})\b/,
   );
   if (date) {
@@ -154,9 +169,11 @@ export function parseIbCover(text) {
     };
     result.timezone = zone(reference[7]);
   }
-  // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M.
-  const number = flat.match(/\b([28]\d(\d{2})) ?[–-] ?(\d{4})(M?)\b/);
+  // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M
+  // (PDF.js may read "2225 – 65 07 M").
+  const number = digits.match(new RegExp("\\b([28]\\d(\\d{2}))" + numberDash + "(\\d{4})(?: ?(M))?\\b"));
   if (number) {
+    number[4] ??= "";
     result.document_number = number[1] + " – " + number[3] + number[4];
     result.number_claims = {
       session: number[1][0] === "2" ? "may" : "nov",
@@ -197,6 +214,13 @@ export function identifyIbDocument(filename, text) {
   if (claims) {
     if (claims.language !== "English")
       issues.push("Only English IB documents are supported yet.");
+    // A 2025 Paper 1B markscheme cover prints only "Paper 1": the filename's
+    // 1A or 1B is the more specific claim.
+    if (printed.type === "ms" && claims.paper && printed.paper && claims.paper === printed.paper + claims.paper.slice(-1) &&
+        /[AB]$/.test(claims.paper)) {
+      printed.paper = claims.paper;
+      printed.paper_evidence = "filename";
+    }
     for (const field of ["syllabus", "type", "paper"]) {
       const value = claims[field];
       if (value !== null && JSON.stringify(value) !== "[]" &&

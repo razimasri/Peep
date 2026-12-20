@@ -81,7 +81,13 @@ function leaderLabels(blocks, box, leaders) {
     ),
   ];
 }
-function numberLineLabels(box, blocks, text) {
+// Numbers under a wide flat figure (a number line or scale), and a letter
+// just past its right end (the number line's variable). A minus may be set as
+// an en dash, with a space after it; a label's line box may start a little
+// above the figure's bottom edge. Labels it already owns (ticks can read as
+// leaders) count. Two numbers are enough when the letter is there: a
+// schematic line labelled only at an inequality's end values.
+function numberLineLabels(box, blocks, text, owner) {
   const [left, top, right, bottom] = box;
   if (right - left < 5 * Math.max(bottom - top, 1)) return [];
   const candidates = blocks
@@ -90,17 +96,31 @@ function numberLineLabels(box, blocks, text) {
         x = centre(block.box)[0];
       return (
         block.kind === "text" &&
-        !block.owner &&
+        (!block.owner || block.owner === owner) &&
         height > 0 &&
         left <= x &&
         x <= right &&
-        0 <= block.box[1] - bottom &&
+        -0.3 * height <= block.box[1] - bottom &&
         block.box[1] - bottom <= height &&
-        /^[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test((text.get(block) ?? "").trim())
+        /^[−–+\-]?\s?(?:\d+(?:\.\d*)?|\.\d+)$/.test((text.get(block) ?? "").trim())
       );
     })
     .sort((a, b) => centre(a.box)[0] - centre(b.box)[0]);
-  if (candidates.length < 3) return [];
+  const variable = blocks.filter((block) => {
+    const height = block.box[3] - block.box[1],
+      y = centre(block.box)[1];
+    return (
+      block.kind === "text" &&
+      (!block.owner || block.owner === owner) &&
+      height > 0 &&
+      -2 <= block.box[0] - right &&
+      block.box[0] - right <= height &&
+      top <= y &&
+      y <= bottom + height / 2 &&
+      /^\p{L}$/u.test((text.get(block) ?? "").trim())
+    );
+  });
+  if (candidates.length < (variable.length === 1 ? 2 : 3)) return [];
   const height = Math.min(
     ...candidates.map((block) => block.box[3] - block.box[1]),
   );
@@ -115,10 +135,130 @@ function numberLineLabels(box, blocks, text) {
     .map(
       (block, index) => centre(block.box)[0] - centre(candidates[index].box)[0],
     );
-  return Math.min(...steps) <= height * 0.5 ||
+  if (
+    Math.min(...steps) <= height * 0.5 ||
     Math.max(...steps) > Math.min(...steps) * 1.3
-    ? []
-    : candidates;
+  )
+    return [];
+  return [...candidates, ...(variable.length === 1 ? variable : [])];
+}
+// The text of a chart drawn around its axes (bar charts, histograms): a row of
+// three or more short labels (numbers or category words) on one baseline at
+// the figure's bottom edge or just under it, evenly spaced across it, and one caption line under that
+// row. When the figure owns a column of three or more numbers at its left edge
+// (a scale), the short text just left of them is its caption (up to three
+// lines). With either, short text that starts inside the figure or within a
+// line of its right edge, level with it (a key's entries), is its own.
+function chartLabels(box, blocks, text, owner) {
+  const [left, top, right, bottom] = box,
+    value = (block) => (text.get(block) ?? "").trim(),
+    height = (block) => block.box[3] - block.box[1],
+    number = /^[−–-]?\s?\d+(?:\.\d+)?$/;
+  const short = (block, words) => {
+    const v = value(block);
+    return (
+      block.kind === "text" &&
+      (!block.owner || block.owner === owner) &&
+      height(block) > 0 &&
+      v.length > 0 &&
+      v.length <= 30 &&
+      v.split(/\s+/).length <= words &&
+      !/[.?:;,]$/.test(v) &&
+      !caption.test(v)
+    );
+  };
+  const out = [];
+  const near = blocks
+    .filter((block) => {
+      const x = centre(block.box)[0];
+      return (
+        short(block, 3) &&
+        left <= x &&
+        x <= right &&
+        -0.6 * height(block) <= block.box[1] - bottom &&
+        block.box[1] - bottom <= height(block)
+      );
+    })
+    .sort((a, b) => centre(a.box)[0] - centre(b.box)[0]);
+  // The line most of them share (a caption may start within a line of it).
+  const level = (top) => near.filter((b) => Math.abs(b.box[1] - top) <= 0.3 * height(b)),
+    row = near.map((b) => level(b.box[1])).reduce((best, list) => (list.length > best.length ? list : best), []);
+  // A run of numbers set as one label ("90 100") joins the row but has no
+  // centre of its own to space.
+  // Nor has a letter at the end of the row (the variable past the arrow).
+  const run = (b) => /\s/.test(value(b)) && value(b).split(/\s+/).every((t) => number.test(t)),
+    singles = row.filter((b) => !run(b) && !(/^\p{L}$/u.test(value(b)) && b === row.at(-1)));
+  const lineHeight = row.length ? Math.min(...row.map(height)) : 0,
+    steps = singles.slice(1).map((block, i) => centre(block.box)[0] - centre(singles[i].box)[0]);
+  if (
+    singles.length >= 3 &&
+    Math.min(...steps) > 0.5 * lineHeight &&
+    Math.max(...steps) <= 1.3 * Math.min(...steps)
+  ) {
+    out.push(...row);
+    const rowTop = Math.min(...row.map((b) => b.box[1])),
+      rowBottom = Math.max(...row.map((b) => b.box[3]));
+    const under = blocks.filter((block) => {
+      const x = centre(block.box)[0];
+      return (
+        !row.includes(block) &&
+        short(block, 6) &&
+        left <= x &&
+        x <= right &&
+        block.box[1] >= rowTop + 0.5 * lineHeight &&
+        block.box[1] - rowBottom <= 1.5 * lineHeight
+      );
+    });
+    if (under.length === 1) out.push(under[0]);
+  }
+  // A scale down the left edge.
+  const scale = blocks.filter(
+    (block) =>
+      block.owner === owner &&
+      number.test(value(block)) &&
+      block.box[2] <= left + 4 &&
+      top <= centre(block.box)[1] &&
+      centre(block.box)[1] <= bottom,
+  );
+  if (scale.length < 3 && !out.length) return out;
+  const scaleLeft = scale.length >= 3 ? Math.min(...scale.map((b) => b.box[0])) : -Infinity;
+  const beside = blocks
+    .filter((block) => {
+      const y = centre(block.box)[1];
+      return (
+        short(block, 4) &&
+        !number.test(value(block)) &&
+        block.box[2] <= scaleLeft - 1 &&
+        scaleLeft - block.box[2] <= 6 * height(block) &&
+        top <= y &&
+        y <= bottom
+      );
+    })
+    .sort((a, b) => a.box[1] - b.box[1]);
+  // One stack: each line starts under the last, overlapping it across.
+  if (
+    beside.length &&
+    beside.length <= 3 &&
+    scaleLeft - Math.max(...beside.map((b) => b.box[2])) <= 3 * height(beside[0]) &&
+    beside.every(
+      (block, i) =>
+        !i ||
+        (block.box[1] - beside[i - 1].box[3] <= 0.5 * height(block) &&
+          Math.min(block.box[2], beside[i - 1].box[2]) > Math.max(block.box[0], beside[i - 1].box[0])),
+    )
+  )
+    out.push(...beside);
+  for (const block of blocks)
+    if (
+      (short(block, 4) || (block.kind === "text" && !block.owner && /^key\s*:$/i.test(value(block)))) &&
+      !/^\[\d+\]$/.test(value(block)) &&
+      left <= block.box[0] &&
+      block.box[0] <= right + height(block) &&
+      top - 2 <= block.box[1] &&
+      block.box[3] <= bottom + 2
+    )
+      out.push(block);
+  return out;
 }
 function storeGroup(part, page, box, members, kind, leaders = []) {
   const [x0, y0, x1, y1] = box,
@@ -129,10 +269,20 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   });
   for (const block of blocks) {
     const value = part.text_overrides.get(block) ?? "";
+    // A flowchart decision's line: numbers, a quoted literal, or up to 30
+    // characters either of names and numbers joined by operators ("Limit?",
+    // "TRUE?", "Limit – 1?", "Numbers[Count + 1]?") or holding a comparison
+    // and no lower-case word of three letters or more ("IS C = 5?").
     const decision =
       /^(?:[\d\s.+*/<>=!()−–-]+|"[^"\r\n]{1,30}"|'[^'\r\n]{1,30}')\s*\?$/.test(
         value,
-      );
+      ) ||
+      (value.length <= 30 &&
+        (/^[\p{L}\p{N}_[\]().]+(?:\s*(?:[-–−+*/<>=≤≥≠]+|\s(?:DIV|MOD|AND|OR)\s)\s*[\p{L}\p{N}_[\]().]+)*\s*\?$/u.test(
+          value,
+        ) ||
+          (/[=<>≤≥≠]/.test(value) && /\?$/.test(value) &&
+            !/(?:^|\P{L})\p{Ll}{3,}(?!\p{L})/u.test(value))));
     if (
       block.kind === "text" &&
       value.length <= 62 &&
@@ -145,7 +295,9 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   }
   for (const label of leaderLabels(candidates, box, leaders))
     label.owner = owner;
-  for (const label of numberLineLabels(box, blocks, part.text_overrides))
+  for (const label of numberLineLabels(box, blocks, part.text_overrides, owner))
+    label.owner = owner;
+  for (const label of chartLabels(box, blocks, part.text_overrides, owner))
     label.owner = owner;
   const dimensions = blocks.filter((block) => {
     const value = (part.text_overrides.get(block) ?? "").trim(),
@@ -281,6 +433,33 @@ function rasterAnswerLines(images) {
   }
   return output;
 }
+// A chart axis may run a little past the 554 pt artwork margin (0580_s23_qp_41
+// Q5(b)): a long horizontal stroke whose right end carries a small filled
+// arrowhead, both ending within AXIS_MARGIN, with any other horizontal pieces
+// drawn along that line. Their seqnos; other artwork keeps the margin.
+const AXIS_MARGIN = 562;
+function axesPastMargin(paths) {
+  const flat = (path) => {
+    if (path.paint !== "stroke" || path.segments.length !== 2 || path.segments[0][0] !== "M" || path.segments[1][0] !== "L") return null;
+    const [a, b] = path.segments.map((segment) => transformPoint(segment.slice(1), path.matrix));
+    return Math.abs(a[1] - b[1]) <= 0.3 ? { y: (a[1] + b[1]) / 2, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]) } : null;
+  };
+  const out = new Set(), beyond = paths.filter((path) => path.bbox && path.bbox[2] > 554 && path.bbox[2] <= AXIS_MARGIN);
+  for (const path of beyond) {
+    const line = flat(path);
+    if (!line || line.hi - line.lo < 60) continue;
+    const heads = beyond.filter((head) => ["fill", "eoFill"].includes(head.paint) &&
+      Math.max(head.bbox[2] - head.bbox[0], head.bbox[3] - head.bbox[1]) <= 12 &&
+      Math.abs((head.bbox[1] + head.bbox[3]) / 2 - line.y) <= 2 && head.bbox[0] - 4 <= line.hi && line.hi <= head.bbox[2] + 4);
+    if (heads.length !== 1) continue;
+    out.add(path.seqno).add(heads[0].seqno);
+    for (const other of beyond) {
+      const piece = flat(other);
+      if (piece && Math.abs(piece.y - line.y) <= 0.3 && piece.lo >= line.lo - 1 && piece.hi <= line.hi + 1) out.add(other.seqno);
+    }
+  }
+  return out;
+}
 export function placeArtwork(
   page,
   evidence,
@@ -298,6 +477,7 @@ export function placeArtwork(
   windows ??= new Map(parts.map((part) => [part, figureWindows(part, page)]));
   excluded = new Set(excluded);
   inlineArrows(page, evidence.paths, boundaries, excluded);
+  const pastMargin = axesPastMargin(evidence.paths);
   const graphics = new Map(parts.map((part) => [part, []])),
     leaders = new Map(parts.map((part) => [part, []]));
   for (const path of evidence.paths) {
@@ -308,7 +488,7 @@ export function placeArtwork(
       !(
         43 <= box[0] &&
         box[0] <= box[2] &&
-        box[2] <= 554 &&
+        (box[2] <= 554 || pastMargin.has(path.seqno)) &&
         48 <= box[1] &&
         box[1] <= box[3] &&
         box[3] <= 788

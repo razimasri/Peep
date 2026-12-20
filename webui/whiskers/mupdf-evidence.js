@@ -252,22 +252,41 @@ function embeddedProgram(dict) {
   }
   return null;
 }
-// Identify drawn glyphs whose text no reader can show, from confirmed human
-// assignments and their embedded font programs. Keyed "font id:gid";
-// dictionaries sharing a name must agree.
+// A right-to-left letter drawn off the baseline its drawn neighbours share is
+// placed like a mark: fonts that map a positioned mark to the letter of its
+// cluster (a fathatan over lam-alef named "ا") are corrected only by a
+// reviewed outline.
+const rightToLeftLetter = /^[\p{Script=Arabic}\p{Script=Hebrew}]$/u;
+function placedAsMarks(runs) {
+  const drawn = runs.flatMap((run) => run.glyphs.map((glyph) => ({ glyph, size: run.size })));
+  const placed = new Set();
+  drawn.forEach(({ glyph, size }, index) => {
+    const before = drawn[index - 1]?.glyph, after = drawn[index + 1]?.glyph,
+      near = (a, b) => Math.abs(a.origin[1] - b.origin[1]) <= size * 0.08;
+    if (before && after && near(before, after) && !near(glyph, before) &&
+        rightToLeftLetter.test(glyph.text ?? "") && /\p{L}/u.test(glyph.text))
+      placed.add(glyph);
+  });
+  return placed;
+}
+// Identify drawn glyphs whose text no reader can show, or that are placed like
+// marks, from confirmed human assignments and their embedded font programs.
+// Keyed "font id:gid"; dictionaries sharing a name must agree.
 async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments) {
   const wanted = new Map();
-  for (const run of evidence.textRuns)
+  const suspect = placedAsMarks(evidence.textRuns);
+  for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
       const text = glyph.text ?? "\ufffd";
       if (
         glyph.gid > 0 &&
-        undecodable(registry.normalise(text, evidence.fonts[run.font].name))
+        (undecodable(registry.normalise(text, evidence.fonts[run.font].name)) || suspect.has(glyph))
       ) {
         if (!wanted.has(run.font)) wanted.set(run.font, new Set());
         wanted.get(run.font).add(glyph.gid);
       }
     }
+  }
   const identities = new Map();
   if (!wanted.size) return identities;
   const dicts = pageFontDicts(pageObject);
@@ -396,7 +415,9 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
             ? matched[0].gid
             : null;
         const odd = undecodable(registry.normalise(c, info.name));
-        const identity = odd && gid != null ? identities.get(id + ":" + gid) : null;
+        // A mapped glyph takes a reading only from a reviewed outline.
+        const looked = gid != null ? identities.get(id + ":" + gid) : null;
+        const identity = odd || looked?.text ? looked : null;
         const char = {
           c,
           origin: [...origin],

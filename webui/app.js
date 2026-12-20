@@ -8,6 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { chartObject, renderChart } from "./native/chart.js";
+import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
@@ -18,6 +19,7 @@ import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
+import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
@@ -717,35 +719,77 @@ function humanSummary(chosen, hints) {
   box.append(raw);
   return box;
 }
-// Paper | Native: native draws charts from their native object, with the
-// paper picture underneath for the plotted data (schema/native-formats.md §8.3).
+// Paper | Native: native draws complete charts and flow graphs from their
+// native objects (schema/native-formats.md §8.3). A partial chart shows the
+// paper picture only, so students never see read marks doubled over it.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
 // A render is stale once the preview has moved on. The debugger's saved content
 // passes no sequence: it lives beside the preview and checks its own session.
 const stale = (sequence) => sequence != null && sequence !== renderSequence;
-
-function appendNativeChart(block, parent, image, sequence) {
+// The Native style sheet (D6): Paper evokes the exam paper; the others are
+// accommodations in native/sheets.css that change presentation only. A view
+// preference kept in the browser and set on the root element.
+const SHEET_KEY = "peep.nativeSheet";
+const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"]];
+let nativeSheet = "paper";
+try {
+  const stored = localStorage.getItem(SHEET_KEY);
+  if (NATIVE_SHEETS.some(([value]) => value === stored)) nativeSheet = stored;
+} catch {}
+function applyNativeSheet() {
+  if (nativeSheet === "paper") delete document.documentElement.dataset.nativeSheet;
+  else document.documentElement.dataset.nativeSheet = nativeSheet;
+}
+applyNativeSheet();
+// Native objects read the sheet when drawn. These redraw the preview's in
+// place when it changes, so selection, filters and scroll stay.
+let nativeRedraws = [];
+const completeChart = block => {
   const object = chartObject(block);
-  if (!object) return false;
+  return object?.completeness === "complete" ? object : null;
+};
+function appendNativeChart(block, parent) {
+  const object = completeChart(block);
+  let svg = object && renderChart(object);
+  if (!svg) return false;
   const figure = element("figure");
-  const note = element("figcaption", "Loading figure…");
-  figure.append(note);
+  figure.append(svg);
   parent.append(figure);
-  void image(block.asset).then(url => {
-    if (stale(sequence)) return;
-    const svg = url && renderChart(object, { picture: url, region: block.regions[0] });
-    if (!svg) { note.textContent = "Figure unavailable. See the original PDF."; return; }
-    note.textContent = "Plotted data from the paper.";
-    figure.replaceChildren(svg, note);
-    applyPreviewFont();
-  }).catch(() => { note.textContent = "Figure unavailable. See the original PDF."; });
+  nativeRedraws.push(() => {
+    const next = renderChart(object);
+    if (next) { svg.replaceWith(next); svg = next; }
+  });
+  applyPreviewFont();
   return true;
 }
+// Node text a flow graph links but its figure does not own (text inside a
+// box that layout left as question text): Native draws it in its box.
+function boxText(block, blocks) {
+  const owned = new Set((block.components ?? []).map(c => c.block_id));
+  return (flowGraphObject(block)?.links ?? [])
+    .filter(link => link.role === "node_text" && !owned.has(link.block_id) && blocks.get(link.block_id)?.regions?.length === 1)
+    .map(link => link.block_id);
+}
+// A complete flow graph: its outlines, connectors and arrowheads drawn from
+// the object, its own labels and box text composited over them as in Paper.
+function appendNativeFlowGraph(block, parent, context, sequence) {
+  const object = flowGraphObject(block);
+  if (!object) return false;
+  const url = flowGraphPicture(object, block.regions[0].box);
+  const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
+  const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
+  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence))) return false;
+  // The compositor's figure is the last appended; its artwork is the picture.
+  const artwork = parent.lastElementChild?.querySelector("svg > image");
+  if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
+  return true;
+}
+const nativeFigure = block => completeChart(block) || flowGraphObject(block);
 function hasNativeChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(block => chartObject(block)) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(block => chartObject(block))) ||
+  return (parts ?? []).some(part => (part.blocks ?? []).some(nativeFigure) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(nativeFigure)) ||
     hasNativeChart(part.parts));
 }
 function renderViewSwitch(detail) {
@@ -760,6 +804,20 @@ function renderViewSwitch(detail) {
     choice.setAttribute("aria-pressed", String(nativeView === value));
     return choice;
   }));
+  // The sheet changes only Native drawings, so it is offered in Native.
+  if (nativeView !== "native") return;
+  const sheet = element("select");
+  sheet.setAttribute("aria-label", "Native style sheet");
+  sheet.title = "How Native drawings look. Values, scale and positions stay as printed.";
+  sheet.append(...NATIVE_SHEETS.map(([value, name]) => new Option(name, value, false, value === nativeSheet)));
+  sheet.addEventListener("change", () => {
+    nativeSheet = sheet.value;
+    try { localStorage.setItem(SHEET_KEY, nativeSheet); } catch {}
+    applyNativeSheet();
+    for (const redraw of nativeRedraws) redraw();
+    applyPreviewFont();
+  });
+  bar.append(sheet);
 }
 function addBlocks(blocks, parent, image, sequence, context) {
   if (humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
@@ -789,7 +847,8 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (nativeView === "native" && !block.table && appendNativeChart(block, parent, image, sequence)) continue;
+    if (nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
+      appendNativeFlowGraph(block, parent, context, sequence))) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
@@ -835,6 +894,9 @@ function addBlocks(blocks, parent, image, sequence, context) {
 function renderParts(parts, parent, image, sequence, context, trail = "") {
   if (!context) {
     context = compositionContext(parts, safeImages);
+    // In Native, box text is drawn in its flow graph, not as question text.
+    if (nativeView === "native")
+      for (const block of context.blocks.values()) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
   }
   for (const [index, part] of parts.entries()) {
     const section = element("section", "", "question-part");
@@ -1126,6 +1188,7 @@ function clearPreview() {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
+  nativeRedraws = [];
   suko.reset();
   renderMaterials();
 }
@@ -1223,6 +1286,7 @@ async function renderPreview(question) {
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   content.replaceChildren();
+  nativeRedraws = [];
   $("question-parts").replaceChildren();
   $("question-versions").hidden = true;
   $("question-view").hidden = true;
@@ -1548,6 +1612,7 @@ const explorer = createQuestionExplorer({ preview, clearPreview, showResults: ()
   },
 } });
 installLlmSettings();
+installSyllabusDialog(() => saved);
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
@@ -1579,6 +1644,7 @@ manageSavedBank({
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("source-tools").hidden = !saved.documents.length;
+    $("add-syllabus").hidden = !bank.handle;
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },
