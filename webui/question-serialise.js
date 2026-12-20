@@ -58,6 +58,8 @@ function blockItem(block, blocks, unrepresented) {
   }
   if (block.asset) {
     const item = { type: "figure", kind: block.kind, format: "picture", picture: block.asset.path };
+    const chart = native(block, "chart");
+    if (chart) item.chart = { ...chart.value, completeness: chart.completeness };
     for (const component of block.components ?? []) {
       const owned = blocks.get(component.block_id);
       if (!owned || !["label", "caption"].includes(component.kind)) continue;

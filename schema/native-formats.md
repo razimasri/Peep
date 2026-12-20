@@ -227,23 +227,40 @@ catalyst) are linked text blocks, because they are prose or quantities.
 **Validator:** atom balance.
 
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
-(§8.3). Format `chart`:
+(§8.3). Format `chart`, version 1:
 ```json
 {"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
- "axes":[{"key":"axis:x","quantity":"time","unit":"\\pu{s}","scale":"linear",
-          "min":0,"max":60,"major":10,"minor":2,"origin_label":"0"}],
+ "axes":[{"key":"axis:x","orientation":"x","quantity":"time","unit":"\\pu{s}","scale":"linear",
+          "min":0,"max":800,"major":200,"minor":20,
+          "ticks":[{"key":"tick:x:0","label":"0","value":0},
+                   {"key":"tick:x:200","label":"200","value":200}]}],
  "series":[{"key":"s1","kind":"points|curve|bars","points":[[0,0],[10,4.2]],
             "read_from":"plotted|printed_table|described"}],
- "grid":{"printed":true},"measurable":true,
- "layout":{"axis_positions":…,"tick_label_font":…,"aspect":1.41}}
+ "grid":{"key":"grid","printed":true},"measurable":true,
+ "layout":{"page":16,"plot":[x0,y0,x1,y1],
+           "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
+           "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],
+                   "widths":{"minor":0.25,"major":0.7,"axis":1}},
+           "aspect":1.6}}
 ```
-Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the shape described
-(`"shape":"increasing, decreasing gradient"`). Number lines are a one-axis chart
-with marked points (open or closed) and arrows. `measurable` is true when a
-question asks to read off or measure. Points read off a drawn curve keep
-`read_from:"plotted"`, so a reader knows they are estimates. Axis captions,
-scales and keys already recognised (`mcq-labels.js`, written artwork) supply
-`axes` and links. Series need an AI or a person at first.
+`kind`, `series` and `measurable` are optional and absent from the axes-only
+reading; only an AI or a person adds them. Tick keys are by value
+(`tick:x:200`, `tick:y:0.1`), never by index, so a re-extraction or an edit
+keeps them. `major` is the step between printed labels and `minor` the step
+of the finest gridline; `label` keeps the printed string. Completeness is the
+object's `completeness` column: a plotted line or points make a chart
+`partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
+shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
+a one-axis chart with marked points (open or closed) and arrows. `measurable`
+is true when a question asks to read off or measure. Points read off a drawn
+curve keep `read_from:"plotted"`, so a reader knows they are estimates.
+Written graphs get their axes from `webui/whiskers/chart-axes.js`: heavy
+perpendicular strokes, numeric labels fitted to an arithmetic (or log)
+progression by position, captions ("quantity / unit", or a title over a unit),
+and a uniform grid that agrees with the ticks. Any failed rule gives no chart.
+Labels link by `element_key` (`tick_label`, `axis_caption`, else `label`).
+Source position 0 is the figure, position 1 the plot rectangle. Series need an
+AI or a person at first.
 
 **Circuits: netlist.** Format `netlist.electric`:
 ```json
@@ -487,7 +504,8 @@ part of one, registered in `versions.js`. Suggested mapping:
 | --- | --- |
 | `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
-| `labelled_figure` links and anchors, `chart` axes | `written_artwork`, `mcq_artwork` (bump) |
+| `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
+| `chart` axes, written | `written_chart` (depends on `written_artwork`; MCQ charts follow with the next MCQ bump) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
@@ -841,17 +859,20 @@ this list says what is done and what comes next.
 - **Stage 3 `intent_cues`, done:** deliberate_error from question wording
   (cambridge/en data in `webui/whiskers/intent-cues.js`), landing with the
   chart axes so the written library is re-extracted once.
+- **Stage 5 chart axes (written):** `written_chart` v1, partial whenever a series
+  is plotted; labels link to axis and tick element keys; lands with
+  `intent_cues` in one written re-extraction; MCQ charts follow with the next
+  MCQ bump.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
 **Next, in order:**
-1. **Stage 2 remainder:** label → element keys once a figure format has
-   elements (with stage 5).
+1. **Stage 2 remainder:** label → element keys is done for written charts
+   (tick and axis keys); other figure formats follow with stage 5.
 2. **Paper | Native switch**, once a first native figure renderer exists.
 3. **Stage 3 remainder:** none in the debugger (picker, intent, points-at and
-   report v6 done). `intent_cues` (deliberate_error from wording) is built on branch
-   `native-intent-cues`; merge it with the next written-component bump so the
-   written library is re-extracted once, and spot-check its first real row.
+   report v6 done). `intent_cues` (deliberate_error from wording) lands with
+   `written_chart` in one written re-extraction; spot-check its first real row.
 4. **Stage 4 remainder:** a re-base tool for stale human hints, and applying
    more hint kinds (roles, ownership, grouping, points-at, artwork) once they
    can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is

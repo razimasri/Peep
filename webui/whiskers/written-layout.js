@@ -655,12 +655,20 @@ export class WrittenLayout {
           },
         ]),
       );
-      for (const [block, copy] of copies)
+      for (const [block, copy] of copies) {
+        if (block.chart)
+          copy.chart = {
+            ...block.chart,
+            links: block.chart.links
+              .filter((link) => copies.has(link.block))
+              .map((link) => ({ ...link, block: copies.get(link.block) })),
+          };
         if (block.owner) {
           if (!copies.has(block.owner))
             throw new Error("Written figure owner is outside its part.");
           copy.owner = copies.get(block.owner);
         }
+      }
       return {
         question: part.question,
         path: part.path,

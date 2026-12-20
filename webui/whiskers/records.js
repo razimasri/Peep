@@ -3,17 +3,9 @@
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
-import { unitOnly } from "./quantities.js";
+import { headerQuantity } from "./quantities.js";
 import { FORMATS } from "../native/formats.js";
 import { INTENT_CUES, intentCues } from "./intent-cues.js";
-
-// "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
-function headerQuantity(text) {
-  const match = String(text ?? "").trim().match(/^(.*?\p{L}.*?)\s+\/\s+(.+)$/u) ??
-    String(text ?? "").trim().match(/^(.*?\p{L}.*?)\/(.+)$/u);
-  const unit = match && unitOnly(match[2]);
-  return unit ? { quantity: match[1].trim(), unit } : null;
-}
 
 // Cell roles (header, given, response, blank) aligned with cells, and the
 // column quantities its headers state. With header_rows the first row of cells
@@ -57,9 +49,9 @@ function beside(blocks, space, side) {
 // stored: each answer space with its prompt and unit, each table's cell roles
 // and quantities, and each labelled figure with its labels and the points
 // where their leader lines touch it. All are partial readings.
-function addNativeObjects(database, blocks, stored) {
+function addNativeObjects(database, document, page, blocks, stored) {
   const positions = new Map();
-  const object = (block, format, value, links = []) => {
+  const object = (block, format, value, links = [], more = {}) => {
     const owner = stored.get(block);
     if (!owner) return;
     const position = positions.get(owner.id) ?? 0;
@@ -70,20 +62,27 @@ function addNativeObjects(database, blocks, stored) {
       format,
       format_version: FORMATS[format].version,
       value: JSON.stringify({ v: FORMATS[format].version, ...value }),
-      completeness: "partial",
+      completeness: more.completeness ?? "partial",
+      evidence_json: more.evidence ? JSON.stringify(more.evidence) : undefined,
     });
     insert(database, "native_object_source", { object_id: id, position: 0, region_id: owner.source });
+    if (more.plot)
+      insert(database, "native_object_source", { object_id: id, position: 1, region_id: region(database, document, page, more.plot) });
     links.filter((link) => stored.has(link.block)).forEach((link, index) =>
       insert(database, "native_link", {
         object_id: id,
         position: index,
         role: link.role,
+        element_key: link.key ?? "",
         block_id: stored.get(link.block).id,
         anchor_x: link.anchor?.[0] ?? null,
         anchor_y: link.anchor?.[1] ?? null,
       }));
   };
   const labels = new Map();
+  // A chart's tick labels and captions are linked to its axes, not left as
+  // plain figure labels.
+  const charted = new Set(blocks.flatMap((block) => block.chart?.links.map((link) => link.block) ?? []));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
     if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
@@ -96,7 +95,13 @@ function addNativeObjects(database, blocks, stored) {
       ]);
     if (Array.isArray(block.cells))
       object(block, "table", tableReading(block.cells, block.header_rows));
-    if (block.owner) {
+    if (block.chart)
+      object(block, "chart", block.chart.value, block.chart.links, {
+        completeness: block.chart.completeness,
+        plot: block.chart.value.layout.plot,
+        evidence: { paints: block.chart.paints, fit_pt: block.chart.fit_pt },
+      });
+    if (block.owner && !charted.has(block)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);
       labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
     }
@@ -419,7 +424,7 @@ function storeBlocks(
       label_block_id: caption.id,
     });
   }
-  addNativeObjects(database, blocks, stored);
+  addNativeObjects(database, document, page, blocks, stored);
   addIntentCues(database, partId, blocks, stored, cues);
 }
 export async function projectRecords(

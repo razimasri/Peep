@@ -17,6 +17,8 @@ export const components = Object.freeze({
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
+  // Numeric chart axes of written graphs (native chart).
+  written_chart: { version: 1, dependencies: ["written_artwork"] },
   written_artwork: {
     version: 6,
     dependencies: ["written_notation", "figure_capture"],
@@ -30,7 +32,7 @@ export const validators = Object.freeze({
 });
 const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
-  written: ["written_artwork", "written_typography", "intent_cues"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
 };
