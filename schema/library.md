@@ -108,5 +108,39 @@ the [maintenance contract](extraction-versioning.md).
 Public software includes the engine, schemas and independently authored rules.
 Local documents, reconstructed questions, answers, reports, syllabus content and
 assets belong in the private library. Publication rights for a rule do not grant
-rights to its input documents. A shared catalogue of stable identifiers and
-reviewed annotations is deferred.
+rights to its input documents. A shared catalogue of stable identifiers is planned
+(see [Catalogue map](#roadmap-catalogue-map)); reviewed annotations remain deferred.
+
+## Roadmap: catalogue map
+
+Today the catalogue is inferred from whatever a library holds and grows as
+documents arrive, so Peep cannot say what is expected, missing or a new
+edition until it has seen it. Instead, ship a complete catalogue map with the
+repository as reviewed, versioned data (for example `catalogue/cambridge.json`,
+later `catalogue/ib.json`).
+
+- **Contents: facts only.** Board, syllabus code, subject name and level;
+  syllabus editions with the examination years they apply to; components
+  (paper numbers, variants, kind: MCQ, written, practical, alternative to
+  practical, coursework); the series each component sits in (`m`, `s`, `w`)
+  and the year ranges; the document kinds expected per series (`qp`, `ms`,
+  `er`, `gt`, `in`, `ci`, `sf`…). No syllabus text, question content,
+  mark-scheme content or publisher assets.
+- **Use.** Identification checks filename and cover claims against the map;
+  the catalogue view shows expected but missing documents and coverage per
+  syllabus; unknown editions stay unverified, as today. The library's own
+  observations still win for what a library actually holds.
+- **Sources.** Compiled independently from our own observations (filenames,
+  printed covers) and public factual listings, reviewed by a person. Never
+  bulk-copy a publisher's database or pages. Each entry keeps a source note
+  and a review date.
+- **Versioning.** The map has its own revision. A change re-evaluates
+  identification and coverage only; it never re-extracts content or rewrites
+  stored provenance.
+- **Copyright.** Codes, component numbers, series and year ranges are facts.
+  A selection we compile ourselves is ours to distribute. Database rights
+  (UK/EU) concern substantial extraction from someone else's database, which
+  the sourcing rule avoids. Board and qualification names are used
+  descriptively. Check this with someone qualified before a public release.
+- **Order.** Cambridge IGCSE syllabuses already in the corpus first, then the
+  rest of Cambridge, then IB once [IB groundwork](ib-groundwork.md) allows.
