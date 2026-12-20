@@ -17,6 +17,7 @@ import {
 } from "./written-layout.js";
 import { questionMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
+import * as ibWritten from "./boards/ib/written.js";
 import { readAnswerKey } from "./boards/ib/scheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
@@ -65,7 +66,9 @@ export async function reconstructDocument(
     box: [...coverLines.find((line) => line.text.includes(code)).bbox],
   }));
   const route = resolveRoute(filename, cover, options);
-  const written = new WrittenLayout(),
+  // A board module supplies its written stages; Cambridge uses the defaults.
+  const writtenBoard = route.path === "ib/written" ? ibWritten : null;
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -77,6 +80,8 @@ export async function reconstructDocument(
     assets = new Map(),
     pages = [];
   let assetMs = 0;
+  // Margins are measured from the board's text edge (no Cambridge imprint).
+  if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
   if (route.path === "cambridge/report") {
     const evidence = [];
     for (let number = 1; number <= document.pageCount; number++) {
@@ -138,7 +143,9 @@ export async function reconstructDocument(
       // that identify glyphs supply these).
       Object.assign(glyphs.inputs, page.evidence.glyphs?.inputs);
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
+      // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
+      if (writtenBoard?.frontPage(data.lines)) continue;
       const reference = referencePage(data);
       if (reference) {
         references.push({
@@ -151,7 +158,7 @@ export async function reconstructDocument(
         });
         continue;
       }
-      if (route.path === "cambridge/written") {
+      if (route.path === "cambridge/written" || writtenBoard) {
         // Short horizontal rules: candidate bars of stacked fractions.
         const bars = page.evidence.paths
           .filter(
@@ -165,7 +172,8 @@ export async function reconstructDocument(
           .map((path) => path.bbox);
         const tables = page.tables().tables;
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, bars, paths: page.evidence.paths, tables,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines) : data.lines,
+          bars, paths: page.evidence.paths, tables,
         });
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),

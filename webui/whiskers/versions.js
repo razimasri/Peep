@@ -18,6 +18,9 @@ export const components = Object.freeze({
   ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
+  // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
+  // question numbers and answer lines before the shared written layout.
+  ib_written_layout: { version: 1, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -48,6 +51,8 @@ const pipelines = {
   // IB runs are published but not maintained yet (maintenance skips them).
   ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
   ib_scheme: ["ib_scheme_layout"],
+  // No IB wording cues yet, so intent_cues is not part of it.
+  ib_written: ["ib_written_layout", "written_artwork", "written_typography", "written_chart", "chart_series"],
   // Capture only: examiner reports are read, not stored.
   report: ["examiner_report_layout"],
 };
@@ -84,7 +89,7 @@ export function componentSnapshot(pipeline) {
   return snapshot;
 }
 // Published routes and the registered pipeline each runs.
-const routePipelines = { "cambridge/mcq": "mcq", "cambridge/written": "written", "ib/mcq": "ib_mcq" };
+const routePipelines = { "cambridge/mcq": "mcq", "cambridge/written": "written", "ib/mcq": "ib_mcq", "ib/written": "ib_written" };
 export function verifiedPipeline(run, provider) {
   const config = JSON.parse(run.configuration_json);
   const pipeline = Object.hasOwn(routePipelines, config.resolved_path) ? routePipelines[config.resolved_path] : null;

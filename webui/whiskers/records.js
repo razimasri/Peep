@@ -470,7 +470,7 @@ export async function projectRecords(
     throw new Error(
       "Exam year must fall within the supplied syllabus edition.",
     );
-  const format = board ? board.format() : paperFormat(metadata, model.cover, pipeline, assigned),
+  const format = board ? board.format(pipeline) : paperFormat(metadata, model.cover, pipeline, assigned),
     reference = syllabusIndex[metadata.syllabus[0]];
   const printedMaximum = board?.maximumMarks(model.cover);
   const maximum = board ? (printedMaximum ? [null, printedMaximum] : null) : model.cover.match(
