@@ -4,7 +4,7 @@ export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 12, dependencies: [] },
-  page_text: { version: 7, dependencies: ["glyphs"] },
+  page_text: { version: 8, dependencies: ["glyphs"] },
   mcq_layout: { version: 19, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 20, dependencies: ["mcq_layout", "glyphs"] },
@@ -29,11 +29,11 @@ export const components = Object.freeze({
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
-  written_chart: { version: 6, dependencies: ["written_artwork"] },
+  written_chart: { version: 7, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   chart_series: { version: 4, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles.
-  flow_graph: { version: 1, dependencies: ["written_artwork"] },
+  flow_graph: { version: 2, dependencies: ["written_artwork"] },
   written_artwork: {
     version: 10,
     dependencies: ["written_notation", "figure_capture"],

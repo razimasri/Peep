@@ -337,10 +337,28 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
   };
 }
 
+// A rule [x0, y, x1] between two stacked lines (a fraction bar): between
+// their middles and across at least half of each.
+function barBetween([r0, y, r1], upper, lower) {
+  const middle = (b) => (b[1] + b[3]) / 2;
+  return middle(upper) < y && y < middle(lower) &&
+    [upper, lower].every(([x0, , x1]) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0));
+}
+
 function readChart({ box, page, labels, segments, foreign = [], bars = [], barBoxes = [], skipBars = false }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
+  // A caption's fraction bar ("count rate" over "counts/min") is never an
+  // axis: a rule within a line of a label above and one below, no longer
+  // than the wider of them by more than a line.
+  const lineBoxes = labels.map((label) => union(label.lines)).filter((b) => b[3] > b[1]);
+  const captionBar = (lo, at, hi) => lineBoxes.some((upper) => upper[3] - upper[1] >= at - upper[3] &&
+    lineBoxes.some((lower) => lower !== upper && lower[3] - lower[1] >= lower[1] - at &&
+      hi - lo <= Math.max(upper[2] - upper[0], lower[2] - lower[0]) + Math.max(upper[3] - upper[1], lower[3] - lower[1]) &&
+      barBetween([lo, at, hi], upper, lower)));
   const strokes = segments.flatMap((s, index) => {
     if (skipBars && s.bar) return [];
+    if (Math.abs(s.a[1] - s.b[1]) <= 0.3 && captionBar(Math.min(s.a[0], s.b[0]), (s.a[1] + s.b[1]) / 2, Math.max(s.a[0], s.b[0])))
+      return [];
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
       return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width }];
@@ -531,16 +549,13 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
   const unitless = Boolean(categorical) || standing;
   const centreY = (label) => (label.lineBox[1] + label.lineBox[3]) / 2;
   // A rule between two stacked lines (a fraction bar): a horizontal stroke or
-  // thin filled bar across both, or one the text evidence read as an underline
-  // of the upper line.
+  // thin filled bar across both.
   const rules = [
     ...segments.filter((s) => Math.abs(s.a[1] - s.b[1]) <= 0.3)
       .map((s) => [Math.min(s.a[0], s.b[0]), s.a[1], Math.max(s.a[0], s.b[0])]),
     ...bars.map(([x0, y0, x1, y1]) => [x0, (y0 + y1) / 2, x1]),
   ];
-  const ruled = (upper, lower) => upper.underlined || rules.some(([r0, y, r1]) =>
-    centreY(upper) < y && y < centreY(lower) &&
-    [upper, lower].every(({ lineBox: [x0, , x1] }) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0)));
+  const ruled = (upper, lower) => rules.some((rule) => barBetween(rule, upper.lineBox, lower.lineBox));
   // A single letter or a lone symbol is a point label ("C", "×"), never a
   // caption, whatever unit it spells.
   // Words alone are a unitless title ("Cumulative frequency"), chosen only when
@@ -772,9 +787,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
 
 // The adapter: a written graph or figure block, its owned labels and the page's
 // stroked lines inside it, as chartAxes inputs.
-// raw: the page's characters by line; an `underline` mark says a rule was drawn
-// under them.
-export function chartOfBlock(block, number, owned, text, lines, paths, excluded, raw = {}) {
+export function chartOfBlock(block, number, owned, text, lines, paths, excluded) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
     around[1] <= path.bbox[1] && path.bbox[3] <= around[3];
@@ -818,10 +831,6 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       italic: (label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? [])
         .filter((span) => (span.flags & 2) || /italic|oblique/i.test(span.font ?? ""))
         .flatMap((span) => String(span.decoded_text ?? span.text ?? "").trim().split(/\s+/).filter(Boolean))),
-      underlined: (label.lines ?? []).length > 0 && label.lines.every((id) => {
-        const ink = (raw[id] ?? []).filter((char) => char.c?.trim());
-        return ink.length > 0 && ink.every((char) => char.underline);
-      }),
     })),
     segments,
     foreign,

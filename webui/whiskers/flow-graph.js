@@ -167,6 +167,20 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
     node.labels.push(label);
     textOf.set(label, node);
   }
+  // Text inside one box outline that the figure left unowned belongs to that
+  // box's node (owner decision D7): its centre inside the outline, its box
+  // within it. Text owned by another figure is never taken.
+  const nodeForm = (o) => nodes.some((n) => n.outline === o) || ["rect", "diamond", "parallelogram", "rounded"].includes(o.form);
+  const boxed = new Set();
+  for (const other of others) {
+    if (other.owner || !other.box) continue;
+    const holders = outlines.filter((o) => !frames.has(o) && holds(o.box, other.box, 1) && inside(centre(other.box), o.points));
+    if (holders.length !== 1 || !nodeForm(holders[0])) continue;
+    let node = nodes.find((n) => n.outline === holders[0]);
+    if (!node) nodes.push((node = { outline: holders[0], box: holders[0].box, labels: [] }));
+    node.labels.push({ block: other, text: String(text.get(other) ?? "").trim(), box: other.box });
+    boxed.add(other);
+  }
   // Node-like outlines holding no label.
   const blank = outlines.filter((o) => !frames.has(o) && !nodes.some((n) => n.outline === o) &&
     ["rect", "diamond", "parallelogram", "rounded"].includes(o.form));
@@ -426,8 +440,9 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
 
   // 8. Completeness: every arrow read, every label placed, no other ink.
   const used = new Set(found.flatMap((e) => e.wires));
-  // Text inside a node that the figure does not own leaves the node's text short.
-  const stray = others.some((other) => other.box && [...nodes.map((n) => n.outline), ...blank].some((o) =>
+  // Text inside a box that is not the node's (in two outlines, or owned by
+  // another figure) leaves the node's text short.
+  const stray = others.some((other) => other.box && !boxed.has(other) && [...nodes.map((n) => n.outline), ...blank].some((o) =>
     holds(o.box, other.box, 1) && inside(centre(other.box), o.points)));
   const reasons = [
     ...(unresolved.size ? ["unresolved_arrow"] : []),
