@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 3;
+export const IB_IDENTIFICATION_REVISION = 4;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 export const subjects = {
@@ -67,7 +67,8 @@ export function hasIbEvidence(text) {
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*Markscheme\s*$/m.test(text) && new RegExp("\\b[28]\\d{3}" + numberDash + "\\d{4}M\\b").test(flat))
+    (/^\s*Markscheme\s*$/m.test(text) &&
+      new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d ?M\\b").test(flat))
   );
 }
 
@@ -116,12 +117,19 @@ export function parseIbCover(text) {
       const name = lines
         .slice(at - span, at)
         .join(" ")
-        .toLowerCase();
+        .toLowerCase()
+        // PDF.js may read "Mathematics : analysis and approaches".
+        .replace(/\s+([:,])/g, "$1");
       if (subjects[name]) {
         result.syllabus = [subjects[name]];
         break;
       }
     }
+    // PDF.js may join the name to the box label before it: "Candidate session
+    // number 24EP01 Environmental systems and societies".
+    const joined = at > 0 && Object.keys(subjects).find((name) =>
+      lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
+    if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
       result.paper = component(level, paper[1].toUpperCase());
@@ -161,9 +169,11 @@ export function parseIbCover(text) {
     };
     result.timezone = zone(reference[7]);
   }
-  // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M.
-  const number = digits.match(new RegExp("\\b([28]\\d(\\d{2}))" + numberDash + "(\\d{4})(M?)\\b"));
+  // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M
+  // (PDF.js may read "2225 – 65 07 M").
+  const number = digits.match(new RegExp("\\b([28]\\d(\\d{2}))" + numberDash + "(\\d{4})(?: ?(M))?\\b"));
   if (number) {
+    number[4] ??= "";
     result.document_number = number[1] + " – " + number[3] + number[4];
     result.number_claims = {
       session: number[1][0] === "2" ? "may" : "nov",

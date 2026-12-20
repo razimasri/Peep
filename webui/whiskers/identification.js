@@ -1,7 +1,7 @@
 // Faithful port of identification.py, routing.py and kernel.resolve_route at 1ba451e.
 import { isAnswerKey } from "./boards/ib/scheme.js";
 import { isWrittenMarkscheme } from "./boards/ib/markscheme.js";
-import { isMathsMarkscheme } from "./boards/ib/maths-markscheme.js";
+import { isMathsMarkscheme, isTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
 const kinds = {
   qp: "question_paper",
@@ -233,6 +233,8 @@ function ibRoute(identity, cover) {
     return { path: "ib/scheme", scheme: "written", profile_key: "ib-alpha-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (isMathsMarkscheme(m))
     return { path: "ib/scheme", scheme: "maths", profile_key: "ib-alpha-maths-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+  if (isTextMarkscheme(m))
+    return { path: "ib/scheme", scheme: "text", subject: m.syllabus[0], profile_key: "ib-alpha-text-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (m.type !== "qp")
     throw new Error("Only IB question papers and science and mathematics markschemes can be extracted yet.");
   const year = 2000 + Number(m.year);

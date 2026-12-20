@@ -10,6 +10,10 @@ export const textEdge = 42.5;
 // Part labels: "(a)" at 70.9 pt and "(i)" at 99.2 pt, which measured from the
 // Cambridge edge (+7.1 pt) is 106.3 pt; the shared layout's limit is 105 pt.
 export const partMargin = 112;
+// Marks "[4]" are right-aligned on the text block's right edge, 552.8 pt; a
+// bracketed number ending short of it is figure text, such as array indices
+// "[23] [24]" (Computer science P1 HL M25).
+export const markEdge = 550;
 
 // Page 1 is the IB licence page and page 2 the cover; neither holds questions.
 export function frontPage(lines) {
@@ -31,15 +35,20 @@ const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
 // Stray control characters at a line's edges ("\u0007Use the chain rule",
-// "(i)\u0003", ".\b"). The shared layout drops a short line with one as
-// unreadable, which loses part labels, so they are removed from the line and
-// its spans; a line with control characters inside keeps them.
+// "(i)\u0003", ".\b") and inside part labels ("(\u0007a)", Sports science
+// 2021). The shared layout drops a short line with one as unreadable, which
+// loses part labels, so they are removed from the line and its spans; any
+// other line with control characters inside keeps them.
+const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const edgeControls = /^[\x00-\x08\x0b\x0c\x0e-\x1f]+|[\x00-\x08\x0b\x0c\x0e-\x1f]+$/g;
 const inner = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+const labelOnly = /^(?:\((?:[a-z]|[ivx]{2,4})\)|[1-9]\d?\.)$/;
 function trimControls(line) {
-  const text = line.text.trim().replace(edgeControls, "");
+  const all = labelOnly.test(line.text.trim().replace(controls, ""));
+  const pattern = all ? controls : edgeControls;
+  const text = line.text.trim().replace(pattern, "");
   if (text === line.text.trim() || inner.test(text)) return line;
-  const strip = (value) => typeof value === "string" ? value.replace(edgeControls, "") : value;
+  const strip = (value) => typeof value === "string" ? value.replace(pattern, "") : value;
   return { ...line, text, spans: line.spans.map((span) => ({ ...span, text: strip(span.text), decoded_text: strip(span.decoded_text) })) };
 }
 

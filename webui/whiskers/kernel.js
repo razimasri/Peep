@@ -21,7 +21,7 @@ import { questionMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 import { readAnswerKey } from "./boards/ib/scheme.js";
-import { readMathsMarkscheme } from "./boards/ib/maths-markscheme.js";
+import { readMathsMarkscheme, readTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { readMarkscheme } from "./boards/ib/markscheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
@@ -72,7 +72,7 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -124,7 +124,8 @@ export async function reconstructDocument(
       assets: [],
       references: [],
       mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readMarkscheme(evidence)
-        : route.scheme === "maths" ? readMathsMarkscheme(evidence) : readAnswerKey(evidence))
+        : route.scheme === "maths" ? readMathsMarkscheme(evidence)
+        : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject) : readAnswerKey(evidence))
         : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
