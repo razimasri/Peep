@@ -1065,10 +1065,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 }
 #sidebar-toggle { display: none; }
 @media (min-width: 47.0625rem) {
-  #sidebar-toggle { display: inline-flex; align-self: flex-end; }
-  #sidebar-toggle svg { transition: transform .15s; }
+  /* A round handle on the sidebar's edge: it takes no room among the links. */
+  .sidebar { z-index: 1; }
+  #sidebar-toggle {
+    display: grid; place-items: center; position: absolute; top: 1.3rem; right: -.7rem;
+    width: 1.4rem; height: 1.4rem; min-width: 0; min-height: 0; padding: 0;
+    border: 1px solid var(--line); border-radius: 50%; background: var(--paper); color: var(--muted);
+    box-shadow: 0 1px 2px rgb(0 0 0 / .08);
+  }
+  #sidebar-toggle:hover, #sidebar-toggle:focus-visible { border-color: #edd1b4; background: var(--accent-wash); color: var(--orange-dark); }
+  #sidebar-toggle .icon { width: .85rem; height: .85rem; stroke-width: 2; transition: transform var(--motion) var(--ease); }
   .workspace.sidebar-rail { --sidebar-width: 3.6rem; }
-  .sidebar-rail #sidebar-toggle { align-self: center; }
   .sidebar-rail #sidebar-toggle svg { transform: scaleX(-1); }
   .sidebar-rail .brand { padding-inline: 0; }
   .sidebar-rail .brand img { width: 2.6rem; }
