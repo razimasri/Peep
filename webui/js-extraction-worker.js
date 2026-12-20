@@ -10,6 +10,8 @@ const readCover = async (data, page) =>
 
 let index;
 let schema;
+// At most one unpublished paper per worker. Its records never leave this worker.
+let pendingAppend;
 let queue = Promise.resolve();
 async function references() {
   if (!index) {
@@ -64,7 +66,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
+      } else if (type === "extract" || type === "pre_extract_append" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -96,12 +98,19 @@ self.onmessage = ({ data: request }) => {
           SQL, createDocument: openMupdfEvidence, createDatabase: () => new SQL.Database(),
           schema: await schema, syllabusIndex, provider: "mupdf-1.28.6",
         };
-        if (type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
-          const { preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
-          const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
-            type === "prepare_private_revision" ? preparePrivateRevision : preparePrivateAppend;
-          result = await prepare(fileSource(request.library), new Uint8Array(request.data),
-            request.filename, adapters, request.options, request.reviewed);
+        if (type !== "extract") {
+          const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
+          if (type === "pre_extract_append") {
+            pendingAppend = undefined;
+            pendingAppend = await preExtractAppend(new Uint8Array(await request.file.arrayBuffer()),
+              request.file.name, adapters, request.options, request.glyphs);
+          } else {
+            const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
+              type === "prepare_private_revision" ? preparePrivateRevision : pendingAppend ?? preparePrivateAppend;
+            pendingAppend = undefined;
+            result = await prepare(fileSource(request.library), new Uint8Array(request.data),
+              request.filename, adapters, request.options, request.reviewed);
+          }
         } else result = await extractDocument(
           new Uint8Array(request.data),
           request.filename,

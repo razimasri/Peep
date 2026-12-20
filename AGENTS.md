@@ -75,7 +75,7 @@ Read [the Peep Web UI guide](webui/README.md) before changing the browser interf
   diagnostics, status, versions and revision history. Keep originals and assets
   in the repository. JSON communication is transient; do not persist extraction
   envelopes or manifests beside the database. Preserve legacy data compatibility.
-- Intake uses two bounded checking workers and one extraction/publishing worker.
+- Intake uses bounded pools for checking and private PDF extraction.
   Imports stream automatically from checked batches (pausable, no confirmation step); keep publication serialized and
   recheck duplicates against the current library. Intake currently accepts
   verified standalone question papers; schemes and archives are held until the

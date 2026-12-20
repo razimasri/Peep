@@ -12,7 +12,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./js-extraction-bootstrap.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "paged-library");
+    url.searchParams.set("transport", "pre-extract-append");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
@@ -50,6 +50,9 @@ export class ExtractionClient {
     });
   }
 
+  async preExtractAppend(file, options, glyphs) {
+    return this.request("pre_extract_append", { file, options, glyphs });
+  }
   preparePrivateAppend(library, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_append", library, file, options);
   }

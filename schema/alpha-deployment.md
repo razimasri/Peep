@@ -1,7 +1,7 @@
 # JavaScript alpha deployment
 
-Alpha 0.3 deploys from `main` after promotion of the migration pull request, or a
-manual dispatch from `main`. It uses Node 22 and `node tools/build_alpha.mjs`;
+Alpha 0.4 deploys on pushes to `main` or a manual dispatch from `main`.
+It uses Node 22 and `node tools/build_alpha.mjs`;
 no Python setup, dependencies, Pyodide or source bundle is required. Upload only
 `generated/pages`, not the development tree. Repository Pages must use Actions;
 the owner will adjust environment branch restrictions manually if needed.

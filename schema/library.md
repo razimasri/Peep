@@ -52,9 +52,12 @@ Each follows the same steps:
 Peep uses a user-selected folder as the durable location. `library-worker.js`
 holds the only open view and answers questions from the page; `sqlite.js` reads
 4 KB pages from the saved file as SQLite asks for them, with a small cache, so
-memory does not grow with the library. Extraction has its own worker, which
-opens the same file separately so it can be stopped at any time. Browsing never
-sees an unpublished candidate.
+memory does not grow with the library. During intake each extraction worker
+can hold one private paper snapshot, not a set of library changes. Only the
+current paper opens the latest baseline under the document lock. Its worker
+reuses the snapshot only if the PDF hash, filename, options and confirmed
+glyph assignments still match; otherwise it extracts from the verified copy.
+Browsing never sees an unpublished candidate.
 The File System Access API stages replacement writes until close.
 [Writable file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable)
 

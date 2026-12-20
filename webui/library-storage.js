@@ -29,15 +29,15 @@ export function removeStaleSwaps(directory, name, id) {
   });
 }
 
-export async function publishInitialJsAppend(bank, source, options = {}, signal) {
-  const client = new ExtractionClient();
+export async function publishInitialJsAppend(bank, source, options = {}, signal, { client = new ExtractionClient(), ready } = {}) {
   const cancel = () => client.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   try {
+    // Don't open a baseline while a queued PDF is still extracting.
+    await ready;
     return await initialAppend(bank, client, source, options, signal);
   } finally {
     signal?.removeEventListener("abort", cancel);
-    client.cancel();
   }
 }
 

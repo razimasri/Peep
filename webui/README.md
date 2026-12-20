@@ -27,7 +27,7 @@ materials. See the [library publication contract](../schema/library.md).
 
 ## Development extraction corrections
 
-Alpha 0.3 uses JavaScript on all hosts. Sources and Catalogue expose
+Alpha 0.4 uses JavaScript on all hosts. Sources and Catalogue expose
 **Re-extract**, which replaces the saved extraction in one step and then offers
 **Revert**. Identity and protected-revision holds remain explicit. Saved questions
 also expose **Enable debugger** when developer mode is off.
@@ -176,8 +176,11 @@ has no classification evidence.
    seconds when idle, every ten minutes for 1,000 or more files, or on **Scan folder
    now**) and imports supported question papers as soon as each batch is checked.
    There is no confirmation step. **Pause activity** stops scanning and
-   importing after the current document. Two workers check files in batches
-   of 16 while one worker extracts and publishes, newest papers first.
+   importing after the current document. Peep checks files in batches of 16
+   and extracts up to four papers in parallel, depending on the device.
+   While importing, up to two workers check the next batch. Papers are saved
+   one at a time, newest first within each batch. Pause discards any work
+   prepared ahead; those files stay in the import folder for Resume.
    A disposable IndexedDB queue remembers checks and failures by path, size and
    modification time, so unchanged files are not re-identified. SQLite and
    verified originals determine what was published.

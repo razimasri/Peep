@@ -423,6 +423,25 @@ export function preparePrivateAppend(image, data, filename, adapters, options = 
   return prepareCandidate(image, data, filename, adapters, options, false);
 }
 
+function extractWithGlyphs(data, filename, adapters, options, glyphs) {
+  return extractDocument(data, filename, {
+    ...adapters,
+    createDocument: (pdf) => adapters.createDocument(pdf, { glyphAssignments: glyphs }),
+  }, options);
+}
+
+// Extract ahead without opening the library. Only this closure can supply the
+// snapshot to prepareCandidate; no caller-provided records cross the boundary.
+export async function preExtractAppend(data, filename, adapters, options, glyphs) {
+  const snapshot = await extractWithGlyphs(data, filename, adapters, options, glyphs);
+  // Publication uses the relational records, not the duplicate display tree.
+  delete snapshot.questions;
+  const hash = snapshot.source_sha256 ?? await digest(data);
+  const inputs = JSON.stringify([filename, options, glyphs]);
+  return (image, pdf, name, currentAdapters, settings) =>
+    prepareCandidate(image, pdf, name, currentAdapters, settings, false, null, { snapshot, hash, inputs });
+}
+
 export function preparePrivateRevision(image, data, filename, adapters, options = {}) {
   return prepareCandidate(image, data, filename, adapters, options, true);
 }
@@ -468,6 +487,7 @@ async function prepareCandidate(
   options,
   revision,
   activation = null,
+  prepared = null,
 ) {
   if (
     !(image instanceof Uint8Array ? image.length : image?.read) ||
@@ -519,11 +539,9 @@ async function prepareCandidate(
     mark("baseline");
     // The library's confirmed glyph readings are an input of every extraction.
     const glyphs = glyphAssignments(db);
-    const snapshot = await extractDocument(data, filename, {
-      ...adapters,
-      createDocument: (pdf) => adapters.createDocument(pdf, { glyphAssignments: glyphs }),
-    }, options);
-    mark("extraction");
+    const reuse = prepared?.hash === hash && prepared.inputs === JSON.stringify([filename, options, glyphs]);
+    const snapshot = reuse ? prepared.snapshot : await extractWithGlyphs(data, filename, adapters, options, glyphs);
+    mark(reuse ? "pre-extracted" : "extraction");
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
     mark("append");

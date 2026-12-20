@@ -113,7 +113,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   });
 
-  const checkClients = Array.from({ length: 2 }, () => new ExtractionClient(() => {
+  // Leave CPU for browsing. MuPDF and SQLite each have a heap per extractor;
+  // use conservative limits when the browser doesn't report device capacity.
+  const cores = navigator.hardwareConcurrency || 4;
+  const memory = navigator.deviceMemory || 4;
+  const width = Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memory / 2)));
+  const checkAhead = cores >= 8 ? 2 : 1;
+  const extractors = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
+  const preparing = new Set();
+  const checkClients = Array.from({ length: width }, () => new ExtractionClient(() => {
     if (checking && !completed) reportCheck(checkMessage());
   }));
   function checkMessage() {
@@ -126,6 +134,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     appendController?.abort();
     client.cancel();
     for (const checker of checkClients) checker.cancel();
+    for (const extractor of extractors) extractor.cancel();
   }
 
   function setWorking(kind) {
@@ -273,7 +282,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         types.set(type, (types.get(type) ?? 0) + 1);
       }
     }
-    const importing = Math.max(0, batchSize - done);
+    const importing = working === "import" ? Math.max(0, batchSize - done) : 0;
     const summary = $("import-summary");
     summary.replaceChildren();
     for (const [label, value] of [
@@ -483,7 +492,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         total = eligible.length;
         const end = Math.min(start + checkBatchSize, eligible.length);
         let cursor = start;
-        await Promise.all(checkClients.map(async checker => {
+        // Read-ahead overlaps the heavier extraction pool.
+        const checkers = streaming ? checkClients.slice(0, checkAhead) : checkClients;
+        await Promise.all(checkers.map(async checker => {
           while (!interrupted && cursor < end) {
             const item = eligible[cursor++];
             await inspectItem(item, checker);
@@ -511,7 +522,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (interrupted) break;
           if (approved) {
             pending.length = 0;
-            if (!streaming) resetBatch();
+            if (!streaming) {
+              resetBatch();
+              for (const checker of checkClients.slice(checkAhead)) checker.cancel();
+            }
             streaming = true;
             importRequested = false;
             // One bounded read ahead, including discovery. Always join on cancellation.
@@ -562,6 +576,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       $("retry-review").hidden = false;
     } finally {
       for (const checker of checkClients) checker.cancel();
+      for (const extractor of extractors) extractor.cancel();
       discovery = undefined;
       checking = false;
       streaming = false;
@@ -609,8 +624,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         detail: failure, actions: [...componentAction(item, failure), retryAction(item, item.conflict ? "Import this copy" : "Try again"),
           { label: "Open PDF", run: () => openPdf(async () => item.file) }] });
     }
+    const ahead = preparing.size - Number(preparing.has(active));
     activity.report("imports", {
-      now: active && { key: "import:" + active.document.path, name: active.document.path, note: active.message,
+      now: active && { key: "import:" + active.document.path, name: active.document.path,
+        note: active.message + (ahead && !paused ? ` · Extracting ${ahead} more in parallel` : ""),
         waiting: !active.began, actions: [{ label: "Skip", disabled: !appendController || skipping, run: skipActive }] },
       busy: Boolean(working) || checking, scanning, total: batchSize, done,
       eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
@@ -731,7 +748,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.message = "Extracting and saving";
     renderActivity();
     try {
-      const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal);
+      const saved = await publishInitialJsAppend(getBank(), source, job.options, appendController.signal, job.slot);
       job.appended = saved.reloaded;
       job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
       job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
@@ -759,8 +776,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const selected = review.filter(item => item.include);
     if (!selected.length) return;
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
-    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).sort(newestFirst).map((document) => ({
+    const batch = selected.filter((item) => !assignedSchemes.has(item.sha256)).sort(newestFirst).map((document, index) => ({
       document, scheme: document.scheme, state: "queued", message: "Waiting to start",
+      slot: { client: extractors[index % width] },
       options: document.component ? { ...options, component: document.component } : options,
     }));
     if (!incremental) {
@@ -775,7 +793,38 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!incremental) interrupted = false;
     setWorking("import");
     $("save-status").textContent = "Import in progress";
-    for (const job of batch) {
+    try {
+      await importBatch(batch);
+    } finally {
+      // Streaming batches reuse their workers until checkDocuments finishes.
+      if (!incremental) for (const extractor of extractors) extractor.cancel();
+    }
+    if (reopenRequired) $("job-announcement").textContent = "Import stopped. Reopen the library before continuing.";
+    else if (!interrupted && (!checking || finalChunk)) $("job-announcement").textContent = "Import finished. Results are available in Activity.";
+    $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
+      : failed || needsReview || reopenRequired ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
+    active = undefined;
+    setWorking(undefined);
+  }
+
+  async function importBatch(batch) {
+    // The first paper follows the normal path. Other workers only extract
+    // independent snapshots; each slot is refilled after its turn to publish.
+    const glyphs = width > 1 && batch.length > 1 ? await getBank().glyphAssignments().catch(() => null) : null;
+    function prepareAhead(job) {
+      if (!glyphs || !job || interrupted || !supportedPaper(job.document)) return;
+      preparing.add(job);
+      job.slot.ready = job.slot.client.preExtractAppend(job.document.file, job.options, glyphs)
+        // A stale File or failed worker isn't an import failure. Retry from
+        // the verified intake copy during this paper's normal turn.
+        .catch(() => job.slot.client.cancel())
+        .finally(() => {
+          preparing.delete(job);
+          if (active) renderActivity();
+        });
+    }
+    for (let i = 1; i < width; i++) prepareAhead(batch[i]);
+    for (const [index, job] of batch.entries()) {
       if (interrupted) break;
       active = job;
       job.state = "active";
@@ -809,6 +858,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (job.scheme && job.state === "failed") job.message += " You can retry with the paper alone.";
         }
       }
+      if (!job.began) {
+        job.slot.client.cancel();
+        await job.slot.ready;
+      }
+      prepareAhead(batch[index + width]);
       skipping = false;
       if (job.state !== "active") {
         done++;
@@ -831,12 +885,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       active = undefined;
       renderActivity();
     }
-    if (reopenRequired) $("job-announcement").textContent = "Import stopped. Reopen the library before continuing.";
-    else if (!interrupted && (!checking || finalChunk)) $("job-announcement").textContent = "Import finished. Results are available in Activity.";
-    $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
-      : failed || needsReview || reopenRequired ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
-    active = undefined;
-    setWorking(undefined);
   }
 
   async function scanImport(background = false) {
@@ -899,8 +947,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (paused) {
       clearTimeout(timer);
       importRequested = false;
-      // Stop at the next document. Work already extracting may still publish.
+      // Finish only the current document. Speculative work is disposable.
       if (checking || ["import", "review", "scan"].includes(working)) interrupted = true;
+      for (const extractor of extractors) {
+        if (!active?.began || extractor !== active.slot.client) extractor.cancel();
+      }
     } else if (checking && !interrupted) importRequested = true;
     else {
       fingerprint = undefined;
@@ -1012,7 +1063,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       reopenRequired = false;
       clearTimeout(timer);
       cancelWorkers();
-      for (const checker of checkClients) checker.cancel();
       discovery = undefined;
       checking = false; streaming = false;
       paused = false;
