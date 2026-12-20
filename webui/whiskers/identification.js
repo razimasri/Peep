@@ -101,7 +101,7 @@ export function parseFirstPage(text) {
   const headings = [
     ["notice", /^(?:IMPORTANT|ADMINISTRATIVE)\s+NOTICE\b/],
     ["eq", /^ERRAT(?:UM|A)\b/],
-    ["pm", /^(?:SPECIMEN\s+)?PRE[- ]?RELEASE MATERIAL\b/],
+    ["pm", /^(?:SPECIMEN\s+|INSTRUCTIONS\s*\()?PRE[- ]?RELEASE MATERIAL\b/],
     ["ci", /^(?:SPECIMEN\s+)?(?:SPECIAL\s+)?CONFIDENTIAL INSTRUCTIONS\b/],
     ["gt", /^GRADE THRESHOLDS?\b/],
     ["er", /^(?:PRINCIPAL )?EXAMINER(?:S|’S|'S)? REPORT\b/],
@@ -125,6 +125,12 @@ export function parseFirstPage(text) {
     )
       result.type = "sy";
     else if (
+      // An insert or resource booklet repeats its paper's cover, instructions
+      // included. Its own heading is in capitals; a question paper lists
+      // "Insert (enclosed)" among its materials in lower case.
+      !/^[ \t]*(?:INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
+        text,
+      ) &&
       /\bQUESTION PAPER\b|\bSPECIMEN PAPER\b|READ THESE INSTRUCTIONS FIRST/.test(
         flat,
       )

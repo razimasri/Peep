@@ -629,6 +629,30 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   (filename/cover disagreement, no questions, missing assets, a supplied
   edition that excludes the exam year) still block.
 
+### Insert or resource booklet identified as a question paper
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** identification; document kind, before routing
+- **Source:** Cambridge 9239 and 8987 resource booklets under non-standard names
+  (`06_9239_13_INSERT_RP_AFP`, `11_9239_12_INSERT_FP_AFP`, `11_9239_13_INSERT_FP_AFP`,
+  `06_8987_12_INS_4RP_AFP`), `8987_s15_qp_13` (a resource booklet named as a paper) and
+  `8987_s12_qp_3`, `8987_w12_qp_3` (`INSTRUCTIONS (Pre-Release Material)`, code `8987/03/PRE`)
+- **Symptom:** identified as verified question papers, routed to written extraction, failed with
+  "No written questions found."
+- **Cause:** "READ THESE INSTRUCTIONS FIRST" alone made a cover a question paper; inserts repeat it.
+- **General rule:** a cover line that begins with the capitals `INSERT` or `RESOURCE BOOKLET`, or reads
+  `INSTRUCTIONS (Resource Booklet)`, declares supporting material, so the instructions line no longer
+  implies a question paper; `INSTRUCTIONS (Pre-Release Material)` is pre-release material.
+- **Must not change:** question papers listing "Insert (enclosed)" among their materials (lower case).
+- **Scope checked:** `inspect` on the seven files above (now unverified, no route), on
+  `8680_s25_in_22` and `9239_s16_in_13` (unverified as before), and on `8680_s25_qp_22`,
+  `9239_s16_qp_13`, `9239_w19_qp_12`, `8987_w14_qp_11`, `9274_w11_qp_11` (unchanged). Several syllabuses.
+- **Change:** `parseFirstPage` in `identification.js`. No component revision: papers that
+  already extracted are identified as before.
+- **Not verified:** the browser cover reader (pdf.js) on these files; IGCSE inserts.
+- **Open:** inserts have no document kind of their own (`other`, unverified) and are not linked
+  to their paper as source texts.
+
 ### MCQ stems and choices split into printed lines
 
 - **Status:** fixed, awaiting review
