@@ -174,7 +174,8 @@ function part(rect, zone, fraction) {
 //   layout: the default tree. storageKey, version: where the layout is kept.
 //   fill: the box whose split child takes the remaining space.
 //   narrow: a media query under which dragging and resizing are off.
-//   onVisibility(id, visible): a box became shown or hidden.
+//   onVisibility(id, visible): a box became shown or hidden (closed or an
+//     inactive tab; isOpen tells them apart).
 //   emptyText: shown when every box is closed.
 export function createDock({ root, boxes, layout, storageKey, version = 1, fill, narrow = "not all",
   onVisibility = () => {}, emptyText = "All boxes are closed." }) {
@@ -560,6 +561,8 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     open: openBox,
     close: closeBox,
     isVisible: (id) => visible.has(id),
+    // In the layout, shown or as an inactive tab; isVisible is false for both closed and inactive.
+    isOpen: (id) => Boolean(findGroup(tree, id)),
     reset,
     apply,
     // A copy of the current tree with its rendered sizes; null when every box is closed.

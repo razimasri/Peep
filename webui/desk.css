@@ -536,17 +536,21 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .actions-inline .source-link { display: contents; }
 .actions-inline .source-link button { margin: 0; }
 /* Full-window tools. 100% rather than 100vw, which would include the page scrollbar. */
-.debugger-dialog, .debug-explode { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
+.debug-explode { inset: 0; width: 100%; height: 100dvh; max-width: none; max-height: none;
   margin: 0; border: 0; border-radius: 0; overflow: hidden; }
-.debugger-dialog[open], .debug-explode[open] { display: flex; flex-direction: column; }
-.debugger-dialog > *, .debug-explode > * { flex: none; min-width: 0; }
-/* The page takes the space its tools leave; saved content and diagnostics follow below. */
-.debugger-dialog > .dialog-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
-.debugger-dialog > .dialog-body > p:empty { display: none; }
-.debugger-dialog .source-inspector { flex: 1 0 100%; display: flex; flex-direction: column; }
-.debugger-dialog .source-inspector > p { max-height: 2.8em; overflow: auto; }
-.debugger-dialog .source-stage { flex: 1 1 0; min-height: 18rem; }
-.debugger-dialog .source-viewport { max-height: none; }
+.debug-explode[open] { display: flex; flex-direction: column; }
+.debug-explode > * { flex: none; min-width: 0; }
+/* The Debugger box: the page takes the space its tools leave; saved content and diagnostics follow below. */
+.debugger-box { display: flex; flex-direction: column; }
+.debugger-body { flex: 1 1 0px; min-height: 0; display: flex; flex-direction: column; gap: .7rem; overflow: auto; padding: .7rem .75rem; }
+.debugger-body > p:empty { display: none; }
+.debugger-body .source-inspector { flex: 1 0 100%; display: flex; flex-direction: column; }
+.debugger-body .source-inspector > p { max-height: 2.8em; overflow: auto; }
+.debugger-body .source-stage { flex: 1 1 0; min-height: 18rem; }
+.debugger-body .source-viewport { max-height: none; }
+/* Stacked as a tab, the box still names the question its session belongs to. */
+.debugger-box.debugging.dock-stacked > [data-dock-header] > h2 { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+.debugger-box.debugging.dock-stacked > [data-dock-header] > h2 .icon { display: none; }
 .source-stage { display: flex; gap: .4rem; min-height: 0; }
 .source-stage > .source-viewport { flex: 1 1 0; min-width: 0; }
 /* Parts rail: bars for each part, nested by depth; off-screen parts squeezed at the ends. */
@@ -557,7 +561,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .debug-rail-part:hover, .debug-rail-part.hovered { background: #ce700033; border-left-color: #ce7000; }
 .debug-rail-part.open { background: #bd175e22; border-left-color: #bd175e; font-weight: 700; }
 .debug-rail-part.squeezed { font-size: .55rem; opacity: .55; }
-.debugger-dialog canvas { display: block; }
+.debugger-body canvas { display: block; }
 .source-inspector { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; }
 .source-inspector :is(button, input, select), .debug-popup :is(button, input, select) { font-size: .88rem; }
 .source-inspector input[type=number] { width: 5rem; }
@@ -810,7 +814,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .question-explorer, .question-index { border-bottom: 1px solid var(--line); }
   .question-explorer .virtual-scroll { flex: none; height: 11rem; }
   .question-index .virtual-scroll { flex: none; height: 15rem; }
-  .question-preview, .material-content { flex: none; max-height: 65dvh; }
+  .question-preview, .material-content, .debugger-body { flex: none; max-height: 65dvh; }
   .settings-row { grid-template-columns: 1fr; }
   .settings-row button { justify-self: start; }
   .view-heading { flex-wrap: wrap; }
@@ -1063,9 +1067,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 }
 @media (pointer: coarse) { .icon-button { min-width: 2.75rem; min-height: 2.75rem; } }
 /* Fix how a question was read: developer tools hide behind one switch. */
-.debugger-dialog:has(.dev-switch input:not(:checked)) .dev-only { display: none !important; }
+.debugger-box:has(.dev-switch input:not(:checked)) .dev-only { display: none !important; }
 .dev-switch { font-size: .84rem; color: var(--muted); white-space: nowrap; }
-.debug-steps { display: flex; gap: .2rem; margin: 0 .6rem 0 0; padding: 0; list-style: none; counter-reset: step; font-size: .84rem; }
+.debug-steps { display: flex; flex-wrap: wrap; gap: .2rem; margin: 0 .6rem 0 0; padding: 0; list-style: none; counter-reset: step; font-size: .84rem; }
 .debug-steps li { counter-increment: step; padding: .15rem .55rem; border-radius: 1em; color: var(--muted); }
 .debug-steps li::before { content: counter(step) " · "; }
 .debug-steps li.current { background: var(--accent-wash); color: var(--orange-dark); font-weight: 700; }

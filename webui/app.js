@@ -200,6 +200,75 @@ function focusedPartId() {
   return part?.id ?? null;
 }
 
+// The Debugger box holds one session at a time, pinned to the question (and
+// revision) or mark scheme it was opened for: selecting another question leaves
+// it alone, since it holds unsaved correction drafts. Closing the box, opening
+// another session or changing library ends it through endDebugger, the one path
+// that saves those drafts.
+const debuggerBox = $("debugger-box");
+const debuggerTitle = $("debugger-title");
+const debuggerBody = debuggerBox.querySelector(".debugger-body");
+let debugSession = null, debugOpening = false, debugEnding = Promise.resolve();
+
+function debuggerIdle() {
+  debuggerTitle.textContent = "Debugger";
+  debuggerBox.classList.remove("debugging");
+  debuggerBody.replaceChildren(element("p", "Open the debugger from a question's Source box.", "muted"));
+}
+debuggerIdle();
+
+// Ends the open session, if any, and resolves once its corrections are saved
+// (or failed to save). Its inspection is closed exactly once, here.
+function endDebugger() {
+  const session = debugSession;
+  if (!session) return debugEnding;
+  debugSession = null;
+  session.live = false;
+  session.developerSwitch?.remove();
+  session.urls.forEach(url => URL.revokeObjectURL(url));
+  debuggerIdle();
+  debugEnding = Promise.resolve().then(() => session.inspection?.close() ?? false).then(stored => {
+    if (stored) notify("Debugger corrections saved to the library.");
+    // Saved corrections add a Human version: show its toggle if that question is still shown.
+    if ((stored || session.correctionsSaved) && session.bank === saved && session.question
+      && questionDetail?.question.key === session.question.key) void preview(questionDetail.question);
+  }, error => notify("Could not save debugger corrections: " + error.message));
+  return debugEnding;
+}
+
+// Starts a session in the Debugger box, ending the current one first. The same
+// session is only brought forward; clicks while one starts are ignored.
+async function openDebugger(key, title, control, load) {
+  if (debugSession?.key === key) { dock.open("debugger"); return; }
+  if (debugOpening) return;
+  debugOpening = true;
+  control.disabled = true;
+  const bank = saved;
+  try {
+    await endDebugger();
+  } finally {
+    debugOpening = false;
+  }
+  if (bank !== saved) { control.disabled = false; return; }
+  // A later click may supersede this session while it loads: the load then
+  // stops at its next live() check and never writes into the box.
+  const session = { key, bank, live: true, urls: [], inspection: null, developerSwitch: null, question: null, correctionsSaved: false };
+  debugSession = session;
+  debuggerTitle.textContent = title;
+  debuggerBox.classList.add("debugging");
+  const status = element("p", "Loading the original…");
+  status.setAttribute("role", "status");
+  debuggerBody.replaceChildren(status);
+  dock.open("debugger");
+  try {
+    await load(session, status);
+  } catch (error) {
+    if (session.live) status.textContent = `Could not open the question: ${error.message}`;
+  } finally {
+    control.disabled = false;
+  }
+}
+
 function debuggerOverlayControl(source, question, originalPage) {
   const bank = saved;
   // Mark schemes open in the same debugger with the scheme role set, read live
@@ -213,109 +282,90 @@ function debuggerOverlayControl(source, question, originalPage) {
   const wrap = element("div", "", "source-link actions-inline");
   const label = scheme ? `Debug how this mark scheme was read${question ? ` (question ${question.label})` : ""}`
     : `Fix how question ${question.label} was read`;
-  const control = button("", async () => {
-    control.disabled = true;
-    const dialog = element("dialog", "", "debugger-dialog");
-    dialog.setAttribute("aria-label", label);
-    const header = element("header", "", "panel-header");
-    const close = button("Close", () => dialog.close());
-    header.append(element("h2", scheme ? `${source.name} · how Peep read the mark scheme`
-      : `Question ${question.label} · how Peep read it`), close);
-    const body = element("div", "", "dialog-body");
-    const status = element("p", "Loading the original…");
-    status.setAttribute("role", "status");
-    dialog.append(header, body);
-    body.append(status);
+  const key = scheme ? `scheme:${source.id}:${question?.label ?? ""}` : `question:${question.key}:${question.revision}`;
+  const title = scheme ? `${source.name} · how Peep read the mark scheme` : `Question ${question.label} · how Peep read it`;
+  const header = debuggerBox.querySelector("[data-dock-header]");
+  const control = button("", () => openDebugger(key, title, control, async (session, status) => {
+    const body = debuggerBody;
+    const live = () => session.live;
+    const showSwitch = (developerSwitch) => {
+      session.developerSwitch = developerSwitch;
+      header.insertBefore(developerSwitch, header.querySelector(".dock-controls"));
+    };
+    session.question = scheme ? null : question;
     const original = (async () => {
       const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable.");
       return file;
     })();
-    let inspection, correctionsSaved = false;
-    dialog.addEventListener("close", () => {
-      inspection?.close().then(saved => {
-        if (saved) notify("Debugger corrections saved to the library.");
-        // Saved corrections add a Human version: show its toggle on the open question.
-        if ((saved || correctionsSaved) && questionDetail?.question) void preview(questionDetail.question);
-      }, error => notify("Could not save debugger corrections: " + error.message));
-      dialog.remove();
-      control.disabled = false;
-    }, { once: true });
-    document.body.append(dialog);
-    dialog.showModal();
-    try {
-      const file = await original;
-      const { pdfjsInspection } = await import("./pdfjs-inspection.js");
-      if (!dialog.open) return;
-      if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
-      if (!dialog.open) return;
-      if (scheme) {
-        const { previewSchemeRevision, schemePage } = await import("./scheme-debug.js");
-        const preview = await previewSchemeRevision(file, source.id, (page, pages) => {
-          status.textContent = `Reading the mark scheme: page ${page} of ${pages}`;
-        });
-        if (!dialog.open) return;
-        inspection = pdfjsInspection(file, schemePage(preview, question?.label) ?? 1, preview, { roleSet: "mark_scheme" });
-        header.insertBefore(inspection.developerSwitch, close);
-        body.append(inspection.panel,
-          diagnosticDetails("Scheme capture issues (live preview, not saved)", preview.scheme.issues ?? []));
-        status.textContent = "";
-        return;
-      }
-      const revision = await bank.readDebugRevision(source.id, question.revision);
-      if (!dialog.open) return;
-      inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
-        startPart: focusedPartId(),
-        reportToAgent: bank.dbDirectory ? async entry => {
-          const { writeAgentReport } = await import("./agent-reports.js");
-          await writeAgentReport(bank, { ...entry, question: question.label ?? null });
-        } : null,
-        saveCorrections: async record => {
-          const { publishHumanCorrection } = await import("./library-storage.js");
-          await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
-          correctionsSaved = true;
-        } });
-      header.insertBefore(inspection.developerSwitch, close);
-      body.append(inspection.panel);
-      if (revision) {
-        const preview = element("details", "", "dev-only");
-        const content = element("div", "", "question-content");
-        preview.append(element("summary", "Saved question content"), content);
-        const report = JSON.parse(revision.run.diagnostics_json ?? "[]");
-        const diagnostics = diagnosticDetails("Saved run diagnostics and missing evidence", report);
-        diagnostics.classList.add("dev-only");
-        body.append(preview, diagnostics);
-        if (report.some(entry => entry.glyphs?.length)) {
-          const [{ glyphAssigner }, assignments] = await Promise.all([import("./debug-glyphs.js"),
-            bank.glyphAssignments().catch(() => ({}))]);
-          const assigner = dialog.open && glyphAssigner(report, {
-            assignments,
-            show: (page, box) => inspection.show(page, box),
-            assign: bank.dbHandle ? async (glyph, text) => {
-              const { publishGlyphAssignment } = await import("./library-storage.js");
-              await publishGlyphAssignment(bank, { key: glyph.key, text, document: source.id, page: glyph.page });
-              whiskers.request(source);
-            } : null,
-          });
-          if (assigner) body.insertBefore(assigner, diagnostics);
-        }
-        const urls = [];
-        dialog.addEventListener("close", () => urls.forEach(url => URL.revokeObjectURL(url)), { once: true });
-        if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
-        renderParts(revision.parts, content, async ({ path, media_type }) => {
-          const asset = await bank.files.repositoryFile(path);
-          if (!dialog.open || !asset) return null;
-          const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
-          urls.push(url);
-          return url;
-        }, renderSequence);
-        groupCodeParagraphs(content);
-      }
+    const file = await original;
+    const { pdfjsInspection } = await import("./pdfjs-inspection.js");
+    if (!live()) return;
+    if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
+    if (!live()) return;
+    if (scheme) {
+      const { previewSchemeRevision, schemePage } = await import("./scheme-debug.js");
+      const preview = await previewSchemeRevision(file, source.id, (page, pages) => {
+        if (live()) status.textContent = `Reading the mark scheme: page ${page} of ${pages}`;
+      });
+      if (!live()) return;
+      const inspection = session.inspection = pdfjsInspection(file, schemePage(preview, question?.label) ?? 1, preview, { roleSet: "mark_scheme" });
+      showSwitch(inspection.developerSwitch);
+      body.append(inspection.panel,
+        diagnosticDetails("Scheme capture issues (live preview, not saved)", preview.scheme.issues ?? []));
       status.textContent = "";
-    } catch (error) {
-      if (dialog.open) status.textContent = `Could not open the question: ${error.message}`;
+      return;
     }
-  });
+    const revision = await bank.readDebugRevision(source.id, question.revision);
+    if (!live()) return;
+    const inspection = session.inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
+      startPart: focusedPartId(),
+      reportToAgent: bank.dbDirectory ? async entry => {
+        const { writeAgentReport } = await import("./agent-reports.js");
+        await writeAgentReport(bank, { ...entry, question: question.label ?? null });
+      } : null,
+      saveCorrections: async record => {
+        const { publishHumanCorrection } = await import("./library-storage.js");
+        await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
+        session.correctionsSaved = true;
+      } });
+    showSwitch(inspection.developerSwitch);
+    body.append(inspection.panel);
+    if (revision) {
+      const preview = element("details", "", "dev-only");
+      const content = element("div", "", "question-content");
+      preview.append(element("summary", "Saved question content"), content);
+      const report = JSON.parse(revision.run.diagnostics_json ?? "[]");
+      const diagnostics = diagnosticDetails("Saved run diagnostics and missing evidence", report);
+      diagnostics.classList.add("dev-only");
+      body.append(preview, diagnostics);
+      if (report.some(entry => entry.glyphs?.length)) {
+        const [{ glyphAssigner }, assignments] = await Promise.all([import("./debug-glyphs.js"),
+          bank.glyphAssignments().catch(() => ({}))]);
+        const assigner = live() && glyphAssigner(report, {
+          assignments,
+          show: (page, box) => inspection.show(page, box),
+          assign: bank.dbHandle ? async (glyph, text) => {
+            const { publishGlyphAssignment } = await import("./library-storage.js");
+            await publishGlyphAssignment(bank, { key: glyph.key, text, document: source.id, page: glyph.page });
+            whiskers.request(source);
+          } : null,
+        });
+        if (assigner) body.insertBefore(assigner, diagnostics);
+      }
+      if (!live()) return;
+      if (!revision.parts.length) content.textContent = "No saved parts for this revision.";
+      renderParts(revision.parts, content, async ({ path, media_type }) => {
+        const asset = await bank.files.repositoryFile(path);
+        if (!live() || !asset) return null;
+        const url = URL.createObjectURL(new Blob([asset], { type: media_type }));
+        session.urls.push(url);
+        return url;
+      }, null);
+      groupCodeParagraphs(content);
+    }
+    status.textContent = "";
+  }));
   control.replaceChildren(icon(["M4 20h4l11-11-4-4L4 16z", "M13 7l4 4"]));
   control.className = "icon-button source-debug-button";
   control.setAttribute("aria-label", label);
@@ -624,6 +674,10 @@ function humanSummary(chosen, hints) {
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
+// A render is stale once the preview has moved on. The debugger's saved content
+// passes no sequence: it lives beside the preview and checks its own session.
+const stale = (sequence) => sequence != null && sequence !== renderSequence;
+
 function appendNativeChart(block, parent, image, sequence) {
   const object = chartObject(block);
   if (!object) return false;
@@ -632,7 +686,7 @@ function appendNativeChart(block, parent, image, sequence) {
   figure.append(note);
   parent.append(figure);
   void image(block.asset).then(url => {
-    if (sequence !== renderSequence) return;
+    if (stale(sequence)) return;
     const svg = url && renderChart(object, { picture: url, region: block.regions[0] });
     if (!svg) { note.textContent = "Figure unavailable. See the original PDF."; return; }
     note.textContent = "Plotted data from the paper.";
@@ -688,7 +742,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
     if (nativeView === "native" && !block.table && appendNativeChart(block, parent, image, sequence)) continue;
-    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
+    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
       while (index + 1 < blocks.length) {
@@ -716,7 +770,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
       figure.append(fallback);
       parent.append(figure);
       void image(block.asset).then((url) => {
-        if (sequence !== renderSequence) return;
+        if (stale(sequence)) return;
         if (!url) { fallback.textContent = "Figure unavailable. See the original PDF."; return; }
         const img = element("img");
         img.alt = "Figure from the question paper";
@@ -1278,6 +1332,9 @@ const dockBoxes = [
   { id: "preview", element: $("question-preview-box"), home: [["results", "right"], ["explorer", "right"], [null, "right"]] },
   ...materialKinds.map((id) => ({ id, element: materialBox(id), icon: materialBox(id).querySelector("h2 .icon"),
     home: [...materialKinds.map((kind) => [kind, "center"]), ["preview", "right"], [null, "right"]] })),
+  // Developer mode only; without it the box is not registered and the dock drops it from the page.
+  ...(developerMode ? [{ id: "debugger", element: debuggerBox, title: "Debugger", icon: debuggerBox.querySelector("h2 .icon"),
+    home: [["preview", "right"], ["source", "left"], ["results", "right"], [null, "right"]] }] : []),
 ];
 // Built-in arrangements offered under Boxes; Browse is the default layout.
 const layoutPresets = [
@@ -1367,6 +1424,11 @@ $("layout-form").addEventListener("submit", (event) => {
   $("layout-dialog").close();
 });
 $("layout-dialog").addEventListener("close", () => $("layout-menu").focus());
+// Every layout change re-renders the workbench. A Debugger box no longer in the
+// layout (closed, reset or left out, even as an inactive tab) ends its session;
+// an inactive tab keeps it.
+if (developerMode) new MutationObserver(() => { if (debugSession && !dock.isOpen("debugger")) void endDebugger(); })
+  .observe($("question-workbench"), { childList: true });
 const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results") });
 installLlmSettings();
 const whiskers = installWhiskers({
@@ -1377,10 +1439,12 @@ const whiskers = installWhiskers({
 manageSavedBank({
   notify,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
-  prepareSwitch: () => whiskers.prepareSwitch(),
+  // Save the debugger's corrections while the current library is still open.
+  prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },
   returnToBank: () => { whiskers.resumeAfterSwitch(); navigate("questions"); },
   changed: (bank, keepSelection) => {
     if (!keepSelection) {
+      if (debugSession && debugSession.bank !== bank) void endDebugger();
       activity.open(Boolean(bank.handle && bank.dbHandle));
       intake.reset();
       if (!$("activity").hidden) setActivity(false);
