@@ -18,6 +18,9 @@ export const components = Object.freeze({
   ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
+  // Examiner reports (boards/cambridge/examiner-report.js): components,
+  // sections and per-question comments. Capture only.
+  examiner_report_layout: { version: 1, dependencies: ["page_text"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -45,6 +48,8 @@ const pipelines = {
   // IB runs are published but not maintained yet (maintenance skips them).
   ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
   ib_scheme: ["ib_scheme_layout"],
+  // Capture only: examiner reports are read, not stored.
+  report: ["examiner_report_layout"],
 };
 export function componentSnapshot(pipeline) {
   if (!pipelines[pipeline])

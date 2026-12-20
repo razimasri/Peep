@@ -29,6 +29,7 @@ import { vectorAsset } from "./assets.js";
 // Blocks shown as captured artwork rather than as text.
 const artworkKinds = ["figure", "graph", "matching"];
 import { readScheme } from "./mark-scheme.js";
+import { readExaminerReport } from "./boards/cambridge/examiner-report.js";
 import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 
@@ -76,6 +77,22 @@ export async function reconstructDocument(
     assets = new Map(),
     pages = [];
   let assetMs = 0;
+  if (route.path === "cambridge/report") {
+    const evidence = [];
+    for (let number = 1; number <= document.pageCount; number++) {
+      onProgress(number, document.pageCount);
+      const page = await document.page(number);
+      try {
+        evidence.push({ pageText: page.evidence.pageText });
+        for (const issue of page.evidence.missing) missing.add(issue);
+      } finally {
+        document.release(number);
+      }
+    }
+    return { status: "partial", route, parts: [], questions: [], assets: [], references: [],
+      examiner_report: readExaminerReport(evidence), missing: [...missing],
+      not_extracted: ["examiner report storage", "links to questions"] };
+  }
   if (route.path === "cambridge/scheme" || route.path === "ib/scheme") {
     const evidence = [];
     for (let number = 1; number <= document.pageCount; number++) {
