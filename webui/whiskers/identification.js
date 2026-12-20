@@ -241,6 +241,9 @@ export function resolveRoute(
   if (identity.board === "IB") return ibRoute(identity, cover);
   if (identity.validation.state !== "verified")
     throw new Error("The filename and cover do not match.");
+  // Examiner reports are read (capture only) through their own route.
+  if (m.type === "er")
+    return { path: "cambridge/report", profile_key: "cambridge-alpha-report", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (!["qp", "ms"].includes(m.type))
     throw new Error("Expected a question paper or mark scheme.");
   // Specimens import like any paper, filed under their first examination year.
