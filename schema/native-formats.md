@@ -505,7 +505,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
 | `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
-| `chart` axes, written | `written_chart` (depends on `written_artwork`; MCQ charts follow with the next MCQ bump) |
+| `chart` axes, written | `written_chart` (depends on `written_artwork`); `mcq_chart` for MCQ (depends on `mcq_layout`; held for the next MCQ bump) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
@@ -873,8 +873,8 @@ this list says what is done and what comes next.
   chart axes so the written library is re-extracted once.
 - **Stage 5 chart axes (written):** `written_chart` v1, partial whenever a series
   is plotted; labels link to axis and tick element keys; lands with
-  `intent_cues` in one written re-extraction; MCQ charts follow with the next
-  MCQ bump.
+  `intent_cues` in one written re-extraction.
+- **MCQ chart axes** built on branch `native-mcq-chart` (`mcq_chart` v1); merge with the next MCQ-component bump so the MCQ library is re-extracted once.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 

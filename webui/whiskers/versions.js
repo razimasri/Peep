@@ -13,6 +13,9 @@ export const components = Object.freeze({
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
+  // Numeric chart axes of multiple-choice graphs (native chart). Reads the
+  // layout's owned labels and drawn strokes; the artwork only captures assets.
+  mcq_chart: { version: 1, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -31,7 +34,7 @@ export const validators = Object.freeze({
   quantity: { version: 1 },
 });
 const pipelines = {
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart"],
   written: ["written_artwork", "written_typography", "intent_cues", "written_chart"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],

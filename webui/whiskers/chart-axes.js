@@ -4,6 +4,7 @@
 // plotted line or points make the reading partial, never a guess.
 import { headerQuantity, unitOnly } from "./quantities.js";
 import { lineSegments } from "./written-tables.js";
+import { transformPoint } from "./geometry.js";
 
 const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
 const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
@@ -70,6 +71,7 @@ export function chartAxes(input) {
 function readChart({ box, page, labels, segments, foreign = [] }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   const strokes = segments.flatMap((s, index) => {
+    if (s.curve) return [];
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
       return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width }];
@@ -311,7 +313,10 @@ function readChart({ box, page, labels, segments, foreign = [] }, axisWidth) {
 
 // The adapter: a written graph or figure block, its owned labels and the page's
 // stroked lines inside it, as chartAxes inputs.
-export function chartOfBlock(block, number, owned, text, lines, paths, excluded) {
+// With options.curves, a stroked path that mixes lines and curves (axes and a
+// plotted curve drawn as one path) keeps its lines; each curve becomes its
+// chord, flagged so it can never be an axis, tick or gridline.
+export function chartOfBlock(block, number, owned, text, lines, paths, excluded, options = {}) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
     around[1] <= path.bbox[1] && path.bbox[3] <= around[3];
@@ -322,6 +327,9 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded)
     if (path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op)))
       for (const [from, to] of lineSegments(path))
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno });
+    else if (options.curves && path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z", "C", "Q"].includes(op)))
+      for (const [from, to, curve] of mixedSegments(path))
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, ...(curve ? { curve: true } : {}) });
     else if (path.paint !== "endPath") foreign.push(path.bbox);
   }
   if (process.env.DBG && block.kind==="graph") console.error("DBG", number, block.box.map(Math.round), owned.map((l)=>JSON.stringify(text.get(l))+":"+l.box.map(v=>Math.round(v*10)/10)).join(" "), "axes", JSON.stringify(segments.filter(s=>Math.hypot(s.a[0]-s.b[0],s.a[1]-s.b[1])>=30 && s.width>=0.9).map(s=>[s.a,s.b,s.width].map(v=>Array.isArray(v)?v.map(Math.round):Math.round(v*100)/100))));
@@ -339,4 +347,22 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded)
     segments,
     foreign,
   });
+}
+
+function mixedSegments(path) {
+  let current, first;
+  const result = [];
+  for (const [op, ...values] of path.segments) {
+    if (op === "M") current = first = transformPoint(values, path.matrix);
+    else if (!current) continue;
+    else if (op === "L" || op === "C" || op === "Q") {
+      const next = transformPoint(values.slice(-2), path.matrix);
+      result.push([current, next, op !== "L"]);
+      current = next;
+    } else if (op === "Z" && first) {
+      result.push([current, first, false]);
+      current = first;
+    }
+  }
+  return result;
 }
