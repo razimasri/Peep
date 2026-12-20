@@ -32,6 +32,12 @@ const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candid
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
 // "[Total: 8]", or Japanese "[合計点: 5]".
 const markPattern = /\[\s*(?:(Total|合計点)\s*[:：]\s*)?(\d{1,2})\s*\]\s*$/i;
+// The same at the start of a line on a right-to-left page: "[1] ......", "[المجموع: 5]".
+const leadingMarkPattern = /^\s*\[\s*(?:(Total|المجموع)\s*[:：]\s*)?(\d{1,2})\s*\]/i;
+const drawnTotalPattern = /^\s*\[\s*(\d{1,2})\s*[:：][^\]\d]*\]/;
+// A Latin part label set in a right-to-left run keeps its logical brackets in
+// mirrored places: ")a(" is part (a).
+const mirroredLabel = /^(\s*)\)([a-z]|[ivx]{2,4}|\d{1,2})\(/;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’]s\s+Use\b\s*:?/i;
 const copyright =
@@ -263,21 +269,36 @@ export function bodyLine(line) {
 const rowOrder = ([, a], [, b]) =>
   Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
   a.bbox[0] - b.bbox[0];
+// A right-to-left page reads each row from its right edge.
+const rightToLeftRowOrder = ([, a], [, b]) =>
+  Math.round(a.bbox[1] / 3) - Math.round(b.bbox[1] / 3) ||
+  b.bbox[2] - a.bbox[2];
+// Distance from the margin a line starts at: the left edge, or the right edge
+// of a right-to-left page of this width.
+const inset = (line, width = null) => (width ? width - line.bbox[2] : line.bbox[0]);
 // A raised character makes its line's box start higher. A question or part
-// marker still comes before the text to its right on the same baseline.
-const isMarker = (line) => line.bbox[0] < 105 &&
-  (partPattern.test(normalize(line)) || (line.bbox[0] <= 53 && questionPattern.test(normalize(line))));
-function markersFirst(entries) {
+// marker still comes before the text after it on the same baseline.
+const isMarker = (line, width = null) => {
+  const text = width ? normalize(line).replace(mirroredLabel, "$1($2)") : normalize(line);
+  return inset(line, width) < 105 &&
+    (partPattern.test(text) || (inset(line, width) <= 53 && questionPattern.test(text)));
+};
+function markersFirst(entries, width = null) {
   for (let index = 1; index < entries.length; index++) {
     const line = entries[index][1];
-    if (!isMarker(line)) continue;
+    if (!isMarker(line, width)) continue;
     const { origin, size } = mainSpan(line);
     let at = index;
     while (at > 0) {
       const before = entries[at - 1][1];
       if (
-        before.bbox[0] <= line.bbox[0] ||
-        Math.abs(mainSpan(before).origin[1] - origin[1]) > size * 0.15
+        inset(before, width) <= inset(line, width) ||
+        // Right-to-left scripts sit on their own baseline beside a Latin "(c)":
+        // the marker shares the row when it lies within the line's height.
+        (width
+          ? Math.min(before.bbox[3], line.bbox[3]) - Math.max(before.bbox[1], line.bbox[1]) <
+            0.6 * Math.min(before.bbox[3] - before.bbox[1], line.bbox[3] - line.bbox[1])
+          : Math.abs(mainSpan(before).origin[1] - origin[1]) > size * 0.15)
       )
         break;
       at--;
@@ -512,17 +533,25 @@ export class WrittenLayout {
         bbox: [box[0], base.bbox[1], box[2], base.bbox[3]],
       }]);
     }
+    // A page mostly in right-to-left script is laid out as a mirror image:
+    // numbers and part labels at the right margin, marks at the left.
+    const letters = (pattern) =>
+      body.reduce((total, [, line]) => total + (line.text.match(pattern)?.length ?? 0), 0);
+    const mirror =
+      letters(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu) > letters(/\p{Script=Latin}/gu) ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [];
-    for (const [key, line] of markersFirst(entries.sort(rowOrder))) {
+    const ordered = entries.sort(mirror ? rightToLeftRowOrder : rowOrder);
+    for (const [key, line] of markersFirst(ordered, mirror)) {
       const rawText = line.text,
         box = line.bbox,
         // Horizontal rules below are for a text block at the standard edge.
-        left = box[0] - this.indent,
+        left = mirror ? inset(line, mirror) : box[0] - this.indent,
         top = box[1];
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
         .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+      if (mirror) text = text.replace(mirroredLabel, "$1($2)");
       const centred =
         left >= 105 && Math.abs(centre(box)[0] - data.width / 2) < data.width * 0.1;
       const section = centred ? text.match(sectionPattern) : null;
@@ -625,8 +654,12 @@ export class WrittenLayout {
           text = text.slice(marker[0].length).trimStart();
         }
       }
-      const mark = text.match(markPattern);
-      if (mark && box[2] >= data.width * 0.86) {
+      // A right-to-left page prints marks at the left, before the answer line.
+      let mark = mirror ? text.match(leadingMarkPattern) : text.match(markPattern);
+      // A total whose word is unmapped stays in drawn order: "[5 :�]".
+      const drawnTotal = mirror && !mark && text.match(drawnTotalPattern);
+      if (drawnTotal) mark = Object.assign([drawnTotal[0], "Total", drawnTotal[1]], { index: drawnTotal.index });
+      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= data.width * 0.86)) {
         if (mark[1]) {
           this.part("").marks = Number(mark[2]);
           this.part("").printed_at.push([
@@ -643,7 +676,9 @@ export class WrittenLayout {
           number,
           glyphFragment(line, characters, mark[0]),
         ]);
-        text = text.slice(0, mark.index).trimEnd();
+        text = mirror
+          ? text.slice(mark.index + mark[0].length).trimStart()
+          : text.slice(0, mark.index).trimEnd();
       }
       if (line.display)
         for (const path of line.display.formula.source_paths) displayPaints.add(path.seqno);
