@@ -20,6 +20,12 @@ export const components = Object.freeze({
     dependencies: ["written_notation", "figure_capture"],
   },
 });
+// Native-format validators (webui/native/validators.js). Host code, outside the
+// component graph: a bump never invalidates extraction.
+export const validators = Object.freeze({
+  mhchem: { version: 1 },
+  quantity: { version: 1 },
+});
 const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
   written: ["written_artwork", "written_typography"],

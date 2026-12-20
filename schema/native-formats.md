@@ -804,6 +804,11 @@ this list says what is done and what comes next.
   revisions, the bases LLM work read and the bases of human corrections are kept
   by pruning and never hold re-extraction. Annotations and approved scheme
   mappings still hold until they can follow a new revision (§12, still open).
+- **Stage 3 validators, done:** `webui/native/validators.js` checks `mhchem`
+  (parse, atom and charge balance) and `quantity` (number and known units),
+  versioned by the `validators` export in `versions.js`. The serialiser adds
+  `validity` to each notation span on demand. Anything the parser does not
+  understand is `unchecked`, never `invalid`.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -811,7 +816,7 @@ this list says what is done and what comes next.
 1. **Stage 2 remainder:** label → element keys once a figure format has
    elements (with stage 5).
 2. **Paper | Native switch**, once a first native figure renderer exists.
-3. **Stage 3:** validators, `intent_cues`, debugger format picker, report v6.
+3. **Stage 3 remainder:** `intent_cues`, debugger format picker, report v6.
 4. **Stage 4 remainder:** human hints as diffs over their base in the Human
    view; the AI `question_paper` profile with `peep.native.v1`.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
