@@ -94,8 +94,15 @@ outer edge of the workbench docks along that whole side; a translucent preview s
 where it will land. Drag the dividers between boxes, or focus them and use the arrow
 keys, to resize. Each header's options menu moves a box left, right, up or down,
 stacks it with another group or closes it. **Boxes** beside the question count
-reopens closed boxes and resets the layout. The layout is a browser preference
-(`peep:layout`), not part of the library. Below about 41rem the boxes stack in
+lists the layouts, then the boxes, where closed boxes reopen. The built-in layouts are
+Browse (the default: Explorer, Questions, Preview, then the study aids as tabs), Read
+(Preview beside Mark scheme) and Review (Questions, Preview, then Source above Mark
+scheme). **Save current layout as…** names the current arrangement (up to 12; saving
+under an existing name replaces it after confirmation); each saved layout has a delete
+button. The menu marks the layout that matches the current arrangement, ignoring sizes
+and which stacked tab is in front. **Reset layout** returns to Browse. The layout and
+the saved layouts are browser preferences (`peep:layout`, `peep:layouts`), not part of
+the library. Below about 41rem the boxes stack in
 layout order and docking is off. A study aid renders only while its box is shown.
 
 Filters narrow the list further, after the scope (or the whole library) and the search.
@@ -114,7 +121,7 @@ Opening a paper from elsewhere clears the search and filters.
 
 The question preview starts with the syllabus catalogue font when available; otherwise
 extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
-switch in the top-right corner selects serif, automatic or sans serif. The choice stays in effect while browsing in the tab, and leaves the
+switch under **Font** in the preview's More (⋯) menu selects serif, automatic or sans serif. The choice stays in effect while browsing in the tab, and leaves the
 rest of the interface unchanged. Serif text uses STIX Two Text and programming and
 pseudocode use Nimbus Mono PS. Mathematics is typeset by MathJax 4 as SVG, with its
 STIX2 maths font beside serif text and its Fira maths font beside sans-serif text. Automatic
@@ -125,7 +132,8 @@ When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.
 Each alternative is tinted more strongly the newer it is than the reading
-shown. **Copy for LLM** copies the shown reading as structured data:
+shown. The Paper | Native switch, shown for a question with a native chart, sits beside it. The More (⋯) menu after them holds
+**Copy for LLM**, **Copy HTML** and the font choice. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
 - notation in its native format;
 - tables and answer spaces;
