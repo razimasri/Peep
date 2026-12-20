@@ -568,6 +568,49 @@ CREATE UNIQUE INDEX part_syllabus_one_approved
     ON part_syllabus_tag(part_id, node_id) WHERE review_state = 'approved';
 CREATE INDEX part_syllabus_search ON part_syllabus_tag(node_id, review_state, part_id);
 
+-- A structured reading of documents (schema/ai-document), kept whole as received.
+-- A batch is approved only by a person's review; projection follows approval.
+CREATE TABLE document_import_batch (
+    id INTEGER PRIMARY KEY,
+    contract_version INTEGER NOT NULL CHECK (contract_version > 0),
+    profile_name TEXT NOT NULL,
+    profile_version INTEGER NOT NULL CHECK (profile_version > 0),
+    payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+    payload_sha256 TEXT NOT NULL UNIQUE CHECK (length(payload_sha256) = 64 AND payload_sha256 NOT GLOB '*[^0-9a-f]*'),
+    derivation_run_id INTEGER NOT NULL REFERENCES derivation_run(id),
+    review_state TEXT NOT NULL DEFAULT 'draft' CHECK (review_state IN ('draft', 'approved', 'rejected')),
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    received_at TEXT NOT NULL,
+    CHECK (review_state <> 'approved' OR (reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL))
+) STRICT;
+
+CREATE TRIGGER document_import_payload_immutable
+BEFORE UPDATE OF payload_json, payload_sha256, contract_version, profile_name, profile_version ON document_import_batch
+BEGIN SELECT RAISE(ABORT, 'Create another batch; preserve the original reading'); END;
+
+-- The exact original each source of a batch was checked against. The original
+-- need not be a library document yet (syllabuses are not catalogued).
+CREATE TABLE document_import_source (
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    source_key TEXT NOT NULL,
+    sha256 TEXT NOT NULL CHECK (length(sha256) = 64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
+    original_filename TEXT NOT NULL,
+    document_id INTEGER REFERENCES document(id),
+    PRIMARY KEY (batch_id, source_key)
+) STRICT;
+CREATE INDEX import_source_document ON document_import_source(document_id);
+
+-- Which batch node each syllabus node was projected from. Nodes are kept by
+-- node_key, so a later reading of the same edition updates them in place.
+CREATE TABLE syllabus_node_projection (
+    batch_id INTEGER NOT NULL REFERENCES document_import_batch(id),
+    local_id TEXT NOT NULL,
+    node_id INTEGER NOT NULL REFERENCES syllabus_node(id),
+    PRIMARY KEY (batch_id, local_id)
+) STRICT;
+CREATE INDEX syllabus_projection_node ON syllabus_node_projection(node_id);
+
 CREATE TABLE exemplar_target (
     part_id INTEGER NOT NULL REFERENCES question_part(id),
     concept_id INTEGER NOT NULL REFERENCES concept(id),

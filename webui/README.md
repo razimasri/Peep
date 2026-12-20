@@ -379,6 +379,12 @@ corpus. Available originals and successful extraction are separate indicators.
 Repeated source occurrences and competing originals are flagged for inspection;
 different bytes at the same scope are not asserted to be byte-identical duplicates.
 
+**Add a syllabus reading…** (writable libraries) reviews and saves a `syllabus`
+reading in Peep's document format, from an external AI or a person, checked
+against its PDF by SHA-256. See
+[Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
+Saved syllabus trees are not shown yet.
+
 Select a cell to inspect originals, associated resources at their actual scopes,
 extractor versions, diagnostics and run history. The Whiskers maintenance planner
 (`whiskers/maintenance.js`) assesses component age, including unknown

@@ -6,6 +6,7 @@ import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whisker
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
 import { saveSchemeEntries } from "./whiskers/scheme-links.js";
+import { projectSyllabus } from "./syllabus-projection.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
 
@@ -267,6 +268,24 @@ const operations = {
         if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The answers failed foreign-key validation.");
+        db.run("COMMIT");
+      }).then((changes) => Object.assign(changes, { summary }));
+    } finally { reference.close(); }
+  },
+  // A reviewed syllabus reading (schema/ai-document), kept whole and projected
+  // into the syllabus tables. verified: source key -> SHA-256 the host checked
+  // against the original PDF. An identical reading changes nothing.
+  async importSyllabus({ file, schema, text, payloadSha256, verified, reviewer }) {
+    if (!/^[0-9a-f]{64}$/.test(payloadSha256 ?? "")) throw new Error("Invalid reading digest.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    let summary;
+    try {
+      reference.run(schema);
+      return await edit(file, db => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        summary = projectSyllabus(db, { text, payloadSha256, verified, receivedAt: timestamp(), reviewer });
         db.run("COMMIT");
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
