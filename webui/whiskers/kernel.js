@@ -82,7 +82,9 @@ export async function reconstructDocument(
     excludedPaints = {},
     tablePlacements = {},
     assets = new Map(),
-    pages = [];
+    pages = [],
+    // Printed question totals the board reads (IB "[Maximum mark: N]").
+    maxima = new Map();
   let assetMs = 0;
   // Margins are measured from the board's text edge (no Cambridge imprint).
   if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
@@ -176,6 +178,7 @@ export async function reconstructDocument(
           )
           .map((path) => path.bbox);
         const tables = page.tables().tables;
+        for (const [question, marks] of writtenBoard?.questionMaximum(data.lines) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
           ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines) : data.lines,
           bars, paths: page.evidence.paths, tables,
@@ -528,6 +531,12 @@ export async function reconstructDocument(
     }
   }
   const parts = written.snapshot();
+  // A question none of whose parts prints a mark takes its printed total.
+  for (const [question, marks] of maxima) {
+    const own = parts.filter((part) => String(part.question) === question);
+    const root = own.find((part) => !part.path);
+    if (root && own.every((part) => part.marks == null)) root.marks = marks;
+  }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
