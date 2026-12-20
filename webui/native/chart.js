@@ -1,0 +1,124 @@
+// Native chart renderer (schema/native-formats.md §5 chart, §8.3). Host code: it
+// draws a `chart` native object (axes, ticks, gridlines, tick labels, captions)
+// as SVG in the paper's own page points. The plotted series is not yet read
+// (every chart is `partial`), so the figure's picture is laid underneath,
+// clipped to the plot area and aligned in the same points.
+import { singleRegion } from "../spatial.js";
+import { mathElement } from "../math.js";
+
+const NS = "http://www.w3.org/2000/svg";
+// Room around the plot in points: tick labels and captions.
+const MARGIN = { left: 42, right: 14, top: 8, bottom: 36 };
+const FONT = 9, TICK = 3;
+const finite = list => Array.isArray(list) && list.every(Number.isFinite);
+const point = p => Array.isArray(p) && p.length === 2 && finite(p);
+
+// The block's renderable chart object, or null: it needs a layout with a plot
+// box and both axes, and a single source region on the layout's page.
+export function chartObject(block) {
+  const object = (block?.native ?? []).find(item => item.format === "chart");
+  const layout = object?.value?.layout, region = singleRegion(block);
+  if (!layout || !region || !block.asset || layout.plot?.length !== 4 || !finite(layout.plot)) return null;
+  if (layout.page != null && region.page != null && layout.page !== region.page) return null;
+  const [x0, y0, x1, y1] = layout.plot;
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const axes = object.value.axes ?? [];
+  for (const orientation of ["x", "y"]) {
+    const axis = axes.find(a => a.orientation === orientation);
+    const line = layout.axes?.[axis?.key]?.line;
+    if (!axis || !Array.isArray(line) || line.length !== 2 || !line.every(point)) return null;
+  }
+  return object;
+}
+
+function svgElement(name, attributes = {}, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  parent?.append(node);
+  return node;
+}
+
+// Positions a + k*step inside [lo, hi], aligned to the first tick when known.
+function steps(anchor, step, lo, hi) {
+  if (!(step > 0.5)) return [];
+  const out = [], first = Math.ceil((lo - anchor) / step - 1e-6);
+  for (let k = first; anchor + k * step <= hi + 1e-6; k++) out.push(anchor + k * step);
+  return out;
+}
+
+// object: a block.native chart; picture: URL of the figure's artwork;
+// region: the block's source region ({ box }), the picture's page rectangle.
+// Returns an SVG element, or null when something needed is missing.
+export function renderChart(object, { picture, region } = {}) {
+  const value = object?.value, layout = value?.layout, box = region?.box;
+  if (!picture || !finite(box) || box.length !== 4 || !layout || !finite(layout.plot) || layout.plot.length !== 4) return null;
+  const axisOf = orientation => (value.axes ?? []).find(a => a.orientation === orientation);
+  const xAxis = axisOf("x"), yAxis = axisOf("y");
+  const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
+  if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
+  const [x0, y0, x1, y1] = layout.plot;
+  const left = x0 - MARGIN.left, top = y0 - MARGIN.top;
+  const width = x1 - x0 + MARGIN.left + MARGIN.right, height = y1 - y0 + MARGIN.top + MARGIN.bottom;
+
+  const svg = svgElement("svg", { viewBox: `${left} ${top} ${width} ${height}`, role: "img",
+    "aria-label": "Chart drawn from the paper's axes" });
+  svg.style.cssText = `display:block;width:100%;max-width:${width * 4 / 3}px;height:auto;` +
+    "font-family:var(--preview-font,var(--font));color:inherit";
+
+  // Paper picture underneath: its box is the source region, so the same page
+  // coordinates place it (x,y = region origin; width,height = region size).
+  const clip = svgElement("clipPath", { id: "chart-clip-" + Math.random().toString(36).slice(2) }, svg);
+  svgElement("rect", { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, clip);
+  const under = svgElement("g", { "clip-path": `url(#${clip.id})` }, svg);
+  svgElement("image", { href: picture, x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1],
+    preserveAspectRatio: "none" }, under);
+
+  // Gridlines at the recorded spacing and widths, anchored at the first tick.
+  const grid = layout.grid ?? {}, widths = grid.widths ?? {};
+  const xTicks = layout.axes[xAxis.key].ticks ?? [], yTicks = layout.axes[yAxis.key].ticks ?? [];
+  if (value.grid?.printed !== false) {
+    for (const [kind, stroke] of [["minor", widths.minor ?? 0.25], ["major", widths.major ?? 0.7]]) {
+      const [dx, dy] = grid[kind + "_pt"] ?? [];
+      const lines = svgElement("g", { stroke: "currentColor", "stroke-width": stroke, opacity: kind === "minor" ? 0.45 : 0.7 }, svg);
+      for (const x of steps(xTicks[0] ?? x0, dx, x0, x1)) svgElement("line", { x1: x, y1: y0, x2: x, y2: y1 }, lines);
+      for (const y of steps(yTicks[0] ?? y1, dy, y0, y1)) svgElement("line", { x1: x0, y1: y, x2: x1, y2: y }, lines);
+    }
+  }
+
+  // Axes, then ticks and printed tick labels.
+  const strokes = { stroke: "currentColor", "stroke-width": widths.axis ?? 1, fill: "none" };
+  for (const line of [xLine, yLine]) svgElement("line", { ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
+  const labels = svgElement("g", { fill: "currentColor", "font-size": FONT }, svg);
+  const label = (text, attributes) => { if (text != null && text !== "") svgElement("text", attributes, labels).textContent = text; };
+  const xBase = xLine[0][1], yBase = yLine[0][0];
+  (xAxis.ticks ?? []).forEach((tick, i) => {
+    const x = xTicks[i];
+    if (!Number.isFinite(x)) return;
+    svgElement("line", { ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+    label(tick.label, { x, y: xBase + TICK + FONT, "text-anchor": "middle" });
+  });
+  (yAxis.ticks ?? []).forEach((tick, i) => {
+    const y = yTicks[i];
+    if (!Number.isFinite(y)) return;
+    svgElement("line", { ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
+    label(tick.label, { x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
+  });
+
+  // Captions "quantity / unit"; the unit goes through MathJax (\pu{…}).
+  const caption = (axis, attributes, transform) => {
+    if (!axis.quantity && !axis.unit) return;
+    const holder = svgElement("foreignObject", attributes, svg);
+    if (transform) holder.setAttribute("transform", transform);
+    const text = document.createElement("div");
+    text.style.cssText = `font-size:${FONT}px;line-height:${FONT + 3}px;text-align:center;white-space:nowrap`;
+    text.append(axis.quantity ?? "");
+    if (axis.quantity && axis.unit) text.append(" / ");
+    if (axis.unit) text.append(mathElement(axis.unit));
+    holder.append(text);
+  };
+  caption(xAxis, { x: x0, y: y1 + TICK + FONT + 4, width: x1 - x0, height: FONT + 6 });
+  const cx = x0 - MARGIN.left + 8, cy = (y0 + y1) / 2;
+  caption(yAxis, { x: cx - (y1 - y0) / 2, y: cy - (FONT + 6) / 2, width: y1 - y0, height: FONT + 6 },
+    `rotate(-90 ${cx} ${cy})`);
+  return svg;
+}

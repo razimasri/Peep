@@ -7,6 +7,7 @@ import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
+import { chartObject, renderChart } from "./native/chart.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
@@ -620,6 +621,46 @@ function humanSummary(chosen, hints) {
   box.append(raw);
   return box;
 }
+// Paper | Native: native draws charts from their native object, with the
+// paper picture underneath for the plotted data (schema/native-formats.md §8.3).
+const VIEW_KEY = "peep.questionView";
+let nativeView = "paper";
+try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
+function appendNativeChart(block, parent, image, sequence) {
+  const object = chartObject(block);
+  if (!object) return false;
+  const figure = element("figure");
+  const note = element("figcaption", "Loading figure…");
+  figure.append(note);
+  parent.append(figure);
+  void image(block.asset).then(url => {
+    if (sequence !== renderSequence) return;
+    const svg = url && renderChart(object, { picture: url, region: block.regions[0] });
+    if (!svg) { note.textContent = "Figure unavailable. See the original PDF."; return; }
+    note.textContent = "Plotted data from the paper.";
+    figure.replaceChildren(svg, note);
+    applyPreviewFont();
+  }).catch(() => { note.textContent = "Figure unavailable. See the original PDF."; });
+  return true;
+}
+function hasNativeChart(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(block => chartObject(block)) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(block => chartObject(block))) ||
+    hasNativeChart(part.parts));
+}
+function renderViewSwitch(detail) {
+  const bar = $("question-view");
+  bar.hidden = !hasNativeChart(detail.parts);
+  bar.replaceChildren(...[["paper", "Paper"], ["native", "Native"]].map(([value, name]) => {
+    const choice = button(name, () => {
+      nativeView = value;
+      try { localStorage.setItem(VIEW_KEY, value); } catch {}
+      if (questionDetail?.question) void preview(questionDetail.question);
+    });
+    choice.setAttribute("aria-pressed", String(nativeView === value));
+    return choice;
+  }));
+}
 function addBlocks(blocks, parent, image, sequence, context) {
   if (humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
     const inner = { ...context, splitForHints: true };
@@ -648,6 +689,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
+    if (nativeView === "native" && !block.table && appendNativeChart(block, parent, image, sequence)) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
@@ -1040,6 +1082,7 @@ async function preview(question) {
   content.replaceChildren();
   $("question-parts").replaceChildren();
   $("question-versions").hidden = true;
+  $("question-view").hidden = true;
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   try {
     const bank = saved;
@@ -1061,6 +1104,7 @@ async function preview(question) {
     humanNotes = placed;
     if (hints) content.append(humanSummary(chosen, hints));
     questionDetail = { question, detail, chosen, versions, hints };
+    renderViewSwitch(detail);
     $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {

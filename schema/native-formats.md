@@ -612,6 +612,18 @@ native output, so the two must coexist.
     native drawing. A
     question with `measurable` content stays Paper in both views until a
     scale-faithful renderer exists.
+- **v1 behaviour (2026-12-20).** The switch sits in the question toolbar beside
+  the interpretation switch, in the same control style, and is remembered in
+  `localStorage`. It is hidden unless the shown question has a renderable chart
+  (`webui/native/chart.js`, `chartObject`). In Native, a chart is drawn from its
+  object in the paper's page points: gridlines at the recorded spacing and
+  widths, axes, ticks, printed tick labels and "quantity / unit" captions (unit
+  typeset by MathJax). Charts are all `partial` today because the plotted series
+  is not read yet, so the figure's picture is laid underneath, clipped to the plot
+  area and placed at the block's source region (same page coordinates), with a
+  muted "Plotted data from the paper." note. Blocks without a renderable chart
+  stay Paper. When the series is read, the underlay goes and `complete` charts
+  need no note.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -866,10 +878,14 @@ this list says what is done and what comes next.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
+- **Stage 5 renderer:** native charts (axes, grid, ticks, captions) with the
+  paper picture underneath for plotted data; Paper | Native switch on questions
+  with a native chart.
+
 **Next, in order:**
 1. **Stage 2 remainder:** label → element keys is done for written charts
    (tick and axis keys); other figure formats follow with stage 5.
-2. **Paper | Native switch**, once a first native figure renderer exists.
+2. ~~**Paper | Native switch**~~ — done with the chart renderer (stage 5 above).
 3. **Stage 3 remainder:** none in the debugger (picker, intent, points-at and
    report v6 done). `intent_cues` (deliberate_error from wording) lands with
    `written_chart` in one written re-extraction; spot-check its first real row.
