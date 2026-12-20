@@ -713,6 +713,13 @@ export class WrittenLayout {
               .filter((link) => copies.has(link.block))
               .map((link) => ({ ...link, block: copies.get(link.block) })),
           };
+        if (block.flow)
+          copy.flow = {
+            ...block.flow,
+            links: block.flow.links
+              .filter((link) => copies.has(link.block))
+              .map((link) => ({ ...link, block: copies.get(link.block) })),
+          };
         if (block.owner) {
           if (!copies.has(block.owner))
             throw new Error("Written figure owner is outside its part.");

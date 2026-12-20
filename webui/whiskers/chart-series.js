@@ -18,7 +18,7 @@ const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** pl
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // Paper-coloured fills (label masks behind tick numbers) are not ink.
-function white(path) {
+export function white(path) {
   const color = path.color ?? [];
   if (path.colorSpace === "DeviceCMYK") return color.length === 4 && color.every((v) => v <= 0.02);
   return color.length > 0 && color.every((v) => v >= 0.98);
@@ -33,7 +33,7 @@ function paintColour(path) {
 }
 
 // Page-point subpaths of a path: each a list of points, Béziers sampled.
-function subpaths(path) {
+export function subpaths(path) {
   const out = [];
   let current = null;
   const at = (values) => transformPoint(values, path.matrix);

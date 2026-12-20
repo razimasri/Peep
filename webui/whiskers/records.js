@@ -84,9 +84,11 @@ function addNativeObjects(database, document, page, blocks, stored) {
       }));
   };
   const labels = new Map();
-  // A chart's tick labels and captions are linked to its axes, not left as
+  // A chart's tick labels and captions are linked to its axes, and a flow
+  // graph's labels to its nodes and edges, not left as
   // plain figure labels.
-  const charted = new Set(blocks.flatMap((block) => block.chart?.links.map((link) => link.block) ?? []));
+  const charted = new Set(blocks.flatMap((block) => [...(block.chart?.links ?? []), ...(block.flow?.links ?? [])]
+    .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
     if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
@@ -109,6 +111,11 @@ function addNativeObjects(database, document, page, blocks, stored) {
           fit_pt: block.chart.fit_pt,
           ...(block.chart.series_paints ? { series_paints: block.chart.series_paints } : {}),
         },
+      });
+    if (block.flow)
+      object(block, "flow_graph", block.flow.value, block.flow.links, {
+        completeness: block.flow.completeness,
+        evidence: { paints: block.flow.paints },
       });
     // A number line with nothing on it is where the student draws.
     if (block.chart?.value.kind === "number_line" && !block.chart.value.series && !block.chart.value.unrepresented)

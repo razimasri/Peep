@@ -21,7 +21,7 @@ export function chartObject(block) {
   const object = (block?.native ?? []).find(item => item.format === "chart");
   const layout = object?.value?.layout, region = singleRegion(block);
   if (!layout || !region || !block.asset || layout.plot?.length !== 4 || !finite(layout.plot)) return null;
-  if (layout.page != null && region.page != null && layout.page !== region.page) return null;
+  if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null; // layout.page is 1-based, region.page 0-based
   const [x0, y0, x1, y1] = layout.plot;
   if (!(x1 > x0 && y1 > y0)) return null;
   const axes = object.value.axes ?? [];

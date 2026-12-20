@@ -72,6 +72,25 @@ function blockItem(block, blocks, unrepresented) {
           reasons: chart.value.unrepresented.find(entry => entry.key === "series").reasons,
           note: "Some plotted marks on this chart were not read; look at the picture or the original." });
     }
+    // A flow graph: node text and edge labels are the printed labels they link.
+    const flow = native(block, "flow_graph");
+    if (flow) {
+      const printed = (key, role) => flow.links.filter(link => link.element_key === key && link.role === role)
+        .map(link => blocks.get(link.block_id)?.printed).filter(Boolean).join("\n");
+      item.flow_graph = {
+        ...(flow.value.kind ? { kind: flow.value.kind } : {}),
+        nodes: (flow.value.nodes ?? []).map(node => ({ ...node, text: printed(node.key, "node_text") })),
+        edges: (flow.value.edges ?? []).map(edge => {
+          const label = printed(edge.key, "edge_label");
+          return label ? { ...edge, label } : edge;
+        }),
+        completeness: flow.completeness,
+      };
+      const missing = flow.value.unrepresented?.find(entry => entry.key === "graph");
+      if (missing)
+        unrepresented.push({ kind: "flow_graph", figure: block.asset.path, reasons: missing.reasons,
+          note: "Some arrows, labels or pictures in this diagram were not read; look at the picture or the original." });
+    }
     // A blank number line is an answer space on the figure itself.
     const response = native(block, "response");
     if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };

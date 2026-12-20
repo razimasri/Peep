@@ -8,6 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { chartObject, renderChart } from "./native/chart.js";
+import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
@@ -623,7 +624,8 @@ function humanSummary(chosen, hints) {
   return box;
 }
 // Paper | Native: native draws charts from their native object, with the
-// paper picture underneath for the plotted data (schema/native-formats.md §8.3).
+// paper picture underneath for the plotted data, and complete flow graphs
+// (schema/native-formats.md §8.3).
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
@@ -647,9 +649,18 @@ function appendNativeChart(block, parent, image, sequence) {
   }).catch(() => { note.textContent = "Figure unavailable. See the original PDF."; });
   return true;
 }
+// A complete flow graph: its outlines, connectors and arrowheads drawn from
+// the object, its own labels composited over them as in Paper.
+function appendNativeFlowGraph(block, parent, context, sequence) {
+  const object = flowGraphObject(block);
+  if (!object) return false;
+  const url = flowGraphPicture(object, block.regions[0].box);
+  return compositeFigure(block, parent, context.blocks, () => Promise.resolve(url), () => sequence === renderSequence);
+}
+const nativeFigure = block => chartObject(block) || flowGraphObject(block);
 function hasNativeChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(block => chartObject(block)) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(block => chartObject(block))) ||
+  return (parts ?? []).some(part => (part.blocks ?? []).some(nativeFigure) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(nativeFigure)) ||
     hasNativeChart(part.parts));
 }
 function renderViewSwitch(detail) {
@@ -693,7 +704,8 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (nativeView === "native" && !block.table && appendNativeChart(block, parent, image, sequence)) continue;
+    if (nativeView === "native" && !block.table && (appendNativeChart(block, parent, image, sequence) ||
+      appendNativeFlowGraph(block, parent, context, sequence))) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => sequence === renderSequence)) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
