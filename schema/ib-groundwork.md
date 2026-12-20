@@ -129,7 +129,10 @@ Each stage starts only on request, after Cambridge work allows.
    Physics markschemes other than Paper 1 / 1A route to `ib/scheme` (`scheme: "written"`);
    `boards/ib/markscheme.js` (component `ib_markscheme_layout`) reads the Question | Answers |
    Notes | Total table, one entry per row, linked by label like Cambridge entries.
-   Mathematics schemes and marking-point semantics remain. See the development log, session 5.
+   Mathematics markschemes (`MATHX`, `MATHY`; built 2026-12-21) route with
+   `scheme: "maths"` to `boards/ib/maths-markscheme.js` (component
+   `ib_maths_markscheme_layout`), which reads the labelled running text. Marking-point
+   semantics remain. See the development log, sessions 5 and 6.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.
 
