@@ -543,10 +543,17 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     addEventListener("keydown", cancel, true);
   }
 
-  function reset() {
-    tree = structuredClone(layout);
+  // Replaces the whole arrangement; false when the tree is not a valid layout of these boxes.
+  function apply(next) {
+    if (!validLayout(next, ids)) return false;
+    tree = structuredClone(next);
     render();
     save();
+    return true;
+  }
+
+  function reset() {
+    apply(layout);
   }
 
   return {
@@ -554,28 +561,40 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     close: closeBox,
     isVisible: (id) => visible.has(id),
     reset,
-    // A button that opens the list of boxes, ticked when open, and Reset layout.
-    boxesMenu(button) {
+    apply,
+    // A copy of the current tree with its rendered sizes; null when every box is closed.
+    layout() {
+      syncSizes();
+      return structuredClone(tree);
+    },
+    // A button that opens the layouts (menu entries from layouts(), then Reset
+    // layout) and the list of boxes, ticked when open.
+    boxesMenu(button, layouts = () => []) {
       menuButton = button;
       button.setAttribute("aria-haspopup", "menu");
       button.setAttribute("aria-expanded", "false");
       button.addEventListener("click", () => menu.show(button, () => [
-        ...boxes.map(({ id }) => ({ label: title(id), checked: Boolean(findGroup(tree, id)),
-          action: () => (findGroup(tree, id) ? closeBox(id) : openBox(id)) })),
+        { group: "Layouts", entries: [...layouts(), { label: "Reset layout", action: reset }] },
         "-",
-        { label: "Reset layout", action: reset },
+        { group: "Boxes", entries: boxes.map(({ id }) => ({ label: title(id), checked: Boolean(findGroup(tree, id)),
+          action: () => (findGroup(tree, id) ? closeBox(id) : openBox(id)) })) },
       ]));
     },
   };
 }
 
 // One shared popup menu of buttons, shown beside the button that opened it.
+// Entries: "-" (separator); { group, entries } (labelled group); or
+// { label, action, disabled?, title?, checked?, radio?, remove?: { label, action } }.
+// checked makes a checkbox item, or a radio item with radio; remove adds a
+// delete button after the item that keeps the menu open.
 function createMenu() {
   const element = div("dock-menu");
   element.setAttribute("role", "menu");
   element.popover = "auto";
   document.body.append(element);
-  let anchor = null, closed = { anchor: null, at: 0 };
+  let anchor = null, closed = { anchor: null, at: 0 }, entries = () => [];
+  const enabled = () => [...element.querySelectorAll("[role^=menuitem]:not(:disabled)")];
   element.addEventListener("toggle", (event) => {
     if (event.newState !== "closed" || !anchor) return;
     anchor.setAttribute("aria-expanded", "false");
@@ -585,7 +604,7 @@ function createMenu() {
   });
   element.addEventListener("keydown", (event) => {
     if (event.key === "Tab") { element.hidePopover(); return; }
-    const items = [...element.querySelectorAll("[role^=menuitem]:not(:disabled)")];
+    const items = enabled();
     const at = items.indexOf(document.activeElement);
     const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
     if (next === undefined || !items.length) return;
@@ -593,24 +612,51 @@ function createMenu() {
     items[(next + items.length) % items.length].focus();
   });
   const hide = () => { if (element.matches(":popover-open")) element.hidePopover(); };
+  function build(entry) {
+    if (entry === "-") {
+      const separator = div("dock-menu-separator");
+      separator.setAttribute("role", "separator");
+      return separator;
+    }
+    if (entry.group) {
+      const group = div("dock-menu-group");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", entry.group);
+      const heading = Object.assign(div("dock-menu-heading"), { textContent: entry.group });
+      heading.setAttribute("aria-hidden", "true");
+      group.append(heading, ...entry.entries.map(build));
+      return group;
+    }
+    const item = Object.assign(document.createElement("button"), { type: "button", textContent: entry.label, disabled: Boolean(entry.disabled) });
+    if (entry.title) item.title = entry.title;
+    item.setAttribute("role", entry.checked === undefined ? "menuitem" : entry.radio ? "menuitemradio" : "menuitemcheckbox");
+    if (entry.checked !== undefined) item.setAttribute("aria-checked", String(entry.checked));
+    item.onclick = () => { hide(); entry.action(); };
+    if (!entry.remove) return item;
+    const row = div("dock-menu-row");
+    row.setAttribute("role", "none");
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "dock-menu-remove", innerHTML: icons.close,
+      title: entry.remove.label });
+    remove.setAttribute("role", "menuitem");
+    remove.setAttribute("aria-label", entry.remove.label);
+    remove.onclick = () => {
+      const at = enabled().indexOf(remove);
+      entry.remove.action();
+      element.replaceChildren(...entries().map(build));
+      const items = enabled();
+      items[Math.min(at, items.length - 1)]?.focus();
+    };
+    row.append(item, remove);
+    return row;
+  }
   return {
     hide,
-    show(button, entries) {
+    show(button, list) {
       // A press on the open menu's own button closes it (light dismiss) and stops there.
       if (closed.anchor === button && performance.now() - closed.at < 400) return;
       hide();
-      element.replaceChildren(...entries().map((entry) => {
-        if (entry === "-") {
-          const separator = div("dock-menu-separator");
-          separator.setAttribute("role", "separator");
-          return separator;
-        }
-        const item = Object.assign(document.createElement("button"), { type: "button", textContent: entry.label, disabled: Boolean(entry.disabled) });
-        item.setAttribute("role", entry.checked === undefined ? "menuitem" : "menuitemcheckbox");
-        if (entry.checked !== undefined) item.setAttribute("aria-checked", String(entry.checked));
-        item.onclick = () => { hide(); entry.action(); };
-        return item;
-      }));
+      entries = list;
+      element.replaceChildren(...entries().map(build));
       anchor = button;
       button.setAttribute("aria-expanded", "true");
       element.showPopover();

@@ -19,7 +19,7 @@ import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { createSuko } from "./suko-tutor.js";
-import { createDock } from "./dock.js";
+import { createDock, sameShape, validLayout } from "./dock.js";
 import { developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
@@ -856,6 +856,21 @@ function renderVersions(question, versions, chosen) {
     return choice;
   }));
 }
+// The preview's More menu (copy buttons and font): under its button, or above
+// it when there is more room there, scrolling inside rather than leaving the window.
+$("question-more-menu").addEventListener("beforetoggle", (event) => {
+  if (event.newState !== "open") return;
+  const rect = $("question-more").getBoundingClientRect();
+  const { clientWidth: width, clientHeight: height } = document.documentElement;
+  const below = height - rect.bottom - 12, above = rect.top - 12;
+  const down = below >= 160 || below >= above;
+  Object.assign(event.currentTarget.style, { right: `${Math.max(8, width - rect.right)}px`,
+    top: down ? `${rect.bottom + 4}px` : "", bottom: down ? "" : `${height - rect.top + 4}px`,
+    maxHeight: `${Math.max(0, down ? below : above)}px` });
+});
+$("question-more-menu").addEventListener("toggle", (event) => {
+  if (event.newState === "open") event.currentTarget.querySelector("button:not([hidden]), input:checked")?.focus();
+});
 // The shown interpretation as structured data for an LLM (schema/native-formats.md).
 $("question-copy-llm").addEventListener("click", async () => {
   const shown = questionDetail;
@@ -1257,6 +1272,22 @@ $("developer-mode").onchange = () => {
   location.assign(url);
 };
 const single = (id) => ({ type: "tabs", boxes: [id], active: id });
+const dockBoxes = [
+  { id: "explorer", element: $("question-explorer"), home: [[null, "left"]] },
+  { id: "results", element: $("question-results"), home: [["explorer", "right"], [null, "left"]] },
+  { id: "preview", element: $("question-preview-box"), home: [["results", "right"], ["explorer", "right"], [null, "right"]] },
+  ...materialKinds.map((id) => ({ id, element: materialBox(id), icon: materialBox(id).querySelector("h2 .icon"),
+    home: [...materialKinds.map((kind) => [kind, "center"]), ["preview", "right"], [null, "right"]] })),
+];
+// Built-in arrangements offered under Boxes; Browse is the default layout.
+const layoutPresets = [
+  { name: "Browse", title: "Explorer | Questions | Preview | study aids", layout: { type: "row",
+    children: [single("explorer"), single("results"), single("preview"), { type: "tabs", boxes: materialKinds, active: "mark_scheme" }],
+    sizes: [245, 305, 700, 360] } },
+  { name: "Read", title: "Preview | Mark scheme", layout: { type: "row", children: [single("preview"), single("mark_scheme")], sizes: [700, 460] } },
+  { name: "Review", title: "Questions | Preview | Source above Mark scheme", layout: { type: "row", children: [single("results"), single("preview"),
+    { type: "column", children: [single("source"), single("mark_scheme")], sizes: [1, 1] }], sizes: [305, 700, 460] } },
+];
 const dock = createDock({
   root: $("question-workbench"),
   storageKey: "peep:layout",
@@ -1264,18 +1295,78 @@ const dock = createDock({
   fill: "preview",
   narrow: "(max-width: 41rem)",
   emptyText: "All boxes are closed. Open one from Boxes.",
-  boxes: [
-    { id: "explorer", element: $("question-explorer"), home: [[null, "left"]] },
-    { id: "results", element: $("question-results"), home: [["explorer", "right"], [null, "left"]] },
-    { id: "preview", element: $("question-preview-box"), home: [["results", "right"], ["explorer", "right"], [null, "right"]] },
-    ...materialKinds.map((id) => ({ id, element: materialBox(id), icon: materialBox(id).querySelector("h2 .icon"),
-      home: [...materialKinds.map((kind) => [kind, "center"]), ["preview", "right"], [null, "right"]] })),
-  ],
-  layout: { type: "row", children: [single("explorer"), single("results"), single("preview"),
-    { type: "tabs", boxes: materialKinds, active: "mark_scheme" }], sizes: [245, 305, 700, 360] },
+  boxes: dockBoxes,
+  layout: layoutPresets[0].layout,
   onVisibility(id, shown) { if (shown && materialKinds.includes(id)) renderMaterial(id); },
 });
-dock.boxesMenu($("layout-menu"));
+// Named layouts the user saved: a browser preference like peep:layout.
+const LAYOUTS_KEY = "peep:layouts", LAYOUTS_VERSION = 1, LAYOUT_LIMIT = 12;
+function savedLayouts() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LAYOUTS_KEY));
+    if (stored?.version === LAYOUTS_VERSION && Array.isArray(stored.layouts)) {
+      const ids = dockBoxes.map(({ id }) => id);
+      return stored.layouts.filter((entry) => typeof entry?.name === "string" && entry.name.trim() && validLayout(entry.layout, ids));
+    }
+  } catch {}
+  return [];
+}
+function storeLayouts(layouts) {
+  try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify({ version: LAYOUTS_VERSION, layouts })); return true; } catch { return false; }
+}
+// Arrangements match regardless of sizes and of which stacked tab is in front.
+const arrangement = (node) => !node ? null
+  : node.type === "tabs" ? { ...node, active: node.boxes[0] } : { ...node, children: node.children.map(arrangement) };
+const sameName = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+dock.boxesMenu($("layout-menu"), () => {
+  const current = dock.layout();
+  const layouts = [...layoutPresets, ...savedLayouts().map((entry) => ({ ...entry, saved: true }))];
+  const match = layouts.find(({ layout }) => sameShape(arrangement(layout), arrangement(current)));
+  return [
+    ...layouts.map((entry) => ({ label: entry.name, title: entry.title, radio: true, checked: entry === match,
+      action: () => dock.apply(entry.layout),
+      remove: entry.saved && { label: `Delete layout ${entry.name}`,
+        action: () => storeLayouts(savedLayouts().filter(({ name }) => name !== entry.name)) } })),
+    { label: "Save current layout as…", disabled: !current, action: openLayoutDialog },
+  ];
+});
+let replacingLayout = "";
+function resetLayoutDialog() {
+  replacingLayout = "";
+  $("layout-status").textContent = "";
+  $("layout-save").textContent = "Save layout";
+}
+function openLayoutDialog() {
+  $("layout-name").value = "";
+  resetLayoutDialog();
+  $("layout-dialog").showModal();
+}
+$("layout-name").addEventListener("input", resetLayoutDialog);
+$("layout-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = $("layout-name").value.trim(), layout = dock.layout(), status = $("layout-status");
+  const layouts = savedLayouts();
+  const existing = layouts.findIndex((entry) => sameName(entry.name, name));
+  if (!name) { status.textContent = "Enter a name for this layout."; return; }
+  if (!layout) { status.textContent = "Open at least one box before saving a layout."; return; }
+  if (layoutPresets.some((preset) => sameName(preset.name, name))) {
+    status.textContent = `${name} is a built-in layout. Choose another name.`; return;
+  }
+  if (existing < 0 && layouts.length >= LAYOUT_LIMIT) {
+    status.textContent = `You can keep up to ${LAYOUT_LIMIT} layouts. Delete one from Boxes before saving another.`; return;
+  }
+  if (existing >= 0 && !sameName(replacingLayout, name)) {
+    replacingLayout = name;
+    status.textContent = `A layout named ${layouts[existing].name} already exists. Select Replace layout to replace it.`;
+    $("layout-save").textContent = "Replace layout";
+    return;
+  }
+  if (existing >= 0) layouts[existing] = { name, layout };
+  else layouts.push({ name, layout });
+  if (!storeLayouts(layouts)) { status.textContent = "This browser could not store the layout."; return; }
+  $("layout-dialog").close();
+});
+$("layout-dialog").addEventListener("close", () => $("layout-menu").focus());
 const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results") });
 installLlmSettings();
 const whiskers = installWhiskers({

@@ -100,15 +100,6 @@
             <div class="question-panel-header" data-dock-header><h2 id="preview-title">Preview</h2></div>
             <div id="question-preview" class="question-preview">
               <article id="question-detail" aria-labelledby="question-title" hidden>
-                <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
-                  <legend class="visually-hidden">Question font</legend>
-                  <div class="font-switch">
-                    <span class="font-switch-thumb" aria-hidden="true"></span>
-                    <label class="font-option font-serif"><input type="radio" name="question-font" value="serif" aria-label="Serif"><span>Aa</span></label>
-                    <label class="font-option font-auto"><input id="font-auto" type="radio" name="question-font" value="auto" aria-label="Automatic" checked></label>
-                    <label class="font-option font-sans"><input type="radio" name="question-font" value="sans-serif" aria-label="Sans serif"><span>Aa</span></label>
-                  </div>
-                </fieldset>
                 <header>
                   <div class="question-header-row">
                     <h2 id="question-title" tabindex="-1"></h2>
@@ -119,8 +110,20 @@
                   <div class="question-tools">
                     <div id="question-versions" role="group" aria-label="Whose reading" hidden></div>
                     <div id="question-view" role="group" aria-label="View" hidden></div>
-                    <button id="question-copy-llm" type="button" title="Copy this question as structured data for an LLM: printed text, notation, figures and evidence" hidden>Copy for LLM</button>
-                    <button id="question-copy-html" type="button" title="Copy this question as HTML with its figures and maths embedded" hidden>Copy HTML</button>
+                    <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy and font"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></button>
+                    <div id="question-more-menu" class="dock-menu" popover role="group" aria-label="More question tools">
+                      <button id="question-copy-llm" type="button" title="Copy this question as structured data for an LLM: printed text, notation, figures and evidence" hidden>Copy for LLM</button>
+                      <button id="question-copy-html" type="button" title="Copy this question as HTML with its figures and maths embedded" hidden>Copy HTML</button>
+                      <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
+                        <legend>Font</legend>
+                        <div class="font-switch">
+                          <span class="font-switch-thumb" aria-hidden="true"></span>
+                          <label class="font-option font-serif"><input type="radio" name="question-font" value="serif" aria-label="Serif"><span>Aa</span></label>
+                          <label class="font-option font-auto"><input id="font-auto" type="radio" name="question-font" value="auto" aria-label="Automatic" checked></label>
+                          <label class="font-option font-sans"><input type="radio" name="question-font" value="sans-serif" aria-label="Sans serif"><span>Aa</span></label>
+                        </div>
+                      </fieldset>
+                    </div>
                   </div>
                 </header>
                 <details id="question-section" class="question-section" open hidden>
@@ -261,6 +264,15 @@
       <p id="component-status" class="muted" role="status"></p>
       <textarea id="component-copy" rows="8" readonly aria-label="Correction text" hidden></textarea>
       <div class="actions"><button type="submit" class="primary" id="component-submit">Copy correction and import</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="layout-dialog" aria-labelledby="layout-dialog-title">
+    <header class="panel-header"><h2 id="layout-dialog-title">Save layout</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="layout-form" class="dialog-body">
+      <label>Name<input id="layout-name" maxlength="40" autocomplete="off" required></label>
+      <p id="layout-status" class="muted" role="status"></p>
+      <div class="actions"><button type="submit" class="primary" id="layout-save">Save layout</button></div>
     </form>
   </dialog>
 
