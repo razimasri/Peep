@@ -7,7 +7,7 @@
 <title>Peep alpha · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
-  <script type="module" src="./app.js?v=choice-columns"></script>
+  <script type="module" src="./app.js?v=dock-layout"></script>
 </head>
 <body>
   <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
@@ -57,6 +57,7 @@
           <header class="view-heading">
             <h1 id="questions-title" tabindex="-1">Questions</h1>
             <span id="question-count" class="muted" role="status"></span>
+            <button type="button" id="layout-menu" hidden>Boxes</button>
           </header>
           <p class="empty-state" id="bank-loading">Opening your library…</p>
           <div class="empty-state" id="bank-empty" hidden>
@@ -68,25 +69,19 @@
             <nav aria-label="Question scope"><ol id="question-breadcrumbs"></ol></nav>
           </div>
           <div class="question-workbench" id="question-workbench" hidden>
-            <button id="restore-explorer" class="panel-toggle" type="button" aria-expanded="false" aria-controls="question-explorer" aria-label="Show explorer" title="Show explorer" hidden><span>Explorer</span></button>
-            <button id="restore-results" class="panel-toggle panel-toggle-results" type="button" aria-expanded="false" aria-controls="question-results" aria-label="Show questions" title="Show questions" hidden><span>Questions</span></button>
-            <button id="restore-materials" class="panel-toggle panel-toggle-materials" type="button" aria-expanded="false" aria-controls="question-materials" aria-label="Show study aids" title="Show study aids" hidden><span>Study aids</span></button>
             <aside id="question-explorer" class="question-explorer" aria-labelledby="explorer-title">
-              <div class="question-panel-header">
+              <div class="question-panel-header" data-dock-header>
                 <h2 id="explorer-title">Explorer</h2>
                 <label class="visually-hidden" for="question-grouping">Group questions</label>
                 <select id="question-grouping"></select>
-                <button id="toggle-explorer" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-explorer" aria-label="Hide explorer" title="Hide explorer">&lt;</button>
               </div>
               <p id="scope-carried" class="scope-notice muted" hidden>The selected scope spans branches in this grouping.</p>
               <div id="question-tree" class="virtual-scroll" role="tree" aria-labelledby="explorer-title" tabindex="0"></div>
             </aside>
-            <div class="workspace-resizer explorer-resizer" data-resize-panel="explorer" role="separator" aria-label="Resize explorer" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="245" tabindex="0"></div>
             <section id="question-results" class="question-index" aria-labelledby="results-title">
-              <div class="question-panel-header">
+              <div class="question-panel-header" data-dock-header>
                 <h2 id="results-title">Questions</h2>
                 <span id="questions-in-scope" class="muted"></span>
-                <button id="toggle-results" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-results" aria-label="Hide questions" title="Hide questions">&lt;</button>
               </div>
               <div class="question-search-tools">
                 <label class="visually-hidden" for="question-search">Search questions</label>
@@ -96,7 +91,8 @@
               <p id="no-matches" class="scope-notice muted" hidden></p>
               <div id="question-list" class="virtual-scroll" role="listbox" aria-labelledby="results-title" tabindex="0"></div>
             </section>
-            <div class="workspace-resizer results-resizer" data-resize-panel="results" role="separator" aria-label="Resize question results" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="300" tabindex="0"></div>
+            <section id="question-preview-box" class="preview-box" aria-labelledby="preview-title">
+            <div class="question-panel-header" data-dock-header><h2 id="preview-title">Preview</h2></div>
             <div id="question-preview" class="question-preview">
               <article id="question-detail" aria-labelledby="question-title" hidden>
                 <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
@@ -129,25 +125,22 @@
                 <div id="question-content" class="question-content"></div>
               </article>
             </div>
-            <div class="workspace-resizer materials-resizer" data-resize-panel="materials" role="separator" aria-label="Resize study aids" aria-orientation="vertical" aria-valuemin="145" aria-valuemax="600" aria-valuenow="230" tabindex="0"></div>
-            <aside id="question-materials" class="materials" aria-labelledby="materials-title">
-              <h2 id="materials-title">Study aids</h2>
-              <div class="tabs" role="group" aria-label="Study aids">
-                <button type="button" data-material="mark_scheme" aria-label="Mark scheme" title="Mark scheme" aria-pressed="true">
-                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12l2 2 4-4"/></svg>
-                </button>
-                <button type="button" data-material="examiner_report" aria-label="Examiner report" title="Examiner report" aria-pressed="false">
-                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
-                </button>
-                <button type="button" data-material="source" aria-label="Source" title="Source" aria-pressed="false">
-                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/></svg>
-                </button>
-                <button type="button" data-material="suko" aria-label="Suko, AI tutor" title="Suko, AI tutor" aria-pressed="false">
-                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10h-8l-4 4v-4H5z"/><path d="M9 9h6M9 12h4"/></svg>
-                </button>
-              </div>
-              <button id="toggle-materials" class="header-panel-toggle" type="button" aria-expanded="true" aria-controls="question-materials" aria-label="Hide study aids" title="Hide study aids">&gt;</button>
-              <div id="material-content"></div>
+            </section>
+            <aside id="material-mark-scheme" class="material-box" data-material-box="mark_scheme" aria-labelledby="mark-scheme-title">
+              <div class="question-panel-header" data-dock-header><h2 id="mark-scheme-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12l2 2 4-4"/></svg>Mark scheme</h2></div>
+              <div class="material-content"></div>
+            </aside>
+            <aside id="material-examiner-report" class="material-box" data-material-box="examiner_report" aria-labelledby="examiner-report-title">
+              <div class="question-panel-header" data-dock-header><h2 id="examiner-report-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>Examiner report</h2></div>
+              <div class="material-content"></div>
+            </aside>
+            <aside id="material-source" class="material-box" data-material-box="source" aria-labelledby="source-title">
+              <div class="question-panel-header" data-dock-header><h2 id="source-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5M9 12h6M9 16h4"/></svg>Source</h2></div>
+              <div class="material-content"></div>
+            </aside>
+            <aside id="material-suko" class="material-box" data-material-box="suko" aria-labelledby="suko-title">
+              <div class="question-panel-header" data-dock-header><h2 id="suko-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10h-8l-4 4v-4H5z"/><path d="M9 9h6M9 12h4"/></svg>Suko</h2></div>
+              <div class="material-content"></div>
             </aside>
           </div>
         </section>

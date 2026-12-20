@@ -86,8 +86,17 @@ children independently. In the tree, arrow keys move focus and expand or collaps
 branches. Enter or Space selects the focused scope. Breadcrumbs move up that scope.
 Search uses the current branch unless **Search entire library** is checked. The results
 show the source, question number, available marks, and an excerpt of stored text.
-The preview and materials stay beside the results. Drag the dividers or focus them
-and use the left and right arrows. Explorer and materials can be collapsed.
+The Questions workspace is a docking layout (`dock.js`) of seven boxes: Explorer,
+Questions, Preview and the study aids Mark scheme, Examiner report, Source and Suko,
+which start stacked as tabs on the right. Drag a box by its header or tab onto
+another box: an edge zone splits that box, the centre stacks the two as tabs and the
+outer edge of the workbench docks along that whole side; a translucent preview shows
+where it will land. Drag the dividers between boxes, or focus them and use the arrow
+keys, to resize. Each header's options menu moves a box left, right, up or down,
+stacks it with another group or closes it. **Boxes** beside the question count
+reopens closed boxes and resets the layout. The layout is a browser preference
+(`peep:layout`), not part of the library. Below about 41rem the boxes stack in
+layout order and docking is off. A study aid renders only while its box is shown.
 
 The question preview starts with the syllabus catalogue font when available; otherwise
 extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
@@ -113,7 +122,7 @@ shown. **Copy for LLM** copies the shown reading as structured data:
 See [native formats](../schema/native-formats.md).
 
 The open library's grouping, expanded branches, scope, search, selected question and
-panel preferences are kept during workspace navigation. With a directly opened library,
+collapsed sections are kept during workspace navigation. With a directly opened library,
 the browser also remembers them on reload. A scope carries across grouping changes.
 When the new grouping expresses it as a single branch, Peep reveals that branch.
 Otherwise the breadcrumbs retain the scope while the new tree stays available.
@@ -239,7 +248,7 @@ started. A page served over HTTPS can reach a local Ollama only if Ollama's
 `OLLAMA_ORIGINS` includes the page's origin. Document interpretation does not use
 these endpoints yet; see [AI-assisted document interpretation](../schema/ai-document/README.md).
 
-**Suko**, the AI tutor, is the fourth tab in the **Study aids** panel beside a question.
+**Suko**, the AI tutor, is a study-aid box beside a question (by default the fourth tab of the study aids).
 It reads only the shown question and its linked mark-scheme answers (examiner reports
 and the syllabus are not read yet), sends them to the default endpoint when you press
 **Explain this question**, **Give me a hint** or ask a follow-up, and never writes to

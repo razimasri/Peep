@@ -18,17 +18,14 @@ function preferences(key) {
     question: typeof saved?.question === "string" ? saved.question : null,
     search: typeof saved?.search === "string" ? saved.search : "",
     entireBank: Boolean(saved?.entireBank),
-    collapsed: saved?.collapsed ?? {},
     collapsedSections: new Set(Array.isArray(saved?.collapsedSections) ? saved.collapsedSections : []),
-    widths: saved?.widths ?? {},
   };
 }
 
-export function createQuestionExplorer({ preview, clearPreview }) {
+export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
-  const workbench = $("question-workbench");
   const search = $("question-search");
   const entireBank = $("entire-bank-search");
   for (const [key, { name }] of Object.entries(hierarchies)) grouping.add(new Option(name, key));
@@ -253,10 +250,7 @@ export function createQuestionExplorer({ preview, clearPreview }) {
 
   function selectScope(path, reveal = false) {
     state.scope = path;
-    if (path.length >= 6 && state.collapsed.results) {
-      state.collapsed.results = false;
-      renderPanels();
-    }
+    if (path.length >= 6) showResults();
     scoped = model.members(state.scope, state.grouping);
     renderBreadcrumbs();
     renderTree(selectedPath(reveal), { reveal });
@@ -337,78 +331,6 @@ export function createQuestionExplorer({ preview, clearPreview }) {
     remember();
   };
 
-  function renderPanels() {
-    for (const panel of ["explorer", "results", "materials"]) {
-      const collapsed = Boolean(state.collapsed[panel]);
-      const toggle = $(`toggle-${panel}`);
-      workbench.classList.toggle(`${panel}-collapsed`, collapsed);
-      $(`question-${panel}`).hidden = collapsed;
-      toggle.setAttribute("aria-expanded", !collapsed);
-      const label = collapsed ? `Show ${panel}` : `Hide ${panel}`;
-      toggle.setAttribute("aria-label", label);
-      toggle.title = label;
-      if (panel === "explorer" || panel === "results" || panel === "materials") {
-        const restore = $(`restore-${panel}`);
-        restore.hidden = !collapsed;
-        restore.setAttribute("aria-expanded", !collapsed);
-        restore.setAttribute("aria-label", label);
-        restore.title = label;
-      }
-    }
-    for (const panel of ["explorer", "results", "materials"]) {
-      const width = state.widths[panel];
-      workbench.style.setProperty(`--${panel}-width`, Number.isFinite(width) ? `${width}px` : "");
-    }
-  }
-
-  for (const panel of ["explorer", "results", "materials"]) {
-    $(`toggle-${panel}`).onclick = () => {
-      state.collapsed[panel] = !state.collapsed[panel];
-      renderPanels();
-      remember();
-    };
-  }
-  for (const panel of ["explorer", "results", "materials"]) {
-    $(`restore-${panel}`).onclick = () => {
-      state.collapsed[panel] = false;
-      renderPanels();
-      remember();
-    };
-  }
-  for (const handle of workbench.querySelectorAll("[data-resize-panel]")) {
-    const panel = handle.dataset.resizePanel;
-    const target = $(`question-${panel}`);
-    const direction = panel === "materials" ? -1 : 1;
-    let drag;
-    function resize(width) {
-      state.widths[panel] = Math.min(600, Math.max(145, width));
-      workbench.style.setProperty(`--${panel}-width`, `${state.widths[panel]}px`);
-      handle.setAttribute("aria-valuenow", Math.round(target.getBoundingClientRect().width));
-    }
-    handle.onfocus = () => handle.setAttribute("aria-valuenow", Math.round(target.getBoundingClientRect().width));
-    handle.onpointerdown = (event) => {
-      if (event.button !== 0) return;
-      drag = { x: event.clientX, width: target.getBoundingClientRect().width };
-      handle.setPointerCapture(event.pointerId);
-      handle.focus();
-    };
-    handle.onpointermove = (event) => {
-      if (drag) resize(drag.width + direction * (event.clientX - drag.x));
-    };
-    handle.onlostpointercapture = () => {
-      if (!drag) return;
-      drag = undefined;
-      remember();
-    };
-    handle.onkeydown = (event) => {
-      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      event.preventDefault();
-      const offset = (event.key === "ArrowRight" ? 16 : -16) * direction;
-      resize(target.getBoundingClientRect().width + offset);
-      remember();
-    };
-  }
-
   return {
     openBank(id) {
       storageKey = id ? "peep:explorer:" + id : null;
@@ -421,7 +343,6 @@ export function createQuestionExplorer({ preview, clearPreview }) {
       clearPreview();
       tree.scrollTop = 0;
       results.scrollTop = 0;
-      renderPanels();
     },
     load(questions) {
       model = createQuestionIndex(questions);
