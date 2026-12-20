@@ -190,3 +190,54 @@ with the letter printed on its row, "–" for a question that does not exist. Ch
 HL M24 TZ1 (40), Biology HL 1A M25 (40), Chemistry SL M21 TZ1 (30), no issues. Browser intake
 on a scratch library imported both papers and both keys, 40/40 linked each; the scheme runs
 record `ib/scheme` as their route and profile.
+
+## Session 4: 20 December 2026, written papers (stage 4)
+
+**Route.** A verified IB question paper that is not multiple choice routes to `ib/written`
+(profile `ib-alpha-written`). `boards/ib/written.js` (component `ib_written_layout`, pipeline
+`ib_written`) prepares each page for the shared written layout:
+
+- Pages 1 (licence) and 2 (cover) hold no questions.
+- Question numbers print as "1." at 42.5 pt (Cambridge: "1" at 49.6 pt). They read as "1",
+  and margins are measured from that edge. Part labels stand at 70.9 pt "(a)" and 99.2 pt
+  "(i)", deeper than the shared 105 pt limit allows once shifted, so the board sets its
+  own part margin (a `WrittenLayout` option; Cambridge keeps 105).
+- Furniture: "(Question 5 continued)", "(This question continues on the following page)"
+  or "on page 7", "Turn over", "All other texts, graphics and illustrations ©…", and from
+  "Disclaimer:"/"References:" on. Mathematics heads each question with "[Maximum mark: 6]",
+  which its parts' marks already give.
+- Answer lines in the answer boxes are unmapped glyphs, read as "\b�����…". They read as dots,
+  so they become answer space. A page of nothing but answer lines (the shared answer pages
+  after Section B) belongs to no single question and is left out.
+- No IB wording cues exist yet, so `intent_cues` is not in the pipeline.
+
+**Checks.** CLI extract (MuPDF), no errors, question labels in order:
+
+| Paper | Questions | Parts | Marks / printed |
+| --- | --- | --- | --- |
+| Biology HL P2 M21 TZ1 | 8 | 39 | 85 / 72 (Section B choice) |
+| Physics HL P2 M21 TZ1 | 10 | 70 | 90 / 90 |
+| Biology HL P2 M24 TZ1 | 8 | 45 | 85 / 72 (Section B choice) |
+| Chemistry HL P2 M24 TZ1 | 7 | 84 | 90 / 90 |
+| Chemistry HL P3 M24 TZ1 | 24 | 136 | 135 / 45 (options) |
+| Physics SL P2 M24 TZ1 | 8 | 37 | 50 / 50 |
+| Biology SL P2 M25 TZ1 | 7 | 33 | 64 / 50 (Section B choice) |
+| Chemistry HL P2 M25 TZ1 | 8 | 78 | 90 / 90 |
+| Physics HL P1B M25 TZ1 | 3 | 19 | 20 / 20 |
+| Maths AA SL P1 M24 TZ1 | 9 | 40 | 80 / 80 |
+
+Browser intake on a scratch library saved Chemistry HL P2 M25 and Physics SL P2 M24
+(runs `whiskers-js-ib_written`, format `ib-written`, maximum marks 90 and 50, part marks
+90 and 50; integrity and foreign keys clean; nothing needing attention). Cambridge written
+output (9702 m24 qp 22, 0654 s17 qp 41 and 42) is unchanged apart from the provenance list of
+registered components.
+
+**Known limits.**
+- Optional questions (Biology Section B "answer two", Chemistry Paper 3 options) are not
+  marked as alternatives; their parts' marks exceed the printed total, which is reported.
+- Symbol-font glyphs without a reading (SymbolEP, MT-Extra, SymbolMT; for example the
+  equilibrium arrow) are missing from equations and reported as undecoded. Readings belong
+  in `glyph-outlines.js`, which is shared with Cambridge.
+- Mathematics: a frequency table read as stacked fractions; a subscript lost ("un" for uₙ).
+- Figures were not reviewed visually. Computer science papers were not sampled.
+- Maintenance stays off for IB runs.

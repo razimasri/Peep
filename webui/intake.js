@@ -37,7 +37,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function supportedPaper(item) {
     const c = item.classification;
     return c?.identification_engine === "whiskers-js" && c.kind === "question_paper" &&
-      c.validation?.state === "verified" && c.paper && ["cambridge/mcq", "cambridge/written", "ib/mcq"].includes(c.route) &&
+      c.validation?.state === "verified" && c.paper && ["cambridge/mcq", "cambridge/written", "ib/mcq", "ib/written"].includes(c.route) &&
       !item.containers?.length && !item.provenanceOnly && !item.scheme;
   }
   // A verified standalone mark scheme imports as a source of its question
@@ -409,7 +409,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.conflict = true;
           item.message = "Several files match this paper. Choose the copy to import.";
         }
-        if (!["cambridge/mcq", "cambridge/written", "ib/mcq"].includes(item.classification.route)) continue;
+        if (!["cambridge/mcq", "cambridge/written", "ib/mcq", "ib/written"].includes(item.classification.route)) continue;
         item.schemes = (byPaper.get(key) ?? []).filter(scheme => !scheme.record?.failure && !scheme.record?.excluded);
         const prior = previous.get(item.path);
         if (prior?.sha256 === item.sha256 && prior.schemes?.length) {

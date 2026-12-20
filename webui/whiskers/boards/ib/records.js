@@ -13,7 +13,9 @@ export const syllabus = (code) => ({
   title: titles[code] ?? code,
 });
 
-export const format = () => ({ key: "ib-mcq", description: "IB multiple choice", tier: null });
+export const format = (pipeline) => pipeline === "written"
+  ? { key: "ib-written", description: "IB written paper", tier: null }
+  : { key: "ib-mcq", description: "IB multiple choice", tier: null };
 
 // "The maximum mark for this examination paper is [40 marks]." From 2025:
 // "The maximum mark for paper 1A is [40 marks]." (and a combined 1A and 1B total).

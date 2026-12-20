@@ -226,10 +226,12 @@ function ibRoute(identity, cover) {
     throw new Error("The filename and cover do not match.");
   if (isAnswerKey(m))
     return { path: "ib/scheme", profile_key: "ib-alpha-scheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
-  if (m.type !== "qp" || !/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
-    throw new Error("Only IB multiple-choice question papers can be extracted yet.");
+  if (m.type !== "qp")
+    throw new Error("Only IB question papers and multiple-choice answer keys can be extracted yet.");
   const year = 2000 + Number(m.year);
-  return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
+  if (/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
+    return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
+  return { path: "ib/written", profile_key: "ib-alpha-written", edition: [year, year], provisional_edition: true };
 }
 export function resolveRoute(
   filename,

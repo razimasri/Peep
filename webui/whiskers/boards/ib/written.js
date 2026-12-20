@@ -1,0 +1,66 @@
+// IB Diploma written papers (Paper 2, Paper 3, Paper 1B of the sciences): the
+// IB stages of the ib/written extractor, registered as the ib_written_layout
+// component in versions.js. The kernel calls these hooks before the shared
+// written layout, which then reads parts, marks, sections and answer space as
+// for Cambridge. Evidence: benchmark/ib-development.md.
+
+// Question numbers ("1.") stand on the text block's left edge, 42.5 pt from the
+// page edge, where Cambridge prints them at 49.6 pt.
+export const textEdge = 42.5;
+// Part labels: "(a)" at 70.9 pt and "(i)" at 99.2 pt, which measured from the
+// Cambridge edge (+7.1 pt) is 106.3 pt; the shared layout's limit is 105 pt.
+export const partMargin = 112;
+
+// Page 1 is the IB licence page and page 2 the cover; neither holds questions.
+export function frontPage(lines) {
+  return Object.values(lines).some((line) =>
+    /^(?:Candidate session number$|© International Baccalaureate Organization \d{4}$)/.test(line.text.trim()) &&
+    line.bbox[1] < 200);
+}
+
+// Continuation notes and page furniture inside the text block. Mathematics
+// heads each question with its total, "[Maximum mark: 6]", which its parts'
+// marks already give.
+const furniture =
+  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Answers written on this page will not be marked\.?$)/i;
+// A question number printed with its full stop: "1.".
+const number = /^([1-9]\d?)\.$/;
+// Dotted answer lines whose glyphs carry no Unicode mapping read as "�…".
+const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
+
+// Some lines open with a control character (a backspace before leaders).
+const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
+
+const rewrite = (line, text) => ({
+  ...line,
+  text,
+  spans: line.spans.map((span, index) =>
+    index === line.spans.findIndex((item) => item.text.trim())
+      ? { ...span, text, decoded_text: undefined }
+      : span.text.trim() ? { ...span, text: "", decoded_text: undefined } : span),
+});
+
+// The page's lines as the shared written layout should read them. Copies; the
+// page evidence is left unchanged.
+//  - Furniture and everything from the closing "Disclaimer:"/"References:"
+//    block on are dropped.
+//  - "1." in the margin reads as the question number "1".
+//  - Unmapped dotted leaders read as dots, so they become answer space.
+//  - A page of nothing but answer lines is a shared answer page (Section B):
+//    its lines belong to no single question and are dropped.
+export function pageLines(lines) {
+  const end = Math.min(Infinity, ...Object.values(lines)
+    .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
+    .map((line) => line.bbox[1]));
+  const kept = Object.entries(lines).flatMap(([key, line]) => {
+    const text = clean(line.text);
+    if (line.bbox[1] >= end || furniture.test(text)) return [];
+    if (number.test(text) && Math.abs(line.bbox[0] - textEdge) < 4)
+      return [[key, rewrite(line, text.match(number)[1])]];
+    if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
+    return [[key, line]];
+  });
+  const body = kept.filter(([, line]) => line.bbox[1] >= 48 && line.bbox[1] < 788 && clean(line.text));
+  const answerOnly = body.length > 0 && body.every(([, line]) => /^(?:[.\u2026]\s*){5,}$/.test(clean(line.text)));
+  return Object.fromEntries(answerOnly ? kept.filter(([, line]) => !body.some(([, other]) => other === line)) : kept);
+}

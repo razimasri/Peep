@@ -1,8 +1,9 @@
 IB Diploma examinations: groundwork
 ==================================
 
-Status, 2026-12-20: **stage 3 (MCQ) built on branch `ib-mcq`**: IB multiple-choice question
-papers import through `ib/mcq`; other IB documents are identified only. See the development log, session 3.
+Status, 2026-12-20: **stages 3 and 4 built**: IB multiple-choice papers import through
+`ib/mcq` (with their answer keys through `ib/scheme`) and other IB question papers through
+`ib/written`; other IB documents are identified only. See the development log, sessions 3 and 4.
 The corpus is `\\192.168.1.202\examarchive\IBO\` (2010–2025); the current scope is
 2021–2025. Observed evidence is recorded in the [IB development log](../benchmark/ib-development.md),
 which supersedes the expectations below wherever they differ. Nothing has been identified
@@ -119,7 +120,11 @@ Each stage starts only on request, after Cambridge work allows.
    the board module's hooks, and shared choice and block layout are declared
    dependencies. Maintenance stays off for IB runs. Answer keys of these papers import
    through `ib/scheme` (`boards/ib/scheme.js`, component `ib_scheme_layout`).
-4. **Written papers.**
+4. **Written papers (built 2026-12-20).** The `ib/written` route: any other verified IB
+   question paper. `boards/ib/written.js` (component `ib_written_layout`, pipeline
+   `ib_written`) drops the licence and cover pages and IB furniture, reads "1." question
+   numbers, unmapped answer lines and the deeper part margin, then hands each page to the
+   shared written layout. Known limits are in the development log, session 4.
 5. **Markschemes.** An IB template and alignment.
 6. **Subject-guide references** and syllabus tags.
 7. **Maintenance** for IB runs.

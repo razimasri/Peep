@@ -416,7 +416,10 @@ function lineBlocks(number, line, text, characters, dotsSource) {
 // The short text before an answer space that names what to write: "w =".
 export const isPromptText = (text) => text.length <= 30 && /[=:]$/.test(text);
 export class WrittenLayout {
-  constructor() {
+  // partMargin: part labels stand left of it, measured as `left` below (a board
+  // module may nest its labels deeper than Cambridge's 105 pt).
+  constructor({ partMargin = 105 } = {}) {
+    this.partMargin = partMargin;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -602,7 +605,7 @@ export class WrittenLayout {
       } else if (root && this.question === null) continue;
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
-        if (this.question !== null && left < 105 && partPattern.test(text)) {
+        if (this.question !== null && left < this.partMargin && partPattern.test(text)) {
           for (const item of pending.splice(0)) this.addText(number, ...item.text);
           this.preface = false;
         } else {
@@ -620,7 +623,7 @@ export class WrittenLayout {
         }
         continue;
       }
-      if (left < 105) {
+      if (left < this.partMargin) {
         let marker;
         while ((marker = text.match(partPattern))) {
           const label = marker[1],
