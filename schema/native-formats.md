@@ -159,7 +159,7 @@ AI or a person can often produce a hard format earlier.
 | 3 | Labelled diagrams: label → element | high | low to medium (ownership exists; needs leader-line anchors) | Peep |
 | 4 | Tables: roles, quantity headers, rich cells | high | low to medium | Peep |
 | 5 | Column arithmetic | medium | low (already recognised) | Peep |
-| 6 | Charts, number lines, axes and scales | very high | medium (axes, scales and captions are partly recognised) | Peep for axes; AI or human for series |
+| 6 | Charts, number lines, axes and scales | very high | medium (axes, scales and captions are partly recognised) | Peep for axes and vector series; AI or human otherwise |
 | 7 | Flowcharts and other directed graphs (food webs, cycles) | high (CS flowcharts are equivalent to code) | medium | Peep or AI |
 | 8 | Logic-gate circuits | high | medium (fixed shapes) | AI, then Peep |
 | 9 | Electrical circuits (netlist) and inline symbols | high | medium to hard | AI or human, then Peep |
@@ -167,6 +167,7 @@ AI or a person can often produce a hard format earlier.
 | 11 | Molecular structures (SMILES) and reactions | high (chemistry) | hard from vectors | AI or human |
 | 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
 | 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
+| 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
 
 ### 5.2 Formats in detail
 
@@ -234,21 +235,24 @@ catalyst) are linked text blocks, because they are prose or quantities.
           "min":0,"max":800,"major":200,"minor":20,
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
                    {"key":"tick:x:200","label":"200","value":200}]}],
- "series":[{"key":"s1","kind":"points|curve|bars","points":[[0,0],[10,4.2]],
+ "series":[{"key":"s1","kind":"points|line|curve|bars","points":[[0,0],[10,4.2]],
+            "marker":"cross|plus|circle|dot","label":"A",
             "read_from":"plotted|printed_table|described"}],
+ "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks"]}],
  "grid":{"key":"grid","printed":true},"measurable":true,
  "layout":{"page":16,"plot":[x0,y0,x1,y1],
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
            "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],
                    "widths":{"minor":0.25,"major":0.7,"axis":1}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
            "aspect":1.6}}
 ```
-`kind`, `series` and `measurable` are optional and absent from the axes-only
-reading; only an AI or a person adds them. Tick keys are by value
-(`tick:x:200`, `tick:y:0.1`), never by index, so a re-extraction or an edit
-keeps them. `major` is the step between printed labels and `minor` the step
+`kind` and `measurable` are optional and absent from Peep's reading; only an
+AI or a person adds them. `series` is absent when no plotted marks are read.
+Tick keys are by value (`tick:x:200`, `tick:y:0.1`), never by index, so a
+re-extraction or an edit keeps them. `major` is the step between printed labels and `minor` the step
 of the finest gridline; `label` keeps the printed string. Completeness is the
-object's `completeness` column: a plotted line or points make a chart
+object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
 a one-axis chart with marked points (open or closed) and arrows. `measurable`
@@ -259,8 +263,27 @@ perpendicular strokes, numeric labels fitted to an arithmetic (or log)
 progression by position, captions ("quantity / unit", or a title over a unit),
 and a uniform grid that agrees with the ticks. Any failed rule gives no chart.
 Labels link by `element_key` (`tick_label`, `axis_caption`, else `label`).
-Source position 0 is the figure, position 1 the plot rectangle. Series need an
-AI or a person at first.
+Source position 0 is the figure, position 1 the plot rectangle, and position
+2 onwards each series' marks, in series order.
+Written series come from `webui/whiskers/chart-series.js` (`chart_series`):
+ink inside the plot that the axes did not use, read through the printed
+ticks. Pairs of short crossing strokes are `cross` or `plus` markers and small
+closed round paths `circle` (stroked) or `dot` (filled); three or more of one
+style make a `points` series. Open strokes inside the plot make `line` series,
+or `curve` when drawn with Béziers or as a dense polyline (sampled, at most
+about 120 points). Values are rounded to a tenth of the finest gridline step
+(three significant figures on log axes). Not data: axes, ticks, recognised and
+unrecognised gridlines (three or more full-span strokes), arrowheads at axis
+ends, white label masks, dashed lines, and leader lines (one straight stroke
+from beside a loose label, or ending at a written_artwork leader anchor; the
+label stays a plain label, as it may name a point). A label names a series only
+when two or more lines are drawn and it sits at the end of exactly one. An
+empty grid gives no series. A raster image over the plot, marker glyphs (text
+"×", "+"), more than six open lines, or any other ink left over gives an
+`unrepresented` entry instead of a guess, and keeps the chart `partial`. A
+chart is `complete` only when every mark is read, both axes are captioned,
+every label is linked and any printed grid is recorded. AI and human series
+are later.
 
 **Circuits: netlist.** Format `netlist.electric`:
 ```json
@@ -506,10 +529,11 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
 | `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
 | `chart` axes, written | `written_chart` (depends on `written_artwork`; MCQ charts follow with the next MCQ bump) |
+| `chart` series, written | `chart_series` (depends on `written_chart`; reads only that component's output and the page paths) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
 | wording-cue intent | a new `intent_cues` component depending on layout and notation; it is separate because its rules are board- and language-specific, which the generalisation standard says to keep in named data |
-| `netlist.*`, `flow_graph`, `chart` series | new components (`circuit_reading`, `diagram_graphs`) when built, each depending on `figure_capture` and its pipeline's artwork |
+| `netlist.*`, `flow_graph` | new components (`circuit_reading`, `diagram_graphs`) when built, each depending on `figure_capture` and its pipeline's artwork |
 
 Adding a component to a pipeline changes `componentSnapshot`, so every run
 becomes non-current and maintenance re-extracts the library in the background,
@@ -589,6 +613,7 @@ of interpretation heads. **Decided (D2):**
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
 | Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
+| Sheet music (later) | MusicXML stored (MEI as an alternative); render with Verovio or OpenSheetMusicDisplay, abcjs for short excerpts | Verovio LGPL-3.0; OSMD BSD-3-Clause; abcjs MIT | confirm terms and bundle size at adoption; playback is a possible extra |
 | Print export (optional) | chemfig, CircuiTikZ | LPPL | generated output only, never stored |
 
 Every addition must be checked for licence and static delivery before adoption,
@@ -618,12 +643,14 @@ native output, so the two must coexist.
   (`webui/native/chart.js`, `chartObject`). In Native, a chart is drawn from its
   object in the paper's page points: gridlines at the recorded spacing and
   widths, axes, ticks, printed tick labels and "quantity / unit" captions (unit
-  typeset by MathJax). Charts are all `partial` today because the plotted series
-  is not read yet, so the figure's picture is laid underneath, clipped to the plot
-  area and placed at the block's source region (same page coordinates), with a
-  muted "Plotted data from the paper." note. Blocks without a renderable chart
-  stay Paper. When the series is read, the underlay goes and `complete` charts
-  need no note.
+  typeset by MathJax), and the read series: markers in their printed style and
+  size, lines and curves at their printed width. A `partial` chart has marks
+  that were not read, so the figure's picture is laid underneath, clipped to the
+  plot area and placed at the block's source region (same page coordinates),
+  with a muted "Plotted data from the paper." note; read series are drawn over
+  it, so a misplaced point shows. A `complete` chart is drawn from its object
+  alone, with no picture and no note. Blocks without a renderable chart stay
+  Paper.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -881,6 +908,14 @@ this list says what is done and what comes next.
 - **Stage 5 renderer:** native charts (axes, grid, ticks, captions) with the
   paper picture underneath for plotted data; Paper | Native switch on questions
   with a native chart.
+- **Stage 5 plotted series (written), done (2026-12-20):** `chart_series` v1
+  (depends on `written_chart`) reads point markers, lines and curves into data
+  coordinates (§5); empty grids stay empty, and unreadable marks become an
+  `unrepresented` note. The serialiser gives each series its evidence box and
+  lists unread series under `unrepresented`; the renderer draws the series and
+  drops the picture for `complete` charts. Adding the component re-extracts the
+  written library once. Checked with `tools/whiskers.mjs extract` on six
+  written papers; not yet seen in a browser.
 
 **Next, in order:**
 1. **Stage 2 remainder:** label → element keys is done for written charts
@@ -894,12 +929,16 @@ this list says what is done and what comes next.
    can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is
    done; its validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
+   Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), legends
+   and keys, bars and histograms, marker glyphs, series on charts whose axes
+   are not read, AI and human series (with the paste/review screen), and a
+   browser check of the Native series drawing.
 6. **Language support (paper content, added 2026-12-20).** IB papers come in
    `ENG`, `SPA` and `FRE` (schema/ib-groundwork.md: "English first, others
    held"); `intent_cues` data is already keyed `<board>/<lang>` with only `en`.
    - **Identity:** a document language (from the IB filename code or the cover),
-     stored with the document and passed to every language-specific component.
-     Today nothing records it; adding it is a schema decision.
+     stored on the document row as decided in D5 (§12) and passed to every
+     language-specific component. The schema change lands when this item is built.
    - **Extraction:** per-language named data, never inline rules. Wording cues
      (`intent_cues`, command words), figure and table references ("Fig.",
      "Figure", "Tableau", "Tabla"), answer prompts and units beside answer
@@ -951,7 +990,7 @@ this list says what is done and what comes next.
    native chart renderer in paper house style; number lines; flowcharts and food
    webs; logic circuits; electrical netlists, inline symbols and the own SVG
    symbol set; probability trees and Venn diagrams; molecules and reactions with
-   RDKit.js; ray, force and geometry diagrams.
+   RDKit.js; ray, force and geometry diagrams; sheet music (§5.1 rank 14).
 6. **Style-training export** (§10.1), once a few formats have complete objects
    and checked renderers.
 
@@ -967,6 +1006,7 @@ this list says what is done and what comes next.
 - **D3. Paper is the default everywhere.** Native becomes the default one format
   at a time, only after its drawings have been checked against the paper (§8.3).
 - **D4. Missing AI provenance (2026-12-20).** When an AI response gives no model or prompt hash, projection stores `unknown`, the date it was received, and the last model identified for that producer, rather than relaxing the `derivation_run` CHECK. Projection into the bank is built together with the paste/review screen, not before.
+- **D5. Document language (2026-12-20).** A nullable BCP 47 `language` on the document row, with `language_source` (`filename`, `cover` or `manual`). NULL means unknown. Language versions of the same question are linked later through a table of their own.
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and

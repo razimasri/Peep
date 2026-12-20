@@ -1,6 +1,7 @@
 import { registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
+import { chartSeries } from "./chart-series.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -213,16 +214,20 @@ export async function reconstructDocument(
         for (const part of parts)
           for (const block of part.blocks.get(number) ?? [])
             if (["graph", "figure"].includes(block.kind)) {
+              const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
               const chart = chartOfBlock(
                 block,
                 number,
-                (part.blocks.get(number) ?? []).filter((other) => other.owner === block),
+                owned,
                 part.text_overrides,
                 lines,
                 paths,
                 excluded,
               );
-              if (chart) block.chart = chart;
+              // Plotted series (chart_series), read through the axes found.
+              if (chart)
+                block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
+                  page.evidence.images) ?? chart;
             }
         for (const part of parts) {
           layouts.push({

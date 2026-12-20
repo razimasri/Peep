@@ -637,8 +637,11 @@ function appendNativeChart(block, parent, image, sequence) {
     if (sequence !== renderSequence) return;
     const svg = url && renderChart(object, { picture: url, region: block.regions[0] });
     if (!svg) { note.textContent = "Figure unavailable. See the original PDF."; return; }
+    // A complete chart is drawn from its object alone; otherwise the unread
+    // marks come from the paper picture underneath.
     note.textContent = "Plotted data from the paper.";
-    figure.replaceChildren(svg, note);
+    if (object.completeness === "complete") figure.replaceChildren(svg);
+    else figure.replaceChildren(svg, note);
     applyPreviewFont();
   }).catch(() => { note.textContent = "Figure unavailable. See the original PDF."; });
   return true;

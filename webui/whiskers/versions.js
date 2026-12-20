@@ -19,6 +19,8 @@ export const components = Object.freeze({
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Numeric chart axes of written graphs (native chart).
   written_chart: { version: 1, dependencies: ["written_artwork"] },
+  // Plotted points, lines and curves read through those axes.
+  chart_series: { version: 1, dependencies: ["written_chart"] },
   written_artwork: {
     version: 6,
     dependencies: ["written_notation", "figure_capture"],
@@ -32,7 +34,7 @@ export const validators = Object.freeze({
 });
 const pipelines = {
   mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
-  written: ["written_artwork", "written_typography", "intent_cues", "written_chart"],
+  written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
 };
