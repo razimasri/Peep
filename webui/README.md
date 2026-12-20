@@ -493,7 +493,16 @@ available. The document list is a secondary view using the same filters.
 
 ### Activity and import as a tree
 
-Planned. The import dialog and Activity summarise counts and a flat list of
+Prioritising exists in a minimal form: Activity lists the folders of files still
+waiting, each with a Prioritise button, and shows prioritised folders with Clear.
+Priority is a list of `import/` path prefixes in browser storage
+(`peep-import-priority:<library id>`, helpers in `intake-order.js`). Prioritised
+files are discovered first (`importEntries`), checked first, and ordered first in
+each import batch, including batches already waiting; the next document picked
+honours a change. It never cancels the current document, never changes
+identification or what is published, and publication stays one at a time.
+Maintenance already yields to any import work, so prioritised imports go ahead of
+it too. The tree below is still planned. The import dialog and Activity summarise counts and a flat list of
 recent documents, which hides where work is in a large `import/` folder.
 
 - Show `import/` as a collapsible folder tree mirroring the copied hierarchy.
@@ -502,11 +511,5 @@ recent documents, which hides where work is in a large `import/` folder.
   with their state, failure and result links. Build it from the existing
   IndexedDB intake queue and SQLite results, paged or lazily expanded so large
   folders never load whole.
-- Let the user prioritise a folder (or file) from the tree: its pending files
-  move ahead of the default newest-first order in `intake-order.js`, without
-  cancelling the current document or serialised publication. Priority is a
-  scheduling hint kept in browser storage beside the queue; it never changes
-  identification or what is published. Allow clearing it, and show the
-  prioritised folders in Activity.
 - Activity uses the same tree for current and upcoming work, so the user can
   see which folder is being processed and what comes next.

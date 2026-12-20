@@ -12,3 +12,39 @@ export function intakeYear(entry) {
 export function newestFirst(a, b) {
   return intakeYear(b) - intakeYear(a) || (a.path ?? a.file?.name ?? '').localeCompare(b.path ?? b.file?.name ?? '');
 }
+
+// Priority is a scheduling hint only: import/-relative path prefixes (folders or
+// files), most recently prioritised first, kept in browser storage per library.
+// It never changes identification or what is published.
+const priorityKey = (id) => "peep-import-priority:" + id;
+let priorityVersion = 0;
+export const priorityChanges = () => priorityVersion;
+
+export function readPriority(id) {
+  try {
+    const list = JSON.parse(localStorage.getItem(priorityKey(id)));
+    return Array.isArray(list) ? list.filter(path => typeof path === "string") : [];
+  } catch { return []; }
+}
+
+function writePriority(id, list) {
+  try { localStorage.setItem(priorityKey(id), JSON.stringify(list)); } catch { /* storage unavailable: the hint is dropped */ }
+  priorityVersion++;
+}
+
+export const addPriority = (id, path) => writePriority(id, [path, ...readPriority(id).filter(other => other !== path)]);
+export const removePriority = (id, path) => writePriority(id, readPriority(id).filter(other => other !== path));
+export const clearPriority = (id) => writePriority(id, []);
+
+export const underPath = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
+
+// Prioritised entries first (latest choice first), then the default order.
+export function prioritisedOrder(list) {
+  if (!list.length) return newestFirst;
+  const rank = (entry) => {
+    const path = entry.path ?? entry.file?.name ?? "";
+    const index = list.findIndex(prefix => underPath(path, prefix));
+    return index < 0 ? list.length : index;
+  };
+  return (a, b) => rank(a) - rank(b) || newestFirst(a, b);
+}
