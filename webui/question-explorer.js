@@ -2,7 +2,7 @@
 import { createFilterBar } from "./question-filter-bar.js";
 import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
 import { busy } from "./busy.js";
-import { button, element, paperLabel } from "./ui.js";
+import { button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
 const $ = (id) => document.getElementById(id);
@@ -200,7 +200,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     const snippet = question.snippet || "Preview text unavailable";
     if (compact) {
       // One line: the excerpt gives way first, then the paper reference.
-      row.append(element("strong", "Q" + question.label), source);
+      row.append(typeSlot(question.assessment), element("strong", "Q" + question.label), source);
       if (question.marks != null) {
         const marks = element("span", String(question.marks), "result-marks");
         marks.append(element("span", marksLabel(question.marks), "visually-hidden"));
@@ -209,7 +209,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
       row.append(element("span", snippet, "result-snippet"));
     } else {
       const heading = element("div", "", "result-heading");
-      heading.append(element("strong", "Question " + question.label), source);
+      heading.append(typeSlot(question.assessment), element("strong", "Question " + question.label), source);
       if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
       row.append(heading, element("p", snippet, "result-snippet"));
     }

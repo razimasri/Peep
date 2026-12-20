@@ -4,6 +4,7 @@
 // edits them. Filters defaults to the question filters.
 import { FILTERS, countOptions, isActive } from "./question-filters.js";
 import { button, element } from "./ui.js";
+import { icon } from "./icons.js";
 
 const boolean = (filter) => filter.order?.[0] === "yes";
 
@@ -130,6 +131,12 @@ export function createFilterBar(container, { active, change, domains, base, filt
         option.classList.toggle("filter-option-empty", !note && !found.get(key));
         option.append(box, element("span", label, "filter-option-label"), element("span", count(key), "filter-count"));
         fieldset.append(option);
+        // A definition with icon(key) names a registry icon (icons.js) for each option.
+        if (filter.icon) {
+          const mark = icon(filter.icon(key));
+          mark.classList.add("icon-lead");
+          option.querySelector(".filter-option-label").prepend(mark);
+        }
         first ??= box;
       }
     } else {

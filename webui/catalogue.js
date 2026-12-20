@@ -1,6 +1,7 @@
 import { createFilterBar } from './question-filter-bar.js';
 import { busy } from './busy.js';
-import { button, diagnosticDetails, documentTypes, element, extractionRecordDetails, sessionLabel } from './ui.js';
+import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, sessionLabel, typeSlot } from './ui.js';
+import { icon, icons } from './icons.js';
 
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
@@ -80,7 +81,7 @@ export function coverageRows(documents, identities = new Set(), assessments = ne
 const FILTERS = [
   { id: 'syllabus', name: 'Syllabus', group: 'Scope', kind: 'set' },
   { id: 'year', name: 'Year', group: 'Scope', kind: 'set', single: true },
-  { id: 'type', name: 'Type', group: 'Documents', kind: 'set' },
+  { id: 'type', name: 'Type', group: 'Documents', kind: 'set', icon: kind => kind },
   { id: 'status', name: 'Status', group: 'Documents', kind: 'set', single: true },
 ];
 const statusOptions = new Map([
@@ -98,6 +99,12 @@ function scopeLabels(p) {
     year ?? (edition || (syllabus ? 'Syllabus-wide' : 'Unknown year')), session ? sessionLabel(board, session) : (syllabus ? 'Shared / unspecified session' : 'Unknown session'),
     component ? `${component}${variant ? ` · variant ${variant}` : ''}` : (syllabus ? 'Shared resources' : 'Unknown component')];
 }
+
+// A document kind or assessment type icon leading its text label.
+const lead = name => { const node = icon(name); node.classList.add('icon-lead'); return node; };
+// A question-paper source's recorded type; a paper without a recorded format has none.
+const paperType = source => assessmentType(source.formats?.length ? source.formats : [null]);
+const agreed = values => new Set(values).size === 1 ? values[0] : null;
 
 const compactStates = [
   ['failed', '!'], ['missing', '−'], ['review', '!'], ['duplicated', '≡'],
@@ -172,7 +179,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
       const sharedRows = matches.filter(r => !r.placement[4] && r.cells.has(kind));
       if (!paperRows.length && !sharedRows.length) continue;
       const group = element('section', '', 'coverage-role');
-      group.append(element('h3', kinds.get(kind)));
+      const roleHeading = element('h3', kinds.get(kind)); roleHeading.prepend(lead(kind)); group.append(roleHeading);
       if (datedPaperRows.length) {
         const years = [...new Set(corpus.filter(r => r.placement[2] != null && r.placement[3]).map(r => r.placement[2]))].sort((a, b) => a - b);
         const sessions = new Map(years.map(year => [year, [...new Set(corpus.filter(r => r.placement[2] === year && r.placement[3]).map(r => r.placement[3]))]
@@ -195,9 +202,16 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
           .sort((a, b) => a.join('/').localeCompare(b.join('/'), undefined, {numeric: true}));
         const byPlacement = new Map(corpus.filter(r => r.placement[4]).map(r => [JSON.stringify(r.placement.slice(2, 6)), r]));
         const matched = new Set(matches.map(r => r.key));
+        // A component's type shows only when every question paper in its row records the same one.
+        const types = new Map(papers.map(([component, variant]) => {
+          const sources = corpus.filter(r => r.placement[4] === component && r.placement[5] === variant).flatMap(r => r.cells.get('question_paper') ?? []);
+          return [`${component}/${variant}`, agreed(sources.map(paperType))];
+        }));
+        const typed = [...types.values()].some(Boolean);
         for (const [component, variant] of papers) {
           const tr = element('tr'), th = element('th', `${component}${variant ?? ''}`);
           th.scope = 'row'; th.title = `Component ${component}${variant ? ` · variant ${variant}` : ''}`; tr.append(th);
+          if (typed) th.prepend(typeSlot(types.get(`${component}/${variant}`)));
           for (const year of years) sessions.get(year).forEach((session, i) => {
             const td = element('td', '', !i ? 'year-start' : '');
             const known = byPlacement.get(JSON.stringify([year, session, component, variant]));
@@ -262,6 +276,19 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     swatch.setAttribute('aria-hidden', 'true');
     entry.append(swatch, badge(state), element('span', statusDescriptions[state])); legend.append(entry);
   }
+  // The icon vocabulary, generated from the registry so new entries appear here.
+  const unlisted = Object.keys(documentTypes).filter(kind => !Object.hasOwn(icons, kind)).map(kind => documentTypes[kind]);
+  for (const [group, title] of [['document', 'Documents'], ['assessment', 'Assessment types'], ['interface', 'Interface'], ['status', 'Processing']]) {
+    const list = element('ul');
+    for (const [name, entry] of Object.entries(icons)) {
+      if (entry.group !== group) continue;
+      const item = element('li', entry.label); item.prepend(lead(name));
+      if (group === 'assessment' && !recordedAssessments.has(name)) item.append(element('span', ' · not yet recorded', 'muted'));
+      if (name === 'unknown' && unlisted.length) item.append(element('span', ` · also ${unlisted.join(', ')}`, 'muted'));
+      list.append(item);
+    }
+    const key = element('section', '', 'icon-key'); key.append(element('h3', title), list); legend.append(key);
+  }
   function markSelection() {
     for (const cell of document.querySelectorAll('.coverage-cell')) cell.setAttribute('aria-pressed',
       String(selection?.key === cell.dataset.scope && selection?.kind === cell.dataset.kind));
@@ -287,6 +314,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const panel = $('catalogue-inspector');
     panel.hidden = false;
     const heading = element('h2', `${scopeLabels(row.placement).join(' / ')} · ${documentTypes[kind] ?? kind}`);
+    heading.prepend(lead(kind));
     heading.tabIndex = -1;
     const header = element('header', '', 'panel-header');
     header.append(heading, button('Close inspector', () => {
@@ -323,6 +351,12 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     for (const source of sources) {
       const article = element('section', '', 'catalogue-document');
       article.append(element('h3', source.name));
+      if (source.kind === 'question_paper') {
+        const type = paperType(source);
+        const line = element('p', type ? `Assessment type: ${icons[type].label}` : 'Assessment type not recorded.', type ? 'catalogue-type' : 'muted');
+        if (type) line.prepend(lead(type));
+        article.append(line);
+      }
       for (const state of documentStates(source, assessments.get(source.id))) article.append(badge(state));
       if (row.states.get(kind)?.includes('duplicated') && !documentStates(source, assessments.get(source.id)).includes('duplicated')) article.append(badge('duplicated'));
       article.append(sourceControl(source));
@@ -430,7 +464,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const links = element('div', '', 'actions');
     for (const other of [row, ...related]) for (const [role, docs] of other.cells) {
       if (other === row && role === kind) continue;
-      links.append(button(`${scopeLabels(other.placement).slice(1).join(' / ')} · ${documentTypes[role] ?? role} (${docs.length})`, () => inspect(other, role)));
+      const link = button(`${scopeLabels(other.placement).slice(1).join(' / ')} · ${documentTypes[role] ?? role} (${docs.length})`, () => inspect(other, role));
+      link.prepend(lead(role)); links.append(link);
     }
     if (links.children.length) panel.append(element('h3', 'Associated resources'), links);
     markSelection();
@@ -579,7 +614,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       for (const state of documentStates(source, assessments.get(source.id))) status.append(badge(state));
       if (!documentStates(source, assessments.get(source.id)).includes('duplicated') && rows.some(r => r.cells.get(source.kind)?.includes(source) && r.states.get(source.kind)?.includes('duplicated'))) status.append(badge('duplicated'));
       const original = element('td'); original.append(sourceControl(source));
-      tr.append(name, element('td', kinds.get(source.kind)), status, original); return tr;
+      const type = element('td', kinds.get(source.kind)); type.prepend(lead(source.kind));
+      tr.append(name, type, status, original); return tr;
     }));
     if (selection) {
       const { key, kind, documents } = selection;

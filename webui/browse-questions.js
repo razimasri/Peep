@@ -1,5 +1,5 @@
 ﻿import { questionMarks } from "./question-summary.js";
-import { paperKey, seriesKey } from "./ui.js";
+import { assessmentType, paperKey, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 
 function rows(database, sql, params = []) {
@@ -33,14 +33,15 @@ export function readBank(database, scope) {
   }
   const within = (column, keyword = "WHERE", list = docs) => scope ? ` ${keyword} ${column} IN (${list})` : "";
   const identities = new Map();
-  for (const [id, board, code, title, year, series, component, variant, qualification] of rows(database, `
-    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification
+  for (const [id, board, code, title, year, series, component, variant, qualification, format] of rows(database, `
+    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key
     FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+    LEFT JOIN assessment_format a ON a.id = pe.assessment_format_id
     ${within("pe.paper_id", "WHERE", labelled)}
     ORDER BY pe.paper_id, s.code
   `)) {
     if (!identities.has(id)) identities.set(id, []);
-    identities.get(id).push({ paper: [board, code, year, series, component, variant], title, qualification });
+    identities.get(id).push({ paper: [board, code, year, series, component, variant], title, qualification, format });
   }
 
   const documents = new Map(rows(database, `
@@ -48,7 +49,7 @@ export function readBank(database, scope) {
     FROM document d JOIN local_file f ON f.id = d.file_id${within("d.id")}
   `).map(([id, kind, name, sha256, size, path, media_type, metadata]) => [id, {
     id, kind, name, sha256, size, path, media_type, identification: JSON.parse(metadata),
-    origins: [], papers: [], series: [], placements: [], saved: true,
+    origins: [], papers: [], series: [], placements: [], formats: [], saved: true,
   }]));
   const paperOriginals = new Map();
   for (const [paper, document] of rows(database, `SELECT paper_id, document_id FROM paper_document${within("document_id")} ORDER BY document_id`)) {
@@ -56,6 +57,7 @@ export function readBank(database, scope) {
     if (source) {
       source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
       source.placements.push(...(identities.get(paper) ?? []).map(({ paper }) => paper));
+      source.formats.push(...(identities.get(paper) ?? []).map(({ format }) => format));
     }
     if (source?.kind === "question_paper" && !paperOriginals.has(paper)) paperOriginals.set(paper, source.sha256);
   }
@@ -216,6 +218,9 @@ export function readBank(database, scope) {
     question.marks = questionMarks(top);
     question.partCount = top.reduce((sum, part) => sum + leaves(part), 0);
     question.flags |= (content?.flags ?? 0) | (top.some(choices) ? FLAGS.choices : 0);
+    // Recorded options or a recorded paper format; otherwise no type is shown.
+    question.assessment = question.flags & FLAGS.choices ? "multiple-choice"
+      : assessmentType(question.entries.map(({ format }) => format));
   }
   mark("parts and sections");
   // A paper with right-to-left script in its stored question text, by the test
