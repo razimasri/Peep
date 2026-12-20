@@ -29,6 +29,9 @@ export async function inspectOriginal(root, path, sha256, existingSource) {
     return "requires_copy";
   }
   const file = await readFileSnapshot(() => handle.getFile(), "repository file " + path);
+  // publish creates the file before it can write. An interrupted save leaves it
+  // empty; that placeholder is not another document, and publish fills it.
+  if (!file.size && !existingSource) return "requires_copy";
   if (await digest(file) !== sha256) throw new Error("Repository collision: " + path);
   return "verified";
 }

@@ -184,6 +184,9 @@ has no classification evidence.
    A disposable IndexedDB queue remembers checks and failures by path, size and
    modification time, so unchanged files are not re-identified. SQLite and
    verified originals determine what was published.
+   If the extraction worker itself cannot start (Peep is no longer being served,
+   or a module fails to load), the scan stops without marking any file and
+   retries on the folder-check backoff; such a fault is never a file's verdict.
 4. The import dialog summarises the folder rather than listing it:
    **Imported**, **Importing**, **Needs attention** (failed or unreadable files,
    several copies of one paper), **Already in library** and **Not importable yet**

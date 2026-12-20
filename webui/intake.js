@@ -51,6 +51,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let streaming = false;
   const checkBatchSize = 16;
   let interrupted = false;
+  // The extraction worker could not start (Peep not being served, a module that
+  // does not load). That says nothing about a document: stop the scan without
+  // recording verdicts, and let the folder check retry on its backoff.
+  let hostFault;
+  const workerLoadMessage = "Extraction worker failed to load.";
+  function stopForHostFault(error) {
+    hostFault ??= error;
+    interrupted = true;
+  }
   let active;
   let preferredScheme;
   let pendingCopy;
@@ -432,6 +441,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     let checkErrors = false;
     options = { router_path: $("router-path").value };
     interrupted = false;
+    hostFault = undefined;
     restored = identified = checkFailures = omitted = completed = 0;
     total = eligible.length;
     backgroundReview = background;
@@ -454,6 +464,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
               delete item.record.failure;
               delete item.record.failureEngine;
             }
+            // Earlier builds stored a worker that failed to load as this file's verdict.
+            if (item.record.error?.startsWith(workerLoadMessage)) delete item.record.error;
           }
           let cached = inspections.get(cacheKey) ?? (item.record?.classification ? item.record : null);
           if (cached?.classification) restored++;
@@ -468,6 +480,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           item.sha256 = item.classification.sha256;
           item.origins ??= [{ source_path: item.path, original_filename: item.file.name, identification: item.classification }];
         } catch (error) {
+          if (error.name === "WorkerLoadError") { stopForHostFault(error); return; }
           checkErrors = true;
           if (!interrupted) {
             checkFailures++;
@@ -586,7 +599,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       streaming = false;
       if (interrupted) {
         fingerprint = undefined;
-        reportCheck(reopenRequired ? "Reopen the library before continuing." : "Paused. Resume activity to continue importing.");
+        reportCheck(reopenRequired ? "Reopen the library before continuing."
+          : hostFault ? `${hostFault.message} No file was marked. Check that Peep is still being served; the import will retry automatically.`
+          : "Paused. Resume activity to continue importing.");
+        if (hostFault && !reopenRequired) {
+          failures++;
+          $("retry-review").hidden = false;
+        }
+        hostFault = undefined;
       }
       setWorking(undefined);
       renderReview();
@@ -844,6 +864,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!incremental) for (const extractor of extractors) extractor.cancel();
     }
     if (reopenRequired) $("job-announcement").textContent = "Import stopped. Reopen the library before continuing.";
+    else if (hostFault && !checking) {
+      // Outside a scan nothing else reports it; the next folder check retries.
+      $("job-announcement").textContent = `${hostFault.message} The remaining files are still in the import folder.`;
+      hostFault = undefined;
+    }
     else if (!interrupted && (!checking || finalChunk)) $("job-announcement").textContent = "Import finished. Results are available in Activity.";
     $("save-status").textContent = interrupted && !reopenRequired ? "Import paused"
       : failed || needsReview || reopenRequired ? "Import needs attention" : checking && !finalChunk ? "Import in progress" : "Import complete";
@@ -891,6 +916,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         } else if (error.name === "AppendHeld") {
           job.state = "held";
           job.message = error.message;
+        } else if (error.name === "WorkerLoadError") {
+          // Not this paper's failure: it stays in the import folder for the retry.
+          stopForHostFault(error);
         } else if (skipping) {
           job.state = "skipped";
           job.message = "You skipped this file. It is still in the import folder.";
