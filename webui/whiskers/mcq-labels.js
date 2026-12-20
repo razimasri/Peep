@@ -7,7 +7,7 @@ const normalize = (line) =>
     .trim();
 export function leaderOwner(box, figures, paths) {
   const height = box[3] - box[1],
-    owners = new Set();
+    owners = new Map();
   for (const path of paths) {
     if (!["s", "fs"].includes(path.type)) continue;
     for (const [operator, a, b] of path.items) {
@@ -40,15 +40,18 @@ export function leaderOwner(box, figures, paths) {
             inside[1] <= figure.box[3] &&
             !within(figure.box, box)
           )
-            owners.add(figure);
+            owners.set(figure, owners.get(figure) ?? inside);
       }
     }
   }
-  return owners.size === 1 ? [...owners][0] : null;
+  // The leader's end inside the figure is where the label points at it.
+  return owners.size === 1
+    ? { figure: [...owners.keys()][0], point: [...owners.values()][0] }
+    : null;
 }
 export function arrowheadOwner(box, figures, paths) {
   const height = box[3] - box[1],
-    owners = new Set();
+    owners = new Map();
   for (const path of paths) {
     if (
       path.type !== "f" ||
@@ -104,10 +107,12 @@ export function arrowheadOwner(box, figures, paths) {
         figure.box[1] <= at[1] &&
         at[1] <= figure.box[3]
       )
-        owners.add(figure);
+        owners.set(figure, owners.get(figure) ?? at);
     }
   }
-  return owners.size === 1 ? [...owners][0] : null;
+  return owners.size === 1
+    ? { figure: [...owners.keys()][0], point: [...owners.values()][0] }
+    : null;
 }
 function leftAxisCaption(graph, layout, lines, labels) {
   // Tick numbers may overhang the axis by a point; their centre is left of it.

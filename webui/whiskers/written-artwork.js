@@ -8,6 +8,8 @@ import {
   linkScaleNotes,
 } from "./geometry.js";
 import { ownedAt, figureWindows } from "./written-tables.js";
+import { isPromptText } from "./written-layout.js";
+import { unitOnly } from "./quantities.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
   Math.max(a[1] - b[3], b[1] - a[3], 0),
@@ -329,17 +331,15 @@ export function placeArtwork(
     graphics.get(part).push([box, null]);
     if (
       path.paint === "stroke" &&
-      path.segments.length === 2 &&
+      path.segments.length >= 2 &&
       path.segments[0][0] === "M" &&
-      path.segments[1][0] === "L"
+      path.segments.slice(1).every((segment) => segment[0] === "L")
     ) {
-      leaders
-        .get(part)
-        .push(
-          path.segments.map((segment) =>
-            transformPoint(segment.slice(1), path.matrix),
-          ),
-        );
+      // An open polyline leads from its first point to its last.
+      const points = path.segments.map((segment) =>
+        transformPoint(segment.slice(1), path.matrix),
+      );
+      leaders.get(part).push([points[0], points.at(-1)]);
     }
   }
   const images = evidence.images
@@ -362,9 +362,26 @@ export function placeArtwork(
       box[3] <= 788 &&
       (margin === null || box[2] < margin)
     ) {
-      part.blocks
-        .get(page)
-        .push(newBlock("response_space", box, { response_shape: "dotted" }));
+      const blocks = part.blocks.get(page),
+        space = newBlock("response_space", box, { response_shape: "dotted" }),
+        y = centre(box)[1],
+        row = blocks.filter(
+          (block) =>
+            block.kind === "text" && block.box[1] <= y && y <= block.box[3],
+        ),
+        text = (block) => (part.text_overrides.get(block) ?? "").trim(),
+        // The nearest text on the row, before the space and after it.
+        before = row
+          .filter((block) => block.box[2] <= box[0] + 1)
+          .sort((a, b) => b.box[2] - a.box[2])[0],
+        after = row
+          .filter((block) => block.box[0] >= box[2] - 1)
+          .sort((a, b) => a.box[0] - b.box[0])[0];
+      // As for a typed answer line: "w = ....... cm".
+      if (before && isPromptText(text(before))) space.prompt = text(before);
+      const unit = after && unitOnly(text(after));
+      if (unit) space.unit = unit;
+      blocks.push(space);
       for (const [index] of run) answerTiles.add(index);
     }
   }
@@ -468,6 +485,7 @@ export function placeArtwork(
         area,
         panels.map(([, image]) => image),
         kind,
+        kind === "figure" ? leaders.get(part) : [],
       );
       for (const blank of blanks) blank.owner = owner;
     }
@@ -534,6 +552,7 @@ export function placeArtwork(
             area,
             panels.map(([, image]) => image),
             "figure",
+            leaders.get(part),
           );
           for (const component of [...blanks, ...labels])
             component.owner = owner;

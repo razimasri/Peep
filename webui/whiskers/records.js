@@ -44,7 +44,10 @@ const RESPONSE_FORMS = { dotted: "line", box: "box" };
 // after it (side 1).
 function beside(blocks, space, side) {
   const line = space.lines?.[0];
-  const near = blocks.filter((block) => block.kind === "text" && block.lines?.includes(line) &&
+  // A space drawn as artwork has no line: match the row by vertical overlap.
+  const y = (space.box[1] + space.box[3]) / 2;
+  const near = blocks.filter((block) => block.kind === "text" &&
+    (line === undefined ? block.box[1] <= y && y <= block.box[3] : block.lines?.includes(line)) &&
     (side < 0 ? block.box[2] <= space.box[0] + 1 : block.box[0] >= space.box[2] - 1));
   near.sort((a, b) => side < 0 ? b.box[2] - a.box[2] : a.box[0] - b.box[0]);
   return near[0] ?? null;

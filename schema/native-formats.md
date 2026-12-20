@@ -794,7 +794,12 @@ this list says what is done and what comes next.
     written layout found one.
 
   `readQuestion` returns them as `block.native`; the serialiser emits them.
-  Components: `written_layout` 13, `written_artwork` 5, `mcq_layout` 18.
+  Labels are anchored from MCQ leader lines and arrowheads (`leaderOwner`,
+  `arrowheadOwner` return the point) and from open-polyline leaders in every
+  written figure group, windows and "complete the diagram" included. Raster
+  answer lines take a prompt and unit from the text on their row.
+  Components: `written_layout` 13, `written_artwork` 6, `mcq_layout` 19. The
+  MCQ anchor and raster prompt/unit paths are not yet seen on a benchmark paper.
 - **D1, done** (commit `898ba3d`): LLM, AI-document, human, approved and manual
   revisions, the bases LLM work read and the bases of human corrections are kept
   by pruning and never hold re-extraction. Annotations and approved scheme
@@ -803,10 +808,8 @@ this list says what is done and what comes next.
   Human, and tints the alternatives by age.
 
 **Next, in order:**
-1. **Stage 2 remainder:** leader anchors in the MCQ layout (`leaderOwner` knows
-   the point but does not return it) and in the written figure groups that are
-   not given leader lines; label → element keys once a figure format has
-   elements; prompts and units for raster answer lines (`written_artwork`).
+1. **Stage 2 remainder:** label → element keys once a figure format has
+   elements (with stage 5).
 2. **Paper | Native switch**, once a first native figure renderer exists.
 3. **Stage 3:** validators, `intent_cues`, debugger format picker, report v6.
 4. **Stage 4 remainder:** human hints as diffs over their base in the Human

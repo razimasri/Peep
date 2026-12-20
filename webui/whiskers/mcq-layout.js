@@ -292,6 +292,7 @@ export function questionLayout(
         text.length <= 45 &&
         !text.endsWith("?"),
     );
+    let anchor = null;
     let owner =
       candidates.sort(
         (a, b) =>
@@ -315,12 +316,13 @@ export function questionLayout(
       );
       if (
         target &&
-        (Math.max(previousStem.box[2], box[2]) <= target.box[0] ||
-          Math.min(previousStem.box[0], box[0]) >= target.box[2])
+        (Math.max(previousStem.box[2], box[2]) <= target.figure.box[0] ||
+          Math.min(previousStem.box[0], box[0]) >= target.figure.box[2])
       ) {
         previousStem.box = union([previousStem.box, box]);
         previousStem.lines.push(number);
-        previousStem.owner = target;
+        previousStem.owner = target.figure;
+        previousStem.leader_anchor = target.point;
         previousStem = null;
         continue;
       }
@@ -336,9 +338,11 @@ export function questionLayout(
       !/[?.:]$/.test(text)
     ) {
       const local = figures.filter((figure) => figure.choice === key);
-      owner =
+      const found =
         leaderOwner(box, local, available) ??
         arrowheadOwner(box, local, available);
+      owner = found?.figure ?? null;
+      anchor = found ? [owner, found.point] : null;
     }
     if (owner && markerLines.has(number) && regular) owner = null;
     // A letter naming part of one labelled diagram belongs to that diagram.
@@ -400,6 +404,8 @@ export function questionLayout(
       continue;
     }
     const block = { kind: "text", box, lines: [number], choice: key, owner };
+    // Only a leader that still decides the owner gives the label an anchor.
+    if (anchor && anchor[0] === owner) block.leader_anchor = anchor[1];
     layout.push(block);
     if (owner === null && !markerLines.has(number)) rowPieces.push(block);
     if (key === null && owner === null) previousStem = block;

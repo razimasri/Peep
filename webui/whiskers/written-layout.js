@@ -370,12 +370,14 @@ function lineBlocks(number, line, text, characters, dotsSource) {
       after = content[index + 1]?.[1] ?? "";
     // Later stages copy blocks, so records.js finds these text blocks again
     // beside the space on its line rather than by reference.
-    if (before.length <= 30 && /[=:]$/.test(before)) space.prompt = before;
+    if (isPromptText(before)) space.prompt = before;
     const unit = unitOnly(after);
     if (unit) space.unit = unit;
   });
   return content;
 }
+// The short text before an answer space that names what to write: "w =".
+export const isPromptText = (text) => text.length <= 30 && /[=:]$/.test(text);
 export class WrittenLayout {
   constructor() {
     this.parts = new Map();
