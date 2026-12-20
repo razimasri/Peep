@@ -1304,3 +1304,24 @@ If an older case regresses, reopen it and preserve the previous expectation
 and evidence. Investigate competing requirements together. Document the source
 evidence and review decision for any intentional change to an expectation.
 Only explicit human review approves a snapshot.
+
+### Displayed equations split into fragments
+
+- **Status:** open (stopgap displayedEquations reverted; root-cause fix pending: row formation before blocks, arrows/bars as row tokens, symbol-font decoding)
+- **Category and first failing stage:** notation; written layout (row grouping)
+- **Source:** Cambridge 8780_w17_qp_3 Q1 (p2), Q6 (p7, p8), Q8(a)(b) (p11), SHA-256 d21cc165…29efd0f9
+- **Symptom:** F = m(v₂ − v₁)/t = 20 800 N became twelve text fragments and a bar
+  figure; chemical equations split at their arrows (text ⇌ halves, or a drawn
+  arrow) into two or three blocks.
+- **General rule:** single-line fragments on one row of their own, indented at least
+  40 pt from the part's prose, with a relation sign (= + → ← ⇌), gaps under eight
+  line heights and no table-like neighbours, are one block. With a drawn bar that
+  has glyphs above and below it, the row is one equation: glyphs over the bar are
+  the numerator, under it the denominator; glyphs taller than 2.2× their size are
+  brackets (unmapped MM symbol fonts), smaller glyphs are scripts. Fragment
+  notation is kept with shifted offsets.
+- **Change (reverted):** `displayedEquations` in `written-math.js`, run after scripts and
+  nuclides in `kernel.js`; written_notation 14 → 15.
+- **Scope checked:** CLI block diff on 8780_w17_qp_3 only: just these five rows changed.
+- **Not verified:** other papers, PDF.js adapter; drawn reaction arrows are not
+  written into the text; Q6's row stays text (no notation role for chemistry rows).
