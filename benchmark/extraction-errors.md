@@ -99,6 +99,8 @@ combined or split objects, maths reassignments, and table or vector candidates
 marked out. The [web UI guide](../webui/README.md) describes the controls.
 Drafts last for the session, so copy or download them before closing.
 
+Reports may also arrive in the library's `database/agent-reports.json` (debugger **Report to agent**); mark each entry `addressed` (with a short `resolution`) or `deferred`.
+
 To act on a `peep-extraction-intent` report:
 
 1. Match `source.sha256` to a local original. If it is missing, say so and stop

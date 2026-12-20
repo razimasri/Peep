@@ -333,7 +333,9 @@ panel has a bug icon that opens the debugger. It loads the original PDF
 regions, run diagnostics and rendered question content, and offers the
 **Extraction corrections** tools described above. In its **Table candidates** and
 **Vector paths** layers, click a candidate to mark it out or back in; copied
-corrections list the ones marked out.
+corrections list the ones marked out. **Report to agent** (beside **Copy for the
+developer**) also saves the report into the library's `database/agent-reports.json`
+for an agent; it is a transient hand-off queue, the correction stays in the library.
 
 **Unidentified symbols** lists glyphs Whiskers left as raw codes in the paper
 (for example ticks from a subset font without names). **Show** points at one in

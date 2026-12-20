@@ -48,7 +48,7 @@ function sessionStore(file, revision) {
     merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
   return stores.get(key);
 }
-export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper" } = {}) {
+export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", reportToAgent = null } = {}) {
   const store = sessionStore(file, revision);
   const roleSetting = roleSets[roleSet] ?? roleSets.question_paper;
   const editable = roleSetting.roles.map(([key]) => key).filter(key => !["part","image","path"].includes(key));
@@ -953,6 +953,21 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
       error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
   });
+  // Development aid: also hands the report to an agent (host writes database/agent-reports.json).
+  const agent = reportToAgent && button("Report to agent", async () => {
+    try {
+      const text = brief(), id = sourceIdentity;
+      await reportToAgent({ key: [id.sha256, revision?.revision ?? "", store.session].join(":"),
+        source: { filename: id.filename, sha256: id.sha256 }, revision: revision?.revision ?? null,
+        report: text, corrections: JSON.parse(payload(false)) });
+      copyStatus.textContent = "Report saved to database/agent-reports.json.";
+    } catch (error) {
+      copyStatus.textContent = "Could not report to the agent: " + error.message;
+    }
+    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
+      error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
+  });
+  if (agent) agent.disabled = true;
   // Kept in the library as the human reading of this paper: evidence of
   // extraction pain points for later extraction. Changes no question revision.
   // Saved with every Copy and when the debugger closes; a later save from the
@@ -967,7 +982,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     return true;
   }
   copy.disabled = true;
-  identity.then(() => { copy.disabled = false; }).catch(() => {
+  identity.then(() => { copy.disabled = false; if (agent) agent.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
   });
   overlay.tools.append(multi, merge, download);
@@ -984,7 +999,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(steps, navigation, undo, copy, copyStatus);
+  main.append(steps, navigation, undo, copy, ...(agent ? [agent] : []), copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("div", "", "debug-more dev-only");
   more.append(overlay.tools, legend, mergedList, panel);

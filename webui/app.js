@@ -266,6 +266,10 @@ function debuggerOverlayControl(source, question, originalPage) {
       if (!dialog.open) return;
       inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
         startPart: focusedPartId(),
+        reportToAgent: bank.dbDirectory ? async entry => {
+          const { writeAgentReport } = await import("./agent-reports.js");
+          await writeAgentReport(bank, { ...entry, question: question.label ?? null });
+        } : null,
         saveCorrections: async record => {
           const { publishHumanCorrection } = await import("./library-storage.js");
           await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
