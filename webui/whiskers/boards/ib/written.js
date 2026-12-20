@@ -31,6 +31,18 @@ const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
 
+// Each question's printed total: "[Maximum mark: 5]" on the row of its number
+// "1.". A question without parts has no other mark (mostly Mathematics).
+export function questionMaximum(lines) {
+  const all = Object.values(lines);
+  return all.flatMap((line) => {
+    const total = /^\[Maximum mark: (\d+)\]$/i.exec(clean(line.text));
+    const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge) < 4 &&
+      Math.abs(other.bbox[1] - line.bbox[1]) < 4 && number.test(clean(other.text)));
+    return label ? [[clean(label.text).match(number)[1], Number(total[1])]] : [];
+  });
+}
+
 const rewrite = (line, text) => ({
   ...line,
   text,

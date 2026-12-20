@@ -327,9 +327,13 @@ Every mark the paper reading has agrees with the scheme. Browser intake on a scr
 imported AA HL P1 M25 and AI SL P2 M25 with their markschemes: 33/33 and 41/41 linked;
 integrity and foreign keys clean. A Cambridge scheme (9702 m24 ms 12) reads as before.
 
-**Found in the paper readings** (`ib/written`, not changed here).
-- Questions without parts get no marks: their only mark is "[Maximum mark: N]", which
-  `boards/ib/written.js` drops as furniture (AA HL P1 M25 reads 87 of 110).
+**Found in the paper readings** (`ib/written`).
+- Questions without parts got no marks: their only mark is "[Maximum mark: N]", which
+  `boards/ib/written.js` drops as furniture (AA HL P1 M25 read 87 of 110). Fixed
+  (`ib_written_layout` 1 → 2): the board reads each "[Maximum mark: N]" with the question
+  number on its row, and a question none of whose parts prints a mark takes it. The Maths
+  sample now reads 80, 110, 110, 55, 80 and 110 of the printed totals; the science papers
+  of session 4 are unchanged.
 - AI HL P3 N23: a "(i)" label followed by a built-up formula is lost, so 1(a)(i) and 2(a)(i)
   merge into their stems.
 
