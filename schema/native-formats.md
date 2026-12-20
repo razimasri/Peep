@@ -169,15 +169,15 @@ AI or a person can often produce a hard format earlier.
 ### 5.2 Formats in detail
 
 **Maths: LaTeX.** *Wanted; exists.* Stored in `content_math.latex`, rendered by
-KaTeX (MIT, vendored). Canonical convention: italic quantity symbols, upright
+MathJax (Apache-2.0, vendored). Canonical convention: italic quantity symbols, upright
 descriptors and units (`M_{\mathrm{r}}`, `\Delta H^{\ominus}_{\mathrm{c}}`);
 `\frac`, `\sqrt` and arrays only for real mathematical structure. Produced by
 `*-math.js` and `inline-math.js`. If unknown, it stays printed text. Display
 equations stay `equation` blocks.
 
 **Chemistry: mhchem `\ce{}`.** *Wanted; exists* (`chemistry.js`). Stored in
-`content_math`; `\ce{…}` marks the span as chemistry. Rendered by KaTeX's mhchem
-contrib (KaTeX wrapper MIT, mhchemParser Apache-2.0; vendored). Convention as in
+`content_math`; `\ce{…}` marks the span as chemistry. Rendered by MathJax's mhchem
+extension (Apache-2.0; vendored). Convention as in
 `chemistry.js` and the AI prompt: `\ce{H2SO4}`, `\ce{SO4^2-}`,
 `\ce{2H2 + O2 -> 2H2O}`, `\ce{^{16}_{8}O}`. If unknown, it stays text.
 **Validator:** parse and atom and charge balance, a small pure-JS check over the
@@ -215,7 +215,7 @@ draw SVG, but it is a WASM download of several megabytes, so it should load only
 when a molecule object is shown. OpenChemLib JS (BSD-3-Clause) is a smaller
 alternative. SmilesDrawer (MIT) draws but does not validate. *Recommendation:*
 RDKit.js, lazy-loaded. Measure its size before adopting it. **chemfig** (a LaTeX
-package; KaTeX cannot render it) is only a generated output for print export.
+package; MathJax cannot render it) is only a generated output for print export.
 
 **Reaction schemes: reaction SMILES.** Format `reaction`:
 `{"v":1,"smiles":"CC=C.O>[H+]>CC(O)C","conditions":[{"text":"…","math_ref":…}]}`.
@@ -563,8 +563,8 @@ of interpretation heads. **Decided (D2):**
 
 | Need | Choice | Licence | Notes |
 | --- | --- | --- | --- |
-| Maths, chemistry, quantities | KaTeX + mhchem contrib (vendored) | MIT / Apache-2.0 | `\pu` included |
-| Tables, responses, arithmetic | native HTML (`nativeTable`) and KaTeX arrays | n/a | arrays generated from `column_arithmetic` |
+| Maths, chemistry, quantities | MathJax + mhchem extension (vendored) | Apache-2.0 | `\pu` included |
+| Tables, responses, arithmetic | native HTML (`nativeTable`) and MathJax arrays | n/a | arrays generated from `column_arithmetic` |
 | Molecules, reactions | RDKit.js MinimalLib, lazy-loaded | BSD-3-Clause | alternatives: OpenChemLib JS (BSD-3), SmilesDrawer (MIT, display only) |
 | Molecule drawing in the debugger (later) | Ketcher | Apache-2.0 | large; only if humans draw structures |
 | Charts, number lines | own SVG from `chart` + layout | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily |
@@ -789,14 +789,17 @@ are the stated exception.
 
 **Roadmap after 2026-12-20 (revised; not started):**
 - **Done elsewhere:** `\pu{}` quantities (`webui/whiskers/quantities.js`).
-  Maths now renders with MathJax, not KaTeX (commit `3b5a888`), so the §5 and §8.2
-  renderer notes need updating to MathJax and its mhchem extension. The
+  Maths renders with MathJax (commit `3b5a888`); §5 and §8.2 now say so. The
   serialiser has a live consumer, `webui/suko-tutor.js`.
-- **Next (2a), no schema change:** answer-space prompt and unit (`w =`, `cm`),
-  and table cell roles and "quantity / unit" headers, in the block
-  `payload_json`. The serialiser and tutor read them at once. Move them into the
+- **Done (2a, 2026-12-20), no schema change:** a text answer line's short prompt
+  ending in `=` or `:` and a unit printed after it are `prompt` and `unit`
+  (`\pu{…}`) in the response block's `payload_json` (`written_layout` 12).
+  Table payloads carry `cell_roles` (`header`, `given`, `response`, `blank`)
+  and `column_quantities` from "quantity / unit" headers (`written_layout` 12,
+  `mcq_layout` 17). The serialiser emits them and the tutor reads them. Raster
+  answer lines (`written_artwork`) do not get prompts yet. Move these into the
   native tables when those exist.
-- **Then (2b):** the four native tables, with pruning covering them; label →
+- **Next (2b):** the four native tables, with pruning covering them; label →
   element links with leader-line anchors.
 - **Deferred:** the Paper | Native switch (wait for a first native figure
   renderer), `column_arithmetic`, stage 3 intent and validity, LLM revisions no

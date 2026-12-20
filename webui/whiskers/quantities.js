@@ -42,6 +42,13 @@ const unitLatex = (unit) =>
     .replace(/μ/g, "µ")
     .replace(new RegExp("[" + superscripts + "]+", "g"), plain);
 
+// The \pu latex for text that is only a unit ("cm", "m s⁻¹"), else null.
+const wholeUnit = new RegExp("^(?:" + bareUnit.source + ")$", "u");
+export function unitOnly(text) {
+  const unit = String(text ?? "").trim();
+  return unit && wholeUnit.test(unit) ? "\\pu{" + unitLatex(unit) + "}" : null;
+}
+
 // [start, end, latex] in code points for each quantity in text.
 export function quantitySpans(text) {
   const quantities = [...text.matchAll(pattern)].map((match) => {

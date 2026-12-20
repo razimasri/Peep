@@ -3,6 +3,40 @@
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
+import { unitOnly } from "./quantities.js";
+
+// "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
+function headerQuantity(text) {
+  const match = String(text ?? "").trim().match(/^(.*?\p{L}.*?)\s+\/\s+(.+)$/u) ??
+    String(text ?? "").trim().match(/^(.*?\p{L}.*?)\/(.+)$/u);
+  const unit = match && unitOnly(match[2]);
+  return unit ? { quantity: match[1].trim(), unit } : null;
+}
+
+// Cell roles (header, given, response, blank) aligned with cells, and the
+// column quantities its headers state. With header_rows the first row of cells
+// is the header; without, only a first row that is all "quantity / unit" is.
+function tableReading(cells, headerRows) {
+  const first = cells[0] ?? [],
+    filled = first.filter((cell) => String(cell ?? "").trim());
+  const headed = Array.isArray(headerRows) && headerRows.length > 0;
+  const header = headed || (filled.length > 0 && filled.every((cell) => headerQuantity(cell)));
+  const cell_roles = cells.map((row, index) =>
+    row.map((cell) => {
+      const text = String(cell ?? "").trim();
+      if (header && index === 0) return "header";
+      if (!text) return "blank";
+      return /^(?:[.\u2026]\s*){3,}$/.test(text) ? "response" : "given";
+    }));
+  const headings = headed
+    ? headerRows.flat().map((cell) => [cell.column, cell.text])
+    : header ? first.map((text, column) => [column, text]) : [];
+  const column_quantities = headings.flatMap(([column, text]) => {
+    const found = headerQuantity(text);
+    return found ? [{ column, ...found }] : [];
+  });
+  return column_quantities.length ? { cell_roles, column_quantities } : { cell_roles };
+}
 
 export function rows(database, sql, params = []) {
   const result = database.exec(sql, params)[0];
@@ -210,8 +244,9 @@ function storeBlocks(
       block.lines[0] === markers[block.choice]?.[0]
     )
       payload.choice_marker = true;
-    for (const key of ["cells", "header_rows", "math_layout", "response_shape"])
+    for (const key of ["cells", "header_rows", "math_layout", "response_shape", "prompt", "unit"])
       if (block[key] != null) payload[key] = block[key];
+    if (Array.isArray(block.cells)) Object.assign(payload, tableReading(block.cells, block.header_rows));
     const source = region(database, document, page, block.box),
       choice = choices.get(block.choice) ?? null;
     const position = positions.get(choice) ?? 0;

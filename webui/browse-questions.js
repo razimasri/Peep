@@ -266,7 +266,11 @@ export function readQuestion(database, revision, debugDocument = null) {
     const typography = parsedPayload.typography;
     if (Array.isArray(typography)) block.typography = typography;
     if (Array.isArray(parsedPayload.source_spans)) block.source_spans = parsedPayload.source_spans;
-    if (kind === "response_space") block.response_shape = JSON.parse(payload).response_shape ?? null;
+    if (kind === "response_space") {
+      block.response_shape = parsedPayload.response_shape ?? null;
+      if (typeof parsedPayload.prompt === "string") block.prompt = parsedPayload.prompt;
+      if (typeof parsedPayload.unit === "string") block.unit = parsedPayload.unit;
+    }
     if (kind === "table") {
       const parsed = JSON.parse(payload);
       if (Array.isArray(parsed?.cells) && parsed.cells.every(Array.isArray)) block.table = parsed;

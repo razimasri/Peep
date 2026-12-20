@@ -2,6 +2,7 @@
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union } from "./geometry.js";
 import { displayRows } from "./written-display.js";
+import { unitOnly } from "./quantities.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part.
 const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)\s*/;
@@ -360,6 +361,17 @@ function lineBlocks(number, line, text, characters, dotsSource) {
   const remainder = text.slice(cursor).trim();
   if (remainder)
     content.push([block("text", fragmentBox(remainder)), remainder]);
+  // "w = ........ cm": the short text before an answer space ending in = or :
+  // is its prompt, and a unit printed after it is its unit. The text blocks
+  // stay as printed; these record what they mean for the space.
+  content.forEach(([space], index) => {
+    if (space.kind !== "response_space") return;
+    const before = content[index - 1]?.[1] ?? "",
+      after = content[index + 1]?.[1] ?? "";
+    if (before.length <= 30 && /[=:]$/.test(before)) space.prompt = before;
+    const unit = unitOnly(after);
+    if (unit) space.unit = unit;
+  });
   return content;
 }
 export class WrittenLayout {

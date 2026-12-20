@@ -30,12 +30,16 @@ function blockItem(block, blocks, unrepresented) {
   if (block.kind === "table" && block.table) {
     const item = { type: "table", format: "table", cells: block.table.cells };
     if (Array.isArray(block.table.header_rows) && block.table.header_rows.length) item.header_rows = block.table.header_rows;
+    if (Array.isArray(block.table.cell_roles)) item.cell_roles = block.table.cell_roles;
+    if (Array.isArray(block.table.column_quantities)) item.column_quantities = block.table.column_quantities;
     if (block.regions?.length) item.evidence = evidence(block.regions);
     return item;
   }
   if (block.kind === "response_space") {
     const item = { type: "response", format: "response", form: RESPONSE_FORMS[block.response_shape] ?? "unknown" };
     if (block.printed) item.printed = block.printed;
+    if (block.prompt) item.prompt = block.prompt;
+    if (block.unit) item.unit = block.unit;
     if (block.regions?.length) item.evidence = evidence(block.regions);
     return item;
   }
