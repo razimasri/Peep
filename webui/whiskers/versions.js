@@ -16,6 +16,8 @@ export const components = Object.freeze({
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
   // furniture around the shared MCQ choice and block layout.
   ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
+  // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
+  ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -42,6 +44,7 @@ const pipelines = {
   scheme: ["scheme_layout"],
   // IB runs are published but not maintained yet (maintenance skips them).
   ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
+  ib_scheme: ["ib_scheme_layout"],
 };
 export function componentSnapshot(pipeline) {
   if (!pipelines[pipeline])

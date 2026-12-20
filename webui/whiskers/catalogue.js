@@ -167,7 +167,7 @@ export async function inspectDocument(
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
   }
-  if (board === "IB" && result.kind !== "question_paper") {
+  if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
       "IB documents are identified only; extraction is not available yet.";
   } else if (

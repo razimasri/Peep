@@ -113,7 +113,7 @@ export async function extractDocument(
       (page, pages) => progress("extracting", { page, pages }),
       { ...options, captureArtwork: true },
     );
-    if (model.route.path === "cambridge/scheme")
+    if (model.route.path.endsWith("/scheme"))
       throw new Error(
         "Scheme relational publication is deferred; use reconstruct for source capture.",
       );

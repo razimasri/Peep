@@ -242,6 +242,7 @@ function schemePayload(capture) {
   }));
   return {
     entries,
+    route: capture?.route ?? "cambridge/scheme",
     components: capture?.components ?? {},
     provider: "mupdf-1.28.6",
     structure: {

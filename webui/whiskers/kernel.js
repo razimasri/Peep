@@ -17,6 +17,7 @@ import {
 } from "./written-layout.js";
 import { questionMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
+import { readAnswerKey } from "./boards/ib/scheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
@@ -75,7 +76,7 @@ export async function reconstructDocument(
     assets = new Map(),
     pages = [];
   let assetMs = 0;
-  if (route.path === "cambridge/scheme") {
+  if (route.path === "cambridge/scheme" || route.path === "ib/scheme") {
     const evidence = [];
     for (let number = 1; number <= document.pageCount; number++) {
       onProgress(number, document.pageCount);
@@ -94,7 +95,8 @@ export async function reconstructDocument(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: readScheme(evidence, options.question_structure ?? []),
+      mark_scheme: route.path === "ib/scheme" ? readAnswerKey(evidence)
+        : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };

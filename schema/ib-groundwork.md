@@ -117,7 +117,8 @@ Each stage starts only on request, after Cambridge work allows.
    `records.js`: syllabus, format, maximum mark) and are registered as the
    `ib_mcq_layout` component and the `ib_mcq` pipeline in `versions.js`; the kernel calls
    the board module's hooks, and shared choice and block layout are declared
-   dependencies. Maintenance stays off for IB runs. Markscheme answer keys are next.
+   dependencies. Maintenance stays off for IB runs. Answer keys of these papers import
+   through `ib/scheme` (`boards/ib/scheme.js`, component `ib_scheme_layout`).
 4. **Written papers.**
 5. **Markschemes.** An IB template and alignment.
 6. **Subject-guide references** and syllabus tags.

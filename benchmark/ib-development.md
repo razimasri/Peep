@@ -183,3 +183,10 @@ markscheme listed as not importable yet.
 
 **Not done:** IB markschemes (answer keys), written papers, maintenance, non-English papers,
 the reaction arrow drawn as a path in equations (Chemistry M24 Q19 reads "2HCl (aq)  S (s)").
+
+**Answer keys (same session).** `boards/ib/scheme.js` reads Paper 1 / 1A markschemes of
+BIOLO, CHEMI, PHYSI, DESTE and SPEXS (`ib/scheme`, component `ib_scheme_layout`): each "12."
+with the letter printed on its row, "–" for a question that does not exist. Checked: Chemistry
+HL M24 TZ1 (40), Biology HL 1A M25 (40), Chemistry SL M21 TZ1 (30), no issues. Browser intake
+on a scratch library imported both papers and both keys, 40/40 linked each; the scheme runs
+record `ib/scheme` as their route and profile.

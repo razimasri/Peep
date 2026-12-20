@@ -44,7 +44,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // paper once that paper is in the library.
   function supportedScheme(item) {
     const c = item.classification;
-    return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && c.route === "cambridge/scheme" &&
+    return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && ["cambridge/scheme", "ib/scheme"].includes(c.route) &&
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
   const dialog = $("import-dialog");

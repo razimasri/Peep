@@ -1,4 +1,5 @@
 // Faithful port of identification.py, routing.py and kernel.resolve_route at 1ba451e.
+import { isAnswerKey } from "./boards/ib/scheme.js";
 import { hasIbEvidence, identifyIbDocument } from "./ib-identification.js";
 const kinds = {
   qp: "question_paper",
@@ -217,11 +218,14 @@ export function identifyDocument(filename, text) {
   };
 }
 // IB question papers: only multiple choice (Paper 1 of the sciences), told by
-// its printed instruction. Other IB documents are identified only.
+// its printed instruction, and their markschemes (answer keys). Other IB
+// documents are identified only.
 function ibRoute(identity, cover) {
   const m = identity.metadata;
   if (identity.validation.state !== "verified")
     throw new Error("The filename and cover do not match.");
+  if (isAnswerKey(m))
+    return { path: "ib/scheme", profile_key: "ib-alpha-scheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (m.type !== "qp" || !/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
     throw new Error("Only IB multiple-choice question papers can be extracted yet.");
   const year = 2000 + Number(m.year);
