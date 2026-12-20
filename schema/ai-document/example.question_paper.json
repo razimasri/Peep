@@ -1,0 +1,266 @@
+{
+  "contract": "peep.ai-document",
+  "contract_version": 1,
+  "profile": {
+    "name": "question_paper",
+    "version": 1
+  },
+  "sources": [
+    {
+      "id": "doc1",
+      "filename": "original-demo-paper.pdf",
+      "sha256": null,
+      "page_count": 1,
+      "document_kind": "question_paper"
+    }
+  ],
+  "producer": {
+    "mode": "external_ai",
+    "provider": null,
+    "model": null,
+    "prompt_template": "peep-ai-document-v1",
+    "prompt_sha256": null,
+    "produced_at": null,
+    "component_versions": {}
+  },
+  "coverage": [
+    {
+      "scope": "questions",
+      "source_id": "doc1",
+      "page_indexes": [
+        0
+      ],
+      "state": "partial",
+      "node_ids": [],
+      "question_ids": [
+        "q1"
+      ],
+      "reason": "Synthetic example covers one question only."
+    }
+  ],
+  "nodes": [],
+  "relations": [],
+  "issues": [],
+  "syllabus": null,
+  "questions": [
+    {
+      "local_id": "q1",
+      "source_id": "doc1",
+      "label": "1",
+      "based_on": null,
+      "parts": [
+        {
+          "path": "a",
+          "label": "(a)",
+          "marks": 2,
+          "choices": [],
+          "parts": [],
+          "content": [
+            {
+              "local_id": "q1a_t1",
+              "type": "text",
+              "printed": "Calculate the mass, in g, of 0.50 mol of NaCl.",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": null
+                }
+              ],
+              "native": [
+                {
+                  "namespace": "peep.native.v1",
+                  "local_id": "o1",
+                  "format": "mhchem",
+                  "format_version": 1,
+                  "value": {
+                    "latex": "\\ce{NaCl}"
+                  },
+                  "completeness": "complete",
+                  "char_range": [
+                    41,
+                    45
+                  ],
+                  "evidence": [
+                    {
+                      "source_id": "doc1",
+                      "page_index": 0,
+                      "printed_page": "1",
+                      "bbox": null
+                    }
+                  ],
+                  "links": [],
+                  "intent": []
+                },
+                {
+                  "namespace": "peep.native.v1",
+                  "local_id": "o2",
+                  "format": "quantity",
+                  "format_version": 1,
+                  "value": {
+                    "latex": "\\pu{0.50 mol}"
+                  },
+                  "completeness": "complete",
+                  "char_range": [
+                    29,
+                    37
+                  ],
+                  "evidence": [
+                    {
+                      "source_id": "doc1",
+                      "page_index": 0,
+                      "printed_page": "1",
+                      "bbox": null
+                    }
+                  ],
+                  "links": [],
+                  "intent": []
+                }
+              ]
+            },
+            {
+              "local_id": "q1a_t2",
+              "type": "text",
+              "printed": "m =",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": null
+                }
+              ]
+            },
+            {
+              "local_id": "q1a_r1",
+              "type": "response",
+              "printed": "",
+              "form": "line",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": null
+                }
+              ],
+              "native": [
+                {
+                  "namespace": "peep.native.v1",
+                  "local_id": "o3",
+                  "format": "response",
+                  "format_version": 1,
+                  "value": {
+                    "form": "line",
+                    "expects": "number",
+                    "unit": "\\pu{g}"
+                  },
+                  "completeness": "partial",
+                  "char_range": null,
+                  "evidence": [
+                    {
+                      "source_id": "doc1",
+                      "page_index": 0,
+                      "printed_page": "1",
+                      "bbox": null
+                    }
+                  ],
+                  "links": [
+                    {
+                      "role": "prompt",
+                      "element_key": "",
+                      "block": "q1a_t2",
+                      "anchor": null
+                    },
+                    {
+                      "role": "unit",
+                      "element_key": "",
+                      "block": "q1a_t3",
+                      "anchor": null
+                    }
+                  ],
+                  "intent": []
+                }
+              ]
+            },
+            {
+              "local_id": "q1a_t3",
+              "type": "text",
+              "printed": "g",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "path": "b",
+          "label": "(b)",
+          "marks": 1,
+          "choices": [],
+          "parts": [],
+          "content": [
+            {
+              "local_id": "q1b_t1",
+              "type": "text",
+              "printed": "Name the apparatus labelled A in Fig. 1.1.",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": null
+                }
+              ]
+            },
+            {
+              "local_id": "q1b_f1",
+              "type": "figure",
+              "printed": "",
+              "caption": "Fig. 1.1",
+              "evidence": [
+                {
+                  "source_id": "doc1",
+                  "page_index": 0,
+                  "printed_page": "1",
+                  "bbox": [
+                    60,
+                    300,
+                    300,
+                    420
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unrepresented": [
+        {
+          "kind": "picture_only",
+          "content_id": "q1b_f1",
+          "note": "Figure 1.1 is not read into a native format; use the picture.",
+          "evidence": [
+            {
+              "source_id": "doc1",
+              "page_index": 0,
+              "printed_page": "1",
+              "bbox": [
+                60,
+                300,
+                300,
+                420
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -67,7 +67,7 @@ fictional miniature, not a transcription of any attached PDF. Contract v1 has:
 - **Producer:** external AI, future API AI or human; nullable provider/model,
   prompt identity/fingerprint and timestamp. Unknown remains unknown. External
   AI does not inherit the current versions of Peep's heuristic components.
-- **Profile:** `generic_document` or `syllabus`, independently versioned from the
+- **Profile:** `generic_document`, `syllabus` or `question_paper` (below), independently versioned from the
   interchange contract. Syllabus identity includes explicit exam years, publisher
   version and publication-date text with page evidence. Years need not form a
   continuous interval, and version numbers are not ordered across editions.
@@ -118,6 +118,40 @@ The 0654 Core route is an `all_of` group containing Papers 1 and 3 and a
 The English speaking component is a separate endorsement, not a missing part of
 the main grade. Weight checks must be route/context-specific, exclude separate
 endorsements and respect approximate values and incomplete coverage.
+
+## The `question_paper` profile (version 1)
+
+Added without changing `contract_version`: the new profile name and optional
+top-level `questions` are additive, and each profile carries its own `version`
+(1 for all three today; bump a profile only when its own shape changes).
+`example.question_paper.json` is an original illustration, not paper data.
+
+- `profile.name = "question_paper"` requires `questions`, a null `syllabus` and
+  empty `nodes`/`relations`; other profiles must not have `questions`.
+- A question has `local_id`, `source_id`, `label`, `based_on` (the Peep
+  revision it was read against, or null), nested `parts` (`path`, `label`,
+  `marks`, `content`, `choices`, `parts`) and `unrepresented` items.
+- Content items (`text`, `equation`, `figure`, `table`, `response`,
+  `reference`) mirror `webui/question-serialise.js`: each has a `local_id`,
+  `printed` (never corrected), `evidence` and optional `native` objects.
+- A **native object** (`$defs/native_object`, namespace `peep.native.v1`) is a
+  typed reading: `format`, `format_version`, `value`, `completeness`,
+  `char_range` (set for notation spans in `latex`, `mhchem` or `quantity`
+  with value `{"latex": …}`), `evidence`, `links` (label, prompt, unit; `block`
+  names a content item's `local_id`) and `intent` hints, each with a required
+  `basis`. Omit an object rather than guess.
+- Value shapes for `response`, `table` and `labelled_figure` are in
+  `schema/native/<format>.schema.json`. They are not `$ref`-ed from the response
+  schema (its `$id` is a URN); a host validates `value` against them after the
+  envelope. Other formats are generic objects.
+- Coverage entries add `question_ids` (required for this profile).
+- The producer is the same `$defs/producer`; model and prompt hash may be null.
+  Owner decision D4 (`schema/native-formats.md` §12) says projection stores
+  `unknown`, the receipt date and the producer's last identified model.
+
+**Projection into the bank is not implemented.** There is no validator for this
+profile and no writer of AI revisions; both wait for the paste/review screen.
+Only the contract (schema, example, prompt, docs) exists.
 
 ## Storage proposal against the existing bank
 

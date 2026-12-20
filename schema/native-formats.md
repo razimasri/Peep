@@ -646,12 +646,15 @@ meaning go in `intent`.
 
 ### 9.3 AI-document contract
 
-- Add the namespace `peep.native.v1` for block `data`: `{format, format_version,
-  value, completeness, evidence, links, intent}` using the same registry and
-  conventions. Update `prompt.txt` with §5 conventions, the printed-not-correct
+- The namespace `peep.native.v1` is defined (`$defs/native_object` in
+  `schema/ai-document/response.schema.json`): `{namespace, local_id, format,
+  format_version, value, completeness, char_range, evidence, links, intent}`
+  using the same registry and conventions; value shapes for `response`, `table`
+  and `labelled_figure` are in `schema/native/`. Update `prompt.txt` with §5 conventions, the printed-not-correct
   rule, and "omit a native object rather than guess; mark partial".
-- Add a `question_paper` profile later, so an AI can return a whole question
-  interpretation that projects into an AI revision. The same validation applies:
+- The `question_paper` profile (version 1, `questions`, `$defs/question`) lets
+  an AI return a whole question interpretation that will project into an AI
+  revision. Projection is not built yet (§11). The same validation applies:
   every object needs evidence, keys must resolve, and no current heuristic
   versions are copied onto AI work.
 - AI-proposed intent always has a basis. `producer_judgement` from an AI is shown
@@ -677,7 +680,7 @@ question**, not a transcription of any paper.
        {"type": "text", "printed": "A student sets up the circuit in Fig. 4.1 to measure the current in lamp L.",
         "evidence": [{"page": 5, "box": [56, 102, 520, 116]}]},
        {"type": "figure", "picture": "assets/figures/9f3c….svg", "caption": "Fig. 4.1",
-        "native": {"format": "netlist.electric", "version": 1, "completeness": "complete",
+        "format": "picture", "native": {"format": "netlist.electric", "version": 1, "completeness": "complete",
           "value": {"components": [
             {"key": "B1", "type": "cell", "value": "\\pu{1.5 V}", "terminals": {"+": "n1", "-": "n0"}},
             {"key": "S1", "type": "switch", "state": "closed", "terminals": {"a": "n1", "b": "n2"}},
@@ -694,19 +697,20 @@ question**, not a transcription of any paper.
     {"path": "b", "marks": 2,
      "content": [
        {"type": "text", "printed": "The student corrects the circuit and records the readings in Table 4.1."},
-       {"type": "table", "caption": "Table 4.1",
-        "columns": [{"quantity": "potential difference", "unit": "\\pu{V}"},
-                    {"quantity": "current", "unit": "\\pu{A}"}],
-        "rows": [[{"printed": "1.5", "role": "given"}, {"printed": "0.30", "role": "given"}],
-                 [{"printed": "3.0", "role": "given"}, {"role": "response"}]]},
+       {"type": "table", "format": "table",
+        "cells": [["potential difference / V", "current / A"], ["1.5", "0.30"], ["3.0", "…………"]],
+        "cell_roles": [["header", "header"], ["given", "given"], ["given", "response"]],
+        "column_quantities": [{"column": 0, "quantity": "potential difference", "unit": "\\pu{V}"},
+                              {"column": 1, "quantity": "current", "unit": "\\pu{A}"}]},
        {"type": "text", "printed": "Calculate the resistance of the lamp when the current is 0.30 A.",
-        "spans": [{"chars": [51, 57], "quantity": "\\pu{0.30 A}"}]},
-       {"type": "response", "form": "line", "expects": "number",
+        "notation": [{"chars": [51, 57], "format": "quantity", "value": "\\pu{0.30 A}",
+                      "printed": "0.30 A"}]},
+       {"type": "response", "format": "response", "form": "line",
         "prompt": "resistance =", "unit": "\\pu{Ω}"}]},
     {"path": "c", "marks": 1,
      "content": [
        {"type": "text", "printed": "Balance the equation for the reaction of iron with oxygen.",
-        "spans": []},
+        "notation": []},
        {"type": "equation", "printed": "Fe + O2 → Fe2O3", "latex": "\\ce{Fe + O2 -> Fe2O3}",
         "validity": {"validator": "mhchem@1", "status": "invalid", "findings": ["Fe 1→2, O 2→3: unbalanced"]},
         "intent": [{"intent": "deliberate_error", "basis": "question_wording",
@@ -722,8 +726,11 @@ question**, not a transcription of any paper.
 
 What a consumer can rely on:
 
-- `printed` is always the paper's own text. `native.value`, `latex` and spans are
-  readings of it.
+- `printed` is always the paper's own text. `native.value`, `latex` and
+  `notation` spans are readings of it. Today's serialiser emits flat items
+  (tables: `cells`, `cell_roles`, `column_quantities`; responses: `form`,
+  `prompt`, `unit`; figures: `labels` with `anchor`); the example below shows
+  the intended richer shape, and the code is authoritative where they differ.
 - `validity` says what software found. `intent` says why it may be so, and on
   what basis. The remixer keeps deliberate errors deliberate (it may produce a
   *different* wrong circuit for a new variant). The explainer says when content
@@ -809,6 +816,10 @@ this list says what is done and what comes next.
   versioned by the `validators` export in `versions.js`. The serialiser adds
   `validity` to each notation span on demand. Anything the parser does not
   understand is `unchecked`, never `invalid`.
+- **Stage 4 contract, done (2026-12-20):** the AI `question_paper` profile
+  (`peep.native.v1`, `$defs/native_object`, `schema/native/*.schema.json`,
+  `example.question_paper.json`, prompt and README). Validation and projection
+  wait for the paste/review screen (D4).
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -821,7 +832,8 @@ this list says what is done and what comes next.
    `native-intent-cues`; merge it with the next written-component bump so the
    written library is re-extracted once, and spot-check its first real row.
 4. **Stage 4 remainder:** human hints as diffs over their base in the Human
-   view; the AI `question_paper` profile with `peep.native.v1`.
+   view. The AI `question_paper` contract (`peep.native.v1`) is done; its
+   validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
 
 `column_arithmetic` is deferred until a paper needs it.
@@ -876,6 +888,7 @@ this list says what is done and what comes next.
   get older (§8.1).
 - **D3. Paper is the default everywhere.** Native becomes the default one format
   at a time, only after its drawings have been checked against the paper (§8.3).
+- **D4. Missing AI provenance (2026-12-20).** When an AI response gives no model or prompt hash, projection stores `unknown`, the date it was received, and the last model identified for that producer, rather than relaxing the `derivation_run` CHECK. Projection into the bank is built together with the paste/review screen, not before.
 - **Later:** a style-training export (§10.1).
 
 Still open: the exact tint scale and colours, and how annotations, tags and

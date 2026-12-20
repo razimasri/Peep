@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:peep:native:table:1",
+  "title": "peep.native.v1 table, format_version 1",
+  "type": "object",
+  "properties": {
+    "cell_roles": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "header",
+            "given",
+            "response",
+            "blank"
+          ]
+        }
+      },
+      "description": "Aligned with the item's cells."
+    },
+    "column_quantities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "quantity": {
+            "type": "string",
+            "minLength": 1
+          },
+          "unit": {
+            "type": "string",
+            "description": "As \\pu{...}."
+          }
+        },
+        "required": [
+          "column",
+          "quantity",
+          "unit"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "role": {
+      "enum": [
+        "punnett",
+        "truth_table",
+        "results",
+        "frequency"
+      ]
+    },
+    "layout": {
+      "type": "object",
+      "description": "Optional layout hint: how the paper drew it. Never meaning."
+    }
+  },
+  "required": [
+    "cell_roles"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:peep:native:response:1",
+  "title": "peep.native.v1 response (answer space), format_version 1",
+  "type": "object",
+  "properties": {
+    "form": {
+      "enum": [
+        "line",
+        "lines",
+        "box",
+        "checkbox",
+        "table_cell",
+        "grid",
+        "drawing",
+        "number_line",
+        "circle_one",
+        "tick_one"
+      ]
+    },
+    "lines": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "expects": {
+      "enum": [
+        "number",
+        "word",
+        "expression",
+        "sentences",
+        "drawing",
+        "plot",
+        "choice"
+      ]
+    },
+    "unit": {
+      "type": "string",
+      "description": "Unit printed after the answer space, as \\pu{...}."
+    },
+    "layout": {
+      "type": "object",
+      "description": "Optional layout hint: how the paper drew it. Never meaning."
+    }
+  },
+  "required": [
+    "form"
+  ],
+  "additionalProperties": false
+}

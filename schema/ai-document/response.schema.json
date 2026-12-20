@@ -13,7 +13,8 @@
         "name": {
           "enum": [
             "generic_document",
-            "syllabus"
+            "syllabus",
+            "question_paper"
           ]
         },
         "version": {
@@ -70,6 +71,13 @@
           "$ref": "#/$defs/syllabus"
         }
       ]
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/question"
+      },
+      "minItems": 1
     }
   },
   "required": [
@@ -510,6 +518,14 @@
             "string",
             "null"
           ]
+        },
+        "question_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -763,6 +779,529 @@
         "tracks"
       ],
       "additionalProperties": false
+    },
+    "native_object": {
+      "type": "object",
+      "description": "A typed reading of a content item (or of characters in its printed text) in a peep.native.v1 format; schema/native-formats.md section 5. value is the format's own shape without \"v\"; formats with a schema file are described by schema/native/<format>.schema.json (urn:peep:native:<format>:1), which a host validates value against after this envelope. A format without one is a generic object. latex, mhchem and quantity spans carry {\"latex\": ...} and a char_range. Omit an object rather than guess; use partial when unsure.",
+      "properties": {
+        "namespace": {
+          "const": "peep.native.v1"
+        },
+        "local_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+        },
+        "format": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]*$"
+        },
+        "format_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "value": {
+          "type": "object"
+        },
+        "completeness": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "char_range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": [
+                  "label",
+                  "prompt",
+                  "unit"
+                ]
+              },
+              "element_key": {
+                "type": "string"
+              },
+              "block": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+              },
+              "anchor": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              }
+            },
+            "required": [
+              "role",
+              "element_key",
+              "block",
+              "anchor"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "intent": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "enum": [
+                  "deliberate_error",
+                  "distractor",
+                  "faulty_working",
+                  "misprint_suspected",
+                  "misreading_suspected",
+                  "as_intended"
+                ]
+              },
+              "element_key": {
+                "type": "string"
+              },
+              "basis": {
+                "enum": [
+                  "question_wording",
+                  "mark_scheme",
+                  "erratum",
+                  "producer_judgement"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/evidence"
+                }
+              }
+            },
+            "required": [
+              "intent",
+              "element_key",
+              "basis",
+              "note",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "namespace",
+        "local_id",
+        "format",
+        "format_version",
+        "value",
+        "completeness",
+        "char_range",
+        "evidence",
+        "links",
+        "intent"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "format": {
+                "enum": [
+                  "latex",
+                  "mhchem",
+                  "quantity"
+                ]
+              }
+            },
+            "required": [
+              "format"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "object",
+                "properties": {
+                  "latex": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "latex"
+                ],
+                "additionalProperties": false
+              },
+              "char_range": {
+                "type": "array"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "content_item": {
+      "type": "object",
+      "description": "One block of a question part, mirroring webui/question-serialise.js items. printed is the paper's own text, never corrected; native readings and validity never replace it.",
+      "properties": {
+        "local_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+        },
+        "type": {
+          "enum": [
+            "text",
+            "equation",
+            "figure",
+            "table",
+            "response",
+            "reference"
+          ]
+        },
+        "printed": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "native": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/native_object"
+          }
+        },
+        "latex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "header_rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "column",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "form": {
+          "enum": [
+            "line",
+            "lines",
+            "box",
+            "checkbox",
+            "table_cell",
+            "grid",
+            "drawing",
+            "number_line",
+            "circle_one",
+            "tick_one",
+            "unknown"
+          ]
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "expects": {
+          "enum": [
+            "number",
+            "word",
+            "expression",
+            "sentences",
+            "drawing",
+            "plot",
+            "choice"
+          ]
+        }
+      },
+      "required": [
+        "local_id",
+        "type",
+        "printed",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "equation"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "latex"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "table"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "cells"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "response"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "form"
+            ]
+          }
+        }
+      ]
+    },
+    "question_part": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "marks": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/content_item"
+          }
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "content": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/content_item"
+                }
+              }
+            },
+            "required": [
+              "label",
+              "content"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/question_part"
+          }
+        }
+      },
+      "required": [
+        "path",
+        "label",
+        "marks",
+        "content",
+        "choices",
+        "parts"
+      ],
+      "additionalProperties": false
+    },
+    "question": {
+      "type": "object",
+      "properties": {
+        "local_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "based_on": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/question_part"
+          },
+          "minItems": 1
+        },
+        "unrepresented": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "picture_only",
+                  "other"
+                ]
+              },
+              "content_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/evidence"
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "content_id",
+              "note",
+              "evidence"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "local_id",
+        "source_id",
+        "label",
+        "based_on",
+        "parts",
+        "unrepresented"
+      ],
+      "additionalProperties": false
     }
   },
   "allOf": [
@@ -782,7 +1321,8 @@
         "properties": {
           "syllabus": {
             "$ref": "#/$defs/syllabus"
-          }
+          },
+          "questions": false
         }
       }
     },
@@ -802,6 +1342,43 @@
         "properties": {
           "syllabus": {
             "type": "null"
+          },
+          "questions": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "profile": {
+            "properties": {
+              "name": {
+                "const": "question_paper"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "questions"
+        ],
+        "properties": {
+          "syllabus": {
+            "type": "null"
+          },
+          "nodes": {
+            "maxItems": 0
+          },
+          "relations": {
+            "maxItems": 0
+          },
+          "coverage": {
+            "items": {
+              "required": [
+                "question_ids"
+              ]
+            }
           }
         }
       }

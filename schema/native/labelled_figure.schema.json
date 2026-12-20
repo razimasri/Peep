@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:peep:native:labelled_figure:1",
+  "title": "peep.native.v1 labelled_figure, format_version 1",
+  "type": "object",
+  "properties": {
+    "elements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "properties": {
+              "page_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "bbox": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "minItems": 4,
+                "maxItems": 4
+              }
+            },
+            "required": [
+              "page_index",
+              "bbox"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Optional: named elements. Labels are links from text items (role label, element_key, anchor) on the native object. An empty value is valid: labels may only record where leader lines touch."
+    },
+    "layout": {
+      "type": "object",
+      "description": "Optional layout hint: how the paper drew it. Never meaning."
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

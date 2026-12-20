@@ -47,3 +47,16 @@ state precisely what remains. Never truncate JSON or declare the whole PDF compl
 
 No output is automatically approved. Return proposed evidence-backed information
 only. The host will bind sources, validate, review and decide how to store it.
+
+For the question_paper profile, return one entry in questions for each printed
+question: parts (nested, with the printed path and label), and in each part the
+content items in reading order (text, equation, figure, table, response,
+reference). printed is the paper's own wording, never corrected: deliberate or
+accidental errors stay as printed. Add a peep.native.v1 native object only where
+you are confident of the format; omit it rather than guess, and mark it partial
+when incomplete. Notation spans (latex, mhchem, quantity \pu{1.5 V}) carry a
+char_range over printed. Link an answer space to its printed prompt and unit.
+Give an intent hint (for example deliberate_error) only with its basis. Anything
+you cannot represent (a diagram, say) goes in the question's unrepresented list.
+Supply a bounding box only when it is accurate; otherwise null. Coverage entries
+list the question_ids considered.
