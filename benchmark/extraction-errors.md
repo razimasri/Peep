@@ -1492,3 +1492,26 @@ Only explicit human review approves a snapshot.
   (the accent is not followed); arithmetic charstring operators (reported as
   unreadable). Still open: reviewed readings for the Arabic shapes; Urdu needs OCR
   or the AI route, since its shapes are many and not shared across papers.
+
+### A mark mapped to the letter of its cluster
+
+- **Status:** mechanism in place (no output change); the reading awaits review
+- **Category and first failing stage:** glyph identity; glyphs, page_text
+- **Source:** Cambridge 8680_s25_qp_22 Q3 and Q4 stems ("جُملًا" read "جُمالا") and
+  Q4(d) ("دليلًا" read "دليالا"); found by `tools/reference-compare.mjs` against the
+  AI reference interpretation. Follows "CFF glyphs without names had no identity".
+- **Symptom:** the fathatan over a lam-alef ligature is its own glyph (gid 234 in
+  `AllAndNone`) whose ToUnicode entry is "ا", the letter of its cluster. Drawn over
+  the ligature, it sorted before it as a letter, giving an extra alef.
+- **General rule:** a right-to-left letter drawn off the baseline its drawn
+  neighbours share is placed like a mark, so its glyph is looked up like an
+  undecodable one. Only a reviewed outline or a confirmed assignment replaces its
+  mapping; bidi attachment uses that reading, so a mark mapped to a letter attaches
+  to the letter it is drawn over.
+- **Change:** `placedAsMarks` and the identity lookup in `mupdf-evidence.js`;
+  `logicalOrder` in `bidi.js` reads `decoded` before `c`.
+- **Scope checked:** 8680_s25_qp_22: 11 glyph shapes flagged, all but gid 234 have
+  no reading and keep their text. With a trial reading for gid 234 (U+064B), both
+  words read correctly and word precision against the reference rose from 98.7% to
+  99.5%; the trial entry was not kept.
+- **Not verified:** other Arabic papers; Hebrew. Still open: the reviewed reading.

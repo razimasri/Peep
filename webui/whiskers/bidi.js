@@ -20,7 +20,10 @@ const kind = (c) =>
 // above each odd level, highest first) is its own inverse, so applying it to
 // the visual order yields the logical order.
 export function logicalOrder(chars) {
-  const bases = chars.filter((char) => !mark.test(char.c));
+  // A reviewed reading (char.decoded) says what a glyph is: a mark mapped to a
+  // letter is still a mark.
+  const read = (char) => char.decoded ?? char.c;
+  const bases = chars.filter((char) => !mark.test(read(char)));
   if (!bases.length) return chars;
   // A combining mark belongs to the letter it is drawn over: the letter drawn
   // just before it, else just after it, when the mark lies over that letter;
@@ -28,11 +31,11 @@ export function logicalOrder(chars) {
   const clusters = new Map(bases.map((base) => [base, [base]]));
   const centre = (char) => (char.bbox[0] + char.bbox[2]) / 2;
   // Unmapped glyphs (U+FFFD) are letters too: in Arabic they are mostly ligatures.
-  const isLetter = (other) => /[\p{L}\p{N}\ufffd]/u.test(other.c);
+  const isLetter = (other) => /[\p{L}\p{N}\ufffd]/u.test(read(other));
   const letters = bases.filter(isLetter);
   const over = (x, base) => base && base.bbox[0] - 1 <= x && x <= base.bbox[2] + 1;
   chars.forEach((char, index) => {
-    if (!mark.test(char.c)) return;
+    if (!mark.test(read(char))) return;
     const x = centre(char);
     const before = chars.slice(0, index).reverse().find(isLetter),
       after = chars.slice(index + 1).find(isLetter);
