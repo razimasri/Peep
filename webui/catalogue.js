@@ -78,11 +78,13 @@ export function coverageRows(documents, identities = new Set(), assessments = ne
 // The chip filters (question-filter-bar.js). Year and status take one option:
 // the timetable reference follows one year, and incomplete and conflict review
 // are modes rather than states to combine. Syllabus and type take several.
+// Status counts scopes: missing and unknown coverage have no document to count.
+const documentCounts = 'Counts are documents.';
 const FILTERS = [
-  { id: 'syllabus', name: 'Syllabus', group: 'Scope', kind: 'set' },
-  { id: 'year', name: 'Year', group: 'Scope', kind: 'set', single: true },
-  { id: 'type', name: 'Type', group: 'Documents', kind: 'set', icon: kind => kind },
-  { id: 'status', name: 'Status', group: 'Documents', kind: 'set', single: true },
+  { id: 'syllabus', name: 'Syllabus', group: 'Scope', kind: 'set', countNote: documentCounts },
+  { id: 'year', name: 'Year', group: 'Scope', kind: 'set', single: true, countNote: documentCounts },
+  { id: 'type', name: 'Type', group: 'Documents', kind: 'set', icon: kind => kind, countNote: documentCounts },
+  { id: 'status', name: 'Status', group: 'Documents', kind: 'set', single: true, countNote: 'Counts are scopes.' },
 ];
 const statusOptions = new Map([
   ['incomplete', 'Incomplete coverage / processing'], ['failed', 'Extraction failures'], ['outdated', 'Outdated content'],
@@ -255,13 +257,26 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
   let filters = {}, allRows = [], kinds = new Map(), domains = new Map();
+  // Per filter, the options that would show some scope, from the last counts.
+  const showing = new Map();
   const filterBar = createFilterBar($('catalogue-filter-bar'), {
     filters: FILTERS, panel: 'catalogue-filter-panel',
     active: () => filters,
     change(next) { filters = next; render(); },
     domains: () => domains,
-    // Documents that would show with each option, given the other filters.
-    counts: id => new Map([...domains.get(id).keys()].map(key => [key, selectRows({...filters, [id]: [key]}).matchingDocs.size])),
+    // What would show with each option, given the other filters, in the unit
+    // its countNote names, as the catalogue count reports it.
+    counts(id) {
+      const found = new Map(), shown = new Set();
+      for (const key of domains.get(id).keys()) {
+        const { visible, matchingDocs } = selectRows({...filters, [id]: [key]});
+        found.set(key, id === 'status' ? visible.length : matchingDocs.size);
+        if (visible.length) shown.add(key);
+      }
+      showing.set(id, shown);
+      return found;
+    },
+    empty: (id, key) => !showing.get(id)?.has(key),
   });
   function badge(state) {
     const node = element('span', statusLabels[state], `catalogue-state state-${state}`);
@@ -574,7 +589,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     const summaryRows = rows.filter(row => inSyllabus(row) &&
       (!term || [...labels(row), ...roles.flatMap(k => (row.cells.get(k) ?? []).map(d => d.name))].join(' ').toLocaleLowerCase().includes(term)));
     const summaryDocs = [...new Set(summaryRows.flatMap(row => roles.flatMap(k => row.cells.get(k) ?? [])))];
-    const totals = {incomplete: summaryRows.filter(r => roles.some(k => incomplete(r.states.get(k) ?? []))).length,
+    // The scopes choosing the Incomplete status shows, as its option counts them.
+    const totals = {incomplete: selectRows({...filters, status: ['incomplete']}).visible.length,
       failed: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('failed')).length,
       outdated: summaryDocs.filter(d => documentStates(d, assessments.get(d.id)).includes('outdated')).length};
     for (const [value, label] of [['incomplete', 'incomplete scopes'], ['failed', 'failed documents'], ['outdated', 'outdated documents']]) {
