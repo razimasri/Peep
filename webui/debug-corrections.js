@@ -132,7 +132,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const o = objects.get(id);
       if (!o) continue;
       const before = o.initial, after = state(o), lines = [];
-      const changed = ["roles","group","owner","inclusion","latex","chemistry","format","printed","intent","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      const changed = ["roles","group","owner","inclusion","latex","chemistry","format","printed","intent","pointsAt","box"].filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
       if (changed.length && !(grouped.has(id) && changed.every(k => k === "group"))) {
         lines.push("- " + describe(o, before), "+ " + describe(o, after) +
           (expected.box ? "  box " + expected.box.map(n).join(",") : ""));
@@ -150,6 +150,8 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const hint = expected.intent;
       if (hint?.intent) lines.push("= intent " + ref(id) + " " + hint.intent + (hint.basis && hint.basis !== "producer_judgement" ? " basis=" + hint.basis : "") +
         (hint.note ? "  note: " + quote(hint.note) : ""));
+      const points = expected.pointsAt;
+      if (points?.anchor) lines.push("= points-at " + ref(id) + " → " + ref(points.target) + "@(" + points.anchor.map(v => Number(v).toFixed(1)).join(",") + ")" + (points.element ? " element=" + points.element : ""));
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
       if (lines.length) add(o.pageIndex, id, lines);
     }
@@ -180,6 +182,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       "# that goes with an answer space (\"w =\", \"cm\"); variables there are the question's own. Look up originals in the PDF or library. Do not write paper-specific rules.",
       "# ⚛ = chemistry: Peep writes it in mhchem, \\ce{H2SO4}, \\ce{SO4^2-}, \\ce{2H2 + O2 -> 2H2O}, \\ce{^{16}_{8}O}. Human LaTeX is a hint: under ⚛,",
       "# \\pu = a quantity, \\pu{25.0 cm^3}. v6 lines: = format #id mhchem \"\\ce{…}\"   = quantity #id \\pu{…}   = intent #id <intent> [basis=question_wording]  note: …",
+      "# = points-at #label → #figure@(x,y) [element=name] = the label points at that spot on the figure, in the same PDF points; ownership is recorded separately.",
       "# \"note: as printed\" = the person confirmed an entry that failed validation is how the paper prints it: keep it, never correct it.",
       "# An intent (deliberate_error, distractor, faulty_working, misprint_suspected, misreading_suspected) is a hint about the paper, not an extraction fault.",
       "# plain maths such as H_2O is shorthand for \\ce{H2O}, so convert it, never copy it. Assume a lazy or incomplete hint, not an",
@@ -569,7 +572,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     })().catch(error => { pictureCache.delete(o.id); throw error; }));
     return pictureCache.get(o.id);
   }
-  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), pointsAt = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
     for (const { figure, result } of pictures) recordPicture(figure, result);
     // Several pieces read as one expression: one maths object with this LaTeX.
     for (const { objects, latex, format = "latex", printed } of latexes.filter(entry => entry.objects.length > 1)) {
@@ -622,6 +625,8 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         changes.push([o.id, { latex, format, printed: !!printed, chemistry: format === "mhchem", roles: ["notation"] }]);
     for (const [o, hint] of intents)
       if (JSON.stringify(hint) !== JSON.stringify(state(o).intent ?? null)) changes.push([o.id, { intent: hint }]);
+    for (const [o, hint] of pointsAt)
+      if (JSON.stringify(hint) !== JSON.stringify(state(o).pointsAt ?? null)) changes.push([o.id, { pointsAt: hint }]);
     for (const members of joins) {
       const tie = members.every(o => o.source === "word");
       if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.

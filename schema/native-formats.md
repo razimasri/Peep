@@ -822,8 +822,8 @@ this list says what is done and what comes next.
   wait for the paste/review screen (D4).
 - **Stage 3 debugger, done:** format picker (LaTeX, mhchem, quantity) with live
   validation, "Is this how it is printed?" prompt (`printed: true`, report
-  `note: as printed`), intent menu, report v6 (corrections JSON v4); points-at
-  pending. Saved `chemistry: true` still reads as `format: mhchem`.
+  `note: as printed`), intent menu, points-at (right-click a piece, Points at…, click the figure),
+  report v6 (corrections JSON v4). Saved `chemistry: true` still reads as `format: mhchem`.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -831,8 +831,8 @@ this list says what is done and what comes next.
 1. **Stage 2 remainder:** label → element keys once a figure format has
    elements (with stage 5).
 2. **Paper | Native switch**, once a first native figure renderer exists.
-3. **Stage 3 remainder:** debugger points-at (picker, intent and report v6 done).
-   `intent_cues` (deliberate_error from wording) is built on branch
+3. **Stage 3 remainder:** none in the debugger (picker, intent, points-at and
+   report v6 done). `intent_cues` (deliberate_error from wording) is built on branch
    `native-intent-cues`; merge it with the next written-component bump so the
    written library is re-extracted once, and spot-check its first real row.
 4. **Stage 4 remainder:** human hints as diffs over their base in the Human

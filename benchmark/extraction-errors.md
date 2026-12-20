@@ -111,7 +111,7 @@ To act on a `peep-extraction-intent` report:
    sentence, or a prompt or unit that goes with an answer space such as `w =` or `cm`). Variables
    in an answer prompt are the question's own: capture them as maths linked to the question, so
    a renamed variable stays consistent. `!` lines are artwork faults such as leaked text,
-   and `note:` the person's reason. `= format #N mhchem "…"` and `= quantity #N \pu{…}` give the notation format the person chose; `= intent #N <intent> [basis=…] note: …` is a hint about the paper (deliberate error, distractor, faulty working, suspected misprint or misreading), not an extraction fault; `note: as printed` means an entry that failed validation was confirmed as printed: keep it. `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
+   and `note:` the person's reason. `= format #N mhchem "…"` and `= quantity #N \pu{…}` give the notation format the person chose; `= points-at #N → #F@(x,y) [element=…]` is a label pointing at a spot on a figure; `= intent #N <intent> [basis=…] note: …` is a hint about the paper (deliberate error, distractor, faulty working, suspected misprint or misreading), not an extraction fault; `note: as printed` means an entry that failed validation was confirmed as printed: keep it. `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
    PDF.js object box. Look up originals in the PDF or library. Downloads (v4 JSON) carry the same
    intent with full evidence. Either way these are hints: nobody marking up a page can hold the
    whole schema in mind. Work out which construct the person is pointing at and what complete

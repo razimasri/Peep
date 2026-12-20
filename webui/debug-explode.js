@@ -48,7 +48,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     ticks = 0;
     if (!frameId && dialog.open) frameId = requestAnimationFrame(frame);
   }
-  const binned = [], leaked = [], notes = new Map(), intents = new Map(), shattered = new Map(), opened = [];
+  const binned = [], leaked = [], notes = new Map(), intents = new Map(), pointsAt = new Map(), shattered = new Map(), opened = [];
   const bin = element("div", "", "debug-bin debug-zone bl"), note = element("small");
   // Corner drop zones: bin (bottom left), the enclosing part (top left), and the
   // previous and next parts (top and bottom right). Moving records a new owner.
@@ -230,7 +230,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     return {
       groups: groups.map(g => ({ g, name: g.name, members: [...g.members], ox: g.ox, oy: g.oy, parent: g.parent, rx: g.rx, ry: g.ry, empty: g.empty })),
       pieces: [...made.values()].map(p => ({ p, on: pieces.has(p.o), nx: p.nx, ny: p.ny, burst: p.burst && { ...p.burst }, link: links.get(p) })),
-      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), intents: new Map(intents), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
+      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), intents: new Map(intents), pointsAt: new Map(pointsAt), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
       moved: new Map(moved), retyped: new Map(retyped), counts: zones.map(z => z.count ?? 0),
     };
   }
@@ -252,7 +252,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     binned.splice(0, binned.length, ...s.binned); leaked.splice(0, leaked.length, ...s.leaked);
     opened.splice(0, opened.length, ...s.opened);
-    for (const [target, source] of [[notes, s.notes], [intents, s.intents], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
+    for (const [target, source] of [[notes, s.notes], [intents, s.intents], [pointsAt, s.pointsAt], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
       target.clear(); for (const [k, v] of source) target.set(k, v);
     }
     zones.forEach((z, i) => { if (z.key !== "bin") { z.count = s.counts[i]; z.node.textContent = z.node.label + (z.count ? " · " + z.count : ""); } });
@@ -404,7 +404,32 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       e.preventDefault(); e.stopPropagation();
       note.textContent = input.value.trim() ? "Note kept." : "";
     };
-    note.replaceChildren(label, kind, basis, why); input.focus();
+    const aimButton = button("Points at…", () => aim(p.o));
+    aimButton.title = "Then click the spot on a figure this label points at";
+    note.replaceChildren(label, kind, basis, why, aimButton); input.focus();
+  }
+  // Points at: the next click on a figure records an anchor, in unrotated PDF points, for this label.
+  function aim(subject) {
+    const element_ = element("input");
+    element_.placeholder = "Element name (optional)";
+    const stop = () => { board.removeEventListener("pointerdown", click, true); dialog.removeEventListener("keydown", key, true); };
+    const key = e => { if (e.key !== "Escape") return; e.preventDefault(); e.stopPropagation(); stop(); note.textContent = "Points-at cancelled."; };
+    const click = e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const at = pointer(e);
+      const figure = [...pieces.values()].find(q => q.o !== subject && (q.o.original?.kind === "figure" || typeOf(q.o) === "figure") && inside(boxAt(q, home(q)), at, 0));
+      if (!figure) { note.textContent = "That is not on a figure. Click the spot on the figure, or Esc to cancel."; note.append(element_); return; }
+      stop();
+      const [l, t] = home(figure), [x0, y0, x1, y1] = figure.box, [r, b] = [l + x1 - x0, t + y1 - y0];
+      const anchor = [x0 + (at[0] - l) / ((r - l) || 1) * (x1 - x0), y0 + (at[1] - t) / ((b - t) || 1) * (y1 - y0)].map(v => Math.round(v * 10) / 10);
+      checkpoint();
+      pointsAt.set(subject, { target: figure.o.id, anchor, ...(element_.value.trim() ? { element: element_.value.trim() } : {}) });
+      note.textContent = nameOf(subject) + " points at " + nameOf(figure.o) + " (" + anchor.join(", ") + ")" + (element_.value.trim() ? " · " + element_.value.trim() : "") + ".";
+    };
+    element_.onkeydown = e => e.stopPropagation();
+    note.replaceChildren("Click the spot on the figure this label points at; Esc cancels. ", element_);
+    board.addEventListener("pointerdown", click, true); dialog.addEventListener("keydown", key, true);
   }
   const unitOf = p => p.link ? [...p.link] : [p];
   function unlink(p) {
@@ -856,7 +881,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const islands = all.filter(i => i.members.length).map(({ group, ...island }) => island);
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, intents, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, intents, pointsAt, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
