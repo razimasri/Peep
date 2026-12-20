@@ -232,7 +232,7 @@ catalyst) are linked text blocks, because they are prose or quantities.
 (§8.3). Format `chart`, version 1:
 ```json
 {"v":1,"kind":"line|scatter|bar|histogram|pie|box|number_line|sketch",
- "axes":[{"key":"axis:x","orientation":"x","quantity":"time","unit":"\\pu{s}","scale":"linear",
+ "axes":[{"key":"axis:x","orientation":"x","quantity":"time","symbol":"t","unit":"\\pu{s}","scale":"linear",
           "min":0,"max":800,"major":200,"minor":20,
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
                    {"key":"tick:x:200","label":"200","value":200}]}],
@@ -270,10 +270,40 @@ stacked line under line read as one: words over a fraction bar or over a bare
 unit are quantity over unit, otherwise a "quantity / unit" wrapped with its
 slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
 "quantity /" or under a fraction bar, up to three words as `\text{…}`
-("arbitrary units", "billion years", "counts/min"). A quantity ending in a word
-that is itself a unit ("speed m / s") is ambiguous and gives no caption.
-A single letter or a lone symbol is a point label, never a caption ("C" is
-not \pu{C}).
+("arbitrary units", "billion years", "counts/min"). A unit printed as a word
+is stored as printed (`\text{minutes}`), never converted to a symbol
+(`\pu{min}`): papers for younger children may spell units out on purpose
+(owner decision, 2026-12-20).
+**Axis titles** (`written_chart` 5) read as `quantity [symbol] / unit`,
+`quantity [symbol] (unit)` or `quantity [symbol] in unit`, on one line or
+stacked as above. `symbol` is optional inline maths, the printed letter in
+the notation convention (`m`, `\theta`: italic, as symbols are printed);
+`quantity` keeps the paper's words and `unit` the printed unit. A last letter
+before the unit is resolved with the quantity table
+(`webui/whiskers/quantity-names.js`, named per-language data of quantity
+words, their usual symbols and their units, SI prefixes generic; word units
+listed only to count as compatible, never to rewrite): (1) a usual symbol of
+the named quantity followed by a unit that measures it is symbol and unit
+("mass m / kg", "time t / s"); (2) else a letter that, with the rest, forms a
+unit measuring the quantity starts the unit ("speed m / s" is speed in
+\pu{m/s}, no symbol); (3) else the only reading that forms (a letter and a
+unit, or the longer unit) is taken; (4) else an italic letter is a symbol;
+(5) else the printed string is kept whole as `title`, with no quantity, symbol
+or unit, so it is never lost. A lone letter before a unit ("t / s") is a
+symbol. "in" is plain English too, so that form needs a unit the table says
+measures the quantity ("number of people in group A" is no title). Words
+alone are a unitless title ("Cumulative frequency", "Percentage") when no
+stack reads with a unit: on bar charts and histograms anywhere in the caption
+area, on other charts centred on their axis (within a quarter of its
+length). A single letter or a lone symbol is a point label, never a caption
+("C" is not \pu{C}). A letter alone just past a numeric axis's end, level
+with it (right of the x axis; above or beside the top of the y axis), or run
+into the last x tick label ("300 v"), is that axis's `symbol` when the title
+gives none; `layout.axes[key].symbol_at:"end"` records that it is printed
+there, not in the title. `layout.axes[key].title_form` is `bracket` or `in`
+when the title is so printed (absent for "/"). Runs before `written_chart` 5
+stored a histogram's end letter as `variable`; readers take it as the
+x symbol. Number lines keep `variable` (below).
 `major_pt` is the spacing of the heaviest gridlines, which need not be the
 label step; `major_at` (page points, one heavy line per axis) is present only
 when those lines are off the first tick's lattice. Gridlines of a middle
@@ -297,8 +327,8 @@ when two or more lines are drawn and it sits at the end of exactly one. An
 empty grid gives no series. A raster image over the plot, marker glyphs (text
 "×", "+"), more than six open lines, or any other ink left over gives an
 `unrepresented` entry instead of a guess, and keeps the chart `partial`. A
-chart is `complete` only when every mark is read, both axes are captioned,
-every label is linked and any printed grid is recorded. AI and human series
+chart is `complete` only when every mark is read, both axes are captioned
+(a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
 are later.
 
 **Number lines** (`written_chart` 3, `chart_series` 2) are charts with
@@ -377,7 +407,8 @@ series `label` (`series_label` link); a lone "Key:" label is the `title`
 series. On these charts a caption may be a quantity without a unit
 ("Frequency density", "Number of students"), and a bracketed word is a unit
 ("Time (seconds)" → `\text{seconds}`). A histogram's lone letter past the
-x axis end ("v", or "300 v" with the last tick label) is its `variable`.
+x axis end ("v", or "300 v" with the last tick label) is its x `symbol`
+(`variable` before `written_chart` 5).
 Gridlines that bars hide are on the minor lattice with gaps (dashes of grid
 weight count). `written_artwork` 8 owns, for any figure, a row of three or
 more short evenly spaced labels under it and its one caption, a caption left
@@ -1164,6 +1195,23 @@ this list says what is done and what comes next.
    (0654_s21_qp_41 Q10(a)), labels of state changes beside curved arrows,
    food-web `meaning` and `organism` shapes, MCQ flowcharts (mcq pipeline),
    AI and human graphs, and a browser check.
+   Done (2026-12-20): **axis titles** (§5): `written_chart` 5 reads
+   `quantity [symbol] / unit`, `(unit)` and `in unit` titles with the
+   per-language quantity table `webui/whiskers/quantity-names.js` (quantity
+   words → usual symbols → units), so "speed m / s" is speed in \pu{m/s}
+   and "time t / s" is time, symbol t, in \pu{s}; an undecided split keeps
+   the printed `title`. Unitless titles ("Cumulative frequency") are read on
+   every chart when centred on their axis, and a letter past an axis end is
+   that axis's `symbol` (the histogram `variable` before). The renderer shows
+   titles as printed ("time *t* / s", "Height (cm)") and end symbols past the
+   arrow. Checked with `tools/whiskers.mjs extract` on 14 papers and by
+   rasterising the renderer's SVG outside the browser; not in a browser.
+   Titles left: no local chart prints a quantity, symbol and unit other than
+   "time t / s" (0625_s25_qp_42 Q1), so "mass m / kg"-style resolution is
+   checked only through that one; italic evidence is often missing (subset
+   fonts), so step (4) rarely applies; the quantity table is English only;
+   stacked titles render on one line; arrowheads of complete charts are not
+   drawn.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

@@ -3,7 +3,8 @@
 // or the single axis of a number line.
 // Pure: geometry in, a "chart" value out. Any rule that fails gives null; a
 // plotted line or points make the reading partial, never a guess.
-import { headerQuantity, unitOnly } from "./quantities.js";
+import { unitOnly } from "./quantities.js";
+import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 
@@ -35,23 +36,51 @@ const captionUnit = (text, words) => {
   return unitOnly(value) ?? (words && /^\p{L}+(?:\s*\/\s*\p{L}+|\s+\p{L}+){0,2}$/u.test(value)
     ? "\\text{" + value.replace(/\s*\/\s*/g, "/") + "}" : null);
 };
-// "speed m / s" may be speed in m/s or a symbol m in s: a quantity ending in a
-// word that is itself a unit leaves the split unknown.
-const ambiguous = (quantity) => /\s/.test(quantity) && unitOnly(quantity.split(/\s+/).at(-1)) !== null;
-const parseCaption = (text) => {
+// An axis title: quantity words, an optional symbol, then the unit
+// (schema/native-formats.md §5). The quantity table (quantity-names.js) says
+// whether a last letter is the quantity's symbol ("mass m / kg") or starts its
+// unit ("speed m / s" is speed in m/s): first a symbol of the named quantity
+// with a fitting unit, then a fitting unit that takes the letter in; else the
+// only reading that forms (a letter and a unit, or a longer unit); else an
+// italic letter is a symbol; else the printed title is kept whole. A lone
+// letter before a unit ("t / s") is a symbol.
+// quantity, unitText: the printed parts; joined: the unit the last word would
+// start ("m / s"), or null where the form cannot join them (brackets, "in",
+// stacked lines); words: whether a unit may be words ("minutes").
+const LETTER = /^\p{L}$/u;
+function splitTitle(quantity, unitText, { joined = null, words = true, italic, printed }) {
+  const unit = captionUnit(unitText, words), tokens = quantity.trim().split(/\s+/),
+    last = tokens.at(-1), rest = tokens.slice(0, -1).join(" ");
+  const symbol = (latex) => ({ ...(rest ? { quantity: rest } : {}), symbol: symbolLatex(latex), unit });
+  if (tokens.length === 1) return !unit ? null : LETTER.test(last) ? symbol(last) : { quantity: last, unit };
+  const lettered = LETTER.test(last) && /\p{L}/u.test(rest), longer = joined && unitOnly(joined);
+  if (!lettered && !longer) return unit ? { quantity: quantity.trim(), unit } : null;
+  const rows = quantityRows(rest), symbolRows = rows.filter((row) => row.symbols.includes(last));
+  if (lettered && unit && unitFits(symbolRows, unitText)) return symbol(last);
+  if (longer && unitFits(rows, joined)) return { quantity: rest, unit: longer };
+  const asSymbol = lettered && Boolean(unit);
+  if (asSymbol !== Boolean(longer)) return asSymbol ? symbol(last) : { quantity: rest, unit: longer };
+  if (asSymbol && italic?.has(last)) return symbol(last);
+  return asSymbol ? { title: printed } : null;
+}
+const parseCaption = (text, italic) => {
   const value = text.trim(), whole = captionUnit(value, false);
   if (whole) return { unit: whole };
-  const found = headerQuantity(value);
-  if (found) return ambiguous(found.quantity) ? null : found;
+  const slash = /^(.*?\p{L}.*?)\s+\/\s+(.+)$/u.exec(value) ?? /^(.*?\p{L}.*?)\s*\/\s*(.+)$/u.exec(value);
+  const sliced = slash && splitTitle(slash[1], slash[2],
+    { joined: slash[1].trim().split(/\s+/).at(-1) + " / " + slash[2], italic, printed: value });
+  if (sliced) return sliced;
   const bracket = /^(.*?\p{L}.*?)\s*[(\[]\s*([^()\[\]]+?)\s*[)\]]$/u.exec(value),
-    unit = bracket && captionUnit(bracket[2], true);
-  if (unit) return { quantity: bracket[1].trim(), unit };
+    found = bracket && splitTitle(bracket[1], bracket[2], { italic, printed: value });
+  if (found) return { ...found, form: "bracket" };
   const bare = /^[(\[]\s*([^()\[\]]+?)\s*[)\]]$/.exec(value),
     inner = bare && unitOnly(bare[1]);
   if (inner) return { unit: inner };
-  const slash = /^(.*?\p{L}.*?)\s*\/\s*(.+)$/u.exec(value),
-    other = slash && captionUnit(slash[2], true);
-  return other && !ambiguous(slash[1].trim()) ? { quantity: slash[1].trim(), unit: other } : null;
+  // "temperature in °C": only a unit that measures the named quantity, as
+  // "in" is also plain English ("number of people in group A").
+  const within = /^(.*\p{L}.*?)\s+in\s+(\S.*)$/u.exec(value),
+    read = within && splitTitle(within[1], within[2], { italic, printed: value });
+  return read?.unit && unitFits(quantityRows(read.quantity), within[2]) ? { ...read, form: "in" } : null;
 };
 // Words over a unit with nothing else: one to six words, no slash.
 const QUANTITY_WORDS = /^(?=.*\p{L})[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+){0,5}$/u;
@@ -412,18 +441,27 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     claimed.add(end.label);
     variable = end.letter;
   }
-  // Or, on a histogram, a letter alone just past the x axis's end.
   const standing = barBoxes.some(([x0, y0, x1, y1]) =>
     (Math.abs(y1 - hx.at) <= 1.5 && hx.lo - 1.5 <= x0 && x1 <= hx.hi + 1.5) ||
     (Math.abs(x0 - vy.at) <= 1.5 && vy.lo - 1.5 <= y0 && y1 <= vy.hi + 1.5));
-  const letters = axes.x.scale === "linear" && !variable && standing ? sized.filter((label) => !claimed.has(label) &&
-    /^\p{L}$/u.test(label.text) && label.lineBox[0] >= hx.hi - 2 && label.lineBox[0] - hx.hi <= 2 * label.height &&
-    label.lineBox[1] <= hx.at + label.height && label.lineBox[3] >= hx.at - label.height) : [];
-  const variableLabel = letters.length === 1 ? letters[0] : null;
-  if (variableLabel) {
-    claimed.add(variableLabel);
-    variable = variableLabel.text;
-  }
+  // Or a letter alone just past a numeric axis's end, level with it: the x
+  // axis's on its right, the y axis's above its top or beside it. It is that
+  // axis's symbol (a point label is never so placed).
+  const endLetter = (name) => {
+    if (name === categorical || (name === "x" && variable)) return null;
+    const found = sized.filter((label) => {
+      const [x0, y0, x1, y1] = label.lineBox, h = label.height;
+      if (claimed.has(label) || !/^\p{L}$/u.test(label.text)) return false;
+      return name === "x"
+        ? x0 >= hx.hi - 2 && x0 - hx.hi <= 2 * h && y0 <= hx.at + h && y1 >= hx.at - h
+        : (y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h) ||
+          (Math.abs((y0 + y1) / 2 - vy.lo) <= h && ((x1 <= vy.at && vy.at - x1 <= 2 * h) || (x0 >= vy.at && x0 - vy.at <= 2 * h)));
+    });
+    return found.length === 1 ? found[0] : null;
+  };
+  const endLabels = { x: endLetter("x"), y: endLetter("y") };
+  for (const label of Object.values(endLabels)) if (label) claimed.add(label);
+  if (endLabels.x) variable = endLabels.x.text;
   // Short perpendicular marks at the axis snap predicted tick positions.
   const used = new Set([...vertical[0].indices, ...horizontal[0].indices]);
   for (const name of ["x", "y"]) {
@@ -477,29 +515,36 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     [upper, lower].every(({ lineBox: [x0, , x1] }) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0)));
   // A single letter or a lone symbol is a point label ("C", "×"), never a
   // caption, whatever unit it spells.
+  // Words alone are a unitless title ("Cumulative frequency"), chosen only when
+  // no stack reads with a unit; off bar charts it must be centred on its axis.
   const readStack = (stack) => {
     const words = stack.map((label) => label.text).join(" ").trim();
     if (/^\p{L}$/u.test(words) || !/[\p{L}\p{N}]/u.test(words)) return null;
     const found = readUnits(stack);
-    return found ?? (unitless && QUANTITY_WORDS.test(words) && !stack.some((label) => number(label.text))
-      ? { quantity: words, labels: stack } : null);
+    return found ?? (QUANTITY_WORDS.test(words) && !stack.some((label) => number(label.text))
+      ? { quantity: words, labels: stack, unitless: true } : null);
   };
   const readUnits = (stack) => {
-    const texts = stack.map((label) => label.text);
+    const texts = stack.map((label) => label.text), printed = texts.join(" ").trim(),
+      italic = new Set(stack.flatMap((label) => label.italic ?? []));
+    const worded = (found) => found && (!found.quantity || QUANTITY_WORDS.test(found.quantity)) ? { ...found, labels: stack } : null;
     if (stack.length === 1) {
-      const found = parseCaption(texts[0]);
+      const found = parseCaption(texts[0], italic);
       return found && { ...found, labels: stack };
     }
     const split = stack.findIndex((label, k) => k && ruled(stack[k - 1], label));
-    if (split > 0) {
-      const quantity = texts.slice(0, split).join(" "), unit = captionUnit(texts.slice(split).join(" "), true);
-      return unit && QUANTITY_WORDS.test(quantity) ? { quantity, unit, labels: stack } : null;
-    }
-    const quantity = texts.slice(0, -1).join(" "), unit = captionUnit(texts.at(-1), false);
-    if (unit) return QUANTITY_WORDS.test(quantity) ? { quantity, unit, labels: stack } : null;
+    if (split > 0)
+      return worded(splitTitle(texts.slice(0, split).join(" "), texts.slice(split).join(" "), { italic, printed }));
+    if (captionUnit(texts.at(-1), false))
+      return worded(splitTitle(texts.slice(0, -1).join(" "), texts.at(-1), { words: false, italic, printed }));
     if (texts.slice(0, -1).some((text) => text.includes("/")) || !texts.at(-1).includes("/")) return null;
-    const found = parseCaption(texts.join(" "));
-    return found?.quantity ? { ...found, labels: stack } : null;
+    const found = parseCaption(printed, italic);
+    return found?.quantity || found?.symbol || found?.title ? { ...found, labels: stack } : null;
+  };
+  const centred = (stack, name) => {
+    const [x0, y0, x1, y1] = union(stack.map((label) => label.lineBox));
+    return name === "x" ? Math.abs((x0 + x1) / 2 - (hx.lo + hx.hi) / 2) <= 0.25 * lengths.x
+      : Math.abs((y0 + y1) / 2 - (vy.lo + vy.hi) / 2) <= 0.25 * lengths.y;
   };
   const caption = (name) => {
     const ticks = tickBox(name);
@@ -522,8 +567,10 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       if (stack) stack.push(label);
       else stacks.push([label]);
     }
-    const parsed = stacks.map(readStack).filter(Boolean);
-    return parsed.length === 1 ? parsed[0] : null;
+    const parsed = stacks.map(readStack).filter(Boolean), titled = parsed.filter((p) => !p.unitless);
+    if (titled.length) return titled.length === 1 ? titled[0] : null;
+    const bare = parsed.filter((p) => unitless || centred(p.labels, name));
+    return bare.length === 1 ? { quantity: bare[0].quantity, labels: bare[0].labels } : null;
   };
   const captions = { x: caption("x"), y: caption("y") };
   if (captions.x && captions.y && captions.x.labels.some((l) => captions.y.labels.includes(l))) return null;
@@ -599,13 +646,19 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
   };
   const precision = (name) => axes[name].places + 3;
   const out = {}, linksOut = [];
+  // The letter past an axis end is its symbol when the title gives none.
+  const endSymbol = { x: variable, y: endLabels.y?.text };
+  const atEnd = (name) => Boolean(endSymbol[name]) && !captions[name]?.symbol;
   for (const name of ["x", "y"]) {
-    const caption_ = captions[name], words = {
-      key: "axis:" + name,
-      orientation: name,
-      ...(caption_?.quantity ? { quantity: caption_.quantity } : {}),
-      ...(caption_?.unit ? { unit: caption_.unit } : {}),
-    };
+    const caption_ = captions[name], symbol = caption_?.symbol ?? (endSymbol[name] ? symbolLatex(endSymbol[name]) : null),
+      words = {
+        key: "axis:" + name,
+        orientation: name,
+        ...(caption_?.title ? { title: caption_.title } : {}),
+        ...(caption_?.quantity ? { quantity: caption_.quantity } : {}),
+        ...(symbol ? { symbol } : {}),
+        ...(caption_?.unit ? { unit: caption_.unit } : {}),
+      };
     for (const label of caption_?.labels ?? []) claimed.add(label);
     if (name === categorical) {
       const key = (group) => "category:" + name + ":" + group.text;
@@ -629,7 +682,6 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     });
     out[name] = {
       ...words,
-      ...(name === "x" && variable ? { variable } : {}),
       scale: axis.scale,
       min, max,
       ...(major !== undefined ? { major } : {}),
@@ -641,7 +693,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       linksOut.push({ role: "tick_label", block: c.label.block, key });
     }
     for (const label of caption_?.labels ?? []) linksOut.push({ role: "axis_caption", block: label.block, key: "axis:" + name });
-    if (name === "x" && variableLabel) linksOut.push({ role: "axis_caption", block: variableLabel.block, key: "axis:x" });
+    if (endLabels[name]) linksOut.push({ role: "axis_caption", block: endLabels[name].block, key: "axis:" + name });
   }
   for (const label of sized) if (!claimed.has(label)) linksOut.push({ role: "label", block: label.block, key: "" });
   // Plotted ink: anything inside the plot that is not an axis, tick, grid or arrowhead.
@@ -665,6 +717,8 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     axes: Object.fromEntries(["x", "y"].map((n) => ["axis:" + n, {
       line: n === "x" ? [[round(hx.lo), round(hx.at)], [round(hx.hi), round(hx.at)]] : [[round(vy.at), round(vy.lo)], [round(vy.at), round(vy.hi)]],
       ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)) } : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
+      ...(atEnd(n) ? { symbol_at: "end" } : {}),
+      ...(captions[n]?.form ? { title_form: captions[n].form } : {}),
     }])),
     ...(grid ? { grid: {
       minor_pt: [round(grid.step.x), round(grid.step.y)],
@@ -728,6 +782,10 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       lines: (label.lines ?? []).map((id) => lines[id]?.bbox).filter(Boolean).length
         ? label.lines.map((id) => lines[id]?.bbox).filter(Boolean)
         : [label.box],
+      // Words printed in italic (flagged or named so): a symbol, not a unit.
+      italic: (label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? [])
+        .filter((span) => (span.flags & 2) || /italic|oblique/i.test(span.font ?? ""))
+        .flatMap((span) => String(span.decoded_text ?? span.text ?? "").trim().split(/\s+/).filter(Boolean))),
       underlined: (label.lines ?? []).length > 0 && label.lines.every((id) => {
         const ink = (raw[id] ?? []).filter((char) => char.c?.trim());
         return ink.length > 0 && ink.every((char) => char.underline);
