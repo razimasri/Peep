@@ -380,3 +380,25 @@ extractor versions, diagnostics and run history. The Whiskers maintenance planne
 provenance; the catalogue does not maintain its own extraction-version rules.
 If that assessment fails, the error is shown and stored extraction states remain
 available. The document list is a secondary view using the same filters.
+
+## Roadmap
+
+### Activity and import as a tree
+
+Planned. The import dialog and Activity summarise counts and a flat list of
+recent documents, which hides where work is in a large `import/` folder.
+
+- Show `import/` as a collapsible folder tree mirroring the copied hierarchy.
+  Each folder carries rolled-up counts (imported, importing, queued, needs
+  attention, already in library, not importable yet) and expands to its files
+  with their state, failure and result links. Build it from the existing
+  IndexedDB intake queue and SQLite results, paged or lazily expanded so large
+  folders never load whole.
+- Let the user prioritise a folder (or file) from the tree: its pending files
+  move ahead of the default newest-first order in `intake-order.js`, without
+  cancelling the current document or serialised publication. Priority is a
+  scheduling hint kept in browser storage beside the queue; it never changes
+  identification or what is published. Allow clearing it, and show the
+  prioritised folders in Activity.
+- Activity uses the same tree for current and upcoming work, so the user can
+  see which folder is being processed and what comes next.
