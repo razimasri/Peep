@@ -97,8 +97,10 @@ Three design choices sit behind this model.
 - **Native objects belong to a revision; human hints belong to a base.** Peep
   and LLM native objects are rows in their revision and have no producer of their
   own. A person's input is stored as a diff, not a copy:
-  - the diff is `human_correction.corrections_json`, holding report-v6
-    operations such as a format, points-at, intent or a printed reading;
+  - the diff is `human_correction.corrections_json`, the debugger's
+    `peep-extraction-intent` JSON v4: per-object `expected` entries (format,
+    points-at, intent, printed, inclusion…), `operations` and
+    `rejectedCandidates`; the report-v6 text is only its readable rendering;
   - `human_correction.question_revision_id` names the contemporary Peep or LLM
     revision it was made against, and that revision is then kept.
 
@@ -826,6 +828,10 @@ this list says what is done and what comes next.
   validation, "Is this how it is printed?" prompt (`printed: true`, report
   `note: as printed`), intent menu, points-at (right-click a piece, Points at…, click the figure),
   report v6 (corrections JSON v4). Saved `chemistry: true` still reads as `format: mhchem`.
+- **Stage 4 human hints, done:** the Human view applies exclusions, intent and
+  validated notation from merged debugger corrections over their base; other
+  hints are shown beside their blocks; stale when the base is not the current
+  head; no re-base yet.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -837,9 +843,10 @@ this list says what is done and what comes next.
    report v6 done). `intent_cues` (deliberate_error from wording) is built on branch
    `native-intent-cues`; merge it with the next written-component bump so the
    written library is re-extracted once, and spot-check its first real row.
-4. **Stage 4 remainder:** human hints as diffs over their base in the Human
-   view. The AI `question_paper` contract (`peep.native.v1`) is done; its
-   validation and projection wait for the paste/review screen.
+4. **Stage 4 remainder:** a re-base tool for stale human hints, and applying
+   more hint kinds (roles, ownership, grouping, points-at, artwork) once they
+   can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is
+   done; its validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
 
 `column_arithmetic` is deferred until a paper needs it.

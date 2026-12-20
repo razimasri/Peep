@@ -13,6 +13,72 @@ let current, staged;
 const sameFile = (a, b) => a.size === b.size && a.lastModified === b.lastModified;
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 
+// Debugger corrections as JSON (v4): only the fields hints need. The large
+// originalEvidence and pageCaptures stay in the database.
+function corrections(db, ids) {
+  if (!ids.length) return [];
+  return rows(db, `SELECT h.id, h.derivation_run_id, d.created_at, d.producer_ref, h.report,
+      json_extract(h.corrections_json,'$.corrections'), json_extract(h.corrections_json,'$.operations'),
+      json_extract(h.corrections_json,'$.rejectedCandidates')
+    FROM human_correction h JOIN derivation_run d ON d.id=h.derivation_run_id
+    WHERE h.id IN (${ids.map(() => "?").join(",")}) ORDER BY h.id`, ids)
+    .map(([id, run, created, producer_ref, report, list, operations, rejected]) => ({
+      id, run: { id: run, producer_ref, created }, report,
+      corrections: JSON.parse(list ?? "[]"), operations: JSON.parse(operations ?? "[]"), rejectedCandidates: JSON.parse(rejected ?? "[]") }));
+}
+const humanMemo = new WeakMap();
+// The Human interpretation of one question: the newest correction's extraction
+// run is the base; every correction of that document and run is merged (later
+// wins, in human-hints.js). Offered only when the corrections touch this question.
+function humanEntry(db, question, document) {
+  const [count, last] = rows(db, "SELECT count(*), max(id) FROM human_correction WHERE document_id=?", [document])[0];
+  if (!count) return null;
+  const memo = humanMemo.get(db) ?? new Map();
+  humanMemo.set(db, memo);
+  let merged = memo.get(document);
+  if (merged?.signature !== count + ":" + last) {
+    const run = rows(db, "SELECT extraction_run_id FROM human_correction WHERE id=?", [last])[0][0];
+    merged = { signature: count + ":" + last, run, rows: [], older: [] };
+    if (run != null) {
+      const ids = rows(db, "SELECT id FROM human_correction WHERE document_id=? AND extraction_run_id=? ORDER BY id", [document, run]).map(r => r[0]);
+      try { merged.rows = corrections(db, ids); } catch { /* A legacy record that is not v4 JSON. */ }
+      merged.older = rows(db, `SELECT h.id, h.extraction_run_id, d.created_at FROM human_correction h
+        JOIN derivation_run d ON d.id=h.derivation_run_id WHERE h.document_id=? AND coalesce(h.extraction_run_id,-1)<>? ORDER BY h.id`, [document, run])
+        .map(([id, extraction_run, created]) => ({ id, extraction_run, created }));
+    }
+    memo.set(document, merged);
+  }
+  if (!merged.rows.length) return null;
+  const base = rows(db, `SELECT id FROM question_revision WHERE question_id=? AND extraction_run_id=?
+    AND derivation_run_id IS NULL ORDER BY id DESC LIMIT 1`, [question, merged.run])[0]?.[0];
+  if (base == null) return null;
+  const inRevision = `SELECT id FROM content_block WHERE choice_id IS NULL
+      AND part_id IN (SELECT id FROM question_part WHERE revision_id = ?)
+    UNION ALL SELECT id FROM content_block WHERE choice_id IN (SELECT c.id FROM question_choice c
+      JOIN question_part p ON p.id = c.part_id WHERE p.revision_id = ?)`;
+  const blocks = new Set(rows(db, inRevision, [base, base]).map(r => r[0]));
+  const parts = new Set(rows(db, "SELECT id FROM question_part WHERE revision_id=?", [base]).map(r => r[0]));
+  const regions = rows(db, `SELECT sr.page_index,sr.x0,sr.y0,sr.x1,sr.y1 FROM block_source bs
+    JOIN source_region sr ON sr.id=bs.region_id WHERE bs.block_id IN (${inRevision})`, [base, base]);
+  const sourceBlock = id => Number(/^saved:p\d+:b(\d+):/.exec(id)?.[1] ?? NaN);
+  const inside = (page, box) => Array.isArray(box) && box.length === 4 && regions.some(([p, ...r]) => {
+    if (p !== page) return false;
+    const shared = Math.max(0, Math.min(box[2], r[2]) - Math.max(box[0], r[0])) * Math.max(0, Math.min(box[3], r[3]) - Math.max(box[1], r[1]));
+    return shared > 0 && shared >= (Math.max(0, box[2] - box[0]) * Math.max(0, box[3] - box[1])) / 2;
+  });
+  const touched = merged.rows.some(row =>
+    row.corrections.some(({ object }) => blocks.has(object?.original?.blockId ?? sourceBlock(object?.id)) ||
+      parts.has(object?.original?.partId) || (object?.source !== "saved" && inside(object?.pageIndex, object?.box ?? object?.original?.box))) ||
+    row.operations.some(op => op.sourceObjectIds?.some(id => blocks.has(sourceBlock(id))) || inside(op.result?.pageIndex, op.result?.box)) ||
+    row.rejectedCandidates.some(c => inside(c.pageIndex, c.box)));
+  if (!touched) return null;
+  const head = rows(db, `SELECT id FROM question_revision WHERE question_id=? AND extraction_run_id IS NOT NULL
+    AND derivation_run_id IS NULL AND review_state NOT IN ('rejected','superseded') ORDER BY id DESC LIMIT 1`, [question])[0]?.[0] ?? base;
+  const newest = merged.rows.at(-1);
+  return { kind: "human", revision: base, at: newest.run.created, report: merged.rows.map(row => row.report).filter(Boolean).join("\n\n"),
+    ids: merged.rows.map(row => row.id), run: newest.run, stale: head !== base, head, older: merged.older };
+}
+
 async function openFile(file, cacheBytes) {
   const { Database } = await openSqlite();
   const db = new Database(fileSource(file), { cacheBytes });
@@ -105,12 +171,16 @@ const operations = {
     latest("peep", "r.extraction_run_id IS NOT NULL AND r.derivation_run_id IS NULL");
     latest("llm", "d.producer_kind='ai'");
     if (document != null && rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_correction'").length) {
-      const row = rows(db, `SELECT h.question_revision_id, d.created_at, h.report FROM human_correction h
-        JOIN derivation_run d ON d.id=h.derivation_run_id WHERE h.document_id=? ORDER BY h.id DESC LIMIT 1`, [document])[0];
-      if (row) result.push({ kind: "human", revision: row[0], at: row[1], report: row[2] });
+      const human = humanEntry(db, question, document);
+      if (human) result.push(human);
     }
     const priority = ["llm", "peep", "human"];
     return result.sort((a, b) => priority.indexOf(a.kind) - priority.indexOf(b.kind));
+  },
+  // The merged corrections' needed JSON only, never the evidence captures.
+  correction({ ids }) {
+    return corrections(current.db, ids).map(({ id, run, report, corrections: list, operations, rejectedCandidates }) =>
+      ({ id, run, report, corrections: list, operations, rejectedCandidates }));
   },
   // A person's debugger corrections, kept as a human derivation run. Changes no
   // revision. A later save from the same debugger session replaces the earlier.

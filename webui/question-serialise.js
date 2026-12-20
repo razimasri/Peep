@@ -27,6 +27,8 @@ function textItem(block, type = "text") {
   const item = { type, printed: block.printed ?? "" };
   const found = spans(block);
   if (found.length) item.notation = found;
+  if (block.intent?.length) item.intent = block.intent;
+  if (block.changed_by_human) item.by = "human";
   if (block.regions?.length) item.evidence = evidence(block.regions);
   return item;
 }
@@ -78,7 +80,7 @@ function blockItem(block, blocks, unrepresented) {
 }
 
 function contentOf(list, blocks, owned, unrepresented) {
-  return list.filter(block => !owned.has(block.id)).map(block => blockItem(block, blocks, unrepresented));
+  return list.filter(block => !owned.has(block.id) && !block.excluded_by_human).map(block => blockItem(block, blocks, unrepresented));
 }
 
 function partItem(part, blocks, owned, unrepresented) {
@@ -96,7 +98,7 @@ function partItem(part, blocks, owned, unrepresented) {
 // question: the explorer entry; detail: readQuestion's result for the shown
 // revision; chosen: the interpretation shown; versions: all interpretations.
 // papers: printed paper names, as the explorer shows them.
-export function serialiseQuestion({ question, detail, chosen = null, versions = [], papers = [] }) {
+export function serialiseQuestion({ question, detail, chosen = null, versions = [], papers = [], hints = null }) {
   const blocks = new Map();
   const collect = parts => parts.forEach(part => {
     [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)].forEach(block => blocks.set(block.id, block));
@@ -121,6 +123,12 @@ export function serialiseQuestion({ question, detail, chosen = null, versions = 
       engine_revision: configuration.engine_revision ?? null,
       components: Object.fromEntries(Object.entries(components).map(([name, value]) => [name, value?.version ?? null])) };
   }
+  if (producer === "human") {
+    // A virtual reading: the base revision plus merged debugger corrections.
+    Object.assign(interpretation, { kind: "hints", corrections: chosen.ids ?? [],
+      run: { id: chosen.run?.id ?? null, producer_ref: chosen.run?.producer_ref ?? "peep-debugger", created: chosen.run?.created ?? null },
+      base_revision: chosen.revision, stale: Boolean(chosen.stale), current_revision: chosen.head ?? chosen.revision });
+  }
   const envelope = {
     peep_question: 1,
     conventions: {
@@ -137,7 +145,9 @@ export function serialiseQuestion({ question, detail, chosen = null, versions = 
   };
   if (producer === "human") {
     // A person's corrections are hints over the base revision, not a finished reading.
-    envelope.human_hints = { base_revision: chosen.revision, report: chosen.report ?? "" };
+    const list = status => (hints ?? []).filter(hint => hint.status === status).map(({ ref, block, kind, value, note }) =>
+      ({ ref, block, kind, value, note, by: "human" }));
+    envelope.human_hints = { applied: list("applied"), shown: list("shown"), unplaced: list("unplaced") };
   }
   if (detail.answers?.length) envelope.mark_scheme = detail.answers;
   envelope.unrepresented = unrepresented;

@@ -8,6 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { serialiseQuestion } from "./question-serialise.js";
+import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
@@ -597,7 +598,47 @@ function renderSources(refresh = false) {
 }
 
 const safeImages = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/gif"]);
+// Human hints in the Human view: placed hints by block id, shown beside it.
+let humanNotes = new Map();
+const hintLine = hint => (hint.status === "applied" ? "Applied: " : "Human says: ") + hint.note;
+function humanSummary(chosen, hints) {
+  const box = element("details", "", "human-corrections");
+  box.open = true;
+  const count = status => hints.filter(hint => hint.status === status).length;
+  box.append(element("summary", `Human corrections over Peep's extraction: ${count("applied")} applied, ${count("shown")} shown beside their blocks, ${count("unplaced")} not placed`));
+  if (chosen.stale) box.append(element("p", "Corrected on an older extraction", "human-note"));
+  const unplaced = hints.filter(hint => hint.status === "unplaced");
+  if (unplaced.length) {
+    const list = element("ul");
+    list.append(...unplaced.map(hint => element("li", hintLine(hint))));
+    box.append(element("p", "Not placed on a block:"), list);
+  }
+  if (chosen.older?.length) box.append(element("p", "Older corrections on an earlier extraction (not applied): " +
+    chosen.older.map(item => "#" + item.id + " " + (item.created ?? "")).join(", ")));
+  const raw = element("details");
+  raw.append(element("summary", "Raw report"), element("pre", chosen.report ?? ""));
+  box.append(raw);
+  return box;
+}
 function addBlocks(blocks, parent, image, sequence, context) {
+  if (humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
+    const inner = { ...context, splitForHints: true };
+    let run = [];
+    const flush = () => { if (run.length) addBlocks(run, parent, image, sequence, inner); run = []; };
+    for (const block of blocks) {
+      if (!humanNotes.has(block.id)) { run.push(block); continue; }
+      flush();
+      const wrap = element("div", "", "human-block" + (block.excluded_by_human ? " human-excluded" : ""));
+      const body = element("div");
+      if (!context.hidden.has(block.id)) addBlocks([block], body, image, sequence, inner);
+      const notes = element("div", "", "human-note");
+      notes.append(...humanNotes.get(block.id).map(hint => element("p", hintLine(hint))));
+      wrap.append(body, notes);
+      parent.append(wrap);
+    }
+    flush();
+    return;
+  }
   const plan = planContent(blocks, context);
   const responseReference = plan.reference;
   blocks = plan.items;
@@ -1006,16 +1047,20 @@ async function preview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
     renderVersions(question, versions, chosen);
-    const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
-    if (sequence !== renderSequence || bank !== saved) return;
+    let detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
+    let hints = null;
+    const placed = new Map();
     if (chosen?.kind === "human") {
-      // A person's reading is stored as corrections to Peep's, not as new content.
-      const notes = element("details", "", "human-corrections");
-      notes.open = true;
-      notes.append(element("summary", "Human corrections to Peep's extraction of this paper"), element("pre", chosen.report));
-      content.append(notes);
+      // A person's reading is the base plus their merged corrections, applied
+      // on read; nothing is stored as a new revision.
+      const rows = await bank.correction(chosen.ids);
+      ({ detail, hints } = applyHumanHints(detail, mergeCorrections(rows)));
+      for (const hint of hints) if (hint.block != null) placed.set(hint.block, [...placed.get(hint.block) ?? [], hint]);
     }
-    questionDetail = { question, detail, chosen, versions };
+    if (sequence !== renderSequence || bank !== saved) return;
+    humanNotes = placed;
+    if (hints) content.append(humanSummary(chosen, hints));
+    questionDetail = { question, detail, chosen, versions, hints };
     $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {

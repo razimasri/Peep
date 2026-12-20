@@ -168,6 +168,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
       glyphAssignments: () => view("glyphAssignments", {}),
       interpretations: (revision) => view("interpretations", { revision }),
+      correction: (ids) => view("correction", { ids }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => view("question", { revision }),
       readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),

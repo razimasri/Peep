@@ -348,7 +348,7 @@ export function readQuestion(database, revision, debugDocument = null) {
   return question;
 }
 
-function textRuns(text, spans) {
+export function textRuns(text, spans) {
   if (!spans.length) return text ? [{ text }] : [];
   const characters = Array.from(text);
   const runs = [];

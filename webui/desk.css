@@ -1199,6 +1199,10 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .human-corrections { margin: 0 0 1rem; padding: .5rem .7rem; border: 1px solid var(--orange); border-radius: 6px; background: var(--accent-wash); }
 .human-corrections summary { cursor: pointer; font-weight: 600; }
 .human-corrections pre { white-space: pre-wrap; font-size: .8rem; max-height: 22rem; overflow: auto; margin: .5rem 0 0; }
+.human-block { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, 15rem); gap: .2rem .8rem; align-items: start; }
+.human-excluded > :first-child { text-decoration: line-through; opacity: .45; }
+.human-note { font-size: .75rem; border-left: 2px solid var(--orange); padding-left: .4rem; }
+.human-note p { margin: 0 0 .2rem; }
 .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 #question-versions button, #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
 #question-copy-llm { margin: .3rem 0 0; }
