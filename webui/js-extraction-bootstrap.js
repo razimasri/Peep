@@ -1,4 +1,4 @@
-// Reports a module that fails to load as an ordinary extraction error.
+// Reports a module that fails to load as a worker-load fault on every request.
 const pending = [];
 let failure;
 const report = (request) =>
@@ -6,8 +6,9 @@ const report = (request) =>
     api_version: 1,
     id: request.id,
     type: "error",
-    error_name: failure.name,
-    message: failure.message,
+    // Every request fails the same way: a host fault, not a document verdict.
+    error_name: "WorkerLoadError",
+    message: "Extraction worker failed to load. " + failure.name + ": " + failure.message,
   });
 self.onmessage = (event) => {
   if (failure) report(event.data);

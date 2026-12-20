@@ -27,7 +27,11 @@ export class ExtractionClient {
         pending.reject(error);
       } else pending.resolve(data.result);
     };
-    this.worker.onerror = (event) => this.cancel(event.message || "Extraction worker failed to load.");
+    // No message means the worker script itself could not be fetched or started:
+    // a fault of the host, never a verdict on the document being read.
+    this.worker.onerror = (event) => event.message
+      ? this.cancel(event.message)
+      : this.cancel("Extraction worker failed to load.", "WorkerLoadError");
   }
 
   releaseWhenIdle() {
@@ -86,12 +90,12 @@ export class ExtractionClient {
     return this.request(type, { filename: file.name, data, schemeFilename: scheme?.name, schemeData, options },
       schemeData ? [data, schemeData] : [data]);
   }
-  cancel(message = "Extraction cancelled. The next request will start a fresh worker.") {
+  cancel(message = "Extraction cancelled. The next request will start a fresh worker.", name) {
     clearTimeout(this.idleTimer);
     this.generation++;
     this.worker?.terminate();
     this.worker = null;
-    for (const { reject } of this.pending.values()) reject(new Error(message));
+    for (const { reject } of this.pending.values()) reject(Object.assign(new Error(message), name && { name }));
     this.pending.clear();
   }
 }

@@ -73,6 +73,22 @@ evidence. An open case is better than a special-case fix.
 
 ## Recorded cases
 
+### Source region off the page or without area failed the document
+
+- Evidence: 8689_s24_qp_22 p3 and four more Tamil papers (8689 w20 21/22, w23
+  21/22): after the part label is removed, a block holds only glyphs with no
+  advance, so its box has zero width. 8687_w14_qp_2 p3: a part's ink starts at
+  x = -0.98.
+- Failure: `source_region` CHECK (`x0 >= 0 AND y0 >= 0 AND x1 > x0 AND y1 > y0`)
+  rejected one row and the whole extraction failed.
+- Fix: `records.js` `region()` clamps to the page origin and keeps a hairline
+  (0.001 pt) extent. Projection only; runs that succeeded are unchanged, so no
+  component revision changed.
+- Checked: CLI `extract` on 8689_s24_qp_22, 8689_w23_qp_21 and 8687_w14_qp_2
+  now succeeds with no out-of-range region. The other three were not re-run.
+- Open: the Tamil text itself was not reviewed; zero-advance glyphs suggest
+  the decoded text of these papers needs a separate look.
+
 ### Figures stored their whole page
 
 - **Status:** fixed, awaiting review
