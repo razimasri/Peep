@@ -17,12 +17,12 @@ export const components = Object.freeze({
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
-  // Numeric chart axes of written graphs (native chart).
-  written_chart: { version: 2, dependencies: ["written_artwork"] },
-  // Plotted points, lines and curves read through those axes.
-  chart_series: { version: 1, dependencies: ["written_chart"] },
+  // Numeric chart axes of written graphs and number lines (native chart).
+  written_chart: { version: 3, dependencies: ["written_artwork"] },
+  // Plotted points, lines and curves read through those axes; number-line marks.
+  chart_series: { version: 2, dependencies: ["written_chart"] },
   written_artwork: {
-    version: 6,
+    version: 7,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

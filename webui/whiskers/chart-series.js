@@ -46,6 +46,13 @@ function subpaths(path) {
   return out.filter((points) => points.length > 1);
 }
 
+// A small closed round path: one subpath with Béziers, as wide as high.
+function roundPath(path, parts) {
+  const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0, size = Math.max(w, h);
+  return parts.length === 1 && path.segments.some(([op]) => op === "C") && Math.abs(w - h) <= 0.25 * size &&
+    (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5);
+}
+
 // Data value at a page position along one axis, from its printed ticks.
 function scale(axis, positions) {
   const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
@@ -75,8 +82,9 @@ function snap(value, { resolution, log }) {
 export function chartSeries(chart, block, owned, text, paths, excluded, images = []) {
   const value = chart.value, layout = value.layout, [x0, y0, x1, y1] = layout.plot;
   const axis = (name) => value.axes.find((a) => a.orientation === name);
-  const sx = scale(axis("x"), layout.axes["axis:x"]?.ticks), sy = scale(axis("y"), layout.axes["axis:y"]?.ticks);
-  if (!sx || !sy) return null;
+  const line = value.kind === "number_line";
+  const sx = scale(axis("x"), layout.axes["axis:x"]?.ticks), sy = line ? null : scale(axis("y"), layout.axes["axis:y"]?.ticks);
+  if (!sx || (!line && !sy)) return null;
   const toData = ([x, y]) => [snap(sx.at(x), sx), snap(sy.at(y), sy)];
   const inside = ([x, y], pad = 1.5) => x0 - pad <= x && x <= x1 + pad && y0 - pad <= y && y <= y1 + pad;
   const overlaps = (b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
@@ -117,6 +125,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       subpaths(path).every((points) => points.length === 2 && points.some(onAxis))) unread.delete(path);
   }
 
+  const glyphs = owned.some((label) => MARKER_GLYPHS.test(String(text.get(label) ?? "").trim()) &&
+    inside([(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2]));
+  if (line) return numberLineMarks(chart, unread, { axis: axis("x"), sx, inside, raster, glyphs });
+
   // 2. Point markers: closed round shapes, and pairs of short crossing strokes.
   const markers = [], strokes = [];
   for (const path of unread) {
@@ -124,8 +136,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (size < MARKER.min || size > MARKER.max || path.dash?.length) continue;
     const parts = subpaths(path), centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (!inside(centre)) continue;
-    if (parts.length === 1 && path.segments.some(([op]) => op === "C") && Math.abs(w - h) <= 0.25 * size &&
-      (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5)) {
+    if (roundPath(path, parts)) {
       markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
       continue;
     }
@@ -254,8 +265,6 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   }
 
   // 6. What is left: unread ink and marker glyphs become an unrepresented note.
-  const glyphs = owned.some((label) => MARKER_GLYPHS.test(String(text.get(label) ?? "").trim()) &&
-    inside([(label.box[0] + label.box[2]) / 2, (label.box[1] + label.box[3]) / 2]));
   const left = [...unread].filter((path) => !explained.has(path));
   const reasons = [
     ...(raster ? ["raster"] : []),
@@ -277,6 +286,119 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       layout: { ...layout, ...(series.length ? { series: seriesLayout } : {}) },
     },
     completeness: complete ? "complete" : "partial",
+    links,
+    series_paints: seriesPaints,
+    series_regions: regions,
+  };
+}
+
+// Marks on a number line (kind number_line): open (stroked) and closed
+// (filled) circles, and a horizontal stroke from one circle to another (an
+// interval) or to an arrowhead (a ray, which `extends` that way). A circle is
+// read only on a printed tick or minor tick (within 1.5 pt); circles on no
+// stroke are points. Anything else stays unread.
+function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
+  const value = chart.value, layout = value.layout, positions = layout.axes["axis:x"].ticks;
+  const fine = axis.minor ?? axis.major, t0 = axis.ticks[0].value,
+    perUnit = (positions.at(-1) - positions[0]) / (axis.ticks.at(-1).value - t0),
+    places = Math.max(...[fine, t0].map((v) => (String(v).split(".")[1] ?? "").length));
+  const read = (x) => {
+    const v = sx.at(x), snapped = t0 + Math.round((v - t0) / fine) * fine;
+    return Math.abs(v - snapped) * Math.abs(perUnit) <= 1.5 ? Number(snapped.toFixed(places)) : null;
+  };
+  // Circles: a fill and a stroke of one shape are one mark, closed if filled.
+  const marks = [];
+  for (const path of unread) {
+    const [bx0, by0, bx1, by1] = path.bbox, size = Math.max(bx1 - bx0, by1 - by0),
+      centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
+    if (size < MARKER.min || size > 16 || path.dash?.length || !inside(centre) || !roundPath(path, subpaths(path))) continue;
+    const same = marks.find((m) => distance(m.centre, centre) <= 0.6 && Math.abs(m.size - size) <= 1);
+    const filled = path.paint !== "stroke", width = filled ? 0 : path.lineWidth;
+    if (same) {
+      same.paths.push(path);
+      same.filled ||= filled;
+      same.width = Math.max(same.width, width);
+    } else marks.push({ centre, size, paths: [path], filled, width });
+  }
+  const markPaths = new Set(marks.flatMap((m) => m.paths));
+  // Horizontal strokes, joined end to end, and small filled arrowheads.
+  const pieces = [], heads = [];
+  for (const path of unread) {
+    if (markPaths.has(path)) continue;
+    const [bx0, by0, bx1, by1] = path.bbox;
+    if (path.paint !== "stroke") {
+      if (Math.max(bx1 - bx0, by1 - by0) <= 12) heads.push(path);
+      continue;
+    }
+    const parts = subpaths(path);
+    if (path.dash?.length || !parts.every((p) => p.length === 2 && Math.abs(p[0][1] - p[1][1]) <= 0.5 &&
+      Math.abs(p[0][0] - p[1][0]) >= 3)) continue;
+    for (const [a, b] of parts)
+      pieces.push({ path, y: (a[1] + b[1]) / 2, lo: Math.min(a[0], b[0]), hi: Math.max(a[0], b[0]), width: path.lineWidth });
+  }
+  const bars = [];
+  for (const piece of pieces.sort((a, b) => a.lo - b.lo)) {
+    const bar = bars.find((b) => Math.abs(b.y - piece.y) <= 0.3 && piece.lo <= b.hi + 1);
+    if (bar) {
+      bar.hi = Math.max(bar.hi, piece.hi);
+      bar.paths.add(piece.path);
+      bar.width = Math.max(bar.width, piece.width);
+    } else bars.push({ ...piece, paths: new Set([piece.path]) });
+  }
+  const endOf = (bar, x) => {
+    const mark = marks.find((m) => Math.abs(m.centre[1] - bar.y) <= 1.5 && Math.abs(m.centre[0] - x) <= m.size / 2 + 1.5);
+    if (mark) return { mark };
+    const head = heads.find((p) => Math.abs((p.bbox[1] + p.bbox[3]) / 2 - bar.y) <= 2 && p.bbox[0] - 2 <= x && x <= p.bbox[2] + 2);
+    return head ? { head } : null;
+  };
+
+  const series = [], seriesLayout = {}, seriesPaints = {}, regions = [], explained = new Set(), attached = new Set();
+  const add = (entry, boxes, width, marker, sourcePaths) => {
+    const key = "s" + (series.length + 1), box = [
+      Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
+      Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3])),
+    ];
+    series.push({ key, ...entry, read_from: "plotted" });
+    seriesLayout[key] = { box: box.map((v) => round(v)), width: round(width), ...(marker ? { marker_pt: round(marker) } : {}) };
+    seriesPaints[key] = [...new Set(sourcePaths)].map((p) => p.seqno);
+    regions.push(box);
+    sourcePaths.forEach((p) => explained.add(p));
+  };
+  for (const bar of bars) {
+    if (!inside([(bar.lo + bar.hi) / 2, bar.y])) continue;
+    const ends = [endOf(bar, bar.lo), endOf(bar, bar.hi)];
+    if (ends.some((e) => !e) || ends.every((e) => e.head) || (ends[0].mark && ends[0].mark === ends[1].mark)) continue;
+    const values = ends.map((e) => (e.mark ? read(e.mark.centre[0]) : null));
+    if (ends.some((e, i) => e.mark && values[i] === null) || (ends.every((e) => e.mark) && values[0] >= values[1])) continue;
+    const used = ends.flatMap((e) => (e.mark ? [e.mark] : []));
+    add({ kind: "interval", from: values[0], to: values[1], closed: ends.map((e) => (e.mark ? e.mark.filled : null)),
+      ...(ends[0].head ? { extends: "min" } : ends[1].head ? { extends: "max" } : {}) },
+      [[bar.lo, bar.y, bar.hi, bar.y], ...ends.map((e) => (e.mark ? e.mark.paths[0].bbox : e.head.bbox))],
+      bar.width, Math.max(0, ...used.map((m) => m.size)) || null,
+      [...bar.paths, ...ends.flatMap((e) => (e.mark ? e.mark.paths : [e.head]))]);
+    used.forEach((m) => attached.add(m));
+  }
+  for (const filled of [false, true]) {
+    const found = marks.filter((m) => !attached.has(m) && m.filled === filled).sort((a, b) => a.centre[0] - b.centre[0]);
+    const values = found.map((m) => read(m.centre[0]));
+    if (!found.length || values.some((v) => v === null)) continue;
+    add({ kind: "points", marker: filled ? "dot" : "circle", points: values.map((v) => [v]) },
+      found.map((m) => m.paths[0].bbox), Math.max(...found.map((m) => m.width)), Math.max(...found.map((m) => m.size)),
+      found.flatMap((m) => m.paths));
+  }
+
+  const left = [...unread].filter((path) => !explained.has(path));
+  const reasons = [...(raster ? ["raster"] : []), ...(glyphs ? ["marker_glyphs"] : []), ...(left.length ? ["unread_marks"] : [])];
+  const links = chart.links.map((link) => ({ ...link }));
+  return {
+    ...chart,
+    value: {
+      ...value,
+      ...(series.length ? { series } : {}),
+      ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
+      layout: { ...layout, ...(series.length ? { series: seriesLayout } : {}) },
+    },
+    completeness: !reasons.length && !links.some((link) => link.role === "label") ? "complete" : "partial",
     links,
     series_paints: seriesPaints,
     series_regions: regions,

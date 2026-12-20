@@ -81,7 +81,12 @@ function leaderLabels(blocks, box, leaders) {
     ),
   ];
 }
-function numberLineLabels(box, blocks, text) {
+// Numbers under a wide flat figure (a number line or scale), and a letter
+// just past its right end (the number line's variable). A minus may be set as
+// an en dash, with a space after it; a label's line box may start a little
+// above the figure's bottom edge. Labels it already owns (ticks can read as
+// leaders) count.
+function numberLineLabels(box, blocks, text, owner) {
   const [left, top, right, bottom] = box;
   if (right - left < 5 * Math.max(bottom - top, 1)) return [];
   const candidates = blocks
@@ -90,13 +95,13 @@ function numberLineLabels(box, blocks, text) {
         x = centre(block.box)[0];
       return (
         block.kind === "text" &&
-        !block.owner &&
+        (!block.owner || block.owner === owner) &&
         height > 0 &&
         left <= x &&
         x <= right &&
-        0 <= block.box[1] - bottom &&
+        -0.3 * height <= block.box[1] - bottom &&
         block.box[1] - bottom <= height &&
-        /^[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test((text.get(block) ?? "").trim())
+        /^[−–+\-]?\s?(?:\d+(?:\.\d*)?|\.\d+)$/.test((text.get(block) ?? "").trim())
       );
     })
     .sort((a, b) => centre(a.box)[0] - centre(b.box)[0]);
@@ -115,10 +120,26 @@ function numberLineLabels(box, blocks, text) {
     .map(
       (block, index) => centre(block.box)[0] - centre(candidates[index].box)[0],
     );
-  return Math.min(...steps) <= height * 0.5 ||
+  if (
+    Math.min(...steps) <= height * 0.5 ||
     Math.max(...steps) > Math.min(...steps) * 1.3
-    ? []
-    : candidates;
+  )
+    return [];
+  const variable = blocks.filter((block) => {
+    const height = block.box[3] - block.box[1],
+      y = centre(block.box)[1];
+    return (
+      block.kind === "text" &&
+      (!block.owner || block.owner === owner) &&
+      height > 0 &&
+      -2 <= block.box[0] - right &&
+      block.box[0] - right <= height &&
+      top <= y &&
+      y <= bottom + height / 2 &&
+      /^\p{L}$/u.test((text.get(block) ?? "").trim())
+    );
+  });
+  return [...candidates, ...(variable.length === 1 ? variable : [])];
 }
 function storeGroup(part, page, box, members, kind, leaders = []) {
   const [x0, y0, x1, y1] = box,
@@ -145,7 +166,7 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   }
   for (const label of leaderLabels(candidates, box, leaders))
     label.owner = owner;
-  for (const label of numberLineLabels(box, blocks, part.text_overrides))
+  for (const label of numberLineLabels(box, blocks, part.text_overrides, owner))
     label.owner = owner;
   const dimensions = blocks.filter((block) => {
     const value = (part.text_overrides.get(block) ?? "").trim(),

@@ -72,6 +72,9 @@ function blockItem(block, blocks, unrepresented) {
           reasons: chart.value.unrepresented.find(entry => entry.key === "series").reasons,
           note: "Some plotted marks on this chart were not read; look at the picture or the original." });
     }
+    // A blank number line is an answer space on the figure itself.
+    const response = native(block, "response");
+    if (response) item.response = { form: response.value.form, ...(response.value.expects ? { expects: response.value.expects } : {}) };
     for (const component of block.components ?? []) {
       const owned = blocks.get(component.block_id);
       if (!owned || !["label", "caption"].includes(component.kind)) continue;

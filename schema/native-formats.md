@@ -247,15 +247,16 @@ catalyst) are linked text blocks, because they are prose or quantities.
            "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
            "aspect":1.6}}
 ```
-`kind` and `measurable` are optional and absent from Peep's reading; only an
-AI or a person adds them. `series` is absent when no plotted marks are read.
+`kind` and `measurable` are optional and absent from Peep's reading of graphs;
+only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
+lines it reads (below). `series` is absent when no plotted marks are read.
 Tick keys are by value (`tick:x:200`, `tick:y:0.1`), never by index, so a
 re-extraction or an edit keeps them. `major` is the step between printed labels and `minor` the step
 of the finest gridline; `label` keeps the printed string. Completeness is the
 object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
-a one-axis chart with marked points (open or closed) and arrows. `measurable`
+a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
 Written graphs get their axes from `webui/whiskers/chart-axes.js`: heavy
@@ -296,6 +297,41 @@ empty grid gives no series. A raster image over the plot, marker glyphs (text
 chart is `complete` only when every mark is read, both axes are captioned,
 every label is linked and any printed grid is recorded. AI and human series
 are later.
+
+**Number lines** (`written_chart` 3, `chart_series` 2) are charts with
+`kind:"number_line"` and one `axes` entry. Optional additions, so `chart` stays
+at version 1:
+```json
+{"v":1,"kind":"number_line",
+ "axes":[{"key":"axis:x","orientation":"x","variable":"x","scale":"linear",
+          "min":-6,"max":6.5,"major":1,"minor":0.5,"ticks":[…]}],
+ "series":[{"key":"s1","kind":"interval","from":-3,"to":4,"closed":[false,true],"read_from":"plotted"},
+           {"key":"s2","kind":"interval","from":-1,"to":null,"closed":[false,null],"extends":"max","read_from":"plotted"},
+           {"key":"s3","kind":"points","marker":"circle","points":[[2]],"read_from":"plotted"}],
+ "layout":{"page":5,"plot":[x0,y0,x1,y1],
+           "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions],"tick_pt":[above,below],
+                             "minor_ticks":[positions],"minor_tick_pt":[above,below],
+                             "arrows":["min","max"],"dashed":true,"width":1}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":11.3}},"aspect":19.8}}
+```
+`variable` is the letter printed past the arrow (`x`, `n`); it links as the
+`axis_caption`. An `interval` runs from `from` to `to`; `closed` says per end
+whether the circle is filled (closed, ≤) or open (<); a ray has `null` for its
+unbounded end and `extends` toward it (`min` or `max`). Circles not on a
+stroke are `points` with one value each (`circle` open, `dot` closed). The plot
+is the band above the line, where the marks are; `plot[3]` is the line. Peep
+reads a number line only when 2D axes are not found and there is exactly one
+horizontal line with: an arrowhead at one end or both, three or more numeric
+labels under it in an increasing arithmetic progression (a minus may be an en
+dash, with a space), a tick at every label, any other ticks on one finer
+lattice (`minor`), no long vertical stroke meeting it and no parallel line of
+the same extent (a ruler's other edge). Two labelled ticks are not a scale and
+give nothing. Marks are read only on a printed tick or minor tick (within
+1.5 pt); a circle elsewhere, a stroke ending at neither a circle nor an
+arrowhead, or any other ink is `unread_marks`. A number line with no marks is
+also a `response` (`form:"number_line"`, `expects:"drawing"`) on the same
+figure block, where the student draws; the serialiser gives the figure a
+`response`.
 
 **Circuits: netlist.** Format `netlist.electric`:
 ```json
@@ -662,7 +698,10 @@ native output, so the two must coexist.
   with a muted "Plotted data from the paper." note; read series are drawn over
   it, so a misplaced point shows. A `complete` chart is drawn from its object
   alone, with no picture and no note. Blocks without a renderable chart stay
-  Paper.
+  Paper. A number line is drawn from its one axis: the line (dashed when
+  printed so), its arrowheads, ticks and minor ticks at their printed lengths,
+  tick labels, the variable past the arrow, and intervals, rays and circles at
+  their printed height and size.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -945,6 +984,20 @@ this list says what is done and what comes next.
    `%` and word units, runs of tick labels set as one label, and heavy
    gridlines off the ticks (`major_at`); checked with `tools/whiskers.mjs
    extract` on nine written papers, not in a browser.
+   Done (2026-12-20): **number lines** (§5): `written_chart` 3 reads a
+   one-axis `kind:"number_line"` chart, `chart_series` 2 its intervals, rays
+   and points, and `written_artwork` 7 owns the labels under it (en-dash
+   minus, a label box starting just above the figure's edge, labels the figure
+   already owned through tick "leaders") and the variable letter past the
+   arrow. A blank number line also gets a `response` (`number_line`,
+   `drawing`). The native renderer draws the line, arrowheads, ticks, labels,
+   variable, intervals, rays and circles. Checked with `tools/whiskers.mjs
+   extract` on 0580 papers (five drawn inequalities, two blank lines) and
+   by rasterising the renderer's SVG outside the browser; not in a browser.
+   Number lines left: two-tick schematic lines (only the inequality's end
+   values labelled, 0580_s21_qp_43 Q7(a), 0580_w22_qp_41 Q3(a)), which
+   give nothing; marks between ticks; open-V arrowheads; vertical scales; MCQ
+   number lines (with the mcq pipeline).
    Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), legends
    and keys, bars and histograms, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
