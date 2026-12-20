@@ -184,6 +184,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   const byId = new Map(boxes.map((box) => [box.id, box]));
   const ids = boxes.map(({ id }) => id);
   const media = matchMedia(narrow);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const holder = div("dock-closed");
   holder.hidden = true;
   const empty = Object.assign(document.createElement("p"), { className: "dock-empty muted", textContent: emptyText });
@@ -193,6 +194,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   let elements = new Map();
   let groups = [];
   let visible = new Set();
+  let placedBefore = null, glideTimer = 0;
 
   const title = (id) => byId.get(id).title;
   const titles = (node) => boxesIn(node).map(title).join(", ");
@@ -230,11 +232,25 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     controls.append(options, close);
     box.header.append(controls);
     box.header.addEventListener("pointerdown", (event) => beginDrag(event, box.id));
+    // busy.js marks a box that is working; its stacked tab shows a dot.
+    box.element.addEventListener("busychange", () => root.querySelector(`.dock-tab[data-box="${box.id}"]`)
+      ?.classList.toggle("dock-tab-busy", "busy" in box.element.dataset));
   }
 
   // ---- Rendering
 
   function render() {
+    // Boxes glide from their old rectangles (not on the first render, when
+    // stacked narrow or under reduced motion): measure them as they are seen now.
+    const glide = placedBefore !== null && !media.matches && !reducedMotion.matches;
+    const before = new Map();
+    if (glide) {
+      for (const box of boxes) {
+        const rect = box.element.getBoundingClientRect();
+        if (rect.width && rect.height) before.set(box, rect);
+      }
+    }
+    settle();
     // Moving an element resets its scroll offsets and drops its focus: keep them.
     const scrolled = [];
     for (const { element } of boxes) {
@@ -252,10 +268,54 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     root.replaceChildren(content, holder);
     for (const [node, top, left] of scrolled) { node.scrollTop = top; node.scrollLeft = left; }
     if (focused?.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
+    if (glide) animate(before, placedBefore);
+    placedBefore = placed;
     const shown = new Set(groups.map(({ node }) => node.active));
     const changed = ids.filter((id) => shown.has(id) !== visible.has(id));
     visible = shown;
     for (const id of changed) onVisibility(id, shown.has(id));
+  }
+
+  // FLIP: each box that moved or resized starts at its old rectangle and
+  // transitions to none; a newly opened box fades in; a closed one just goes.
+  // Only transform and opacity change, so focus and pointer input are untouched.
+  function animate(before, placed) {
+    const moving = [];
+    for (const box of boxes) {
+      const { element } = box;
+      const now = element.getBoundingClientRect();
+      if (!now.width || !now.height) continue;
+      const was = before.get(box);
+      if (was) {
+        const dx = was.left - now.left, dy = was.top - now.top, sx = was.width / now.width, sy = was.height / now.height;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(sx - 1) < .01 && Math.abs(sy - 1) < .01) continue;
+        element.style.transformOrigin = "0 0";
+        element.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+      } else if (!placed.has(box.id)) element.style.opacity = "0";
+      else continue;
+      moving.push(element);
+    }
+    if (!moving.length) return;
+    // Groups clip their boxes; let a box travel across them while it glides.
+    root.classList.add("dock-gliding");
+    void root.offsetWidth;
+    for (const element of moving) {
+      element.style.transition = "transform var(--motion) var(--ease), opacity var(--motion) var(--ease)";
+      element.style.transform = "";
+      element.style.opacity = "";
+    }
+    const duration = parseFloat(getComputedStyle(root).getPropertyValue("--motion")) || 160;
+    glideTimer = setTimeout(settle, duration + 60);
+  }
+
+  // Clears every glide style. A leftover transform would make the box a
+  // containing block for fixed-position popovers and break overlay hit-testing.
+  function settle() {
+    clearTimeout(glideTimer);
+    root.classList.remove("dock-gliding");
+    for (const { element } of boxes) {
+      for (const name of ["transform", "transform-origin", "transition", "opacity"]) element.style.removeProperty(name);
+    }
   }
 
   function build(node) {
@@ -307,6 +367,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
       tab.dataset.box = id;
       tab.setAttribute("aria-label", box.title);
       tab.setAttribute("aria-pressed", String(id === node.active));
+      tab.classList.toggle("dock-tab-busy", "busy" in box.element.dataset);
       if (box.icon) tab.append(box.icon.cloneNode(true));
       tab.append(Object.assign(document.createElement("span"), { className: "dock-tab-label", textContent: box.title }));
       tab.onclick = () => {

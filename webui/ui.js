@@ -1,3 +1,4 @@
+import { tick } from "./busy.js";
 import { developerMode } from "./development-engine.js";
 import { versions } from "./whiskers/versions.js";
 import { icon, icons } from "./icons.js";
@@ -132,6 +133,7 @@ export function diagnosticDetails(summary, report, copyLabel = "Copy diagnostics
     try {
       await navigator.clipboard.writeText(text);
       status.textContent = "Copied";
+      tick(status);
     } catch {
       status.textContent = "Could not copy. Select the text below to copy it.";
     }

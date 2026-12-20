@@ -133,7 +133,7 @@ paper the shown revision was extracted from; Not assessed otherwise), an LLM rea
 AI-derived revision), a Human reading (as the Peep / LLM / Human switch offers it), and a mark scheme or examiner report linked as in the materials panel.
 `readBank` gathers most of these facts during its block walk without reading block rows.
 Table, answer space, extraction version and Human reading are read only when one of those
-filters is first opened or restored: the panel shows *Counting…* until then, and the
+filters is first opened or restored: the panel shows *Counting…* and the Questions box its busy line until then, and the
 result is kept for the session. A publish reads them again only for the changed papers;
 a saved debugger correction reads Human readings again.
 Opening a paper from elsewhere clears the search and filters.
@@ -228,6 +228,23 @@ has no classification evidence.
 - Use plain status text and keep durable success tied to publication. Give empty,
   unavailable, and failed states distinct labels. Hide an action when the current
   item or environment cannot use it, or explain the condition in its workspace.
+- Show waiting in the box that waits, through `busy.js`: `busy(box, { label, value, max })`
+  returns `update()` and `done()` (call `done()` on every exit, including superseded
+  requests). It draws a 2px `<progress>` line along the box header's lower edge,
+  determinate only when the operation reports a real count, sets `aria-busy` and
+  announces the phrase once in a polite live region. Nothing shows for work under
+  about 180 ms; a shown line stays at least about 320 ms; overlapping work keeps the
+  box busy until all of it ends. A stacked tab shows a dot while its box works.
+  For a first load pass `skeleton: { into, kind }` (grey shapes from `skeleton()`:
+  question rows, preview, page or text lines; no shimmer); a refresh keeps its
+  content, dimmed with `dim: true`. Activity keeps owning import and update reporting.
+- Motion is short and functional, on the tokens `--motion-fast`, `--motion` and
+  `--ease` in `desk.css`: boxes glide to their new place after a re-layout
+  (`dock.js`), filter chips and menus ease in, confirmed copies and a published
+  import get a brief tick (`tick()`), and the Activity icon pulses while work runs.
+  No overshoot, sweeps or decorative motion. Under `prefers-reduced-motion: reduce`
+  every transition and animation stops; an indeterminate line becomes a static
+  dashed line beside its status text.
 
 ## Open a library and import sources
 

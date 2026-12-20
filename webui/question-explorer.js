@@ -1,6 +1,7 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
+import { busy } from "./busy.js";
 import { button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
@@ -9,6 +10,9 @@ const rootKey = scopeKey([]);
 const countLabel = (count) => count.toLocaleString() + (count === 1 ? " question" : " questions");
 const marksLabel = (marks) => marks === 1 ? " mark" : " marks";
 const rowHeights = { comfortable: 78, compact: 30 };
+// The Questions box line while a deferred fact is read (question-filters.js fact).
+const factLabels = { content: "Counting tables and answer spaces…", human: "Finding Human readings…",
+  version: "Checking extraction versions…" };
 
 // List orders. key gives a number per question, smaller first, or null for
 // unknown (always last). Equal keys keep paper order: the sort is stable.
@@ -78,6 +82,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
   // Deferred facts: name → { done, error, recheck }; a fact absent here and
   // from some question has not been asked for yet.
   let factStatus = new Map();
+  // Placeholder rows while an active filter's fact is read and nothing matches yet.
+  let listWait = null;
 
   const treeWindow = virtualList(tree, 30, drawBranch);
   const rowHeight = () => rowHeights[state.density];
@@ -113,12 +119,15 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     factStatus.set(name, entry);
     if (entry.done) return "";
     const read = loaders[name] ?? (() => Promise.reject(new Error("This library cannot provide it.")));
+    // The worker reports no progress for these reads, so the line is indeterminate.
+    const work = busy($("question-results"), { label: factLabels[name] ?? "Counting questions for this filter…" });
     // forget() meanwhile discards this read; its questions are asked again.
     read(missing).then((values) => {
       if (factStatus.get(name) !== entry) return;
       missing.forEach((question, index) => { (question.facts ??= {})[name] = values[index]; });
       entry.done = true;
     }, (error) => { entry.error = `Could not count these questions. ${error.message}`; }).finally(() => {
+      work.done();
       if (factStatus.get(name) !== entry) return;
       domains = filterDomains(model.questions);
       renderResults();
@@ -357,6 +366,14 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     $("no-matches").textContent = waiting ? (waiting === "Counting…" ? "Counting questions for these filters…" : waiting)
       : "No questions match " + (state.entireBank ? "this search" : "this scope and search") + (filtering ? " with these filters." : ".");
     results.hidden = !matches.length;
+    const counting = waiting === "Counting…" && !matches.length;
+    if (counting && !listWait) {
+      listWait = busy($("question-results"), { label: "Counting questions for these filters…", announce: false,
+        skeleton: { into: $("question-results"), kind: state.density === "compact" ? "rows-compact" : "rows" } });
+    } else if (!counting && listWait) {
+      listWait.done();
+      listWait = null;
+    }
     $("question-detail").hidden = !matches.length;
     resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
     changePreview(hidden ?? resultItems[resultIndex]);

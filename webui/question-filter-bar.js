@@ -33,6 +33,8 @@ export function createFilterBar(container, { active, change, domains, base, filt
   const filterById = new Map(definitions.map((filter) => [filter.id, filter]));
   const groups = [...new Set(definitions.map(({ group }) => group))];
   let open = null; // null, "menu" or a filter id
+  // What the last render showed, so only a new chip or panel eases in.
+  let shownChips = new Set(), shownPanel = null;
 
   function close() {
     const filter = filterById.get(open);
@@ -187,7 +189,12 @@ export function createFilterBar(container, { active, change, domains, base, filt
     const filters = active();
     const row = element("div", "", "filter-row");
     const chips = definitions.filter((filter) => isActive(filter, filters[filter.id]));
-    for (const filter of chips) row.append(chip(filter, filters[filter.id]));
+    for (const filter of chips) {
+      const node = chip(filter, filters[filter.id]);
+      if (!shownChips.has(filter.id)) node.classList.add("filter-chip-enter");
+      row.append(node);
+    }
+    shownChips = new Set(chips.map(({ id }) => id));
     const offered = definitions.some((filter) => domains().get(filter.id)?.size > 1);
     if (offered || open === "menu") {
       const add = control(button("+ Filter", () => {
@@ -217,8 +224,10 @@ export function createFilterBar(container, { active, change, domains, base, filt
       panel.setAttribute("role", "group");
       if (open === "menu") menu(panel);
       else options(panel, filterById.get(open));
+      if (open !== shownPanel) panel.classList.add("filter-panel-enter");
       parts.push(panel);
     }
+    shownPanel = open;
     container.replaceChildren(...parts);
     if (focused) (container.querySelector(`[data-focus="${CSS.escape(focused)}"]`) ??
       container.querySelector(`[data-first="${CSS.escape(focused)}"]`))?.focus();

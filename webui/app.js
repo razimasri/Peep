@@ -21,6 +21,7 @@ import { installLlmSettings } from "./llm-settings.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, sameShape, validLayout } from "./dock.js";
 import { developerMode } from "./development-engine.js";
+import { busy, tick } from "./busy.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -118,6 +119,16 @@ function rebuildBank() {
 }
 
 async function refreshLibrary() {
+  // The questions already shown stay, dimmed, under an indeterminate line: a reload reports no progress.
+  const work = busy($("question-results"), { label: "Reloading the library…", dim: true });
+  try {
+    return await reloadLibrary();
+  } finally {
+    work.done();
+  }
+}
+
+async function reloadLibrary() {
   const sequence = ++refreshSequence;
   const bank = saved;
   try {
@@ -224,6 +235,7 @@ function endDebugger() {
   if (!session) return debugEnding;
   debugSession = null;
   session.live = false;
+  session.work?.done();
   session.developerSwitch?.remove();
   session.urls.forEach(url => URL.revokeObjectURL(url));
   debuggerIdle();
@@ -259,13 +271,17 @@ async function openDebugger(key, title, control, load) {
   const status = element("p", "Loading the original…");
   status.setAttribute("role", "status");
   debuggerBody.replaceChildren(status);
+  // The status line above already announces each phase; endDebugger also ends this.
+  const work = session.work = busy(debuggerBox, { label: status.textContent, announce: false,
+    skeleton: { into: debuggerBody, kind: "page" } });
   dock.open("debugger");
   try {
-    await load(session, status);
+    await load(session, status, work);
   } catch (error) {
     if (session.live) status.textContent = `Could not open the question: ${error.message}`;
   } finally {
     control.disabled = false;
+    work.done();
   }
 }
 
@@ -285,9 +301,14 @@ function debuggerOverlayControl(source, question, originalPage) {
   const key = scheme ? `scheme:${source.id}:${question?.label ?? ""}` : `question:${question.key}:${question.revision}`;
   const title = scheme ? `${source.name} · how Peep read the mark scheme` : `Question ${question.label} · how Peep read it`;
   const header = debuggerBox.querySelector("[data-dock-header]");
-  const control = button("", () => openDebugger(key, title, control, async (session, status) => {
+  const control = button("", () => openDebugger(key, title, control, async (session, status, work) => {
     const body = debuggerBody;
     const live = () => session.live;
+    const step = (text, value = null, max = null) => {
+      if (!live()) return;
+      status.textContent = text;
+      work.update({ label: text, value, max });
+    };
     const showSwitch = (developerSwitch) => {
       session.developerSwitch = developerSwitch;
       header.insertBefore(developerSwitch, header.querySelector(".dock-controls"));
@@ -301,12 +322,14 @@ function debuggerOverlayControl(source, question, originalPage) {
     const file = await original;
     const { pdfjsInspection } = await import("./pdfjs-inspection.js");
     if (!live()) return;
+    step("Checking the original…");
     if (await digest(file) !== source.sha256) throw new Error("Original PDF does not match the saved source.");
     if (!live()) return;
     if (scheme) {
+      step("Reading the mark scheme…");
       const { previewSchemeRevision, schemePage } = await import("./scheme-debug.js");
       const preview = await previewSchemeRevision(file, source.id, (page, pages) => {
-        if (live()) status.textContent = `Reading the mark scheme: page ${page} of ${pages}`;
+        step(`Reading the mark scheme: page ${page} of ${pages}`, page, pages);
       });
       if (!live()) return;
       const inspection = session.inspection = pdfjsInspection(file, schemePage(preview, question?.label) ?? 1, preview, { roleSet: "mark_scheme" });
@@ -316,6 +339,7 @@ function debuggerOverlayControl(source, question, originalPage) {
       status.textContent = "";
       return;
     }
+    step("Reading the saved extraction…");
     const revision = await bank.readDebugRevision(source.id, question.revision);
     if (!live()) return;
     const inspection = session.inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
@@ -332,6 +356,8 @@ function debuggerOverlayControl(source, question, originalPage) {
       } });
     showSwitch(inspection.developerSwitch);
     body.append(inspection.panel);
+    // The page is in place: the placeholder goes; saved content and glyphs follow below it.
+    work.done();
     if (revision) {
       const preview = element("details", "", "dev-only");
       const content = element("div", "", "question-content");
@@ -375,6 +401,9 @@ function debuggerOverlayControl(source, question, originalPage) {
   return wrap;
 }
 
+// The box (or Catalogue workbench) that shows a control's waits (busy.js).
+const boxOf = (node) => node.closest("[data-material-box], .debugger-box, .catalogue-workbench");
+
 function sourceControl(source, page = null, question = null) {
   const isPdf = !source.media_type || source.media_type === "application/pdf";
   const label = isPdf ? (page ? `Open PDF · page ${page}` : "Open PDF") : "Open resource";
@@ -391,6 +420,7 @@ function sourceControl(source, page = null, question = null) {
     check.disabled = true;
     state.textContent = "";
     const view = isPdf ? window.open("", "_blank") : null;
+    const work = busy(boxOf(wrap), { label: `Looking for ${source.name}…` });
     try {
       const match = await findOriginal(bank, source);
       if (match) {
@@ -405,6 +435,7 @@ function sourceControl(source, page = null, question = null) {
       state.textContent = `Could not locate ${source.name}: ${error.name}: ${error.message}`;
     } finally {
       check.disabled = false;
+      work.done();
     }
   });
   check.replaceChildren(icon("open-external"));
@@ -434,6 +465,8 @@ function schemeFinder(papers, paperKeys) {
   const find = button("", async () => {
     find.disabled = true;
     let result = null;
+    // The status beside the button announces each step; the box line follows it.
+    const work = busy(boxOf(wrap), { label: "Looking in the library folder…", announce: false });
     try {
       state.textContent = "Looking in the library folder…";
       const wanted = (file) => names.includes(file.name.toLowerCase());
@@ -442,6 +475,7 @@ function schemeFinder(papers, paperKeys) {
       let path = found?.webkitRelativePath || found?.name;
       if (!found && bank.handle) {
         state.textContent = "Looking in import/…";
+        work.update({ label: state.textContent });
         for await (const entry of importEntries(bank)) if (wanted(entry.file)) { found = entry.file; path = entry.path; break; }
       }
       if (!found) { result = `Not found: no ${names.join(" or ")} in this library's folder.`; return; }
@@ -452,8 +486,9 @@ function schemeFinder(papers, paperKeys) {
         return;
       }
       const { publishSchemeSource } = await import("./library-storage.js");
-      const saved_ = await documentTurn(bank, (text) => { state.textContent = text; }, () => {
-        state.textContent = `Importing ${path}…`;
+      const report = (text) => { state.textContent = text; work.update({ label: text }); };
+      const saved_ = await documentTurn(bank, report, () => {
+        report(`Importing ${path}…`);
         return publishSchemeSource(bank, found, { sourcePath: path, paperKeys });
       });
       result = `Imported ${found.name}: ${answerSummary(saved_.summary)} (stored as repository/${saved_.path}).`;
@@ -463,6 +498,7 @@ function schemeFinder(papers, paperKeys) {
       result = `Import failed: ${error.message}`;
     } finally {
       find.disabled = false;
+      work.done();
       if (result) state.textContent = result;
     }
   });
@@ -523,12 +559,15 @@ function schemeExtractionControl(source) {
   const extract = button("", async () => {
     extract.disabled = true;
     let message;
+    // Phases only, no reliable count: an indeterminate line; the status beside it announces them.
+    const work = busy(boxOf(wrap), { label: "Finding the original…", announce: false });
+    const report = (text) => { status.textContent = text; work.update({ label: text }); };
     try {
       const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
       if (!file) throw new Error("Original unavailable. Use Find missing originals in the catalogue.");
       const { publishSchemeExtraction } = await import("./library-storage.js");
-      const result = await documentTurn(bank, (text) => { status.textContent = text; }, () => {
-        status.textContent = "Reading the mark scheme…";
+      const result = await documentTurn(bank, report, () => {
+        report("Reading the mark scheme…");
         return publishSchemeExtraction(bank, source, file);
       });
       message = `Extracted ${source.name}: ${answerSummary(result.summary)}.`;
@@ -538,6 +577,7 @@ function schemeExtractionControl(source) {
       message = `Answer extraction failed: ${error.message}`;
     } finally {
       extract.disabled = false;
+      work.done();
       if (message) status.textContent = message;
     }
   });
@@ -553,12 +593,12 @@ function extractionControl(source) {
   if (!saved?.dbHandle || source.kind !== "question_paper") return;
   const bank = saved;
   const wrap = element("div", "", "actions");
-  const extract = button("", () => updateExtraction(bank, source, false));
+  const extract = button("", () => updateExtraction(bank, source, false, boxOf(wrap)));
   extract.append(icon("re-extract"));
   extract.className = "icon-button";
   extract.setAttribute("aria-label", "Re-extract");
   extract.title = "Re-extract";
-  const revert = button("Revert", () => updateExtraction(bank, source, true));
+  const revert = button("Revert", () => updateExtraction(bank, source, true, boxOf(wrap)));
   const status = element("span", "", "muted");
   status.setAttribute("role", "status");
   const copy = button("Copy details", async () => {
@@ -566,6 +606,7 @@ function extractionControl(source) {
     if (!details) return;
     await navigator.clipboard.writeText(details);
     copy.textContent = "Copied";
+    tick(copy);
     setTimeout(() => { copy.textContent = "Copy details"; }, 1500);
   });
   wrap.append(extract, revert, status, copy);
@@ -586,14 +627,19 @@ function paintExtraction() {
     if (control.wrap.isConnected) control.paint(); else extractionControls.delete(control);
 }
 
-async function updateExtraction(bank, source, undo) {
+// box: where the request was made (Source box or Catalogue), which shows the line.
+async function updateExtraction(bank, source, undo, box = null) {
   if (extractionWork?.running || bank !== saved || bank.closed) return;
   const work = extractionWork = { bank, source: source.id, running: true, message: undo ? "Reverting…" : "Re-extracting…" };
+  // Re-extraction reports phases but no reliable percentage: an indeterminate
+  // line labelled with the phase; the status beside the buttons announces it.
+  const line = busy(box, { label: work.message, announce: false });
   paintExtraction();
   const times = [];
   function phase(name) {
     times.push([name, performance.now()]);
     work.message = name + "…";
+    line.update({ label: work.message });
     paintExtraction();
   }
   function duration() {
@@ -633,6 +679,7 @@ async function updateExtraction(bank, source, undo) {
     ].join("\n");
   } finally {
     work.running = false;
+    line.done();
     whiskers.resumeAfterSwitch();
     paintExtraction();
   }
@@ -936,6 +983,7 @@ $("question-copy-llm").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(JSON.stringify(envelope, null, 2));
     control.textContent = "Copied";
+    tick(control);
   } catch (error) {
     control.textContent = "Copy failed";
     control.title = error.message;
@@ -1032,6 +1080,7 @@ $("question-copy-html").addEventListener("click", async () => {
       "text/plain": new Blob([text], { type: "text/plain" }),
     })]);
     control.textContent = "Copied";
+    tick(control);
   } catch (error) {
     control.textContent = "Copy failed";
     control.title = error.message;
@@ -1066,6 +1115,7 @@ $("question-font").addEventListener("change", event => {
 });
 function clearPreview() {
   renderSequence++;
+  endPreviewWork();
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   questionDetail = undefined;
@@ -1114,7 +1164,29 @@ function sectionInstruction(target, text) {
   flush();
 }
 
+// The Preview box and the study aids that depend on the question wait while it
+// is read: placeholders after a short delay, never a percentage (the reads
+// report none). A newer preview or clearPreview ends the older one's work.
+let previewWork = [];
+function endPreviewWork() {
+  for (const work of previewWork) work.done();
+  previewWork = [];
+}
+
 async function preview(question) {
+  endPreviewWork();
+  const work = previewWork = [busy($("question-preview-box"), { label: `Loading question ${question.label}…`,
+    skeleton: { into: $("question-content"), kind: "preview" } }),
+  ...["mark_scheme", "examiner_report", "source"].map((kind) => busy(materialBox(kind), { label: "Loading study aids…",
+    announce: false, skeleton: { into: materialBox(kind).querySelector(".material-content"), kind: "text" } }))];
+  try {
+    await renderPreview(question);
+  } finally {
+    for (const item of work) item.done();
+  }
+}
+
+async function renderPreview(question) {
   // Viewing promotes a paper's update only once imports are done: import first.
   if (!intake.hasWork()) whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
@@ -1496,6 +1568,14 @@ manageSavedBank({
     if (bank.storageIssue) notify(bank.storageIssue);
   },
 });
+// intake.js sets "Import complete" only once its imports have been published:
+// that, and nothing else, earns the sidebar a brief tick. The tick's own
+// insertion and removal are not changes of the status.
+new MutationObserver((records) => {
+  const own = records.every(({ type, addedNodes, removedNodes }) => type === "childList"
+    && [...addedNodes, ...removedNodes].every((node) => node.classList?.contains("confirm-tick")));
+  if (!own && $("save-status").textContent === "Import complete") tick($("save-status"));
+}).observe($("save-status"), { childList: true, characterData: true, subtree: true });
 if (changes) changes.onmessage = ({ data }) => { if (data === saved?.id) void refreshLibrary(); };
 window.addEventListener("pageshow", ({ persisted }) => { if (persisted && saved) void refreshLibrary(); });
 
