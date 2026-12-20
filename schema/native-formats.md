@@ -586,8 +586,9 @@ labels get role `label` with an anchor and make the object partial.
   object (the figure keeps `labelled_figure`).
 - **`complete`** only when every arrow resolves and every label is a node or an
   edge label. Partial reasons: `unresolved_arrow`, `unresolved_line`,
-  `unlinked_label`, `unowned_text` (text inside a box that the figure does not
-  own), `picture` (drawings such as organisms beside the nodes).
+  `unlinked_label`, `unowned_text` (unowned text inside a box that is not
+  one node's alone; since v2, unowned text inside exactly one node's box is
+  that node's `node_text`), `picture` (drawings such as organisms beside the nodes).
 
 **Recognised diagrams and house versions.** *Planned (D8).* Many figures are
 one of a small set of standard diagrams: the heart, the digestive system, plant
@@ -1245,6 +1246,14 @@ this list says what is done and what comes next.
    (0654_s21_qp_41 Q10(a)), labels of state changes beside curved arrows,
    food-web `meaning` and `organism` shapes, MCQ flowcharts (mcq pipeline),
    AI and human graphs, and a browser check.
+   Done (2026-12-20): `flow_graph` 2 links text that the figure left unowned
+   to the node whose box outline alone holds it (D7; role `node_text`, an
+   empty node-like box becomes a node); ownership and Paper are unchanged.
+   `unowned_text` is gone from 0478_s21_qp_21 Q5, 0478_s24_qp_23 Q5,
+   0478_w25_qp_22 Q5 and 0478_w25_qp_23 Q6 (still partial for other reasons);
+   0478_s23_qp_21 Q7 is complete. Native composites such text in its box and
+   leaves it out of the question text (`webui/app.js`); Paper is unchanged.
+   Not checked in a browser.
    Done (2026-12-20): **axis titles** (§5): `written_chart` 5 reads
    `quantity [symbol] / unit`, `(unit)` and `in unit` titles with the
    per-language quantity table `webui/whiskers/quantity-names.js` (quantity

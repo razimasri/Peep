@@ -26,17 +26,32 @@ function rules(path) {
   return found;
 }
 
+// A line of text set under a rule as a denominator (or the lower line of a
+// stacked "quantity / unit" title): its letters' bodies lie below the rule,
+// its font box (which stands about a third of an em above capitals, so it
+// may reach above the rule) within an em of it, and nothing on its baseline
+// runs on past either end of the rule. The next line of prose under an
+// underlined word runs on past the rule on the same baseline; text beside a
+// fraction (an "=", a whole number) sits on the main line, higher.
+function denominator(rule, chars, over) {
+  const under = chars.filter((char) => over(char) && char.origin[1] - rule.y >= 0.5 * char.size &&
+    char.bbox[1] - rule.y <= char.size);
+  if (!under.length) return false;
+  const em = Math.max(...under.map((char) => char.size)),
+    baseline = (char) => under.some((other) => Math.abs(char.origin[1] - other.origin[1]) <= 0.05 * em);
+  return !chars.some((char) => char.c.trim() && !over(char) && baseline(char) &&
+    char.bbox[2] > rule.x0 - 0.5 * em && char.bbox[0] < rule.x1 + 0.5 * em);
+}
+
 // The characters a rule underlines: ink whose centre lies over the rule, the
-// rule starting and ending with that run, just below its baseline. Ink just
-// beneath the rule makes it a fraction bar, not an underline.
+// rule starting and ending with that run, just below its baseline. A line set
+// under the rule within its ends makes it a fraction bar, not an underline.
 function underlined(rule, raw) {
   const over = (char) => {
     const middle = (char.bbox[0] + char.bbox[2]) / 2;
     return char.c.trim() && rule.x0 - 0.5 <= middle && middle <= rule.x1 + 0.5;
   };
-  const beneath = Object.values(raw).some((chars) =>
-    chars.some((char) => over(char) && char.bbox[1] >= rule.y - 0.5 && char.bbox[1] - rule.y <= char.size));
-  if (beneath) return null;
+  if (Object.values(raw).some((chars) => denominator(rule, chars, over))) return null;
   for (const chars of Object.values(raw)) {
     const covered = chars.filter(over);
     if (!covered.length) continue;

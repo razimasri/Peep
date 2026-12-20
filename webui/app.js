@@ -642,13 +642,23 @@ function appendNativeChart(block, parent) {
   applyPreviewFont();
   return true;
 }
+// Node text a flow graph links but its figure does not own (text inside a
+// box that layout left as question text): Native draws it in its box.
+function boxText(block, blocks) {
+  const owned = new Set((block.components ?? []).map(c => c.block_id));
+  return (flowGraphObject(block)?.links ?? [])
+    .filter(link => link.role === "node_text" && !owned.has(link.block_id) && blocks.get(link.block_id)?.regions?.length === 1)
+    .map(link => link.block_id);
+}
 // A complete flow graph: its outlines, connectors and arrowheads drawn from
-// the object, its own labels composited over them as in Paper.
+// the object, its own labels and box text composited over them as in Paper.
 function appendNativeFlowGraph(block, parent, context, sequence) {
   const object = flowGraphObject(block);
   if (!object) return false;
   const url = flowGraphPicture(object, block.regions[0].box);
-  return compositeFigure(block, parent, context.blocks, () => Promise.resolve(url), () => sequence === renderSequence);
+  const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
+  const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
+  return compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => sequence === renderSequence);
 }
 const nativeFigure = block => completeChart(block) || flowGraphObject(block);
 function hasNativeChart(parts) {
@@ -744,6 +754,9 @@ function addBlocks(blocks, parent, image, sequence, context) {
 function renderParts(parts, parent, image, sequence, context, trail = "") {
   if (!context) {
     context = compositionContext(parts, safeImages);
+    // In Native, box text is drawn in its flow graph, not as question text.
+    if (nativeView === "native")
+      for (const block of context.blocks.values()) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
   }
   for (const [index, part] of parts.entries()) {
     const section = element("section", "", "question-part");

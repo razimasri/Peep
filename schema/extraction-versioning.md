@@ -18,7 +18,7 @@ engine (tag `python-final`).
 | metadata | `identification.js`, `catalogue.js`: filename/cover checks and exam metadata |
 | classification | `identification.js`: profiles, routing, paper identity and format |
 | glyphs | `unicode.js`, `unicode-defaults.js`, `glyph-identity.js`, `glyph-names.js`, `glyph-outlines.js`, `typography.js`: Unicode and glyph interpretation, including glyph identity from embedded font programs |
-| page_text | `mupdf-evidence.js`, `page-text.js`, `text-evidence.js`: lines, geometry, measured advances |
+| page_text | `mupdf-evidence.js`, `page-text.js`, `text-evidence.js`, `underlines.js`: lines, geometry, measured advances, drawn underlines |
 | mcq_layout | `mcq-boundaries.js`, `mcq-layout.js`, `mcq-tables.js`, `mcq-graphics.js`, `mcq-labels.js` |
 | written_layout | `written-layout.js`, `written-display.js` (row grouping), `written-tables.js`, `paragraphs.js` |
 | mcq_notation | `mcq-math.js`, `math-glyphs.js`, `nuclides.js`, `scripts.js`, `chemistry.js` (mhchem `\ce{}` for all chemistry) |

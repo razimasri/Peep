@@ -259,7 +259,6 @@ export async function reconstructDocument(
                 lines,
                 paths,
                 excluded,
-                data.raw,
               );
               // Plotted series (chart_series), read through the axes found.
               if (chart)
