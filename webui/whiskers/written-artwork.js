@@ -52,14 +52,17 @@ function leaderLabels(blocks, box, leaders) {
         [
           [start, end],
           [end, start],
-        ].some(
-          ([near, far]) =>
+        ].some(([near, far]) => {
+          const touches =
             top <= near[1] &&
             near[1] <= bottom &&
             Math.min(Math.abs(near[0] - left), Math.abs(near[0] - right)) <=
               height / 2 &&
-            !(left <= far[0] && far[0] <= right),
-        )
+            !(left <= far[0] && far[0] <= right);
+          // Where the leader meets the figure: the label's native_link anchor.
+          if (touches) block.leader_anchor = far;
+          return touches;
+        })
       );
     });
   });

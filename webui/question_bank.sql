@@ -477,6 +477,77 @@ CREATE TABLE glyph_assignment (
     assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) STRICT;
 
+-- Native formats (schema/native-formats.md §6.2). A typed reading of a block,
+-- or of characters in its text when char_start is set. value is the canonical
+-- form of format, validated in JS (webui/native/formats.js), not here. LaTeX,
+-- mhchem and \pu spans stay in content_math. Belongs to its block's revision
+-- and producer; never corrected to pass validation.
+CREATE TABLE native_object (
+    id INTEGER PRIMARY KEY,
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    char_start INTEGER CHECK (char_start >= 0),
+    char_end INTEGER,
+    format TEXT NOT NULL CHECK (length(format) > 0 AND format NOT GLOB '*[^a-z0-9_.]*'),
+    format_version INTEGER NOT NULL CHECK (format_version > 0),
+    value TEXT NOT NULL CHECK (length(value) > 0),
+    completeness TEXT NOT NULL CHECK (completeness IN ('complete', 'partial')),
+    evidence_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(evidence_json)),
+    CHECK ((char_start IS NULL AND char_end IS NULL) OR
+           (char_start IS NOT NULL AND char_end > char_start)),
+    UNIQUE (block_id, position)
+) STRICT;
+CREATE INDEX native_object_block ON native_object(block_id, position);
+CREATE INDEX native_object_format ON native_object(format);
+
+CREATE TABLE native_object_source (
+    object_id INTEGER NOT NULL REFERENCES native_object(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    region_id INTEGER NOT NULL REFERENCES source_region(id),
+    PRIMARY KEY (object_id, position)
+) STRICT;
+CREATE INDEX native_object_source_region ON native_object_source(region_id);
+
+-- A text block plays a role for an element of a native object: a label names a
+-- part, a prompt or unit belongs to an answer space, a caption titles an axis.
+-- anchor_x/y: where a leader line touches, in PDF points on the object's page.
+CREATE TABLE native_link (
+    object_id INTEGER NOT NULL REFERENCES native_object(id),
+    position INTEGER NOT NULL CHECK (position >= 0),
+    role TEXT NOT NULL CHECK (length(role) > 0),
+    element_key TEXT NOT NULL DEFAULT '',
+    block_id INTEGER NOT NULL REFERENCES content_block(id),
+    anchor_x REAL,
+    anchor_y REAL,
+    CHECK ((anchor_x IS NULL) = (anchor_y IS NULL)),
+    PRIMARY KEY (object_id, position)
+) STRICT;
+CREATE INDEX native_link_block ON native_link(block_id);
+
+-- Why printed content is as it is, as a hint. No row means unknown. Validity is
+-- computed, never stored here.
+CREATE TABLE content_intent (
+    id INTEGER PRIMARY KEY,
+    part_id INTEGER NOT NULL REFERENCES question_part(id),
+    choice_id INTEGER REFERENCES question_choice(id),
+    block_id INTEGER REFERENCES content_block(id),
+    math_id INTEGER REFERENCES content_math(id),
+    object_id INTEGER REFERENCES native_object(id),
+    element_key TEXT NOT NULL DEFAULT '',
+    intent TEXT NOT NULL CHECK (intent IN ('deliberate_error', 'distractor',
+        'faulty_working', 'misprint_suspected', 'misreading_suspected', 'as_intended')),
+    basis TEXT NOT NULL CHECK (basis IN ('question_wording', 'mark_scheme',
+        'erratum', 'producer_judgement')),
+    note TEXT,
+    evidence_region_id INTEGER REFERENCES source_region(id)
+) STRICT;
+CREATE INDEX content_intent_part ON content_intent(part_id);
+CREATE INDEX content_intent_choice ON content_intent(choice_id);
+CREATE INDEX content_intent_block ON content_intent(block_id);
+CREATE INDEX content_intent_math ON content_intent(math_id);
+CREATE INDEX content_intent_object ON content_intent(object_id);
+CREATE INDEX content_intent_region ON content_intent(evidence_region_id);
+
 CREATE TABLE part_syllabus_tag (
     id INTEGER PRIMARY KEY,
     part_id INTEGER NOT NULL REFERENCES question_part(id),

@@ -24,7 +24,7 @@ Rules:
 
 const EXPLAIN = "Explain how to answer this question step by step, and what the mark scheme rewards. Keep it short.";
 const HINT = "Give me a hint to get started, without giving the final answer.";
-const DROP = new Set(["evidence", "picture", "chars", "box"]);
+const DROP = new Set(["evidence", "picture", "chars", "box", "anchor"]);
 
 const contexts = new WeakMap();
 

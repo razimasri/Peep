@@ -4,6 +4,7 @@ import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
 import { unitOnly } from "./quantities.js";
+import { FORMATS } from "../native/formats.js";
 
 // "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
 function headerQuantity(text) {
@@ -36,6 +37,67 @@ function tableReading(cells, headerRows) {
     return found ? [{ column, ...found }] : [];
   });
   return column_quantities.length ? { cell_roles, column_quantities } : { cell_roles };
+}
+
+const RESPONSE_FORMS = { dotted: "line", box: "box" };
+// The nearest text block on the space's printed line, before it (side -1) or
+// after it (side 1).
+function beside(blocks, space, side) {
+  const line = space.lines?.[0];
+  const near = blocks.filter((block) => block.kind === "text" && block.lines?.includes(line) &&
+    (side < 0 ? block.box[2] <= space.box[0] + 1 : block.box[0] >= space.box[2] - 1));
+  near.sort((a, b) => side < 0 ? b.box[2] - a.box[2] : a.box[0] - b.box[0]);
+  return near[0] ?? null;
+}
+// Native objects (schema/native-formats.md §5, §6.2) for the blocks just
+// stored: each answer space with its prompt and unit, each table's cell roles
+// and quantities, and each labelled figure with its labels and the points
+// where their leader lines touch it. All are partial readings.
+function addNativeObjects(database, blocks, stored) {
+  const positions = new Map();
+  const object = (block, format, value, links = []) => {
+    const owner = stored.get(block);
+    if (!owner) return;
+    const position = positions.get(owner.id) ?? 0;
+    positions.set(owner.id, position + 1);
+    const id = insert(database, "native_object", {
+      block_id: owner.id,
+      position,
+      format,
+      format_version: FORMATS[format].version,
+      value: JSON.stringify({ v: FORMATS[format].version, ...value }),
+      completeness: "partial",
+    });
+    insert(database, "native_object_source", { object_id: id, position: 0, region_id: owner.source });
+    links.filter((link) => stored.has(link.block)).forEach((link, index) =>
+      insert(database, "native_link", {
+        object_id: id,
+        position: index,
+        role: link.role,
+        block_id: stored.get(link.block).id,
+        anchor_x: link.anchor?.[0] ?? null,
+        anchor_y: link.anchor?.[1] ?? null,
+      }));
+  };
+  const labels = new Map();
+  for (const block of blocks) {
+    // Typed dot leaders carry no shape: they are a line.
+    if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
+      object(block, "response", {
+        form: RESPONSE_FORMS[block.response_shape ?? "dotted"],
+        ...(block.unit ? { unit: block.unit } : {}),
+      }, [
+        { role: "prompt", block: block.prompt && beside(blocks, block, -1) },
+        { role: "unit", block: block.unit && beside(blocks, block, 1) },
+      ]);
+    if (Array.isArray(block.cells))
+      object(block, "table", tableReading(block.cells, block.header_rows));
+    if (block.owner) {
+      if (!labels.has(block.owner)) labels.set(block.owner, []);
+      labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
+    }
+  }
+  for (const [figure, links] of labels) object(figure, "labelled_figure", {}, links);
 }
 
 export function rows(database, sql, params = []) {
@@ -244,9 +306,8 @@ function storeBlocks(
       block.lines[0] === markers[block.choice]?.[0]
     )
       payload.choice_marker = true;
-    for (const key of ["cells", "header_rows", "math_layout", "response_shape", "prompt", "unit"])
+    for (const key of ["cells", "header_rows", "math_layout", "response_shape"])
       if (block[key] != null) payload[key] = block[key];
-    if (Array.isArray(block.cells)) Object.assign(payload, tableReading(block.cells, block.header_rows));
     const source = region(database, document, page, block.box),
       choice = choices.get(block.choice) ?? null;
     const position = positions.get(choice) ?? 0;
@@ -319,6 +380,7 @@ function storeBlocks(
       label_block_id: caption.id,
     });
   }
+  addNativeObjects(database, blocks, stored);
 }
 export async function projectRecords(
   database,

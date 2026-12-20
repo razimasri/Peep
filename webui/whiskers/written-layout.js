@@ -368,6 +368,8 @@ function lineBlocks(number, line, text, characters, dotsSource) {
     if (space.kind !== "response_space") return;
     const before = content[index - 1]?.[1] ?? "",
       after = content[index + 1]?.[1] ?? "";
+    // Later stages copy blocks, so records.js finds these text blocks again
+    // beside the space on its line rather than by reference.
     if (before.length <= 30 && /[=:]$/.test(before)) space.prompt = before;
     const unit = unitOnly(after);
     if (unit) space.unit = unit;

@@ -266,11 +266,7 @@ export function readQuestion(database, revision, debugDocument = null) {
     const typography = parsedPayload.typography;
     if (Array.isArray(typography)) block.typography = typography;
     if (Array.isArray(parsedPayload.source_spans)) block.source_spans = parsedPayload.source_spans;
-    if (kind === "response_space") {
-      block.response_shape = parsedPayload.response_shape ?? null;
-      if (typeof parsedPayload.prompt === "string") block.prompt = parsedPayload.prompt;
-      if (typeof parsedPayload.unit === "string") block.unit = parsedPayload.unit;
-    }
+    if (kind === "response_space") block.response_shape = parsedPayload.response_shape ?? null;
     if (kind === "table") {
       const parsed = JSON.parse(payload);
       if (Array.isArray(parsed?.cells) && parsed.cells.every(Array.isArray)) block.table = parsed;
@@ -298,6 +294,23 @@ export function readQuestion(database, revision, debugDocument = null) {
     const region = { document, page, box };
     if (debugDocument != null) region.id = regionId;
     (block.regions ??= []).push(region);
+  }
+  // Native objects with their links (schema/native-formats.md §6.2), for the
+  // serialiser: block.native lists { format, version, value, links }.
+  if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='native_link'").length) {
+    const objects = new Map();
+    for (const [id, block_id, format, version, value, completeness] of rows(database, `
+      SELECT id,block_id,format,format_version,value,completeness FROM native_object
+      WHERE block_id IN (${revisionBlocks}) ORDER BY block_id,position`, [revision, revision])) {
+      const object = { format, version, value: JSON.parse(value), completeness, links: [] };
+      objects.set(id, object);
+      (blocks.get(block_id).native ??= []).push(object);
+    }
+    for (const [object_id, role, element_key, block_id, x, y] of rows(database, `
+      SELECT l.object_id,l.role,l.element_key,l.block_id,l.anchor_x,l.anchor_y FROM native_link l
+      JOIN native_object o ON o.id=l.object_id WHERE o.block_id IN (${revisionBlocks})
+      ORDER BY l.object_id,l.position`, [revision, revision]))
+      objects.get(object_id)?.links.push({ role, element_key, block_id, ...(x == null ? {} : { anchor: [x, y] }) });
   }
   if (rows(database, "SELECT 1 FROM sqlite_schema WHERE name='figure_component'").length) {
     for (const [id, kind, block_id, path, media_type, regionId, document, page, ...box] of rows(database, `

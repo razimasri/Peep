@@ -460,11 +460,9 @@ Notes:
   column). An LLM revision made from a Peep revision rather than from the PDF
   records `based_on_run` in `derivation_run.configuration_json`. Run records are
   never pruned, so this needs no new column.
-- **Pruning (precondition for D1).** `pruneRevisions`
-  (`webui/whiskers/reconciliation.js`) deletes every revision of a question
-  except the new one and the previous one. Today that is safe only because
-  maintenance holds papers with derived work before pruning is reached. Once
-  re-extraction is always allowed, it must also keep:
+- **Pruning (done for D1 and stage 2).** `pruneRevisions`
+  (`webui/whiskers/reconciliation.js`) deletes Peep drafts other than the new
+  and previous revision. It also keeps:
   - every revision with a `derivation_run_id` (LLM interpretations);
   - every revision named by `human_correction.question_revision_id` (bases of
     human diffs).
@@ -774,36 +772,48 @@ Every stage is independently useful and reversible. Verification stays
 proportionate (AGENTS.md); bank-integrity checks on pruning and schema upgrade
 are the stated exception.
 
-**Done (2026-12-19):**
-- **Stage 1:** `webui/native/formats.js` (registry; `inlineFormat` classifies
-  `content_math` spans as `latex`, `mhchem` or `quantity`) and
-  `webui/question-serialise.js` (the §10 envelope from current rows).
-  `readQuestion` now also returns each block's printed text and notation spans.
-  The question header has **Copy for LLM**, which copies the envelope of the
-  interpretation shown.
-- **D1, first part:** pruning keeps the revisions that saved human corrections
-  were made against, so corrections no longer make re-extraction fail. LLM
-  revisions still hold maintenance until the stage-4 work.
-- **D2:** the interpretation switch defaults to LLM, then Peep, then Human, and
-  tints the alternatives by age.
+**Status (2026-12-20).** The numbered stages below are the original plan;
+this list says what is done and what comes next.
 
-**Roadmap after 2026-12-20 (revised; not started):**
-- **Done elsewhere:** `\pu{}` quantities (`webui/whiskers/quantities.js`).
-  Maths renders with MathJax (commit `3b5a888`); §5 and §8.2 now say so. The
-  serialiser has a live consumer, `webui/suko-tutor.js`.
-- **Done (2a, 2026-12-20), no schema change:** a text answer line's short prompt
-  ending in `=` or `:` and a unit printed after it are `prompt` and `unit`
-  (`\pu{…}`) in the response block's `payload_json` (`written_layout` 12).
-  Table payloads carry `cell_roles` (`header`, `given`, `response`, `blank`)
-  and `column_quantities` from "quantity / unit" headers (`written_layout` 12,
-  `mcq_layout` 17). The serialiser emits them and the tutor reads them. Raster
-  answer lines (`written_artwork`) do not get prompts yet. Move these into the
-  native tables when those exist.
-- **Next (2b):** the four native tables, with pruning covering them; label →
-  element links with leader-line anchors.
-- **Deferred:** the Paper | Native switch (wait for a first native figure
-  renderer), `column_arithmetic`, stage 3 intent and validity, LLM revisions no
-  longer holding maintenance (stage 4), and the style-training export.
+- **Stage 1, done:** `webui/native/formats.js` (registry; `inlineFormat`
+  classifies `content_math` spans as `latex`, `mhchem` or `quantity`) and
+  `webui/question-serialise.js` (the §10 envelope). **Copy for LLM** copies the
+  envelope of the interpretation shown; `webui/suko-tutor.js` reads it too.
+- **`\pu{}` quantities, done** (`webui/whiskers/quantities.js`). Maths renders
+  with MathJax and its mhchem extension (commit `3b5a888`).
+- **Stage 2, done except as listed below.** The four §6.2 tables are in the
+  schema, `ADDED_TABLES` and the snapshot copy order, and pruning deletes the
+  native rows of pruned revisions. `webui/whiskers/records.js` produces:
+  - a `response` object for each answer space (form, and unit as `\pu{…}`),
+    with `prompt` and `unit` links to the printed text beside a typed answer
+    line (`w =` … `cm`);
+  - a `table` object with cell roles (`header`, `given`, `response`, `blank`)
+    and column quantities from "quantity / unit" headers;
+  - a `labelled_figure` object for each figure with labels: one `label` link
+    per label, anchored where its leader line meets the figure when the
+    written layout found one.
+
+  `readQuestion` returns them as `block.native`; the serialiser emits them.
+  Components: `written_layout` 13, `written_artwork` 5, `mcq_layout` 18.
+- **D1, done** (commit `898ba3d`): LLM, AI-document, human, approved and manual
+  revisions, the bases LLM work read and the bases of human corrections are kept
+  by pruning and never hold re-extraction. Annotations and approved scheme
+  mappings still hold until they can follow a new revision (§12, still open).
+- **D2, done:** the interpretation switch defaults to LLM, then Peep, then
+  Human, and tints the alternatives by age.
+
+**Next, in order:**
+1. **Stage 2 remainder:** leader anchors in the MCQ layout (`leaderOwner` knows
+   the point but does not return it) and in the written figure groups that are
+   not given leader lines; label → element keys once a figure format has
+   elements; prompts and units for raster answer lines (`written_artwork`).
+2. **Paper | Native switch**, once a first native figure renderer exists.
+3. **Stage 3:** validators, `intent_cues`, debugger format picker, report v6.
+4. **Stage 4 remainder:** human hints as diffs over their base in the Human
+   view; the AI `question_paper` profile with `peep.native.v1`.
+5. **Stage 5** figures by priority, then **stage 6** style-training export.
+
+`column_arithmetic` is deferred until a paper needs it.
 
 1. **Consumer first: registry and serialiser (no schema change).** Write
    `webui/native/formats.js` with the §5 ids and conventions. Write the

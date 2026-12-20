@@ -5,8 +5,8 @@ export const components = Object.freeze({
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 10, dependencies: [] },
   page_text: { version: 6, dependencies: ["glyphs"] },
-  mcq_layout: { version: 17, dependencies: ["page_text", "classification"] },
-  written_layout: { version: 12, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 18, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 13, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 20, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 15, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -16,7 +16,7 @@ export const components = Object.freeze({
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   written_artwork: {
-    version: 4,
+    version: 5,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

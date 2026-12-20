@@ -37,6 +37,10 @@ const order = [
   "paper_resource",
   "resource_source",
   "part_resource",
+  "native_object",
+  "native_object_source",
+  "native_link",
+  "content_intent",
 ];
 const lookups = {
   syllabus: ["awarding_body", "code"],
@@ -78,7 +82,7 @@ function definitions(db) {
 }
 
 // Only tables that hold none of an older bank's data: they are created empty.
-const ADDED_TABLES = ["human_correction", "glyph_assignment"];
+const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "native_object_source", "native_link", "content_intent"];
 export function addMissingTables(db, reference) {
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;

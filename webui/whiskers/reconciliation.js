@@ -113,8 +113,10 @@ export function pruneRevisions(db, proof) {
     const parts = "(SELECT id FROM old_part)", blocks = "(SELECT id FROM old_block)";
     db.run(`CREATE TEMP TABLE old_part AS SELECT id FROM question_part WHERE revision_id IN (SELECT id FROM old_revision);
       CREATE TEMP TABLE old_block AS SELECT id,asset_file_id FROM content_block WHERE part_id IN ${parts};
+      CREATE TEMP TABLE old_object AS SELECT id FROM native_object WHERE block_id IN ${blocks};
       CREATE TEMP TABLE old_region AS
         SELECT region_id AS id FROM part_source WHERE part_id IN ${parts}
+        UNION SELECT region_id FROM native_object_source WHERE object_id IN (SELECT id FROM old_object)
         UNION SELECT region_id FROM block_source WHERE block_id IN ${blocks}
         UNION SELECT source_region_id FROM content_math WHERE block_id IN ${blocks}
         UNION SELECT source_region_id FROM figure_component WHERE figure_block_id IN ${blocks}
@@ -123,6 +125,10 @@ export function pruneRevisions(db, proof) {
         SELECT asset_file_id AS id FROM old_block WHERE asset_file_id IS NOT NULL
         UNION SELECT asset_file_id FROM figure_component WHERE figure_block_id IN ${blocks} AND asset_file_id IS NOT NULL
         UNION SELECT asset_file_id FROM figure_replay WHERE figure_block_id IN ${blocks};
+      DELETE FROM content_intent WHERE part_id IN ${parts};
+      DELETE FROM native_link WHERE object_id IN (SELECT id FROM old_object);
+      DELETE FROM native_object_source WHERE object_id IN (SELECT id FROM old_object);
+      DELETE FROM native_object WHERE id IN (SELECT id FROM old_object);
       DELETE FROM figure_replay WHERE figure_block_id IN ${blocks};
       DELETE FROM figure_component WHERE figure_block_id IN ${blocks};
       DELETE FROM content_math WHERE block_id IN ${blocks};
@@ -155,7 +161,7 @@ export function pruneRevisions(db, proof) {
     db.run("DELETE FROM file_content WHERE file_id IN (SELECT id FROM old_file)");
     if (db.getRowsModified()) figuresRemoved.add(db);
     db.run(`DELETE FROM local_file WHERE id IN (SELECT id FROM old_file);
-      DROP TABLE old_file; DROP TABLE old_region; DROP TABLE old_block; DROP TABLE old_part`);
+      DROP TABLE old_file; DROP TABLE old_region; DROP TABLE old_object; DROP TABLE old_block; DROP TABLE old_part`);
   }
   db.run("DROP TABLE old_revision; COMMIT; PRAGMA foreign_keys=ON");
   return figures;

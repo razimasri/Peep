@@ -26,20 +26,26 @@ function textItem(block, type = "text") {
   return item;
 }
 
+// The block's native object of a format (readQuestion's block.native).
+const native = (block, format) => block.native?.find(object => object.format === format);
+
 function blockItem(block, blocks, unrepresented) {
   if (block.kind === "table" && block.table) {
     const item = { type: "table", format: "table", cells: block.table.cells };
     if (Array.isArray(block.table.header_rows) && block.table.header_rows.length) item.header_rows = block.table.header_rows;
-    if (Array.isArray(block.table.cell_roles)) item.cell_roles = block.table.cell_roles;
-    if (Array.isArray(block.table.column_quantities)) item.column_quantities = block.table.column_quantities;
+    const reading = native(block, "table")?.value;
+    if (Array.isArray(reading?.cell_roles)) item.cell_roles = reading.cell_roles;
+    if (Array.isArray(reading?.column_quantities)) item.column_quantities = reading.column_quantities;
     if (block.regions?.length) item.evidence = evidence(block.regions);
     return item;
   }
   if (block.kind === "response_space") {
-    const item = { type: "response", format: "response", form: RESPONSE_FORMS[block.response_shape] ?? "unknown" };
+    const item = { type: "response", format: "response", form: RESPONSE_FORMS[block.response_shape ?? "dotted"] ?? "unknown" };
     if (block.printed) item.printed = block.printed;
-    if (block.prompt) item.prompt = block.prompt;
-    if (block.unit) item.unit = block.unit;
+    const reading = native(block, "response");
+    const prompt = reading?.links.find(link => link.role === "prompt");
+    if (prompt && blocks.get(prompt.block_id)?.printed) item.prompt = blocks.get(prompt.block_id).printed;
+    if (typeof reading?.value.unit === "string") item.unit = reading.value.unit;
     if (block.regions?.length) item.evidence = evidence(block.regions);
     return item;
   }
@@ -50,6 +56,10 @@ function blockItem(block, blocks, unrepresented) {
       if (!owned || !["label", "caption"].includes(component.kind)) continue;
       const entry = textItem(owned, component.kind);
       delete entry.type;
+      // Where the label's leader line touches the figure, in PDF points.
+      const anchor = native(block, "labelled_figure")?.links
+        .find(link => link.block_id === component.block_id)?.anchor;
+      if (anchor) entry.anchor = anchor.map(value => Math.round(value * 10) / 10);
       (item[component.kind === "label" ? "labels" : "captions"] ??= []).push(entry);
     }
     if (block.regions?.length) item.evidence = evidence(block.regions);
