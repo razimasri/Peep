@@ -106,6 +106,10 @@ Each stage starts only on request, after Cambridge work allows.
    Cambridge rules are unchanged. The IB revision is `identification_components.ib_metadata`
    = 1, kept outside `versions.js` so that maintenance signatures stay unchanged; register it there with
    the first IB pipeline.
+   Remaining stage 2 work: cover rules for CS case studies and booklets other than ESS;
+   markscheme pairing by printed document number (`2225 – 6720` ↔ `…M`, from Nov 2023);
+   IB names in `webui/ui.js` `sessionLabel`; a check of the browser intake view; and,
+   with permission, a full 2021–2025 identification run to measure the verified rate.
 3. **MCQ.** An `ib/mcq` route, extracted by hand in the debugger. Maintenance stays off.
 4. **Written papers.**
 5. **Markschemes.** An IB template and alignment.
