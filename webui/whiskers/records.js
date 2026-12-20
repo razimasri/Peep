@@ -135,16 +135,21 @@ export function insert(database, table, values) {
   );
   return rows(database, "SELECT last_insert_rowid() AS id")[0].id;
 }
+// source_region requires an on-page box with positive area. Evidence can break
+// both: ink that starts just outside the page, and text whose glyphs have no
+// advance (a line of combining marks). Clamp to the page origin and keep a
+// hairline extent, so one such box cannot fail the whole document.
 function region(database, document, page, box) {
+  const [x0, y0, x1, y1] = box.map((value) => Math.round(value * 1000) / 1000),
+    left = Math.max(0, x0),
+    top = Math.max(0, y0);
   return insert(database, "source_region", {
     document_id: document,
     page_index: page,
-    ...Object.fromEntries(
-      ["x0", "y0", "x1", "y1"].map((name, index) => [
-        name,
-        Math.round(box[index] * 1000) / 1000,
-      ]),
-    ),
+    x0: left,
+    y0: top,
+    x1: Math.max(x1, left + 0.001),
+    y1: Math.max(y1, top + 0.001),
   });
 }
 function decodeBase64(value) {
