@@ -629,16 +629,39 @@ function humanSummary(chosen, hints) {
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
+// The Native style sheet (D6): Paper evokes the exam paper; the others are
+// accommodations in native/sheets.css that change presentation only. A view
+// preference kept in the browser and set on the root element.
+const SHEET_KEY = "peep.nativeSheet";
+const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"]];
+let nativeSheet = "paper";
+try {
+  const stored = localStorage.getItem(SHEET_KEY);
+  if (NATIVE_SHEETS.some(([value]) => value === stored)) nativeSheet = stored;
+} catch {}
+function applyNativeSheet() {
+  if (nativeSheet === "paper") delete document.documentElement.dataset.nativeSheet;
+  else document.documentElement.dataset.nativeSheet = nativeSheet;
+}
+applyNativeSheet();
+// Native objects read the sheet when drawn. These redraw the preview's in
+// place when it changes, so selection, filters and scroll stay.
+let nativeRedraws = [];
 const completeChart = block => {
   const object = chartObject(block);
   return object?.completeness === "complete" ? object : null;
 };
 function appendNativeChart(block, parent) {
-  const object = completeChart(block), svg = object && renderChart(object);
+  const object = completeChart(block);
+  let svg = object && renderChart(object);
   if (!svg) return false;
   const figure = element("figure");
   figure.append(svg);
   parent.append(figure);
+  nativeRedraws.push(() => {
+    const next = renderChart(object);
+    if (next) { svg.replaceWith(next); svg = next; }
+  });
   applyPreviewFont();
   return true;
 }
@@ -658,7 +681,11 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
   const url = flowGraphPicture(object, block.regions[0].box);
   const boxed = boxText(block, context.blocks).map(id => ({ kind: "label", block_id: id, region: context.blocks.get(id).regions[0] }));
   const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
-  return compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => sequence === renderSequence);
+  if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => sequence === renderSequence)) return false;
+  // The compositor's figure is the last appended; its artwork is the picture.
+  const artwork = parent.lastElementChild?.querySelector("svg > image");
+  if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
+  return true;
 }
 const nativeFigure = block => completeChart(block) || flowGraphObject(block);
 function hasNativeChart(parts) {
@@ -678,6 +705,20 @@ function renderViewSwitch(detail) {
     choice.setAttribute("aria-pressed", String(nativeView === value));
     return choice;
   }));
+  // The sheet changes only Native drawings, so it is offered in Native.
+  if (nativeView !== "native") return;
+  const sheet = element("select");
+  sheet.setAttribute("aria-label", "Native style sheet");
+  sheet.title = "How Native drawings look. Values, scale and positions stay as printed.";
+  sheet.append(...NATIVE_SHEETS.map(([value, name]) => new Option(name, value, false, value === nativeSheet)));
+  sheet.addEventListener("change", () => {
+    nativeSheet = sheet.value;
+    try { localStorage.setItem(SHEET_KEY, nativeSheet); } catch {}
+    applyNativeSheet();
+    for (const redraw of nativeRedraws) redraw();
+    applyPreviewFont();
+  });
+  bar.append(sheet);
 }
 function addBlocks(blocks, parent, image, sequence, context) {
   if (humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
@@ -1030,6 +1071,7 @@ function clearPreview() {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
+  nativeRedraws = [];
   $("material-content").replaceChildren(element("p", "Select a question to see its study aids.", "muted"));
   suko.reset();
 }
@@ -1102,6 +1144,7 @@ async function preview(question) {
   for (const url of imageURLs) URL.revokeObjectURL(url);
   imageURLs = [];
   content.replaceChildren();
+  nativeRedraws = [];
   $("question-parts").replaceChildren();
   $("question-versions").hidden = true;
   $("question-view").hidden = true;

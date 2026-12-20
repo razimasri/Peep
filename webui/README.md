@@ -98,6 +98,12 @@ STIX2 maths font beside serif text and its Fira maths font beside sans-serif tex
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
 
+When a question has a complete chart or flow graph, **Paper | Native** chooses
+between the paper's picture and a drawing from its native object. In Native, a
+sheet select beside them chooses Paper style, Large print or High contrast
+(`native/sheets.css`). Sheets change presentation only, never values, scale or
+positions. Both choices are remembered in this browser.
+
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.

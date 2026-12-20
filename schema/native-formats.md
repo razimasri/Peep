@@ -972,9 +972,17 @@ native output, so the two must coexist.
   (`layout.grid.dashed`) take class `dashed` on their group and the sheet's
   `--paper-grid-dash` (fine dots, as on graph paper; other dashed lines use
   `--paper-dash`); 2D axis arrowheads (`layout.axes[key].arrows`) are drawn
-  as `arrowhead`s past the axis ends (2026-12-21). Left: a sheet switch in
-  the viewer and accommodation sheets; flow-graph node text and edge labels
-  are still composited from the page.
+  as `arrowhead`s past the axis ends (2026-12-21). Sheet switch done
+  (2026-12-21): `webui/native/sheets.css` holds the accommodation sheets,
+  **Large print** and **High contrast**, as `:root[data-native-sheet="…"]`
+  blocks that override only `--paper-*` properties. In Native, the viewer's
+  View group offers a sheet select after Paper | Native; the choice is a
+  browser preference (`peep.nativeSheet`), set on the root element, and
+  visible charts and flow graphs are redrawn in place. Paper style draws
+  exactly as before; the others keep every data position. Left: colour-
+  vision-safe and wider-spacing sheets, a marker-size property, flow-graph
+  pictures that follow `--paper-px-per-pt`; flow-graph node text and edge
+  labels are still composited from the page.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept

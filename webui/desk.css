@@ -1210,7 +1210,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .human-note { font-size: .75rem; border-left: 2px solid var(--orange); padding-left: .4rem; }
 .human-note p { margin: 0 0 .2rem; }
 .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-#question-versions button, #question-view button, #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+#question-versions button, #question-view :is(button, select), #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
 #question-copy-llm { margin: .3rem 0 0; }
 #question-versions button.version-alternative {
   border-color: color-mix(in srgb, var(--orange) calc(var(--recency) * 100%), var(--line));
