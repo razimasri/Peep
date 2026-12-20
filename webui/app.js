@@ -18,6 +18,7 @@ import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { createSuko } from "./suko-tutor.js";
+import { createDock } from "./dock.js";
 import { developerMode } from "./development-engine.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
@@ -34,7 +35,6 @@ let questions = [];
 let selected;
 let questionDetail;
 let focusedPart = "";
-let material = "mark_scheme";
 let loaded = false;
 let storageError = "";
 let refreshSequence = 0;
@@ -110,7 +110,7 @@ function rebuildBank() {
     : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import. Peep imports them automatically.`
     : "This library is open for browsing. Open it with direct folder access to import questions.";
   $("question-navigation").hidden = !questions.length;
-  $("question-workbench").hidden = !questions.length;
+  $("question-workbench").hidden = $("layout-menu").hidden = !questions.length;
   explorer.load(questions);
   if (!loaded && !questions.length) $("question-count").textContent = "";
   if (!$("sources").hidden) renderSources();
@@ -1008,8 +1008,8 @@ function clearPreview() {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-parts").replaceChildren();
   $("question-content").replaceChildren();
-  $("material-content").replaceChildren(element("p", "Select a question to see its study aids.", "muted"));
   suko.reset();
+  renderMaterials();
 }
 
 // The previewed question's section response key: [letter, statement] rows.
@@ -1127,7 +1127,7 @@ async function preview(question) {
     questionDetail = { question, detail: {} };
     content.append(element("p", `Could not read this question. ${error.message}`, "muted"));
   }
-  renderMaterial();
+  renderMaterials();
 }
 
 function ensureComponentVersions() {
@@ -1144,12 +1144,23 @@ function ensureComponentVersions() {
   return componentVersionsPromise;
 }
 
-function renderMaterial() {
-  const panel = $("material-content");
+// Study aids render only into a shown box, and again when one is shown.
+const materialKinds = ["mark_scheme", "examiner_report", "source", "suko"];
+const materialBox = (kind) => document.querySelector(`[data-material-box="${kind}"]`);
+
+function renderMaterials() {
+  for (const kind of materialKinds) if (dock.isVisible(kind)) renderMaterial(kind);
+}
+
+function renderMaterial(kind) {
+  const panel = materialBox(kind).querySelector(".material-content");
   panel.replaceChildren();
-  if (!questionDetail) return;
+  if (!questionDetail) {
+    panel.append(element("p", "Select a question to see its study aids.", "muted"));
+    return;
+  }
   const { question, detail } = questionDetail;
-  if (material === "suko") {
+  if (kind === "suko") {
     panel.append(suko.render(questionDetail));
     return;
   }
@@ -1169,7 +1180,7 @@ function renderMaterial() {
       panel.append(item);
     }
   };
-  if (material === "source") {
+  if (kind === "source") {
     const original = documents.find((source) => source.sha256 === question.original);
     const sources = original ? [original] : documents.filter((source) => source.kind === "question_paper" && associated(source));
     if (sources.length) showSources(sources, original ? detail.page : null, false, original ? question : null);
@@ -1183,15 +1194,15 @@ function renderMaterial() {
       const record = extractionRecordDetails("Extraction record", recordReport, currentComponentVersions);
       if (!currentComponentVersions) {
         void ensureComponentVersions().then(() => {
-          if (questionDetail?.detail === detail) renderMaterial();
+          if (questionDetail?.detail === detail && dock.isVisible("source")) renderMaterial("source");
         }).catch(() => {});
       }
       panel.append(record);
     }
     return;
   }
-  if (material === "examiner_report") {
-    const reports = documents.filter((source) => source.kind === material &&
+  if (kind === "examiner_report") {
+    const reports = documents.filter((source) => source.kind === kind &&
       (associated(source) || source.series.some((key) => series.includes(key))));
     if (reports.length) showSources(reports, null, true);
     else panel.append(element("p", "No examiner report is linked to this paper or series.", "muted"));
@@ -1221,14 +1232,6 @@ function renderMaterial() {
   showSources(schemes, null, false, question);
 }
 
-document.querySelectorAll("[data-material]").forEach((control) => {
-  control.onclick = () => {
-    material = control.dataset.material;
-    for (const tab of document.querySelectorAll("[data-material]")) tab.setAttribute("aria-pressed", tab === control);
-    renderMaterial();
-  };
-});
-
 async function publishChange(alreadyLoaded = false) {
   if (saved?.id) changes?.postMessage(saved.id);
   if (alreadyLoaded) rebuildBank();
@@ -1255,7 +1258,27 @@ $("developer-mode").onchange = () => {
   else url.searchParams.set("developer", "0");
   location.assign(url);
 };
-const explorer = createQuestionExplorer({ preview, clearPreview });
+const single = (id) => ({ type: "tabs", boxes: [id], active: id });
+const dock = createDock({
+  root: $("question-workbench"),
+  storageKey: "peep:layout",
+  version: 1,
+  fill: "preview",
+  narrow: "(max-width: 41rem)",
+  emptyText: "All boxes are closed. Open one from Boxes.",
+  boxes: [
+    { id: "explorer", element: $("question-explorer"), home: [[null, "left"]] },
+    { id: "results", element: $("question-results"), home: [["explorer", "right"], [null, "left"]] },
+    { id: "preview", element: $("question-preview-box"), home: [["results", "right"], ["explorer", "right"], [null, "right"]] },
+    ...materialKinds.map((id) => ({ id, element: materialBox(id), icon: materialBox(id).querySelector("h2 .icon"),
+      home: [...materialKinds.map((kind) => [kind, "center"]), ["preview", "right"], [null, "right"]] })),
+  ],
+  layout: { type: "row", children: [single("explorer"), single("results"), single("preview"),
+    { type: "tabs", boxes: materialKinds, active: "mark_scheme" }], sizes: [245, 305, 700, 360] },
+  onVisibility(id, shown) { if (shown && materialKinds.includes(id)) renderMaterial(id); },
+});
+dock.boxesMenu($("layout-menu"));
+const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results") });
 installLlmSettings();
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,

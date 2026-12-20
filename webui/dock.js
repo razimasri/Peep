@@ -1,0 +1,624 @@
+// Docking layout: boxes arranged in rows, columns and tab groups, rearranged by
+// dragging a box header or tab, or from the box menu. Knows nothing of the
+// boxes' content. The renderer moves the given box elements into generated
+// flex containers and never recreates them.
+//
+// Layout tree nodes:
+//   { type: "row" | "column", children: [node, …], sizes: [px, …] }
+//   { type: "tabs", boxes: [id, …], active: id }
+// Sizes are pixels along the split. In a split holding the fill box, that child
+// takes the remaining space; in other splits the sizes act as proportions.
+
+export const MIN_WIDTH = 145;
+export const MIN_HEIGHT = 120;
+const SIDES = { left: ["row", true], right: ["row", false], top: ["column", true], bottom: ["column", false] };
+const STEP = 16;
+const EDGE = 24;
+const DRAG_START = 5;
+
+// ---- Pure layout functions: each returns a new tree and leaves its input alone.
+
+export function boxesIn(node) {
+  if (!node) return [];
+  return node.type === "tabs" ? [...node.boxes] : node.children.flatMap(boxesIn);
+}
+
+export function findGroup(node, id) {
+  if (!node) return null;
+  if (node.type === "tabs") return node.boxes.includes(id) ? node : null;
+  for (const child of node.children) {
+    const group = findGroup(child, id);
+    if (group) return group;
+  }
+  return null;
+}
+
+function parentOf(node, target) {
+  if (!node || node.type === "tabs") return null;
+  for (const child of node.children) {
+    if (child === target) return node;
+    const parent = parentOf(child, target);
+    if (parent) return parent;
+  }
+  return null;
+}
+
+// Removes empty groups, collapses single-child splits and merges a split into a
+// parent of the same direction, sharing out its size.
+export function normalise(node) {
+  if (!node) return null;
+  if (node.type === "tabs") {
+    if (!node.boxes.length) return null;
+    return { type: "tabs", boxes: [...node.boxes], active: node.boxes.includes(node.active) ? node.active : node.boxes[0] };
+  }
+  const children = [], sizes = [];
+  node.children.forEach((child, index) => {
+    const kept = normalise(child);
+    if (!kept) return;
+    const size = Math.max(1, node.sizes[index] || 1);
+    if (kept.type === node.type) {
+      const total = kept.sizes.reduce((sum, part) => sum + part, 0);
+      kept.children.forEach((grandchild, at) => { children.push(grandchild); sizes.push(Math.max(1, size * kept.sizes[at] / total)); });
+    } else {
+      children.push(kept);
+      sizes.push(size);
+    }
+  });
+  if (!children.length) return null;
+  return children.length === 1 ? children[0] : { type: node.type, children, sizes };
+}
+
+export function removeBox(tree, id) {
+  const next = structuredClone(tree);
+  const group = findGroup(next, id);
+  if (!group) return next;
+  const index = group.boxes.indexOf(id);
+  group.boxes.splice(index, 1);
+  if (group.active === id) group.active = group.boxes[Math.min(index, group.boxes.length - 1)];
+  return normalise(next);
+}
+
+// Places a box that is not in the tree. zone "center" stacks it with target's
+// group; a side splits that group, or with no target docks along that side of
+// the whole layout. extent is the target's current length across the split.
+export function insertBox(tree, id, target, zone, extent = 600) {
+  const fresh = { type: "tabs", boxes: [id], active: id };
+  if (!tree) return fresh;
+  const next = structuredClone(tree);
+  const group = target == null ? null : findGroup(next, target);
+  if (zone === "center") {
+    if (!group) return insertBox(tree, id, null, "right", extent);
+    group.boxes.push(id);
+    group.active = id;
+    return next;
+  }
+  const [type, before] = SIDES[zone];
+  const node = group ?? next;
+  const share = group ? extent / 2 : extent / 4;
+  const parent = group ? parentOf(next, group) : null;
+  const holder = parent?.type === type ? parent : !group && next.type === type ? next : null;
+  if (holder) {
+    const index = holder === next && !group ? (before ? 0 : next.children.length) : holder.children.indexOf(node) + (before ? 0 : 1);
+    if (group) holder.sizes[holder.children.indexOf(node)] = Math.max(1, extent - share);
+    holder.children.splice(index, 0, fresh);
+    holder.sizes.splice(index, 0, share);
+    return next;
+  }
+  const split = { type, children: before ? [fresh, node] : [node, fresh],
+    sizes: before ? [share, Math.max(1, extent - share)] : [Math.max(1, extent - share), share] };
+  if (!parent) return split;
+  parent.children[parent.children.indexOf(node)] = split;
+  return next;
+}
+
+// Moves a box beside or into the group holding target (null: the layout's edge).
+// A target in the box's own group means one of its other boxes.
+export function moveBox(tree, id, target, zone, extent) {
+  if (target === id) {
+    target = findGroup(tree, id)?.boxes.find((box) => box !== id);
+    if (target === undefined) return tree;
+  }
+  return insertBox(removeBox(tree, id), id, target, zone, extent);
+}
+
+export function activateBox(tree, id) {
+  const next = structuredClone(tree);
+  const group = findGroup(next, id);
+  if (group) group.active = id;
+  return next;
+}
+
+// Same arrangement, ignoring sizes.
+export function sameShape(a, b) {
+  const shape = (node) => !node ? null : node.type === "tabs" ? [node.boxes, node.active] : [node.type, node.children.map(shape)];
+  return JSON.stringify(shape(a)) === JSON.stringify(shape(b));
+}
+
+export function validLayout(node, ids, seen = new Set()) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "tabs") {
+    return Array.isArray(node.boxes) && node.boxes.length > 0 && node.boxes.includes(node.active)
+      && node.boxes.every((id) => ids.includes(id) && !seen.has(id) && seen.add(id));
+  }
+  return (node.type === "row" || node.type === "column") && Array.isArray(node.children) && node.children.length > 1
+    && Array.isArray(node.sizes) && node.sizes.length === node.children.length
+    && node.sizes.every((size) => Number.isFinite(size) && size > 0)
+    && node.children.every((child) => validLayout(child, ids, seen));
+}
+
+// ---- Rendering and interaction.
+
+const div = (className) => Object.assign(document.createElement("div"), { className });
+const lengthAcross = (rect, zone) => (zone === "left" || zone === "right" ? rect.width : rect.height);
+const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+const icons = {
+  menu: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg>',
+  close: '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M7 17 17 7"/></svg>',
+};
+
+function part(rect, zone, fraction) {
+  const { left, top, width, height } = rect;
+  if (zone === "left") return { left, top, width: width * fraction, height };
+  if (zone === "right") return { left: left + width * (1 - fraction), top, width: width * fraction, height };
+  if (zone === "top") return { left, top, width, height: height * fraction };
+  if (zone === "bottom") return { left, top: top + height * (1 - fraction), width, height: height * fraction };
+  return { left, top, width, height };
+}
+
+// options:
+//   root: the element the layout fills.
+//   boxes: [{ id, element, title?, icon?, home? }]. element holds a
+//     [data-dock-header] element; title defaults to that header's h2 text; icon
+//     is an element cloned into tabs; home lists [targetId | null, zone] places
+//     to reopen the box, the first whose target is open (or null) is used.
+//   layout: the default tree. storageKey, version: where the layout is kept.
+//   fill: the box whose split child takes the remaining space.
+//   narrow: a media query under which dragging and resizing are off.
+//   onVisibility(id, visible): a box became shown or hidden.
+//   emptyText: shown when every box is closed.
+export function createDock({ root, boxes, layout, storageKey, version = 1, fill, narrow = "not all",
+  onVisibility = () => {}, emptyText = "All boxes are closed." }) {
+  const byId = new Map(boxes.map((box) => [box.id, box]));
+  const ids = boxes.map(({ id }) => id);
+  const media = matchMedia(narrow);
+  const holder = div("dock-closed");
+  holder.hidden = true;
+  const empty = Object.assign(document.createElement("p"), { className: "dock-empty muted", textContent: emptyText });
+  const menu = createMenu();
+  let menuButton = null;
+  let tree = load();
+  let elements = new Map();
+  let groups = [];
+  let visible = new Set();
+
+  const title = (id) => byId.get(id).title;
+  const titles = (node) => boxesIn(node).map(title).join(", ");
+  const groupWith = (id) => groups.find(({ node }) => node.boxes.includes(id));
+
+  for (const box of boxes) decorate(box);
+  render();
+
+  function load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (saved?.version === version && (saved.layout === null || validLayout(saved.layout, ids))) return saved.layout;
+    } catch {}
+    return structuredClone(layout);
+  }
+
+  function save() {
+    try { localStorage.setItem(storageKey, JSON.stringify({ version, layout: tree })); } catch {}
+  }
+
+  function decorate(box) {
+    box.header = box.element.querySelector("[data-dock-header]");
+    box.title ??= box.header.querySelector("h2")?.textContent.trim() ?? box.id;
+    const controls = div("dock-controls");
+    const options = Object.assign(document.createElement("button"), { type: "button", className: "dock-control", innerHTML: icons.menu,
+      title: `${box.title} box options` });
+    options.setAttribute("aria-label", `${box.title} box options`);
+    options.setAttribute("aria-haspopup", "menu");
+    options.setAttribute("aria-expanded", "false");
+    options.onclick = () => menu.show(options, boxMenu(box.id));
+    const close = Object.assign(document.createElement("button"), { type: "button", className: "dock-control", innerHTML: icons.close,
+      title: `Close ${box.title}` });
+    close.setAttribute("aria-label", `Close ${box.title}`);
+    close.onclick = () => closeBox(box.id);
+    controls.append(options, close);
+    box.header.append(controls);
+    box.header.addEventListener("pointerdown", (event) => beginDrag(event, box.id));
+  }
+
+  // ---- Rendering
+
+  function render() {
+    // Moving an element resets its scroll offsets and drops its focus: keep them.
+    const scrolled = [];
+    for (const { element } of boxes) {
+      for (const node of [element, ...element.querySelectorAll("*")]) {
+        if (node.scrollTop || node.scrollLeft) scrolled.push([node, node.scrollTop, node.scrollLeft]);
+      }
+    }
+    const focused = document.activeElement;
+    for (const box of boxes) box.header.querySelector(".dock-tabs")?.remove();
+    elements = new Map();
+    groups = [];
+    const content = tree ? build(tree) : empty;
+    const placed = new Set(boxesIn(tree));
+    for (const box of boxes) if (!placed.has(box.id)) holder.append(box.element);
+    root.replaceChildren(content, holder);
+    for (const [node, top, left] of scrolled) { node.scrollTop = top; node.scrollLeft = left; }
+    if (focused?.isConnected && focused !== document.activeElement) focused.focus({ preventScroll: true });
+    const shown = new Set(groups.map(({ node }) => node.active));
+    const changed = ids.filter((id) => shown.has(id) !== visible.has(id));
+    visible = shown;
+    for (const id of changed) onVisibility(id, shown.has(id));
+  }
+
+  function build(node) {
+    let element;
+    if (node.type === "tabs") {
+      element = div("dock-group");
+      for (const id of node.boxes) {
+        const box = byId.get(id);
+        box.element.hidden = id !== node.active;
+        box.element.classList.toggle("dock-stacked", node.boxes.length > 1);
+        element.append(box.element);
+      }
+      if (node.boxes.length > 1) {
+        const { header } = byId.get(node.active);
+        const heading = header.querySelector("h2");
+        if (heading) heading.after(tabStrip(node));
+        else header.prepend(tabStrip(node));
+      }
+      groups.push({ node, element });
+    } else {
+      element = div(`dock-split dock-${node.type}`);
+      node.children.forEach((child, index) => {
+        if (index) element.append(splitter(node, index - 1));
+        element.append(build(child));
+      });
+    }
+    elements.set(node, element);
+    if (node.type !== "tabs") applySizes(node);
+    return element;
+  }
+
+  function applySizes(node) {
+    const filled = node.children.findIndex((child) => boxesIn(child).includes(fill));
+    node.children.forEach((child, index) => {
+      const element = elements.get(child);
+      const size = node.sizes[index];
+      element.style.flex = filled < 0 ? `${size} 1 0px` : index === filled ? "1 1 0px" : `0 1 ${size}px`;
+      element.classList.toggle("dock-fill", index === filled);
+    });
+  }
+
+  function tabStrip(node) {
+    const strip = div("tabs dock-tabs");
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", "Stacked boxes");
+    for (const id of node.boxes) {
+      const box = byId.get(id);
+      const tab = Object.assign(document.createElement("button"), { type: "button", className: "dock-tab", title: box.title });
+      tab.dataset.box = id;
+      tab.setAttribute("aria-label", box.title);
+      tab.setAttribute("aria-pressed", String(id === node.active));
+      if (box.icon) tab.append(box.icon.cloneNode(true));
+      tab.append(Object.assign(document.createElement("span"), { className: "dock-tab-label", textContent: box.title }));
+      tab.onclick = () => {
+        change(activateBox(tree, id));
+        root.querySelector(`.dock-tab[data-box="${id}"]`)?.focus();
+      };
+      strip.append(tab);
+    }
+    return strip;
+  }
+
+  function splitter(node, index) {
+    const row = node.type === "row";
+    const axis = row ? "width" : "height";
+    const min = row ? MIN_WIDTH : MIN_HEIGHT;
+    const handle = div("workspace-resizer dock-splitter");
+    handle.tabIndex = 0;
+    handle.setAttribute("role", "separator");
+    handle.setAttribute("aria-orientation", row ? "vertical" : "horizontal");
+    handle.setAttribute("aria-label", `Resize ${titles(node.children[index])} and ${titles(node.children[index + 1])}`);
+    handle.setAttribute("aria-valuemin", min);
+    const measure = () => node.children.map((child) => elements.get(child).getBoundingClientRect()[axis]);
+    const describe = () => {
+      const sizes = measure();
+      handle.setAttribute("aria-valuenow", Math.round(sizes[index]));
+      handle.setAttribute("aria-valuemax", Math.round(sizes[index] + sizes[index + 1] - min));
+    };
+    const resize = (start, delta) => {
+      const step = Math.max(min - start[index], Math.min(start[index + 1] - min, delta));
+      const sizes = [...start];
+      sizes[index] += step;
+      sizes[index + 1] -= step;
+      node.sizes = sizes.map((size) => Math.max(1, size));
+      applySizes(node);
+      describe();
+    };
+    let drag;
+    handle.onfocus = describe;
+    handle.onpointerdown = (event) => {
+      if (event.button !== 0 || media.matches) return;
+      drag = { at: row ? event.clientX : event.clientY, sizes: measure() };
+      handle.setPointerCapture(event.pointerId);
+      handle.focus();
+    };
+    handle.onpointermove = (event) => {
+      if (drag) resize(drag.sizes, (row ? event.clientX : event.clientY) - drag.at);
+    };
+    handle.onlostpointercapture = () => {
+      if (!drag) return;
+      drag = undefined;
+      save();
+    };
+    handle.onkeydown = (event) => {
+      const delta = (row ? { ArrowLeft: -STEP, ArrowRight: STEP } : { ArrowUp: -STEP, ArrowDown: STEP })[event.key];
+      if (!delta || media.matches) return;
+      event.preventDefault();
+      resize(measure(), delta);
+      save();
+    };
+    return handle;
+  }
+
+  // Records the rendered sizes in the tree before it changes shape.
+  function syncSizes() {
+    if (!tree || media.matches || !root.offsetWidth) return;
+    (function walk(node) {
+      if (node.type === "tabs") return;
+      const axis = node.type === "row" ? "width" : "height";
+      const sizes = node.children.map((child) => elements.get(child)?.getBoundingClientRect()[axis] ?? 0);
+      if (sizes.every((size) => size > 0)) node.sizes = sizes;
+      node.children.forEach(walk);
+    })(tree);
+  }
+
+  function change(next) {
+    if (sameShape(next, tree)) return;
+    tree = next;
+    render();
+    save();
+  }
+
+  // ---- Operations
+
+  function extentOf(target, zone) {
+    const element = target == null ? root : groupWith(target)?.element;
+    return (element && lengthAcross(element.getBoundingClientRect(), zone)) || 600;
+  }
+
+  function openBox(id) {
+    if (findGroup(tree, id)) return change(activateBox(tree, id));
+    syncSizes();
+    const [target, zone] = byId.get(id).home?.find(([near]) => near == null || findGroup(tree, near)) ?? [null, "right"];
+    change(insertBox(tree, id, target, zone, extentOf(target, zone)));
+  }
+
+  function closeBox(id) {
+    if (!findGroup(tree, id)) return;
+    syncSizes();
+    change(removeBox(tree, id));
+    if (document.activeElement === document.body) menuButton?.focus();
+  }
+
+  // The nearest group on one side of a group, overlapping it across that side.
+  function neighbour(group, side) {
+    const own = group.element.getBoundingClientRect();
+    let best = null, bestGap = Infinity, bestOverlap = 0;
+    for (const other of groups) {
+      if (other === group) continue;
+      const rect = other.element.getBoundingClientRect();
+      const gap = { left: own.left - rect.right, right: rect.left - own.right, top: own.top - rect.bottom, bottom: rect.top - own.bottom }[side];
+      const overlap = side === "left" || side === "right"
+        ? Math.min(own.bottom, rect.bottom) - Math.max(own.top, rect.top)
+        : Math.min(own.right, rect.right) - Math.max(own.left, rect.left);
+      if (gap < -2 || overlap <= 0) continue;
+      if (gap < bestGap - 1 || (Math.abs(gap - bestGap) <= 1 && overlap > bestOverlap)) {
+        best = other; bestGap = gap; bestOverlap = overlap;
+      }
+    }
+    return best;
+  }
+
+  // Move a box one place towards a side: out of its stack, past its
+  // neighbour, or to the layout's edge. Null when nothing would change.
+  function moved(id, side) {
+    const group = groupWith(id);
+    if (!group) return null;
+    syncSizes();
+    let target = null, element = root;
+    if (group.node.boxes.length > 1) {
+      target = id;
+      element = group.element;
+    } else {
+      const near = neighbour(group, side);
+      if (near) { target = near.node.active; element = near.element; }
+    }
+    const result = moveBox(tree, id, target, side, lengthAcross(element.getBoundingClientRect(), side) || 600);
+    return sameShape(result, tree) ? null : result;
+  }
+
+  function boxMenu(id) {
+    return () => {
+      const items = [["left", "Move left"], ["right", "Move right"], ["top", "Move up"], ["bottom", "Move down"]]
+        .map(([side, label]) => ({ label, disabled: !moved(id, side), action: () => { const result = moved(id, side); if (result) change(result); } }));
+      const others = groups.filter(({ node }) => !node.boxes.includes(id));
+      if (others.length) items.push("-");
+      for (const { node } of others) {
+        items.push({ label: `Stack with ${titles(node)}`, action: () => change(moveBox(tree, id, node.active, "center")) });
+      }
+      items.push("-", { label: `Close ${title(id)}`, action: () => closeBox(id) });
+      return items;
+    };
+  }
+
+  // ---- Dragging a box by its header or tab
+
+  function dropAt(id, x, y) {
+    if (!tree) return null;
+    const area = root.getBoundingClientRect();
+    if (!inside(area, x, y)) return null;
+    const [edge, distance] = Object.entries({ left: x - area.left, right: area.right - x, top: y - area.top, bottom: area.bottom - y })
+      .sort((a, b) => a[1] - b[1])[0];
+    let drop;
+    if (distance < EDGE) {
+      drop = { target: null, zone: edge, rect: part(area, edge, 1 / 4), extent: lengthAcross(area, edge) };
+    } else {
+      const group = groups.find(({ element }) => inside(element.getBoundingClientRect(), x, y));
+      if (!group) return null;
+      const rect = group.element.getBoundingClientRect();
+      const fx = (x - rect.left) / rect.width, fy = (y - rect.top) / rect.height;
+      const [side, nearness] = Object.entries({ left: fx, right: 1 - fx, top: fy, bottom: 1 - fy }).sort((a, b) => a[1] - b[1])[0];
+      const zone = nearness < .25 ? side : "center";
+      const own = group.node.boxes.includes(id);
+      if (own && zone === "center") return null;
+      drop = { target: own ? id : group.node.active, zone, rect: part(rect, zone, 1 / 2), extent: lengthAcross(rect, zone) };
+    }
+    const result = moveBox(tree, id, drop.target, drop.zone, drop.extent);
+    return sameShape(result, tree) ? null : { ...drop, result };
+  }
+
+  function beginDrag(event, owner) {
+    if (event.button !== 0 || media.matches) return;
+    const tab = event.target.closest(".dock-tab");
+    if (!tab && event.target.closest("button, select, input, textarea, a, label, summary, [contenteditable]")) return;
+    const id = tab?.dataset.box ?? owner;
+    const handle = event.currentTarget;
+    const pointer = event.pointerId;
+    const origin = [event.clientX, event.clientY];
+    let preview = null, drop = null;
+    const swallow = (click) => { click.stopPropagation(); click.preventDefault(); };
+    const move = (moveEvent) => {
+      if (moveEvent.pointerId !== pointer) return;
+      if (!preview) {
+        if (Math.hypot(moveEvent.clientX - origin[0], moveEvent.clientY - origin[1]) < DRAG_START) return;
+        menu.hide();
+        syncSizes();
+        preview = div("dock-preview");
+        preview.hidden = true;
+        root.append(preview);
+        root.classList.add("dock-dragging");
+        try { handle.setPointerCapture(pointer); } catch {}
+      }
+      drop = dropAt(id, moveEvent.clientX, moveEvent.clientY);
+      preview.hidden = !drop;
+      if (!drop) return;
+      const area = root.getBoundingClientRect();
+      Object.assign(preview.style, {
+        left: `${drop.rect.left - area.left - root.clientLeft}px`, top: `${drop.rect.top - area.top - root.clientTop}px`,
+        width: `${drop.rect.width}px`, height: `${drop.rect.height}px`,
+      });
+    };
+    const finish = (endEvent) => {
+      if (endEvent.pointerId !== pointer) return;
+      stop();
+      if (endEvent.type === "pointerup" && drop) change(drop.result);
+    };
+    const cancel = (key) => {
+      if (key.key !== "Escape" || !preview) return;
+      key.preventDefault();
+      key.stopPropagation();
+      stop();
+    };
+    function stop() {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", finish);
+      removeEventListener("pointercancel", finish);
+      removeEventListener("keydown", cancel, true);
+      if (!preview) return;
+      preview.remove();
+      root.classList.remove("dock-dragging");
+      // The click that ends a drag is not a press of the header or tab.
+      addEventListener("click", swallow, true);
+      setTimeout(() => removeEventListener("click", swallow, true));
+    }
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", finish);
+    addEventListener("pointercancel", finish);
+    addEventListener("keydown", cancel, true);
+  }
+
+  function reset() {
+    tree = structuredClone(layout);
+    render();
+    save();
+  }
+
+  return {
+    open: openBox,
+    close: closeBox,
+    isVisible: (id) => visible.has(id),
+    reset,
+    // A button that opens the list of boxes, ticked when open, and Reset layout.
+    boxesMenu(button) {
+      menuButton = button;
+      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-expanded", "false");
+      button.addEventListener("click", () => menu.show(button, () => [
+        ...boxes.map(({ id }) => ({ label: title(id), checked: Boolean(findGroup(tree, id)),
+          action: () => (findGroup(tree, id) ? closeBox(id) : openBox(id)) })),
+        "-",
+        { label: "Reset layout", action: reset },
+      ]));
+    },
+  };
+}
+
+// One shared popup menu of buttons, shown beside the button that opened it.
+function createMenu() {
+  const element = div("dock-menu");
+  element.setAttribute("role", "menu");
+  element.popover = "auto";
+  document.body.append(element);
+  let anchor = null, closed = { anchor: null, at: 0 };
+  element.addEventListener("toggle", (event) => {
+    if (event.newState !== "closed" || !anchor) return;
+    anchor.setAttribute("aria-expanded", "false");
+    if (document.activeElement === document.body || element.contains(document.activeElement)) anchor.focus({ preventScroll: true });
+    closed = { anchor, at: performance.now() };
+    anchor = null;
+  });
+  element.addEventListener("keydown", (event) => {
+    if (event.key === "Tab") { element.hidePopover(); return; }
+    const items = [...element.querySelectorAll("[role^=menuitem]:not(:disabled)")];
+    const at = items.indexOf(document.activeElement);
+    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (next === undefined || !items.length) return;
+    event.preventDefault();
+    items[(next + items.length) % items.length].focus();
+  });
+  const hide = () => { if (element.matches(":popover-open")) element.hidePopover(); };
+  return {
+    hide,
+    show(button, entries) {
+      // A press on the open menu's own button closes it (light dismiss) and stops there.
+      if (closed.anchor === button && performance.now() - closed.at < 400) return;
+      hide();
+      element.replaceChildren(...entries().map((entry) => {
+        if (entry === "-") {
+          const separator = div("dock-menu-separator");
+          separator.setAttribute("role", "separator");
+          return separator;
+        }
+        const item = Object.assign(document.createElement("button"), { type: "button", textContent: entry.label, disabled: Boolean(entry.disabled) });
+        item.setAttribute("role", entry.checked === undefined ? "menuitem" : "menuitemcheckbox");
+        if (entry.checked !== undefined) item.setAttribute("aria-checked", String(entry.checked));
+        item.onclick = () => { hide(); entry.action(); };
+        return item;
+      }));
+      anchor = button;
+      button.setAttribute("aria-expanded", "true");
+      element.showPopover();
+      const rect = button.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = element;
+      element.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, rect.right - width))}px`;
+      element.style.top = `${rect.bottom + 4 + height > innerHeight ? Math.max(8, rect.top - 4 - height) : rect.bottom + 4}px`;
+      element.querySelector("[role^=menuitem]:not(:disabled)")?.focus();
+    },
+  };
+}
