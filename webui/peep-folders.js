@@ -3,7 +3,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
 import { checkSidecars, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
-import { newestFirst } from "./intake-order.js";
+import { newestFirst, readPriority, underPath } from "./intake-order.js";
 
 const $ = (id) => document.getElementById(id);
 function settings(key, value) {
@@ -211,7 +211,8 @@ export async function findOriginal(bank, source) {
 }
 
 // onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
-export async function* importEntries(bank, onSkip = () => {}) {
+// known: paths already discovered, skipped before they are opened.
+export async function* importEntries(bank, onSkip = () => {}, known = () => false) {
   let folder;
   try {
     folder = await bank.handle.getDirectoryHandle("import");
@@ -223,11 +224,17 @@ export async function* importEntries(bank, onSkip = () => {}) {
   // A sync client can move or replace entries mid-walk. Skip what has gone;
   // the next scan sees the folder as it then is.
   const gone = error => error?.name === "NotFoundError";
+  // Prioritised folders and files are walked first (latest choice first); the
+  // normal walk then skips what they covered.
+  const covered = [];
+  const isCovered = path => covered.some(prefix => underPath(path, prefix));
   async function* walk(directory, prefix) {
     try {
       for await (const entry of directory.values()) {
         const path = prefix + entry.name;
+        if (isCovered(path)) continue;
         if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
+        if (known(path)) continue;
         let file;
         try { file = await entry.getFile(); }
         catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
@@ -237,6 +244,23 @@ export async function* importEntries(bank, onSkip = () => {}) {
       if (!gone(error)) throw error;
       onSkip();
     }
+  }
+  for (const prefix of readPriority(bank.id)) {
+    if (!prefix.startsWith("import/") || isCovered(prefix)) continue;
+    const parts = prefix.split("/").slice(1);
+    try {
+      let handle = folder;
+      for (const part of parts.slice(0, -1)) handle = await handle.getDirectoryHandle(part);
+      const last = parts.at(-1);
+      let child;
+      try { child = await handle.getDirectoryHandle(last); }
+      catch (error) { if (error.name !== "TypeMismatchError" && error.name !== "NotFoundError") throw error; }
+      if (child) yield* walk(child, prefix + "/");
+      else if (!known(prefix)) yield { path: prefix, file: await (await handle.getFileHandle(last)).getFile() };
+    } catch (error) {
+      if (!gone(error) && error.name !== "TypeMismatchError") throw error;
+    }
+    covered.push(prefix);
   }
   yield* walk(folder, "import/");
 }

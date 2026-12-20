@@ -3,7 +3,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
 import { publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
-import { newestFirst } from "./intake-order.js";
+import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, removePriority } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
@@ -56,6 +56,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let backgroundReview = false;
   let checking = false;
   let streaming = false;
+  let discoveryWalks = false;
   const checkBatchSize = 16;
   let interrupted = false;
   // The extraction worker could not start (Peep not being served, a module that
@@ -503,7 +504,20 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           reportCheck(checkMessage());
         }
       }
+      let seenPriority = priorityChanges();
       async function checkChunk(start) {
+        // A changed priority re-walks what is not yet discovered and reorders
+        // what is discovered but not yet checked.
+        if (seenPriority !== priorityChanges()) {
+          seenPriority = priorityChanges();
+          if (discovery && discoveryWalks) {
+            const seen = new Set(eligible.map(item => item.path));
+            discovery = importEntries(getBank(), () => { incomplete = true; }, path => seen.has(path));
+          }
+          const tail = eligible.splice(start);
+          tail.sort(prioritisedOrder(readPriority(getBank().id)));
+          eligible.push(...tail);
+        }
         while (discovery && !interrupted && eligible.length < start + checkBatchSize) {
           const next = await discovery.next();
           if (next.done) { discovery = undefined; break; }
@@ -632,6 +646,40 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return { label, disabled: Boolean(working) || checking || paused || reopenRequired, run: () => importOnly(item) };
   }
 
+  // Folders of files still waiting, from the discovered list (not a new listing),
+  // recomputed only when the list, progress or priority changes.
+  let foldersKey = "", folders = [];
+  const doneStates = new Set(["saved", "partial", "skipped", "held", "failed", "unknown"]);
+  function pendingFolders() {
+    const key = [entries.length, done, priorityChanges(), review.length].join(":");
+    if (key === foldersKey) return folders;
+    foldersKey = key;
+    const counts = new Map();
+    for (const { path } of entries) {
+      const row = inventory?.rows.get(path);
+      const slash = path.lastIndexOf("/");
+      if (slash <= "import".length || path.includes("!/") || row?.excluded || doneStates.has(row?.state)) continue;
+      const folder = path.slice(0, slash);
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+    folders = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return folders;
+  }
+  function priorityRows() {
+    const id = getBank()?.id;
+    if (!id) return [];
+    const chosen = readPriority(id);
+    const changed = () => { renderActivity(); };
+    const pending = pendingFolders().filter(([folder]) => !chosen.includes(folder));
+    return [
+      ...chosen.map(path => ({ key: "priority:" + path, name: path, note: "Prioritised: its files import first.",
+        actions: [{ label: "Clear", title: `Clear priority for ${path}`, run: () => { removePriority(id, path); changed(); } }] })),
+      ...pending.slice(0, 8).map(([folder, count]) => ({ key: "folder:" + folder, name: folder,
+        note: `${count.toLocaleString()} ${count === 1 ? "file" : "files"} waiting`,
+        actions: [{ label: "Prioritise", title: `Prioritise ${folder}`, run: () => { addPriority(id, folder); changed(); } }] })),
+    ];
+  }
+
   function reportActivity() {
     const running = working === "import" || streaming;
     const left = running ? Math.max(0, batchSize - done) : 0;
@@ -663,7 +711,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       busy: Boolean(working) || checking, scanning, total: batchSize, done,
       eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
       remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length,
-      attention, attentionTotal,
+      attention, attentionTotal, priority: priorityRows(),
       warning: reopenRequired ? "Reopen the library to continue importing." : warning,
     });
     publishAttention();
@@ -883,7 +931,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // Papers before schemes, so a scheme finds a paper from the same batch.
     const isScheme = (item) => item.classification?.kind === "mark_scheme";
     const batch = selected.filter((item) => !assignedSchemes.has(item.sha256))
-      .sort((a, b) => isScheme(a) - isScheme(b) || newestFirst(a, b)).map((document, index) => ({
+      .sort((a, b) => isScheme(a) - isScheme(b) || prioritisedOrder(readPriority(getBank().id))(a, b)).map((document, index) => ({
       document, scheme: document.scheme, state: "queued", message: "Waiting to start",
       slot: { client: extractors[index % width] },
       options: document.component ? { ...options, component: document.component } : options,
@@ -937,8 +985,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         });
     }
     for (let i = 1; i < width; i++) prepareAhead(batch[i]);
+    let seenPriority = priorityChanges();
     for (const [index, job] of batch.entries()) {
       if (interrupted) break;
+      // A changed priority reorders only jobs not yet being prepared; the
+      // positions keep their extraction slots.
+      if (seenPriority !== priorityChanges()) {
+        seenPriority = priorityChanges();
+        const from = index + width, tail = batch.slice(from);
+        if (tail.length > 1) {
+          const slots = tail.map(item => item.slot), order = prioritisedOrder(readPriority(getBank().id));
+          const scheme = (item) => item.document.classification?.kind === "mark_scheme";
+          tail.sort((a, b) => scheme(a) - scheme(b) || order(a.document, b.document));
+          tail.forEach((item, k) => { item.slot = slots[k]; });
+          batch.splice(from, tail.length, ...tail);
+        }
+      }
       active = job;
       job.state = "active";
       job.message = job.document.classification.route ? "Preparing document" : "Catalogue only";
@@ -1043,9 +1105,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           return;
         }
         discovery = found.values();
+        discoveryWalks = false;
       } else {
         incomplete = false;
         discovery = importEntries(bank, () => { incomplete = true; });
+        discoveryWalks = true;
       }
       fingerprint = signature;
       importRequested = !paused;

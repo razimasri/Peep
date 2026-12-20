@@ -146,6 +146,10 @@ function render() {
   setText($("activity-next-summary"), next);
   renderList("activity-next-list", requested);
 
+  const priority = imports.priority ?? [];
+  $("activity-priority").hidden = !priority.length;
+  renderList("activity-priority-list", priority);
+
   $("activity-attention").hidden = !attentionTotal;
   setText($("activity-attention-title"), `Needs attention (${attentionTotal.toLocaleString()})`);
   renderList("activity-attention-list", attention.slice(0, rowLimit));
