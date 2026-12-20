@@ -21,7 +21,7 @@ export const FORMATS = Object.freeze({
   "netlist.electric": { version: 1, status: "planned", content: "electrical circuit" },
   "netlist.logic": { version: 1, status: "planned", content: "logic-gate circuit" },
   symbol: { version: 1, status: "planned", content: "inline component or symbol" },
-  flow_graph: { version: 1, status: "active", content: "flowcharts, food chains and webs, cycles", storage: "native_object; native_link: node_text, edge_label, label by element_key" },
+  flow_graph: { version: 1, status: "active", content: "flowcharts, food chains and webs, cycles", storage: "native_object; native_link: node_text, node_response, edge_label, edge_arrow, label by element_key" },
   tree: { version: 1, status: "planned", content: "probability tree" },
   venn: { version: 1, status: "planned", content: "Venn diagram" },
   molecule: { version: 1, status: "planned", content: "molecular structure: SMILES and depiction" },

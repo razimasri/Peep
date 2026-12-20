@@ -115,8 +115,9 @@ function outlineForm(path, points) {
 
 // block: a written figure with no chart; owned: the labels it owns; text: their
 // printed text; paths: the page's vector paths; images: its raster images;
-// others: the page's text blocks the figure does not own.
-export function flowGraph(block, page, owned, text, paths, excluded, images = [], others = []) {
+// others: the page's text blocks the figure does not own; spaces: the
+// question's answer spaces on the page.
+export function flowGraph(block, page, owned, text, paths, excluded, images = [], others = [], spaces = []) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (b) => b && around[0] <= b[0] && b[2] <= around[2] && around[1] <= b[1] && b[3] <= around[3];
   const labels = owned.map((label) => ({ block: label, text: String(text.get(label) ?? "").trim(), box: label.box }))
@@ -264,19 +265,35 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
       }
     }
   }
-  // Anything else is a picture or a line the graph does not use.
-  for (const piece of pieces) if (!network.has(piece)) art.push(boxOf(piece.points));
+  // Anything else is a picture or a line the graph does not use. A long
+  // straight stroke (a ground line the pictures stand on) is ink, but does not
+  // join the pictures on it into one.
+  const line = labels.map(lineHeight).sort((a, b) => a - b)[labels.length >> 1];
+  const backdrops = [];
+  for (const piece of pieces) {
+    if (network.has(piece)) continue;
+    art.push(boxOf(piece.points));
+    if (vertices(piece.points, 0.3).length === 2 && dist(...piece.ends) > 8 * line) backdrops.push(art.at(-1));
+  }
   for (const outline of outlines) if (frames.has(outline) || !nodes.some((n) => n.outline === outline)) art.push(outline.box);
+  // A raster printed under a whole label is a backdrop (a flat panel behind
+  // the text), not a picture beside a node: it is still ink the graph does
+  // not read, but it does not join the pictures.
   for (const image of images) {
     const b = "visibleBox" in image ? image.visibleBox : image.bbox;
-    if (b && inBox(b) && b[2] - b[0] >= 2 && b[3] - b[1] >= 2) art.push(b);
+    if (!b || !inBox(b) || b[2] - b[0] < 2 || b[3] - b[1] < 2) continue;
+    art.push(b);
+    if (labels.some((label) => holds(b, label.box, 0))) backdrops.push(b);
   }
 
   // 4. Nodes reach over the picture drawn just above or below their label
-  // or outline: a group of art roughly centred on it (within a quarter of its width
-  // and half a line), no more than four times as wide, within a line of it.
+  // or outline: a group of art roughly centred on it (within a quarter of its
+  // width and half a line), above, below or behind it, carrying no other
+  // label, no more than four times as wide as the label or eight lines for a
+  // short name, within a line of it.
   const groups = [];
   for (const b of art) {
+    if (backdrops.includes(b)) continue;
     let box = b;
     for (const g of [...groups]) {
       if (Math.max(g[0] - box[2], box[0] - g[2]) <= 3 && Math.max(g[1] - box[3], box[1] - g[3]) <= 3) {
@@ -286,23 +303,64 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
     }
     groups.push(box);
   }
-  const line = labels.map(lineHeight).sort((a, b) => a - b)[labels.length >> 1];
   for (const node of nodes) node.h = line;
+  const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
   const extent = new Map([...bare.map((n) => [n, [n.box]]), ...nodes.map((n) => [n, []])]);
   for (const g of groups) {
     const fits = [...bare, ...nodes].map((label) => {
       const [x0, y0, x1, y1] = label.box, h = label.h, cx = (x0 + x1) / 2, gw = g[2] - g[0];
       const gap = Math.max(g[1] - y1, y0 - g[3]);
-      return { label, gap, ok: gap >= -0.3 * h && gap <= h && gw <= 4 * (x1 - x0) &&
-        Math.abs(cx - (g[0] + g[2]) / 2) <= gw / 4 + h / 2 };
+      // A node's picture carries no other label or node; it may stand
+      // behind its own (a box on a tree's trunk).
+      const alone = !labels.some((l) => !label.labels.includes(l) && meet(l.box, g)) &&
+        !nodes.some((o) => o !== label && meet(o.box, g));
+      return { label, gap: Math.max(gap, -0.5 * h), ok: alone && gap <= h &&
+        gw <= 4 * Math.max(x1 - x0, 2 * h) && Math.abs(cx - (g[0] + g[2]) / 2) <= gw / 4 + h / 2 };
     }).filter((f) => f.ok).sort((a, b) => a.gap - b.gap);
-    if (fits.length === 1 || (fits.length > 1 && fits[1].gap > fits[0].gap + fits[0].label.h))
+    if (fits.length === 1 || (fits.length > 1 && fits[1].gap > fits[0].gap + fits[0].label.h / 2))
       extent.get(fits[0].label).push(g);
   }
+  // An empty outline inside a bare name's picture (the box drawn round a
+  // state of matter, named under it) is that node's picture, not a blank.
+  const pictured = bare.flatMap((n) => extent.get(n).slice(1));
+  const open = blank.filter((o) => !pictured.some((g) => holds(g, o.box, 0)));
+  // Where a ray from p along dir first enters box, or Infinity.
+  const entry = (p, dir, [x0, y0, x1, y1]) => {
+    let t0 = 0, t1 = Infinity;
+    for (const [d, a, lo, hi] of [[dir[0], p[0], x0, x1], [dir[1], p[1], y0, y1]]) {
+      if (Math.abs(d) < 1e-9) { if (a < lo || a > hi) return Infinity; continue; }
+      const [s, u] = [(lo - a) / d, (hi - a) / d].sort((m, n) => m - n);
+      t0 = Math.max(t0, s); t1 = Math.min(t1, u);
+    }
+    return t0 <= t1 ? t0 : Infinity;
+  };
+  // Segments ab and cd cross, or cd ends on ab.
+  const meets = (a, b, c, d) => {
+    const cross = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    return (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0) ||
+      segDist(c, a, b) <= 0.5 || segDist(d, a, b) <= 0.5;
+  };
+  // A long gap: an end with nothing near points straight at one node (its
+  // text, box or picture) within four lines, and the way there crosses no
+  // other ink, label, outline or node.
+  const cast = (p, dir) => {
+    const hits = [...nodes, ...bare].map((n) => ({ n, t: Math.min(...[n.box, ...extent.get(n)].map((b) => entry(p, dir, b))) }))
+      .filter(({ t }) => t <= 4 * line).sort((a, b) => a.t - b.t);
+    if (!hits.length) return null;
+    if (hits.length > 1 && hits[1].t < hits[0].t + TOUCH) return undefined;
+    const { n, t } = hits[0], from = [p[0] + dir[0] * TOUCH, p[1] + dir[1] * TOUCH], to = [p[0] + dir[0] * t, p[1] + dir[1] * t];
+    if (t <= TOUCH) return n;
+    const mine = new Set(extent.get(n));
+    const blocked = labels.some((l) => !n.labels.includes(l) && crossesBox(from, to, l.box)) ||
+      nodes.some((m) => m !== n && crossesBox(from, to, m.box)) || open.some((o) => crossesBox(from, to, o.box)) ||
+      heads.some((h) => crossesBox(from, to, h.box)) || groups.some((g) => !mine.has(g) && crossesBox(from, to, g)) ||
+      [...network.keys()].some((q) => q.points.slice(1).some((b, i) => meets(from, to, q.points[i], b)));
+    return blocked ? null : n;
+  };
   // The node at a point: a shape within half a line or that the end points
   // at within a line; else a bare label (with its picture) within half
-  // a line, or that the end points at within two lines; the nearest by a clear
-  // margin.
+  // a line, or that the end points at within two lines, or across a long gap;
+  // the nearest by a clear margin.
   const nodeDist = (p, n) => Math.min(shapeDist(p, n), ...extent.get(n).map((b) => boxDist(p, b)));
   const resolve = (p, dir) => {
     const far = dir && [p[0] + dir[0] * line, p[1] + dir[1] * line];
@@ -313,14 +371,14 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
     if (shapes.length) return shapes.length === 1 || shapes[1].d > 2 * shapes[0].d + 1 ? shapes[0].node : undefined;
     // An outline with no label (an empty box, a shape whose text the figure
     // does not own) is not a node, and nothing near it is.
-    if (blank.some((o) => (inside(p, o.points) ? 0 : lineDist(p, o.points)) <= Math.max(TOUCH, line / 2))) return undefined;
+    if (open.some((o) => (inside(p, o.points) ? 0 : lineDist(p, o.points)) <= Math.max(TOUCH, line / 2))) return undefined;
     const near = bare.map((label) => {
       const boxes = extent.get(label), h = label.h, d = Math.min(...boxes.map((b) => boxDist(p, b)));
       if (d <= Math.max(TOUCH, 0.6 * h)) return { label, d };
       const far = dir && [p[0] + dir[0] * 2 * h, p[1] + dir[1] * 2 * h];
       return { label, d: far && d <= 2 * h && boxes.some((b) => crossesBox(p, far, b)) ? d : Infinity };
     }).filter(({ d }) => Number.isFinite(d)).sort((a, b) => a.d - b.d);
-    if (!near.length) return null;
+    if (!near.length) return dir ? cast(p, dir) : null;
     return near.length === 1 || near[1].d > 2 * near[0].d + 1 ? near[0].label : undefined;
   };
   // The way an end of a stroke points, outward.
@@ -391,6 +449,21 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   }
   for (const head of targetOf.keys()) if (!reached.has(head)) unresolved.add(head);
   for (const head of heads) if (joins.has(head) && !found.some((e) => e.heads.includes(head))) unresolved.add(head);
+  // An arrow printed as text ("→" set between two boxes) is an edge from the
+  // node at its tail to the node at its tip; the label is the arrow itself.
+  const glyphs = new Map();
+  for (const label of labels) {
+    const way = { "→": [1, 0], "⟶": [1, 0], "←": [-1, 0], "⟵": [-1, 0], "↑": [0, -1], "↓": [0, 1] }[label.text];
+    if (!way) continue;
+    const [x0, y0, x1, y1] = label.box, [cx, cy] = centre(label.box);
+    const tail = way[0] ? [way[0] > 0 ? x0 : x1, cy] : [cx, way[1] > 0 ? y0 : y1];
+    const tip = way[0] ? [way[0] > 0 ? x1 : x0, cy] : [cx, way[1] > 0 ? y1 : y0];
+    const from = resolve(tail, [-way[0], -way[1]]), to = resolve(tip, way);
+    if (!from || !to || from === to) continue;
+    const edge = { from, to, network: "glyph:" + glyphs.size, wires: [], heads: [], start: tail };
+    found.push(edge);
+    glyphs.set(label, edge);
+  }
 
   // 6. Nodes on edges, in reading order; at least two, joined by an arrow, and
   // no more arrows unread than read.
@@ -414,6 +487,10 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
       named.add(label);
       links.push({ role: "node_text", key: keyOf.get(n), block: label.block });
     }
+  for (const [label, edge] of glyphs) {
+    named.add(label);
+    links.push({ role: "edge_arrow", key: edge.key, block: label.block });
+  }
   const loose = labels.filter((label) => !named.has(label));
   let unlinked = 0;
   for (const label of loose) {
@@ -437,6 +514,15 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   // A figure whose labels are mostly not the graph's (a list beside one
   // arrow, a labelled drawing) is not a flow graph.
   if (unlinked > labels.length - unlinked) return null;
+  // An answer space inside a node's box is linked to that node; the native
+  // drawing does not show it there, so any answer space on the figure
+  // leaves the graph partial.
+  const answering = spaces.filter((space) => space.box && inside(centre(space.box), [[around[0], around[1]],
+    [around[2], around[1]], [around[2], around[3]], [around[0], around[3]]]));
+  for (const space of answering) {
+    const holder = graphNodes.find(({ n }) => n.outline && holds(n.outline.box, space.box, 1) && inside(centre(space.box), n.outline.points));
+    if (holder) links.push({ role: "node_response", key: keyOf.get(holder.n), block: space });
+  }
 
   // 8. Completeness: every arrow read, every label placed, no other ink.
   const used = new Set(found.flatMap((e) => e.wires));
@@ -450,6 +536,7 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
     ...(dangling || [...network.keys()].some((p) => !used.has(p)) ? ["unresolved_line"] : []),
     ...(unlinked ? ["unlinked_label"] : []),
     ...(art.length ? ["picture"] : []),
+    ...(answering.length ? ["answer_space"] : []),
   ];
   const wireList = [...network.keys()], headList = heads.filter((h) => shaftOf.has(h));
   const value = {
