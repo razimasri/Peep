@@ -6,6 +6,7 @@ import { svgLiteEditor, svgParts } from "./debug-svg.js";
 import { mathElement, mathRendered } from "./math.js";
 import { svgPreview } from "./debug-svg.js";
 import { button, digest, element } from "./ui.js";
+import { tick } from "./busy.js";
 import { registrationMarks } from "./whiskers/geometry.js";
 
 // Development intent records, never extraction records or publication input.
@@ -947,6 +948,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       await navigator.clipboard.writeText(text);
       copyStatus.textContent = "Corrections copied (" + Math.ceil(text.length / 1024) + " KB" +
         (text.length > 150 * 1024 ? "; still large, use Download" : "") + ").";
+      tick(copyStatus);
     } catch (error) {
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }

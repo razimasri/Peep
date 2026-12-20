@@ -1,4 +1,5 @@
 import { createFilterBar } from './question-filter-bar.js';
+import { busy } from './busy.js';
 import { button, diagnosticDetails, documentTypes, element, extractionRecordDetails, sessionLabel } from './ui.js';
 
 export const statusLabels = {
@@ -435,7 +436,15 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     markSelection();
     if (focus) heading.focus();
   }
+  // The version assessment and syllabus references report no progress: an
+  // indeterminate line over the workbench, dimming what is already shown.
   async function refresh() {
+    const work = busy(document.querySelector('.catalogue-workbench'), { label: 'Refreshing catalogue…', announce: false,
+      dim: Boolean(snapshotBank) && snapshotBank === getBank() });
+    try { await refreshCatalogue(); }
+    finally { work.done(); }
+  }
+  async function refreshCatalogue() {
     const bank = getBank();
     const revision = ++generation;
     const documents = getDocuments();

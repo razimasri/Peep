@@ -2,6 +2,7 @@
 // its linked mark-scheme answers; it never writes to the question bank. Replies are
 // saved as JSON in the library's suko/ folder (see suko-store.js).
 import { button, element, paperLabel } from "./ui.js";
+import { busy } from "./busy.js";
 import { defaultEndpoint, isLocalUrl, thinkingFor } from "./llm-endpoints.js";
 import { chat } from "./llm-client.js";
 import { renderTutorText } from "./suko-text.js";
@@ -236,6 +237,8 @@ export function createSuko({ bank = () => undefined } = {}) {
     status.textContent = "";
     tick();
     refresh();
+    // The meter shows phase and speed; the box line only says Suko is working.
+    const work = busy(root.closest("[data-material-box]"), { label: "Suko is answering…" });
     let keep = false;
     try {
       const answer = await chat(endpoint, {
@@ -284,6 +287,7 @@ export function createSuko({ bank = () => undefined } = {}) {
         if (error.kind !== "cancelled") status.textContent = error.message;
       }
     } finally {
+      work.done();
       clearInterval(ticker);
       clearTimeout(paintTimer);
       if (owner === generation) {

@@ -168,6 +168,8 @@ function render() {
   badge.hidden = !count && !attentionTotal;
   badge.classList.toggle("needs-attention", !count && Boolean(attentionTotal));
   setText(badge, count ? count.toLocaleString() : "!");
+  // The Activity icon pulses gently while a document or scan is running, not when idle or paused.
+  $("activity-toggle").classList.toggle("activity-working", !paused && Boolean(now || imports.scanning));
   $("activity-toggle").setAttribute("aria-label", ["Activity", paused ? "paused" : "",
     count ? `${count} in progress or waiting` : "", attentionTotal ? `${attentionTotal} ${attentionTotal === 1 ? "needs" : "need"} attention` : ""].filter(Boolean).join(", "));
 }

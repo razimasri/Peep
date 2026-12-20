@@ -21,6 +21,10 @@
   --compact-control-padding-x: .42rem;
   --compact-control-radius: .28rem;
   --sidebar-width: 8.5rem;
+  /* Motion: short, functional transitions; all off under reduced motion. */
+  --motion-fast: 120ms;
+  --motion: 160ms;
+  --ease: cubic-bezier(.2, .8, .2, 1);
   --font: "Peep Exam Sans", "Helvetica Neue", Arial, sans-serif;
   color: var(--ink);
   background: var(--canvas);
@@ -365,7 +369,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
   border-radius: .7rem;
   background: white;
   box-shadow: 0 1px 3px #0003;
-  transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+  transition: transform var(--motion) var(--ease);
 }
 .preview-font-toggle[data-selection="auto"] .font-switch-thumb { transform: translateX(100%); }
 .preview-font-toggle[data-selection="sans-serif"] .font-switch-thumb { transform: translateX(200%); }
@@ -926,7 +930,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-explode.dragging .debug-islands { overflow: visible; z-index: 2; }
 .debug-explode > .debug-islands { flex: 1 1 0; position: relative; min-height: 0; overflow: hidden; touch-action: none; }
 .debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent;
-  cursor: grab; transition: border-color .15s; }
+  cursor: grab; transition: border-color var(--motion-fast); }
 .debug-island:active { cursor: grabbing; }
 .debug-island:has(header:hover) { border-color: var(--line); }
 .debug-island header { position: absolute; top: -1.2rem; left: .3rem; font-size: .7rem; color: var(--muted);
@@ -937,7 +941,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-chunk.lifted { cursor: grabbing; z-index: 2; filter: drop-shadow(0 4px 6px #0003); }
 .debug-chunk.linked { filter: drop-shadow(0 0 1.5px #0074698c); }
 .debug-bin { padding: .8rem 1.1rem; text-align: center; border: 1.5px dashed var(--line);
-  border-radius: 14px; color: var(--muted); background: var(--paper, #fff); user-select: none; transition: transform .12s, border-color .12s; }
+  border-radius: 14px; color: var(--muted); background: var(--paper, #fff); user-select: none; transition: transform var(--motion-fast), border-color var(--motion-fast); }
 .debug-bin.over { border-color: #b91c1c; color: #b91c1c; background: #fef2f2; }
 .debug-chunk.faded, .debug-island.faded { opacity: .12; pointer-events: none; }
 .debug-island.faded header { pointer-events: none; }
@@ -947,7 +951,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 /* Explode view: corner drop zones and group type icons. */
 .debug-zone { position: absolute; z-index: 3; max-width: min(15rem, 30vw); padding: .55rem .9rem; font-size: .8rem; text-align: center;
   border: 1.5px dashed var(--line); border-radius: 14px; color: var(--muted); background: var(--paper, #fff); user-select: none;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: border-color .12s; }
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: border-color var(--motion-fast); }
 .debug-zone.tl { top: .5rem; left: .5rem; } .debug-zone.tr { top: .5rem; right: .5rem; }
 .debug-zone.bl { bottom: .5rem; left: .5rem; } .debug-zone.br { bottom: .5rem; right: .5rem; }
 .debug-zone.over:not(.debug-bin) { border-color: #075ca8; color: #075ca8; background: #eff6ff; }
@@ -1088,7 +1092,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-partbar button[aria-pressed=true] { background: var(--accent-wash); border-color: var(--orange); font-weight: 700; }
 
 /* Pulling a piece out: the group stretches (dashed) until the piece pinches off into its own bud. */
-.debug-island.stretch { border: 2.5px dashed var(--tint, #c2410c); transition: border-radius .2s;
+.debug-island.stretch { border: 2.5px dashed var(--tint, #c2410c); transition: border-radius var(--motion);
   border-radius: 45% 55% 40% 60% / 60% 40% 60% 40% !important;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--tint, #c2410c) 22%, transparent); }
 .debug-bud { pointer-events: none; border-radius: 50% !important; border: 2.5px solid var(--tint, #64748b);
@@ -1163,3 +1167,84 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .question-search-tools .filter-range label { display: grid; gap: .1rem; font-size: .78rem; }
 .filter-range select { min-height: var(--compact-control-height); padding: var(--compact-control-padding-y) var(--compact-control-padding-x); border-radius: var(--compact-control-radius); font-size: .82rem; }
 .filter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3rem; }
+
+/* Processing feedback and motion (busy.js, dock.js glide). One progress style:
+   a thin orange line, determinate only for a real count, otherwise a moving
+   segment; placeholder shapes while content first loads; short functional
+   transitions on the motion tokens, all off under reduced motion. */
+progress {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  color: var(--orange);
+  background-color: color-mix(in srgb, var(--orange) 16%, transparent);
+}
+progress::-webkit-progress-bar { background: transparent; }
+progress::-webkit-progress-value { background: var(--orange); transition: width var(--motion) var(--ease); }
+progress::-moz-progress-bar { background: var(--orange); }
+progress:indeterminate {
+  background-image: linear-gradient(var(--orange), var(--orange));
+  background-repeat: no-repeat;
+  background-size: 35% 100%;
+  animation: busy-sweep 1.3s var(--ease) infinite;
+}
+progress:indeterminate::-webkit-progress-bar { background: transparent; }
+progress:indeterminate::-moz-progress-bar { background: transparent; }
+@keyframes busy-sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+/* A box's line lies along its header's lower edge, the top of its body; for
+   another container it sits just above it, taking no space. */
+.busy-line { position: absolute; z-index: 2; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 0; pointer-events: none; }
+.busy-line.busy-line-flow { position: relative; bottom: auto; margin-bottom: -2px; }
+.busy-dim > :not([data-dock-header], .busy-line, .busy-status) { opacity: .6; transition: opacity var(--motion) var(--ease); }
+.dock-tab { position: relative; }
+.dock-tab-busy[aria-pressed="false"]::after { content: ""; position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--orange); }
+/* Placeholders in the form of what is coming (busy.js skeleton()). */
+.skeleton { display: grid; align-content: start; gap: .6rem; animation: skeleton-pulse 1.6s ease-in-out infinite alternate; }
+.skeleton-shape { display: block; height: .75rem; border-radius: .25rem; background: color-mix(in srgb, var(--line) 75%, transparent); }
+.skeleton-title { width: 40%; height: 1.4rem; }
+.skeleton-figure { justify-self: center; width: 60%; height: 9rem; }
+.skeleton-page { justify-items: center; }
+.skeleton-sheet { width: min(100%, 30rem); height: auto; aspect-ratio: 210 / 297; }
+.skeleton-rows { flex: 1 1 0px; min-height: 0; gap: 0; overflow: hidden; }
+.skeleton-row { display: grid; align-content: center; gap: .35rem; height: 78px; padding: .44rem .58rem; border-bottom: 1px solid var(--line); }
+.skeleton-rows-compact .skeleton-row { height: 30px; padding-block: 0; }
+.skeleton-heading { height: .8rem; }
+/* A study aid keeps the last question's content until a placeholder replaces it. */
+.material-content:has(> .skeleton) > :not(.skeleton) { display: none; }
+@keyframes skeleton-pulse { from { opacity: .55; } to { opacity: 1; } }
+/* Boxes cross group edges while they glide after a re-layout. */
+.dock-gliding .dock-split, .dock-gliding .dock-group { overflow: visible; }
+/* Menus ease open and shut through the Popover API; instant where unsupported. */
+.dock-menu {
+  transition: opacity var(--motion-fast) var(--ease), translate var(--motion-fast) var(--ease),
+    overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete;
+}
+.dock-menu:not(:popover-open) { opacity: 0; translate: 0 -4px; pointer-events: none; }
+@starting-style { .dock-menu:popover-open { opacity: 0; translate: 0 -4px; } }
+.filter-chip-enter { animation: chip-in var(--motion-fast) var(--ease); }
+.filter-panel-enter { animation: panel-in var(--motion-fast) var(--ease); }
+@keyframes chip-in { from { opacity: 0; scale: .92; } }
+@keyframes panel-in { from { opacity: 0; translate: 0 -4px; } }
+/* A confirmation that has really happened gets a brief tick (busy.js tick()). */
+.confirm-tick { width: 1em; height: 1em; margin-inline-start: .3em; vertical-align: -.15em; color: var(--orange-dark); animation: tick-in var(--motion) var(--ease); }
+@keyframes tick-in { from { opacity: 0; scale: .6; } }
+#activity-toggle.activity-working .icon { animation: busy-pulse 1.6s ease-in-out infinite; }
+@keyframes busy-pulse { 50% { opacity: .4; } }
+/* Hover and press: colour only, quickly. Zero specificity, so other rules win. */
+:where(button, select, .tree-row, .question-result, .sidebar nav a) {
+  transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  progress::-webkit-progress-value { transition: none !important; }
+  /* Still readable without motion: a static dashed line beside the status text. */
+  progress:indeterminate {
+    background-image: repeating-linear-gradient(90deg, var(--orange) 0 6px, transparent 6px 12px);
+    background-size: auto;
+  }
+}
