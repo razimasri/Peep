@@ -207,6 +207,21 @@ has no classification evidence.
   affect (a search box plus filter chips from `question-filter-bar.js`), and the question split view for related materials. Use the Catalogue coverage matrix for corpus status and its contextual inspector
   for document-level information.
 - The left sidebar collapses to an icon rail (`sidebar.js`, `peep:sidebar` in local storage); labels stay in the accessibility tree and become tooltips, so give any new sidebar control a `.nav-label` span.
+- Icons come from one registry, `icons.js`: callers use semantic names
+  (`icon("close")`, a document kind such as `icon("mark_scheme")`, an assessment
+  type), never glyph names. Each entry maps a name to a glyph, a tooltip label
+  and a group (interface, status, document, assessment). Glyphs are Lucide,
+  vendored with its licence in `vendor/lucide-<version>/glyphs.js`, which holds
+  only the glyphs the registry uses. To add an icon, add a registry entry and,
+  if its glyph is new, copy that glyph's inner SVG markup from the same Lucide
+  release into `glyphs.js`. Static markup writes `<svg class="icon"
+  data-icon="name" aria-hidden="true"></svg>`, which `icons.js` fills as the
+  page's first module. Icons are monochrome and take the text colour: colour
+  stays reserved for status. An assessment type icon appears only where the
+  library records the type (a paper's `assessment_format.format_key`, or recorded
+  multiple-choice options), never inferred from a component number, syllabus or
+  title; otherwise its fixed-width slot stays empty. The Catalogue key lists the
+  whole vocabulary and marks types the library cannot record yet.
 - Use links to navigate, buttons to make changes, and labelled inputs for filters
   and review. Use a dialog for choosing files or opening a library. Show background
   work and its outcomes in Activity.

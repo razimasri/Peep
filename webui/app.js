@@ -367,7 +367,7 @@ function debuggerOverlayControl(source, question, originalPage) {
     }
     status.textContent = "";
   }));
-  control.replaceChildren(icon(["M4 20h4l11-11-4-4L4 16z", "M13 7l4 4"]));
+  control.replaceChildren(icon("debugger"));
   control.className = "icon-button source-debug-button";
   control.setAttribute("aria-label", label);
   control.title = label;
@@ -407,7 +407,7 @@ function sourceControl(source, page = null, question = null) {
       check.disabled = false;
     }
   });
-  check.replaceChildren(icon(["M14 5h5v5", "M19 5l-8 8", "M11 5H5v14h14v-6"]));
+  check.replaceChildren(icon("open-external"));
   check.className = "icon-button source-open-button";
   check.setAttribute("aria-label", label);
   check.title = label;
@@ -466,7 +466,7 @@ function schemeFinder(papers, paperKeys) {
       if (result) state.textContent = result;
     }
   });
-  find.replaceChildren(icon(["M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13", "M15.5 15.5L20 20"]));
+  find.replaceChildren(icon("search"));
   find.className = "icon-button source-open-button";
   find.setAttribute("aria-label", label);
   find.title = label;
@@ -541,7 +541,7 @@ function schemeExtractionControl(source) {
       if (message) status.textContent = message;
     }
   });
-  extract.append(icon(["M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7"]));
+  extract.append(icon("re-extract"));
   extract.className = "icon-button";
   extract.setAttribute("aria-label", label);
   extract.title = label;
@@ -554,7 +554,7 @@ function extractionControl(source) {
   const bank = saved;
   const wrap = element("div", "", "actions");
   const extract = button("", () => updateExtraction(bank, source, false));
-  extract.append(icon(["M20 11a8 8 0 1 0-2.3 5.7", "M20 4v7h-7"]));
+  extract.append(icon("re-extract"));
   extract.className = "icon-button";
   extract.setAttribute("aria-label", "Re-extract");
   extract.title = "Re-extract";

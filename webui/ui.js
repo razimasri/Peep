@@ -1,5 +1,6 @@
 import { developerMode } from "./development-engine.js";
 import { versions } from "./whiskers/versions.js";
+import { icon, icons } from "./icons.js";
 
 export const documentTypes = {
   question_paper: "Question paper",
@@ -44,21 +45,32 @@ export function button(label, action) {
   return node;
 }
 
-export function icon(paths) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("icon");
-  for (const path of paths) {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    node.setAttribute("d", path);
-    svg.append(node);
+export { icon };
+
+// The assessment type a paper's recorded format establishes: assessment_format.
+// format_key as whiskers/records.js writes it. Other keys, including legacy and
+// per-component ones, establish none; nothing is inferred from component numbers.
+const recordedFormats = { "cambridge-mcq": "multiple-choice", "cambridge-written": "written" };
+export const recordedAssessments = new Set(Object.values(recordedFormats));
+
+// One type when every format given is recorded and they agree, otherwise null.
+export function assessmentType(formats) {
+  const types = new Set(formats.map((key) => recordedFormats[key] ?? null));
+  return types.size === 1 ? [...types][0] : null;
+}
+
+// A fixed-width slot holding an assessment type icon, or empty, so rows align.
+export function typeSlot(type) {
+  const slot = element("span", "", "type-slot");
+  if (icons[type]) {
+    slot.title = icons[type].label;
+    slot.append(icon(type, { label: icons[type].label }));
   }
-  return svg;
+  return slot;
 }
 
 function copyIcon() {
-  return icon(["M8 8h10v10H8z", "M6 6h10v10"]);
+  return icon("copy");
 }
 
 export function extractionRecordDetails(summary, report, currentComponents, copyLabel = "Copy extraction record") {

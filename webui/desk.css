@@ -69,6 +69,16 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .skip-link:focus { transform: none; }
 .muted { color: var(--muted); }
 .icon { width: 1.2em; height: 1.2em; flex: none; stroke: currentColor; stroke-width: 1.55; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+/* Icon registry (icons.js): icons leading a text label, assessment type slots
+   and the Catalogue icon key. Icons take the text colour; status keeps its own. */
+.icon-lead { width: 1.05em; height: 1.05em; margin-right: .3em; vertical-align: -.17em; }
+.type-slot { display: inline-flex; flex: none; justify-content: center; width: 1rem; vertical-align: -.15em; }
+.type-slot .icon { width: .95rem; height: .95rem; }
+.result-heading .type-slot { align-self: center; }
+.coverage-grid th .type-slot { width: .85rem; margin-right: .2rem; }
+.coverage-grid th .type-slot .icon { width: .8rem; height: .8rem; }
+.icon-key h3 { margin: .45rem 0 .15rem; font-size: .8rem; }
+.icon-key ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .1rem .8rem; margin: 0; padding: 0; list-style: none; }
 .actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .item-list { padding: 0; list-style: none; }
 .notice { padding: .5rem 1.2rem; background: var(--accent-wash); color: var(--orange-dark); overflow-wrap: anywhere; }

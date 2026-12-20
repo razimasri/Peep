@@ -63,7 +63,8 @@ Source and package references are in the retained vendor source notice. MuPDF's
 explains the AGPL/commercial alternatives; Peep uses the AGPL route.
 
 PDF.js and the SQLite WASM package retain Apache-2.0 notices; fflate and KaTeX
-retain MIT notices. SQLite itself is public domain.
+retain MIT notices. The vendored Lucide glyphs retain Lucide's ISC notice and the
+MIT notice for icons derived from Feather. SQLite itself is public domain.
 STIX and Peep Exam Sans retain OFL notices. Nimbus retains AGPL/font-exception
 notices and its upstream source link. Unicode-derived data retains the PSF notice.
 The original vendor files/notices are copied, not minified or stripped by the build.
