@@ -13,6 +13,7 @@ extraction it depends on is trustworthy.
 | Exam maker | Assemble papers and worksheets from library questions, with their mark schemes | planned |
 | Explainer and remixer | Explain questions and remix their content from native objects (native formats §10) | planned |
 | Answering | Students answer questions in Peep (below) | planned, far off |
+| Marking and feedback | Teachers mark students' answers (given in Peep or scanned scripts) against the mark scheme, annotate them, give feedback and track marks over time | planned |
 | Statistics and analysis | Trends and paper make-up by syllabus point, question type and other markers (below) | planned |
 
 Detailed roadmaps for the core:
@@ -38,7 +39,8 @@ in Peep instead of on paper.
   what the question assesses. Answering can look like the paper.
 - Marking uses the aligned mark scheme where the answer can be checked
   (choices, keys, values with units, orderings, pairings). Free-text answers
-  are shown beside the mark scheme for self-marking or a teacher's marking.
+  are shown beside the mark scheme for self-marking, or go to the marking and
+  feedback module for a teacher.
   Nothing is marked automatically without a key.
 - Attempts, answers and marks belong to the user, not the library's extracted
   content. Their storage and privacy are decided when this area is designed.
