@@ -1195,7 +1195,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-svg-picture .svg-removed { opacity: .15; }
 .debug-svg-band { position: absolute; border: 1px dashed #c2410c; background: #fa781018; pointer-events: none; }
 /* Whose reading of the question: Peep's, an LLM's or a person's corrections. */
-#question-versions { display: flex; gap: .3rem; margin: .3rem 0 0; }
+#question-versions, #question-view { display: flex; gap: .3rem; margin: .3rem 0 0; }
 .human-corrections { margin: 0 0 1rem; padding: .5rem .7rem; border: 1px solid var(--orange); border-radius: 6px; background: var(--accent-wash); }
 .human-corrections summary { cursor: pointer; font-weight: 600; }
 .human-corrections pre { white-space: pre-wrap; font-size: .8rem; max-height: 22rem; overflow: auto; margin: .5rem 0 0; }
@@ -1204,13 +1204,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .human-note { font-size: .75rem; border-left: 2px solid var(--orange); padding-left: .4rem; }
 .human-note p { margin: 0 0 .2rem; }
 .question-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-#question-versions button, #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
+#question-versions button, #question-view button, #question-copy-llm { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; }
 #question-copy-llm { margin: .3rem 0 0; }
 #question-versions button.version-alternative {
   border-color: color-mix(in srgb, var(--orange) calc(var(--recency) * 100%), var(--line));
   background: color-mix(in srgb, var(--accent-wash) calc(var(--recency) * 100%), transparent);
 }
-#question-versions button[aria-pressed="true"] { color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash); font-weight: 600; }
+#question-versions button[aria-pressed="true"], #question-view button[aria-pressed="true"] { color: var(--orange-dark); border-color: var(--orange); background: var(--accent-wash); font-weight: 600; }
 /* LaTeX for maths pieces, written in the islands view's right-click menu. */
 .debug-type-menu textarea { width: 18rem; font-family: ui-monospace, monospace; font-size: .85rem; }
 .debug-latex-preview { min-height: 2rem; padding: .3rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; overflow-x: auto; }

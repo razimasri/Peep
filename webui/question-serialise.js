@@ -58,6 +58,8 @@ function blockItem(block, blocks, unrepresented) {
   }
   if (block.asset) {
     const item = { type: "figure", kind: block.kind, format: "picture", picture: block.asset.path };
+    const chart = native(block, "chart");
+    if (chart) item.chart = { ...chart.value, completeness: chart.completeness };
     for (const component of block.components ?? []) {
       const owned = blocks.get(component.block_id);
       if (!owned || !["label", "caption"].includes(component.kind)) continue;
@@ -91,6 +93,13 @@ function partItem(part, blocks, owned, unrepresented) {
     item.choices = part.choices.map(choice => ({
       label: choice.label, content: contentOf(choice.blocks, blocks, owned, unrepresented),
     }));
+  if (part.intent?.length)
+    item.intent = part.intent.map(({ intent, basis, note, block_id }) => {
+      const entry = { intent, basis, rule: /^cue:([^:]+):/.exec(note ?? "")?.[1] ?? null };
+      const printed = blocks.get(block_id)?.printed;
+      if (printed) entry.printed = printed;
+      return entry;
+    });
   if (part.parts.length) item.parts = part.parts.map(child => partItem(child, blocks, owned, unrepresented));
   return item;
 }

@@ -3,16 +3,9 @@
 import { digest, sourcePath } from "./catalogue.js";
 import { union, readingOrder } from "./geometry.js";
 import { componentSnapshot } from "./versions.js";
-import { unitOnly } from "./quantities.js";
+import { headerQuantity } from "./quantities.js";
 import { FORMATS } from "../native/formats.js";
-
-// "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
-function headerQuantity(text) {
-  const match = String(text ?? "").trim().match(/^(.*?\p{L}.*?)\s+\/\s+(.+)$/u) ??
-    String(text ?? "").trim().match(/^(.*?\p{L}.*?)\/(.+)$/u);
-  const unit = match && unitOnly(match[2]);
-  return unit ? { quantity: match[1].trim(), unit } : null;
-}
+import { INTENT_CUES, intentCues } from "./intent-cues.js";
 
 // Cell roles (header, given, response, blank) aligned with cells, and the
 // column quantities its headers state. With header_rows the first row of cells
@@ -56,9 +49,9 @@ function beside(blocks, space, side) {
 // stored: each answer space with its prompt and unit, each table's cell roles
 // and quantities, and each labelled figure with its labels and the points
 // where their leader lines touch it. All are partial readings.
-function addNativeObjects(database, blocks, stored) {
+function addNativeObjects(database, document, page, blocks, stored) {
   const positions = new Map();
-  const object = (block, format, value, links = []) => {
+  const object = (block, format, value, links = [], more = {}) => {
     const owner = stored.get(block);
     if (!owner) return;
     const position = positions.get(owner.id) ?? 0;
@@ -69,20 +62,27 @@ function addNativeObjects(database, blocks, stored) {
       format,
       format_version: FORMATS[format].version,
       value: JSON.stringify({ v: FORMATS[format].version, ...value }),
-      completeness: "partial",
+      completeness: more.completeness ?? "partial",
+      evidence_json: more.evidence ? JSON.stringify(more.evidence) : undefined,
     });
     insert(database, "native_object_source", { object_id: id, position: 0, region_id: owner.source });
+    if (more.plot)
+      insert(database, "native_object_source", { object_id: id, position: 1, region_id: region(database, document, page, more.plot) });
     links.filter((link) => stored.has(link.block)).forEach((link, index) =>
       insert(database, "native_link", {
         object_id: id,
         position: index,
         role: link.role,
+        element_key: link.key ?? "",
         block_id: stored.get(link.block).id,
         anchor_x: link.anchor?.[0] ?? null,
         anchor_y: link.anchor?.[1] ?? null,
       }));
   };
   const labels = new Map();
+  // A chart's tick labels and captions are linked to its axes, not left as
+  // plain figure labels.
+  const charted = new Set(blocks.flatMap((block) => block.chart?.links.map((link) => link.block) ?? []));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
     if (block.kind === "response_space" && RESPONSE_FORMS[block.response_shape ?? "dotted"])
@@ -95,7 +95,13 @@ function addNativeObjects(database, blocks, stored) {
       ]);
     if (Array.isArray(block.cells))
       object(block, "table", tableReading(block.cells, block.header_rows));
-    if (block.owner) {
+    if (block.chart)
+      object(block, "chart", block.chart.value, block.chart.links, {
+        completeness: block.chart.completeness,
+        plot: block.chart.value.layout.plot,
+        evidence: { paints: block.chart.paints, fit_pt: block.chart.fit_pt },
+      });
+    if (block.owner && !charted.has(block)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);
       labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
     }
@@ -279,6 +285,35 @@ function captionTargets(blocks) {
   }
   return targets;
 }
+// Wording cues (schema/native-formats.md §10): one deliberate_error hint per
+// part, from the first part-level text block that states it. Labels, captions,
+// choices and response prompts or units are not part-level wording.
+function addIntentCues(database, partId, blocks, stored, cues) {
+  if (!cues?.set || cues.done) return;
+  const skip = new Set([...captionTargets(blocks).keys()]);
+  for (const space of blocks.filter((block) => block.kind === "response_space"))
+    for (const side of [-1, 1]) {
+      const near = beside(blocks, space, side);
+      if (near) skip.add(near);
+    }
+  const texts = blocks
+    .filter((block) => block.kind === "text" && !block.owner && !block.choice && !skip.has(block) && stored.has(block))
+    .map((block) => ({ block, text: block.text }));
+  const hit = intentCues(texts, cues.set)[0];
+  if (!hit) return;
+  const owner = stored.get(hit.block);
+  insert(database, "content_intent", {
+    part_id: partId,
+    block_id: owner.id,
+    object_id: null,
+    element_key: "",
+    intent: hit.intent,
+    basis: "question_wording",
+    note: `cue:${hit.rule}: ${hit.sentence.slice(0, 120)}`,
+    evidence_region_id: owner.source,
+  });
+  cues.done = true;
+}
 function storeBlocks(
   database,
   document,
@@ -289,6 +324,7 @@ function storeBlocks(
   assets,
   positions,
   markers,
+  cues = null,
 ) {
   const stored = new Map();
   for (const block of blocks) {
@@ -388,7 +424,8 @@ function storeBlocks(
       label_block_id: caption.id,
     });
   }
-  addNativeObjects(database, blocks, stored);
+  addNativeObjects(database, document, page, blocks, stored);
+  addIntentCues(database, partId, blocks, stored, cues);
 }
 export async function projectRecords(
   database,
@@ -401,6 +438,8 @@ export async function projectRecords(
   assigned = null,
 ) {
   const pipeline = model.route.path.split("/").at(-1);
+  // Wording cues are read for written papers only; the language is fixed to English.
+  const intentSet = pipeline === "written" ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
   if (
     !["mcq", "written"].includes(pipeline) ||
     metadata.type !== "qp" ||
@@ -669,7 +708,8 @@ export async function projectRecords(
           (!part.path || other.path.startsWith(part.path + "/")),
       );
       addPartSources(database, document, id, part, descendants);
-      const positions = new Map();
+      const positions = new Map(),
+        cues = intentSet ? { set: intentSet, done: false } : null;
       for (const [page, blocks] of Object.entries(part.pages).sort(
         ([a], [b]) => Number(a) - Number(b),
       )) {
@@ -683,6 +723,7 @@ export async function projectRecords(
           assets,
           positions,
           null,
+          cues,
         );
       }
     }

@@ -103,7 +103,7 @@ export function coordinateGrid(box, rows, blocks, text) {
   );
   return xAxis && yAxis && ticks.length >= 3;
 }
-function lineSegments(path) {
+export function lineSegments(path) {
   let current, first;
   const result = [];
   for (const [op, ...values] of path.segments) {

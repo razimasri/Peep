@@ -1,5 +1,6 @@
 import { registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
+import { chartOfBlock } from "./chart-axes.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -208,6 +209,21 @@ export async function reconstructDocument(
             );
         }
         joinParagraphs(number, lines, parts);
+        // Numeric axes of written graphs (native chart, partial when plotted).
+        for (const part of parts)
+          for (const block of part.blocks.get(number) ?? [])
+            if (["graph", "figure"].includes(block.kind)) {
+              const chart = chartOfBlock(
+                block,
+                number,
+                (part.blocks.get(number) ?? []).filter((other) => other.owner === block),
+                part.text_overrides,
+                lines,
+                paths,
+                excluded,
+              );
+              if (chart) block.chart = chart;
+            }
         for (const part of parts) {
           layouts.push({
             blocks: part.blocks.get(number) ?? [],

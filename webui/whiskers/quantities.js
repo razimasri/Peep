@@ -67,3 +67,11 @@ export function quantitySpans(text) {
   });
   return [...quantities, ...units].sort((a, b) => a[0] - b[0]);
 }
+
+// "time / s" is quantity "time" in unit \pu{s}; null when not that convention.
+export function headerQuantity(text) {
+  const match = String(text ?? "").trim().match(/^(.*?\p{L}.*?)\s+\/\s+(.+)$/u) ??
+    String(text ?? "").trim().match(/^(.*?\p{L}.*?)\/(.+)$/u);
+  const unit = match && unitOnly(match[2]);
+  return unit ? { quantity: match[1].trim(), unit } : null;
+}
