@@ -1495,7 +1495,7 @@ Only explicit human review approves a snapshot.
 
 ### A mark mapped to the letter of its cluster
 
-- **Status:** mechanism in place (no output change); the reading awaits review
+- **Status:** fixed (glyphs 11 → 12); reading for gid 234 confirmed by the owner
 - **Category and first failing stage:** glyph identity; glyphs, page_text
 - **Source:** Cambridge 8680_s25_qp_22 Q3 and Q4 stems ("جُملًا" read "جُمالا") and
   Q4(d) ("دليلًا" read "دليالا"); found by `tools/reference-compare.mjs` against the
@@ -1514,4 +1514,4 @@ Only explicit human review approves a snapshot.
   no reading and keep their text. With a trial reading for gid 234 (U+064B), both
   words read correctly and word precision against the reference rose from 98.7% to
   99.5%; the trial entry was not kept.
-- **Not verified:** other Arabic papers; Hebrew. Still open: the reviewed reading.
+- **Not verified:** other Arabic papers; Hebrew.
