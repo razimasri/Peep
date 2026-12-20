@@ -755,7 +755,7 @@ part of one, registered in `versions.js`. Suggested mapping:
 | `\pu` quantities, `\ce` | `written_notation`, `mcq_notation` (bump) |
 | `response`, prompt and unit links | `written_layout` / `mcq_layout` (bump) |
 | `labelled_figure` links and anchors | `written_artwork`, `mcq_artwork` (bump) |
-| `chart` axes, written | `written_chart` (depends on `written_artwork`; MCQ charts follow with the next MCQ bump) |
+| `chart` axes, written | `written_chart` (depends on `written_artwork`); `mcq_chart` for MCQ (depends on `mcq_layout`) |
 | `chart` series, written | `chart_series` (depends on `written_chart`; reads only that component's output and the page paths) |
 | `table` roles and quantity headers | layout components (bump) |
 | `column_arithmetic` | `written_notation` (bump) |
@@ -1162,8 +1162,8 @@ this list says what is done and what comes next.
   chart axes so the written library is re-extracted once.
 - **Stage 5 chart axes (written):** `written_chart` v1, partial whenever a series
   is plotted; labels link to axis and tick element keys; lands with
-  `intent_cues` in one written re-extraction; MCQ charts follow with the next
-  MCQ bump.
+  `intent_cues` in one written re-extraction.
+- **MCQ chart axes, done:** `mcq_chart` v1 (merged 2026-12-21, riding the `page_text` 8 re-extraction); shares `chart-axes.js`, so changes there bump `mcq_chart` as well as `written_chart`.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -1222,7 +1222,7 @@ this list says what is done and what comes next.
    labels merged upstream ("Wednesday Thursday", 0580_m24_qp_32 Q4), blank bar charts
    with no numeric scale, unitless captions on charts without bars, pie
    charts and box plots.
-   Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), keys of
+   Charts left: MCQ series (on `mcq_chart`), keys of
    line and point series, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
    browser check of the Native series drawing. Captions left: unitless

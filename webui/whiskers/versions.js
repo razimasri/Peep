@@ -27,6 +27,9 @@ export const components = Object.freeze({
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
+  // Numeric chart axes of multiple-choice graphs (native chart). Reads the
+  // layout's owned labels and drawn strokes; the artwork only captures assets.
+  mcq_chart: { version: 1, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -49,12 +52,12 @@ export const validators = Object.freeze({
   quantity: { version: 1 },
 });
 const pipelines = {
-  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography"],
+  mcq: ["mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart"],
   written: ["written_artwork", "written_typography", "intent_cues", "written_chart", "chart_series", "flow_graph"],
   // Capture only: not yet published, so verifiedPipeline still rejects it.
   scheme: ["scheme_layout"],
   // IB runs are published but not maintained yet (maintenance skips them).
-  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography"],
+  ib_mcq: ["ib_mcq_layout", "mcq_notation", "mcq_artwork", "mcq_typography", "mcq_chart"],
   ib_scheme: ["ib_scheme_layout"],
   ib_markscheme: ["ib_markscheme_layout"],
   // No IB wording cues yet, so intent_cues is not part of it.

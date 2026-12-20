@@ -3,6 +3,7 @@ import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
+import { mcqChart } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -405,6 +406,12 @@ export async function reconstructDocument(
             }]);
           joinStatementNumbers(math.blocks, text, formulas);
           const blocks = math.blocks.filter((block) => text.has(block));
+          // Numeric axes of multiple-choice graphs (native chart).
+          for (const block of blocks)
+            if (["graph", "figure"].includes(block.kind)) {
+              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths);
+              if (chart) block.chart = chart;
+            }
           layouts.push({
             blocks,
             lines: result.lines,

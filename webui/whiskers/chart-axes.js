@@ -356,6 +356,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       hi - lo <= Math.max(upper[2] - upper[0], lower[2] - lower[0]) + Math.max(upper[3] - upper[1], lower[3] - lower[1]) &&
       barBetween([lo, at, hi], upper, lower)));
   const strokes = segments.flatMap((s, index) => {
+    if (s.curve) return [];
     if (skipBars && s.bar) return [];
     if (Math.abs(s.a[1] - s.b[1]) <= 0.3 && captionBar(Math.min(s.a[0], s.b[0]), (s.a[1] + s.b[1]) / 2, Math.max(s.a[0], s.b[0])))
       return [];
@@ -787,7 +788,10 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
 
 // The adapter: a written graph or figure block, its owned labels and the page's
 // stroked lines inside it, as chartAxes inputs.
-export function chartOfBlock(block, number, owned, text, lines, paths, excluded) {
+// With options.curves, a stroked path that mixes lines and curves (axes and a
+// plotted curve drawn as one path) keeps its lines; each curve becomes its
+// chord, flagged so it can never be an axis, tick or gridline.
+export function chartOfBlock(block, number, owned, text, lines, paths, excluded, options = {}) {
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
     around[1] <= path.bbox[1] && path.bbox[3] <= around[3];
@@ -804,6 +808,9 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded)
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(bar ? { bar: true } : {}) });
       if (dashes) segments.at(-1).dashed = true;
     }
+    else if (options.curves && path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z", "C", "Q"].includes(op)))
+      for (const [from, to, curve] of mixedSegments(path))
+        segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, ...(curve ? { curve: true } : {}) });
     else if (path.paint !== "endPath") {
       foreign.push(path.bbox);
       if (path.paint === "fill" && path.bbox[3] - path.bbox[1] <= 1.2 && path.bbox[2] - path.bbox[0] >= 4) bars.push(path.bbox);
@@ -868,4 +875,22 @@ export function barOutline(path) {
   return points.every(corner) && new Set(points.map(key)).size === 4 &&
     points.slice(1).every((p, i) => Math.abs(p[0] - points[i][0]) <= 0.5 || Math.abs(p[1] - points[i][1]) <= 0.5)
     ? [x0, y0, x1, y1] : null;
+}
+
+function mixedSegments(path) {
+  let current, first;
+  const result = [];
+  for (const [op, ...values] of path.segments) {
+    if (op === "M") current = first = transformPoint(values, path.matrix);
+    else if (!current) continue;
+    else if (op === "L" || op === "C" || op === "Q") {
+      const next = transformPoint(values.slice(-2), path.matrix);
+      result.push([current, next, op !== "L"]);
+      current = next;
+    } else if (op === "Z" && first) {
+      result.push([current, first, false]);
+      current = first;
+    }
+  }
+  return result;
 }
