@@ -38,7 +38,7 @@ async function edit(file, change) {
 
 const operations = {
   // Staged until accepted, so the previous view keeps answering meanwhile.
-  async open({ file }) {
+  async open({ file, scope }) {
     staged?.db.close();
     staged = undefined;
     const started = performance.now();
@@ -46,7 +46,7 @@ const operations = {
     try {
       if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
         throw new Error("This library uses an older format. Create a new library and re-import the sources.");
-      const contents = readBank(next.db);
+      const contents = readBank(next.db, scope);
       console.log(`Peep library opened in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       staged = next;
       return contents;

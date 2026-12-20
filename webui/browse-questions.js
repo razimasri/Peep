@@ -5,14 +5,31 @@ function rows(database, sql, params = []) {
   return database.exec(sql, params)[0]?.values ?? [];
 }
 
-export function readBank(database) {
+const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
+
+// scope: { documents: [id…] } reads only those documents, the papers they
+// belong to, those papers' other documents and questions. The page merges the
+// result into its full view after a publish that changed only these.
+export function readBank(database, scope) {
   const timings = [];
   let last = performance.now();
   const mark = step => { const now = performance.now(); timings.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
+  let docs, papers, labelled;
+  if (scope) {
+    const linked = (column, other, list) => rows(database,
+      `SELECT DISTINCT ${column} FROM paper_document WHERE ${other} IN (${list})`).map(([id]) => id);
+    const first = idList(scope.documents);
+    papers = idList(linked("paper_id", "document_id", first));
+    docs = idList([...scope.documents, ...linked("document_id", "paper_id", papers)]);
+    // Every paper a read document belongs to, for its labels only.
+    labelled = idList(linked("paper_id", "document_id", docs));
+  }
+  const within = (column, keyword = "WHERE", list = docs) => scope ? ` ${keyword} ${column} IN (${list})` : "";
   const identities = new Map();
   for (const [id, board, code, title, year, series, component, variant, qualification] of rows(database, `
     SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification
     FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+    ${within("pe.paper_id", "WHERE", labelled)}
     ORDER BY pe.paper_id, s.code
   `)) {
     if (!identities.has(id)) identities.set(id, []);
@@ -21,13 +38,13 @@ export function readBank(database) {
 
   const documents = new Map(rows(database, `
     SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path, f.media_type, d.metadata_json
-    FROM document d JOIN local_file f ON f.id = d.file_id
+    FROM document d JOIN local_file f ON f.id = d.file_id${within("d.id")}
   `).map(([id, kind, name, sha256, size, path, media_type, metadata]) => [id, {
     id, kind, name, sha256, size, path, media_type, identification: JSON.parse(metadata),
     origins: [], papers: [], series: [], placements: [], saved: true,
   }]));
   const paperOriginals = new Map();
-  for (const [paper, document] of rows(database, "SELECT paper_id, document_id FROM paper_document ORDER BY document_id")) {
+  for (const [paper, document] of rows(database, `SELECT paper_id, document_id FROM paper_document${within("document_id")} ORDER BY document_id`)) {
     const source = documents.get(document);
     if (source) {
       source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
@@ -37,18 +54,18 @@ export function readBank(database) {
   }
   for (const [document, board, code, year, series] of rows(database, `
     SELECT sd.document_id, s.awarding_body, s.code, sd.exam_year, sd.series_code FROM series_document sd
-    JOIN syllabus_edition se ON se.id = sd.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+    JOIN syllabus_edition se ON se.id = sd.edition_id JOIN syllabus s ON s.id = se.syllabus_id${within("sd.document_id")}
   `)) {
     documents.get(document)?.series.push(seriesKey([board, code, year, series]));
     documents.get(document)?.placements.push([board, code, year, series]);
   }
   for (const [document, board, code, first, last, version] of rows(database, `
     SELECT se.document_id, s.awarding_body, s.code, se.first_exam_year, se.last_exam_year, se.publication_version
-    FROM syllabus_edition se JOIN syllabus s ON s.id=se.syllabus_id WHERE se.document_id IS NOT NULL
+    FROM syllabus_edition se JOIN syllabus s ON s.id=se.syllabus_id WHERE se.document_id IS NOT NULL${within("se.document_id", "AND")}
   `)) documents.get(document)?.placements.push([board, code, null, null, null, null, `${first}–${last} ${version}`.trim(), first, last]);
   const tables = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name));
   if (tables.has("document_identity")) {
-    for (const [id, board, code, year, series, component, variant] of rows(database, "SELECT * FROM document_identity")) {
+    for (const [id, board, code, year, series, component, variant] of rows(database, `SELECT * FROM document_identity${within("document_id")}`)) {
       const source = documents.get(id);
       if (!source) continue;
       source.series.push(seriesKey([board, code, year, series]));
@@ -73,9 +90,11 @@ export function readBank(database) {
   }
   if (tables.has("document_occurrence")) {
     for (const [id, original_filename, source_path, container, member_path, identification] of rows(database,
-      "SELECT document_id,original_filename,source_path,container_document_id,member_path,identification_json FROM document_occurrence ORDER BY id")) {
+      `SELECT document_id,original_filename,source_path,container_document_id,member_path,identification_json FROM document_occurrence${within("document_id")} ORDER BY id`)) {
       documents.get(id)?.origins.push({ original_filename, source_path, member_path,
-        container_sha256: documents.get(container)?.sha256, identification: JSON.parse(identification) });
+        container_sha256: container == null ? undefined : documents.get(container)?.sha256 ?? (scope ? rows(database,
+          "SELECT f.sha256 FROM document d JOIN local_file f ON f.id = d.file_id WHERE d.id = ?", [container])[0]?.[0] : undefined),
+        identification: JSON.parse(identification) });
     }
   }
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
@@ -87,7 +106,8 @@ export function readBank(database) {
       CASE WHEN latest.id IS NULL THEN '{}' ELSE er.configuration_json END,
       er.importer_name, er.importer_version, er.profile_key, er.profile_version
     FROM extraction_run er
-    LEFT JOIN (SELECT max(id) AS id FROM extraction_run GROUP BY document_id) latest ON latest.id = er.id
+    LEFT JOIN (SELECT max(id) AS id FROM extraction_run${within("document_id")} GROUP BY document_id) latest ON latest.id = er.id
+    ${within("er.document_id")}
     ORDER BY er.id
   `)) {
     const source = documents.get(id);
@@ -111,11 +131,12 @@ export function readBank(database) {
       WHERE candidate.question_id = q.id AND candidate.review_state IN ('approved', 'draft')
       ORDER BY candidate.review_state = 'approved' DESC, candidate.revision_number DESC LIMIT 1
     )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
+    ${within("q.paper_id", "WHERE", papers)}
     ORDER BY q.id
   `).map(([id, label, paper, revision, reviewState, document, runState, year, session]) => {
     const source = documents.get(document);
     return [id, {
-      key: `saved:${id}`, label: label ?? id, revision, reviewState, runState,
+      key: `saved:${id}`, label: label ?? id, paper, revision, reviewState, runState,
       entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
       origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
     }];
@@ -153,6 +174,7 @@ export function readBank(database) {
     JOIN paper_resource r ON r.id = x.resource_id AND r.kind = 'section'
     JOIN question_part p ON p.id = x.part_id AND p.parent_id IS NULL
     JOIN question_revision qr ON qr.id = p.revision_id JOIN question q ON q.id = qr.question_id
+    ${within("q.paper_id", "WHERE", papers)}
   `).filter(([revision]) => activeRevisions.has(revision)).map(([revision, paper, id, title, instruction]) =>
     [revision, { key: `${paper}:${title}`, id, title, instruction }]));
   for (const question of questions.values()) {
@@ -161,10 +183,12 @@ export function readBank(database) {
     question.marks = questionMarks(roots.get(question.revision) ?? []);
   }
   mark("parts and sections");
-  console.log(`Peep library read: ${timings.join(", ")}`);
+  console.log(`Peep library read${scope ? " (changed papers)" : ""}: ${timings.join(", ")}`);
+  const ids = list => list === "NULL" ? [] : list.split(",").map(Number);
   return {
     documents: [...documents.values()], questions: [...questions.values()],
     identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
+    ...(scope && { scope: { documents: ids(docs), papers: ids(papers) } }),
   };
 }
 

@@ -118,18 +118,30 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
       // published: the file a publisher has just saved and checked.
-      async reload(visibleQuestion, published) {
+      // scope: { documents } when only those documents changed; their papers'
+      // rows are read again and merged into the current view.
+      async reload(visibleQuestion, published, scope) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
         let opened;
-        const contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile() }));
+        let contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile(), scope }));
         if (requested !== generation || closed) return;
         // Sample after the slow read so intervening navigation wins.
         const pin = visibleQuestion?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         await library.ask("accept", { pin: pin && { key: pin.key, revision: pin.revision } });
         await follow(opened);
+        if (contents.scope) {
+          const documents = new Set(contents.scope.documents), papers = new Set(contents.scope.papers);
+          const order = key => Number(key.slice(6));
+          contents = {
+            documents: this.documents.filter(({ id }) => !documents.has(id)).concat(contents.documents),
+            questions: this.questions.filter(({ paper }) => !papers.has(paper)).concat(contents.questions)
+              .sort((a, b) => order(a.key) - order(b.key)),
+            identities: new Set([...this.identities, ...contents.identities]),
+          };
+        }
         Object.assign(this, contents);
         return true;
       },

@@ -123,7 +123,7 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
     const saved = { status: "saved", documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
-      if (!sameBank() || !await bank.reload(visibleQuestion, published) || !sameBank())
+      if (!sameBank() || !await bank.reload(visibleQuestion, published, { documents: [documentId] }) || !sameBank())
         throw new Error("Library closed, changed or reload superseded.");
       saved.reloaded = true;
     } catch (error) {

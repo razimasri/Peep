@@ -109,7 +109,8 @@ async function initialAppend(bank, client, source, options, signal) {
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
-      if (!sameBank() || !await bank.reload(undefined, published) || !sameBank()) {
+      if (!sameBank() || !await bank.reload(undefined, published,
+          Number.isSafeInteger(candidate.documentId) ? { documents: [candidate.documentId] } : undefined) || !sameBank()) {
         throw new Error("Library closed, changed or reload superseded.");
       }
       saved.reloaded = true;
