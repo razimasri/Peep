@@ -169,7 +169,7 @@ AI or a person can often produce a hard format earlier.
 | 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
 | 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
 | 15 | Recognised standard diagrams (heart, digestive system, cells, eye, flower, apparatus) with house versions | very high (remixing and sharing without the publisher's drawings; a browsable catalogue) | medium: label vocabulary, question wording and figure shape identify most | Peep from labels, AI or human otherwise |
-| 16 | Native structure for common question formats: matching lines between two lists, ordering, word banks, tick grids, sorting into groups | medium (the task stays the same when the content is remixed; accessible answering) | low to medium: the layouts are regular, the response type is what needs modelling | Peep; low priority (owner, 2026-12-21) |
+| 16 | Native structure for common question task forms (matching, labelling a diagram, gap filling, ordering, sorting, choosing in place, completing a structure) | medium (the task stays the same when the content is remixed; accessible answering) | low to medium: the layouts are regular, the response model is what needs designing | Peep; low priority (owner, 2026-12-21) |
 
 ### 5.2 Formats in detail
 
@@ -1314,18 +1314,33 @@ this list says what is done and what comes next.
    - Translating Peep's own interface is a separate question, not part of this
      item.
 
-7. **Native structure for common question formats (added 2026-12-21).**
-   **Low priority (owner)**: recorded, not scheduled. Many questions share a
-   small set of task shapes: lines drawn between two lists (matching),
-   putting items in order, filling gaps from a word bank, ticking cells in a
-   grid, and sorting items into groups. Each would be stored as its structure
-   (the two lists and the expected pairings, the items and the order, and so
-   on) rather than as a picture of the layout, so that remixing changes the
-   content and keeps the task, and Native can offer an accessible way to
-   answer without changing the construct (D6). It extends `response` (§5) with
-   new forms, and the answer key comes from the mark scheme when it is aligned.
-   Like every native object, it is complete only when every item and link is
-   read, and the picture is kept.
+7. **Native structure for common question task forms (added 2026-12-21).**
+   **Low priority (owner)**: recorded, not scheduled. Keep it generic: one
+   model for every task form, not one format per question type. A task form
+   is a set of **items** (words, phrases, values, diagram parts), a set of
+   **slots** to fill (a gap, a label line, a table cell, a position in an
+   order, a group, a box), the **rule** that joins them (each item used once,
+   more than once or not at all; one or several per slot; order matters or
+   not) and, when the mark scheme is aligned, the **key**. Forms seen in the
+   papers so far:
+   - matching: lines drawn between two lists;
+   - labelling a diagram: label lines or boxes on a figure, free or from a
+     word bank (slots anchored to `labelled_figure` parts);
+   - gap filling: blanks in a sentence, equation or word equation, free or
+     from a word bank;
+   - ordering: putting steps, events or values in sequence;
+   - sorting: items into the groups or columns of a table;
+   - choosing in place: circling, underlining or crossing out the correct
+     word in each pair, ticking boxes or true/false cells in a grid;
+   - completing a structure: a table, key, flowchart, food web, Punnett
+     square or diagram with parts left blank (the slots belong to that
+     structure's own native format).
+
+   Each form is stored as its structure rather than as a picture of the
+   layout, so remixing changes the content and keeps the task, and Native can
+   offer an accessible way to answer without changing the construct (D6). It
+   extends `response` (§5) with new forms. Like every native object, it is
+   complete only when every item and slot is read, and the picture is kept.
 
 `column_arithmetic` is deferred until a paper needs it.
 
