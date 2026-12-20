@@ -35,15 +35,21 @@ export const components = Object.freeze({
   // v2: plotted series, series drawn in one path with the axes, axes beside a
   // plotted line of their weight, separate zeros, ticks confirmed within the
   // label's box; no chart with an unconfirmed tick or rotated tick labels.
-  mcq_chart: { version: 2, dependencies: ["mcq_layout"] },
+  // v3: written_chart 8 and chart_series 5 (dashed gridlines, axis arrowheads,
+  // thousands separators, dashed construction lines, pieces in either order).
+  mcq_chart: { version: 3, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
-  written_chart: { version: 7, dependencies: ["written_artwork"] },
+  // v8: dashed gridlines (layout.grid.dashed), 2D axis arrowheads
+  // (layout.axes[key].arrows), digit groups with narrow spaces ("10 000").
+  written_chart: { version: 8, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
-  chart_series: { version: 4, dependencies: ["written_chart"] },
+  // v5: dashed construction lines and their caps are not lines; pieces of one
+  // line join listed in either order; a round mark at an axis end is no arrowhead.
+  chart_series: { version: 5, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   flow_graph: { version: 3, dependencies: ["written_artwork"] },
   written_artwork: {

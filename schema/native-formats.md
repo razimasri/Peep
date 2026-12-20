@@ -309,6 +309,25 @@ x symbol. Number lines keep `variable` (below).
 label step; `major_at` (page points, one heavy line per axis) is present only
 when those lines are off the first tick's lattice. Gridlines of a middle
 weight are drawn at the minor width.
+**Dashes, arrowheads, digit groups** (`written_chart` 8, optional additions,
+so `chart` stays at version 1): `layout.grid.dashed` is `{"minor":true}`,
+`{"major":true}` or both when every gridline of that class is printed dashed
+or dotted (a dash pattern, or pieces standing apart; pieces that touch are a
+solid line drawn in parts); the heaviest lines are major and the rest minor,
+and with one weight every line is both. A class with solid and dashed lines
+records nothing. `layout.axes[key].arrows` lists the ends of a 2D axis that
+carry a printed arrowhead, as on number lines: `min` is the left (x) or bottom
+(y) end, `max` the right or top. An arrowhead is a small filled triangle or
+dart (its back straight or curved) straddling the axis line, its tip a sharp
+corner on the line at the end or up to 12 pt past it. The tip is not
+recorded: the axis stroke runs about a third into the head, so the tip lies
+about two thirds of the head's length past the recorded `line` end (5.7 pt
+for Cambridge's 9.1 pt head; 4.3 to 6.9 pt measured), and renderers draw it
+there. Open "V" arrowheads are not recorded. Tick labels may group digits in
+threes ("10 000", "25 000 000") when each space is set narrow (a span of its
+own narrower than half a digit); `label` keeps the printed string and `value`
+the number. A run of tick labels set as one label ("0 1 2 3", "100 200 300")
+has wide gaps and is never read as one number.
 Labels link by `element_key` (`tick_label`, `axis_caption`, else `label`).
 Source position 0 is the figure, position 1 the plot rectangle, and position
 2 onwards each series' marks, in series order.
@@ -321,12 +340,17 @@ or `curve` when drawn with Béziers or as a dense polyline (sampled, at most
 about 120 points). Values are rounded to a tenth of the finest gridline step
 (three significant figures on log axes). Not data: axes, ticks, recognised and
 unrecognised gridlines (three or more full-span strokes), arrowheads at axis
-ends, white label masks, dashed lines, and leader lines (one straight stroke
+ends (never a round mark drawn with curves alone, which is a plotted dot or
+circle), white label masks, dashed lines (a dash pattern, a run of three or
+more short collinear dashes, or the short caps drawn apart at a dashed
+stroke's ends: `chart_series` 5; they stay unread, so the chart is partial,
+but never count as lines), and leader lines (one straight stroke
 from beside a loose label, or ending at a written_artwork leader anchor; the
 label may name a point, below). A label names a series only
 when two or more lines are drawn and it sits at the end of exactly one. An
 empty grid gives no series. A raster image over the plot, marker glyphs (text
-"×", "+"), more than six open lines, or any other ink left over gives an
+"×", "+"), more than six open lines (pieces of one line, listed in either
+order, join end to end first), or any other ink left over gives an
 `unrepresented` entry instead of a guess, and keeps the chart `partial`. A
 chart is `complete` only when every mark is read, both axes are captioned
 (a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
@@ -941,13 +965,16 @@ native output, so the two must coexist.
   properties: `--paper-ink`, `--paper-background`, `--paper-font`,
   `--paper-font-size` and `--paper-tick-length` (also read by `chart.js` for
   layout), `--paper-px-per-pt`, `--paper-stroke-scale`, `--paper-line-width`,
-  `--paper-grid-{minor,major}-{width,opacity}`, `--paper-dash`. A flow graph
+  `--paper-grid-{minor,major}-{width,opacity}`, `--paper-dash`,
+  `--paper-grid-dash`. A flow graph
   is a picture, so it carries a copy of the page's `native-flow-graph` rules.
-  The default sheet draws exactly as before. Left: a sheet switch in the
-  viewer and accommodation sheets; dashed gridlines and 2D axis arrowheads
-  need extraction fields (`layout.grid` records no dash and 2D
-  `layout.axes[key]` no `arrows`); flow-graph node text and edge labels are
-  still composited from the page.
+  The default sheet draws exactly as before. Dashed gridlines
+  (`layout.grid.dashed`) take class `dashed` on their group and the sheet's
+  `--paper-grid-dash` (fine dots, as on graph paper; other dashed lines use
+  `--paper-dash`); 2D axis arrowheads (`layout.axes[key].arrows`) are drawn
+  as `arrowhead`s past the axis ends (2026-12-21). Left: a sheet switch in
+  the viewer and accommodation sheets; flow-graph node text and edge labels
+  are still composited from the page.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept
@@ -1205,11 +1232,11 @@ this list says what is done and what comes next.
   papers: velocity–time lines (0625_s23_qp_22 Q3, 0625_w22_qp_22 Q2 A/B/D and
   0625_w22_qp_23 Q2 complete; 0625_s25_qp_22 Q3), decay curves (0625_w22_qp_21
   Q39, 0625_s23_qp_23 Q36, 0654_s23_qp_12 Q39, 0654_w24_qp_11 Q40), points with
-  a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: dash caps
-  of construction lines count as lines (`too_many_lines`, 0625_s24_qp_23 Q4); a
+  a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: a
   line on the plot's edge is not ink (0625_w22_qp_22 Q2 C); the wave
-  0625_s22_qp_21 Q21 has unconfirmed ticks; thousands separators ("10 000");
-  qualitative sketch graphs with only "0" stay labelled figures.
+  0625_s22_qp_21 Q21 has unconfirmed ticks; qualitative sketch graphs with
+  only "0" stay labelled figures. Dash caps and thousands separators are done
+  (2026-12-21, below).
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
@@ -1334,8 +1361,8 @@ this list says what is done and what comes next.
    "time t / s" (0625_s25_qp_42 Q1), so "mass m / kg"-style resolution is
    checked only through that one; italic evidence is often missing (subset
    fonts), so step (4) rarely applies; the quantity table is English only;
-   stacked titles render on one line; arrowheads of complete charts are not
-   drawn.
+   stacked titles render on one line. Arrowheads of complete charts are
+   drawn since 2026-12-21 (below).
    Done (2026-12-20): **D7 chart decisions** (§5, §8.3, §12): in Native a
    `partial` chart shows the paper picture only; the read-over-picture
    overlay is `renderChart`'s `overlay` option, kept for the debugger's
@@ -1353,9 +1380,34 @@ this list says what is done and what comes next.
    apart from `over_bars` on 0580_m25_qp_22 Q11), Paper view before and after
    on the changed figures, and by rasterising the renderer's SVG outside the
    browser; not in a browser.
-   D7 left: annotations beside line or curve ends and on bar charts; dashed
-   gridlines are drawn solid (no extraction field yet); a debugger Native
-   panel to host the overlay. The paper sheet itself is done (§8.3, D6).
+   D7 left: annotations beside line or curve ends and on bar charts; a
+   debugger Native panel to host the overlay. The paper sheet itself is done
+   (§8.3, D6); dashed gridlines are done (below).
+   Done (2026-12-21): **chart fields** (§5): `written_chart` 8 records dashed
+   gridlines (`layout.grid.dashed`), printed arrowheads on 2D axes
+   (`layout.axes[key].arrows`, tip drawn two thirds of a head past the line
+   end) and reads tick labels grouped by narrow spaces ("10 000");
+   `chart_series` 5 leaves dashed construction lines and their caps out of
+   the line count, joins a line's pieces listed in either order and never
+   takes a round dot at an axis end for an arrowhead; `mcq_chart` 3 follows.
+   `chart.js` draws both fields with the paper sheet (`--paper-grid-dash`).
+   Checked with `tools/whiskers.mjs extract` on 17 papers against main:
+   dashed grids and `max` arrowheads on both axes of 0580_s21_qp_43 Q3(b),
+   Q3(d) and 0580_s23_qp_41 Q5(a), Q5(b), Q6(a), Q8(b) (all dotted on the
+   paper; no `min` arrows, none printed, also where the axes cross in Q6(a)), the y arrow and dashed grid of 0580_w23_qp_31
+   Q3(a), the dotted grid of 0580_m25_qp_22 Q11 (drawn as separate dots);
+   no arrows on 0654_s23_qp_41, 0625_s22_qp_43, 0654_m24_qp_42,
+   0625_s25_qp_42 or any MCQ chart. MCQ: 0625_s24_qp_22 Q37 (y 0–10 000) and
+   0625_m25_qp_22 Q40 (y 0–25 000 000) now have charts with their dots and
+   curve or line (partial: a y caption and a "10²⁵ m" unit unread);
+   0625_s24_qp_23 Q4 reads its line (0,0)–(15,20)–(30,20)–(35,15)–(45,15)–(50,0),
+   partial for its dashed reading-off lines; 0625_s22_qp_23 Q40 reads its
+   decay curve (pieces listed right to left, not dash caps), partial for its
+   uncaptioned y axis. Every other chart object in the 17 papers is identical
+   apart from the new fields. Native SVG rasterised in headless Chrome
+   outside the app; not checked in the app. Not exercised: a run of separate
+   short dashes as a construction line (no local case), grids mixing solid
+   and dashed lines of one class, open "V" arrowheads (not recorded).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

@@ -22,6 +22,7 @@
   --paper-grid-minor-opacity: .45;
   --paper-grid-major-opacity: .7;
   --paper-dash: 4 3;                /* lines printed dashed */
+  --paper-grid-dash: 1 1;           /* gridlines printed dashed (fine, as on graph paper) */
 }
 
 .native-chart {
@@ -73,3 +74,4 @@
 }
 .native-flow-graph .arrowhead { fill: var(--paper-ink); }
 :is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
+.native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }

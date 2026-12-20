@@ -9,13 +9,18 @@ import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 
 const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
+// Digit groups of three after the first ("10 000", "25 000 000"): read as one
+// number only for a label whose spaces are narrow (input label.grouped, from
+// groupedDigits), never for a run of tick labels set as one label ("0 1 2 3").
+const GROUPED = /^[−–-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
 const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
 const union = (boxes) => [
   Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
   Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3])),
 ];
-const number = (text) => {
-  const match = NUMBER.exec(String(text).trim());
+const number = (text, grouped = false) => {
+  const value = String(text).trim();
+  const match = NUMBER.exec(grouped && GROUPED.test(value) ? value.replace(/ /g, "") : value);
   if (!match || match[2].length + (match[3]?.length ?? 0) > 12) return null;
   const places = match[3]?.length ?? 0;
   return { int: Number(match[2] + (match[3] ?? "")) * (match[1] ? -1 : 1), places };
@@ -227,7 +232,7 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     // Labels under the line; a minus may be an en dash with a space after it.
     const candidates = sized.flatMap((label) => {
       const [x0, y0, x1] = label.lineBox, cx = (x0 + x1) / 2,
-        value = number(label.text.replace(/^([−–-])\s/, "$1"));
+        value = number(label.text.replace(/^([−–-])\s/, "$1"), label.grouped);
       return value && y0 >= line.at - 0.3 * label.height && y0 - line.at <= 2 * label.height &&
         line.lo - 1.5 <= cx && cx <= line.hi + 1.5 ? [{ ...value, printed: label.text, pos: cx, label }] : [];
     });
@@ -346,7 +351,7 @@ function barBetween([r0, y, r1], upper, lower) {
     [upper, lower].every(([x0, , x1]) => Math.min(x1, r1) - Math.max(x0, r0) >= 0.5 * (x1 - x0));
 }
 
-function readChart({ box, page, labels, segments, foreign = [], bars = [], barBoxes = [], skipBars = false, corner = false }, axisWidth) {
+function readChart({ box, page, labels, segments, foreign = [], heads = [], bars = [], barBoxes = [], skipBars = false, corner = false }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   // A caption's fraction bar ("count rate" over "counts/min") is never an
   // axis: a rule within a line of a label above and one below, no longer
@@ -363,9 +368,9 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       return [];
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
     if (Math.abs(dx) <= 0.3 && Math.abs(dy) >= 1)
-      return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width }];
+      return [{ index, vertical: true, at: (s.a[0] + s.b[0]) / 2, lo: Math.min(s.a[1], s.b[1]), hi: Math.max(s.a[1], s.b[1]), width: s.width, dashed: Boolean(s.dashed) && !s.joined }];
     if (Math.abs(dy) <= 0.3 && Math.abs(dx) >= 1)
-      return [{ index, vertical: false, at: (s.a[1] + s.b[1]) / 2, lo: Math.min(s.a[0], s.b[0]), hi: Math.max(s.a[0], s.b[0]), width: s.width }];
+      return [{ index, vertical: false, at: (s.a[1] + s.b[1]) / 2, lo: Math.min(s.a[0], s.b[0]), hi: Math.max(s.a[0], s.b[0]), width: s.width, dashed: Boolean(s.dashed) && !s.joined }];
     return [];
   });
   const merge = (list) => {
@@ -410,7 +415,7 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
   for (const label of sized) {
     const [x0, y0, x1, y1] = label.lineBox, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, h = label.height;
     const pair = /^(\S+)\s+(\S+)$/.exec(label.text),
-      single = number(label.text),
+      single = number(label.text, label.grouped),
       both = pair && number(pair[1]) && number(pair[2]) && number(pair[1]).int === number(pair[2]).int &&
         number(pair[1]).places === number(pair[2]).places ? number(pair[1]) : null,
       found = both ?? single,
@@ -652,8 +657,9 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       const last = found.at(-1);
       if (last && s.at - last.at <= 0.3) {
         last.width = Math.max(last.width, s.width);
+        last.dashed &&= s.dashed;
         last.indices.push(s.index);
-      } else found.push({ at: s.at, width: s.width, indices: [s.index] });
+      } else found.push({ at: s.at, width: s.width, dashed: s.dashed, indices: [s.index] });
     }
     return found;
   };
@@ -778,6 +784,33 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
     const k = (grid.heavy[n].at - anchor(n)) / grid.heavy[n].pt;
     return Math.abs(k - Math.round(k)) * grid.heavy[n].pt > Math.max(0.75, 0.01 * lengths[n]);
   });
+  // Gridlines printed dashed, by class: the heaviest are major and the rest
+  // minor (with one weight every line is both). A class is dashed only when
+  // all its lines are.
+  const dashed = {};
+  if (grid) {
+    const all = ["x", "y"].flatMap((n) => gridLines[n]), weighted = grid.widest - grid.narrowest >= 0.05;
+    const classes = { minor: weighted ? all.filter((l) => l.width < grid.widest - 0.05) : all,
+      major: weighted ? all.filter((l) => l.width >= grid.widest - 0.05) : all };
+    for (const [kind, list] of Object.entries(classes)) if (list.length && list.every((l) => l.dashed)) dashed[kind] = true;
+  }
+  // Arrowheads printed at an axis end (min: the left or bottom end, max: the
+  // right or top end): a small filled triangle or dart straddling the axis
+  // line whose tip, its sharp corner furthest out, lies on the line at the
+  // end or up to 12 pt past it. The axis stroke runs about a third into the
+  // head, so the tip lies about two thirds of the head's length past the
+  // recorded line end (5.7 pt for Cambridge's 9.1 pt head); it is not recorded.
+  const arrowsOf = (name) => ["min", "max"].filter((end) => {
+    const k = name === "x" ? 0 : 1, at = name === "x" ? hx.at : vy.at,
+      out = (name === "x") === (end === "max") ? 1 : -1,
+      pos = name === "x" ? (end === "min" ? hx.lo : hx.hi) : (end === "min" ? vy.hi : vy.lo);
+    return heads.some(({ points, sharp }) => {
+      const tip = points.reduce((a, b) => ((b[k] - a[k]) * out > 0 ? b : a)), reach = (tip[k] - pos) * out;
+      return sharp.includes(tip) && Math.abs(tip[1 - k] - at) <= 1 && reach >= -1 && reach <= 12 && points.every((p) => (p[k] - pos) * out >= -12) &&
+        points.some((p) => p[1 - k] < at - 0.5) && points.some((p) => p[1 - k] > at + 0.5);
+    });
+  });
+  const arrows = { x: arrowsOf("x"), y: arrowsOf("y") };
   const layout = {
     page,
     plot: plot.map((v) => round(v)),
@@ -786,12 +819,14 @@ function readChart({ box, page, labels, segments, foreign = [], bars = [], barBo
       ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)) } : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
       ...(atEnd(n) ? { symbol_at: "end" } : {}),
       ...(captions[n]?.form ? { title_form: captions[n].form } : {}),
+      ...(arrows[n].length ? { arrows: arrows[n] } : {}),
     }])),
     ...(grid ? { grid: {
       minor_pt: [round(grid.step.x), round(grid.step.y)],
       major_pt: [round(grid.heavy.x.pt), round(grid.heavy.y.pt)],
       ...(offset ? { major_at: [round(grid.heavy.x.at), round(grid.heavy.y.at)] } : {}),
       widths,
+      ...(Object.keys(dashed).length ? { dashed } : {}),
     } } : {}),
     aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
   };
@@ -826,7 +861,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
   const inBox = (path) => path.bbox && around[0] <= path.bbox[0] && path.bbox[2] <= around[2] &&
     around[1] <= path.bbox[1] && path.bbox[3] <= around[3];
-  const segments = [], foreign = [], bars = [], barBoxes = [];
+  const segments = [], foreign = [], heads = [], bars = [], barBoxes = [];
   for (const path of paths) {
     if (excluded.has(path.seqno) || !inBox(path)) continue;
     const [a, b, c, d] = path.matrix, scale = Math.sqrt(Math.abs(a * d - b * c)) || 1;
@@ -837,13 +872,16 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       const pieces = lineSegments(path), dashes = dashedLine(pieces);
       for (const [from, to] of dashes ? [...pieces, dashes] : pieces)
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, dashed: path.dash?.length > 0, ...(bar ? { bar: true } : {}) });
-      if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true });
+      // Pieces that touch are a solid line drawn in parts, not printed dashes.
+      if (dashes) Object.assign(segments.at(-1), { dashed: true, whole: true, ...(dashes.gapped || path.dash?.length ? {} : { joined: true }) });
     }
     else if (options.curves && path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z", "C", "Q"].includes(op)))
       for (const [from, to, controls] of mixedSegments(path))
         segments.push({ a: from, b: to, width: path.lineWidth * scale, paint: path.seqno, ...(controls ? { curve: true, controls } : {}) });
     else if (path.paint !== "endPath") {
       foreign.push(path.bbox);
+      const head = arrowShape(path);
+      if (head) heads.push(head);
       if (path.paint === "fill" && path.bbox[3] - path.bbox[1] <= 1.2 && path.bbox[2] - path.bbox[0] >= 4) bars.push(path.bbox);
     }
   }
@@ -862,6 +900,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     labels: owned.map((label) => ({
       block: label,
       text: text.get(label) ?? "",
+      grouped: (label.lines ?? []).length === 1 && groupedDigits(lines[label.lines[0]]?.spans ?? []),
       lines: (label.lines ?? []).map((id) => lines[id]?.bbox).filter(Boolean).length
         ? label.lines.map((id) => lines[id]?.bbox).filter(Boolean)
         : [label.box],
@@ -872,6 +911,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     })),
     segments,
     foreign,
+    heads,
     bars,
     barBoxes,
     ...(options.curves ? { corner: true } : {}),
@@ -882,8 +922,40 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
   return chart;
 }
 
+// Digit groups set apart by narrow spaces ("10 000", "25 000 000"): each
+// space a span of its own, narrower than half a character of the groups
+// beside it. A run of tick labels set as one label has wide gaps.
+function groupedDigits(spans) {
+  const parts = spans.map((span) => ({ text: String(span.decoded_text ?? span.text ?? ""), box: span.bbox }));
+  while (parts.length && !parts[0].text.trim()) parts.shift();
+  while (parts.length && !parts.at(-1).text.trim()) parts.pop();
+  if (!GROUPED.test(parts.map((p) => p.text).join("")) || parts.some((p) => !p.box)) return false;
+  const glyph = (p) => (p && p.text.trim() === p.text && p.text ? (p.box[2] - p.box[0]) / p.text.length : 0);
+  return parts.every((part, i) => part.text !== " " ? !/\s/.test(part.text)
+    : part.box[2] - part.box[0] < 0.5 * Math.min(glyph(parts[i - 1]), glyph(parts[i + 1])));
+}
+
+// A small filled arrowhead: one closed path of three to five corners (a
+// triangle or a dart, its back straight or curved), 2 to 12 pt across. Its
+// sharp corners (both sides straight), where a tip may be, or null.
+function arrowShape(path) {
+  if (!["fill", "eoFill"].includes(path.paint) || !path.bbox ||
+    path.segments.some(([op]) => !["M", "L", "C", "Z"].includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
+  const size = Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]);
+  if (size < 2 || size > 12) return null;
+  // Corners with the kind of side arriving at each; Z closes with a straight side.
+  const corners = path.segments.filter(([op]) => op !== "Z").map(([op, ...values]) => ({ op, at: transformPoint(values.slice(-2), path.matrix) }));
+  const last = corners.at(-1);
+  if (corners.length > 3 && Math.hypot(corners[0].at[0] - last.at[0], corners[0].at[1] - last.at[1]) <= 0.1) corners[0].op = corners.pop().op;
+  else corners[0].op = "L";
+  if (corners.length < 3 || corners.length > 5) return null;
+  const sharp = corners.filter((c, i) => c.op === "L" && corners[(i + 1) % corners.length].op === "L").map((c) => c.at);
+  return { points: corners.map((c) => c.at), sharp };
+}
+
 // A line drawn as four or more separate dashes, each a straight piece along one
-// axis-parallel line with gaps under 3 pt: one segment end to end, or null.
+// axis-parallel line with gaps under 3 pt: one segment end to end (gapped
+// when the pieces stand apart), or null.
 function dashedLine(pieces) {
   if (pieces.length < 4) return null;
   const flat = pieces.every(([a, b]) => Math.abs(a[1] - b[1]) <= 0.3 && Math.abs(a[1] - pieces[0][0][1]) <= 0.3),
@@ -892,7 +964,9 @@ function dashedLine(pieces) {
   const k = flat ? 0 : 1, spans = pieces.map(([a, b]) => [Math.min(a[k], b[k]), Math.max(a[k], b[k])]).sort((p, q) => p[0] - q[0]);
   if (spans.some((span, i) => i && span[0] - spans[i - 1][1] > 3)) return null;
   const [lo, hi] = [spans[0][0], Math.max(...spans.map((span) => span[1]))], at = pieces[0][0][1 - k];
-  return flat ? [[lo, at], [hi, at]] : [[at, lo], [at, hi]];
+  // gapped: every neighbour stands apart (printed dashes).
+  return Object.assign(flat ? [[lo, at], [hi, at]] : [[at, lo], [at, hi]],
+    { gapped: spans.every((span, i) => !i || span[0] - spans[i - 1][1] >= 0.2) });
 }
 
 // A bar's outline: one straight-sided path through the four corners of its
