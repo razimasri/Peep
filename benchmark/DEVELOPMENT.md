@@ -80,11 +80,47 @@ and technical documentation only.
   syllabuses, examiner reports and thresholds, each with its own checks.
 - Keep LaTeX canonical; PDF, HTML, MathML, SVG and OMML are output formats.
   Build substantial presentation features after extraction fidelity is approved.
-- Where marks near text cannot be reconstructed from glyphs and vectors,
-  evaluate a targeted math OCR fallback on a crop with context. Prefer non-AI
-  approaches, keep the source region and recognition provenance, and send
-  ambiguous results to review. Check accuracy, licence and static browser
-  delivery before adopting an engine.
+- [Double-entry maths and chemistry](#double-entry-maths-and-chemistry):
+  compare independent PDF and image readings of the same region, including
+  cases where the PDF reading looks complete.
+- [Source texts and line references](../schema/README.md#source-texts-and-line-references):
+  capture shared passages and inserts before joining paragraphs. Preserve
+  printed line numbers (often 5, 10, 15, …) so a student can still locate
+  “lines 12–16” after reflow.
+
+### Double-entry maths and chemistry
+
+Planned, not yet enabled. The second reader checks the printed notation, not
+whether the equation is true. Preserve deliberately wrong distractors.
+
+1. **Locate the object before deriving reading-order text.** Keep positioned
+   glyphs, paths and images. Propose inline and display regions using layout
+   evidence such as baseline shifts, stacked marks and operator spacing, not
+   just successful formula matches. Include an image-based region search for
+   scans and missed displays. Keep page coordinates, neighbouring context and
+   the proposed question/part separate from the transcription.
+2. **Read twice, independently.** Whiskers reads glyphs and vectors. A vision
+   recogniser gets a rendered crop with padding, never Whiskers’ transcription.
+   Request LaTeX, including mhchem for reactions and quantities. Start with
+   local, opt-in comparison only; assess licence, browser delivery, memory and
+   latency before selecting a model. No external upload by default.
+3. **Compare structure, not spelling.** Match the same source extent first.
+   Ignore harmless spacing and equivalent grouping such as `v_2` and `v_{2}`.
+   Compare fraction boundaries, brackets, scripts, limits, signs, values,
+   units, charges, states and arrow direction. Never simplify, solve or
+   rebalance. A clipped crop, parse failure or missing reading is unverified,
+   not agreement.
+4. **Keep the evidence and review differences.** Stage both readings against
+   the source hash, page, region and crop settings, with reader/model versions
+   and comparison version. Show the crop and both renderings in the debugger;
+   highlight differences and let the reviewer select or correct a reading.
+   Agreement is a confidence signal, not approval. Keep alternatives separate
+   from published content and use the existing revision and correction guards.
+5. **Evaluate before activation.** Begin with the [fragmented displays](extraction-errors.md#displayed-notation-fragmented-by-line-breaks)
+   and nearby tables and answer lines. On a reviewed sample, measure missed
+   regions, incorrect agreements, errors caught, review volume and cost per
+   page. Inspect some agreements as well as disagreements. Keep comparison
+   advisory until those results justify a publication policy.
 
 ## AI-assisted documents
 

@@ -13,6 +13,41 @@ pictures kept as evidence. It is a proposal only.
 See [IB Diploma groundwork](ib-groundwork.md) for the staged plan to support IB
 examinations. It is planning only, with no IB extraction yet.
 
+## Source texts and line references
+
+**Schema roadmap, not part of the live schema.** A passage, poem, transcript
+or source in a separate insert may serve several questions. A reference to
+“Source B, lines 12–16” must retrieve the same words on paper and on a phone.
+
+- **Shared source.** Use one `paper_resource` of kind `source_text` per
+  passage version. Keep its printed label, title, attribution and ordered
+  text. Link its original page regions through `resource_source` and all
+  referring parts through `part_resource`. Keep the label distinct from the
+  title. A revised transcription must not change an older revision’s citations.
+- **Printed lines.** Propose `resource_line` keyed by resource and source-line
+  position, with a source region and a half-open Unicode code-point range into
+  that version’s text. Group fragments on the same printed line before prose
+  reflow. Keep paragraph and stanza breaks; a PDF text run or browser wrap is
+  not a new reference line.
+- **Margin counters.** Record the exact printed label and its own region only
+  where a counter appears, typically every fifth line. Keep it out of passage
+  text and question numbering. Track numbering sequences across pages and
+  explicit restarts. Distinguish printed numbers from numbers inferred between
+  consistent anchors; flag gaps or ambiguous counting rather than guessing.
+- **Citations and display.** Allow multiple line ranges per part–resource link,
+  retaining the printed citation and its source region. Resolve endpoints to
+  source lines, not screen rows. Display the original counters beside their
+  lines and highlight the requested range, including unnumbered lines. For
+  example, with anchors 10, 15 and 20, lines 12–16 span five source lines;
+  only 15 has a printed counter in that range. Keep the source view available
+  when the range cannot be resolved.
+
+Start with a shared passage spanning a page break and a numbered insert.
+Check that two questions can cite overlapping ranges without copying text,
+and that reflow and re-extraction preserve the original references. Plan
+additive migration, copying and revision retention before changing
+[the bank schema](question_bank.sql). See the [extraction roadmap](../benchmark/DEVELOPMENT.md#roadmap).
+
 ## Corpus reviewed
 
 | Local 2025 folder | Question papers | Mark schemes | Other PDFs |
