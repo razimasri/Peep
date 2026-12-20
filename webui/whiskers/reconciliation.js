@@ -34,34 +34,42 @@ export function revisionTarget(db, hash, filename) {
   if (rows(db, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
     WHERE pd.paper_id=? AND d.kind='question_paper' AND d.id<>? LIMIT 1`, [paperId, documentId]).length)
     hold("Competing question-paper originals require review.");
+  // The baseline is the newest Peep machine draft. LLM, human, approved and
+  // manual revisions sit beside it and never hold re-extraction (D1); when one
+  // of them is active, it stays active.
   const questions = rows(db, `SELECT q.id,q.source_key,q.printed_label,q.origin,q.active_revision_id,
-    r.id AS previous,r.revision_number,r.review_state,er.document_id,er.state,
-    json_extract(er.configuration_json,'$.manual_revert') IS NOT NULL AS reverted
+    r.id AS previous,r.review_state,er.document_id,er.state,
+    json_extract(er.configuration_json,'$.manual_revert') IS NOT NULL AS reverted,
+    (SELECT max(revision_number) FROM question_revision WHERE question_id=q.id) AS revision_number,
+    (SELECT ${PEEP_REVISION.replaceAll("{r}", "a")} FROM question_revision a WHERE a.id=q.active_revision_id) AS active_peep
     FROM question q LEFT JOIN question_revision r ON r.id=(
-      SELECT id FROM question_revision WHERE question_id=q.id ORDER BY revision_number DESC LIMIT 1)
+      SELECT id FROM question_revision p WHERE p.question_id=q.id AND ${PEEP_REVISION.replaceAll("{r}", "p")}
+      ORDER BY p.revision_number DESC LIMIT 1)
     LEFT JOIN extraction_run er ON er.id=r.extraction_run_id WHERE q.paper_id=?`, [paperId]);
-  // A reverted run stays in history as the newest revision. The active one is
-  // then the deliberate baseline, not an unexplained pin.
-  for (const q of questions)
-    if (q.reverted && q.active_revision_id != null) q.previous = q.active_revision_id;
+  for (const q of questions) {
+    q.keepActive = q.active_revision_id != null && !q.active_peep;
+    // A reverted run stays in history as the newest revision. The active one is
+    // then the deliberate baseline, not an unexplained pin.
+    if (q.reverted && q.active_revision_id != null && q.active_peep) q.previous = q.active_revision_id;
+  }
   if (questions.some(q => q.origin !== "paper" || q.review_state !== "draft"))
     hold("Only existing draft paper questions can be reconciled.");
   if (!questions.length || questions.some(q => q.document_id !== documentId ||
       !["succeeded", "needs_review"].includes(q.state) ||
-      (q.active_revision_id != null && q.active_revision_id !== q.previous)))
+      (q.active_revision_id != null && !q.keepActive && q.active_revision_id !== q.previous)))
     hold("Missing, competing or pinned question revisions require review.");
 
-  // Check all history, not just the draft selected for display.
+  // Annotations cannot yet follow a new revision, so they still hold. LLM,
+  // human and approved revisions, and the bases LLM work read, are kept by
+  // pruneRevisions instead. Check all history, not just the displayed draft.
   if (rows(db, `SELECT 1 FROM question q JOIN question_revision r ON r.question_id=q.id
     LEFT JOIN question_part p ON p.revision_id=r.id WHERE q.paper_id=? AND (
-      r.review_state NOT IN ('draft','superseded') OR r.derivation_run_id IS NOT NULL OR
-      r.extraction_run_id IS NULL OR EXISTS (SELECT 1 FROM mark_scheme WHERE authored_revision_id=r.id) OR
+      EXISTS (SELECT 1 FROM mark_scheme WHERE authored_revision_id=r.id) OR
       EXISTS (SELECT 1 FROM part_syllabus_tag WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM exemplar_target WHERE part_id=p.id) OR
-      EXISTS (SELECT 1 FROM derivation_input WHERE part_id=p.id) OR
       EXISTS (SELECT 1 FROM part_mark_entry WHERE part_id=p.id AND review_state='approved'))
     LIMIT 1`, [paperId]).length)
-    hold("Protected revision, annotation or approved scheme mapping requires review.");
+    hold("Annotation or approved scheme mapping requires review.");
   return { documentId, paperId, questions };
 }
 
@@ -70,6 +78,7 @@ export function revisionTarget(db, hash, filename) {
 export function revertActivation(db, proof) {
   db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   for (const link of proof.revisions) {
+    if (link.keepActive) continue;
     db.run("UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?",
       [link.previousRevisionId, link.questionId, link.candidateRevisionId]);
     if (db.getRowsModified() !== 1) hold("This paper changed after it was re-extracted.");
@@ -94,10 +103,11 @@ export function pruneRevisions(db, proof) {
   // The caller runs foreign_key_check on the complete image before saving it.
   db.run("PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   db.run("CREATE TEMP TABLE old_revision(id INTEGER PRIMARY KEY)");
-  const keepBases = hasCorrections(db) ? " AND " + KEEP_CORRECTION_BASES : "";
+  const keep = " AND " + PEEP_REVISION.replaceAll("{r}", "question_revision") + " AND " + KEEP_DERIVATION_BASES +
+    (hasCorrections(db) ? " AND " + KEEP_CORRECTION_BASES : "");
   for (const link of proof.revisions)
-    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?)" + keepBases,
-      [link.questionId, link.candidateRevisionId, link.previousRevisionId]);
+    db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?,?)" + keep,
+      [link.questionId, link.candidateRevisionId, link.previousRevisionId, link.activeRevisionId ?? link.previousRevisionId]);
   let figures = [];
   if (rows(db, "SELECT 1 FROM old_revision LIMIT 1").length) {
     const parts = "(SELECT id FROM old_part)", blocks = "(SELECT id FROM old_block)";
@@ -151,6 +161,14 @@ export function pruneRevisions(db, proof) {
   return figures;
 }
 
+// Peep machine drafts, the only revisions pruning may delete. LLM, AI-document,
+// human, approved and manual revisions are kept (schema/native-formats.md, D1).
+const PEEP_REVISION = `({r}.extraction_run_id IS NOT NULL AND {r}.derivation_run_id IS NULL
+  AND {r}.review_state IN ('draft','superseded'))`;
+// Revisions whose parts an LLM derivation read: the base of that LLM work.
+const KEEP_DERIVATION_BASES = `id NOT IN (SELECT p.revision_id FROM derivation_input d
+  JOIN question_part p ON p.id=d.part_id)`;
+
 // The revisions a person's saved debugger corrections were made against. The
 // corrections are a diff over that base, so it is kept with them and
 // re-extraction is never blocked by them (schema/native-formats.md, D1).
@@ -162,6 +180,12 @@ function correctionBases(db, paperId) {
   return rows(db, `SELECT DISTINCT h.question_revision_id AS id FROM human_correction h
     JOIN question_revision r ON r.id=h.question_revision_id JOIN question q ON q.id=r.question_id
     WHERE q.paper_id=?`, [paperId]).map(row => row.id);
+}
+// Revisions pruning never deletes: everything but Peep drafts, and LLM bases.
+function protectedRevisions(db, paperId) {
+  return rows(db, `SELECT r.id FROM question_revision r JOIN question q ON q.id=r.question_id
+    WHERE q.paper_id=? AND (NOT ${PEEP_REVISION.replaceAll("{r}", "r")} OR r.id IN (SELECT p.revision_id FROM derivation_input d JOIN question_part p ON p.id=d.part_id))`,
+    [paperId]).map(row => row.id);
 }
 
 // retained: the replaced revisions and correction bases, the only earlier
@@ -202,7 +226,8 @@ export function revisionBaseline(db, source) {
     target,
     runIds: new Set(rows(db, "SELECT id FROM extraction_run").map(row => row.id)),
     history: revisionHistory(db, target, null,
-      new Set([...target.questions.map(q => q.previous), ...correctionBases(db, target.paperId)])),
+      new Set([...target.questions.map(q => q.previous), ...correctionBases(db, target.paperId),
+        ...protectedRevisions(db, target.paperId)])),
   };
 }
 
@@ -230,7 +255,7 @@ export function checkRevision(proposed, before, proof, status, source, activated
         const link = mappings.get(q.id), row = byQuestion.get(q.id);
         return !link || !row || link.previousRevisionId !== q.previous ||
           row.paper_id !== target.paperId || row.origin !== q.origin ||
-          row.active_revision_id !== (activated ? row.revision : q.previous) ||
+          row.active_revision_id !== (activated && !q.keepActive ? row.revision : q.active_revision_id ?? q.previous) ||
           row.revision !== link.candidateRevisionId ||
           row.revision_number !== q.revision_number + 1 || row.review_state !== "draft" ||
           row.derivation_run_id !== null || row.source_key !== q.source_key ||

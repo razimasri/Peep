@@ -407,14 +407,15 @@ function validateAppend(db, documentId, snapshot, provider, target, runId) {
   const prior = new Map(target?.questions.map(q => [q.id, q]));
   if (revisions.length !== count || new Set(revisions.map(row => row.id)).size !== count ||
       revisions.some(row => row.origin !== "paper" ||
-        row.active_revision_id !== (target ? prior.get(row.id)?.previous : null) ||
+        row.active_revision_id !== (target ? prior.get(row.id)?.active_revision_id ?? prior.get(row.id)?.previous : null) ||
         row.review_state !== "draft" || row.revision_number !== (target ? prior.get(row.id)?.revision_number + 1 : 1) ||
         row.derivation_run_id !== null)) {
     hold("Expected new draft revisions only; existing content must not be replaced.");
   }
   const proof = { runId: run.id, provider, pipeline, profile: run.profile_key, questionCount: count };
   if (target) proof.revisions = revisions.map(row => ({
-    questionId: row.id, previousRevisionId: row.active_revision_id, candidateRevisionId: row.revision,
+    questionId: row.id, previousRevisionId: prior.get(row.id).previous, candidateRevisionId: row.revision,
+    activeRevisionId: row.active_revision_id, keepActive: prior.get(row.id).keepActive,
   }));
   return proof;
 }
@@ -458,6 +459,8 @@ function activateRevision(db, proof, target, reviewed) {
   const removedFigures = pruneRevisions(db, proof);
   db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   for (const link of proof.revisions) {
+    // An active LLM, human or approved revision stays active (D1).
+    if (link.keepActive) continue;
     db.run(`UPDATE question SET active_revision_id=? WHERE id=? AND active_revision_id=?
       AND EXISTS (SELECT 1 FROM question_revision r JOIN extraction_run er ON er.id=r.extraction_run_id
         WHERE r.id=? AND r.question_id=question.id AND r.review_state='draft'
@@ -469,7 +472,8 @@ function activateRevision(db, proof, target, reviewed) {
     db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.manual_replacement',json(?)) WHERE id=?",
       [JSON.stringify({ action: "replace_saved_extraction" }), proof.runId]);
   const active = rows(db, "SELECT id,active_revision_id FROM question WHERE paper_id=?", [target.paperId]);
-  const expected = new Map(proof.revisions.map(link => [link.questionId, link.candidateRevisionId]));
+  const expected = new Map(proof.revisions.map(link =>
+    [link.questionId, link.keepActive ? link.activeRevisionId : link.candidateRevisionId]));
   if (active.length !== expected.size || active.some(q => q.active_revision_id !== expected.get(q.id)))
     throw new Error("Revision activation pointer validation failed.");
   // Answers from the paper's mark scheme follow the new reading by label.
