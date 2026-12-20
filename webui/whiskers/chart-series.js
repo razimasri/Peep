@@ -9,6 +9,8 @@ import { barOutline } from "./chart-axes.js";
 
 // Fewer markers of one style than this are not a series (a marked point "P").
 const MIN_MARKERS = 3;
+// A label that may name a point: a letter, then up to two letters, digits or primes ("X", "P1", "A′").
+const POINT_LABEL = /^\p{L}[\p{L}\p{N}′']{0,2}$/u;
 // More open lines than this inside one plot is hatching or construction.
 const MAX_LINES = 6;
 const MARKER = { min: 2, max: 10 };
@@ -87,8 +89,9 @@ function snap(value, { resolution, log }) {
 
 // chart: chart-axes.js's result for the block (value, links, paints);
 // owned: the figure's labels; text: label text overrides; paths: page paths;
-// excluded: paint seqnos owned elsewhere; images: page images.
-export function chartSeries(chart, block, owned, text, paths, excluded, images = []) {
+// excluded: paint seqnos owned elsewhere; images: page images; siblings: the
+// other blocks of the part on the page (a key printed as separate figures).
+export function chartSeries(chart, block, owned, text, paths, excluded, images = [], siblings = []) {
   const value = chart.value, layout = value.layout, [x0, y0, x1, y1] = layout.plot;
   const axis = (name) => value.axes.find((a) => a.orientation === name);
   const line = value.kind === "number_line";
@@ -208,7 +211,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
 
   // 3. Lines and curves: open strokes of some length inside the plot.
-  const lines = [], gridlike = [];
+  const lines = [], gridlike = [], leaders = [];
   for (const path of unread) {
     // An unread bar's outline is not a line.
     if (path.paint !== "stroke" || path.dash?.length || markerPaths.has(path) || barOutline(path)) continue;
@@ -222,6 +225,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       (leaderEnds.some((end) => parts[0].some((p) => distance(p, end) <= 0.5)) ||
         byLabel(parts[0][0]) !== byLabel(parts[0][1]))) {
       unread.delete(path);
+      leaders.push(parts[0]);
       continue;
     }
     if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p)))) continue;
@@ -275,9 +279,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (bars.spans) seriesLayout[key].bars = bars.spans.map((span) => span.map((v) => round(v)));
     bars.key = key;
   }
+  const plotted = [];
   for (const style of ["cross", "plus", "circle", "dot"]) {
     const found = markers.filter((m) => m.style === style && m.paths.every((p) => markerPaths.has(p)));
     if (found.length < MIN_MARKERS) continue;
+    plotted.push(...found);
     found.sort((a, b) => a.centre[0] - b.centre[0]);
     const size = Math.max(...found.map((m) => m.size));
     add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)) },
@@ -318,9 +324,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
 
   // 6. A key beside bars: swatches outside the plot, each with one label just
   // right of it, one per bar series, matched by paint ("Key:" is its title).
-  const legend = barred && keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
+  // Failing that, a key printed as separate small figures near the chart.
+  const legend = barred && (keyOf(barred.series, free, paths.filter((path) => path.bbox && !used.has(path.seqno) &&
     around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3] &&
-    !overlaps(path.bbox)), text);
+    !overlaps(path.bbox)), text) ?? separateKey(barred.series, block, siblings, paths, used, text));
+  for (const link of legend?.separate ? [...legend.entries.map((e) => e.link), legend.title].filter(Boolean) : []) links.push(link);
   if (legend) {
     for (const entry of legend.entries) {
       series.find((s) => s.key === entry.series.key).label = entry.text;
@@ -333,7 +341,46 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     }
   }
 
-  // 7. What is left: unread ink and marker glyphs become an unrepresented note.
+  // 7. Point labels: a free label that names a point, at the far end of its
+  // leader or set beside one plotted marker, is a chart annotation at that
+  // point (data coordinates). Only the printed text is used.
+  const annotations = [], annotationLayout = {};
+  for (const link of categorical ? [] : links.filter((l) => l.role === "label")) {
+    const label = link.block, printed = String(text.get(label) ?? "").trim();
+    if (!POINT_LABEL.test(printed)) continue;
+    const [a, b, c, d] = label.box, pad = Math.max(3, (d - b) / 2);
+    const near = (p) => a - pad <= p[0] && p[0] <= c + pad && b - pad <= p[1] && p[1] <= d + pad;
+    const led = leaders.flatMap((ends) => [ends, [...ends].reverse()])
+      .filter(([from, to]) => near(from) && !byLabel(to) && inside(to));
+    let at = null, leader = null;
+    if (led.length === 1) [leader, at] = [led[0], led[0][1]];
+    else if (!led.length && !leaders.some((ends) => ends.some(near))) {
+      // Beside a marker: the only marker within a line of the label, and no
+      // other free label as near to it.
+      const reach = (m, box) => Math.hypot(Math.max(box[0] - m.centre[0], 0, m.centre[0] - box[2]),
+        Math.max(box[1] - m.centre[1], 0, m.centre[1] - box[3])) <= Math.max(d - b, m.size);
+      const beside = plotted.filter((m) => reach(m, label.box));
+      if (beside.length === 1 && free.filter((other) => reach(beside[0], other.block.box)).length === 1) at = beside[0].centre;
+    }
+    if (!at) continue;
+    const used_ = new Set(annotations.map((n) => n.key));
+    let key = "annotation:" + printed;
+    for (let k = 2; used_.has(key); k++) key = "annotation:" + printed + ":" + k;
+    const dx = (a + c) / 2 - at[0], dy = (b + d) / 2 - at[1];
+    const anchor = (dy < -0.4 * Math.abs(dx) ? "n" : dy > 0.4 * Math.abs(dx) ? "s" : "") +
+      (dx > 0.4 * Math.abs(dy) ? "e" : dx < -0.4 * Math.abs(dy) ? "w" : "");
+    annotations.push({ key, label_ref: printed, at: toData(at), ...(anchor ? { anchor } : {}) });
+    annotationLayout[key] = { label: label.box.map((v) => round(v)), ...(leader ? { leader: leader.map((p) => p.map((v) => round(v))) } : {}) };
+    link.role = "annotation";
+    link.key = key;
+  }
+
+  // Gridlines painted after every filled bar show across those bars.
+  const fills = (barred?.series ?? []).flatMap((bars) => bars.paths).filter((path) => path.paint !== "stroke").map((path) => path.seqno);
+  const overBars = Boolean(layout.grid && fills.length && chart.grid_paints?.length &&
+    Math.min(...chart.grid_paints) > Math.max(...fills));
+
+  // 8. What is left: unread ink and marker glyphs become an unrepresented note.
   const left = [...unread].filter((path) => !explained.has(path));
   const reasons = [
     ...(raster ? ["raster"] : []),
@@ -353,14 +400,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       ...(barred?.series.length ? { kind: barred.kind } : {}),
       ...(series.length ? { series } : {}),
       ...(legend ? { legend: { key: "legend", ...(legend.title ? { title: String(text.get(legend.title.block) ?? "").trim() } : {}) } } : {}),
+      ...(annotations.length ? { annotations } : {}),
       ...(reasons.length ? { unrepresented: [{ key: "series", reasons }] } : {}),
       layout: {
         ...layout,
+        ...(overBars ? { grid: { ...layout.grid, over_bars: true } } : {}),
         ...(series.length ? { series: seriesLayout } : {}),
         ...(legend ? { legend: {
           entries: Object.fromEntries(legend.entries.map((e) => [e.series.key, e.swatch.map((v) => round(v))])),
           ...(legend.title ? { title: legend.title.block.box.map((v) => round(v)) } : {}),
+          ...(legend.separate ? { separate: true } : {}),
         } } : {}),
+        ...(annotations.length ? { annotations: annotationLayout } : {}),
       },
     },
     completeness: complete ? "complete" : "partial",
@@ -489,6 +540,34 @@ function keyOf(series, free, paths, text) {
   return { entries, title: titles.length === 1 ? titles[0] : null };
 }
 
+// A key printed as separate small figures near a bar chart (0580_s25_qp_33
+// Q12): figures of the part on the page, each no larger than a swatch, with no
+// labels of their own and within 80 pt of the chart, whose bar shapes form
+// one swatch each; the part's free text level with them gives the names
+// ("= Week 1") and title ("Key:"). keyOf's rules then apply: every swatch
+// matches one series by exact paint and has one label just right of it.
+function separateKey(series, block, siblings, paths, used, text) {
+  const gap = (box) => Math.max(box[0] - block.box[2], block.box[0] - box[2], box[1] - block.box[3], block.box[1] - box[3], 0);
+  const figures = siblings.filter((other) => other.kind === "figure" && !siblings.some((o) => o.owner === other) &&
+    Math.max(other.box[2] - other.box[0], other.box[3] - other.box[1]) <= 40 && gap(other.box) <= 80);
+  if (figures.length !== series.length) return null;
+  const swatches = [];
+  for (const figure of figures) {
+    const [x0, y0, x1, y1] = [figure.box[0] - 3, figure.box[1] - 3, figure.box[2] + 3, figure.box[3] + 3];
+    const ink = paths.filter((path) => path.bbox && path.paint !== "endPath" && !used.has(path.seqno) &&
+      x0 <= path.bbox[0] && path.bbox[2] <= x1 && y0 <= path.bbox[1] && path.bbox[3] <= y1);
+    const boxes = ink.map(barOutline);
+    if (!ink.length || !boxes.every(Boolean) || boxes.some((box) => box.some((v, k) => Math.abs(v - boxes[0][k]) > 0.75))) return null;
+    swatches.push(...ink);
+  }
+  const rows = figures.map((figure) => figure.box), top = Math.min(...rows.map((r) => r[1])), bottom = Math.max(...rows.map((r) => r[3]));
+  const words = siblings.filter((other) => other.kind === "text" && !other.owner && top - 2 <= (other.box[1] + other.box[3]) / 2 &&
+    (other.box[1] + other.box[3]) / 2 <= bottom + 2 && gap(other.box) <= 80)
+    .map((other) => ({ role: "label", block: other, key: "" }));
+  const found = keyOf(series, words, swatches, text);
+  return found && { ...found, separate: true };
+}
+
 // Marks on a number line (kind number_line): open (stroked) and closed
 // (filled) circles, and a horizontal stroke from one circle to another (an
 // interval) or to an arrowhead (a ray, which `extends` that way). A circle is
@@ -498,11 +577,14 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
   const value = chart.value, layout = value.layout, positions = layout.axes["axis:x"].ticks;
   const fine = axis.minor ?? axis.major, t0 = axis.ticks[0].value,
     perUnit = (positions.at(-1) - positions[0]) / (axis.ticks.at(-1).value - t0),
-    places = Math.max(...[fine, t0].map((v) => (String(v).split(".")[1] ?? "").length));
-  const read = (x) => {
-    const v = sx.at(x), snapped = t0 + Math.round((v - t0) / fine) * fine;
-    return Math.abs(v - snapped) * Math.abs(perUnit) <= 1.5 ? Number(snapped.toFixed(places)) : null;
-  };
+    places = Math.max(...[fine ?? 0, t0].map((v) => (String(v).split(".")[1] ?? "").length));
+  // A schematic line has no scale: a mark reads only on a labelled tick.
+  const read = axis.schematic
+    ? (x) => axis.ticks.find((tick, i) => Math.abs(positions[i] - x) <= 1.5)?.value ?? null
+    : (x) => {
+      const v = sx.at(x), snapped = t0 + Math.round((v - t0) / fine) * fine;
+      return Math.abs(v - snapped) * Math.abs(perUnit) <= 1.5 ? Number(snapped.toFixed(places)) : null;
+    };
   // Circles: a fill and a stroke of one shape are one mark, closed if filled.
   const marks = [];
   for (const path of unread) {
