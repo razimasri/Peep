@@ -19,7 +19,7 @@ import { installImport } from "./intake.js";
 import { installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { createSuko } from "./suko-tutor.js";
-import { createDock, sameShape, validLayout } from "./dock.js";
+import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
 import { busy, tick } from "./busy.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
@@ -1388,11 +1388,14 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
   maintenanceActive: () => whiskers.isBusy() });
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;
-$("developer-mode").onchange = () => {
+$("developer-mode").onchange = async () => {
   if (intake.isBusy()) {
     $("developer-mode").checked = developerMode;
     notify("Finish the current import before changing developer mode."); return;
   }
+  // The reload would drop an open Debugger session's corrections: save them first.
+  $("developer-mode").disabled = true;
+  await endDebugger();
   const url = new URL(location.href);
   if ($("developer-mode").checked) url.searchParams.set("developer", "1");
   else url.searchParams.set("developer", "0");
@@ -1431,15 +1434,24 @@ const dock = createDock({
 });
 // Named layouts the user saved: a browser preference like peep:layout.
 const LAYOUTS_KEY = "peep:layouts", LAYOUTS_VERSION = 1, LAYOUT_LIMIT = 12;
-function savedLayouts() {
+// The list as stored, which save, replace and delete rewrite: a layout naming a
+// box not registered now (the Debugger outside developer mode) is kept for later.
+function storedLayouts() {
   try {
     const stored = JSON.parse(localStorage.getItem(LAYOUTS_KEY));
     if (stored?.version === LAYOUTS_VERSION && Array.isArray(stored.layouts)) {
-      const ids = dockBoxes.map(({ id }) => id);
-      return stored.layouts.filter((entry) => typeof entry?.name === "string" && entry.name.trim() && validLayout(entry.layout, ids));
+      return stored.layouts.filter((entry) => typeof entry?.name === "string" && entry.name.trim());
     }
   } catch {}
   return [];
+}
+// The layouts to offer, without unregistered boxes; one left with no box is not offered.
+function savedLayouts() {
+  const ids = dockBoxes.map(({ id }) => id);
+  return storedLayouts().flatMap(({ name, layout }) => {
+    const pruned = pruneLayout(layout, ids);
+    return pruned ? [{ name, layout: pruned }] : [];
+  });
 }
 function storeLayouts(layouts) {
   try { localStorage.setItem(LAYOUTS_KEY, JSON.stringify({ version: LAYOUTS_VERSION, layouts })); return true; } catch { return false; }
@@ -1456,7 +1468,7 @@ dock.boxesMenu($("layout-menu"), () => {
     ...layouts.map((entry) => ({ label: entry.name, title: entry.title, radio: true, checked: entry === match,
       action: () => dock.apply(entry.layout),
       remove: entry.saved && { label: `Delete layout ${entry.name}`,
-        action: () => storeLayouts(savedLayouts().filter(({ name }) => name !== entry.name)) } })),
+        action: () => storeLayouts(storedLayouts().filter(({ name }) => name !== entry.name)) } })),
     { label: "Save current layout as…", disabled: !current, action: openLayoutDialog },
   ];
 });
@@ -1475,7 +1487,7 @@ $("layout-name").addEventListener("input", resetLayoutDialog);
 $("layout-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = $("layout-name").value.trim(), layout = dock.layout(), status = $("layout-status");
-  const layouts = savedLayouts();
+  const layouts = storedLayouts();
   const existing = layouts.findIndex((entry) => sameName(entry.name, name));
   if (!name) { status.textContent = "Enter a name for this layout."; return; }
   if (!layout) { status.textContent = "Open at least one box before saving a layout."; return; }
