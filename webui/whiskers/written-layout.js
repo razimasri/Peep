@@ -4,8 +4,12 @@ import { centre, union } from "./geometry.js";
 import { displayRows } from "./written-display.js";
 import { unitOnly } from "./quantities.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
-// One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part.
-const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)\s*/;
+// A heading that names the question in words, alone on its line:
+// "Question 1" (General Paper) or "もんだい　1" (Japanese).
+const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
+// One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part,
+// nor is the start of a range of parts: "(a)～(e)のことばは…", "(a)–(e) refer to…".
+const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)(?!\s*[~～〜\u2013\u2014-]\s*\()\s*/;
 const roman = new Set([
   "i",
   "ii",
@@ -23,7 +27,8 @@ const sectionPattern = /^section\s+([A-Z])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
-const markPattern = /\[\s*(?:(Total)\s*:\s*)?(\d{1,2})\s*\]\s*$/i;
+// "[Total: 8]", or Japanese "[合計点: 5]".
+const markPattern = /\[\s*(?:(Total|合計点)\s*[:：]\s*)?(\d{1,2})\s*\]\s*$/i;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’]s\s+Use\b\s*:?/i;
 const copyright =
@@ -228,12 +233,20 @@ function edgeBarcode(line, height) {
 // Answer-line dots drawn in an unmapped font arrive as control characters; the
 // mark (and any unit) printed after them still counts.
 const unreadableLeader = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\s]{5,}(?=[^\x00-\x1f\ufffd\[]{0,12}\[\s*\d{1,2}\s*\]\s*$)/;
+// Unmapped glyphs arrive as control characters. A line of them (answer dots in
+// an unmapped font) is not text; one stray glyph in a sentence is, and is
+// stripped later: "(a)\t \x07島のみかんは…" in 8281 papers.
+const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
+const unreadable = (text) => {
+  const count = text.match(controls)?.length ?? 0;
+  return count > 0 && count * 4 > text.replace(controls, "").replace(/\s/g, "").length;
+};
 export function bodyLine(line) {
   const text = line.text.trim(),
     box = line.bbox;
   return (
     Boolean(text) &&
-    (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || unreadableLeader.test(text)) &&
+    (!unreadable(text) || unreadableLeader.test(text)) &&
     48 <= box[1] &&
     box[1] < pageLimit &&
     box[2] > 44 &&
@@ -523,7 +536,7 @@ export class WrittenLayout {
       }
       const root =
         (48 <= left && left <= 53) || connector
-          ? text.match(questionPattern)
+          ? text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       const opens = root && Number(root[1]) === this.lastQuestion + 1;
@@ -535,10 +548,10 @@ export class WrittenLayout {
         this.heading = null;
         this.preface = false;
         this.section?.questions.push(root[1]);
-        text = text.slice(root[0].length).trimStart();
+        text = text.trimStart().slice(root[0].length).trimStart();
         this.part("").printed_at.push([
           number,
-          glyphFragment(line, characters, root[1]),
+          glyphFragment(line, characters, root[0] === root[1] ? root[1] : root[0]),
         ]);
         boundaries.push([pending[0]?.top ?? top, this.current()]);
         for (const item of pending.splice(0)) this.addText(number, ...item.text);
