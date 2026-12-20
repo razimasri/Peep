@@ -11,6 +11,7 @@ import { chartObject, renderChart } from "./native/chart.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
+import { linkStudyAids } from "./question-filters.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
@@ -102,6 +103,7 @@ function rebuildBank() {
       ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
+  linkStudyAids(questions, documents);
   $("bank-name").textContent = saved?.name ?? "";
   $("bank-loading").hidden = loaded || questions.length > 0;
   $("bank-empty").hidden = !loaded || questions.length > 0;

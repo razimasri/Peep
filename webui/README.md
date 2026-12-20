@@ -98,6 +98,20 @@ reopens closed boxes and resets the layout. The layout is a browser preference
 (`peep:layout`), not part of the library. Below about 41rem the boxes stack in
 layout order and docking is off. A study aid renders only while its box is shown.
 
+Filters narrow the list further, after the scope (or the whole library) and the search.
+**+ Filter** lists the filters with more than one value in the library. Each filter's options
+show how many questions in the scope and search would match, given the other filters.
+Active filters show as chips. Select a chip to change it, or × to remove it. **Clear all** removes them all.
+Filters combine with AND. Options within a filter combine with OR. Paper filters (board,
+syllabus, year range, session, component, variant) must all hold for one placement.
+Question filters are type (multiple choice when lettered options are recorded), marks
+range or unknown, number of parts without subparts, and printed section. Content filters
+are a captured figure (block asset), a chart (native chart object), and maths or chemistry
+(`content_math` spans by their `\ce{` marker). Status filters are extraction state, an LLM reading (a current
+AI-derived revision), and a mark scheme or examiner report linked as in the materials panel.
+`readBank` gathers these facts during its block walk without reading block rows.
+Opening a paper from elsewhere clears the search and filters.
+
 The question preview starts with the syllabus catalogue font when available; otherwise
 extracted font styles remain in use with Peep Exam Sans as the fallback. The Aa
 switch in the top-right corner selects serif, automatic or sans serif. The choice stays in effect while browsing in the tab, and leaves the
@@ -121,7 +135,7 @@ shown. **Copy for LLM** copies the shown reading as structured data:
 
 See [native formats](../schema/native-formats.md).
 
-The open library's grouping, expanded branches, scope, search, selected question and
+The open library's grouping, expanded branches, scope, search, filters, selected question and
 collapsed sections are kept during workspace navigation. With a directly opened library,
 the browser also remembers them on reload. A scope carries across grouping changes.
 When the new grouping expresses it as a single branch, Peep reveals that branch.

@@ -1,4 +1,6 @@
 ﻿import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
+import { createFilterBar } from "./question-filter-bar.js";
+import { filterDomains, matcher, validFilters } from "./question-filters.js";
 import { button, element, paperLabel } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
@@ -18,6 +20,7 @@ function preferences(key) {
     question: typeof saved?.question === "string" ? saved.question : null,
     search: typeof saved?.search === "string" ? saved.search : "",
     entireBank: Boolean(saved?.entireBank),
+    filters: validFilters(saved?.filters),
     collapsedSections: new Set(Array.isArray(saved?.collapsedSections) ? saved.collapsedSections : []),
   };
 }
@@ -43,10 +46,24 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   let resultIndex = -1;
   let scoped = [];
   let currentQuestion;
+  // Questions in the scope (or library) and search, before filters; and the
+  // filter options present in the library.
+  let searched = [];
+  let domains = new Map();
 
   const treeWindow = virtualList(tree, 30, drawBranch);
   const resultWindow = virtualList(results, (item) => item.breaker ? 32 : 78,
     (item, index) => item.breaker ? drawBreaker(item) : drawResult(item, index));
+  const filterBar = createFilterBar($("question-filters"), {
+    active: () => state.filters,
+    change(filters) {
+      state.filters = filters;
+      renderResults({ start: true });
+      remember();
+    },
+    base: () => searched,
+    domains: () => domains,
+  });
 
   function remember() {
     if (!storageKey) return;
@@ -212,10 +229,14 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
   function renderResults({ start = false, reveal = true } = {}) {
     const term = state.search.trim().toLocaleLowerCase();
     const base = state.entireBank ? model.root(state.grouping).members : scoped;
+    const filtered = matcher(state.filters);
+    searched = [];
     matches = [];
     for (const ordinal of base) {
       const question = model.questions[ordinal];
-      if (!term || question.search.includes(term)) matches.push(question);
+      if (term && !question.search.includes(term)) continue;
+      searched.push(question);
+      if (filtered(question)) matches.push(question);
     }
     ordinals = new Map(matches.map((question, index) => [question, index]));
     resultItems = [];
@@ -238,14 +259,18 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     // A question in a collapsed section stays in the preview.
     const hidden = resultIndex < 0 ? matches.find(({ key }) => key === chosen) : undefined;
     if (resultIndex < 0 && !hidden) resultIndex = questionRow(0, 1);
+    const filtering = Object.keys(state.filters).length > 0;
     $("question-count").textContent = countLabel(matches.length);
-    $("questions-in-scope").textContent = countLabel(scoped.length);
+    $("questions-in-scope").textContent = matches.length === base.length ? countLabel(base.length)
+      : `${matches.length.toLocaleString()} of ${countLabel(base.length)}`;
     $("no-matches").hidden = Boolean(matches.length);
-    $("no-matches").textContent = "No questions match " + (state.entireBank ? "this search." : "this scope and search.");
+    $("no-matches").textContent = "No questions match " + (state.entireBank ? "this search" : "this scope and search") +
+      (filtering ? " with these filters." : ".");
     results.hidden = !matches.length;
     $("question-detail").hidden = !matches.length;
     resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
     changePreview(hidden ?? resultItems[resultIndex]);
+    filterBar.render();
   }
 
   function selectScope(path, reveal = false) {
@@ -338,6 +363,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
       grouping.value = state.grouping;
       search.value = state.search;
       entireBank.checked = state.entireBank;
+      filterBar.reset();
       treeItems = [];
       currentQuestion = undefined;
       clearPreview();
@@ -346,6 +372,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
     },
     load(questions) {
       model = createQuestionIndex(questions);
+      domains = filterDomains(questions);
       scoped = model.members(state.scope, state.grouping);
       renderBreadcrumbs();
       renderTree(selectedPath(!treeItems.length), { reveal: !treeItems.length });
@@ -357,6 +384,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults }) {
       if (!placement) return false;
       search.value = state.search = "";
       entireBank.checked = state.entireBank = false;
+      state.filters = {};
       selectScope(paperScope(placement, state.grouping), true);
       return true;
     },
