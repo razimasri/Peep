@@ -117,6 +117,9 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
       WHERE d.kind='mark_scheme' AND f.media_type='application/pdf' ORDER BY d.id`)) {
     const [run] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
     if (!run || run.importer_name !== SCHEME_IMPORTER) continue;
+    // Only Cambridge scheme readings; other boards' are not maintained yet.
+    const route = JSON.parse(run.configuration_json || "{}").resolved_path ?? "cambridge/scheme";
+    if (route !== "cambridge/scheme") continue;
     const manual = requested.includes(doc.id);
     const config = JSON.parse(run.configuration_json || "{}");
     const glyphChanges = changedGlyphInputs(config, assignments);
