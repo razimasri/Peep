@@ -1462,3 +1462,33 @@ Only explicit human review approves a snapshot.
   CID CFF font without glyph names; 58% of Urdu Nastaliq), which need CFF outline
   identity or OCR; 8680_w23 prints no mark brackets; 8680 Paper 3 essays carry no
   totals; 2009–2013 Arabic and 2018 Urdu Paper 3 have no usable text layer.
+
+### CFF glyphs without names had no identity
+
+- **Status:** fixed for identity (glyphs 10 → 11); readings await review
+- **Category and first failing stage:** glyph identity; glyphs
+- **Source:** Cambridge 8680_s25_qp_22 and 8680_w24_qp_22 (Arabic, CID-keyed CFF
+  font `AllAndNone2`, no ToUnicode for its glyphs, no glyph names); 8686_s25_qp_02
+  (Urdu Nastaliq). Follows "Right-to-left papers: reading order and mirrored layout".
+- **Symptom:** lam-alef ligatures, alef-hamza and some positional letter forms read
+  as U+FFFD with "no outline fingerprint for CFF glyphs": no key, so the debugger
+  glyph assigner could not record a reading and no reviewed table entry could apply.
+- **General rule:** a CFF glyph (bare CFF, OpenType CFF or CID-keyed with FDSelect)
+  is identified by the exact geometry of its Type 2 charstring, subroutines
+  resolved, hints and width dropped, fingerprinted as `["cff", ends, on, points]`
+  so it never matches a TrueType fingerprint. Like TrueType outlines, it is then
+  decoded only by a reviewed `glyph-outlines.js` entry or a confirmed assignment;
+  runs record its key in `glyph_inputs`, so a later assignment re-extracts the
+  papers that use it.
+- **Change:** `cffOutlines`, `charstring` and `outlineFingerprint` in
+  `glyph-identity.js`.
+- **Scope checked:** 8680_s25_qp_22: all 301 unresolved glyphs (100 shapes) now
+  fingerprinted; the 12 body-text shapes drawn from our outlines read ظ ص ث لإ لا لا
+  ص لأ أ لأ لآ لا, legible and consistent with the text; 7 of the 12 recur with the
+  same fingerprint in 8680_w24_qp_22. 8686_s25_qp_02: all 745 fingerprinted, 137
+  body shapes, none shared with 8686_s24_qp_02. Full part text unchanged against the
+  previous code for 8680_s25_qp_22 and four left-to-right papers.
+- **Not verified:** PDF.js adapter (has no font programs); seac accented glyphs
+  (the accent is not followed); arithmetic charstring operators (reported as
+  unreadable). Still open: reviewed readings for the Arabic shapes; Urdu needs OCR
+  or the AI route, since its shapes are many and not shared across papers.

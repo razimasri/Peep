@@ -6,6 +6,22 @@ export default Object.freeze({
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",
   "7ea46a418aec27e312ba9e3feeb07f29cbd35a788c0cac02f347df40d3ab784d": "\u2717",
+  // Arabic CFF glyphs without ToUnicode or names (CID font "AllAndNone2"):
+  // lam-alef ligatures, alef with hamza and positional letter forms. Drawn from
+  // their outlines, checked against the words they occur in, and confirmed by
+  // the owner on 2026-12-20, in Cambridge 8680_s25_qp_22 (also 8680_w24_qp_22).
+  "397208ed01f51010ec559bd8098d2f0134cad3a2f7b0898151a7e73a4b5fe20a": "\u0644\u0627", // لا: لاقت, بدلاً, لا يعرف
+  "d64b25cdeed07413f9a9bbe4632509f31cbf94c9ea372dc51dc0990f375357da": "\u0644\u0627", // لا: علاج
+  "75fb25acaad331114309d8f214a55ac7dcd384934bc14ff4f85a934d565d8745": "\u0644\u0627", // لا (bold): ثلاثة
+  "f319a42a52423afece7ed1670cd8fa72bb0bb14712075d7c08e889a3909f3a41": "\u0644\u0622", // لآ: الآتية
+  "988e8bc445afd3a8d3c001f840f5816b3ad75195157a1184278f44a9b0985c07": "\u0644\u0623", // لأ: الأسئلة, الأمراض
+  "8538601498a483f6595f0c95625cc1405b552a464eb68617ce6d7dd44f002342": "\u0644\u0623", // لأ (bold): الأسئلة
+  "726c5dd079611c76b847ecc2f5b8375f920798ebb401c01b7a560a9914b4d7de": "\u0644\u0625", // لإ: الإجابات
+  "596bd7ca8fc5c19af1682bd34a4dcb2dc9b22926afc15a2ed7d30eb433481a66": "\u0623", // أ: اقرأ, أجب, أعد
+  "17e5006adad99032d733b01f254e9f2a09d47aadac3d22f2e7054d42865a3059": "\u062b", // ث (final): ثلاث
+  "76d31deb303692a543b0e4c5f276ca09e06f979e51a8422e08a8afbadf76fd5b": "\u0635", // ص (final): النصّ
+  "bdd482352b8ed11daca747607662a34a9b3a41409d48283ed0ceb5182da7f346": "\u0635", // ص (medial): النصَّين
+  "a7fe4f7327226c01bb3cbe2f135f0bf0a53d56fc799f8f95e446f95772515dc1": "\u0638", // ظ (medial): نظرك
   // Page drawings (glyph-identity.js pathFingerprint): text an equation
   // object left as filled outlines. Standard enthalpy symbol, "ΔH⦵c", drawn as
   // Δ, H, the plimsoll ring (its bar is a separate, unread rectangle) and c.

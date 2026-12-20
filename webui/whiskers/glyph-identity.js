@@ -120,6 +120,174 @@ function cffNames(bytes) {
   };
 }
 
+// Glyph outlines from Type 2 charstrings, with local and global subroutines
+// resolved; a CID-keyed font selects each glyph's local subroutines through
+// FDSelect. Returns gid -> { kind: "cff", ends, on, points } (absolute font
+// units, cubic control points off-curve) or null. Hints and widths are dropped.
+function cffOutlines(bytes) {
+  const names = cffIndex(bytes, bytes[2]);
+  const top = cffIndex(bytes, names.end);
+  const strings = cffIndex(bytes, top.end);
+  const globals = cffIndex(bytes, strings.end).items;
+  if (!top.items.length) return null;
+  const dict = cffDict(bytes, top.items[0]);
+  const charStrings = dict.get(17)?.[0];
+  if (charStrings == null) return null;
+  const glyphs = cffIndex(bytes, charStrings).items;
+  const subroutines = (entry) => {
+    if (!entry) return [];
+    const [size, offset] = entry,
+      local = cffDict(bytes, [offset, offset + size]).get(19)?.[0];
+    return local == null ? [] : cffIndex(bytes, offset + local).items;
+  };
+  let localsFor;
+  if (dict.has(1230)) {
+    const fonts = cffIndex(bytes, dict.get(1236)[0]).items.map((range) =>
+      subroutines(cffDict(bytes, range).get(18)),
+    );
+    const select = dict.get(1237)[0],
+      format = bytes[select];
+    const fontOf = (gid) => {
+      if (format === 0) return bytes[select + 1 + gid];
+      if (format === 3)
+        for (let i = 0, at = select + 3; i < card(bytes, select + 1, 2); i++, at += 3)
+          if (gid >= card(bytes, at, 2) && gid < card(bytes, at + 3, 2)) return bytes[at + 2];
+      return 0;
+    };
+    localsFor = (gid) => fonts[fontOf(gid)] ?? [];
+  } else {
+    const locals = subroutines(dict.get(18));
+    localsFor = () => locals;
+  }
+  return (gid) => (gid < glyphs.length ? charstring(bytes, glyphs[gid], localsFor(gid), globals) : null);
+}
+
+const subroutineBias = (count) => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
+
+function charstring(bytes, range, locals, globals) {
+  const ends = [], on = [], points = [];
+  let x = 0, y = 0, stems = 0, stack = [], open = false, done = false, depth = 0;
+  const close = () => open && ends.push(points.length - 1);
+  const move = (dx, dy) => {
+    close();
+    x += dx;
+    y += dy;
+    points.push([x, y]);
+    on.push(1);
+    open = true;
+  };
+  const line = (dx, dy) => {
+    x += dx;
+    y += dy;
+    points.push([x, y]);
+    on.push(1);
+  };
+  const curve = (a, b, c, d, e, f) => {
+    const x1 = x + a, y1 = y + b, x2 = x1 + c, y2 = y1 + d;
+    x = x2 + e;
+    y = y2 + f;
+    points.push([x1, y1], [x2, y2], [x, y]);
+    on.push(0, 0, 1);
+  };
+  // The first stack-clearing operator may carry the advance width first.
+  const hints = () => {
+    if (stack.length % 2) stack.shift();
+    stems += stack.length / 2;
+  };
+  const run = ([start, end]) => {
+    if (++depth > 10) throw new Error("Charstring subroutines nest too deeply.");
+    for (let at = start; at < end && !done; ) {
+      const b0 = bytes[at];
+      if (b0 >= 32 && b0 <= 246) { stack.push(b0 - 139); at++; continue; }
+      if (b0 >= 247 && b0 <= 250) { stack.push((b0 - 247) * 256 + bytes[at + 1] + 108); at += 2; continue; }
+      if (b0 >= 251 && b0 <= 254) { stack.push(-(b0 - 251) * 256 - bytes[at + 1] - 108); at += 2; continue; }
+      if (b0 === 28) { stack.push((card(bytes, at + 1, 2) << 16) >> 16); at += 3; continue; }
+      if (b0 === 255) { stack.push((card(bytes, at + 1, 4) | 0) / 65536); at += 5; continue; }
+      at++;
+      const s = stack;
+      switch (b0) {
+        case 1: case 3: case 18: case 23: // hstem vstem hstemhm vstemhm
+          hints();
+          break;
+        case 19: case 20: // hintmask cntrmask: implicit vstems, then the mask bytes
+          hints();
+          at += Math.ceil(stems / 8);
+          break;
+        case 21: if (s.length > 2) s.shift(); move(s[0], s[1]); break;
+        case 22: if (s.length > 1) s.shift(); move(s[0], 0); break;
+        case 4: if (s.length > 1) s.shift(); move(0, s[0]); break;
+        case 5: for (let i = 0; i + 1 < s.length; i += 2) line(s[i], s[i + 1]); break;
+        case 6: case 7: {
+          let horizontal = b0 === 6;
+          for (const v of s) { horizontal ? line(v, 0) : line(0, v); horizontal = !horizontal; }
+          break;
+        }
+        case 8: for (let i = 0; i + 5 < s.length; i += 6) curve(...s.slice(i, i + 6)); break;
+        case 24: { // rcurveline
+          let i = 0;
+          for (; i + 7 < s.length; i += 6) curve(...s.slice(i, i + 6));
+          line(s[i], s[i + 1]);
+          break;
+        }
+        case 25: { // rlinecurve
+          let i = 0;
+          for (; i + 7 < s.length; i += 2) line(s[i], s[i + 1]);
+          curve(...s.slice(i, i + 6));
+          break;
+        }
+        case 26: { // vvcurveto
+          let i = 0, dx = s.length % 2 ? s[i++] : 0;
+          for (; i + 3 < s.length; i += 4, dx = 0) curve(dx, s[i], s[i + 1], s[i + 2], 0, s[i + 3]);
+          break;
+        }
+        case 27: { // hhcurveto
+          let i = 0, dy = s.length % 2 ? s[i++] : 0;
+          for (; i + 3 < s.length; i += 4, dy = 0) curve(s[i], dy, s[i + 1], s[i + 2], s[i + 3], 0);
+          break;
+        }
+        case 30: case 31: { // vhcurveto hvcurveto
+          let horizontal = b0 === 31;
+          for (let i = 0; i + 3 < s.length; horizontal = !horizontal) {
+            const last = s.length - i === 5 ? s[i + 4] : 0;
+            if (horizontal) curve(s[i], 0, s[i + 1], s[i + 2], last, s[i + 3]);
+            else curve(0, s[i], s[i + 1], s[i + 2], s[i + 3], last);
+            i += s.length - i === 5 ? 5 : 4;
+          }
+          break;
+        }
+        case 10: case 29: { // callsubr callgsubr
+          const table = b0 === 10 ? locals : globals,
+            index = stack.pop() + subroutineBias(table.length);
+          if (!table[index]) throw new Error("Missing charstring subroutine.");
+          run(table[index]);
+          continue;
+        }
+        case 11: depth--; return; // return
+        case 14: done = true; break; // endchar (a seac accent is not followed)
+        case 12: {
+          const op = bytes[at++];
+          if (op === 35) { curve(...s.slice(0, 6)); curve(...s.slice(6, 12)); } // flex
+          else if (op === 34) { curve(s[0], 0, s[1], s[2], s[3], 0); curve(s[4], 0, s[5], -s[2], s[6], 0); } // hflex
+          else if (op === 36) { curve(s[0], s[1], s[2], s[3], s[4], 0); curve(s[5], 0, s[6], s[7], s[8], -(s[1] + s[3] + s[7])); } // hflex1
+          else if (op === 37) { // flex1
+            const dx = s[0] + s[2] + s[4] + s[6] + s[8], dy = s[1] + s[3] + s[5] + s[7] + s[9];
+            curve(...s.slice(0, 6));
+            Math.abs(dx) > Math.abs(dy) ? curve(s[6], s[7], s[8], s[9], s[10], -dy) : curve(s[6], s[7], s[8], s[9], -dx, s[10]);
+          } else throw new Error("Unsupported charstring operator 12 " + op + ".");
+          break;
+        }
+        default:
+          throw new Error("Unsupported charstring operator " + b0 + ".");
+      }
+      stack = [];
+    }
+    depth--;
+  };
+  run(range);
+  close();
+  return points.length ? { kind: "cff", ends, on, points } : { empty: true };
+}
+
 function sfntTables(bytes) {
   const count = card(bytes, 4, 2),
     tables = {};
@@ -204,11 +372,12 @@ function trueTypeOutline(bytes, tables, gid) {
 
 // Exact fingerprint of a normalised outline, independent of font name, glyph
 // ID and character code. Units per em are included; nothing is rounded.
+// CFF outlines (cubic, units per em not read) are tagged so they never share a
+// fingerprint with a TrueType one; TrueType fingerprints are unchanged.
 export function outlineFingerprint(outline) {
+  const shape = [outline.unitsPerEm, outline.ends, outline.on, outline.points];
   return digest(
-    new TextEncoder().encode(
-      JSON.stringify([outline.unitsPerEm, outline.ends, outline.on, outline.points]),
-    ),
+    new TextEncoder().encode(JSON.stringify(outline.kind === "cff" ? ["cff", ...shape.slice(1)] : shape)),
   );
 }
 
@@ -245,7 +414,8 @@ export function glyphNameText(name, symbolic) {
  */
 export function fontProgram({ kind, bytes, symbolic }) {
   let names = null,
-    tables = null;
+    tables = null,
+    charstrings = null;
   try {
     if (kind === "opentype") {
       tables = sfntTables(bytes);
@@ -260,8 +430,12 @@ export function fontProgram({ kind, bytes, symbolic }) {
         });
       kind = "truetype";
     }
-    if (kind === "cff") names = cffNames(bytes);
-    else if (kind === "truetype") {
+    if (kind === "cff") {
+      names = cffNames(bytes);
+      try {
+        charstrings = cffOutlines(bytes);
+      } catch {}
+    } else if (kind === "truetype") {
       tables ??= sfntTables(bytes);
       if (tables.post) names = postNames(bytes, tables.post);
     } else return { identify: async () => ({ text: null, reason: "no readable font program" }) };
@@ -287,14 +461,15 @@ export function fontProgram({ kind, bytes, symbolic }) {
         return { text: mathNames.get(nameKey), rule: "glyph-name", name, key: nameKey };
       const named = glyphNameText(name, symbolic);
       if (named) return { text: named, rule: "glyph-name", name };
-      if (kind !== "truetype")
-        return { text: null, name, key: nameKey, reason: "no outline fingerprint for CFF glyphs" };
       let outline = null;
       try {
-        outline = trueTypeOutline(bytes, tables, gid);
+        outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
       } catch {}
       if (!outline)
-        return { text: null, name, key: nameKey, reason: "composite or unreadable outline" };
+        return {
+          text: null, name, key: nameKey,
+          reason: kind === "truetype" ? "composite or unreadable outline" : "unreadable charstring",
+        };
       if (outline.empty) return { text: null, name, empty: true };
       const fingerprint = await outlineFingerprint(outline);
       const key = assignmentKey({ fingerprint });
