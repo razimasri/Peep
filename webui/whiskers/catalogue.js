@@ -14,7 +14,15 @@ export function checkBasename(filename) {
     throw new Error("Submit a source basename, not a filesystem path.");
   }
 }
-export function sourcePath(metadata) {
+// The repository files originals by qualification. An unknown qualification
+// keeps the original IGCSE folder, where every Cambridge paper was once filed.
+const QUALIFICATION_FOLDERS = { IGCSE: "IGCSE", AS_A_LEVEL: "A-Level", O_LEVEL: "O-Level" };
+// A stored path is valid under any qualification folder: banks keep originals
+// filed before the split, and ones a later reorganisation moved.
+export function isSourcePath(path, metadata) {
+  return Object.keys(QUALIFICATION_FOLDERS).some((name) => path === sourcePath(metadata, name));
+}
+export function sourcePath(metadata, qualification) {
   const codes = [...new Set(metadata.syllabus)].sort();
   const name =
     codes[0] +
@@ -27,7 +35,7 @@ export function sourcePath(metadata) {
     ".pdf";
   const parts = [
     "Cambridge",
-    "IGCSE",
+    QUALIFICATION_FOLDERS[qualification] ?? "IGCSE",
     codes.join("+"),
     String(2000 + Number(metadata.year)),
     name,

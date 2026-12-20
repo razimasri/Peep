@@ -456,7 +456,7 @@ export async function projectRecords(
   const sourceHash = await digest(bytes),
     file = insert(database, "local_file", {
       sha256: sourceHash,
-      relative_path: sourcePath(metadata),
+      relative_path: sourcePath(metadata, reference?.qualification ?? printed.qualification),
       media_type: "application/pdf",
       byte_count: bytes.byteLength,
     });

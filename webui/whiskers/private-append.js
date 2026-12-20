@@ -2,7 +2,7 @@
 // No filesystem handles or caller-supplied record sets enter this boundary.
 import { JOB_SCHEMA, glyphAssignments } from "./maintenance.js";
 import { rows, insert, nameSyllabus } from "./records.js";
-import { checkBasename, digest, sourcePath } from "./catalogue.js";
+import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
 import { verifiedPipeline } from "./versions.js";
 import { checkRevision, pruneRevisions, reconcile, revisionBaseline, revisionTarget } from "./reconciliation.js";
@@ -284,7 +284,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     throw new Error("Original PDF does not match the extraction.");
   }
   const metadata = JSON.parse(records.document[0].metadata_json);
-  if (original[0].relative_path !== sourcePath(metadata))
+  if (!isSourcePath(original[0].relative_path, metadata))
     throw new Error("Source path does not match its identity.");
   const assets = new Map(result.assets.map((asset) => [asset.path, asset]));
   const ids = target ? reconcile(db, target, records) : new Map(),

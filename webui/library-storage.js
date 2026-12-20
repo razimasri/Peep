@@ -284,7 +284,7 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
     throw new Error(`${file.name} belongs to a different paper.`);
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
-  const path = repositoryPath(identified.metadata);
+  const path = repositoryPath(identified.metadata, identified.syllabus_reference?.qualification);
   const sha256 = identified.sha256;
   const schema = await librarySchema();
   const source = { sha256, size: file.size, path, kind: "mark_scheme", filename: file.name, metadata: identified.metadata,
