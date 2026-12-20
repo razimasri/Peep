@@ -175,17 +175,25 @@ const PEEP_REVISION = `({r}.extraction_run_id IS NOT NULL AND {r}.derivation_run
 const KEEP_DERIVATION_BASES = `id NOT IN (SELECT p.revision_id FROM derivation_input d
   JOIN question_part p ON p.id=d.part_id)`;
 
-// The revisions a person's saved debugger corrections were made against. The
-// corrections are a diff over that base, so it is kept with them and
-// re-extraction is never blocked by them (schema/native-formats.md, D1).
+// The revisions a person's saved debugger corrections were made against. A
+// debugger session covers every question of one extraction run, but
+// question_revision_id names only the question it was opened from, so every
+// Peep revision of a run a correction refers to is kept, plus that id (legacy
+// rows may lack the run). The corrections are a diff over that base, so it is
+// kept with them and re-extraction is never blocked by them
+// (schema/native-formats.md, D1). Callers apply it to Peep drafts only.
 const KEEP_CORRECTION_BASES = `id NOT IN (SELECT question_revision_id FROM human_correction
-  WHERE question_revision_id IS NOT NULL)`;
+    WHERE question_revision_id IS NOT NULL)
+  AND (extraction_run_id IS NULL OR extraction_run_id NOT IN (SELECT extraction_run_id FROM human_correction
+    WHERE extraction_run_id IS NOT NULL))`;
 const hasCorrections = db => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='human_correction'").length > 0;
 function correctionBases(db, paperId) {
   if (!hasCorrections(db)) return [];
-  return rows(db, `SELECT DISTINCT h.question_revision_id AS id FROM human_correction h
-    JOIN question_revision r ON r.id=h.question_revision_id JOIN question q ON q.id=r.question_id
-    WHERE q.paper_id=?`, [paperId]).map(row => row.id);
+  return rows(db, `SELECT r.id FROM question_revision r JOIN question q ON q.id=r.question_id
+    WHERE q.paper_id=? AND (r.id IN (SELECT question_revision_id FROM human_correction)
+      OR (r.derivation_run_id IS NULL AND r.extraction_run_id IN
+        (SELECT extraction_run_id FROM human_correction WHERE extraction_run_id IS NOT NULL)))`,
+    [paperId]).map(row => row.id);
 }
 // Revisions pruning never deletes: everything but Peep drafts, and LLM bases.
 function protectedRevisions(db, paperId) {

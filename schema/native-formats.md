@@ -811,6 +811,8 @@ this list says what is done and what comes next.
   revisions, the bases LLM work read and the bases of human corrections are kept
   by pruning and never hold re-extraction. Annotations and approved scheme
   mappings still hold until they can follow a new revision (§12, still open).
+  Pruning keeps every revision of the run a human correction refers to, not only
+  the question it was opened from.
 - **Stage 3 validators, done:** `webui/native/validators.js` checks `mhchem`
   (parse, atom and charge balance) and `quantity` (number and known units),
   versioned by the `validators` export in `versions.js`. The serialiser adds
