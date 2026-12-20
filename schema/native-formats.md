@@ -744,6 +744,12 @@ What a consumer can rely on:
 - `alternatives` lists other interpretations, so a tool can ask for them. Human
   hints are offered as hints with their base, not as an answer key.
 
+Part-level `intent` comes from the question's own wording (`content_intent`,
+basis `question_wording`, component `intent_cues`). Version 1 detects only
+`deliberate_error`, from sentence-initial cues such as "State what is wrong
+with…" or "Balance the equation"; it prefers a missed cue to a wrong hint.
+Element-level intent waits for stage 5.
+
 ### 10.1 Style-training export (later)
 
 To draw remixed figures in the paper's house style, an LLM (or a fine-tuned
@@ -832,6 +838,9 @@ this list says what is done and what comes next.
   validated notation from merged debugger corrections over their base; other
   hints are shown beside their blocks; stale when the base is not the current
   head; no re-base yet.
+- **Stage 3 `intent_cues`, done:** deliberate_error from question wording
+  (cambridge/en data in `webui/whiskers/intent-cues.js`), landing with the
+  chart axes so the written library is re-extracted once.
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
 
