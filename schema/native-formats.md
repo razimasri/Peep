@@ -242,7 +242,7 @@ catalyst) are linked text blocks, because they are prose or quantities.
  "grid":{"key":"grid","printed":true},"measurable":true,
  "layout":{"page":16,"plot":[x0,y0,x1,y1],
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
-           "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],
+           "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],"major_at":[x,y],
                    "widths":{"minor":0.25,"major":0.7,"axis":1}},
            "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
            "aspect":1.6}}
@@ -260,8 +260,20 @@ is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
 Written graphs get their axes from `webui/whiskers/chart-axes.js`: heavy
 perpendicular strokes, numeric labels fitted to an arithmetic (or log)
-progression by position, captions ("quantity / unit", or a title over a unit),
-and a uniform grid that agrees with the ticks. Any failed rule gives no chart.
+progression by position (a run of tick labels set as one label, "10.0 12.0
+14.0", joins when each value lies under its share of the run), captions, and a
+uniform grid that agrees with the ticks. Any failed rule gives no chart.
+Captions sit left of the y tick labels or below the x tick labels; labels
+stacked line under line read as one: words over a fraction bar or over a bare
+unit are quantity over unit, otherwise a "quantity / unit" wrapped with its
+slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
+"quantity /" or under a fraction bar, up to three words as `\text{…}`
+("arbitrary units", "billion years", "counts/min"). A quantity ending in a word
+that is itself a unit ("speed m / s") is ambiguous and gives no caption.
+`major_pt` is the spacing of the heaviest gridlines, which need not be the
+label step; `major_at` (page points, one heavy line per axis) is present only
+when those lines are off the first tick's lattice. Gridlines of a middle
+weight are drawn at the minor width.
 Labels link by `element_key` (`tick_label`, `axis_caption`, else `label`).
 Source position 0 is the figure, position 1 the plot rectangle, and position
 2 onwards each series' marks, in series order.
@@ -929,11 +941,20 @@ this list says what is done and what comes next.
    can be applied safely. The AI `question_paper` contract (`peep.native.v1`) is
    done; its validation and projection wait for the paste/review screen.
 5. **Stage 5** figures by priority, then **stage 6** style-training export.
+   Done (2026-12-20): `written_chart` v2 reads stacked and fraction captions,
+   `%` and word units, runs of tick labels set as one label, and heavy
+   gridlines off the ticks (`major_at`); checked with `tools/whiskers.mjs
+   extract` on nine written papers, not in a browser.
    Charts left: MCQ series (with `mcq_chart` at the next MCQ bump), legends
    and keys, bars and histograms, marker glyphs, series on charts whose axes
    are not read, AI and human series (with the paste/review screen), and a
-   browser check of the Native series drawing.
-6. **Language support (paper content, added 2026-12-20).** IB papers come in
+   browser check of the Native series drawing. Captions left: unitless
+   quantities ("refractive index"), scaled units ("/ × 10⁻⁷ m"), point labels
+   such as "X" on a leader (no chart annotation yet), and a middle gridline
+   weight.
+6. **Language support (paper content, added 2026-12-20).**
+   **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
+   IB papers come in
    `ENG`, `SPA` and `FRE` (schema/ib-groundwork.md: "English first, others
    held"); `intent_cues` data is already keyed `<board>/<lang>` with only `en`.
    - **Identity:** a document language (from the IB filename code or the cover),

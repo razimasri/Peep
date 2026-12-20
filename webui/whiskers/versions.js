@@ -18,7 +18,7 @@ export const components = Object.freeze({
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Numeric chart axes of written graphs (native chart).
-  written_chart: { version: 1, dependencies: ["written_artwork"] },
+  written_chart: { version: 2, dependencies: ["written_artwork"] },
   // Plotted points, lines and curves read through those axes.
   chart_series: { version: 1, dependencies: ["written_chart"] },
   written_artwork: {
