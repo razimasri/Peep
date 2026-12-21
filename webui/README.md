@@ -4,8 +4,28 @@ Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
 branch or across the library, and select a result to see its preview, mark scheme,
 examiner report and original PDF. The Catalogue shows corpus coverage and document
-processing, with a secondary document list for inspection. The Assessments workspace
-reserves a place for worksheet and exam construction.
+processing, with a secondary document list for inspection. Use Assessments to
+assemble and preview an exam from library questions.
+
+## Exam maker
+
+Assessments shares the Questions search, filters and selection but keeps its own
+box layout. Drag a whole result to a gap in the bottom timeline or use **Add
+selected**. In Preview, focus a part or turn on **Multi-select parts** and
+choose several. Drag a selected part or **Add to exam** to the timeline, or
+click **Add to exam** to append. The question title restores the whole question.
+Shared prompts remain, but only selected branches contribute marks and answers.
+Dropping the same selection again moves it. Select a
+card to inspect the question without clearing your search. Move cards by dragging,
+with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
+
+**Preview exam** shows the paper or linked mark-scheme entries in timeline order.
+Expand fills the window; Restore returns to the popup. Unknown marks are reported
+separately. Minutes are estimated per selection from its share of the source
+paper's marks and duration, then summed. Missing timings are flagged.
+A directly opened library has one draft in this browser (title,
+question IDs and reading preferences, not frozen content). A read-only folder
+copy keeps its draft only in this tab until you change libraries or reload.
 
 ## Application architecture
 
@@ -81,7 +101,8 @@ general document editing is provided.
 - **By year** puts year before exam board and syllabus.
 - **By component** groups first by component, then board, syllabus, year, session and variant.
 
-Select a branch label to browse all its questions. The chevron opens or closes its
+Select a branch label to browse all its questions. Preview shows the paper cover,
+linked syllabus or a branch summary until you select a question. The chevron opens or closes its
 children independently. In the tree, arrow keys move focus and expand or collapse
 branches. Enter or Space selects the focused scope. Breadcrumbs beside the
 Questions title move up that scope; in a narrow window the crumbs shorten and the row
@@ -542,6 +563,23 @@ If that assessment fails, the error is shown and stored extraction states remain
 available. The document list is a secondary view using the same filters.
 
 ## Roadmap
+
+### Public source discovery
+
+Open a missing Catalogue cell and choose **Find missing sources**. The local
+server searches Cambridge International's public syllabus and past-paper pages.
+**Check candidates** downloads and checks up to twelve candidates in order
+(filename hints only prioritise them); each must pass Whiskers' printed-identity
+checks for the selected document kind and placement. Other candidates can be
+checked individually. **Add verified matches** stages only verified matches in
+the library's import folder; normal import checks still govern publication.
+Existing library hashes and import-folder collisions are respected.
+
+This first provider supports Cambridge public resources, not restricted school
+portals or arbitrary websites. Missing public coverage is reported, not invented.
+It requires the local server started with `node tools/serve.mjs`; static hosting
+cannot perform these cross-origin searches. Read-only libraries offer a verified
+PDF download instead of writing to the library. Discovery results are transient.
 
 ### Activity and import as a tree
 

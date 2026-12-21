@@ -159,7 +159,7 @@ export function readBank(database, scope, report) {
       AND d.producer_kind = 'ai' AND c.review_state NOT IN ('rejected', 'superseded'))` : "0";
   const questions = new Map(rows(database, `
     SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
-           p.exam_year, p.series_code, ${llm}
+           p.exam_year, p.series_code, p.maximum_marks, ${llm}
     FROM question q
     LEFT JOIN paper p ON p.id = q.paper_id
     LEFT JOIN question_revision r ON r.id = COALESCE(q.active_revision_id, (
@@ -169,10 +169,10 @@ export function readBank(database, scope, report) {
     )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
     ${within("q.paper_id", "WHERE", papers)}
     ORDER BY q.id
-  `).map(([id, label, paper, revision, reviewState, document, runState, year, session, hasLlm]) => {
+  `).map(([id, label, paper, revision, reviewState, document, runState, year, session, paperMarks, hasLlm]) => {
     const source = documents.get(document);
     return [id, {
-      key: `saved:${id}`, label: label ?? id, paper, revision, document, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
+      key: `saved:${id}`, label: label ?? id, paper, paperMarks, revision, document, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
       entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
       origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
     }];
