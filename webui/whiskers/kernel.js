@@ -27,7 +27,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
-import { inlineNotation, joinNuclides } from "./inline-math.js";
+import { inlineNotation, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -367,6 +367,7 @@ export async function reconstructDocument(
             formulas: new Map(),
           };
           joinNuclides(number, data.raw, [inline]);
+          joinNuclideEquations(number, data.raw, [inline]);
           joinInlineRow(result.blocks, inline.text_overrides, inline.formulas);
           const math = mcqExpressions(
             result.blocks,

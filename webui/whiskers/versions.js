@@ -4,12 +4,14 @@ export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
+  // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
+  // (the filled "→" of 0654_m25_qp_22) needs no bump.
   glyphs: { version: 13, dependencies: [] },
   page_text: { version: 9, dependencies: ["glyphs"] },
-  mcq_layout: { version: 22, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 23, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
-  mcq_notation: { version: 21, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 15, dependencies: ["written_layout", "glyphs"] },
+  mcq_notation: { version: 22, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 16, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

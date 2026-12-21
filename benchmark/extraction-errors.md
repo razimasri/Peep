@@ -1464,6 +1464,89 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   and the 8024_s17_qp_1 Q2 chart key (originals not available locally); w02
   B's left edge stays at the 209 slot cut (owner: 240); the web view.
 
+### Fraction choices left as loose letters
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; fraction bars
+- **Source:** Cambridge 0654_m25_qp_12 Q37 (p13)
+- **Symptom:** in B "R = I/V" and C "R = V/I" the numerators were stem
+  equations, the denominators choice equations, "R =" plain text; no \frac.
+- **Expected:** B `R = \frac{I}{V}`, C `R = \frac{V}{I}`, each one equation in its choice.
+- **Cause:** each numerator's line ends with a blank span on the row baseline,
+  so its box reached below the bar and no bar was recognised.
+- **General rule:** fraction detection and the boxes of fraction parts use a
+  line's inked extent (`inked` in `mcq-layout.js`). Two lone halves are a
+  stacked fraction, not an inline one; single letters, numbers and operators
+  beside it ("R =") make the row one equation.
+- **Must not change:** Q37 A and D; 8780_w11, 8780_w13 fractions.
+- **Scope checked:** the eleven papers below: also 0654_m25_qp_22 Q40 A, C, D
+  became whole equations (`v = \frac{2πT}{r}`), and 0653_m23_qp_12 Q30's "cm"
+  box lost a leading blank (text unchanged).
+- **Change:** `questionLayout` in `mcq-layout.js`; `inlineFractions`,
+  `stackedFractions` in `mcq-math.js`; mcq_layout 22 → 23, mcq_notation 21 → 22.
+- **Not verified:** the web view.
+
+### Nuclide prescripts given to the choice above
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; choice assignment
+- **Source:** Cambridge 0654_m25_qp_22 Q15 (p6)
+- **Symptom:** rows 27 pt apart: the raised mass numbers and charges of rows
+  B–D went to the row above, leaving "₁Q and" pieces.
+- **Expected:** each nuclide (²₁Q⁻, ³₁S⁺, ²₁R, ¹₁P) one equation in its own choice.
+- **Cause:** raised parts were placed by their centre, ~3.5 pt above their row;
+  the bottom-edge prescript rule ran only when no choice was found.
+- **General rule:** a line whose ink is all under 0.85 of the choice-letter size,
+  and not a fraction part, belongs to the row its bottom edge sits on, before the
+  centre test.
+- **Must not change:** the Q15 stem; dot-and-cross marks (0654_y17_qp_2 Q14);
+  fraction parts with small spans.
+- **Scope checked:** the eleven papers below; only Q15 changed.
+- **Change:** `questionLayout` in `mcq-layout.js`; mcq_layout 22 → 23.
+- **Not verified:** the web view.
+
+### Nuclear equation with a drawn filled arrow
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** Symbol handling; drawn glyphs; MCQ notation
+- **Source:** Cambridge 0654_m25_qp_22 Q39 (p14)
+- **Symptom:** the arrow, one filled outline (shaft and curved head), was a
+  figure owning "238", "₉₂U" and "x"; the rest was a jumbled text row.
+- **Expected:** one stem equation
+  `\ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{$y$}_{2}$\alpha$}`.
+- **Cause:** the shape is neither text nor a stroked arrow, so arrow rules miss it.
+- **General rule:** the shape is a reviewed `path:` entry ("→"); a letter mass
+  number is maths inside \ce (`nuclides.js`); a stem row of nuclides joined by
+  "+" and one arrow, with no other glyph, is one \ce equation built from the
+  nuclide groups in x order (`joinNuclideEquations`, MCQ stems only).
+- **Must not change:** 8780_w11 nuclides and reactions (Q10, Q13, Q25, Q26);
+  unknown drawn shapes stay drawings.
+- **Scope checked:** the eleven papers below; only Q39 changed. Runs now record
+  `path:` lookups in `glyph_inputs` (0–11 keys per paper).
+- **Change:** `glyph-outlines.js` entry; `readDrawnGlyphs`, `shippedReading` in
+  `glyph-identity.js`; `nuclides.js`; `joinNuclideEquations` in
+  `inline-math.js`, called from `kernel.js`; mcq_notation 21 → 22,
+  written_notation 15 → 16 (letter mass numbers); no glyphs bump.
+- **Not verified:** written papers with letter mass numbers (0625_s16_qp_41 not
+  available locally); the web view.
+
+### Figure label taken for margin text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; label ownership
+- **Source:** Cambridge 0654_m25_qp_22 Q29 (p11)
+- **Symptom:** choice C's label "6.0 N" [60,308,85,318], left of the stem and
+  level with the lowest figure's bottom, was unowned.
+- **Expected:** owned by C's figure, choice C.
+- **Cause:** the margin rule ("Space for working") took it before label linking.
+- **General rule:** a line under a figure's span (give or take a line height) and
+  within two line heights of its bottom is not margin text.
+- **Must not change:** "Space for working" lines (8780_w11 Q2, Q24).
+- **Scope checked:** the eleven papers below; only Q29 changed. Papers: 0654
+  y17, w02, m23, m25 ×2; 0625 m23; 0653 m23; 0970 s24 ×2; 8780 w11, w13.
+- **Change:** `questionLayout` in `mcq-layout.js`; mcq_layout 22 → 23.
+- **Not verified:** the web view.
+
 ### Choice-table cells raw, out of order and without a header
 
 - **Status:** fixed, awaiting review
@@ -1509,7 +1592,9 @@ changes.
   digits, private-use collisions and renumbered glyphs.
 - A reviewed outline entry in `glyph-outlines.js` needs no `glyphs` bump:
   runs record the outline keys they looked up, and maintenance re-extracts the
-  papers whose recorded reading differs from the shipped one. Promote other
+  papers whose recorded reading differs from the shipped one. Drawn-shape
+  (`path:`) entries are tracked the same way: runs record every path key
+  `readDrawnGlyphs` looked up, read or not. Promote other
   verified rules (such as `unicode-defaults.js`) with a `glyphs` revision
   bump. Never promote an AI suggestion to a global character substitution.
 
