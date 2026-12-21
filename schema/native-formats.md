@@ -287,7 +287,7 @@ only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
 lines it reads (below). `series` is absent when no plotted marks are read.
 Tick keys are by value (`tick:x:200`, `tick:y:0.1`), never by index, so a
 re-extraction or an edit keeps them. `major` is the step between printed labels and `minor` the step
-of the finest gridline; `label` keeps the printed string. Completeness is the
+of the finest gridline (or, on a chart with no printed gridline, of its unlabelled tick marks: see below); `label` keeps the printed string. Completeness is the
 object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
@@ -302,7 +302,14 @@ title below them. Its unlabelled tick marks (`written_chart` 13) are kept as
 on a number line: `minor` is their step and `layout.axes[key].minor_ticks`
 their page positions, when each is a short stroke across the axis with the
 labelled marks' ends (within 0.5 pt) and weight, all on one lattice of 2 to 10
-steps per labelled step; Native draws them as long as the labelled marks. An axis may instead be named only by a letter past its
+steps per labelled step; Native draws them as long as the labelled marks.
+Any scaled axis of a chart with no printed gridline keeps them the same way
+(`written_chart` 14), also when they are all shorter than the labelled marks,
+one length, sharing an end with them (unlabelled marks of the labelled
+length are then left out); a shorter set also records `tick_pt` and
+`minor_tick_pt`, the printed reach across the axis (above and below the x
+axis, left and right of the y axis), and Native draws the minor marks in
+that proportion of its tick length. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
@@ -330,14 +337,28 @@ confirmed, when its highest point stands above both ends (or its lowest below
 them) by at least a twentieth of the y axis, and not both (`mcq_chart` 16).
 A curve stroked with a dash pattern is a series told apart by its line style
 (`chart_series` 11): one subpath with Béziers that bends (a point over 1 pt
-off its chord), its pattern regular with a period of at most 12 line widths;
+off its chord), its pattern regular with a period of at most 20 line widths
+(`chart_series` 12; 12 before);
 the solid caps drawn apart at its ends (each at most one period long,
 starting within one period beyond the end and running on) complete it.
 `layout.series[key].dashed: true` records the style, and Native draws it
-dashed. Straight dashed strokes (reading-off and construction lines, dashed
-gridlines) stay unread. Where two or more lines are drawn, a label in words
+dashed. A straight line stroked with such a pattern (one subpath, collinear
+within 0.3 pt, at least 20 pt long, sloping between 5° and 85°) is a series
+only on two cues together (`chart_series` 12): one end meets another line's
+end (within one period and 2 pt), and the line carried on past its other end
+by that gap reaches a label that stands in a column (left edges within 1 pt)
+with a label at another line's end. Reading-off and construction lines (upright
+or level, ending on an axis), asymptotes and dashed gridlines give neither
+pair, and stay unread. A pattern whose every dash is no longer than the line
+width is drawn as dots (a dash pattern of zero-length round dashes, not
+separate marks): `dashed: "dotted"`, which Native draws dotted. Caps are
+paired with lines nearest first, by line width. Where two or more lines are
+drawn, a label in words
 just over a line's highest point names it, like a label at a line's end
-(a lone letter there names the point). Number lines are
+(a lone letter there names the point); labels stacked beside as many line
+ends, each reaching more than one end, name them in vertical order. Sketch
+lines that share a start or an end and fan out are separate series; only one
+line's end meeting another's start joins pieces (`mcq_chart` 19). Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.

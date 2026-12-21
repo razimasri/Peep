@@ -89,16 +89,40 @@ function dashRun(parts) {
 // A curve stroked with a dash pattern (a plotted series told apart by its
 // line style, chart_series 11): one subpath with Béziers that bends (a point
 // over 1 pt off its chord), dashed in a regular pattern whose period is at
-// most 12 line widths. Reading-off and construction lines and dashed
+// most DASH_PERIOD line widths. Reading-off and construction lines and dashed
 // gridlines are straight, so they never pass; a pattern longer than that is
 // a sparse dash-dot or a broken line, not a plotting style.
+// Series line styles seen: dashes 3.0/2.0 and 11.7/2.9 at 1 pt (periods 5 and
+// 14.7 widths), dots 0/2.0 at 1.25 pt (1.6); 20 widths leaves room for a
+// longer dash (chart_series 12; 11 allowed 12 widths).
+const DASH_PERIOD = 20;
 function dashedCurve(path) {
   const dash = path.dash ?? [], width = path.lineWidth || 1;
-  if (!dash.length || dash.some((d) => !(d > 0)) || dashPeriod(path) > 12 * width) return false;
+  if (!dash.length || dash.some((d) => !(d > 0)) || dashPeriod(path) > DASH_PERIOD * width) return false;
   const parts = subpaths(path);
   if (parts.length !== 1 || !path.segments.some(([op]) => op === "C")) return false;
   const points = parts[0], [a, b] = [points[0], points.at(-1)], length = distance(a, b);
   return length >= 1 && points.some((p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length > 1);
+}
+
+// A straight line stroked with a regular dash pattern (chart_series 12):
+// one straight subpath at least 20 pt long, neither level nor upright (over
+// 5° off both axes: reading-off lines, perpendiculars and gridlines are
+// axis-parallel), period at most DASH_PERIOD line widths. "dotted" when every dash is
+// no longer than the line is wide (round dots: a zero dash with round caps),
+// else "dashed"; null when it is none of these. It is only a candidate: a
+// series needs the cues in chartSeries step 3.
+function straightDashed(path) {
+  const dash = path.dash ?? [], width = path.lineWidth || 1;
+  if (!dash.length || dash.some((d) => !(d >= 0)) || !(dashPeriod(path) > 0) || dashPeriod(path) > DASH_PERIOD * width) return null;
+  const parts = subpaths(path);
+  if (parts.length !== 1 || path.segments.some(([op]) => op === "C")) return null;
+  const points = parts[0], [a, b] = [points[0], points.at(-1)], length = distance(a, b);
+  if (length < 20 || points.some((p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length > 0.3)) return null;
+  const angle = Math.atan2(Math.abs(b[1] - a[1]), Math.abs(b[0] - a[0])) * (180 / Math.PI);
+  if (angle < 5 || angle > 85) return null;
+  const on = dash.length % 2 ? dash : dash.filter((_, i) => i % 2 === 0);
+  return on.every((d) => d <= width) ? "dotted" : "dashed";
 }
 
 // The length of a stroke's dash pattern (an odd list repeats once more).
@@ -314,7 +338,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (parts.length === 1 && !parts[0].closed) small.push({ path, points: parts[0] });
     }
     else if (path.paint === "stroke" && Math.max(bx1 - bx0, by1 - by0) <= 10 && Math.min(bx1 - bx0, by1 - by0) <= 0.5 &&
-      subpaths(path).every((points) => points.length === 2 && points.some(onAxis))) unread.delete(path);
+      subpaths(path).every((points) => points.length === 2 && points.some(onAxis))) {
+      unread.delete(path);
+      const parts = !path.dash?.length ? subpaths(path) : [];
+      if (parts.length === 1) small.push({ path, points: parts[0] });
+    }
   }
 
   // Not on a number line: a stroke lying along an axis (the axis drawn twice,
@@ -445,12 +473,17 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // (dashedCurve) is a line, marked dashed.
   const dashedPieces = [...unread].filter((path) => path.paint === "stroke" && path.dash?.length)
     .flatMap((path) => subpaths(path).filter((points) => points.length === 2));
-  const lines = [], gridlike = [], leaders = [];
+  const lines = [], gridlike = [], leaders = [], candidates = [];
   for (const path of unread) {
     // An unread bar's outline is not a line.
-    const dashed = Boolean(path.dash?.length);
-    if (path.paint !== "stroke" || (dashed && !dashedCurve(path)) || markerPaths.has(path) || barOutline(path)) continue;
-    if (dashRun(subpaths(path)) || dashCaps(subpaths(path), dashedPieces)) continue;
+    const dashed = Boolean(path.dash?.length), straightStyle = dashed && !dashedCurve(path) ? straightDashed(path) : null;
+    if (path.paint !== "stroke" || (dashed && !dashedCurve(path) && !straightStyle) || markerPaths.has(path) || barOutline(path)) continue;
+    if (dashRun(subpaths(path))) continue;
+    if (dashCaps(subpaths(path), dashedPieces)) {
+      // Still a cap if its dashed line is read as a series (step 3).
+      if (!dashed && subpaths(path).length === 1) small.push({ path, points: subpaths(path)[0] });
+      continue;
+    }
     const parts = subpaths(path);
     const [bx0, by0, bx1, by1] = path.bbox;
     if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) {
@@ -479,6 +512,12 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         }
         if (end) points.reverse();
       }
+    // A straight dashed line is only a candidate series (below); dashed
+    // strokes are never leaders.
+    if (straightStyle) {
+      if (parts.every((points) => points.every((p) => inside(p)))) candidates.push({ path, parts, curved: false, dashed: straightStyle === "dotted" ? "dotted" : true, period: dashPeriod(path) });
+      continue;
+    }
     // Leader lines: one straight stroke from beside a label, or one that ends
     // where written_artwork anchored a label. A leader names a point or a
     // line, so its label is left for a person.
@@ -505,12 +544,39 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
   else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
+  // A straight dashed or dotted line is a series only on two cues that a
+  // reading-off line, a construction line, an asymptote or a gridline does
+  // not give together: (1) one end meets an end of another line (within one
+  // dash period and 2 pt, the gap a dash phase and a cap leave), as series
+  // drawn from one start do; (2) the line, carried on by up to that gap past
+  // its other end, reaches a label (padded as leaders' labels are) that
+  // stands in a column with another label (left edges within 1 pt) set at
+  // another line's end: it is named like its siblings.
+  const lineEnds = lines.flatMap((line) => line.parts.flatMap((points) => [points[0], points.at(-1)]));
+  const padded = (block) => {
+    const [a, b, c, d] = block.box, pad = Math.max(3, (d - b) / 2);
+    return [a - pad, b - pad, c + pad, d + pad];
+  };
+  const within = (p, [a, b, c, d]) => a <= p[0] && p[0] <= c && b <= p[1] && p[1] <= d;
+  const named = (block) => loose.some((other) => other !== block && Math.abs(other.box[0] - block.box[0]) <= 1 &&
+    lineEnds.some((p) => within(p, padded(other))));
+  for (const candidate of candidates) {
+    const points = candidate.parts[0], gap = candidate.period + 2;
+    const accepted = [[points[0], points.at(-1)], [points.at(-1), points[0]]].some(([start, end]) => {
+      if (!lineEnds.some((p) => distance(p, start) <= gap)) return false;
+      const dir = [(end[0] - start[0]) / distance(start, end), (end[1] - start[1]) / distance(start, end)];
+      const reach = Array.from({ length: Math.ceil(gap / 0.5) + 1 }, (_, i) => [end[0] + dir[0] * i * 0.5, end[1] + dir[1] * i * 0.5]);
+      const labels = loose.filter((block) => reach.some((p) => within(p, padded(block))));
+      return labels.length > 0 && labels.every(named);
+    });
+    if (accepted) lines.push(candidate);
+  }
   // Pieces of one line drawn as separate paths or subpaths join end to end,
   // listed in either order.
   const chains = [];
   for (const line of lines)
     for (const points of line.parts) {
-      const alike = (c) => c.width === line.path.lineWidth && c.dashed === Boolean(line.dashed);
+      const alike = (c) => c.width === line.path.lineWidth && c.dashed === (line.dashed || false);
       const after = chains.find((c) => alike(c) && distance(c.points.at(-1), points[0]) <= 0.5),
         join = after ?? chains.find((c) => alike(c) && distance(c.points[0], points.at(-1)) <= 0.5);
       if (join) {
@@ -518,35 +584,59 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         else join.points.unshift(...points.slice(0, -1));
         join.paths.add(line.path);
         join.curved ||= line.curved;
-      } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length, dashed: Boolean(line.dashed), period: line.period });
+      } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length, dashed: line.dashed || false, period: line.period });
     }
-  // A dashed curve's caps: the solid pieces drawn apart at its ends (where
+  // A dashed line's caps: the solid pieces drawn apart at its ends (where
   // the dash pattern would leave the end open), each no longer than one dash
-  // period, starting within one period beyond the curve's end and running on
-  // away from it. They complete the curve.
-  for (const chain of chains.filter((c) => c.dashed)) {
-    const length = (points) => points.slice(1).reduce((sum, p, i) => sum + distance(p, points[i]), 0);
+  // period, of the line's width, starting within one period (and a line
+  // width) beyond its end and running on away from it. On a straight line a
+  // cap lies on its line (within 1 pt); a dot cap has no length. A cap may
+  // also be the first or last step of another line drawn in the same path,
+  // where that line doubles back (turns by over 90°) from it (chart_series
+  // 12). Where lines start together, each end takes its nearest cap, each
+  // cap one end.
+  const length = (points) => points.slice(1).reduce((sum, p, i) => sum + distance(p, points[i]), 0);
+  const doubled = (c, e) => {
+    const q = e ? [...c.points].reverse() : c.points;
+    return q.length >= 3 && Math.abs(turnAt(q[0], q[1], q[2])) > 90 ? [q[0], q[1]] : null;
+  };
+  const pairs = [];
+  for (const chain of chains.filter((c) => c.dashed))
     for (const end of [0, 1]) {
       const pts = end ? chain.points : [...chain.points].reverse(), tip = pts.at(-1), back = pts.at(-2);
       const out = [tip[0] - back[0], tip[1] - back[1]], norm = Math.hypot(...out) || 1;
       const ahead = (p) => ((p[0] - tip[0]) * out[0] + (p[1] - tip[1]) * out[1]) / norm;
-      const caps = [...small.map((c) => ({ ...c, chain: null })), ...chains.filter((c) => c !== chain && !c.dashed && c.width === chain.width)
-        .map((c) => ({ path: null, points: c.points, chain: c }))].flatMap((cap) => {
-        if (length(cap.points) > chain.period + 0.1) return [];
-        const [p, q] = distance(cap.points[0], tip) <= distance(cap.points.at(-1), tip) ? [cap.points, null] : [[...cap.points].reverse(), null];
-        return distance(p[0], tip) <= chain.period && ahead(p[0]) >= -0.5 && ahead(p.at(-1)) > ahead(p[0]) ? [{ ...cap, ordered: p }] : [];
-      });
-      if (caps.length !== 1) continue;
-      const [cap] = caps;
-      if (end) chain.points.push(...cap.ordered);
-      else chain.points.unshift(...[...cap.ordered].reverse());
-      if (cap.chain) {
-        cap.chain.paths.forEach((path) => chain.paths.add(path));
-        chains.splice(chains.indexOf(cap.chain), 1);
-      } else {
-        chain.paths.add(cap.path);
-        small.splice(small.indexOf(small.find((c) => c.path === cap.path)), 1);
+      const off = (p) => Math.abs(out[0] * (p[1] - tip[1]) - out[1] * (p[0] - tip[0])) / norm;
+      const others = chains.filter((c) => c !== chain && !c.dashed && c.width === chain.width);
+      const caps = [...small.filter((c) => Math.abs((c.path.lineWidth ?? 0) - chain.width) <= 0.01).map((c) => ({ ...c, chain: null, key: c.path })),
+        ...others.map((c) => ({ path: null, points: c.points, chain: c, key: c })),
+        ...(chain.curved ? [] : others.flatMap((c) => [0, 1].map((e) => [e, doubled(c, e)]).filter(([, piece]) => piece)
+          .map(([e, piece]) => ({ path: null, points: piece, chain: c, piece: e, key: c }))))];
+      for (const cap of caps) {
+        if (length(cap.points) > chain.period + 0.1) continue;
+        const p = distance(cap.points[0], tip) <= distance(cap.points.at(-1), tip) ? cap.points : [...cap.points].reverse();
+        if (!chain.curved && p.some((point) => off(point) > 1)) continue;
+        if (distance(p[0], tip) <= chain.period + chain.width && ahead(p[0]) >= -0.5 && (length(p) < 0.1 || ahead(p.at(-1)) > ahead(p[0])))
+          pairs.push({ chain, end, cap, ordered: p, gap: distance(p[0], tip) });
       }
+    }
+  const taken = new Set(), ended = new Map();
+  for (const { chain, end, cap, ordered } of pairs.sort((a, b) => a.gap - b.gap)) {
+    if (taken.has(cap.key) || ended.get(chain)?.has(end) || (cap.chain && !chains.includes(cap.chain))) continue;
+    taken.add(cap.key);
+    ended.set(chain, new Set([...(ended.get(chain) ?? []), end]));
+    if (end) chain.points.push(...ordered);
+    else chain.points.unshift(...[...ordered].reverse());
+    if (cap.chain && cap.piece !== undefined) {
+      // The step stays drawn in the other line's path; that line loses it.
+      if (cap.piece) cap.chain.points.pop();
+      else cap.chain.points.shift();
+    } else if (cap.chain) {
+      cap.chain.paths.forEach((path) => chain.paths.add(path));
+      chains.splice(chains.indexOf(cap.chain), 1);
+    } else {
+      chain.paths.add(cap.path);
+      small.splice(small.indexOf(small.find((c) => c.path === cap.path)), 1);
     }
   }
   // Over a categorical axis (chart_series 9) a line or curve counts only when
@@ -651,7 +741,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       const data = points.map(toData).filter((p, i, list) => !i || p[0] !== list[i - 1][0] || p[1] !== list[i - 1][1]);
       if (data.length < 2) continue;
       const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths);
-      if (chain.dashed) seriesLayout[key].dashed = true;
+      if (chain.dashed) seriesLayout[key].dashed = chain.dashed;
       lineKeys.push([key, chain]);
     }
 
@@ -676,6 +766,31 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     entry.label = printed;
     link.role = "series_label";
     link.key = key;
+  }
+  // Labels stacked beside as many line ends, each label reaching more than
+  // one of them (ends drawn closer than a line of text), name those lines in
+  // vertical order (chart_series 12): every label must reach its own line.
+  const near = (box, [px, py]) => box[0] - 4 <= px && px <= box[2] + 4 && box[1] - 4 <= py && py <= box[3] + 4;
+  const open = lineKeys.filter(([key]) => !series.find((s) => s.key === key).label);
+  const crowded = free.filter((link) => link.role === "label" && !link.block.leader_anchor && String(text.get(link.block) ?? "").trim() &&
+    open.filter(([, chain]) => [chain.points[0], chain.points.at(-1)].some((p) => near(link.block.box, p))).length > 1);
+  const endOf = ([, chain]) => {
+    const at = [chain.points[0], chain.points.at(-1)].filter((p) => crowded.some((link) => near(link.block.box, p)));
+    return at.length === 1 ? at[0] : null;
+  };
+  const reached = open.filter(endOf);
+  if (lineKeys.length >= 2 && crowded.length >= 2 && reached.length === crowded.length && open.filter(([, chain]) =>
+    crowded.some((link) => [chain.points[0], chain.points.at(-1)].some((p) => near(link.block.box, p)))).length === reached.length) {
+    const labels = [...crowded].sort((a, b) => a.block.box[1] - b.block.box[1]);
+    const lines = [...reached].sort((a, b) => endOf(a)[1] - endOf(b)[1]);
+    if (labels.every((link, i) => !i || link.block.box[1] >= labels[i - 1].block.box[3] - 0.5) &&
+      labels.every((link, i) => near(link.block.box, endOf(lines[i]))))
+      labels.forEach((link, i) => {
+        const [key] = lines[i];
+        series.find((s) => s.key === key).label = String(text.get(link.block)).trim();
+        link.role = "series_label";
+        link.key = key;
+      });
   }
 
   // 6. A key beside bars: swatches outside the plot, each with one label just

@@ -2168,6 +2168,136 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   a stub DOM: each Q6 option draws three `tick` and four `tick minor-tick`
   lines, 3 pt down from the axis at the stored positions. Stored rows.
 
+### Unlabelled tick marks on scaled charts without a grid dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart axes (`readChart` in
+  `chart-axes.js`, written and MCQ); Native chart rendering
+- **Source:** user request after "Unlabelled tick marks on a sketch's scaled
+  axis dropped"; found in IB Biology 2025 graphs.
+- **Symptom:** on a chart with no gridlines, minor tick marks between the
+  labelled ones were left as unread ink and not drawn; `minor` was absent, so
+  read values snapped to a tenth of the labelled step only.
+- **Expected:** the marks kept as minor ticks and drawn.
+- **General rule:** the sketch rule extends to every scaled linear axis of a
+  chart with no printed gridline (none read as a grid and no light line
+  spanning the plot): strokes across the axis within its extent, of the
+  labelled marks' weight (0.05 pt), either each with both ends within 0.5 pt
+  of a labelled mark's or, all shorter, of one length (within 0.5 pt) and
+  sharing one end with the labelled marks; all on one lattice of 2 to 10 steps
+  per labelled step (a tenth of a step or 0.5 pt), else none. With a shorter
+  set, unlabelled marks of the labelled length are left as before. Stored as
+  `minor` and `layout.axes[key].minor_ticks`; a shorter set adds `tick_pt` and
+  `minor_tick_pt` (number-line fields). Native draws them, shorter in the
+  printed proportion.
+- **Shorter minor ticks:** accepted. In the papers checked, every unlabelled
+  set on a chart without gridlines is shorter (IB Biology 2025: 3.4 of 4.3 pt,
+  2.6 of 4.3 pt, 3.1 of 4.3 pt), sharing the axis end with the labelled
+  marks; strict matching would have read none of them. The guards (one
+  length, shared end, same weight, one lattice) keep other ink out.
+- **Result:** BIOLO_may25_qp_HP1B_TZ2 Q4 (x 0.5, y 10), BIOLO_may25_qp_HP1B_TZ3
+  Q2 (x 0.5, y 0.05), BIOLO_may25_qp_SP1B_TZ2 Q3 and BIOLO_may25_qp_SP1B_TZ3
+  Q2 (the same two graphs). Read values move to the finer resolution (a tenth
+  of `minor`, existing `scale` policy): e.g. HP1B_TZ3 Q2 points 0.1 → 0.15,
+  2.7 → 2.75, 1.22 → 1.225 on x/y, checked against the render (first square at
+  about 0.15, last at about 2.75); axis ends snap (5.498 → 5.5, −0.002 → 0).
+  Minor positions checked against page renders of HP1B_TZ2 p9 and HP1B_TZ3 p7.
+- **Must not change (checked):** charts with a read grid; charts with
+  gridlines Peep does not read as a grid (COMSC_may25_qp_SP2_TZ3 Q4/Q5,
+  BIOLO_may25_qp_HP1B_TZ2 Q3: their real minor ticks were taken by a first
+  trial and are now left as they were); CHEMI_may25_qp_HP1B_TZ2 graph-paper
+  half ticks (grid); plotted marks and error-bar caps near an axis
+  (BIOLO_may25_qp_HP1B_TZ2 p9: caps are parallel to the axis, not across it);
+  BIOLO_may25_qp_SP2_TZ1 p3 strokes crossing the axis that share no end with
+  the labelled marks; the sketch case 0654_m25_qp_12 Q6 (unchanged). By
+  construction only, no case seen: bar outlines (must share a tick end and
+  fall on the lattice), key samples (off the axis line), a second scale's
+  ticks (on another axis line).
+- **Scope checked:** `several syllabuses`, two boards' papers (Cambridge,
+  IB): CLI `extract` before/after against main 7986f04 on 99 papers: the
+  written chart set (0580 m22 22, m24 32/42, m25 22, s21 43, s23 41, s25
+  33/43, w23 31/32/33/41, w24 42, w25 11/42; 0625 s22 43, s25 42, w19 41; 0654
+  s18 41, w18 42, s23 41/42/43, m24 42, w23 42), the 49 MCQ papers of the
+  sketch case and all 25 local IB 2025 question papers (BIOLO, CHEMI, COMSC,
+  DESTE). Only the four questions above changed.
+- **Change:** `readChart` (`chart-axes.js`); minor tick length in
+  `renderChart` (`webui/native/chart.js`); native-formats §5; written_chart
+  13 → 14, mcq_chart 18 → 19.
+- **Related:** "Unlabelled tick marks on a sketch's scaled axis dropped";
+  number-line minor ticks (§5).
+- **Not handled:** charts with gridlines (minor marks on such charts stay
+  unread, by request); mixed full and shorter unlabelled sets (the full ones
+  stay unread ink: HP1B_TZ2 Q4's unlabelled end mark at x 5); log axes.
+- **Not verified:** a browser. Native checked by calculation in Node with a
+  stub DOM: HP1B_TZ3 Q2 draws 10 `minor-tick` lines at the stored positions,
+  2.40 pt (x) and 2.41 pt (y) long against 3 pt labelled ticks; Q6 sketches
+  drawn as before. The read-value shifts were checked on one graph only.
+  Stored rows.
+
+### Straight dashed and dotted series in a sketch unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart series (`chartSeries` in
+  `chart-series.js`; `sketchSeries` in `mcq-chart.js`); Native series style
+- **Source:** Cambridge 0654_m23_qp_12 Q4 and 0654_m23_qp_22 Q4 (p3), user
+  request after "Dashed curve in a sketch unread"
+- **Symptom:** of four starch curves (10, 25, 40 and 70 °C) only the dashed
+  40 °C curve was read; the long-dashed 10 °C and dotted 25 °C straight lines
+  stayed unread, the solid 70 °C curve was dropped, and the chart stayed
+  partial with three labels unlinked.
+- **Cause:** (1) every straight stroke with a dash pattern was set aside as a
+  construction line; (2) the 10 °C pattern (11.7/2.9 at 1 pt) has a period of
+  14.7 widths, over the 12 allowed; (3) caps drawn apart: the 10 °C start cap
+  is a subpath of the 70 °C curve's path (chained into it, so the curve
+  doubled back), the 25 °C end dot was taken as a dash cap and its start dot as
+  axis furniture; (4) all four lines start at one point, and sketchSeries took
+  lines meeting at any ends for pieces of one drawing; (5) the 25 °C and 70 °C
+  ends lie 1.2 pt apart, so both labels reached both ends.
+- **General rule:** a straight line stroked with a regular dash or dot pattern
+  (period at most 20 widths; one subpath, collinear within 0.3 pt, at least
+  20 pt, sloping 5°–85°) is a series only on two cues together: one end meets
+  another line's end (within a period and 2 pt), and, carried on past its
+  other end by that gap, it reaches a label standing in a column (left edges
+  within 1 pt) with a label at another line's end. Every dash no longer than
+  the width is a dotted line (the PDF draws it as zero-length round dashes in
+  one dash pattern, not separate marks): `layout.series[key].dashed:
+  "dotted"`. Caps (small strokes, other chains, or a doubled-back first or last
+  step of another chain, on the line's extension) pair with lines nearest
+  first, by width. Sketch lines sharing a start or an end are separate series;
+  only an end meeting a start joins. Labels stacked beside as many line ends,
+  each reaching more than one, name them in vertical order.
+- **Result:** both Q4 charts complete: 70 °C "decreasing, decreasing gradient;
+  then constant" (level at 0.344), 40 °C dashed as before, 25 °C dotted line
+  to 0.355, 10 °C dashed line to 0.593, all four labels `series_label`.
+  Checked on the page render (levels ≈3.45, ≈3.55 and ≈5.9 of 10).
+- **Must not change:** reading-off lines (0625_s24_qp_23 Q4) and dashed
+  gridlines (0580_s21_qp_43, s23_41, w23_31, m25_22: unchanged); construction
+  lines in the MCQ papers, all upright or level and unread: 0625_s24_qp_22 Q2
+  (dashed drop closing the area under the graph), 0654_s24_qp_12 Q28 and its
+  qp_13 copy (reading-off lines to v and t), 0654_w24_qp_12 Q34 and its qp_13
+  copy (markers at X and Y). No asymptote was found.
+- **Scope checked:** CLI `extract` before/after against main 7986f04 on the
+  69 papers of the previous case. Changed: the two Q4s (above);
+  0653_s25_qp_12 Q21 (X solid, Y dashed curves from the origin, now read and
+  labelled, complete; checked on the render); 0654_m23_qp_22 Q19 (the solid
+  experiment 2 curve now read, levelling at 0.65, checked on the render; the
+  dashed curve still unread, partial; the two leaders read as labelled lines
+  are as on main); 8780_w11_qp_1 Q24 (sample X read, maximum at (0.27, 0.64),
+  checked on the render; sample Y unread, partial). No written paper changed.
+- **Change:** `straightDashed`, `DASH_PERIOD`, the two-cue acceptance, global
+  cap pairing and stacked-label matching (`chart-series.js`); `joined` in
+  `sketchSeries` (`mcq-chart.js`); series class `dotted` in
+  `webui/native/chart.js` and `--paper-dot` in `paper.css`; native-formats §5;
+  chart_series 11 → 12, mcq_chart 19 → 20.
+- **Related:** "Dashed curve in a sketch unread" (its period limit raised),
+  dashed construction lines (chart_series 5) and dashed gridlines.
+- **Not handled:** dashed lines drawn as separate dash pieces; a straight
+  dashed series with no sibling line or labelled column; leaders read as lines
+  (0654_m23_qp_22 Q19).
+- **Not verified:** a browser. Native checked in Node with a stub DOM: the
+  four groups carry classes `series-curve`, `series-curve dashed`,
+  `series-line dotted`, `series-line dashed`. Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
