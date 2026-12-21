@@ -6,7 +6,7 @@ export const components = Object.freeze({
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   glyphs: { version: 13, dependencies: [] },
   page_text: { version: 9, dependencies: ["glyphs"] },
-  mcq_layout: { version: 21, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 22, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 21, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 15, dependencies: ["written_layout", "glyphs"] },
