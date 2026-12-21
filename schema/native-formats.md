@@ -427,7 +427,11 @@ of its paths belongs to a kept bar; strokes printed twice over count once.
 Uncapped bars and horizontal bars stay unread
 (`unread_marks`). A dot drawn as a fill and an outline of one paint, two
 paths over each other, is one `dot` marker (it was a `circle` and a `dot`
-series before `chart_series` 6).
+series before `chart_series` 6). A round fill and an outline of different
+paints over each other (same box within 0.3 pt, paired one to one) are one
+`dot` keeping the fill's paint as `layout.series[key].fill`, as squares do
+(`chart_series` 9, `mcq_chart` 14); dots of different fills are different
+series, and a fill or outline with more than one partner stays as printed.
 
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
 10). Optional additions, so `chart` stays at version 1. `marker` may be
@@ -1068,7 +1072,7 @@ native output, so the two must coexist.
   bars (`errors`) are drawn under their markers from low to high at the
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
-  Squares and triangles take their printed `fill`. A key
+  Squares, triangles and outlined dots take their printed `fill`. A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -1856,6 +1860,12 @@ this list says what is done and what comes next.
    changed. Left: horizontal bars, histogram bars, grey-filled circles read
    as a `circle` and a `dot` series (M24 P3 Q11, Q9(b)), bar charts drawn
    only when complete or when a point is read (`readSomething`).
+   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 9,
+   `mcq_chart` 14; §5) are one `dot` with its `fill`, drawn natively as a
+   filled circle with an outline: M24 P3 TZ2 SL Q11 (both graphs, #b2b2b2),
+   TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 (#333333) lose their
+   duplicate `circle` series. Checked with `tools/whiskers.mjs extract` on 16
+   papers against main; nothing else changed.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
