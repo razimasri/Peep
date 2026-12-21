@@ -11,6 +11,8 @@ export const components = Object.freeze({
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
+  // Written table cells take their text from the decoded page lines inside
+  // them (ligatures and symbols fixed by glyph identity), not raw glyphs.
   mcq_layout: { version: 24, dependencies: ["page_text", "classification"] },
   written_layout: { version: 17, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 22, dependencies: ["mcq_layout", "glyphs"] },

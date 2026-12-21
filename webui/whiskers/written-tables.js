@@ -239,6 +239,37 @@ function gridLabels(box, blocks, text) {
   }
   return labels;
 }
+const mixedSizes = (own) => {
+  const sizes = own.flatMap((line) => line.spans)
+    .filter((span) => String(span.decoded_text ?? span.text ?? "").trim() && span.size > 0)
+    .map((span) => span.size);
+  return sizes.length > 0 && Math.min(...sizes) < 0.85 * Math.max(...sizes);
+};
+// A cell's text from the decoded page lines inside it (glyph identity has
+// fixed ligatures and symbols there; the detector reads raw glyphs), rows
+// joined by "\n", same-row lines by a space. Null keeps the detector text: no
+// line inside, a line crossing the cell edge, or lines in mixed sizes
+// (scripts, which the detector flattens and this does not rebuild).
+function decodedCellText(cell, inside) {
+  const slack = 1.5,
+    crosses = (box) =>
+      box[0] < cell[2] && box[2] > cell[0] && box[1] < cell[3] && box[3] > cell[1] &&
+      (box[0] < cell[0] - slack || box[2] > cell[2] + slack ||
+        box[1] < cell[1] - slack || box[3] > cell[3] + slack);
+  if (inside.some((line) => crosses(line.bbox))) return null;
+  const own = inside.filter((line) => within(cell, line.bbox) && normalize(line));
+  if (!own.length || mixedSizes(own)) return null;
+  const rows = [];
+  for (const line of [...own].sort((a, b) => centre(a.bbox)[1] - centre(b.bbox)[1])) {
+    const row = rows.at(-1), middle = centre(line.bbox)[1];
+    if (row && Math.abs(middle - row.middle) <= 0.5 * Math.min(row.height, line.bbox[3] - line.bbox[1]))
+      row.lines.push(line);
+    else rows.push({ middle, height: line.bbox[3] - line.bbox[1], lines: [line] });
+  }
+  return rows
+    .map((row) => row.lines.sort((a, b) => a.bbox[0] - b.bbox[0]).map(normalize).join(" "))
+    .join("\n");
+}
 // Why a ruled table's cells may not be the whole printed table (native table
 // completeness): a merged or unruled cell, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
@@ -258,10 +289,7 @@ function gridReasons(table, rows, lines, paths, excluded, images) {
     const own = inside.filter((line) => within(cell, line.bbox))
       .sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
     if (bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
-    const sizes = own.flatMap((line) => line.spans)
-      .filter((span) => String(span.decoded_text ?? span.text ?? "").trim() && span.size > 0)
-      .map((span) => span.size);
-    if (sizes.length && Math.min(...sizes) < 0.85 * Math.max(...sizes)) reasons.add("scripts");
+    if (mixedSizes(own)) reasons.add("scripts");
   }));
   return [...reasons];
 }
@@ -314,6 +342,11 @@ export function placeTables(
           if (matches.length === 1) rows[i][j] = matches[0];
         }
       }
+    const pageLines = Object.values(lines);
+    table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      const text = cell && decodedCellText(cell, pageLines);
+      if (text != null) rows[i][j] = text;
+    }));
     const previous = part.blocks.get(page) ?? [],
       smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
     if (
