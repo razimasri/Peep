@@ -3,6 +3,7 @@ import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from 
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
+import { levelsOnly } from "./whiskers/scheme-links.js";
 
 // The browser stages writes to a teacher-selected file; close is the commit
 // point. SQLite's own recovery files mean another application is using it.
@@ -178,7 +179,7 @@ export async function commitLibrary(bank, baseline, changes, options) {
 
 async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { before, after } = {}) {
   for (let attempt = 0; ; attempt++) {
-    const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true });
+    const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true, baseline });
     try {
       publicationStage = "Staging originals and assets";
       await before?.();
@@ -321,6 +322,7 @@ function schemePayload(capture) {
       components: capture?.components ?? {}, page_kinds: capture?.page_kinds?.map((page) => page.kind) ?? [],
       levels: capture?.levels?.map(({ heading, scope, bands, pages }) => ({ heading, scope, pages,
         bands: bands.map(({ level, min, max, descriptor }) => ({ level, min, max, descriptor })) })) ?? [],
+      printed_maximum: capture?.printed_maximum ?? null,
       issues: capture?.issues ?? [], skipped_groups: (capture?.entries?.length ?? 0) - entries.length,
     },
   };
@@ -442,7 +444,7 @@ export async function publishSchemeExtraction(bank, source, file, slot) {
   detail({ mode: reused ? "reused" : "inline" });
   stage("link");
   if (identified.sha256 !== source.sha256) throw new Error("The original PDF changed while it was being read.");
-  if (!scheme.entries.length) throw new Error(`No answers could be read (layout: ${scheme.structure.variant}).`);
+  if (!scheme.entries.length && !levelsOnly(scheme)) throw new Error(`No answers could be read (layout: ${scheme.structure.variant}).`);
   const schema = await librarySchema();
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);

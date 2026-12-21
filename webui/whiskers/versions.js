@@ -46,8 +46,12 @@ export const components = Object.freeze({
   // takes the cover total, and a manuscript answer grid page is not read.
   // written_layout 22: a page with no letters keeps the reading direction of
   // the page before it (Hebrew B listening gap-fill pages).
-  // written_layout 23: table cell glyph boxes and scripts, as mcq_layout 27.
-  written_layout: { version: 23, dependencies: ["page_text", "classification"] },
+  // written_layout 23: a heading the board marks (IB listening "Texte B")
+  // opens a section before the first question or after another such section;
+  // a paper of one unnumbered question opens question 1 at its first part;
+  // pinyin over Chinese is dropped like furigana.
+  // written_layout 24: table cell glyph boxes and scripts, as mcq_layout 27.
+  written_layout: { version: 24, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -72,7 +76,7 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 17, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 18, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -133,7 +137,9 @@ export const components = Object.freeze({
   mcq_chart: { version: 21, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
-  scheme_layout: { version: 3, dependencies: ["page_text"] },
+  // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
+  // levels-only scheme; the cover's paper total is kept.
+  scheme_layout: { version: 4, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).

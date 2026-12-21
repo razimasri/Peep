@@ -345,6 +345,43 @@ export function extractScheme(evidence, questionStructure = []) {
   };
 }
 
+// A band table set as text: a "Marks" heading over a column of ranges at the
+// left ("22+", "20–21", "0–5"), each beside its descriptor's lines. Every
+// descriptor line goes to the range nearest its middle.
+function textBands(evidence) {
+  const middle = (line) => (line.bbox[1] + line.bbox[3]) / 2;
+  for (const [pageIndex, pageText] of evidence.entries()) {
+    const lines = Object.values(pageText.lines).filter((line) => line.text.trim());
+    const header = lines.find((line) => /^Marks$/i.test(line.text.trim()) && line.bbox[0] < 150);
+    if (!header) continue;
+    const ranges = lines
+      .filter((line) => line.bbox[1] > header.bbox[3] && line.bbox[2] < header.bbox[2] + 40 &&
+        /^\d{1,2}(?:\s*[–-]\s*\d{1,2}|\+)$/.test(line.text.trim()))
+      .sort((a, b) => a.bbox[1] - b.bbox[1]);
+    if (ranges.length < 4) continue;
+    const edge = Math.max(...ranges.map((line) => line.bbox[2]));
+    const bands = ranges.map((line, index) => {
+      const [min, max] = line.text.trim().split(/\s*[–-]\s*|\+/).map((value) => (value === "" ? null : Number(value)));
+      return { level: ranges.length - index, min, max: max ?? null, lines: [] };
+    });
+    if (bands.some((band, index) => index && band.max !== bands[index - 1].min - 1)) continue;
+    for (const line of lines.filter((line) => line.bbox[0] > edge && line.bbox[1] > header.bbox[3])) {
+      let nearest = 0;
+      ranges.forEach((range, index) => {
+        if (Math.abs(middle(range) - middle(line)) < Math.abs(middle(ranges[nearest]) - middle(line))) nearest = index;
+      });
+      bands[nearest].lines.push(line);
+    }
+    return [{
+      page_index: pageIndex, pages: [pageIndex], heading: "", scope: [],
+      bands: bands.map(({ lines: bandLines, ...band }) => ({
+        ...band, descriptor: bandLines.sort((a, b) => a.bbox[1] - b.bbox[1]).map((line) => line.text.trim()).join(" "),
+      })),
+    }];
+  }
+  return [];
+}
+
 // Scheme reading v0.1: the ruled-grid reader (scheme_layout) first; documents
 // without a recognised grid fall back to the ported legacy capture above.
 // pages: [{ pageText, tables }]. Schema 2 adds marking points, printed totals,
@@ -356,9 +393,15 @@ export function readScheme(pages, questionStructure = []) {
   if (!layout.entries.length) {
     const legacy = extractScheme(evidence, questionStructure);
     // Levels-only schemes (assessment-objective grids, no answer table) are
-    // captured as level schemes with their printed question scope.
-    const levelsOnly = !legacy.entries.length && layout.levels.length;
-    return { ...legacy, schema_version: 2, components, page_kinds: layout.pages, levels: layout.levels,
+    // captured as level schemes with their printed question scope; an unruled
+    // band table (8670 P4: "22+", "20–21" … "0–5") is one for every question.
+    const levels = layout.levels.length || legacy.entries.length ? layout.levels : textBands(evidence);
+    // The cover's paper total: "Paper 4 (Texts), maximum raw mark 75".
+    const total = Object.values(evidence[0]?.lines ?? {}).map((line) =>
+      /\bmaximum (?:raw )?mark:?\s*(\d{1,3})\b/i.exec(line.text)?.[1]).find(Boolean);
+    const levelsOnly = !legacy.entries.length && levels.length;
+    return { ...legacy, schema_version: 2, components, page_kinds: layout.pages, levels,
+      printed_maximum: total ? Number(total) : null,
       variant: levelsOnly ? "level_descriptors" : legacy.variant,
       unassigned: levelsOnly ? layout.unassigned : legacy.unassigned,
       issues: [...legacy.issues.filter((issue) => !levelsOnly || !/No supported/.test(issue.reason)), ...layout.issues] };

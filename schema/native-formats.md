@@ -766,7 +766,7 @@ printed grid, for older readers. `payload_json.cell_bold`, when present, is a
 matrix of booleans aligned with `cells`: true where every text span of the cell
 is printed bold (mcq_layout 24, written_layout 17). It is omitted when no cell
 is bold; Native draws exactly those cells bold and no others.
-`payload_json.cell_runs` (mcq_layout 27, written_layout 23), when present, is
+`payload_json.cell_runs` (mcq_layout 27, written_layout 24), when present, is
 the first form of rich cells: a matrix aligned with `cells`, null where the
 plain cell text is enough, otherwise the cell as runs `[{"text":…},{"latex":…}]`
 (the `textRuns` shape a block's text and `content_math` spans make). A cell set
@@ -805,7 +805,7 @@ two, at its row's baseline, without a base beside it, sub- and superscripts in
 one run, or a letter script or mass number no formula covers) and
 `maths` (formulas in the table or its cell blocks, which plain cells read
 flat). A table no layout checked stays partial without reasons. Reading cell
-scripts (mcq_layout 27, written_layout 23) cleared `scripts` from all nine
+scripts (mcq_layout 27, written_layout 24) cleared `scripts` from all nine
 tables that had it in a 14-paper sample; six became complete.
 
 **Answer spaces and response formats.** Format `response`, one per answer space:

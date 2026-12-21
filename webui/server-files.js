@@ -126,6 +126,25 @@ class LazyServerFile {
   }
   async text() { return new TextDecoder().decode(await this.arrayBuffer()); }
 }
+// The native helper accepts only a length-delimited page stream, not SQL.
+// Big-endian u64 size + u32 range count, then (u64 offset, u32 length, bytes).
+export function databasePatch(native, size, ranges, chunks) {
+  if (native) {
+    function frame(value, count) {
+      const view = new DataView(new ArrayBuffer(12));
+      view.setBigUint64(0, BigInt(value));
+      view.setUint32(8, count);
+      return view;
+    }
+    return new Blob([frame(size, ranges.length), ...ranges.flatMap(([offset, length], i) =>
+      [frame(offset, length), chunks[i]])]);
+  }
+  const metadata = new TextEncoder().encode(JSON.stringify({ ranges, size }));
+  const prefix = new DataView(new ArrayBuffer(4));
+  prefix.setUint32(0, metadata.length);
+  return new Blob([prefix, metadata, ...chunks]);
+}
+
 class ServerHandle {
   constructor(path, kind, namespace, name, meta) { this.path=path; this.kind=kind; this.namespace=namespace; this.name=name ?? path.split('/').pop(); this.meta=meta; }
   async queryPermission() { return this.namespace === namespace ? 'granted' : 'denied'; }
@@ -166,9 +185,11 @@ class ServerHandle {
   async getFile() { return (await this.snapshot()).file; }
   // Discovery only: a listed file without its bytes (falls back to reading it).
   async lazyFile() { this.check(); return this.meta ? new LazyServerFile(this, this.meta.size, this.meta.modified) : this.getFile(); }
-  async createWritable({ keepExistingData=false }={}) {
+  async createWritable({ keepExistingData=false, baseline }={}) {
     const handle=this;
     const snapshot=await this.snapshot();
+    if (baseline && this.name === "bank.sqlite" && snapshot.file !== baseline)
+      throw new DOMException("The library changed before publication.", "LibraryChanged");
     if (keepExistingData) {
       const ranges = [], chunks = [];
       let size = snapshot.file.size, closed = false;
@@ -182,10 +203,10 @@ class ServerHandle {
         async close() {
           if (closed) throw new Error('Writer closed.');
           closed = true;
-          const metadata = new TextEncoder().encode(JSON.stringify({ ranges,size }));
-          const prefix = new DataView(new ArrayBuffer(4));
-          prefix.setUint32(0,metadata.length);
-          const response = await request('file',handle.path,{method:'PUT',headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':'1'},body:new Blob([prefix,metadata,...chunks])});
+          const native = globalThis.PEEP_WORKER?.nativeSQLite && handle.name === "bank.sqlite";
+          const response = await request('file',handle.path,{method:'PUT',
+            headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':native ? 'sqlite-v1' : '1'},
+            body:databasePatch(native, size, ranges, chunks)});
           handle.cached = null;
           const timing = response.headers.get("Server-Timing");
           if (timing) detail({ server: timing.replaceAll(";dur=", "=") });

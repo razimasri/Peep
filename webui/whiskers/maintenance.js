@@ -129,8 +129,12 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
   for (const doc of rows(db, `SELECT d.id,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
       WHERE d.kind='mark_scheme' AND f.media_type='application/pdf' ORDER BY d.id`)) {
-    const [run] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
-    if (!run || run.importer_name !== SCHEME_IMPORTER) continue;
+    const [latest] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
+    // A Cambridge scheme saved as a source with nothing read (levels-only
+    // schemes before levels were linked: 8670 P4) is read once like a stale one.
+    const sourceOnly = !latest && rows(db, "SELECT 1 FROM document_identity WHERE document_id=? AND awarding_body='Cambridge'", [doc.id]).length > 0;
+    if (!sourceOnly && (!latest || latest.importer_name !== SCHEME_IMPORTER)) continue;
+    const run = latest ?? { id: null, components_json: null, configuration_json: "{}" };
     const config = JSON.parse(run.configuration_json || "{}");
     const route = config.resolved_path ?? "cambridge/scheme";
     if (route !== "cambridge/scheme" && route !== "ib/scheme") continue;
@@ -142,7 +146,7 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
     if (!manual && run.components_json === current && config.evidence_provider === evidence && !glyphChanges.length) continue;
     // Newer engine code than this planner (see scan) is not out of date.
     if (!manual && Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0))) continue;
-    const reviewed = rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (
+    const reviewed = run.id != null && rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (
         EXISTS (SELECT 1 FROM mark_scheme_alignment a WHERE a.scheme_id=ms.id) OR
         EXISTS (SELECT 1 FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
           WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')) LIMIT 1`, [run.id]).length;

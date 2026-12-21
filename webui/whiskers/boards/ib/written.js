@@ -43,8 +43,9 @@ const furniture =
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
 // possibly with the unit printed after them: "�…�µm" (Biology P1B TZ1 SL M25
-// 2(a)).
-const unmappedLeader = /^(?:\ufffd\s*){5,}([^\ufffd\[]{0,12})$/;
+// 2(a)), or after a part label or a prompt: "(a)  �…" (Mandarin ab initio
+// listening M25 6), "Justification :  �…" (French B P2).
+const unmappedLeader = /^(\([a-z]\)\s*|[^\ufffd]{1,24}?\s*:\s*)?(?:\ufffd\s*){5,}([^\ufffd\[]{0,12})$/;
 
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
@@ -147,6 +148,51 @@ const rewrite = (line, text) => ({
 //  - A page that asks not to be written on is dropped.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
+// A listening paper heads each recording with a word and a letter at the text
+// edge: "Texte B", "Tekst B", "본문 B". Right-to-left papers set it at the right
+// edge with its characters reversed: "«ب» صنلا" is "النص «ب»".
+function textHeading(line, text, shift, width, lines) {
+  // It stands alone on its row ("Source A" has its caption beside it).
+  const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2;
+  // A heading printed twice over itself (Chinese B listening) is still alone.
+  if (Object.values(lines).some((other) => other !== line && clean(other.text) && clean(other.text) !== text &&
+    Math.abs(middle(other) - middle(line)) < 4)) return null;
+  // "Текст Б", "文本A", "पाठांश क".
+  if (Math.abs(line.bbox[0] - textEdge - shift) < 2 &&
+    /^(?:\S{2,12}\s+|[\p{Script=Han}\p{Script=Hangul}]{1,4})(?:\p{Lu}|[\u0915-\u0939])$/u.test(text)) return text;
+  if (width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^(?:«\S»|['’]\S)\s+\S{2,8}$/u.test(text))
+    return [...text].reverse().join("").replace(/[«»]/g, (mark) => (mark === "«" ? "»" : "«"));
+  return null;
+}
+// Chinese set with pinyin over each character comes one character a line
+// (Mandarin ab initio M25: "选", "出", "五"…). Characters touching on one row
+// are one line again.
+// The first may carry the question number: "13 公" + "寓的居民…".
+const hanEnd = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef…]$/u, hanStart = /^[\p{Script=Han}\u3000-\u303f\uff00-\uffef…]/u;
+function joinCharacters(kept) {
+  const pieces = kept.filter(([, line]) => hanEnd.test(clean(line.text)) || hanStart.test(clean(line.text)))
+    .sort(([, a], [, b]) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  const gone = new Set();
+  for (let index = 0; index < pieces.length; index++) {
+    const [, first] = pieces[index];
+    if (gone.has(first)) continue;
+    let line = first;
+    for (const [, next] of pieces.slice(index + 1)) {
+      if (gone.has(next) || Math.abs(next.bbox[1] - line.bbox[1]) > 1.5 || Math.abs(next.bbox[3] - line.bbox[3]) > 1.5) continue;
+      if (next.bbox[0] < line.bbox[2] - 1 || next.bbox[0] > line.bbox[2] + 5 ||
+        !hanEnd.test(clean(line.text)) || !hanStart.test(clean(next.text))) continue;
+      line = { ...line, text: clean(line.text) + clean(next.text), spans: [...line.spans, ...next.spans],
+        bbox: [line.bbox[0], Math.min(line.bbox[1], next.bbox[1]), next.bbox[2], Math.max(line.bbox[3], next.bbox[3])] };
+      gone.add(next);
+    }
+    if (line !== first) pieces[index][1] = line;
+  }
+  for (let index = kept.length - 1; index >= 0; index--) {
+    const piece = pieces.find(([key]) => key === kept[index][0]);
+    if (gone.has(kept[index][1])) kept.splice(index, 1);
+    else if (piece) kept[index] = piece;
+  }
+}
 export function pageLines(lines, shift = 0, width = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
@@ -179,13 +225,34 @@ export function pageLines(lines, shift = 0, width = null) {
     if (alone) dots.add(key);
     else opened.add(key);
   }
+  // An option's letter lies inside its text's box, which opens with the
+  // letter's full stop: "أ" over ".عشرة أشهر.". Read as "أ. عشرة أشهر.".
+  const options = new Map();
+  for (const [key, letter] of width ? Object.entries(lines) : []) {
+    if (!/^[\p{Script=Arabic}\p{Script=Hebrew}]$/u.test(clean(letter.text))) continue;
+    const option = Object.entries(lines).find(([other, line]) => other !== key &&
+      Math.abs(middle(line) - middle(letter)) < 4 && line.bbox[0] < letter.bbox[0] && line.bbox[2] > letter.bbox[2] &&
+      clean(line.text).length > 1);
+    if (!option || options.has(option[0])) continue;
+    options.set(option[0], clean(letter.text) + ". " + clean(option[1].text).replace(/^\.\s*/, ""));
+    dots.add(key);
+  }
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
     if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
+    if (options.has(key)) return [[key, rewrite(line, options.get(key))]];
+    // هـ is tabbed to its text, reversed: ".ـه\tيتمنى…".
+    const tabbed = width && /^\.([\p{Script=Arabic}\p{Script=Hebrew}\u0640]{1,2})\t\s*(\S.*)$/u.exec(text);
+    if (tabbed) return [[key, rewrite(line, [...tabbed[1]].reverse().join("") + ". " + tabbed[2])]];
+    // A gap label reads mirrored: "] – 1 – [".
+    const mirroredGap = width && /^\]\s*[–-]\s*(\d{1,2})\s*[–-]\s*\[$/.exec(text);
+    if (mirroredGap) return [[key, rewrite(line, "[ – " + mirroredGap[1] + " – ]")]];
     if (leading.has(key) || opened.has(key)) return [[key, rewrite(line, text.slice(1).trim())]];
     // A mark there reads mirrored: "]5[" is [5].
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
+    const heading = textHeading(line, text, shift, width, lines);
+    if (heading) return [[key, { ...rewrite(line, heading), textHeading: heading }]];
     if (mirrored.has(key)) {
       const placed = rewrite(line, mirrored.get(key));
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
@@ -211,12 +278,13 @@ export function pageLines(lines, shift = 0, width = null) {
     const marker = footnoteMarker(line);
     if (marker) return [[key, rewrite(line, marker)]];
     const leader = unmappedLeader.exec(text);
-    if (leader) return [[key, rewrite(line, ".".repeat(20) + (leader[1].trim() ? " " + leader[1].trim() : ""))]];
+    if (leader) return [[key, rewrite(line, (leader[1] ? leader[1].trim() + " " : "") + ".".repeat(20) + (leader[2].trim() ? " " + leader[2].trim() : ""))]];
     // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
     const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
     if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];
     return [[key, trimControls(line)]];
   });
+  joinCharacters(kept);
   const body = kept.filter(([, line]) => line.bbox[1] >= 48 && line.bbox[1] < 788 && clean(line.text));
   const answerOnly = body.length > 0 && body.every(([, line]) => /^(?:[.\u2026]\s*){5,}$/.test(clean(line.text)));
   return Object.fromEntries(answerOnly ? kept.filter(([, line]) => !body.some(([, other]) => other === line)) : kept);

@@ -2559,7 +2559,7 @@ Only explicit human review approves a snapshot.
 
 ### Table cell glyphs without a box dropped from the detector text
 
-- **Status:** fixed (mcq_layout 26 → 27, written_layout 22 → 23)
+- **Status:** fixed (mcq_layout 26 → 27, written_layout 23 → 24)
 - **Category and first failing stage:** tables; `tableInputs` in `tables.js`
 - **Source:** 0654_m24_qp_42 Q2(a) p6 ("obse va i s" for "observations",
   "vi enty" for "violently"); 0625_s25_qp_42 Q10(a) p19 ("am t" for
