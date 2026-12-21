@@ -22,6 +22,7 @@ target=$(git rev-parse FETCH_HEAD)
 before=$(git rev-parse HEAD)
 if git merge-base --is-ancestor "$target" HEAD; then
   if [[ ${1:-} == --restart ]]; then
+    bash tools/hosted/build-writer.sh >/dev/null
     echo 'Hosted already includes main. Restarting.'
     exec node tools/hosted/redeploy.mjs HEAD
   fi
@@ -36,6 +37,8 @@ if ! git -C "$stage" -c user.name="Peep Hosted" -c user.email="hosted@localhost"
   exit 1
 fi
 next=$(git -C "$stage" rev-parse HEAD)
+# Build before pausing, so a missing compiler or download never stops imports.
+bash "$stage/tools/hosted/build-writer.sh" >/dev/null
 while IFS= read -r -d '' file; do
   case "$file" in
     *.js|*.mjs) node --input-type=module --check < "$stage/$file" ;;
