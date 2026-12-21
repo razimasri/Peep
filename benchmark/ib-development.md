@@ -667,3 +667,49 @@ recognised as leaders and read as text. **Fix** (`ib_written_layout` 11 → 12):
 leader may end with up to 12 characters (not "[" or "�"), kept after the dots; the shared
 layout reads the line as answer space and the unit. The paper now has no "�" in its
 extraction; lines of leaders alone read as before.
+
+## Session 16: 21 December 2026, papers without marks
+
+A census of every May 2025 question paper in Studies in language and literature, Language
+acquisition, Individuals and societies, Experimental sciences and Mathematics (583 files,
+translations included) through the CLI `extract`, counting leaf questions without a mark.
+
+**Fix: tasks and two texts** (`ib_written_layout` 12 → 13).
+- "Section A: complete one task. Each task is worth [15 marks]." reads like "Each question
+  is worth": every ab initio Paper 1 (English, French, German, Spanish: 6 tasks, 15 each).
+- A cover that sets every text, "Write a guided analysis of text 1." and "… text 2.", shares
+  the paper's maximum between them: Language A HL Paper 1 (English, both courses, all zones)
+  20 and 20 of [40 marks].
+
+**Fix: reading comprehension booklets** (`ib_metadata` 8 → 9). Language B and ab initio
+Paper 2 print "Paper 2 – Reading comprehension" on both booklets, so all 48 question
+booklets had no document type. The cover's instruction heading names them ("Question and
+answer booklet – Instructions to candidates" or "Text booklet – …"), and a filename
+descriptor ending "question booklet" is a question paper. 43 now extract; Latin-script
+booklets total their printed 40 (Spanish B TZ2 SL 37 of 40 read).
+
+**Fix: History Paper 3 regions** (`ib_metadata` 8 → 9). "Paper 3 – history of Europe" (and
+of the Americas, of Africa and the Middle East, of Asia and Oceania) is a question paper, on
+the cover and in the filename. All 12 English papers extract: 36 questions of 15 marks.
+
+**Fix: footnote figures** (`ib_written_layout` 13 → 14). Sources number their footnotes with
+a raised figure at the margin (8 pt before 15 pt text), read as "1 the United Nations
+Security Council: …" and taken for question 1. Global politics P1 (all zones) had its four
+questions merged into "4" with the paper's 25 marks; it now reads 3, 4, 8 and 10. A figure
+under 70% of the next span's height opening a line reads as a superscript ("¹ …"). The same
+footnotes had added spurious questions to Language A Paper 1 in some zones (English A
+Literature P1 TZ2: 4 questions and 80 marks, now 2 and 40), Latin and Classical Greek Paper 1
+(Classical Greek P1 HL: questions 1–3 and 4–6 of 30, 4 and 6 per option, 40 each).
+
+No other paper in the census changed. Multiple-choice papers carry no marks on the question
+side (as Cambridge's do); the key gives them.
+
+**Remaining without marks or questions.**
+- Right-to-left papers (Arabic, Hebrew, Persian, Urdu A P2 and B P1/listening): "No written
+  questions found". English ab initio and Portuguese B listening likewise: their numbers
+  ("1.\t" at 50 pt) are cells of a tick-box table ("With whom does the speaker… Family /
+  Friends / Both"), not at the margin.
+- Chinese, Japanese and Mandarin reading booklets read too few questions (Chinese B P2 TZ1
+  HL: 9 questions, 13 marks of 40).
+- History P3 markschemes route to the text reader but find no labelled answers.
+- Case studies and pre-released statements stay without a type (resources).
