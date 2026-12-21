@@ -7,7 +7,7 @@ export const components = Object.freeze({
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
   // (the filled "→" of 0654_m25_qp_22) needs no bump.
   glyphs: { version: 13, dependencies: [] },
-  page_text: { version: 9, dependencies: ["glyphs"] },
+  page_text: { version: 10, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

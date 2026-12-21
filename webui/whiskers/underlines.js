@@ -70,13 +70,27 @@ function underlined(rule, raw) {
   return null;
 }
 
+// A rule whose end meets another drawn rule (a cell border, a continuing
+// rule) is ruling, such as a table's bottom edge under its last cell's text,
+// not an underline: an underline ends in open space.
+function joined(rule, path, paths) {
+  const ends = [rule.x0, rule.x1];
+  return paths.some((other) => {
+    if (other === path || other.paint === "endPath" || !other.bbox) return false;
+    const [x0, y0, x1, y1] = other.bbox;
+    if (Math.min(x1 - x0, y1 - y0) > 1.5) return false;
+    return y0 - 1 <= rule.y && rule.y <= y1 + 1 &&
+      ends.some((x) => x0 - 1 <= x && x <= x1 + 1);
+  });
+}
+
 export function readUnderlines(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
   const read = new Set();
   for (const path of evidence.paths) {
     const found = rules(path);
-    if (!found?.length) continue;
+    if (!found?.length || found.some((rule) => joined(rule, path, evidence.paths))) continue;
     const marks = found.map((rule) => underlined(rule, raw));
     // A path is an underline only when every rule in it underlines text.
     if (marks.some((covered) => !covered)) continue;

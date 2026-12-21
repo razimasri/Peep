@@ -1133,6 +1133,35 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   counts/min), 0654_s19_qp_43 Q3(b) and 0654_s23_qp_42 Q3(b) keep identical
   complete charts. 8780 MCQ papers (w12 Q4, Q10, w13 Q27) not available locally, not rechecked.
 
+
+### Table border read as an underline
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** page evidence (underlines); tables
+- **Source:** Cambridge 0654_w18_qp_13 Q34 (debugger report: combine 14
+  blocks)
+- **Symptom:** A ruled three-column choice table ("principal focus", "size of
+  image") came out with two columns; "size of image" and its four cells stayed
+  loose. The last cell's bottom border is its own thin filled bar under
+  "smaller than object", which `readUnderlines` took as an underline and
+  removed from the paths, so the table finder could not close the third body
+  cell (`cell_boxes` row `[c0, c1, null]`) and `choiceTable` took two columns.
+- **General rule:** a horizontal rule whose end meets another drawn rule (a
+  cell border or a continuing rule) is ruling, not an underline: an underline
+  ends in open space (`joined` in `underlines.js`).
+- **Related:** narrows "Drawn underlines read as a figure" (not reversed).
+- **Result:** Q34 is one 3 × 5 choice table with its header row; the false
+  underline on "smaller than object" is gone.
+- **Scope checked:** CLI before/after on 13 MCQ papers (0654_w18_qp_12/13,
+  0654_m23_qp_22, 0625_s24_qp_22/23, 0653_m23_qp_12, 8780_w11/w12/w13_qp_1,
+  0654_m25_qp_22, 0625_w18_qp_13, 0625_s19_qp_23, 0654_s19_qp_12): only
+  w18_qp_13 Q34 changed. 19 written and IB papers (0580, 0625, 0654, 0478
+  sets; IB BIOLO HP2 TZ3, COMSC SP2 TZ3): output identical. Logged blocks:
+  only the IB cover "Candidate session number" box bottoms (BIOLO, CHEMI
+  HP1B page 2), false underlines removed.
+- **Not verified:** real underlines on written papers; the real-underline case
+  was only exercised on 8780_w13 Q27.
+- **Change:** `underlines.js`; page_text 9 → 10.
 ### Reaction scheme with drawn arrows and conditions
 
 - **Status:** fixed, awaiting review
