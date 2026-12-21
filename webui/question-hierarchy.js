@@ -1,6 +1,6 @@
 ﻿// Dimensions are projections of stored placements. A question can contribute
 // multiple complete placements (for example, papers listed in two syllabuses).
-import { paperKey, sessionLabel } from "./ui.js";
+import { paperKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const byLabel = (a, b) => collator.compare(a.label, b.label);
@@ -20,7 +20,7 @@ const dimensions = {
   },
   syllabus: {
     title: "Syllabus", value: ({ paper }) => paper[1],
-    label: (code, placement) => [code, placement.title].filter(Boolean).join(" · "),
+    label: (code, placement) => syllabusLabel(placement.paper[0], code, placement.title),
   },
   year: { title: "Year", value: ({ paper }) => paper[2], sort: (a, b) => byLabel(b, a) },
   session: { title: "Session", value: ({ paper }) => paper[3], label: (code, { paper }) => sessionLabel(paper[0], code) },

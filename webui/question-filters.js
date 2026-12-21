@@ -3,7 +3,7 @@
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
-import { paperKey, seriesKey, sessionLabel } from "./ui.js";
+import { paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 // Linked study aids, decided from documents as the materials panel does.
 export const LINKS = { scheme: 1, report: 2 };
@@ -31,7 +31,7 @@ const versions = { current: "Current", outdated: "Outdated", provenance: "Unknow
 export const FILTERS = [
   { id: "board", name: "Exam board", group: "Paper", ...identity(0, (board) => board ?? "Unknown board") },
   { id: "syllabus", name: "Syllabus", group: "Paper",
-    ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : [code, entry?.title].filter(Boolean).join(" · ")) },
+    ...identity(1, (code, entry) => code == null ? "Unknown syllabus" : syllabusLabel(entry?.paper[0], code, entry?.title)) },
   { id: "year", name: "Year", group: "Paper", identity: 2, kind: "range", value: (entry) => entry.paper[2] ?? null },
   { id: "session", name: "Session", group: "Paper", ...identity(3, (code, entry) => code == null ? "Unknown session" : sessionLabel(entry?.paper[0], code)) },
   { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },

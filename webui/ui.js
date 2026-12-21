@@ -2,6 +2,7 @@ import { tick } from "./busy.js";
 import { developerMode } from "./development-engine.js";
 import { versions } from "./whiskers/versions.js";
 import { icon, icons } from "./icons.js";
+import { subjects } from "./whiskers/ib-identification.js";
 
 export const documentTypes = {
   question_paper: "Question paper",
@@ -28,10 +29,19 @@ const names = {
 
 export const sessionLabel = (board, code) => Object.hasOwn(names[board] ?? {}, code) ? names[board][code] : code;
 
-export function paperLabel(identity) {
+// IB subject codes (BIOLO, CHEMI) are stored identity only: the interface
+// shows the subject's name. Other boards show their code, then the title.
+const ibNames = Object.fromEntries(Object.entries(subjects).map(([name, code]) => [code, name[0].toUpperCase() + name.slice(1)]));
+export function syllabusLabel(board, code, title) {
+  if (board !== "IB") return [code, title].filter(Boolean).join(" · ");
+  return title || ibNames[code] || code;
+}
+
+export function paperLabel(identity, title) {
   if (!identity) return "";
   const [board, syllabus, year, series, component, variant] = identity;
-  const code = [syllabus, [component, variant].filter(Boolean).join("")].filter(Boolean).join("/");
+  const code = board === "IB" ? [syllabus && syllabusLabel(board, syllabus, title), component, variant].filter(Boolean).join(" ")
+    : [syllabus, [component, variant].filter(Boolean).join("")].filter(Boolean).join("/");
   return [code, sessionLabel(board, series), year].filter(Boolean).join(" · ");
 }
 

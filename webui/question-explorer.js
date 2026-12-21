@@ -217,7 +217,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   function drawResult(question, index) {
     const compact = state.density === "compact";
     const row = element("div", "", compact ? "question-result question-result-compact" : "question-result");
-    const reference = question.name || paperLabel(question.entries[0]?.paper) || "Unclassified";
+    const reference = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     row.id = "question-result-" + index;
     row.dataset.questionKey = question.key;
     row.draggable = planning && question.revision != null;

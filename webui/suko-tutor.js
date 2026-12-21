@@ -33,7 +33,7 @@ const contexts = new WeakMap();
 function contextOf(shown) {
   if (!contexts.has(shown)) {
     try {
-      const papers = shown.question.entries.map(({ paper }) => paperLabel(paper));
+      const papers = shown.question.entries.map(({ paper, title }) => paperLabel(paper, title));
       const envelope = serialiseQuestion({ ...shown, papers });
       const answers = envelope.mark_scheme ?? [];
       const figures = envelope.unrepresented.length;

@@ -120,7 +120,7 @@ function rebuildBank() {
     const text = question.text.replace(/\s+/g, " ").trim();
     question.snippet = text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
     question.search = [question.name, `Question ${question.label}`, question.section?.title ?? "", text,
-      ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper)].filter(Boolean).join(" "))]
+      ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
   linkStudyAids(questions, documents);
@@ -1215,7 +1215,7 @@ $("question-copy-llm").addEventListener("click", async () => {
   if (!shown?.detail?.parts?.length) return;
   const control = $("question-copy-llm");
   const envelope = serialiseQuestion({ ...shown,
-    papers: shown.question.entries.map(({ paper }) => paperLabel(paper)) });
+    papers: shown.question.entries.map(({ paper, title }) => paperLabel(paper, title)) });
   try {
     await navigator.clipboard.writeText(JSON.stringify(envelope, null, 2));
     control.textContent = "Copied";
@@ -1570,7 +1570,7 @@ async function renderPreview(question) {
   if (selected !== question.key) $("question-preview").scrollTop = 0;
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
-  $("question-paper").textContent = question.entries.map(({paper}) => paperLabel(paper)).join(" / ") || question.name;
+  $("question-paper").textContent = question.entries.map(({ paper, title }) => paperLabel(paper, title)).join(" / ") || question.name;
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",

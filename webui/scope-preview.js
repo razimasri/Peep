@@ -1,5 +1,5 @@
 import { originalSnapshot } from "./bank-files.js";
-import { element, paperLabel, documentTypes } from "./ui.js";
+import { element, paperLabel, syllabusLabel, documentTypes } from "./ui.js";
 import { paperScope } from "./question-hierarchy.js";
 import { isIbLicencePage } from "./whiskers/ib-identification.js";
 
@@ -54,7 +54,7 @@ export function renderScopePreview(target, bank, path, ordinals, questions, sour
   const syllabus = path.at(-1)?.dimension === "syllabus";
   const paper = !syllabus && fields.component != null && papers.size === 1 ? [...papers.values()][0] : null;
   const count = (n, noun) => n.toLocaleString() + " " + noun + (n === 1 ? "" : "s");
-  const title = paper ? paperLabel(entries[0]?.paper) || paper.name : path.at(-1)?.label || bank.name;
+  const title = paper ? paperLabel(entries[0]?.paper, entries[0]?.title) || paper.name : path.at(-1)?.label || bank.name;
   const summary = [count(ordinals.length, "question"), count(papers.size, "paper")];
   if (paper?.paperMarks) summary.push(count(paper.paperMarks, "mark"));
   target.replaceChildren(element("h2", title), element("p", summary.join(" · "), "muted"));
@@ -103,7 +103,7 @@ export function renderScopePreview(target, bank, path, ordinals, questions, sour
   } else {
     const groups = new Map();
     for (const entry of entries) {
-      const label = fields.syllabus ? paperLabel(entry.paper) : [entry.paper[1], entry.title].filter(Boolean).join(" · ");
+      const label = fields.syllabus ? paperLabel(entry.paper, entry.title) : syllabusLabel(entry.paper[0], entry.paper[1], entry.title);
       if (label) groups.set(label, (groups.get(label) ?? 0) + 1);
     }
     if (syllabus) target.append(element("p", "No syllabus document is linked. Papers in this library:", "muted"));
