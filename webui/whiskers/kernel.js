@@ -441,7 +441,9 @@ export async function reconstructDocument(
             if (["graph", "figure"].includes(block.kind)) {
               const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
                 { symbolLabels: Boolean(board?.symbolLabels) });
-              if (chart) block.chart = chart;
+              // Two graphs in one figure: a chart each (block.charts, in order).
+              if (Array.isArray(chart)) [block.chart] = block.charts = chart;
+              else if (chart) block.chart = chart;
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {
                 const flow = mcqFlow(block, number, blocks, text, drawings.paths, page.evidence.images);

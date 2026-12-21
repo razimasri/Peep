@@ -30,6 +30,9 @@ export const components = Object.freeze({
   // gets Unicode scripts ("4.87 × 10²⁴", "C₂H₄", "⁷⁹Br") and `cell_runs` holds
   // the formulas (\ce, \pu, powers of ten, R_{\text{f}}); `scripts` stays
   // only for cells whose scripts could not all be placed with certainty.
+  // mcq_layout 27 also: an axis's tick (a short straight stroke standing on a
+  // straight line at least 30 pt long) is no mark of a dot-and-cross diagram,
+  // so tick labels either side of one stay the graph's.
   mcq_layout: { version: 27, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
@@ -100,6 +103,9 @@ export const components = Object.freeze({
   // v15: written_chart 12 (an x axis crossing at mid-height); a gridline of a
   // full grid confirms a tick label with no mark.
   //      also chart_series 10 (a Black separation's tint is ink) and flow_graph 5.
+  //      also two graphs in one figure, apart, each with its own axes
+  //      (chart-axes.js chartRegions): a chart each, both or neither; and
+  //      written_chart 12's runs of tick labels placed at their tick marks.
   mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
@@ -119,6 +125,9 @@ export const components = Object.freeze({
   // v12: an x axis crossing the plot at mid-height, among gridlines as heavy
   // as the axes: the level line through the "0" beside the y axis; the axis
   // stands in for the gridline it replaces when reading grid spacing.
+  // Also v12: an x scale whose separate labels do not fit alone may take runs
+  // of tick labels set as one label ("0.5 1"), each number placed at the one
+  // tick mark under its share of the run.
   written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one

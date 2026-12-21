@@ -100,7 +100,9 @@ function addNativeObjects(database, document, page, blocks, stored) {
   // A chart's tick labels and captions are linked to its axes, and a flow
   // graph's labels to its nodes and edges, not left as
   // plain figure labels.
-  const charted = new Set(blocks.flatMap((block) => [...(block.chart?.links ?? []), ...(block.flow?.links ?? [])]
+  // A figure printing two graphs has a chart for each (block.charts).
+  const chartsOf = (block) => block.charts ?? (block.chart ? [block.chart] : []);
+  const charted = new Set(blocks.flatMap((block) => [...chartsOf(block).flatMap((chart) => chart.links), ...(block.flow?.links ?? [])]
     .map((link) => link.block)));
   for (const block of blocks) {
     // Typed dot leaders carry no shape: they are a line.
@@ -119,15 +121,15 @@ function addNativeObjects(database, document, page, blocks, stored) {
         ...(reasons.length ? { unrepresented: [{ key: "table", reasons }] } : {}),
       }, [], { completeness });
     }
-    if (block.chart)
-      object(block, "chart", block.chart.value, block.chart.links, {
-        completeness: block.chart.completeness,
-        plot: block.chart.value.layout.plot,
-        series: block.chart.series_regions,
+    for (const chart of chartsOf(block))
+      object(block, "chart", chart.value, chart.links, {
+        completeness: chart.completeness,
+        plot: chart.value.layout.plot,
+        series: chart.series_regions,
         evidence: {
-          paints: block.chart.paints,
-          fit_pt: block.chart.fit_pt,
-          ...(block.chart.series_paints ? { series_paints: block.chart.series_paints } : {}),
+          paints: chart.paints,
+          fit_pt: chart.fit_pt,
+          ...(chart.series_paints ? { series_paints: chart.series_paints } : {}),
         },
       });
     if (block.flow)
