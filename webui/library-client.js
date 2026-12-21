@@ -3,7 +3,9 @@ export class LibraryClient {
   constructor() {
     this.sequence = 0;
     this.pending = new Map();
-    this.worker = new Worker(new URL("./library-worker.js", import.meta.url), { type: "module" });
+    const url = new URL("./library-worker.js", import.meta.url);
+    if (globalThis.PEEP_WORKER?.nativeSQLite) url.searchParams.set("nativeCommit", "1");
+    this.worker = new Worker(url, { type: "module" });
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
       if (data.progress) { pending?.progress?.(data.progress); return; }

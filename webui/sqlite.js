@@ -8,7 +8,8 @@ const BLOCK = 65536;
 const AHEAD = 64;
 
 class PagedFile {
-  constructor({ size, read }, cacheBytes) {
+  constructor({ size, read, nativeCommit }, cacheBytes) {
+    this.nativeCommit = nativeCommit;
     this.readSource = read;
     this.sourceSize = this.baseSize = this.size = size;
     this.limit = Math.max(AHEAD * 2, Math.ceil(cacheBytes / BLOCK));
@@ -81,6 +82,12 @@ class PagedFile {
     this.baseSize = Math.min(this.baseSize, size);
     this.size = size;
   }
+  // Several private commits (e.g. extraction, activation and listing) become
+  // ONE native commit. SQLite advances the original disk counter exactly once.
+  nextCounter() {
+    const first = this.block(0);
+    return (new DataView(first.buffer, first.byteOffset).getUint32(24) + 1) >>> 0;
+  }
   // Changed ranges in file order, with neighbouring pages joined.
   changes() {
     const offsets = [...this.pages.keys()].sort((a, b) => a - b);
@@ -92,6 +99,13 @@ class PagedFile {
       for (let j = i; j < end; j++) bytes.set(this.pages.get(offsets[j]), (j - i) * this.pageSize);
       ranges.push({ offset: offsets[i], bytes });
       i = end;
+    }
+    if (this.nativeCommit && ranges.length) {
+      if (ranges[0].offset !== 0) throw new Error("Missing database header in prepared changes.");
+      const header = new DataView(ranges[0].bytes.buffer);
+      const next = this.nextCounter();
+      header.setUint32(24, next);
+      header.setUint32(92, next);
     }
     return { size: this.size, ranges };
   }
@@ -225,6 +239,9 @@ async function load(wasm) {
       this.file.read(bytes, 24);
       return new DataView(bytes.buffer).getUint32(0);
     }
+    nextChangeCounter() {
+      return this.file?.nativeCommit ? this.file.nextCounter() : (this.changeCounter() + 1) >>> 0;
+    }
     changes() { return this.file.changes(); }
     export() {
       if (!this.file) return sqlite.capi.sqlite3_js_db_export(this.db);
@@ -244,5 +261,7 @@ async function load(wasm) {
 // A File read on demand. Workers only: pages cannot read files synchronously.
 export function fileSource(file) {
   const reader = new FileReaderSync();
-  return { size: file.size, read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length))) };
+  const nativeCommit = file.name === "bank.sqlite" && new URLSearchParams(globalThis.location?.search).has("nativeCommit");
+  return { size: file.size, nativeCommit,
+    read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length))) };
 }

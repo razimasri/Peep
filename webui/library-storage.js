@@ -179,7 +179,7 @@ export async function commitLibrary(bank, baseline, changes, options) {
 
 async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { before, after } = {}) {
   for (let attempt = 0; ; attempt++) {
-    const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true });
+    const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true, baseline });
     try {
       publicationStage = "Staging originals and assets";
       await before?.();

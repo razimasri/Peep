@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 
+const writer = process.env.PEEP_SQLITE_WRITER;
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch.sh');
 const root = await fs.realpath((await fs.readFile(join(config, 'root'), 'utf8')).trim());
@@ -91,6 +92,42 @@ async function pathFor(value, missing = false) {
 }
 const version = s => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
 async function stamp(path) { return version(await fs.stat(path, { bigint:true })); }
+// The helper runs one native SQLite transaction in its own process. No
+// other process in Hosted opens this inode for writing during the transaction.
+function nativeWrite(file, baseline, patch) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(writer, [file, baseline], (error, stdout, stderr) => {
+      if (!error) { resolve(stdout.trim()); return; }
+      console.error("Hosted SQLite:", stderr.trim() || error.code);
+      if (error.code === 2) reject(fail(409, "Library changed before commit.", "LibraryChanged"));
+      else reject(fail(500, "SQLite could not publish the library. Check the Hosted server log."));
+    });
+    child.stdin.on("error", error => {
+      // An early rejection also closes the pipe. The exit code above gives
+      // the reason; a short stream can never pass the helper's framing checks.
+      if (error.code !== "EPIPE") reject(error);
+    });
+    child.stdin.end(patch);
+  });
+}
+
+async function recoverIfNeeded(file) {
+  const journal = await fs.lstat(file + '-journal').catch(e => {
+    if (e.code !== 'ENOENT') throw e;
+  });
+  if (!journal) return;
+  if (!journal.isFile() || journal.nlink !== 1 || (await fs.lstat(file)).nlink !== 1)
+    throw fail(409, "Cannot safely recover this SQLite journal.");
+  for (const suffix of ['-wal','-shm']) {
+    try { await fs.lstat(file + suffix); throw fail(409, "Library is in use."); }
+    catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+  await nativeWrite(file, 'recover');
+  // A cold or externally held journal is still a conflict.
+  try { await fs.lstat(file + '-journal'); throw fail(409, "Close the other SQLite writer and reopen the library."); }
+  catch (e) { if (e.code !== 'ENOENT') throw e; }
+}
+
 async function body(req, limit = 512 * 1024 * 1024) {
   const chunks = []; let size = 0;
   for await (const chunk of req) { size += chunk.length; if (size > limit) throw fail(413, 'File exceeds the 512 MiB transfer limit.'); chunks.push(chunk); }
@@ -149,7 +186,11 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/entries' && req.method === 'GET') {
     const dir = await pathFor(rel);
-    const entries = await fs.readdir(dir, { withFileTypes:true });
+    let entries = await fs.readdir(dir, { withFileTypes:true });
+    if (writer && basename(dir) === 'database' && entries.some(entry => entry.name === 'bank.sqlite-journal')) {
+      await recoverIfNeeded(await pathFor(rel + '/bank.sqlite'));
+      entries = await fs.readdir(dir, { withFileTypes:true });
+    }
     // Files carry size and modification time (as X-Peep-Modified gives it), so discovery need not download them.
     return json(res, await Promise.all(entries.filter(e => !e.isSymbolicLink() && !e.name.startsWith('.peep-write-') && (e.isDirectory() || e.isFile())).map(async e => {
       if (e.isDirectory()) return { name:e.name, kind:'directory' };
@@ -171,6 +212,7 @@ async function api(req, res, url) {
   }
   if (url.pathname === '/api/file' && req.method === 'GET') {
     const file = await pathFor(rel);
+    if (writer && basename(file) === 'bank.sqlite') await recoverIfNeeded(file);
     const h = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const s = await h.stat({ bigint:true });
@@ -197,6 +239,17 @@ async function api(req, res, url) {
     if (basename(file) === 'bank.sqlite') for (const suffix of ['-wal','-journal','-shm']) {
       try { await fs.lstat(file + suffix); throw fail(409, 'Close the library in the other application before saving.'); }
       catch(e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    if (req.headers['x-peep-patch'] === 'sqlite-v1') {
+      // Raw page access belongs only to our isolated importer, never a LAN
+      // viewer. Reject a mismatched request instead of retrying it as a PUT.
+      if (!writer || !req.worker || rel !== [req.worker.path, 'database/bank.sqlite'].filter(Boolean).join('/'))
+        throw fail(403, 'Native publication is restricted to the active importer.');
+      claim(req);
+      const timing = await nativeWrite(file, baseline, data);
+      worker.changed();
+      res.setHeader('Server-Timing', timing);
+      return json(res, {});
     }
     const tmp = join(dirname(file), '.peep-write-' + randomUUID());
     try {
@@ -261,7 +314,12 @@ async function serve(req, res) {
   try {
     const url = new URL(req.url, 'https://localhost');
     if (url.pathname.startsWith('/api/')) {
-      if (req.method === 'GET' || ['/api/heartbeat','/api/report'].includes(url.pathname)) await api(req,res,url);
+      // Raw file streams don't take SQLite locks. Hold our publication
+      // gate through the last byte, including directory-sidecar checks.
+      const name = basename(url.searchParams.get('path') ?? '');
+      const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
+        (url.pathname === '/api/entries' && name === 'database'));
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report'].includes(url.pathname)) await api(req,res,url);
       else await serial(() => api(req,res,url));
       return;
     }
@@ -272,7 +330,7 @@ async function serve(req, res) {
     let data = await fs.readFile(file);
     if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
       .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +
-        JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';</script>')
+        JSON.stringify(req.worker ? { ...req.worker, nativeSQLite: Boolean(writer) } : null).replaceAll('<','\\u003c') + ';</script>')
       .replace(/<p class="hosted-guide">.*?<\/p>/g, '<p class="hosted-guide">Imports run on Ubuntu. Once files are copied, you can close this tab and return to Activity later.</p>'));
     res.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream' }); res.end(req.method === 'HEAD' ? undefined : data);
   } catch(e) {
