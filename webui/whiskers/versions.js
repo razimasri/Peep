@@ -44,7 +44,7 @@ export const components = Object.freeze({
   // v5: flow graphs (flowcharts, food chains and webs, cycles) of MCQ figures
   // that are not charts, read by flow-graph.js, so changes there bump mcq_chart
   // too; partial when ink reaches into the figure from outside it.
-  mcq_chart: { version: 5, dependencies: ["mcq_layout"] },
+  mcq_chart: { version: 6, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -59,7 +59,7 @@ export const components = Object.freeze({
   chart_series: { version: 5, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
-  flow_graph: { version: 3, dependencies: ["written_artwork"] },
+  flow_graph: { version: 4, dependencies: ["written_artwork"] },
   written_artwork: {
     version: 10,
     dependencies: ["written_notation", "figure_capture"],

@@ -185,9 +185,13 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   // Node-like outlines holding no label.
   const blank = outlines.filter((o) => !frames.has(o) && !nodes.some((n) => n.outline === o) &&
     ["rect", "diamond", "parallelogram", "rounded"].includes(o.form));
-  const flowchart = nodes.some((n) => ["diamond", "parallelogram"].includes(n.outline.form));
+  // A diamond is a decision only when its text is a question (owner decision,
+  // 2026-12-21): "IS Count > Limit?" decides; "fermentation" is a process.
+  const asks = (n) => n.outline.form === "diamond" && /\?\s*$/.test(n.labels.map((l) => l.text).join(" ").trim());
+  const flowchart = nodes.some((n) => asks(n) || n.outline.form === "parallelogram");
   for (const node of nodes)
-    node.shape = { diamond: "decision", parallelogram: "io" }[node.outline.form] ??
+    node.shape = asks(node) ? "decision" : node.outline.form === "parallelogram" ? "io" :
+      node.outline.form === "diamond" ? (flowchart ? "process" : "box") :
       (flowchart && node.outline.form === "rect" ? "process" : flowchart && node.outline.form === "rounded" ? "terminator" : "box");
   const shapeDist = (p, node) => (inside(p, node.outline.points) ? 0 : lineDist(p, node.outline.points));
   const atShape = (p) => nodes.filter((n) => shapeDist(p, n) <= TOUCH);

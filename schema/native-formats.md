@@ -1619,6 +1619,12 @@ this list says what is done and what comes next.
 Still open: the exact tint scale and colours, and how annotations, tags and
 scheme mappings follow a re-extraction once their holds are lifted (§7.4).
 
+- **D9. Diamonds decide only when they ask (2026-12-21).** A diamond in a flow
+  graph is a `decision` node only when its text is a question (ends with "?").
+  Otherwise it is a `process` node in a flowchart, or a `box` in a diagram such
+  as 0654_m22_qp_22 Q27 ("fermentation", "process Y"). Only question diamonds
+  and parallelograms make a graph `kind:"flowchart"` (flow_graph 4, mcq_chart 6).
+
 ## 13. Risks
 
 | Risk | Mitigation |
