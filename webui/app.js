@@ -15,6 +15,7 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
+import { nativeTypeTags } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
@@ -997,6 +998,10 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
+    // Developer mode names the native type assigned to each figure, table or
+    // graph, so its assignment can be checked at a glance (not printed or copied).
+    if (developerMode && !context.exam)
+      for (const tag of nativeTypeTags(block)) parent.append(element("p", tag, "native-type-tag"));
     if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
     const pending = !context.exam && nativeView === "native" && !block.table;
@@ -1421,6 +1426,7 @@ $("question-copy-html").addEventListener("click", async () => {
     // Formulas paste as their self-contained SVG. MathJax's hidden MathML copy
     // is hidden only by its stylesheet, which a paste does not carry.
     copy.querySelectorAll("mjx-assistive-mml").forEach(mathml => mathml.remove());
+    copy.querySelectorAll(".native-type-tag").forEach(tag => tag.remove());
     const wrapper = element("article");
     // The printed section heading and its response key belong to the question, so they travel with it.
     const section = $("question-section");
