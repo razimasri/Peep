@@ -1,8 +1,9 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 6;
+export const IB_IDENTIFICATION_REVISION = 7;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
+// Any other subject is identified by its printed name (subjectCode below).
 export const subjects = {
   "biology": "BIOLO",
   "chemistry": "CHEMI",
@@ -13,16 +14,39 @@ export const subjects = {
   "sports, exercise and health science": "SPEXS",
   "mathematics: analysis and approaches": "MATHX",
   "mathematics: applications and interpretation": "MATHY",
+  // Individuals and societies (codes from 2021–2022 markscheme references;
+  // Digital society, first examined in 2024, prints none: its code is from its name).
+  "business management": "BUSMT",
+  "economics": "ECONO",
+  "geography": "GEOGR",
+  "global politics": "GLPOL",
+  "history": "HISTX",
+  "philosophy": "PHILO",
+  "psychology": "PSYCH",
+  "social and cultural anthropology": "SOCAN",
+  "world religions": "WLDRE",
 };
 const levels = {
   "higher level": "H",
   "standard level": "S",
   "higher level and standard level": "B",
+  // Individuals and societies covers (History P1 M24, Business management P1 M25).
+  "higher and standard level": "B",
+  "higher / standard level": "B",
   // Some covers print the level without "level" (Physics HL markscheme, N24).
   "higher": "H",
   "standard": "S",
 };
 const fileLevels = { HL: "H", SL: "S", HLSL: "B" };
+// A subject outside the list gets a code from its printed name, case and
+// punctuation ignored: "Digital society", "Digital Society" → DIGITALSOCIETY.
+export const subjectCode = (name) =>
+  name.normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/g, "");
+// A printed subject name: letters, spaces and ":,'-&()", no digits or box labels.
+const subjectName = (line) =>
+  line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*$/u.test(line) &&
+  !/^(?:Markscheme|Marking notes|Candidate|Instructions)\b/i.test(line) &&
+  !/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(line);
 const fileSubjects = Object.fromEntries(
   Object.entries(subjects).map(([name, code]) => [
     name.replace(/[:,]/g, "").replace(/\s+/g, "_"),
@@ -44,7 +68,7 @@ const component = (level, paper) =>
   level && paper ? level + "P" + paper : null;
 // A recognised level line means the cover was read, so a missing subject is out of scope.
 const readLevel = (text) =>
-  /^\s*(?:Higher|Standard)(?: level)?(?: and standard level)?\s*$/m.test(text);
+  /^\s*(?:Higher|Standard)(?: level)?(?: and standard level| ?\/ ?standard level)?\s*$/im.test(text);
 const zone = (tz) => (tz && tz !== "TZ0" ? tz : null);
 
 // Question papers are distributed with a licence notice before the cover.
@@ -131,6 +155,10 @@ export function parseIbCover(text) {
     const joined = at > 0 && Object.keys(subjects).find((name) =>
       lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
     if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
+    if (!result.syllabus.length && subjectName(lines[at - 1])) {
+      result.syllabus = [subjectCode(lines[at - 1])];
+      result.subject_name = lines[at - 1];
+    }
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
       result.paper = component(level, paper[1].toUpperCase());

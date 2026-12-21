@@ -540,3 +540,20 @@ Eight May 2025 Biology markschemes (P1B and P2, TZ2 and TZ3, HL and SL) were unv
 (`2225 – 6014`, against TZ1's `2225 – 6008M`), so no IB evidence was found. **Fix**
 (`ib_metadata` 5 → 6): the `M` is optional when the cover also has its `Markscheme` line, and
 only an `M` claims the document type. All eight now verify and read their scheme entries.
+
+## Session 11: 21 December 2026, subjects without a list
+
+The owner asked that a subject list no longer gate import. A subject outside the list is now
+identified by the name printed on the line above the level (`ib_metadata` 6 → 7). Its code is
+the name in capitals with spaces and punctuation removed ("Digital society" and "Digital
+Society" → `DIGITALSOCIETY`). The printed name is kept in the metadata as `subject_name` and
+becomes the syllabus title. The nine Individuals and societies subjects joined the list with
+the codes of their 2021–2022 references (from the `ib-essay-schemes` branch), so they never
+get a name code that a later list entry would contradict. A code, once used, should stay.
+
+Sampled (M25): Digital society P1 HL paper and P1 SL, P1 HL, P2 TZ2 markschemes, Business
+management P1 TZ1 paper and P2 TZ1 HL markscheme and Economics P1 TZ1 HL paper and
+markscheme verify. The papers route to `ib/written` and read their parts (Digital society P1
+HL: 29). Their markschemes have no reader yet. Biology and Maths samples are unchanged.
+Three-language covers (Studies in language and literature, Language acquisition: "English A:
+literature – Higher level – Paper 1", "Arabic / Arabe / Árabe B") are not read yet.

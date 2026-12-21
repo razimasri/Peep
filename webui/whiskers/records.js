@@ -485,7 +485,7 @@ export async function projectRecords(
     /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
   );
   const printed = coverSyllabus(model.cover, metadata.syllabus[0]);
-  const syllabus = insert(database, "syllabus", board ? board.syllabus(metadata.syllabus[0]) : {
+  const syllabus = insert(database, "syllabus", board ? board.syllabus(metadata.syllabus[0], metadata.subject_name) : {
     awarding_body: "Cambridge",
     code: metadata.syllabus[0],
     qualification: reference?.qualification ?? printed.qualification ?? "IGCSE",
