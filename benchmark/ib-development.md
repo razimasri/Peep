@@ -501,3 +501,13 @@ marks at 562 pt. The board now moves its edges by half the extra width, through 
 indent and a new per-page `shift` that moves the body's right bound. The paper reads 32 parts
 and 80 marks, all matching its scheme (was "No written questions found"). On A4 pages the shift
 is 0, so other papers and Cambridge are unchanged.
+
+**Fix: "May / 2025"** (IB identification revision 4 → 5). The Physics P1A TZ1 SL M25 scheme
+cover prints its session as "May / 2025", so no session or year was read. A slash between
+month and year is now accepted. The scheme verifies under MuPDF and PDF.js, and its 25 answers
+pair with the paper.
+
+Sample state after session 8: every failure but these is fixed. AI HL P1 M21 16 (the scheme's
+own parts and total disagree), Physics P2 N24 5(b)(i) (no printed total), Design technology P1
+N23 1 (answer drawn as outlines), SEHS P3 N24 13(a) (paper has no parts), and Computer science
+composite awards.

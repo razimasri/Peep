@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 4;
+export const IB_IDENTIFICATION_REVISION = 5;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 export const subjects = {
@@ -148,7 +148,7 @@ export function parseIbCover(text) {
   // dates and document numbers are read with those pieces rejoined.
   const digits = flat.replace(/(\d) (?=\d)/g, "$1");
   const date = digits.match(
-    /\b(?:\d{1,2} )?(April|May|October|November) (20\d{2})\b/,
+    /\b(?:\d{1,2} )?(April|May|October|November)(?: ?\/ ?| )(20\d{2})\b/,
   );
   if (date) {
     result.session = months[date[1].toLowerCase()];
