@@ -568,13 +568,13 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     missing: [],
   };
   // Glyphs left raw, once per font and glyph on the page, and the assignment
-  // keys this page looked up (the text applied, or null when unassigned).
+  // keys this page looked up (the text applied, assigned or shipped, or null).
   const unresolvedGlyphs = new Map(),
     inputs = {};
   for (const fragment of raw.values())
     for (const char of fragment)
       if (char.glyph_key)
-        inputs[char.glyph_key] = char.decoded_by === "assignment" ? char.decoded : null;
+        inputs[char.glyph_key] = ["assignment", "glyph-outline"].includes(char.decoded_by) ? char.decoded : null;
   for (const [char, { id, gid, identity }] of unresolved) {
     const font = evidence.fonts[id]?.name ?? id,
       group = id + ":" + gid;

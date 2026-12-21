@@ -109,7 +109,12 @@ if (
     const result = await runDocument(await readFile(source), basename(source), {
       command,
     });
-    process.stdout.write(JSON.stringify(result) + "\n");
+    // Blocks reference one another (owner, chart and flow links); summarise them.
+    const brief = (key, value) =>
+      (key === "owner" || key === "block") && value && typeof value === "object"
+        ? { kind: value.kind, box: value.box }
+        : value;
+    process.stdout.write(JSON.stringify(result, brief) + "\n");
     if (result.status === "failed") process.exitCode = 1;
   } catch (error) {
     process.stderr.write(error.message + "\n");
