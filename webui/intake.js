@@ -186,11 +186,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // use conservative limits when the browser doesn't report device capacity.
   const cores = navigator.hardwareConcurrency || 4;
   const memory = navigator.deviceMemory || 4;
-  const width = Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memory / 2)));
-  const checkAhead = cores >= 8 ? 2 : 1;
+  const budget = globalThis.PEEP_WORKER?.workers;
+  const checkAhead = budget ? (budget >= 8 ? 2 : 1) : (cores >= 8 ? 2 : 1);
+  const width = budget ? Math.max(1, budget - checkAhead)
+    : Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memory / 2)));
   const extractors = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
   const preparing = new Set();
-  const checkClients = Array.from({ length: width }, () => new ExtractionClient(() => {
+  const checkClients = Array.from({ length: budget || width }, () => new ExtractionClient(() => {
     if (checking && !completed) reportCheck(checkMessage());
   }));
   function checkMessage() {
@@ -617,7 +619,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
             streaming = true;
             importRequested = false;
             // One bounded read ahead, including discovery. Always join on cancellation.
-            const ahead = finished ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
+            const ahead = finished || budget === 1 ? null : checkChunk(offset).then(end => ({ end }), error => ({ error }));
             await startImport({ incremental: true, finalChunk: finished });
             for (const item of ready) if (!item.attempted) deferred.push(item);
             setWorking("review");
@@ -629,7 +631,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           }
         }
         if (finished) break;
-        if (!streaming) chunk = checkChunk(offset);
+        if (!streaming || budget === 1) chunk = checkChunk(offset);
       }
       if (interrupted) {
         if (streaming) review = deferred;
