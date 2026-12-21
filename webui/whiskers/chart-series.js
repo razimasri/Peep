@@ -319,17 +319,21 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     // square, keeping the fill's paint. Squares of different fills are
     // different series.
     // Triangles (chart_series 7) likewise: a closed outline of three corners,
-    // apex up over a level base, apex over the middle; centred on its box.
+    // apex up over a level base, apex over the middle. The same shape printed
+    // again over itself (centre within 0.5 pt, same paint kind) is one marker.
     const shape = barOutline(path) ? (Math.abs(w - h) <= 0.15 * size ? "square" : null) : upTriangle(path, parts) ? "triangle" : null;
     if (shape) {
       const fill = path.paint === "stroke" ? null : paintColour(path);
       const twin = markers.find((m) => m.style === shape && m.paths.length === 1 &&
         (m.paths[0].paint === "stroke") !== (path.paint === "stroke") && m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.3));
-      if (twin) {
+      const again = !twin && markers.find((m) => m.style === shape && distance(m.centre, centre) <= 0.5 &&
+        m.paths.some((other) => (other.paint === "stroke") === (path.paint === "stroke") && paintColour(other) === paintColour(path)));
+      if (again) again.paths.push(path);
+      else if (twin) {
         twin.paths.push(path);
         if (fill) twin.fill = fill;
         else twin.width = path.lineWidth;
-      } else markers.push({ style: shape, fill, centre, size, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
+      } else markers.push({ style: shape, fill, centre, size, box: path.bbox, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
       continue;
     }
     if (path.paint === "stroke" && parts.every((points) => points.length === 2))
@@ -469,19 +473,36 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (bars.spans) seriesLayout[key].bars = bars.spans.map((span) => span.map((v) => round(v)));
     bars.key = key;
   }
+  // Where a square or triangle stands (chart_series 7): at the one vertex of
+  // a read line inside its box, where a line runs through it; else a
+  // square's centre, and a triangle's box centre only when its centroid
+  // reads the same value (printers use either). Otherwise it stays unread.
+  const vertices = readable ? chains.flatMap((chain) => chain.points) : [];
+  const placed = (m) => {
+    if (!["square", "triangle"].includes(m.style)) return m.centre;
+    const [bx0, by0, bx1, by1] = m.box;
+    const within = vertices.filter((p) => bx0 - 0.5 <= p[0] && p[0] <= bx1 + 0.5 && by0 - 0.5 <= p[1] && p[1] <= by1 + 0.5)
+      .filter((p, i, list) => list.findIndex((q) => distance(p, q) <= 0.1) === i);
+    if (within.length === 1) return within[0];
+    if (m.style === "square") return m.centre;
+    const same = (a, b) => toData(a).every((v, k) => v === toData(b)[k]);
+    return same(m.centre, [m.centre[0], by0 + (2 / 3) * (by1 - by0)]) ? m.centre : null;
+  };
   const plotted = [];
   for (const style of styles) {
-    const found = plottedStyle(style);
+    const found = plottedStyle(style).filter((m) => (m.at = placed(m)));
+    // A marker that cannot be placed stays unread, with its error bar.
+    for (const m of plottedStyle(style)) if (!m.at) for (const path of [...m.paths, ...(errors.byMarker.get(m)?.paths ?? [])]) unread.add(path);
     if (found.length < MIN_MARKERS) continue;
     plotted.push(...found);
-    found.sort((a, b) => a.centre[0] - b.centre[0]);
+    found.sort((a, b) => a.at[0] - b.at[0]);
     const size = Math.max(...found.map((m) => m.size));
     // Error bars: [low, high] on the y axis, parallel to the points (null where none).
     const bars = found.map((m) => errors.byMarker.get(m));
-    const ends = bars.flatMap((bar, i) => (bar?.ends ?? []).map((y) => [found[i].centre[0], y]));
-    const key = add({ kind: "points", marker: found[0].style, points: found.map((m) => toData(m.centre)),
-      ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => toData([found[i].centre[0], y])[1]), toData(found[i].centre)[1])) } : {}) },
-    boxOf([...found.map((m) => m.centre), ...ends], size / 2), found[0].width || Math.max(...found.map((m) => m.width)), size,
+    const ends = bars.flatMap((bar, i) => (bar?.ends ?? []).map((y) => [found[i].at[0], y]));
+    const key = add({ kind: "points", marker: found[0].style, points: found.map((m) => toData(m.at)),
+      ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => toData([found[i].at[0], y])[1]), toData(found[i].at)[1])) } : {}) },
+    boxOf([...found.map((m) => m.at), ...ends], size / 2), found[0].width || Math.max(...found.map((m) => m.width)), size,
     [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
     if (found[0].fill) seriesLayout[key].fill = found[0].fill;
     if (ends.length) {

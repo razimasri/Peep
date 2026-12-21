@@ -429,8 +429,11 @@ series before `chart_series` 6).
 `square` (a closed four-corner outline as wide as high) or `triangle` (three
 corners, apex up over the middle of a level base); a fill and an outline over
 each other, of any paints, are one marker, and the fill's paint is kept as
-`layout.series[key].fill` (`#rrggbb`). Each is placed at the centre of its
-box. Squares or triangles of different fills are different series. Error
+`layout.series[key].fill` (`#rrggbb`); the same shape printed twice over
+itself is one marker. Where a read line has exactly one vertex inside a
+marker's box, the point is that vertex; otherwise a square stands at its
+centre, and a triangle at its box centre only when its centroid reads the
+same value (printers use either), else it stays unread. Squares or triangles of different fills are different series. Error
 bars are read on them as on dots. On a bar chart (`kind:"bar"`, upright,
 unstacked bars) a capped upright stroke centred on a bar's top (within
 0.5 pt) through that top, or a half bar from it, is that bar's error bar:
