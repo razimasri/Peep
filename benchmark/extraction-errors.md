@@ -1382,6 +1382,25 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** ionic diagrams with drawn brackets or charges; dot-and-cross
   layouts in written papers (not routed through this code); the web view.
 
+### Wingdings tick and cross read as unknown glyphs
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** Symbol handling; glyph identity
+- **Source:** Cambridge 0654_y17_qp_2 Q31 (p13), SHA-256
+  `5264fcf66706f656410be8ed8166a73101e528582ca81b8eaef768ef70900843`
+- **Symptom:** the ✓/✗ cells of the table were stored as U+FFFD and listed as unresolved glyphs.
+- **Expected:** "✓" and "✗", matching the printed key "✓ = needed" / "✗ = not needed".
+- **Cause:** Wingdings-Regular TrueType subset: Identity-H, no cmap, post or name
+  table, ToUnicode maps only a space. Such anonymous subsets can only be matched
+  by exact outline, one entry per font program, so the fault recurs with each new
+  subset of the font.
+- **General rule:** an anonymous glyph is read only from a reviewed outline entry.
+- **Must not change:** the Monotype Sorts tick and cross entries; unknown outlines stay unresolved.
+- **Scope checked:** this paper only.
+- **Change:** two entries in `glyph-outlines.js`; no component bump (shipped
+  entries are recorded in `glyph_inputs` and re-extract only the papers that looked them up).
+- **Not verified:** other Wingdings subsets; the web view.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
@@ -1399,7 +1418,10 @@ changes.
 - AllAndNone fonts can encode letters and symbols as the same character in one
   font; require outline evidence. Preserve unknowns and check genuine letters,
   digits, private-use collisions and renumbered glyphs.
-- Promote a verified rule into the tracked defaults with a `glyphs` revision
+- A reviewed outline entry in `glyph-outlines.js` needs no `glyphs` bump:
+  runs record the outline keys they looked up, and maintenance re-extracts the
+  papers whose recorded reading differs from the shipped one. Promote other
+  verified rules (such as `unicode-defaults.js`) with a `glyphs` revision
   bump. Never promote an AI suggestion to a global character substitution.
 
 ## Adding or reopening a case

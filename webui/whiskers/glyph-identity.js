@@ -389,6 +389,11 @@ export function assignmentKey({ fingerprint = null, font = "", name = null }) {
   return name && font ? "name:" + font + "/" + name : null;
 }
 
+// The reviewed shipped reading of an assignment key, or null: what identify
+// applies when no library assignment overrides it.
+export const shippedReading = (key) =>
+  key?.startsWith("outline:") ? outlines[key.slice(8)] ?? null : null;
+
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
 // some producers name ordinary glyphs "a" plus their character code.
@@ -477,7 +482,7 @@ export function fontProgram({ kind, bytes, symbolic }) {
       if (byOutline) return byOutline;
       const text = outlines[fingerprint];
       return text
-        ? { text, rule: "glyph-outline", fingerprint }
+        ? { text, rule: "glyph-outline", fingerprint, key }
         : { text: null, name, fingerprint, key, reason: "unknown outline" };
     },
   };

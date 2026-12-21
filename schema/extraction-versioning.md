@@ -54,7 +54,8 @@ Every run stores, in `extraction_run`:
   `{"mcq_notation":{"version":1,"inputs":{"mcq_layout":2,"glyphs":1}}}`,
   even when a stage found nothing.
 - `configuration_json.glyph_inputs`: every glyph assignment key the run looked
-  up, with the text applied or `null` when none was assigned. Keys come from
+  up, with the text applied (a library assignment or a shipped
+  `glyph-outlines.js` entry) or `null` when none applied. Keys come from
   the debugger glyph assigner (`glyph_assignment`): `outline:<sha256>` for an
   exact embedded outline, `name:<font>/<glyph>` otherwise. Glyphs left raw are
   listed in the run diagnostics under "Undecoded symbol glyphs".
@@ -85,9 +86,11 @@ maintenance.
 
 - Every question paper whose latest run is not current is a candidate;
   explicit requests are included even when current. A run is also out of date
-  when an assignment for one of its `glyph_inputs` keys was added, changed or
-  removed; only those papers are re-extracted, and the changed keys join the
-  job signature.
+  when the effective reading of one of its `glyph_inputs` keys differs from
+  the recorded text (library assignment, else shipped outline entry, else
+  none, as `identify` applies them); only those papers are re-extracted, and
+  the changed keys join the job signature. A new reviewed outline entry
+  therefore needs no `glyphs` bump.
 - Order: newer exam years, then recently viewed papers, then document order.
 - Each candidate has a signature over the activation revision, source hash,
   latest run, engine identity, component versions, evidence provider and

@@ -6,6 +6,12 @@ export default Object.freeze({
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",
   "7ea46a418aec27e312ba9e3feeb07f29cbd35a788c0cac02f347df40d3ab784d": "\u2717",
+  // Wingdings-Regular TrueType subset (Identity-H, no cmap, post or name table,
+  // ToUnicode maps only a space): check mark (gid 57) and ballot X (gid 56).
+  // Confirmed against the printed key "✓ = needed" / "✗ = not needed" in
+  // Cambridge 0654_y17_qp_2 Q31 (page 13).
+  "5440d06449b44ec7896dabd3b387835592757e634a6a3d9fb42ea5c3df10e89b": "\u2713",
+  "57da1183fffa4192fb4575a5816774cd9f4f680a589a8fdde83da93013096f46": "\u2717",
   // Arabic CFF glyphs without ToUnicode or names (CID font "AllAndNone2"):
   // lam-alef ligatures, alef with hamza and positional letter forms. Drawn from
   // their outlines, checked against the words they occur in, and confirmed by

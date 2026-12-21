@@ -3,6 +3,7 @@
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
 import { componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { shippedReading } from "./glyph-identity.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
@@ -30,10 +31,13 @@ export function glyphAssignments(db) {
     : {};
 }
 
-// Assignment keys a run looked up whose assignment has since changed.
-function changedGlyphInputs(config, assignments) {
+// The reading identify would apply now: library assignment, else shipped entry.
+export const effectiveReading = (key, assignments) => assignments[key] ?? shippedReading(key) ?? null;
+
+// Keys a run looked up whose effective reading has since changed.
+export function changedGlyphInputs(config, assignments) {
   return Object.entries(config.glyph_inputs ?? {})
-    .filter(([key, text]) => (assignments[key] ?? null) !== text).map(([key]) => key);
+    .filter(([key, text]) => effectiveReading(key, assignments) !== text).map(([key]) => key);
 }
 
 // A reverted update means the current engine got something wrong, so automatic
@@ -71,7 +75,7 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
     const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
       engine.engine, engine.engine_revision, engine.components, evidence, options,
-      ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
+      ...(glyphChanges.length ? [glyphChanges.map(key => [key, effectiveReading(key, assignments)])] : [])]);
     const job = jobs.get(doc.id);
     let failure = "";
     if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";
