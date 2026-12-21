@@ -305,7 +305,11 @@ line's far end, negative below or left of it), never data values. `shape`
 joins pieces with "; then", each a direction and a steepness ("increasing,
 constant gradient", "decreasing, decreasing gradient"; gradient words mean
 steepness) or "constant", with "from the origin", "from zero", "to zero",
-"at zero" or "crossing zero" where the piece meets the x axis. Number lines are
+"at zero" or "crossing zero" where the piece meets the x axis; a vertical jump
+(two points at one x) is "rising vertically" or "falling vertically". A wave
+is said whole: "oscillating about zero, from the origin, rising first,
+constant amplitude, 2.5 cycles" (amplitude words only when the crests are
+measured alike or steadily changing). Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -1734,7 +1738,13 @@ this list says what is done and what comes next.
    No shape for lines meeting end to end (waves read in pieces); upright
    lines (an "Eₐ" arrow) are dropped as unread marks. Precision over recall
    (manager review): a line keeps its points only when its shape is confirmed;
-   waves, inflected curves and energy profiles are unread marks. No chart when a title
+   inflected curves and energy profiles are unread marks. Step lines (a
+   straight upright piece is a vertical jump) and waves (three or more
+   alternate humps, each one crest, from and back to the axis, touching it
+   between humps for at most 1 pt) are read (`mcq_chart` 15, 0654_w18_qp_12
+   Q28 A, C and Q36); a Bézier is sampled at its turning points so crests
+   read at their printed height, and tick marks drawn in a wave's own path
+   are not the wave (`chart_series` 10). No chart when a title
    line has text it does not own set just above or below (a longer title
    split by the layout). Sketches are stored `partial` because the renderer
    could not then draw unscaled series; it now draws a sketch whose lines

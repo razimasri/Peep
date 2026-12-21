@@ -107,6 +107,11 @@ export const components = Object.freeze({
   //      (chart-axes.js chartRegions): a chart each, both or neither; and
   //      written_chart 12's runs of tick labels placed at their tick marks;
   //      and its signed tick labels ("+2") and fine-grid zero line.
+  //      also sketch shapes (chart-series.js sketchShape): a straight upright
+  //      piece of a line is a vertical jump ("rising vertically", "falling
+  //      vertically"), so step lines keep their points; a wave of three or more
+  //      alternate humps from and back to the axis is "oscillating about zero"
+  //      with its cycles and amplitude; and chart_series 10's sampling and ticks.
   mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
@@ -160,10 +165,14 @@ export const components = Object.freeze({
   // error-bar ends are read at a hundredth of the step (points and bars keep
   // a tenth); an end off by over a quarter of the point resolution, or with
   // no value, leaves its error bar unread.
+  // Also v10: a Bézier is sampled at its turning points in y (each takes the
+  // nearest inner sample's place), so a crest is read at its printed height;
+  // short pieces standing across an axis in a line's own path are tick marks.
   chart_series: { version: 10, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
-  // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js).
+  // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
+  // also the shared subpaths() samples a Bézier at its turning points in y.
   flow_graph: { version: 5, dependencies: ["written_artwork"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
