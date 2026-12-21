@@ -1907,6 +1907,21 @@ this list says what is done and what comes next.
    plan. Like every native object, it is
    complete only when every item and slot is read, and the picture is kept.
 
+8. **Revisit: table cell glyphs without a box (added 2026-12-21).** Not
+   scheduled. An unmerged draft of the IB tables and graphs work (commit
+   `7257a72`, branch `ib-tables-graphs`, deleted after this note) gave
+   `tableInputs` in `webui/whiskers/tables.js` a fallback that `main` lacks.
+   When a drawn glyph cannot be matched to one drawing (another font record,
+   or drawn twice over itself), it has no box and its text drops out of the
+   `table` cell. The fallback takes the box of the page-text character with
+   the same text at the same origin, rounded to 0.01 pt, using each page-text
+   character once. The draft reported recovered cell text on BIOLO HP1B TZ3
+   p4 ("95", "θ /", "observations", "±"), 0625_s23_qp_52 Q2(b)(ii),
+   0654_s23_qp_43 Q2(c) and Q11(c), 0654_m24_qp_42 Q2(a), 0580_w23_qp_32
+   Q4(a), 0580_s23_qp_41 Q5(b) and 0625_s25_qp_42 Q10(a). Port it onto the
+   current `tableInputs` (not the draft branch), with a table component bump
+   and an extraction error register entry.
+
 `column_arithmetic` is deferred until a paper needs it.
 
 1. **Consumer first: registry and serialiser (no schema change).** Write
