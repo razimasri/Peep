@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 5;
+export const IB_IDENTIFICATION_REVISION = 6;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 export const subjects = {
@@ -62,13 +62,14 @@ export function isIbLicencePage(text) {
 // (PDF.js). Never digits, spaces or Latin letters ("2024 May 2024" is a date).
 const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
 // Markscheme covers name no publisher; their IB reference or document number does.
+// Some May 2025 Biology markschemes print the number without M ("2225 – 6014").
 export function hasIbEvidence(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
     (/^\s*Markscheme\s*$/m.test(text) &&
-      new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d ?M\\b").test(flat))
+      new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
   );
 }
 
@@ -205,7 +206,8 @@ export function identifyIbDocument(filename, text) {
         issues.push("Printed " + source + " " + field + " disagrees with the cover.");
     }
   }
-  if (printed.number_claims && printed.number_claims.markscheme !== (printed.type === "ms"))
+  // Only the M is a claim: some markschemes print the number without it.
+  if (printed.number_claims?.markscheme && printed.type !== "ms")
     issues.push("Printed document number disagrees with the document type.");
   if (printed.reference_claims && printed.reference_claims.language !== "ENG")
     issues.push("Only English IB documents are supported yet.");
