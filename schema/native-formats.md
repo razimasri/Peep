@@ -611,7 +611,10 @@ figures. `figure_component` stays as the ownership record; `native_link` adds
 the meaning. If unknown, the picture keeps its labels.
 
 **Tables.** *Exists in part.* `payload_json.cells` and `header_rows` stay as the
-printed grid, for older readers. A `table` native object adds:
+printed grid, for older readers. `payload_json.cell_bold`, when present, is a
+matrix of booleans aligned with `cells`: true where every text span of the cell
+is printed bold (mcq_layout 24, written_layout 17). It is omitted when no cell
+is bold; Native draws exactly those cells bold and no others. A `table` native object adds:
 
 - cell roles: `header`, `given`, `response` and `blank`;
 - column and row quantities parsed from the "quantity / unit" header convention
