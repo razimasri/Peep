@@ -2,6 +2,7 @@ import { createFilterBar } from './question-filter-bar.js';
 import { busy } from './busy.js';
 import { assessmentType, button, diagnosticDetails, documentTypes, element, extractionRecordDetails, recordedAssessments, sessionLabel, typeSlot } from './ui.js';
 import { icon, icons } from './icons.js';
+import { mathElement } from './math.js';
 
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
@@ -252,12 +253,56 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
   return sections;
 }
 
+// Saved syllabus readings (schema/ai-document/README.md#syllabus-projection-first-slice).
+const nodeKinds = { discipline: 'disciplines', topic: 'topics', outcome: 'outcomes', assessment_objective: 'assessment objectives', skill: 'skills' };
+const tierLabels = { core: 'Core', supplement: 'Supplement', shared: 'Core and Supplement' };
+const editionYears = e => e.first === e.last ? String(e.first) : `${e.first}–${e.last}`;
+const editionLabel = e => `${e.board} ${e.code} · ${editionYears(e)} · version ${e.version}`;
+// Projected text keeps LaTeX inside \(…\); only those runs are typeset.
+function withMath(node, text) {
+  text.split(/\\\(([\s\S]*?)\\\)/).forEach((part, i) => {
+    if (part) node.append(i % 2 ? mathElement(part) : part);
+  });
+  return node;
+}
+function syllabusTree(nodes) {
+  const children = new Map();
+  for (const node of nodes) {
+    if (!children.has(node.parent)) children.set(node.parent, []);
+    children.get(node.parent).push(node);
+  }
+  const branch = parent => {
+    const list = element('ul', '', 'syllabus-tree');
+    for (const node of children.get(parent) ?? []) {
+      const item = element('li', '', `syllabus-${node.kind}`);
+      const line = element('span', '', 'syllabus-line');
+      if (node.label) line.append(element('strong', node.label), ' ');
+      // An outcome without its own title is titled by its text's first line.
+      const ownTitle = node.title && !(node.text ?? '').startsWith(node.title);
+      if (ownTitle || !node.text) withMath(line, node.title || '');
+      if (node.tier) line.append(' ', element('span', tierLabels[node.tier], 'syllabus-tier muted'));
+      const below = children.has(node.id) ? branch(node.id) : null;
+      const text = node.text ? withMath(element('p', '', 'syllabus-text'), node.text) : null;
+      if (below && parent == null) {
+        const details = element('details');
+        const summary = element('summary'); summary.append(line);
+        details.append(summary, ...[text, below].filter(Boolean));
+        item.append(details);
+      } else item.append(...[line, text, below].filter(Boolean));
+      list.append(item);
+    }
+    return list;
+  };
+  return branch(null);
+}
+
 export function createCatalogue({ getBank, getDocuments, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
   let snapshotBank, snapshotDocuments = [], identities, generation = 0;
   let inspectedKey, inspectionDocuments, inspectionAssessments;
+  let savedSyllabi = [], syllabusError = '';
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
   let filters = {}, allRows = [], kinds = new Map(), domains = new Map();
@@ -497,6 +542,44 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     markSelection();
     if (focus) heading.focus();
   }
+  // A saved syllabus edition's tree in the inspector. It stays open while the
+  // matrix renders again; choosing a cell replaces it.
+  function inspectSyllabus(edition) {
+    const panel = $('catalogue-inspector');
+    if (!panel.contains(document.activeElement)) returnFocus = document.activeElement;
+    selection = undefined; inspectedKey = undefined; markSelection();
+    panel.hidden = false;
+    const heading = element('h2', `${editionLabel(edition)} · Syllabus`);
+    heading.prepend(lead('syllabus'));
+    heading.tabIndex = -1;
+    const header = element('header', '', 'panel-header');
+    header.append(heading, button('Close inspector', () => {
+      panel.hidden = true;
+      returnFocus?.isConnected && returnFocus.focus();
+    }));
+    const counts = Object.entries(nodeKinds).map(([kind, name]) => [edition.nodes.filter(n => n.kind === kind).length, name])
+      .filter(([n]) => n).map(([n, name]) => `${n} ${name}`);
+    panel.replaceChildren(header,
+      element('p', [edition.qualification, edition.title].filter(Boolean).join(' · ')),
+      element('p', `Saved from syllabus readings: ${counts.join(', ')}.`),
+      element('p', 'Shows disciplines, topics, outcomes, assessment objectives and skills. Components, routes, guidance and other content stay in the stored reading.', 'muted'),
+      syllabusTree(edition.nodes));
+    heading.focus();
+  }
+  function renderSavedSyllabi() {
+    const block = $('catalogue-syllabi');
+    block.replaceChildren();
+    block.hidden = !savedSyllabi.length;
+    if (!savedSyllabi.length) return;
+    const list = element('ul', '', 'syllabus-editions');
+    for (const edition of savedSyllabi) {
+      const item = element('li');
+      item.append(button(editionLabel(edition), () => inspectSyllabus(edition)),
+        element('span', ` ${edition.title} · ${edition.nodes.length} entries`, 'muted'));
+      list.append(item);
+    }
+    block.append(element('h2', 'Saved syllabus readings'), list);
+  }
   // The version assessment and syllabus references report no progress: an
   // indeterminate line over the workbench, dimming what is already shown.
   async function refresh() {
@@ -517,6 +600,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       assessments = new Map();
       references = new Map();
       timetables = {};
+      savedSyllabi = []; syllabusError = '';
+      renderSavedSyllabi();
       selection = undefined;
       scanError = '';
       filterBar.reset();
@@ -540,7 +625,12 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       try { evidence = await getReferences(scopes.map(r => r.placement)); }
       catch (error) { referenceError = `Syllabus reference unavailable: ${error.message}`; }
     }
+    let syllabi = [], syllabiError = '';
+    try { syllabi = await bank?.syllabusTrees?.() ?? []; }
+    catch (error) { syllabiError = `Saved syllabus readings unavailable: ${error.message}`; }
     if (revision !== generation || bank !== getBank()) return;
+    savedSyllabi = syllabi; syllabusError = syllabiError;
+    renderSavedSyllabi();
     references = new Map(scopes.map((r, i) => [r.key, evidence.references?.[i]]));
     timetables = evidence.timetables ?? {};
     snapshotDocuments = documents;
@@ -549,7 +639,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     scanError = errorMessage;
     render();
     control.disabled = !bank;
-    status.textContent = [scanError && `Version check unavailable: ${scanError}`, referenceError].filter(Boolean).join(" ");
+    status.textContent = [scanError && `Version check unavailable: ${scanError}`, referenceError, syllabusError].filter(Boolean).join(" ");
   }
   // The rows, roles and documents shown for some filters and the search.
   function selectRows(active) {

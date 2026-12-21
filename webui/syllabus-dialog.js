@@ -9,7 +9,8 @@ import { publishSyllabusReading } from "./library-storage.js";
 const $ = (id) => document.getElementById(id);
 const years = ({ first, last }) => first === last ? String(first) : `${first}–${last}`;
 
-export function installSyllabusDialog(currentBank) {
+// onSaved: called after a reading changed the library (the Catalogue refreshes).
+export function installSyllabusDialog(currentBank, onSaved) {
   const dialog = $("syllabus-dialog");
   let text = "", plan = null, verified = {}, generation = 0;
   const say = (message) => { $("syllabus-status").textContent = message; };
@@ -137,6 +138,7 @@ export function installSyllabusDialog(currentBank) {
           `. ${summary.papers} question paper(s) in the library use this edition.`);
       plan = null;
       ready();
+      if (!summary.already) onSaved?.();
     } catch (error) {
       say("Not saved. " + error.message);
       $("syllabus-accept").disabled = false;

@@ -606,7 +606,9 @@ different bytes at the same scope are not asserted to be byte-identical duplicat
 reading in Peep's document format, from an external AI or a person, checked
 against its PDF by SHA-256. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
-Saved syllabus trees are not shown yet.
+Saved readings are listed under **Saved syllabus readings**, one entry per
+edition; choose one to see its tree in the inspector. Only the projected kinds
+(disciplines, topics, outcomes, assessment objectives, skills) are shown.
 
 Select a cell to inspect originals, associated resources at their actual scopes,
 extractor versions, diagnostics and run history. The Whiskers maintenance planner
