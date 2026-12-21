@@ -10,7 +10,7 @@ extraction it depends on is trustworthy.
 | Library and extraction | Intake, Whiskers extraction, review, the SQLite library | in progress |
 | Corpus explorer | Browse, search and filter questions across sessions (the Question bank) | in progress |
 | Syllabus explorer | Browse a syllabus point by point, each with its linked questions, mark-scheme answers and examiner comments; compare syllabus editions (depends on syllabus mapping) | planned |
-| Exam maker | Assemble papers and worksheets from library questions, with their mark schemes | planned |
+| Exam maker | Assemble papers and worksheets from library questions, with their mark schemes | [in progress](webui/README.md#exam-maker) |
 | Explainer and remixer | Explain questions and remix their content from native objects (native formats §10) | planned |
 | Answering | Students answer questions in Peep (below) | planned, far off |
 | Marking and feedback | Teachers mark students' answers (given in Peep or scanned scripts) against the mark scheme, annotate them, give feedback and track marks over time | planned |

@@ -59,7 +59,7 @@ function preferences(key) {
 
 // facts: name → async (questions) → one value per question, for filters over
 // facts read on first use (question-filters.js fact); see need().
-export function createQuestionExplorer({ preview, clearPreview, showResults, facts: loaders = {} }) {
+export function createQuestionExplorer({ preview, previewScope, clearPreview, showResults, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -84,6 +84,8 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
   let resultIndex = -1;
   let scoped = [];
   let currentQuestion;
+  let displayedScope;
+  let planning = false;
   // Questions in the scope (or library) and search, before filters; and the
   // filter options present in the library.
   let searched = [];
@@ -218,6 +220,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     const reference = question.name || paperLabel(question.entries[0]?.paper) || "Unclassified";
     row.id = "question-result-" + index;
     row.dataset.questionKey = question.key;
+    row.draggable = planning && question.revision != null;
     row.dataset.active = index === resultIndex;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", index === resultIndex);
@@ -345,10 +348,18 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
   }
 
   function changePreview(question) {
-    if (currentQuestion === question) return;
+    if (question && currentQuestion === question) return;
     currentQuestion = question;
-    if (question) preview(question);
-    else clearPreview();
+    $("question-detail").hidden = !question;
+    $("scope-preview").hidden = Boolean(question);
+    if (question) {
+      displayedScope = null;
+      preview(question);
+    } else if (displayedScope !== scoped) {
+      displayedScope = scoped;
+      clearPreview();
+      previewScope(state.scope, scoped, model.questions);
+    }
   }
 
   function renderResults({ start = false, reveal = true } = {}) {
@@ -392,7 +403,7 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     resultIndex = resultItems.findIndex((item) => !item.breaker && item.key === chosen);
     // A question in a collapsed section stays in the preview.
     const hidden = resultIndex < 0 ? matches.find(({ key }) => key === chosen) : undefined;
-    if (resultIndex < 0 && !hidden) resultIndex = questionRow(0, 1);
+    if (resultIndex < 0 && !hidden && !waiting) state.question = null;
     const filtering = Object.keys(state.filters).length > 0;
     $("question-count").textContent = countLabel(matches.length);
     $("questions-in-scope").textContent = matches.length === base.length ? countLabel(base.length)
@@ -409,7 +420,6 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
       listWait.done();
       listWait = null;
     }
-    $("question-detail").hidden = !matches.length;
     resultWindow.set(resultItems, resultIndex, { start, reveal: reveal && resultIndex >= 0 });
     changePreview(hidden ?? resultItems[resultIndex]);
     filterBar.render();
@@ -417,6 +427,9 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
 
   function selectScope(path, reveal = false) {
     state.scope = path;
+    state.question = null;
+    currentQuestion = undefined;
+    displayedScope = null;
     if (path.length >= 6) showResults();
     scoped = model.members(state.scope, state.grouping);
     renderBreadcrumbs();
@@ -510,9 +523,23 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
   };
 
   return {
+    setPlanning(active) {
+      planning = active;
+      resultWindow.set(resultItems, resultIndex);
+    },
+    inspect(question) {
+      const index = resultItems.findIndex(item => item.key === question.key);
+      if (index >= 0) return selectResult(index);
+      // A planned question can be outside the current search. Keep the filters.
+      resultIndex = -1;
+      resultWindow.setActive(-1, false);
+      $("question-detail").hidden = false;
+      changePreview(question);
+    },
     openBank(id) {
       storageKey = id ? "peep:explorer:" + id : null;
       state = preferences(storageKey);
+      displayedScope = null;
       grouping.value = state.grouping;
       search.value = state.search;
       entireBank.checked = state.entireBank;

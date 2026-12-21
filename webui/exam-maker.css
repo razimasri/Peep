@@ -1,0 +1,46 @@
+.planning {
+  display: grid;
+  grid-template-rows: auto minmax(18rem, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100dvh;
+  padding-bottom: .75rem;
+}
+.planning .question-workbench { height: auto; min-height: 0; }
+.planning .question-result[draggable="true"] { cursor: grab; }
+.planning .question-result[draggable="true"]:active { cursor: grabbing; }
+#exam-planner { grid-row: 3; min-width: 0; padding-top: .7rem; background: var(--canvas); }
+.exam-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .65rem;
+  align-items: center;
+  margin-bottom: .5rem;
+  font-size: .88rem;
+}
+.exam-controls h2 { display: flex; align-items: center; gap: .4rem; }
+#exam-title { flex: 1 1 10rem; max-width: 25rem; font-weight: 700; }
+#exam-total { font-variant-numeric: tabular-nums; }
+#exam-pick[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--orange); }
+#exam-preview-add:not(:disabled), .planning #question-parts button { cursor: grab; }
+#exam-preview-add { color: var(--orange-dark); font-weight: 700; }
+#exam-selection { font-size: .85rem; }
+.question-part[data-context-only] > .part-marks,
+.question-part[data-context-only] > .question-answer-marks > .part-marks { display: none; }
+#exam-storage { margin-right: auto; font-size: .8rem; }
+.exam-preview-entry .question-section-instruction { white-space: pre-line; margin-bottom: .75rem; }
+@media (min-width: 47.01rem) {
+  .main-shell:has(.planning) { display: flex; flex-direction: column; height: 100dvh; }
+  .main-shell:has(.planning) #view { flex: 1; min-height: 0; }
+  .planning { height: 100%; }
+}
+@media (max-width: 47rem), (max-height: 34rem) {
+  .planning { display: block; height: auto; }
+  #exam-planner { position: sticky; bottom: 0; z-index: 3; padding-bottom: .4rem; }
+  .planning .question-workbench { min-height: 22rem; }
+  .exam-controls { gap: .35rem; }
+  .exam-controls h2 { font-size: .92rem; }
+  #exam-storage { flex-basis: 100%; }
+}
+@media (min-width: 41.01rem) and (max-width: 47rem), (min-width: 41.01rem) and (max-height: 34rem) {
+  .planning .question-workbench { height: 62dvh; }
+}
