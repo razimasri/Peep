@@ -98,7 +98,8 @@ export const components = Object.freeze({
   // turning point is stored (`extrema`), in data units along a scaled axis.
   // v17: chart_series 11 (dashed series, peak labels, inflections confirmed
   // by control points); sketchShape is given the curve's own Béziers.
-  mcq_chart: { version: 17, dependencies: ["mcq_layout"] },
+  // v18: written_chart 13 (a sketch's scaled axis keeps its unlabelled tick marks).
+  mcq_chart: { version: 18, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -116,7 +117,9 @@ export const components = Object.freeze({
   // and label_offset).
   // v12: one axis of a sketch (MCQ only) may print a scale confirmed by tick
   // marks when the other prints at most its origin "0".
-  written_chart: { version: 12, dependencies: ["written_artwork"] },
+  // v13: a sketch's scaled axis records its unlabelled tick marks on one lattice
+  // of the labelled step (axis minor, layout.axes[key].minor_ticks).
+  written_chart: { version: 13, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

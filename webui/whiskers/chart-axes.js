@@ -657,7 +657,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         if (corner && Math.abs(predicted(c) - across.at) <= 1) return { c, pos: across.at };
         unsnapped = true;
       }
-      return { c, pos: mark ? mark.at : predicted(c) };
+      return { c, pos: mark ? mark.at : predicted(c), mark };
     });
     const [a, b] = [axis.ticks[0], axis.ticks.at(-1)];
     axis.slope = (b.pos - a.pos) / (axis.u(b.c) - axis.u(a.c));
@@ -671,6 +671,29 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     axis.error = Math.max(...axis.ticks.map(({ c, pos }) =>
       Math.abs(pos - (a.pos + axis.slope * (axis.u(c) - axis.u(a.c))))));
     if (axis.error > Math.max(0.75, 0.01 * lengths[name])) return null;
+    // A sketch's scaled axis also keeps its unlabelled tick marks (minor
+    // ticks, as on a number line): strokes across the axis within its extent
+    // whose ends each lie within half a point (about a stroke's width) of a
+    // labelled mark's and whose weight is the labelled marks' (within 0.05 pt),
+    // all on one lattice of 2 to 10 steps per labelled step (within a tenth
+    // of a step). Anything off that lattice leaves none recorded.
+    const labelled = axis.ticks.map((t) => t.mark).filter(Boolean);
+    if (unscaled && axis.scale === "linear" && labelled.length >= 2) {
+      const alike = (s) => labelled.some((m) => Math.abs(s.lo - m.lo) <= 0.5 && Math.abs(s.hi - m.hi) <= 0.5 &&
+        Math.abs(s.width - m.width) <= 0.05);
+      const extra = near.filter((s) => !used.has(s.index) && alike(s) && along.lo - 1 <= s.at && s.at <= along.hi + 1)
+        .sort((p, q) => p.at - q.at);
+      const major = Math.abs(axis.slope * axis.step), all = [...labelled, ...extra].sort((p, q) => p.at - q.at),
+        gap = Math.min(...all.slice(1).map((s, i) => s.at - all[i].at)), k = Math.round(major / gap), step = major / k;
+      if (extra.length && gap > 0.3 && k >= 2 && k <= 10 && extra.every((s) => {
+        const n = (s.at - axis.ticks[0].pos) / step;
+        return Math.abs(n - Math.round(n)) * step <= Math.max(0.5, 0.1 * step);
+      })) {
+        axis.minors = extra;
+        axis.k = k;
+        for (const s of extra) used.add(s.index);
+      }
+    }
   }
 
   // 3. Captions: left of the y ticks, below the x ticks. Labels stacked line
@@ -868,9 +891,10 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const axis = axes[name], ends = name === "x" ? [hx.lo, hx.hi] : [vy.hi, vy.lo];
     const major = axis.scale === "linear" ? Number(decimal(axis.step, axis.places)) : undefined;
     // The printed step is major over a whole number of gridlines.
+    // (or over the unlabelled tick marks' steps on a sketch's scaled axis).
     const minor = grid && major
       ? round(major / Math.round(major / (grid.step[name] / Math.abs(axis.slope) / 10 ** axis.places)), precision(name))
-      : undefined;
+      : axis.minors && major ? round(major / axis.k, precision(name)) : undefined;
     // An end that lies within a twentieth of a minor step of a multiple is that multiple.
     const [min, max] = ends.map((pos) => {
       const value = axis.at(snap(name, pos));
@@ -970,6 +994,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       line: n === "x" ? [[round(hx.lo), round(hx.at)], [round(hx.hi), round(hx.at)]] : [[round(vy.at), round(vy.lo)], [round(vy.at), round(vy.hi)]],
       ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)), ...slanted(n) }
         : axes[n].unscaled && !axes[n].ticks.length ? {} : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
+      ...(axes[n].minors ? { minor_ticks: axes[n].minors.map((s) => round(s.at)) } : {}),
       ...(atEnd(n) ? { symbol_at: "end" } : {}),
       ...(captions[n]?.form ? { title_form: captions[n].form } : {}),
       ...(arrows[n].length ? { arrows: arrows[n] } : {}),

@@ -507,6 +507,11 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
     label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
+  // A sketch axis's unlabelled tick marks, as long as its labelled ones.
+  for (const x of (layout.axes[xAxis.key].minor_ticks ?? []).filter(Number.isFinite))
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+  for (const y of (layout.axes[yAxis.key].minor_ticks ?? []).filter(Number.isFinite))
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
     if (!Number.isFinite(x)) return;

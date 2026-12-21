@@ -1988,8 +1988,8 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   unread" (categories are still sought only off the sketch path).
 - **Not handled:** 0654_s22_qp_21 Q26 (x 9–13, y "mass lost"): its two-line x
   title lies below the figure box and is not owned, so the sketch has no x
-  title (MCQ ownership). Unlabelled tick marks between labels are not recorded
-  as `minor`, so Native draws marks only at labelled ticks. Inflected curves.
+  title (MCQ ownership). Unlabelled tick marks between labels (now read: see
+  "Unlabelled tick marks on a sketch's scaled axis dropped"). Inflected curves.
 - **Not verified:** a browser; the Native drawing was checked by calculation in
   Node with a stub DOM (Q6: marks at 0/30/60, x title at 252 pt below tick
   labels at 248 pt, where main put it at 242 pt over them; 0654_w23_qp_11 Q4
@@ -2120,6 +2120,53 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   stub DOM: the X polyline runs (193.0, 211.1) → peak (256.0, 128.4) →
   (311.6, 211.1) against the printed (193.0, 211.1), (255.9, 128.4), (311.6,
   211.1), in a group of class `dashed` (paper.css `--paper-dash`). Stored rows.
+
+### Unlabelled tick marks on a sketch's scaled axis dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ chart axes (`readChart` in
+  `chart-axes.js` through `mcq_chart`); Native chart rendering
+- **Source:** Cambridge 0654_m25_qp_12 Q6 (p3), user request to draw the
+  unlabelled tick marks after "Sketch graph with a scale on one axis unread"
+- **Symptom:** the x axis "temperature / °C" prints seven tick marks with
+  labels at 0, 30 and 60 only; the four unlabelled marks were not recorded, so
+  Native drew marks at 0, 30 and 60 alone.
+- **Expected:** the four marks at 10, 20, 40 and 50 °C kept and drawn.
+- **General rule:** on a sketch's scaled axis, the unlabelled tick marks are
+  minor ticks, stored as on a number line (axis `minor` step,
+  `layout.axes[key].minor_ticks` page positions): short strokes across the
+  axis within its extent whose ends each lie within half a point (about a
+  stroke's width) of a labelled mark's and whose weight matches (within
+  0.05 pt), all on one lattice of 2 to 10 steps per labelled step (within a
+  tenth of a step or 0.5 pt). If any such stroke is off that lattice none is
+  recorded; strokes of another length or weight stay plotted ink. Native
+  draws them (`minor-tick`) as long as the labelled marks.
+- **Result:** Q6 A–D: `minor` 10, `minor_ticks` at 180.083, 197.417, 232.084,
+  249.417 pt (A, C) and 384.751, 402.084, 436.751, 454.084 pt (B, D), matching
+  the page render (marks every 17.33 pt between 0 at 162.75 and 60 at
+  266.75 pt); shapes, extrema and completeness unchanged.
+- **Must not change:** scaled sketch axes with every tick labelled
+  (0654_m23_qp_12 and 0654_m23_qp_22 Q4 y 0–10 g, 0654_m24_qp_12 Q4 x pH
+  0–12: checked unchanged, renders show no unlabelled marks); unscaled sketch
+  axes (origin "0" only); written charts (the rule runs only on the sketch
+  path).
+- **Scope checked:** `one syllabus` for changes (0654), with CLI `extract`
+  before/after against main 0646d3d on 54 papers: every 0654 and 0653 paper
+  11/12/13 from s23 to w25 (m sessions print only 12), 0654 m23 12/22, m24 12,
+  m25 12/22, s22 21, y17 2, 0625 s24 22/23, m25 22, 8780 w11 1, and written
+  0580 w23 31, s25 33, s21 43, 0625 s22 43, 0654 s23 42. Only 0654_m25_qp_12
+  Q6 changed.
+- **Change:** minor ticks in `readChart` (`chart-axes.js`); sketch minor tick
+  drawing in `renderChart` (`webui/native/chart.js`); native-formats §5;
+  written_chart 12 → 13, mcq_chart 17 → 18.
+- **Related:** "Sketch graph with a scale on one axis unread", "Inflected
+  sketch curves unread; peak not stored"; number-line minor ticks (§5).
+- **Not handled:** minor ticks of another length than the labelled ones
+  (number lines record `minor_tick_pt`; a sketch draws them at the labelled
+  length); minor ticks on scaled charts without a grid (not in scope).
+- **Not verified:** a browser. Native was checked by calculation in Node with
+  a stub DOM: each Q6 option draws three `tick` and four `tick minor-tick`
+  lines, 3 pt down from the axis at the stored positions. Stored rows.
 
 ## Checking a change
 

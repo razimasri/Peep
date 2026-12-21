@@ -298,7 +298,11 @@ tick marks as on any chart, when the other axis prints at most its origin "0"
 and no run of numbers set as one label. That axis keeps `scale`, `min`, `max`,
 `major` and its ticks; the chart stays a sketch, so series points are still
 axis fractions, and Native draws that axis's tick marks with its labels and its
-title below them. An axis may instead be named only by a letter past its
+title below them. Its unlabelled tick marks (`written_chart` 13) are kept as
+on a number line: `minor` is their step and `layout.axes[key].minor_ticks`
+their page positions, when each is a short stroke across the axis with the
+labelled marks' ends (within 0.5 pt) and weight, all on one lattice of 2 to 10
+steps per labelled step; Native draws them as long as the labelled marks. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
