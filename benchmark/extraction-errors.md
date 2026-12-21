@@ -1813,6 +1813,52 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** stored links in a library; the web view. A "%" after a space
   is still not recorded as its unit (`unitOnly`).
 
+### Bar chart with slanted class-interval categories unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** written chart axes (`categories()` in
+  `chart-axes.js`); Native chart rendering
+- **Source:** IB Biology M25 Paper 1B TZ1 SL Q2 (p5, SHA-256 5d3ff858…),
+  debugger report on revision 13152: figure #299856 marked `graph_sketch`
+  with every axis label as part of it (a hint: it has a numeric y scale and
+  readable bars, so it is `graph_full`; "Number of" / "individuals" one label)
+- **Symptom:** no chart: the frequency bar chart stayed a figure with loose
+  tick labels, category labels and titles.
+- **Expected:** a bar chart: categories "20.0–20.9" … "26.0–26.9" (printed at
+  45°), y 0–7 "Number of individuals", x title "Shell length ranges / μm",
+  bars 3, 5, 6, 3, 2, 1, 1.
+- **Cause:** the axes and y scale were found, but `categories()` returned null:
+  it required a letter in every category label, and measured each label by
+  its box, so a 45° label 45 pt tall failed the step test (steps of 40.7 pt
+  must be at least a label height).
+- **General rule:** a category label may be a class interval or bound
+  (numbers joined by a dash, a comparison sign before a number, a plus after
+  one; a single number never is); a slanted label is measured by its font
+  size, not its box. Names at one slant record `label_angle` and
+  `label_offset` in the axis layout, and Native draws them turned about their
+  printed centres, the x title below them.
+- **Result:** SL Q2 is a partial bar chart (the fitted normal curve over the
+  bars stays unread, `unread_marks`): 7 categories, y 0–7 with 8 ticks, both
+  titles linked (the y title's two lines), one bar series as printed.
+- **Must not change:** histograms with a numeric x scale (categories are only
+  sought when an axis has no numbers); runs of tick labels set as one label
+  ("10 12 14", whitespace never joins an interval); MCQ charts with rotated
+  labels (still refused by `mcq-chart.js`, 0654_s23_qp_11 Q13); 0580_m24_qp_32
+  Q4 (two categories in one block, still unread).
+- **Scope checked:** `several boards`: CLI `reconstruct` against main 2335e36
+  on 54 papers: the 24-paper chart set of the axis-weight case, 0580 w23 33,
+  w23 41, w25 42, m24 32, 0654 s23 11/12, and all 22 local IB question
+  papers except BIOLO HP1B TZ1 (not local). Only SL TZ1 Q2 changed. No other
+  paper checked prints slanted or interval categories, so the counterexamples
+  are negative evidence only.
+- **Change:** `INTERVAL`, `categories()`, the slanted layout fields and label
+  `direction`/`size` in `chartOfBlock` (`chart-axes.js`); slanted category
+  labels in `renderChart` (`webui/native/chart.js`); written_chart 10 → 11,
+  mcq_chart 12 → 13.
+- **Not verified:** the Native view in a browser (none available here; the SVG
+  was built in Node with a stub DOM: labels at the printed centres, turned
+  −45°, title below); the stored rows; the block kind shown by the debugger.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

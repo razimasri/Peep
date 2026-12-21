@@ -13,6 +13,10 @@ const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
 // number only for a label whose spaces are narrow (input label.grouped, from
 // groupedDigits), never for a run of tick labels set as one label ("0 1 2 3").
 const GROUPED = /^[−–-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
+// A class interval or bound printed in place of a category name ("20.0–20.9",
+// "≥ 30", "40+"): numbers joined by a dash, or one number with a sign of
+// comparison before or a plus after it.
+const INTERVAL = /^(?:[<>≤≥⩽⩾]\s*[−–-]?\d[\d.,]*|[−–-]?\d[\d.,]*(?:\s*[–—-]\s*[−–-]?\d[\d.,]*|\s*\+))$/u;
 const round = (value, places = 3) => Math.round(value * 10 ** places) / 10 ** places;
 const union = (boxes) => [
   Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])),
@@ -114,23 +118,26 @@ function fit(candidates, tolerance) {
 // Category labels along one axis of a bar chart: under the x axis (lines set
 // one under another, touching, join), or left of the y axis; two or more,
 // evenly spaced (within a third of the smallest step), none numeric or a lone
-// lower-case letter (an axis variable). Null when they are not.
+// lower-case letter (an axis variable); words, or class intervals or bounds
+// ("20.0–20.9", "≥ 30"). Labels may be set at a slant. Null when they are not.
 function categories(labels, name, hx, vy) {
+  // A slanted label's box is no measure of its line height: its font size is.
+  const height = (label) => (label.direction && label.size ? label.size : label.height);
   const placed = labels.filter((label) => {
-    const [x0, y0, x1, y1] = label.lineBox, h = label.height;
-    return !number(label.text) && /\p{L}/u.test(label.text) && !/^\p{Ll}$/u.test(label.text) && (name === "x"
+    const [x0, y0, x1, y1] = label.lineBox, h = height(label);
+    return !number(label.text) && (/\p{L}/u.test(label.text) || INTERVAL.test(label.text)) && !/^\p{Ll}$/u.test(label.text) && (name === "x"
       ? y0 >= hx.at - 1 && y0 - hx.at <= 2 * h && hx.lo - 1.5 <= (x0 + x1) / 2 && (x0 + x1) / 2 <= hx.hi + 1.5
       : x1 <= vy.at + 1.5 && vy.at - x1 <= 3 * h && vy.lo - 1.5 <= (y0 + y1) / 2 && (y0 + y1) / 2 <= vy.hi + 1.5);
   }).sort((a, b) => a.lineBox[1] - b.lineBox[1]);
   // The x categories hang from the line nearest the axis; the y categories
   // end at one right edge. A caption further off is not one of them.
   const top = Math.min(...placed.map((l) => l.lineBox[1])), right = Math.max(...placed.map((l) => l.lineBox[2]));
-  const starts = placed.filter((l) => (name === "x" ? l.lineBox[1] - top <= 0.3 * l.height : right - l.lineBox[2] <= l.height));
+  const starts = placed.filter((l) => (name === "x" ? l.lineBox[1] - top <= 0.3 * height(l) : right - l.lineBox[2] <= height(l)));
   const groups = [];
   for (const label of placed) {
     const group = groups.find(({ labels: list }) => {
       const last = list.at(-1).lineBox;
-      return label.lineBox[1] - last[3] <= 0.05 * label.height && label.lineBox[1] > (last[1] + last[3]) / 2 &&
+      return label.lineBox[1] - last[3] <= 0.05 * height(label) && label.lineBox[1] > (last[1] + last[3]) / 2 &&
         Math.min(label.lineBox[2], last[2]) > Math.max(label.lineBox[0], last[0]);
     });
     if (group) group.labels.push(label);
@@ -144,7 +151,7 @@ function categories(labels, name, hx, vy) {
   }
   groups.sort((a, b) => a.pos - b.pos);
   const steps = groups.slice(1).map((g, i) => Math.abs(g.pos - groups[i].pos));
-  if (Math.min(...steps) < groups[0].labels[0].height || Math.max(...steps) > (4 / 3) * Math.min(...steps) ||
+  if (Math.min(...steps) < height(groups[0].labels[0]) || Math.max(...steps) > (4 / 3) * Math.min(...steps) ||
     new Set(groups.map((g) => g.text)).size !== groups.length) return null;
   return groups;
 }
@@ -931,12 +938,27 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const named = (n) => captions[n] || (letters && endLabels[n]);
   if (unscaled && !(named("x") && named("y") && (arrowed || axes.x.ticks.length || axes.y.ticks.length))) return null;
   const lettered = unscaled && !(captions.x && captions.y);
+  // Category names printed at one slant: the angle of their writing (degrees,
+  // clockwise in page space, so rising text is negative) and how far their
+  // centres sit from the axis, for drawing them as printed.
+  const slanted = (n) => {
+    const all = axes[n].groups.flatMap((g) => g.labels);
+    if (!all.every((l) => l.direction)) return {};
+    const angles = all.map((l) => (Math.atan2(l.direction[1], l.direction[0]) * 180) / Math.PI);
+    if (Math.max(...angles) - Math.min(...angles) > 1) return {};
+    const offsets = axes[n].groups.map((g) => {
+      const box = union(g.labels.map((l) => l.lineBox));
+      return n === "x" ? (box[1] + box[3]) / 2 - hx.at : vy.at - (box[0] + box[2]) / 2;
+    });
+    return { label_angle: round(angles.reduce((a, b) => a + b) / angles.length, 1),
+      label_offset: round(offsets.reduce((a, b) => a + b) / offsets.length) };
+  };
   const layout = {
     page,
     plot: plot.map((v) => round(v)),
     axes: Object.fromEntries(["x", "y"].map((n) => ["axis:" + n, {
       line: n === "x" ? [[round(hx.lo), round(hx.at)], [round(hx.hi), round(hx.at)]] : [[round(vy.at), round(vy.lo)], [round(vy.at), round(vy.hi)]],
-      ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)) }
+      ...(n === categorical ? { categories: axes[n].groups.map((g) => round(g.pos)), ...slanted(n) }
         : axes[n].unscaled && !axes[n].ticks.length ? {} : { ticks: axes[n].ticks.map((t) => round(t.pos)) }),
       ...(atEnd(n) ? { symbol_at: "end" } : {}),
       ...(captions[n]?.form ? { title_form: captions[n].form } : {}),
@@ -1025,6 +1047,10 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
       block: label,
       text: text.get(label) ?? "",
       grouped: (label.lines ?? []).length === 1 && groupedDigits(lines[label.lines[0]]?.spans ?? []),
+      // A line set at a slant (category names turned to fit under their
+      // bars): its writing direction, and its font size.
+      direction: (label.lines ?? []).map((id) => lines[id]?.direction).find((d) => d && Math.abs(d[1]) > 0.01) ?? null,
+      size: Math.max(0, ...(label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? []).map((span) => span.size ?? 0))),
       lines: (label.lines ?? []).map((id) => lines[id]?.bbox).filter(Boolean).length
         ? label.lines.map((id) => lines[id]?.bbox).filter(Boolean)
         : [label.box],

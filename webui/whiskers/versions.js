@@ -82,7 +82,8 @@ export const components = Object.freeze({
   // v12: written_chart 10 and chart_series 8 (outlined open arrowheads, lines
   // cut at an axis they start just beyond); a sketch's axes may be named by
   // letters past their arrowed ends, kept only when a line or curve is read.
-  mcq_chart: { version: 12, dependencies: ["mcq_layout"] },
+  // v13: written_chart 11 (class-interval and slanted category labels).
+  mcq_chart: { version: 13, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -95,7 +96,10 @@ export const components = Object.freeze({
   // lower left corner when every other candidate is a full-length gridline);
   // a percentage of a named whole ("% of total") as a unit.
   // v10: an open V arrowhead outlined as a fill (rounded tip) is an axis arrowhead.
-  written_chart: { version: 10, dependencies: ["written_artwork"] },
+  // v11: category labels may be class intervals or bounds ("20.0–20.9", "≥ 30")
+  // and set at a slant (measured by font size; layout records label_angle
+  // and label_offset).
+  written_chart: { version: 11, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

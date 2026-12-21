@@ -546,6 +546,16 @@ sort into one series per paint; a stacked part keeps its base as `from`. On a
 bar chart each column must centre within half a step of one category and
 one paint appears once per category; a histogram needs two or more
 unstacked columns. Anything else leaves the bars unread (`unread_marks`).
+Category labels may be class intervals or bounds in place of words
+(`written_chart` 11: "20.0–20.9", "≥ 30", "40+"; a single number never is)
+and may be set at a slant, measured then by font size, not by box. Names
+printed at one slant record `layout.axes[key].label_angle` (degrees,
+clockwise in page space, so rising text is negative, e.g. `-45`) and
+`label_offset` (pt from the axis to their centres); renderers turn each name
+about its centre there (`categories` positions are those centres) and set the
+x title below them. Interval categories are still categories: a class
+interval chart with no numeric x scale is `kind:"bar"` (IB Biology M25 P1B
+TZ1 SL Q2).
 The key (`legend`) is read when it lies in the chart's own figure
 block: each swatch (a small bar shape outside the plot, white counting as
 unfilled) matches exactly one series by paint and has exactly one free

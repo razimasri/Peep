@@ -404,6 +404,21 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     return finite(box) ? box[2] + 8 + String(series.label ?? "").length * FONT * 0.55 - x1 : 0;
   }));
   let right = x1 + Math.max(MARGIN.right, keyRight), bottom = y1 + MARGIN.bottom;
+  // Category names printed at a slant (label_angle) are drawn turned about
+  // their printed centres (label_offset from the axis), moved out only as far
+  // as larger text needs to clear the axis; the x title goes below their
+  // reach, estimated from the longest name in the sheet's text size.
+  const slant = axis => {
+    const lay = layout.axes[axis.key];
+    if (!axis.categories?.length || !Number.isFinite(lay?.label_angle) || !Number.isFinite(lay?.label_offset)) return null;
+    const turn = (lay.label_angle * Math.PI) / 180, longest = Math.max(...axis.categories.map(c => String(c.label ?? "").length)) * FONT * 0.55;
+    const reach = (longest * Math.abs(Math.sin(turn)) + FONT * Math.abs(Math.cos(turn))) / 2;
+    return { angle: lay.label_angle, offset: Math.max(lay.label_offset, TICK + reach), reach };
+  };
+  const xSlant = slant(xAxis), ySlant = slant(yAxis);
+  const xTitleY = xSlant ? Math.max(y1 + TICK + FONT + 4, xLine[0][1] + xSlant.offset + xSlant.reach + 4) : y1 + TICK + FONT + 4;
+  bottom = Math.max(bottom, xTitleY + FONT + 8);
+  if (ySlant) left = Math.min(left, yLine[0][0] - ySlant.offset - ySlant.reach - 2);
   // The x symbol past the arrow ("v") stays inside the drawing.
   if (xEnd) right = Math.max(right, Math.max(xLine[0][0], xLine[1][0]) + 12 + FONT);
   // The y title where the paper printed it (chartTitles): horizontal at its
@@ -479,11 +494,19 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   });
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
-    if (Number.isFinite(x)) label(category.label, { class: "category-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
+    if (!Number.isFinite(x)) return;
+    if (xSlant) {
+      const y = xBase + xSlant.offset;
+      label(category.label, { class: "category-label", x, y, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${xSlant.angle} ${x} ${y})` });
+    } else label(category.label, { class: "category-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
   });
   (yAxis.categories ?? []).forEach((category, i) => {
     const y = layout.axes[yAxis.key].categories?.[i];
-    if (Number.isFinite(y)) label(category.label, { class: "category-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
+    if (!Number.isFinite(y)) return;
+    if (ySlant) {
+      const x = yBase - ySlant.offset;
+      label(category.label, { class: "category-label", x, y, "text-anchor": "middle", "dominant-baseline": "central", transform: `rotate(${ySlant.angle} ${x} ${y})` });
+    } else label(category.label, { class: "category-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   // A symbol is italic maths: a letter as italic text, anything else via MathJax.
   const symbolAt = (latex, x, y) => {
@@ -522,7 +545,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   // A sketch's x title ends under the arrow, just below the axis, which may
   // cross at mid-height, clear of lines below it.
   if (sketch) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
-  else caption(xAxis, { x: x0, y: y1 + TICK + FONT + 4, width: x1 - x0, height: FONT + 6 });
+  else caption(xAxis, { x: x0, y: xTitleY, width: x1 - x0, height: FONT + 6 });
   if (yTitle && !("cx" in yTitle))
     caption(yAxis, { x: yTitle.x, y: yTitle.y, width: yTitle.width, height: yTitle.height }, null, yTitle.align, yTitle.wrap);
   else {
