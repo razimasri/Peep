@@ -118,8 +118,9 @@ export const components = Object.freeze({
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },
+  // written_artwork 12: a one-line title centred just above a figure is its label.
   written_artwork: {
-    version: 11,
+    version: 12,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

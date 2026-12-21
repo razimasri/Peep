@@ -1865,6 +1865,28 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   was built in Node with a stub DOM: labels at the printed centres, turned
   −45°, title below); the stored rows; the block kind shown by the debugger.
 
+### Title over a figure left loose
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** written artwork; label ownership
+- **Source:** IB Biology P1B TZ1 SL M25 Q2 ("P. balticus" over the micrograph,
+  found with the debugger report on rev 13152)
+- **Symptom:** the title, 7 pt above the micrograph and centred on it, had no owner.
+- **Cause:** `storeGroup` gave a figure only labels inside it, on leaders,
+  chart labels and dimensions.
+- **General rule:** the only loose one-line label (not a sentence or question)
+  ending within one line height above a figure, narrower than it and centred on
+  it (within a tenth of its width), is the figure's label.
+- **Must not change:** stems and questions above figures; labels already owned.
+- **Scope checked:** CLI on 67 papers (IB, Cambridge written and MCQ, chart set):
+  17 blocks gained an owner. Panel titles ("Choice"/"No choice", "Blue mussel…",
+  "OUTSIDE" ×2), vertex letters ("A", "Q"), a curve label "20/x", column headers
+  over boxes ("nutrient", "good source", "effect on the body") and IB Computer
+  Science "Figure N: …" captions (their charts gain a `label` link). No other change.
+- **Change:** `storeGroup` in `written-artwork.js`; written_artwork 11 → 12.
+- **Not verified:** stored rows; the web view. "Figure N: title" captions are
+  still not caption-linked by `records.js` (`CAPTION` takes bare numbers only).
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

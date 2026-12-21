@@ -315,6 +315,26 @@ function storeGroup(part, page, box, members, kind, leaders = []) {
   });
   if (dimensions.length >= 2)
     for (const block of dimensions) block.owner = owner;
+  // A title over the figure ("P. balticus" over a micrograph): the only loose
+  // one-line label, not a sentence or question, ending within one line height
+  // above the figure, narrower than it and centred on it (within a tenth of
+  // its width).
+  const titles = candidates.filter((block) => {
+    const [l, t, r, b] = block.box,
+      height = b - t,
+      value = (part.text_overrides.get(block) ?? "").trim();
+    return (
+      !block.owner &&
+      (block.lines?.length ?? 1) === 1 &&
+      !/[.?:]$/.test(value) &&
+      height > 0 &&
+      b <= y0 + 1 &&
+      y0 - b <= height &&
+      r - l < x1 - x0 &&
+      Math.abs((l + r) / 2 - (x0 + x1) / 2) <= 0.1 * (x1 - x0)
+    );
+  });
+  if (titles.length === 1) titles[0].owner = owner;
   blocks.push(owner);
   return owner;
 }
