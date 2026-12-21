@@ -390,7 +390,7 @@ function storeBlocks(
       block.lines[0] === markers[block.choice]?.[0]
     )
       payload.choice_marker = true;
-    for (const key of ["cells", "header_rows", "cell_bold", "math_layout", "response_shape"])
+    for (const key of ["cells", "header_rows", "cell_bold", "cell_runs", "math_layout", "response_shape"])
       if (block[key] != null) payload[key] = block[key];
     const source = region(database, document, page, block.box),
       choice = choices.get(block.choice) ?? null;

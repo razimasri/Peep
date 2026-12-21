@@ -3,8 +3,9 @@
 // says how those characters are typeset.
 import { union, within } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
-import { superscripts, subscripts } from "./scripts.js";
-import { chemicalSpans } from "./chemistry.js";
+import { superscripts, subscripts, scriptText, scriptClusters } from "./scripts.js";
+import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
+import { textRuns } from "./text-styles.js";
 import { quantitySpans } from "./quantities.js";
 
 // One spelling for scripts and for the dashes printed as minus signs.
@@ -396,4 +397,138 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
     addSpans(formulas, block, variables);
   }
   return unplaced;
+}
+
+// Scripts in a table cell. Cells are plain strings, so the detector reads
+// 4.87 × 10²⁴ as "4.87 × 1024" and C₂H₄ as "C H\n2 4". Here the cell's glyphs
+// are set in rows on the baselines of its main-size text; a smaller glyph is a
+// superscript when raised against the one row it overlaps, a subscript when
+// lowered. Digit and sign scripts become Unicode scripts in the text (as
+// scriptText does for prose), and notation is read from that text as in prose:
+// chemistry (\ce), quantities with units (\pu), powers of ten, letter scripts
+// (scriptClusters: R_{\text{f}}) and a mass number before an element
+// (\ce{^{79}Br}). Null when the cell is set in one size; otherwise
+// {text, formulas, sure}. sure only when every smaller glyph sits on one row,
+// clearly raised or lowered and against a base, and every script the text
+// cannot spell is inside a formula.
+export function cellScripts(ids, lines, raw) {
+  const unsure = { sure: false },
+    glyphs = ids.flatMap((id) => (raw[id] ?? []).map((glyph, index) => ({ ...glyph, line: id, index }))),
+    ink = glyphs.filter((glyph) => glyph.c.trim() && glyph.size > 0);
+  if (!ink.length) return null;
+  const main = Math.max(...ink.map((glyph) => glyph.size));
+  if (Math.min(...ink.map((glyph) => glyph.size)) >= 0.85 * main) return null;
+  // The glyphs must spell the decoded lines (nothing read only on the page).
+  const bare = (value) => value.replace(/\s+/g, "");
+  if (ids.some((id) => bare((raw[id] ?? []).map((glyph) => glyph.c).join("")) !==
+      bare(lines[id].spans.map((span) => span.decoded_text ?? span.text).join(""))))
+    return unsure;
+  const rows = [];
+  for (const glyph of ink.filter((g) => g.size >= 0.85 * main).sort((a, b) => a.origin[1] - b.origin[1])) {
+    const row = rows.at(-1);
+    if (row && glyph.origin[1] - row.y <= 0.25 * main) row.glyphs.push(glyph);
+    else rows.push({ y: glyph.origin[1], glyphs: [glyph] });
+  }
+  for (const glyph of ink.filter((g) => g.size < 0.85 * main)) {
+    const near = rows.filter((row) => row.y - glyph.origin[1] >= -0.55 * main && row.y - glyph.origin[1] <= 0.75 * main),
+      shift = near.length === 1 ? near[0].y - glyph.origin[1] : 0;
+    if (near.length !== 1 || Math.abs(shift) < Math.max(1.1, 0.1 * main) || glyph.size < 0.45 * main) return unsure;
+    glyph.script = shift > 0 ? "sup" : "sub";
+    near[0].glyphs.push(glyph);
+  }
+  const texts = [];
+  let letters = 0, prescripts = 0;
+  const found = [];
+  for (const row of rows) {
+    const sorted = row.glyphs.sort((a, b) => a.origin[0] - b.origin[0]);
+    // Each run of scripts has one kind and a base: the glyph before it, or for
+    // a superscript the glyph after it (a mass number before its element).
+    for (let start = 0; start < sorted.length; start++) {
+      if (!sorted[start].script) continue;
+      let end = start;
+      while (end + 1 < sorted.length && sorted[end + 1].script) end++;
+      const run = sorted.slice(start, end + 1),
+        before = sorted[start - 1],
+        after = sorted[end + 1];
+      if (new Set(run.map((glyph) => glyph.script)).size > 1) return unsure;
+      if (!/^[\d+\-–−]+$/.test(run.map((glyph) => glyph.c).join("").trim())) letters++;
+      if (before && run[0].bbox[0] - before.bbox[2] <= 0.3 * main) { /* base before */ }
+      else if (run[0].script === "sup" && after && after.bbox[0] - run.at(-1).bbox[2] <= 0.3 * main) prescripts++;
+      else return unsure;
+      start = end;
+    }
+    // The row as one line of spans for the prose script readers.
+    const spans = [];
+    sorted.forEach((glyph, index) => {
+      const previous = sorted[index - 1];
+      if (previous) {
+        const between = previous.line === glyph.line &&
+          raw[glyph.line].slice(Math.min(previous.index, glyph.index) + 1, Math.max(previous.index, glyph.index))
+            .some((other) => !other.c.trim());
+        // A script sits against its base, whatever spacing the PDF put between.
+        const attached = glyph.script && !previous.script && glyph.bbox[0] - previous.bbox[2] <= 0.2 * main;
+        if (!attached && (between || glyph.bbox[0] - previous.bbox[2] > 0.25 * main)) spans.at(-1).text += " ";
+      }
+      const kind = glyph.script ?? "main";
+      if (spans.at(-1)?.kind === kind) spans.at(-1).text += glyph.c;
+      else spans.push({ kind, text: glyph.c, size: kind === "main" ? main : glyph.size,
+        origin: [glyph.origin[0], kind === "main" ? row.y : glyph.origin[1]], flags: glyph.flags ?? 0 });
+    });
+    const line = { spans },
+      value = scriptText(line),
+      offset = Array.from(texts.join("\n")).length + (texts.length ? 1 : 0);
+    let from = 0;
+    for (const [printed, latex] of scriptClusters(line)) {
+      const at = value.indexOf(printed, from);
+      if (at < 0) continue;
+      const start = offset + Array.from(value.slice(0, at)).length;
+      found.push([start, start + Array.from(printed).length, latex, "letters"]);
+      from = at + printed.length;
+    }
+    texts.push(value);
+  }
+  const text = texts.join("\n"),
+    at = (index) => Array.from(text.slice(0, index)).length,
+    formulas = [];
+  const add = ([start, end, latex]) => {
+    if (formulas.some(([a, b]) => a < end && start < b)) return false;
+    formulas.push([start, end, latex]);
+    return true;
+  };
+  let nuclides = 0;
+  for (const match of text.matchAll(new RegExp("(?<![\\p{L}\\p{N}])[" + superscripts.slice(0, 10) + "]+([A-Z][a-z]?)(?:[" + superscripts.slice(0, 10) + "]*[⁺⁻])?(?![\\p{Ll}" + superscripts + "])", "gu")))
+    if (isElement(match[1]) && add([at(match.index), at(match.index) + Array.from(match[0]).length, mhchem(match[0])])) nuclides++;
+  chemicalSpans(text).forEach(add);
+  const units = quantitySpans(text);
+  units.forEach(add);
+  for (const match of text.matchAll(quantity)) {
+    const start = at(match.index), end = start + Array.from(match[0]).length;
+    if (!units.some(([a, b]) => a < end && start < b))
+      add([start, end, (match[1] ? match[1] + " \\times " : "") + "10" + power(match[2])]);
+  }
+  let covered = 0;
+  for (const item of found)
+    if (add(item) || formulas.some(([a, b]) => a <= item[0] && item[1] <= b)) covered++;
+  formulas.sort((a, b) => a[0] - b[0]);
+  return { text, formulas, sure: covered >= letters && nuclides >= prescripts && found.length >= letters };
+}
+// cellScripts for every cell of a table, from a matrix of the line ids of the
+// cells set in more than one size (empty for the others):
+// the cells' new text (null where unchanged), their runs (`cell_runs`, null
+// where the text needs no formula; null overall when no cell does), and which
+// cells are set in more than one size but could not be read with certainty.
+export function tableScripts(cellLines, lines, raw) {
+  let any = false;
+  const read = cellLines.map((row) => row.map((ids) => (ids?.length ? cellScripts(ids, lines, raw) : null)));
+  const runs = read.map((row) => row.map((cell) => {
+    if (!cell?.sure || !cell.formulas.length) return null;
+    any = true;
+    return textRuns(cell.text, cell.formulas.map(([start, end, latex]) => ({ start, end, latex })));
+  }));
+  return {
+    texts: read.map((row) => row.map((cell) => (cell?.sure ? cell.text : null))),
+    runs: any ? runs : null,
+    // Cells given lines are those the caller found in more than one size.
+    unsure: read.map((row, i) => row.map((cell, j) => Boolean(cellLines[i][j]?.length && !cell?.sure))),
+  };
 }

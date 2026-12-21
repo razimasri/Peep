@@ -129,6 +129,7 @@ export function questionLayout(
   drawings,
   initialImages,
   tables,
+  raw = {},
 ) {
   const lines = uniqueChoiceLines(source),
     printed = choiceMarkers(lines),
@@ -153,9 +154,9 @@ export function questionLayout(
   for (const table of tables) {
     const box = table.bbox;
     if (table.cells.length < 2) continue;
-    const tableLayout = choiceTable(table, printed, lines);
+    const tableLayout = choiceTable(table, printed, lines, raw);
     if (!tableLayout) {
-      const data = numberedTable(table, printed, lines);
+      const data = numberedTable(table, printed, lines, raw);
       if (
         data &&
         !illustratedChoiceTable(table, printed, lines, available, images)

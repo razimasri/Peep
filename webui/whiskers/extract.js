@@ -59,6 +59,7 @@ function questionViews(database, records) {
             cells: block.table.cells,
             header_rows: block.table.header_rows ?? null,
             ...(block.table.cell_bold ? { cell_bold: block.table.cell_bold } : {}),
+            ...(block.table.cell_runs ? { cell_runs: block.table.cell_runs } : {}),
           };
       }
     }

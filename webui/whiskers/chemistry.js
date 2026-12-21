@@ -50,6 +50,8 @@ const token = new RegExp("(?<![\\p{L}\\p{N}_])" + formula + "(?![\\p{L}\\p{N}_])
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 
 // Whether a token names only real elements, and whether it is clearly chemistry.
+// Whether a symbol names an element (a mass number before it is a nuclide).
+export const isElement = (symbol) => ELEMENTS.has(symbol);
 const real = (text) => { const symbols = text.match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
 function chemical(text) {
   const body = text.replace(/^\d+/, "").replace(/\((?:s|l|g|aq)\)$/, "");
