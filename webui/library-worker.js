@@ -399,6 +399,35 @@ const operations = {
       });
     } finally { reference.close(); }
   },
+  // Standing checks that a question looks right in Native, newest first; none
+  // in an older bank.
+  questionChecks: ({ question }) =>
+    rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_check'").length
+      ? rows(current.db, `SELECT id, revision_id, created_at FROM question_check
+          WHERE question_id=? AND withdrawn_at IS NULL ORDER BY id DESC`, [question])
+        .map(([id, revision, created]) => ({ id, revision, created }))
+      : [],
+  // A person's check that a question looks right in Native on the revision
+  // shown, or (withdraw) the undoing of that revision's checks. Changes
+  // nothing the list or extraction reads.
+  async checkQuestion({ file, schema, check: { question, revision, withdraw } }) {
+    if (!Number.isInteger(question)) throw new Error("This question is not saved in the library.");
+    if (!Number.isInteger(revision)) throw new Error("This question has no saved reading to check.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, (db, listing) => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        if (withdraw) db.run("UPDATE question_check SET withdrawn_at=? WHERE question_id=? AND revision_id=? AND withdrawn_at IS NULL",
+          [timestamp(), question, revision]);
+        else db.run("INSERT INTO question_check (question_id, revision_id, created_at) VALUES (?, ?, ?)", [question, revision, timestamp()]);
+        db.run("COMMIT");
+        listing.keep();
+      });
+    } finally { reference.close(); }
+  },
   async create({ schema }) {
     const { Database } = await openSqlite();
     const db = new Database();

@@ -8,7 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
-import { chartObject, chartTitles, drawableChart, renderChart } from "./native/chart.js";
+import { chartObject, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
@@ -796,9 +796,6 @@ function partialChartWarning() {
   note.append(dismiss);
   return note;
 }
-// A partial chart with no plotted mark read would show bare axes, alike for
-// every option of a "which graph" question: it keeps its picture instead.
-const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length);
 function appendNativeChart(block, parent, blocks) {
   const object = chartObject(block);
   if (object && !drawableChart(object) && !readSomething(object)) return false;
@@ -1253,6 +1250,45 @@ $("question-unflag").addEventListener("click", async () => {
     setTimeout(() => { control.textContent = "Clear flag"; control.title = "Mark this question's open problem reports as dealt with"; }, 2500);
   } finally { control.disabled = false; }
 });
+// Checks that a question looks right in Native (question_check), for a proof
+// bank: offered with the Paper | Native switch and recorded against the
+// revision shown. The meta line says when that revision is checked.
+let checkState;
+function showChecks(checks, revision) {
+  const control = $("question-check"), meta = $("question-meta");
+  const current = checks.find(check => check.revision === revision);
+  checkState = { revision, current: Boolean(current) };
+  control.textContent = current ? "Checked right · undo" : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
+  control.title = current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
+    : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
+    : "Record that this question's graphs, tables and figures look right in Native beside Paper";
+  meta.querySelector(".question-checked")?.remove();
+  if (!current) return;
+  const mark = element("span", `${meta.textContent ? " · " : ""}Checked`, "question-checked");
+  mark.title = `Looks right in Native: checked ${current.created}`;
+  meta.append(mark);
+}
+async function refreshChecks(bank, question, revision, sequence = renderSequence) {
+  const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
+  if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
+}
+$("question-check").addEventListener("click", async () => {
+  const control = $("question-check"), bank = saved, question = questionDetail?.question;
+  const revision = questionDetail?.chosen?.revision ?? question?.revision;
+  if (!bank?.dbHandle || question?.key !== selected || checkState?.revision !== revision) return;
+  const withdraw = checkState.current;
+  control.disabled = true;
+  control.textContent = "Saving…";
+  try {
+    const { publishQuestionCheck } = await import("./library-storage.js");
+    await publishQuestionCheck(bank, { question: savedQuestionId(question), revision, withdraw });
+    await refreshChecks(bank, question, revision);
+    $("question-more-menu").hidePopover();
+  } catch (error) {
+    control.textContent = `${withdraw ? "Could not undo the check" : "Could not save the check"}. ${error.message}`;
+    setTimeout(() => void refreshChecks(bank, question, revision), 4000);
+  } finally { control.disabled = false; }
+});
 // The question as shown, as portable HTML: blob-backed figures become data
 // URLs so the paste does not depend on this tab; MathML keeps its TeX.
 // A paste has no Peep stylesheet: carry each element's rendered layout and
@@ -1497,6 +1533,8 @@ async function renderPreview(question) {
   $("question-flag").hidden = !(saved?.dbHandle && Number.isInteger(savedQuestionId(question)));
   showFlags([]);
   if (!$("question-flag").hidden) void refreshFlags(saved, question, sequence);
+  $("question-check").hidden = true;
+  showChecks([], null);
   try {
     const bank = saved;
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
@@ -1518,6 +1556,10 @@ async function renderPreview(question) {
     if (hints) content.append(humanSummary(chosen, hints));
     questionDetail = { question, detail, chosen, versions, hints };
     renderViewSwitch(detail);
+    const shown = chosen?.revision ?? question.revision;
+    $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
+      Number.isInteger(shown) && !$("question-view").hidden);
+    if (!$("question-check").hidden) void refreshChecks(bank, question, shown, sequence);
     $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {
