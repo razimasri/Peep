@@ -25,6 +25,25 @@ Detailed roadmaps for the core:
 - [Library and catalogue map](schema/library.md#roadmap-catalogue-map).
 - [Web UI](webui/README.md#roadmap): the browser shell, intake and Activity.
 
+## Proof bank, then native exports
+
+Owner's order (2026-12-21): first prove that Peep understands figures, then
+translate them.
+
+1. **Proof bank (next).** A curated bank of real questions whose graphs,
+   charts, tables and diagrams Peep has read completely. Each is checked by
+   eye in Native beside Paper, covering every chart kind and the main
+   boards and subjects. It shows what Peep understands, and it is the
+   evaluation set for extraction and the native renderers. Questions are
+   added only when their Native view is right; failures go to the flag list.
+2. **Native exports (later).** Translate stored native objects into other
+   formats: CSV or spreadsheet for scaled graphs and tables; Vega-Lite,
+   Chart.js or Plotly for web charts; pgfplots/TikZ for worksheets (sketches
+   included); Desmos or GeoGebra for exploration; matplotlib for data
+   lessons. Partial objects carry their warning into every export; printed
+   text and word units stay as printed. An export can only be as good as the
+   reading, which is why the proof bank comes first.
+
 ## Answering questions
 
 Planned, far from current work. A module in which students answer questions
