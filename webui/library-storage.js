@@ -309,17 +309,32 @@ function schemePayload(capture) {
 }
 
 // Identify a PDF and read its scheme with the shared engine (MuPDF evidence).
-async function readSchemeFile(file) {
-  const client = new ExtractionClient();
+async function readSchemeFile(file, pooled) {
+  const client = pooled ?? new ExtractionClient();
+  const generation = client.generation;
   try {
+    // Identify and reconstruct the same snapshot, even for lazy server files.
+    if (pooled && !(file instanceof Blob)) {
+      file = new File([await file.arrayBuffer()], file.name, { type: file.type });
+      if (generation !== client.generation) throw new Error("Scheme reading cancelled.");
+    }
     const identified = await client.inspect(file);
     if (identified.identification_engine !== "whiskers-js" || identified.kind !== "mark_scheme")
       throw new Error(`${file.name} was not identified as a mark scheme.`);
     if (identified.validation?.state !== "verified" || !identified.paper)
       throw new Error(`${file.name} could not be verified against its cover. ${identified.issue ?? ""}`.trim());
+    if (generation !== client.generation) throw new Error("Scheme reading cancelled.");
     const capture = (await client.reconstruct(file, { provider: "mupdf" })).mark_scheme;
     return { identified, scheme: schemePayload(capture) };
-  } finally { client.cancel(); }
+  } finally { if (!pooled) client.cancel(); }
+}
+
+// Only PDF results are prepared ahead. Linking and duplicate checks still
+// use the current library during the serialized publication turn.
+const preparedSchemes = new WeakMap();
+export async function prepareSchemeAhead(file, slot) {
+  const result = await readSchemeFile(file, slot.client);
+  preparedSchemes.set(slot, { file, result });
 }
 
 async function librarySchema() {
@@ -331,10 +346,13 @@ async function librarySchema() {
 // Keep one verified mark scheme as a source of its paper, with any answers
 // read from it: identify it, store the original in the repository, record and
 // link it, then reload. Returns { path, summary } or throws with the reason.
-export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null } = {}) {
+export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null, slot } = {}) {
   const { dbHandle, dbDirectory, handle } = bank;
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
-  const { identified, scheme } = await readSchemeFile(file);
+  const prepared = preparedSchemes.get(slot);
+  preparedSchemes.delete(slot);
+  const { identified, scheme } = prepared?.file === file ? prepared.result : await readSchemeFile(file, slot?.client);
+  if (slot) publicationStage = "Linking answers to questions";
   if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
     throw new Error(`${file.name} belongs to a different paper.`);
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
@@ -356,7 +374,9 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
       },
       async after() { await inspectOriginal(repository, path, sha256, true); },
     });
-    if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    if (slot) publicationStage = "Reloading mark scheme and paper";
+    const scope = slot && Number.isSafeInteger(changes.documentId) ? { documents: [changes.documentId] } : undefined;
+    if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     bank.matches.set(sha256, file);
     return { path, sha256, summary: changes.summary };
   });
@@ -365,8 +385,11 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
 // Import a verified mark scheme from the bank's import folder: keep it as a
 // source of its question paper, already in the library, with the answers read
 // from it, then remove the import copy. Returns { path, sha256, summary, warning }.
-export async function publishSchemeIntake(bank, file, intakePath) {
-  const saved = await publishSchemeSource(bank, file, { sourcePath: intakePath });
+export async function publishSchemeIntake(bank, file, intakePath, slot) {
+  await slot?.ready;
+  let saved;
+  try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot }); }
+  finally { if (slot) publicationStage = ""; }
   try {
     await cleanupSelectedIntake({ handle: bank.handle }, (path) => bank.files.read("repository/" + path),
       [{ sha256: saved.sha256, intake_path: intakePath }], { [saved.sha256]: saved.path }, () => {});

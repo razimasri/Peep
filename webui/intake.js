@@ -3,7 +3,7 @@ import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { databaseWriting, publicationStage, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
+import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
@@ -143,6 +143,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       remoteState = state;
       showRemote();
       $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
+      // Keep polling Activity, but coalesce library downloads while away.
+      // Leave revision unchanged so the next visible poll catches up.
+      if (revision !== undefined && (document.hidden || !$("settings").hidden)) return;
       if (state.revision !== undefined && revision !== state.revision && !refreshing) {
         const previous = revision;
         revision = state.revision;
@@ -1012,7 +1015,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Reading marking information";
     renderActivity();
-    const saved = await publishSchemeIntake(getBank(), document.file, document.path);
+    const saved = await publishSchemeIntake(getBank(), document.file, document.path, globalThis.PEEP_WORKER ? job.slot : undefined);
     const summary = saved.summary;
     job.state = saved.warning || !summary || summary.unlinked?.length ? "partial" : "saved";
     job.message = "Mark scheme saved" + (summary ? `: ${summary.entries ?? 0} answer groups, ${summary.linked ?? 0} linked.` : " as a source; no answers were read.") +
@@ -1121,9 +1124,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // independent snapshots; each slot is refilled after its turn to publish.
     const glyphs = width > 1 && batch.length > 1 ? await getBank().glyphAssignments().catch(() => null) : null;
     function prepareAhead(job) {
-      if (!glyphs || !job || interrupted || !supportedPaper(job.document)) return;
+      if (!job || interrupted) return;
+      const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
+      if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
       preparing.add(job);
-      job.slot.ready = job.slot.client.preExtractAppend(job.document.file, job.options, glyphs)
+      job.slot.ready = (scheme ? prepareSchemeAhead(job.document.file, job.slot)
+        : job.slot.client.preExtractAppend(job.document.file, job.options, glyphs))
         .then(() => { job.slot.prepared = true; })
         // A stale File or failed worker isn't an import failure. Retry from
         // the verified intake copy during this paper's normal turn.
@@ -1407,7 +1413,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           checking: checkClients.filter(client => client.pending.size).length,
           extracting: extractors.filter(client => client.pending.size).length,
           writing: databaseWriting,
-          prepared: upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length,
+          prepared: interrupted ? 0 : upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length,
           stage: publicationStage || (active?.state === "active" ? active.message :
             maintenanceActive() ? "Library maintenance" : paused ? "Paused" :
             discovery ? "Scanning" : checking ? "Checking files" : working ? "Importing" : "Idle")

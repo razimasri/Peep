@@ -233,7 +233,7 @@ export function installWhiskers({ busy, refresh, visible = () => null, turn = { 
       const due = !manual && turn.due();
       await withHostedWriter(bank, () => navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual && !due }, async lock => {
         // A hosted viewer leaves updates to the server importer; another viewer tab is not a conflict.
-        if (!lock) { blockedBy = globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER ? '' : 'Another tab is updating this library.'; return; }
+        if (!lock) { blockedBy = globalThis.PEEP_SERVER ? '' : 'Another tab is updating this library.'; return; }
         blockedBy = '';
         if (busy(manual || due)) return;
         const jobs = queuedRequests();
