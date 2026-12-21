@@ -113,6 +113,9 @@ export function pageLines(lines, shift = 0) {
     if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
     if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
+    // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
+    const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
+    if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];
     return [[key, trimControls(line)]];
   });
   const body = kept.filter(([, line]) => line.bbox[1] >= 48 && line.bbox[1] < 788 && clean(line.text));

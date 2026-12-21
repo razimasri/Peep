@@ -76,7 +76,9 @@ const marginSpan = (row) => {
   return last.box[0] > row.width * 0.8 ||
     (last.box[0] > row.width * 0.5 && previous && last.box[0] - previous.box[2] >= 12);
 };
-const marginMark = /\s*\[(\d{1,2})(?:\s*max)?\]$/i;
+// Geography prints a two-point part as "[2+2]" (P2 M25): the mark is the sum.
+const marginMark = /\s*\[(\d{1,2}(?:\s*\+\s*\d{1,2})*)(?:\s*max)?\]$/i;
+const sum = (value) => value.split("+").reduce((total, item) => total + Number(item), 0);
 const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\d{1,2})\]|\[(\d{1,2})\]\s*max\b)/i;
 
 // pages: [{ pageText }]. Returns scheme entries for the smallest labelled
@@ -195,7 +197,7 @@ function readLabelled(pages, marks) {
       const own = marks === "margin" ? margin && (marginSpan(row) || (question_rows?.open && !/:$/.test(text.slice(0, margin.index).trim()))) && margin
         : marks === "award" ? awardMark.exec(text) : null;
       if (own && current.maximum_marks == null) {
-        current.maximum_marks = Number(own[1] ?? own[2] ?? own[3]);
+        current.maximum_marks = sum(own[1] ?? own[2] ?? own[3]);
         current.printed_total = own[0].trim();
         closed = true;
         if (marks === "margin") text = text.slice(0, own.index);
