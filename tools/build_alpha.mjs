@@ -60,7 +60,7 @@ for (const required of ["js-extraction-bootstrap.js", "js-extraction-worker.js",
   "vendor/peep-exam-sans/Licence.txt", "whiskers/cambridge_syllabi.json"]) {
   if (!(await stat(join(dest, required))).isFile()) throw new Error("Missing required alpha asset: " + required);
 }
-await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ version: "0.5.0-alpha", commit, release, engine: "javascript",
+await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ version: "0.6.0-alpha", commit, release, engine: "javascript",
   schemaSha256: hash(canonical), mupdfSource: { url: sourceUrl, sha256: sourceHash }, assets: digests }, null, 2));
 // GitHub Pages serves this for retired release URLs, including stale launchers.
 await writeFile(join(dest, "404.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><title>Page not found · Peep</title>
