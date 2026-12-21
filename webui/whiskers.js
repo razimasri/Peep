@@ -1,6 +1,7 @@
 import { publishMaintenanceFailure, publishSchemeExtraction } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
+import { verifiedPipeline, versions } from './whiskers/versions.js';
 
 // Attempts in progress, per library. Saving these in the library would rewrite
 // the whole file each time. An entry left behind means the tab stopped mid-update.
@@ -16,9 +17,21 @@ function noteAttempt(id, candidate, started) {
   try { localStorage.setItem(attemptKey(id), JSON.stringify(attempts)); } catch {}
 }
 
+// Whether a paper's latest listed run is the current engine's, components'
+// and evidence provider's (maintenance.js scan, without its glyph check).
+export function currentRun(source) {
+  const run = source?.runs?.at(-1);
+  return run?.state === 'succeeded' && Boolean(verifiedPipeline({ importer_name: run.importer,
+    configuration_json: JSON.stringify(run.configuration ?? {}), components_json: JSON.stringify(run.components ?? {}) },
+  'mupdf-' + versions().dependencies['MuPDF.js']));
+}
+
 // One question paper at a time through the JS engine's guarded revision
 // activation. A separate named lock prevents two tabs maintaining a library.
-export function installWhiskers({ busy, refresh, visible = () => null }) {
+// busy(manual): maintenance yields (imports have work). turn: during imports,
+// due() says one maintenance job may run between import documents; take()
+// spends it.
+export function installWhiskers({ busy, refresh, visible = () => null, turn = { due: () => false, take() {} } }) {
   let bank, timer, running = false, paused = false;
   // Set after an infrastructure failure, until someone chooses to continue.
   let stalled = false;
@@ -213,10 +226,13 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
       // Join the same FIFO document lock as intake. An explicit request
       // gets the next safe boundary, even during a long streaming import.
       const manual = queuedRequests().length > 0;
-      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual }, async lock => {
+      // A due turn queues for the lock like a request: after the current
+      // import document, before the next.
+      const due = !manual && turn.due();
+      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual && !due }, async lock => {
         if (!lock) { blockedBy = 'Another tab is updating this library.'; return; }
         blockedBy = '';
-        if (busy(manual)) return;
+        if (busy(manual || due)) return;
         const jobs = queuedRequests();
         phaseLabel = jobs.length ? 'Checking requested documents' : 'Checking library';
         render();
@@ -227,7 +243,8 @@ export function installWhiskers({ busy, refresh, visible = () => null }) {
           return;
         }
         if (held()) return;
-        if (busy(jobs.length > 0)) return;
+        if (busy(jobs.length > 0 || due)) return;
+        if (due) turn.take();
         const byId = new Map(candidates.map(candidate => [candidate.document_id, candidate]));
         const pending = new Map();
         for (const job of jobs) {

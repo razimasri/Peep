@@ -411,6 +411,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content figure > :is(img, svg) { margin-inline: auto; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
+/* Native view: a figure shown as its printed picture because it is not read yet. */
+.question-content .native-pending { margin: -.5rem 0 .75rem; font-size: .75rem; color: var(--muted); text-align: center; }
 .math { font-size: 1em; }
 /* Formulas are MathJax SVG (math.js), drawn the same in every browser. */
 .math mjx-container[jax="SVG"][display="true"] { margin: .5em 0; }
