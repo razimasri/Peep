@@ -3,7 +3,7 @@ import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
-import { mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -424,7 +424,10 @@ export async function reconstructDocument(
               if (text.has(cell) && !formulas.get(cell)?.length)
                 table.cells[row][column] = text.get(cell);
           const blocks = math.blocks.filter((block) => text.has(block));
-          // Numeric axes and plotted series of multiple-choice graphs (native chart).
+          // Numeric axes and plotted series of multiple-choice graphs (native chart),
+          // after sketch graphs take back title lines the layout split from them.
+          claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+            { symbolLabels: Boolean(board?.symbolLabels) });
           for (const block of blocks)
             if (["graph", "figure"].includes(block.kind)) {
               const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,

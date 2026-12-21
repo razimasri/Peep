@@ -95,10 +95,11 @@ export function chartTitles(block, blocks) {
 
 // Whether the chart is fully read, so Native draws it without a warning
 // (schema/native-formats.md §8.3, D10): a `complete` chart, or a sketch graph
-// (unscaled axes) whose plotted lines were all read. Extraction stores every sketch `partial` (mcq_chart 7,
-// written before this renderer drew unscaled series); a sketch is drawable
-// when it has nothing unrepresented, no label it could not place, and only
-// lines and curves with points in axis fractions.
+// (unscaled axes) whose plotted lines were all read. Since mcq_chart 8 such a
+// sketch is stored `complete`; runs from mcq_chart 7 stored every sketch
+// `partial`, so for those a sketch is drawable when it has nothing
+// unrepresented, no label it could not place, and only lines and curves with
+// points in axis fractions.
 export function drawableChart(object) {
   if (object?.completeness === "complete") return true;
   const value = object?.value, series = value?.series ?? [];
