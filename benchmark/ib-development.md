@@ -713,3 +713,32 @@ side (as Cambridge's do); the key gives them.
   HL: 9 questions, 13 marks of 40).
 - History P3 markschemes route to the text reader but find no labelled answers.
 - Case studies and pre-released statements stay without a type (resources).
+
+## Session 17: 21 December 2026, pure-essay markschemes
+
+Pure-essay markschemes print no mark per question, only markbands: a "Marks | Level
+descriptor" table whose bands run down from the top ("13–15", History P2 and P3; "21–25",
+Global politics P2 and Philosophy P1). **Fix** (`ib_text_markscheme_layout` 5 → 6): when no
+entry has a mark and no entry has parts, each takes the top band, if every markband table
+on a page with a "Level descriptor" header tops out alike. A scheme with a "Criterion A: …"
+heading (Language A and B, marked by adding criteria) is left alone.
+
+All 309 May 2025 markschemes of Individuals and societies, Studies in language and
+literature and Language acquisition (translations excluded) were read before and after; 16
+changed, the rest are identical:
+
+| Markscheme | Entries | Each |
+| --- | ---: | ---: |
+| History P2 TZ1, TZ2, TZ3 | 24 | 15 |
+| Global politics P2 TZ1, TZ2, TZ3 | 8 | 25 |
+| World religions P2 SL | 14 | 15 (the paper: "Each question is worth [15 marks]") |
+| History P3 Africa and the Middle East TZ1–3 | 24 of 36 | 15 |
+| History P3 Asia and Oceania TZ1–3 | 20 of 36 | 15 |
+| History P3 the Americas TZ1–3 | 10 of 36 | 15 |
+
+Philosophy P1 already read 25 per question from its margin marks.
+
+**Known limit.** History P3 schemes number questions 1–10 in bold, indented ("1."), and from
+11 in the body font at the margin, with zone-specific questions in one scheme ("11 TZ1.
+Compare …", "19. TZ2 & 3. Evaluate …"). The reader stops where the style changes; the
+Europe schemes read no questions. Reading them needs zone selection within a scheme.
