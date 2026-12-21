@@ -1,13 +1,13 @@
 // Native chart renderer (schema/native-formats.md §5 chart, §8.3). Host code: it
 // draws a `chart` native object (axes, ticks, gridlines, tick labels, captions
 // plotted series, bars, a key and point labels) as SVG in the paper's own page
-// points. A drawable chart (drawableChart: `complete`, or a sketch whose lines
-// were all read) is drawn from its object alone. Any other `partial` one
-// has marks that were not read: students see the paper picture instead (the
-// host does not call this), and only the checking overlay (`overlay: true`,
-// for the debugger) draws it, the figure's picture laid underneath, clipped
-// to the plot area and aligned in the same points, with the read series over
-// it so a misplaced mark shows. Presentation comes from the paper style sheet
+// points, from its object alone. A drawable chart (drawableChart: `complete`,
+// or a sketch whose lines were all read) is fully read. Any other `partial`
+// one has marks that were not read: it is drawn with only its read parts
+// (D10), and the host warns that marks are missing; nothing unread is drawn.
+// The checking overlay (`overlay: true`, for the debugger) also lays the
+// figure's picture underneath, clipped to the plot area and aligned in the
+// same points, with the read series over it so a misplaced mark shows. Presentation comes from the paper style sheet
 // (webui/native/paper.css, D6): elements carry semantic classes and the values
 // the paper measures (printed widths and paints) as custom properties
 // (--printed-width, --printed-fill); colours, opacities, dashes, fonts and
@@ -58,9 +58,9 @@ export function chartObject(block) {
   return object;
 }
 
-// Whether students may see the chart drawn natively (schema/native-formats.md
-// §8.3): a `complete` chart, or a sketch graph (unscaled axes) whose plotted
-// lines were all read. Extraction stores every sketch `partial` (mcq_chart 7,
+// Whether the chart is fully read, so Native draws it without a warning
+// (schema/native-formats.md §8.3, D10): a `complete` chart, or a sketch graph
+// (unscaled axes) whose plotted lines were all read. Extraction stores every sketch `partial` (mcq_chart 7,
 // written before this renderer drew unscaled series); a sketch is drawable
 // when it has nothing unrepresented, no label it could not place, and only
 // lines and curves with points in axis fractions.
@@ -198,6 +198,8 @@ function sketchPlacers(xLine, yLine) {
 function drawSeries(svg, value, layout, px, py) {
   if (!px || !py) return;
   for (const series of value.series ?? []) {
+    // A sketch places only axis fractions; other points there would be guesses.
+    if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
     const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
     const group = svgElement("g", { class: "series series-" + series.kind, ...printedWidth(style.width) }, svg);
@@ -288,16 +290,15 @@ function renderNumberLine(object, picture, box, overlay) {
   return svg;
 }
 
-// object: a block.native chart. A drawable chart needs nothing else. Any
-// other partial one is drawn only with overlay: true (the debugger's check), which
-// needs picture, the URL of the figure's artwork, and region, the block's
-// source region ({ box }), the picture's page rectangle.
+// object: a block.native chart, complete or partial; only what was read is
+// drawn. overlay: true (the debugger's check) also needs picture, the URL of
+// the figure's artwork, and region, the block's source region ({ box }), the
+// picture's page rectangle. Students never get the overlay, so read marks are
+// never doubled over the picture.
 // Returns an SVG element, or null when something needed is missing.
 export function renderChart(object, { picture, region, overlay = false } = {}) {
   const value = object?.value, layout = value?.layout, box = region?.box;
   if (!layout || !finite(layout.plot) || layout.plot.length !== 4) return null;
-  // Students never see read marks over the picture: a partial chart is the paper's.
-  if (!drawableChart(object) && !overlay) return null;
   if (overlay && (!picture || !finite(box) || box.length !== 4)) return null;
   readGeometry();
   if (value.kind === "number_line") return renderNumberLine(object, picture, box, overlay);

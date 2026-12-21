@@ -754,12 +754,13 @@ function humanSummary(chosen, hints) {
 }
 // Paper | Native (schema/native-formats.md §8.3), offered on every question
 // with a table or figure. Paper is the printed look: figure pictures, and
-// tables as their printed region. Native draws complete charts and flow graphs
+// tables as their printed region. Native draws charts and complete flow graphs
 // from their native objects and rebuilds tables; any other figure keeps its
-// picture with a "Not read yet" note. A partial chart shows the paper picture
-// only, so students never see read marks doubled over it; a sketch graph whose
-// lines were all read counts as drawable although stored partial
-// (drawableChart in native/chart.js).
+// picture with a "Not read yet" note. A partial chart (D10) is drawn with only
+// its read parts, never over the picture, under a dismissible warning that
+// also prints; a sketch graph whose lines were all read counts as fully read
+// although stored partial (drawableChart in native/chart.js). A partial chart
+// too incomplete to draw keeps its picture and note.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
@@ -785,16 +786,30 @@ applyNativeSheet();
 // Native objects read the sheet when drawn. These redraw the preview's in
 // place when it changes, so selection, filters and scroll stay.
 let nativeRedraws = [];
-const completeChart = block => {
-  const object = chartObject(block);
-  return drawableChart(object) ? object : null;
-};
+// The warning over a partial chart's drawing (D10). Dismissing hides it on
+// screen for this chart only; it still prints (desk.css).
+function partialChartWarning() {
+  const note = element("div", "", "native-partial-note");
+  note.append(element("span", "Some marks on this graph were not read — compare with Paper view."));
+  const dismiss = button("✕", () => note.classList.add("dismissed"));
+  dismiss.setAttribute("aria-label", "Dismiss this warning");
+  note.append(dismiss);
+  return note;
+}
+// A partial chart with no plotted mark read would show bare axes, alike for
+// every option of a "which graph" question: it keeps its picture instead.
+const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length);
 function appendNativeChart(block, parent) {
-  const object = completeChart(block);
+  const object = chartObject(block);
+  if (object && !drawableChart(object) && !readSomething(object)) return false;
   let svg = object && renderChart(object);
   if (!svg) return false;
   const figure = element("figure");
   figure.append(svg);
+  if (!drawableChart(object)) {
+    figure.classList.add("native-partial");
+    figure.prepend(partialChartWarning());
+  }
   parent.append(figure);
   nativeRedraws.push(() => {
     const next = renderChart(object);
@@ -875,15 +890,32 @@ function notReadYet() {
   note.title = "Peep has not read this figure into a native drawing yet, so the printed picture is shown.";
   return note;
 }
+function setNativeView(value) {
+  nativeView = value;
+  try { localStorage.setItem(VIEW_KEY, value); } catch {}
+  if (questionDetail?.question) void preview(questionDetail.question);
+}
+// Printing partial charts (D10). Peep has no Print action of its own, so
+// Ctrl+P / ⌘P asks first when any shown chart is partial. The browser's own
+// Print menu cannot be held from beforeprint, so each chart's warning also
+// prints, dismissed or not (desk.css, @media print).
+document.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key?.toLowerCase() !== "p") return;
+  const dialog = $("print-partial-dialog");
+  const partial = [...document.querySelectorAll("figure.native-partial")].filter(figure => figure.getClientRects().length).length;
+  if (!partial || dialog.open) return;
+  event.preventDefault();
+  $("print-partial-text").textContent = (partial === 1 ? "1 graph on this page is" : `${partial} graphs on this page are`) +
+    " incomplete in Native view: some marks were not read. Each prints with a warning. Paper view prints the graphs as on the paper.";
+  dialog.showModal();
+});
+$("print-partial-anyway").onclick = () => { $("print-partial-dialog").close(); window.print(); };
+$("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); setNativeView("paper"); };
 function renderViewSwitch(detail) {
   const bar = $("question-view");
   bar.hidden = !hasPaperAndNative(detail.parts);
   bar.replaceChildren(...[["paper", "Paper"], ["native", "Native"]].map(([value, name]) => {
-    const choice = button(name, () => {
-      nativeView = value;
-      try { localStorage.setItem(VIEW_KEY, value); } catch {}
-      if (questionDetail?.question) void preview(questionDetail.question);
-    });
+    const choice = button(name, () => setNativeView(value));
     choice.setAttribute("aria-pressed", String(nativeView === value));
     return choice;
   }));
