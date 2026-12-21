@@ -8,7 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
-import { chartObject, renderChart } from "./native/chart.js";
+import { chartObject, drawableChart, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
@@ -757,7 +757,9 @@ function humanSummary(chosen, hints) {
 // tables as their printed region. Native draws complete charts and flow graphs
 // from their native objects and rebuilds tables; any other figure keeps its
 // picture with a "Not read yet" note. A partial chart shows the paper picture
-// only, so students never see read marks doubled over it.
+// only, so students never see read marks doubled over it; a sketch graph whose
+// lines were all read counts as drawable although stored partial
+// (drawableChart in native/chart.js).
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
@@ -785,7 +787,7 @@ applyNativeSheet();
 let nativeRedraws = [];
 const completeChart = block => {
   const object = chartObject(block);
-  return object?.completeness === "complete" ? object : null;
+  return drawableChart(object) ? object : null;
 };
 function appendNativeChart(block, parent) {
   const object = completeChart(block);

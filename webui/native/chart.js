@@ -1,7 +1,8 @@
 // Native chart renderer (schema/native-formats.md §5 chart, §8.3). Host code: it
 // draws a `chart` native object (axes, ticks, gridlines, tick labels, captions
 // plotted series, bars, a key and point labels) as SVG in the paper's own page
-// points. A `complete` chart is drawn from its object alone. A `partial` one
+// points. A drawable chart (drawableChart: `complete`, or a sketch whose lines
+// were all read) is drawn from its object alone. Any other `partial` one
 // has marks that were not read: students see the paper picture instead (the
 // host does not call this), and only the checking overlay (`overlay: true`,
 // for the debugger) draws it, the figure's picture laid underneath, clipped
@@ -55,6 +56,21 @@ export function chartObject(block) {
     if (!axis || !Array.isArray(line) || line.length !== 2 || !line.every(point)) return null;
   }
   return object;
+}
+
+// Whether students may see the chart drawn natively (schema/native-formats.md
+// §8.3): a `complete` chart, or a sketch graph (unscaled axes) whose plotted
+// lines were all read. Extraction stores every sketch `partial` (mcq_chart 7,
+// written before this renderer drew unscaled series); a sketch is drawable
+// when it has nothing unrepresented, no label it could not place, and only
+// lines and curves with points in axis fractions.
+export function drawableChart(object) {
+  if (object?.completeness === "complete") return true;
+  const value = object?.value, series = value?.series ?? [];
+  return value?.kind === "sketch" && !value.unrepresented?.length && series.length > 0 &&
+    !(object.links ?? []).some(link => link.role === "label") &&
+    series.every(s => ["line", "curve"].includes(s.kind) && s.coordinates === "axis_fraction" &&
+      Array.isArray(s.points) && s.points.length > 1 && s.points.every(point));
 }
 
 function svgElement(name, attributes = {}, parent) {
@@ -167,10 +183,19 @@ function drawLegend(svg, value, layout, labels) {
     svgElement("text", { class: "legend-title", x: legend.title[0], y: legend.title[3] - FONT * 0.3 }, labels).textContent = value.legend.title;
 }
 
-// Plotted series: markers in their printed style and size, lines and curves
-// at their printed width.
-function drawSeries(svg, value, layout, xAxis, yAxis) {
-  const px = placer(xAxis, layout.axes[xAxis.key]?.ticks), py = placer(yAxis, layout.axes[yAxis.key]?.ticks);
+// A sketch's page positions of axis fractions (schema/native-formats.md §5):
+// 0 where the axis lines meet, 1 at each line's far end (right, top), as
+// extraction measured them (mcq-chart.js sketchSeries).
+function sketchPlacers(xLine, yLine) {
+  const origin = [yLine[0][0], xLine[0][1]];
+  const far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
+  if (!(far[0] > origin[0] && origin[1] > far[1])) return [null, null];
+  return [f => origin[0] + f * (far[0] - origin[0]), f => origin[1] - f * (origin[1] - far[1])];
+}
+
+// Plotted series through the axes' placers: markers in their printed style
+// and size, lines and curves at their printed width.
+function drawSeries(svg, value, layout, px, py) {
   if (!px || !py) return;
   for (const series of value.series ?? []) {
     const style = layout.series?.[series.key] ?? {};
@@ -263,8 +288,8 @@ function renderNumberLine(object, picture, box, overlay) {
   return svg;
 }
 
-// object: a block.native chart. A complete chart needs nothing else. A
-// partial one is drawn only with overlay: true (the debugger's check), which
+// object: a block.native chart. A drawable chart needs nothing else. Any
+// other partial one is drawn only with overlay: true (the debugger's check), which
 // needs picture, the URL of the figure's artwork, and region, the block's
 // source region ({ box }), the picture's page rectangle.
 // Returns an SVG element, or null when something needed is missing.
@@ -272,7 +297,7 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   const value = object?.value, layout = value?.layout, box = region?.box;
   if (!layout || !finite(layout.plot) || layout.plot.length !== 4) return null;
   // Students never see read marks over the picture: a partial chart is the paper's.
-  if (object.completeness !== "complete" && !overlay) return null;
+  if (!drawableChart(object) && !overlay) return null;
   if (overlay && (!picture || !finite(box) || box.length !== 4)) return null;
   readGeometry();
   if (value.kind === "number_line") return renderNumberLine(object, picture, box, overlay);
@@ -280,6 +305,11 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   const xAxis = axisOf("x"), yAxis = axisOf("y");
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
+  // A sketch's series are axis fractions; any other chart's are read through its ticks.
+  const sketch = value.kind === "sketch";
+  const [px, py] = sketch ? sketchPlacers(xLine, yLine)
+    : [placer(xAxis, layout.axes[xAxis.key]?.ticks), placer(yAxis, layout.axes[yAxis.key]?.ticks)];
+  if (sketch && !px) return null;
   const [x0, y0, x1, y1] = layout.plot;
   // An axis symbol printed past the arrow ("x", "p"); older runs kept the
   // histogram's as `variable`. A y symbol above the axis takes a line more.
@@ -311,9 +341,10 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
     for (const rect of filled) svgElement("rect", rect, clip);
     drawGrid(svgElement("g", { "clip-path": `url(#${id})` }, svg), layout, layout.plot, xTicks, yTicks);
   }
-  drawSeries(svg, value, layout, xAxis, yAxis);
+  drawSeries(svg, value, layout, px, py);
 
-  // Axes, then ticks and printed tick labels (category names on a bar chart).
+  // Axes, then ticks and printed tick labels (category names on a bar chart;
+  // a sketch's origin "0" without a tick mark).
   const strokes = printedWidth(widths.axis);
   for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   // Arrowheads where printed: min is the left or bottom end, max the right or top.
@@ -327,13 +358,13 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   (xAxis.ticks ?? []).forEach((tick, i) => {
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
-    svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+    if (!sketch) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
     label(tick.label, { class: "tick-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
   });
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
     if (!Number.isFinite(y)) return;
-    svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
+    if (!sketch) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
     label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   (xAxis.categories ?? []).forEach((category, i) => {
@@ -358,12 +389,13 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
   // Titles as printed: "quantity symbol / unit" ("mass m / kg"), "(unit)" or
   // "in unit" when so printed; the symbol and unit go through MathJax. A title
   // Peep could not split is shown as its printed text.
-  const caption = (axis, attributes, transform) => {
+  const caption = (axis, attributes, transform, align) => {
     const lay = layout.axes[axis.key] ?? {}, symbol = axis.symbol && lay.symbol_at !== "end" ? axis.symbol : null;
     if (!axis.title && !axis.quantity && !symbol && !axis.unit) return;
     const holder = svgElement("foreignObject", { class: "axis-title", ...attributes }, svg);
     if (transform) holder.setAttribute("transform", transform);
     const text = document.createElement("div");
+    if (align) text.style.textAlign = align;
     if (axis.title) text.append(axis.title);
     else {
       text.append(axis.quantity ?? "");
@@ -375,7 +407,10 @@ export function renderChart(object, { picture, region, overlay = false } = {}) {
     }
     holder.append(text);
   };
-  caption(xAxis, { x: x0, y: y1 + TICK + FONT + 4, width: x1 - x0, height: FONT + 6 });
+  // A sketch's x title ends under the arrow, just below the axis, which may
+  // cross at mid-height, clear of lines below it.
+  if (sketch) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
+  else caption(xAxis, { x: x0, y: y1 + TICK + FONT + 4, width: x1 - x0, height: FONT + 6 });
   const cx = x0 - MARGIN.left + 8, cy = (y0 + y1) / 2;
   caption(yAxis, { x: cx - (y1 - y0) / 2, y: cy - (FONT + 6) / 2, width: y1 - y0, height: FONT + 6 },
     `rotate(-90 ${cx} ${cy})`);
