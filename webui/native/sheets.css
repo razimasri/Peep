@@ -24,3 +24,56 @@
   --paper-grid-minor-opacity: .8;
   --paper-grid-major-opacity: 1;
 }
+
+/* Diagnostic sheets: deliberately unlike the exam paper, so a native drawing is
+   plainly Peep's own, made from stored data rather than the printed picture.
+   They change only how it looks, like every sheet. */
+:root[data-native-sheet="blueprint"] {
+  --paper-background: #0b3d6e;
+  --paper-ink: #e8f4ff;
+  --paper-font: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --paper-font-size: 10;
+  --paper-line-width: 1.4px;
+  --paper-stroke-scale: 1.4;
+  --paper-grid-dash: none;
+  --paper-grid-minor-width: .5px;
+  --paper-grid-major-width: 1px;
+  --paper-grid-minor-opacity: .35;
+  --paper-grid-major-opacity: .7;
+}
+:root[data-native-sheet="dark"] {
+  --paper-background: #16181d;
+  --paper-ink: #f2c14e;
+  --paper-font: system-ui, "Segoe UI", sans-serif;
+  --paper-line-width: 1.6px;
+  --paper-stroke-scale: 1.5;
+  --paper-grid-minor-opacity: .2;
+  --paper-grid-major-opacity: .45;
+}
+:root[data-native-sheet="whiteboard"] {
+  --paper-background: #fbfbf7;
+  --paper-ink: #1f4fbf;
+  --paper-font: "Segoe Print", "Comic Sans MS", "Bradley Hand", cursive;
+  --paper-font-size: 12;
+  --paper-tick-length: 5;
+  --paper-line-width: 2.4px;
+  --paper-stroke-scale: 2.2;
+  --paper-grid-minor-opacity: 0;
+  --paper-grid-major-opacity: .25;
+}
+:root[data-native-sheet="minimal"] {
+  --paper-background: #ffffff;
+  --paper-ink: #c2185b;
+  --paper-font: system-ui, "Segoe UI", sans-serif;
+  --paper-line-width: .8px;
+  --paper-stroke-scale: .7;
+  --paper-grid-minor-opacity: 0;
+  --paper-grid-major-opacity: 0;
+}
+/* The test sheets paint their own background behind native drawings (the paper
+   sheet leaves the page showing through). */
+:root:is([data-native-sheet="blueprint"], [data-native-sheet="dark"], [data-native-sheet="whiteboard"], [data-native-sheet="minimal"])
+  :is(.native-chart, .native-flow-drawing) {
+  background: var(--paper-background);
+  border-radius: 6px;
+}

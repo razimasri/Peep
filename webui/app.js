@@ -768,7 +768,8 @@ const stale = (sequence) => sequence != null && sequence !== renderSequence;
 // accommodations in native/sheets.css that change presentation only. A view
 // preference kept in the browser and set on the root element.
 const SHEET_KEY = "peep.nativeSheet";
-const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"]];
+const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"],
+  ["blueprint", "Blueprint (test)"], ["dark", "Dark (test)"], ["whiteboard", "Whiteboard (test)"], ["minimal", "No grid (test)"]];
 let nativeSheet = "paper";
 try {
   const stored = localStorage.getItem(SHEET_KEY);
@@ -824,6 +825,7 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
   if (drawing) {
     drawing.style.maxWidth = `calc(${drawing.viewBox.baseVal.width}px * var(--paper-px-per-pt))`;
     drawing.style.color = "var(--paper-ink)";
+    drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
   return true;
