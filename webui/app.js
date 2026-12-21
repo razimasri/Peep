@@ -1,4 +1,8 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
+import { createExamMaker } from "./exam-maker.js";
+import { createSourceDiscovery } from "./source-discovery.js";
+import { examParts, partSelection } from "./exam-parts.js";
+import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
@@ -55,8 +59,18 @@ function navigate(view) {
 }
 
 function showView(view, focus = false) {
-  const active = views.find((section) => section.dataset.workspaceView === view) ?? views[0];
-  const name = active.dataset.workspaceView;
+  const planning = view === "assessments";
+  const active = planning ? $("questions") : views.find((section) => section.dataset.workspaceView === view) ?? views[0];
+  const name = planning ? view : active.dataset.workspaceView;
+  if (planning !== (shownWorkspace === "assessments")) {
+    $("questions-title").textContent = planning ? "Assessments" : "Questions";
+    $("questions").classList.toggle("planning", planning);
+    $("exam-planner").hidden = !planning;
+    dock.useLayout(planning ? "peep:exam-layout" : "peep:layout", planning ? examLayout : layoutPresets[0].layout);
+    explorer.setPlanning(planning);
+    if (planning) exam.render();
+    else exam.close();
+  }
   shownWorkspace = name;
   for (const section of views) section.hidden = section !== active;
   for (const link of document.querySelectorAll("[data-view]")) {
@@ -73,8 +87,6 @@ function currentRoute(event) {
   const route = location.hash.slice(1);
   if (route !== "view" && (!event || route !== shownWorkspace)) showView(route, Boolean(event));
 }
-window.addEventListener("hashchange", currentRoute);
-currentRoute();
 
 document.querySelectorAll("[data-close-dialog]").forEach((control) => {
   control.onclick = () => control.closest("dialog").close();
@@ -108,6 +120,7 @@ function rebuildBank() {
       .join(" ").toLocaleLowerCase();
   }
   linkStudyAids(questions, documents);
+  exam.load(questions);
   $("bank-name").textContent = saved?.name ?? "";
   $("bank-loading").hidden = loaded || questions.length > 0;
   $("bank-empty").hidden = !loaded || questions.length > 0;
@@ -435,7 +448,7 @@ function debuggerOverlayControl(source, question, originalPage) {
 }
 
 // The box (or Catalogue workbench) that shows a control's waits (busy.js).
-const boxOf = (node) => node.closest("[data-material-box], .debugger-box, .catalogue-workbench");
+const boxOf = (node) => node.closest("[data-material-box], .debugger-box, .catalogue-workbench, .preview-box");
 
 function sourceControl(source, page = null, question = null) {
   const isPdf = !source.media_type || source.media_type === "application/pdf";
@@ -720,6 +733,7 @@ async function updateExtraction(bank, source, undo, box = null) {
 
 function renderSources(refresh = false) {
   catalogue ??= createCatalogue({ getBank: () => saved, getDocuments: () => documents, sourceControl, extractionControl,
+    discoveryControl: (placement, kind) => sourceDiscovery.control(placement, kind),
     showPaper, hasPaper: key => explorer.hasPaper(key),
     getReferences: placements => databaseClient.catalogueReferences(placements),
     getComponentVersions: ensureComponentVersions, removeDuplicates: null });
@@ -857,7 +871,7 @@ function renderViewSwitch(detail) {
   bar.append(sheet);
 }
 function addBlocks(blocks, parent, image, sequence, context) {
-  if (humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
+  if (!context.exam && humanNotes.size && !context.splitForHints && blocks.some(block => humanNotes.has(block.id))) {
     const inner = { ...context, splitForHints: true };
     let run = [];
     const flush = () => { if (run.length) addBlocks(run, parent, image, sequence, inner); run = []; };
@@ -884,7 +898,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
+    if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) continue;
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
@@ -950,7 +964,7 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     // Web UI only (not exports or an exam builder): a multiple-completion
     // question prints no choice text; its section's
     // response key is the choice table, drawn where the choices would be.
-    const keyed = visibleChoices.length && visibleChoices.every(choice => !choice.blocks.length) &&
+    const keyed = !context.exam && visibleChoices.length && visibleChoices.every(choice => !choice.blocks.length) &&
       visibleChoices.every(choice => sectionKey.some(([label]) => label === choice.label.trim()));
     if (keyed) {
       section.append(keyTable(sectionKey.filter(([label]) => visibleChoices.some(choice => choice.label.trim() === label))));
@@ -976,26 +990,43 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
   }
 }
 
+let showExamParts;
+let requestedItem;
 function renderPartControls(parts) {
   const nav = $("question-parts");
   nav.replaceChildren();
   const controls = [];
-  const selectPart = (key) => {
-    focusedPart = key;
-    for (const [control, value] of controls) control.setAttribute("aria-pressed", String(value === key));
+  const pick = $("exam-pick");
+  const paths = new Map();
+  let keys = [];
+  const related = (a, b) => a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+  const selection = values => partSelection(parts, values.map(key => paths.get(key)).filter(Boolean));
+  const selectParts = values => {
+    keys = [...paths.keys()].filter(key => values.includes(key));
+    focusedPart = keys.length === 1 ? keys[0] : "";
+    for (const [control, value] of controls) control.setAttribute("aria-pressed", String(keys.length ? keys.includes(value) : !paths.has(value)));
     for (const group of nav.querySelectorAll(".part-control-group")) {
       const value = group.dataset.partKey;
-      const associated = Boolean(key && (value === key || value.startsWith(`${key}/`) || key.startsWith(`${value}/`)));
-      group.dataset.associated = String(associated);
-      group.dataset.selected = String(value === key);
+      group.dataset.associated = String(keys.some(key => related(key, value)));
+      group.dataset.selected = String(keys.includes(value));
     }
     for (const section of $("question-content").querySelectorAll("[data-part-key]")) {
       const value = section.dataset.partKey;
-      section.hidden = Boolean(key && value !== key && !value.startsWith(`${key}/`) && !key.startsWith(`${value}/`));
+      section.hidden = keys.length > 0 && !keys.some(key => related(key, value));
+      section.toggleAttribute("data-context-only", keys.some(key => key.startsWith(value + "/")));
     }
+    exam.choose(selection(keys));
   };
   const addControl = (label, key, parent, title) => {
-    const control = button(label, () => selectPart(key));
+    const control = button(label, event => {
+      if (!paths.has(key)) return selectParts([]);
+      if (pick.getAttribute("aria-pressed") !== "true" && !event.ctrlKey && !event.metaKey) return selectParts([key]);
+      const next = keys.filter(other => !related(other, key));
+      if (!keys.includes(key)) next.push(key);
+      selectParts(next);
+    });
+    control.draggable = true;
+    control.ondragstart = event => exam.drag(event, selection(keys.includes(key) ? keys : [key]));
     control.setAttribute("aria-label", title);
     control.setAttribute("aria-controls", "question-content");
     controls.push([control, key]);
@@ -1003,7 +1034,7 @@ function renderPartControls(parts) {
   };
   const title = $("question-title");
   const titleText = title.textContent;
-  const titleControl = button(titleText, () => selectPart(""));
+  const titleControl = button(titleText, () => selectParts([]));
   titleControl.className = "question-title-control";
   titleControl.setAttribute("aria-controls", "question-content");
   titleControl.setAttribute("aria-label", `${titleText}: show whole question`);
@@ -1016,6 +1047,7 @@ function renderPartControls(parts) {
       const partLabel = part.path || part.label;
       const localLabel = partLabel.split("/").at(-1);
       group.dataset.partKey = key;
+      if (part.path) paths.set(key, part.path);
       addControl(localLabel, key, group, `Focus part ${partLabel}`);
       addParts(part.parts, group, key);
       parent.append(group);
@@ -1023,7 +1055,19 @@ function renderPartControls(parts) {
   };
   addParts(parts, nav);
   nav.hidden = controls.length === 1;
-  selectPart(controls.some(([, key]) => key === focusedPart) ? focusedPart : "");
+  pick.hidden = paths.size < 2;
+  pick.setAttribute("aria-pressed", "false");
+  pick.onclick = () => pick.setAttribute("aria-pressed", String(pick.getAttribute("aria-pressed") !== "true"));
+  showExamParts = item => {
+    const values = [...paths.keys()].filter(key => item.paths.includes(paths.get(key)));
+    pick.setAttribute("aria-pressed", String(values.length > 1));
+    selectParts(values);
+    $("question-preview").scrollTop = 0;
+    if (values.length !== item.paths.length) $("exam-selection").textContent = "Selected parts unavailable in this reading.";
+  };
+  if (requestedItem?.question.key === selected) showExamParts(requestedItem);
+  else selectParts([focusedPart]);
+  requestedItem = null;
 }
 
 let imageURLs = [];
@@ -1212,7 +1256,13 @@ $("question-font").addEventListener("change", event => {
   previewFontSelection = event.target.value;
   applyPreviewFont();
 });
+let scopeWork;
 function clearPreview() {
+  scopeWork?.abort();
+  $("scope-preview").replaceChildren();
+  selected = undefined;
+  showExamParts = requestedItem = null;
+  exam.select(null);
   renderSequence++;
   endPreviewWork();
   for (const url of imageURLs) URL.revokeObjectURL(url);
@@ -1290,6 +1340,11 @@ async function preview(question) {
 }
 
 async function renderPreview(question) {
+  scopeWork?.abort();
+  $("scope-preview").replaceChildren();
+  showExamParts = null;
+  if (requestedItem?.question.key !== question.key) requestedItem = null;
+  exam.select(question.key);
   // Viewing promotes a paper's update only once imports are done: import first.
   if (!intake.hasWork()) whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
@@ -1334,16 +1389,9 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
     renderVersions(question, versions, chosen);
-    let detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
-    let hints = null;
+    const { detail, hints } = await readReading(bank, question, chosen);
     const placed = new Map();
-    if (chosen?.kind === "human") {
-      // A person's reading is the base plus their merged corrections, applied
-      // on read; nothing is stored as a new revision.
-      const rows = await bank.correction(chosen.ids);
-      ({ detail, hints } = applyHumanHints(detail, mergeCorrections(rows)));
-      for (const hint of hints) if (hint.block != null) placed.set(hint.block, [...placed.get(hint.block) ?? [], hint]);
-    }
+    for (const hint of hints ?? []) if (hint.block != null) placed.set(hint.block, [...placed.get(hint.block) ?? [], hint]);
     if (sequence !== renderSequence || bank !== saved) return;
     humanNotes = placed;
     if (hints) content.append(humanSummary(chosen, hints));
@@ -1372,6 +1420,59 @@ async function renderPreview(question) {
     content.append(element("p", `Could not read this question. ${error.message}`, "muted"));
   }
   renderMaterials();
+}
+
+async function readReading(bank, question, chosen) {
+  const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
+  if (chosen?.kind !== "human") return { detail, hints: null };
+  return applyHumanHints(detail, mergeCorrections(await bank.correction(chosen.ids)));
+}
+
+async function renderExamItem(item, target, scheme, signal) {
+  const bank = saved, question = item.question;
+  if (question?.revision == null) throw new Error("Question unavailable in this library.");
+  const versions = await bank.interpretations(question.revision).catch(() => []);
+  if (signal.aborted) return;
+  const chosen = versions.find(version => version.kind === item.reading) ?? versions[0];
+  const { detail } = await readReading(bank, question, chosen);
+  if (signal.aborted) return;
+  detail.parts = examParts(detail.parts, item.paths);
+  if (item.paths.length) detail.answers = (detail.answers ?? []).filter(answer =>
+    item.paths.some(path => answer.part === path || answer.part?.startsWith(path + "/")));
+  if (scheme) {
+    appendAnswers(detail, target);
+    if (!detail.answers?.length) target.append(element("p", "No extracted answer is linked to this question.", "muted"));
+    return;
+  }
+  if (!detail.parts.length) throw new Error("No question content is recorded for this revision.");
+  if (question.section?.instruction) {
+    target.append(element("p", question.section.instruction, "question-section-instruction"));
+  }
+  const content = element("div", "", "question-content");
+  target.append(content);
+  const context = compositionContext(detail.parts, safeImages);
+  context.exam = true;
+  renderParts(detail.parts, content, async ({ path, media_type }) => {
+    const file = await bank.files.repositoryFile(path);
+    if (!file || signal.aborted) return null;
+    const url = URL.createObjectURL(new Blob([file], { type: media_type }));
+    signal.addEventListener("abort", () => URL.revokeObjectURL(url), { once: true });
+    return url;
+  }, null, context);
+  groupCodeParagraphs(content);
+  setPreviewFont(content, previewFontSelection);
+}
+
+function appendAnswers(detail, panel) {
+  for (const answer of detail.answers ?? []) {
+    const section = element("section", "", "answer-entry");
+    if (answer.part) section.append(element("h3", answer.part));
+    if (answer.text) section.append(element("p", answer.text));
+    if (answer.guidance) section.append(element("p", answer.guidance));
+    if (answer.marks != null) section.append(element("p", `${answer.marks} ${answer.marks === 1 ? "mark" : "marks"}`, "muted"));
+    if (answer.review === "proposed") section.append(element("p", "Proposed answer link", "muted"));
+    panel.append(section);
+  }
 }
 
 function ensureComponentVersions() {
@@ -1453,15 +1554,7 @@ function renderMaterial(kind) {
     return;
   }
   const schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
-  for (const answer of detail.answers ?? []) {
-    const section = element("section", "", "answer-entry");
-    if (answer.part) section.append(element("h3", answer.part));
-    if (answer.text) section.append(element("p", answer.text));
-    if (answer.guidance) section.append(element("p", answer.guidance));
-    if (answer.marks != null) section.append(element("p", `${answer.marks} ${answer.marks === 1 ? "mark" : "marks"}`, "muted"));
-    if (answer.review === "proposed") section.append(element("p", "Proposed answer link", "muted"));
-    panel.append(section);
-  }
+  appendAnswers(detail, panel);
   if (!detail.answers?.length) {
     const message = schemes.some((source) => source.state === "failed") ? "Mark scheme extraction failed."
       : schemes.some((source) => ["succeeded", "needs_review"].includes(source.state)) ? "No extracted answer is linked to this question."
@@ -1490,6 +1583,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
     return refreshed;
   },
   maintenanceActive: () => whiskers.isBusy() });
+const sourceDiscovery = createSourceDiscovery({ getBank: () => saved, staged: () => intake.watch() });
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;
 $("developer-mode").onchange = async () => {
@@ -1522,6 +1616,7 @@ const layoutPresets = [
   { name: "Review", title: "Questions | Preview | Source above Mark scheme", layout: { type: "row", children: [single("results"), single("preview"),
     { type: "column", children: [single("source"), single("mark_scheme")], sizes: [1, 1] }], sizes: [305, 700, 460] } },
 ];
+const examLayout = { type: "row", children: [single("explorer"), single("results"), single("preview")], sizes: [230, 330, 600] };
 const dock = createDock({
   root: $("question-workbench"),
   storageKey: "peep:layout",
@@ -1616,7 +1711,13 @@ const bankWith = (method) => {
   if (!saved?.[method]) throw new Error("This library cannot be read for it.");
   return saved;
 };
-const explorer = createQuestionExplorer({ preview, clearPreview, showResults: () => dock.open("results"), facts: {
+function previewScope(path, ordinals, list) {
+  $("question-preview").scrollTop = 0;
+  scopeWork = new AbortController();
+  renderScopePreview($("scope-preview"), saved, path, ordinals, list, sourceControl, scopeWork.signal);
+}
+
+const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
@@ -1640,6 +1741,28 @@ const explorer = createQuestionExplorer({ preview, clearPreview, showResults: ()
     });
   },
 } });
+const exam = createExamMaker({
+  bank: () => saved,
+  renderItem: renderExamItem,
+  reading: id => shownVersion.get(id),
+  inspect(item) {
+    const { question, reading } = item;
+    dock.open("preview");
+    requestedItem = item;
+    const changed = shownVersion.get(question.key) !== reading;
+    if (reading) shownVersion.set(question.key, reading);
+    else shownVersion.delete(question.key);
+    const same = selected === question.key;
+    explorer.inspect(question);
+    if (same && changed) void preview(question);
+    else if (same && showExamParts) {
+      showExamParts(item);
+      requestedItem = null;
+    }
+  },
+});
+window.addEventListener("hashchange", currentRoute);
+currentRoute();
 installLlmSettings();
 installSyllabusDialog(() => saved);
 const whiskers = installWhiskers({
@@ -1662,6 +1785,7 @@ manageSavedBank({
       selected = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
+      exam.openBank(bank.id);
       explorer.openBank(bank.id);
       notify("");
       loaded = true;

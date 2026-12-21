@@ -5,7 +5,7 @@ import { icon, icons } from './icons.js';
 
 export const statusLabels = {
   available: 'Available', extracted: 'Extracted', pending: 'Pending', outdated: 'Outdated',
-  failed: 'Failed', missing: 'Missing', duplicated: 'Conflict', unknown: 'Coverage unknown',
+  failed: 'Failed', missing: 'Missing file', gap: 'Gap', duplicated: 'Conflict', unknown: 'Unknown',
   not_applicable: 'Not applicable', review: 'Review required', provenance: 'Version unknown',
 };
 const statusDescriptions = {
@@ -15,6 +15,7 @@ const statusDescriptions = {
   outdated: 'Whiskers reports outdated components or alignment inputs.',
   failed: 'Extraction or a recorded maintenance attempt failed. Inspect diagnostics.',
   missing: 'A recorded paper entry has no associated question-paper original.',
+  gap: 'No paper or document is recorded at this grid position. It may never have existed; this is not a confirmed missing file.',
   duplicated: 'Competing originals or repeated occurrences share this role and scope. Inspect them before deciding whether they conflict.',
   unknown: 'The library does not establish whether this document is expected.',
   not_applicable: 'A shared resource has no paper component at this scope.',
@@ -114,6 +115,9 @@ const compactStates = [
   ['available', '●'], ['unknown', '·'], ['not_applicable', '×'],
 ];
 
+compactStates.push(['gap', '—']);
+compactStates.find(([state]) => state === 'unknown')[1] = '?';
+
 // Pivot recorded component placements: papers down, years across, a narrow
 // subcolumn per observed session. Blank intersections remain unknown, including
 // components which may never have existed in that year. Shared documents stay
@@ -144,7 +148,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
     node.className = `coverage-cell coverage-${state}`;
     node.dataset.scope = row.key; node.dataset.kind = kind;
     const label = `${scopeLabels(row.placement).join(' / ')} · ${kinds.get(kind)}: ${states.map(s => statusLabels[s]).join(', ')}`;
-    node.setAttribute('aria-label', label); node.title = label;
+    node.setAttribute('aria-label', label); node.title = label + '. ' + statusDescriptions[state];
     node.setAttribute('aria-pressed', String(selection?.key === row.key && selection?.kind === kind));
     const glyph = element('span', symbol); glyph.setAttribute('aria-hidden', 'true');
     node.append(glyph, element('span', states.map(s => statusLabels[s]).join(', '), 'visually-hidden'));
@@ -219,7 +223,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
             const known = byPlacement.get(JSON.stringify([year, session, component, variant]));
             // A displayed intersection does not assert historical applicability.
             const placement = [corpus[0].placement[0], corpus[0].placement[1], year, session, component, variant, null, null, null];
-            const row = known ?? {placement, key: JSON.stringify(placement), cells: new Map(), expected: new Set(), states: new Map([[kind, ['unknown']]])};
+            const row = known ?? {placement, key: JSON.stringify(placement), cells: new Map(), expected: new Set(), states: new Map([[kind, ['gap']]])};
             if ((known && matched.has(known.key)) || (!known && ['', 'unknown'].includes(status) && !$('source-search').value)) td.append(control(row, kind));
             else { const filtered = element('span', '·', 'coverage-filtered'); filtered.title = 'Excluded by filters'; td.append(filtered); }
             tr.append(td);
@@ -248,7 +252,7 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
   return sections;
 }
 
-export function createCatalogue({ getBank, getDocuments, sourceControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
+export function createCatalogue({ getBank, getDocuments, sourceControl, discoveryControl, showPaper, hasPaper, getReferences, extractionControl, getComponentVersions, removeDuplicates }) {
   let references = new Map();
   let timetables = {};
   let selection, returnFocus, assessments = new Map(), scanError = '';
@@ -284,6 +288,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
     return node;
   }
   const legend = $('catalogue-legend');
+  const coverageKey = element('p', 'Missing file: recorded paper without an original.  — Gap: no record at this grid position.  ? Unknown: resource expectations are unconfirmed.', 'scope-notice muted');
+  legend.parentElement.before(coverageKey);
   legend.replaceChildren();
   for (const state of Object.keys(statusLabels)) {
     const entry = element('div');
@@ -338,6 +344,10 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
       (returnFocus?.isConnected ? returnFocus : origin)?.focus();
     }));
     panel.replaceChildren(header);
+    if (!sources.length) {
+      const discover = discoveryControl?.(row.placement, kind);
+      if (discover) panel.append(discover);
+    }
     const ref = references.get(row.key);
     if (ref?.subject) {
       panel.append(element('p', [ref.qualification, ref.subject, ref.edition].filter(Boolean).join(' · ')));
@@ -356,9 +366,10 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, showPape
         `Observed component ${label} · ${zones.size === 1 ? 'zone' : 'zones'} ${[...zones].join(', ')}`));
       if (ref.source || ref.timetable) panel.append(diagnosticDetails('Syllabus and timetable evidence', ref));
     }
-    if (!sources.length) panel.append(element('p', row.expected.has(kind)
-      ? 'Missing: a recorded paper entry has no associated question-paper original.'
-      : 'Coverage unknown. The library does not record whether this resource is expected.'));
+    if (!sources.length) {
+      const state = row.expected.has(kind) ? 'missing' : row.states.get(kind)?.includes('gap') ? 'gap' : 'unknown';
+      panel.append(badge(state), element('p', statusDescriptions[state]));
+    }
     if (!row.placement[4]) panel.append(element('p', row.placement[1]
       ? 'Component: Not applicable — shared resources are recorded at this scope.'
       : 'Component unknown: no syllabus or paper placement is recorded.', 'muted'));

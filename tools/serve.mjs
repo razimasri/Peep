@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sourceApi } from "./source-discovery.mjs";
 
 const root = fileURLToPath(new URL("../webui/", import.meta.url));
 const port = Number(process.argv[2]) || 4173;
@@ -16,6 +17,7 @@ const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 execFileSync(process.execPath, [fileURLToPath(new URL("build_whiskers.mjs", import.meta.url))], { stdio: "inherit" });
 createServer(async (request, response) => {
   try {
+    if (await sourceApi(request, response, new URL(request.url, "http://localhost"))) return;
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
     // Copies of the canonical schema are served from the source so they never go stale.
     const file = schemaCopies.has(path) ? schema : resolve(join(root, path.endsWith("/") ? path + "index.html" : path));

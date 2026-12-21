@@ -1,0 +1,170 @@
+import { createTimeline } from "./exam-timeline.js";
+import { createExamPreview, examTotals } from "./exam-preview.js";
+import { partNames } from "./exam-parts.js";
+import { paperPace } from "./exam-timing.js";
+import { paperLabel } from "./ui.js";
+
+const $ = id => document.getElementById(id);
+
+const itemId = (key, paths) => JSON.stringify([key, ...paths]);
+
+export function createExamMaker({ inspect, reading, renderItem, bank }) {
+  const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
+  const track = $("exam-track"), storage = $("exam-storage");
+  const preview = createExamPreview();
+  const previewAdd = $("exam-preview-add");
+  const paces = new Map();
+  let choice, dragging;
+  let storageKey, selected, items = [], questions = new Map();
+
+  const timeline = createTimeline(track, {
+    onInsert(id, slot) {
+      if (dragging && id === dragging.id) insert(dragging.key, slot, dragging.selection);
+      else insert(id, slot);
+    },
+    onMove: move,
+    onRemove(index) {
+      items.splice(index, 1);
+      update();
+    },
+    onSelect(id) {
+      const item = items.find(entry => entry.id === id);
+      if (item?.question) inspect(item);
+    },
+  });
+
+  // Drafts contain references only. Re-resolve against the open library after
+  // each refresh, retaining the position of any question that disappeared.
+  function resolve({ id, key = id, reading, paths = [], marks, revision }) {
+    const question = questions.get(key);
+    const item = { id: itemId(key, paths), key, reading, paths, question, revision };
+    if (!question) return { ...item, source: "Unavailable", excerpt: "Question no longer in library" };
+    const paper = question.name || paperLabel(question.entries[0]?.paper) || "Unclassified";
+    item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
+    item.excerpt = paths.length ? partNames(paths) : question.snippet;
+    item.marks = paths.length ? (revision === question.revision ? marks : null) : question.marks;
+    const paperId = question.original ?? question.paper ?? key;
+    if (!paces.has(paperId)) paces.set(paperId, paperPace(bank(), question).catch(() => null));
+    paces.get(paperId).then(pace => {
+      item.pace = pace;
+      if (items.includes(item)) renderTotals();
+      preview.refreshTotals();
+    });
+    return item;
+  }
+
+  function save() {
+    if (!storageKey) return;
+    try {
+      const refs = items.map(({ key, reading, paths, marks, revision }) => ({ key, reading, paths, marks, revision }));
+      localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs }));
+      storage.textContent = "Draft saved in this browser";
+    } catch {
+      storage.textContent = "Could not save draft · This tab only";
+    }
+  }
+
+  function renderTotals() {
+    const count = items.length;
+    $("exam-total").textContent = `${count} question${count === 1 ? "" : "s"} · ${examTotals(items)}`;
+    $("exam-total").title = items.map(item => item.source + ": " + (item.pace
+      ? `${item.pace.marks} marks in ${item.pace.minutes} min` : "Paper pace unavailable")).join("\n");
+  }
+
+  function render() {
+    const paths = choice?.paths ?? [];
+    const current = itemId(selected, paths);
+    const included = items.some(item => item.id === current);
+    previewAdd.textContent = included ? "In exam" : "Add to exam";
+    previewAdd.disabled = !choice || included;
+    $("exam-selection").textContent = paths.length ? `${partNames(paths)} · ${choice.marks ?? "?"} marks` : "";
+    if ($("exam-planner").hidden) return;
+    renderTotals();
+    add.textContent = included ? "In exam" : "Add selected";
+    add.disabled = previewAdd.disabled;
+    open.disabled = !items.length;
+    timeline.render(items, current);
+  }
+
+  function update(index) {
+    save();
+    render();
+    if (index != null) track.querySelectorAll("li")[index]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function move(from, slot) {
+    const index = slot > from ? slot - 1 : slot;
+    const [item] = items.splice(from, 1);
+    items.splice(index, 0, item);
+    update(index);
+  }
+
+  function insert(key, slot, selection = { paths: [] }) {
+    const revision = questions.get(key)?.revision;
+    if (revision == null) return;
+    const id = itemId(key, selection.paths);
+    const existing = items.findIndex(item => item.id === id);
+    if (existing >= 0) return move(existing, slot);
+    items.splice(slot, 0, resolve({ key, revision, reading: reading(key), ...selection }));
+    update(slot);
+  }
+
+  $("question-list").addEventListener("dragstart", event => {
+    const row = event.target.closest("[data-question-key]");
+    if (!row?.draggable || $("exam-planner").hidden) return;
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("application/x-peep-question", row.dataset.questionKey);
+  });
+  title.oninput = save;
+  function drag(event, selection) {
+    if (!selection || $("exam-planner").hidden) return event.preventDefault();
+    dragging = { key: selected, selection, id: itemId(selected, selection.paths) };
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData("application/x-peep-question", dragging.id);
+  }
+  $("question-detail").addEventListener("dragend", () => { dragging = null; });
+  previewAdd.ondragstart = event => drag(event, choice);
+  previewAdd.title = "Add the whole question or selected parts. In Assessments, drag to choose a position.";
+  add.onclick = previewAdd.onclick = () => insert(selected, items.length, choice);
+  open.onclick = () => preview.open(title.value.trim(), items, renderItem);
+
+  return {
+    render,
+    drag,
+    choose(selection) {
+      choice = selection;
+      render();
+    },
+    openBank(id) {
+      preview.close();
+      paces.clear();
+      storageKey = id ? "peep:exam:" + id : null;
+      storage.textContent = id ? "Browser draft" : "This tab only";
+      title.value = "";
+      items = [];
+      selected = null;
+      if (!storageKey) return;
+      try {
+        const draft = JSON.parse(localStorage.getItem(storageKey));
+        if (!draft) return;
+        items = draft.refs.filter(ref => typeof (ref?.key ?? ref?.id) === "string" &&
+          (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string"))));
+        title.value = draft.title ?? "";
+      } catch {
+        storage.textContent = "Could not read browser draft";
+      }
+    },
+    load(list) {
+      questions = new Map(list.map(question => [question.key, question]));
+      items = items.map(resolve);
+      render();
+    },
+    select(id) {
+      choice = null;
+      $("exam-pick").hidden = true;
+      selected = id;
+      render();
+    },
+    close: preview.close,
+  };
+}

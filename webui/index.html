@@ -7,10 +7,13 @@
 <title>Peep alpha · Questions</title>
   <link rel="icon" href="./assets/Peep.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./desk.css">
+  <link rel="stylesheet" href="./exam-maker.css">
+  <link rel="stylesheet" href="./exam-timeline.css">
+  <link rel="stylesheet" href="./exam-preview.css">
   <link rel="stylesheet" href="./native/paper.css">
   <link rel="stylesheet" href="./native/sheets.css">
   <script type="module" src="./icons.js"></script>
-  <script type="module" src="./app.js?v=dock-layout"></script>
+  <script type="module" src="./app.js?v=exam-maker"></script>
   <script type="module" src="./sidebar.js"></script>
 </head>
 <body>
@@ -102,6 +105,7 @@
             <section id="question-preview-box" class="preview-box" aria-labelledby="preview-title">
             <div class="question-panel-header" data-dock-header><h2 id="preview-title">Preview</h2></div>
             <div id="question-preview" class="question-preview">
+              <article id="scope-preview" hidden></article>
               <article id="question-detail" aria-labelledby="question-title" hidden>
                 <header>
                   <div class="question-header-row">
@@ -111,6 +115,9 @@
                   </div>
                   <p id="question-meta" class="muted"></p>
                   <div class="question-tools">
+                    <button type="button" id="exam-pick" aria-pressed="false" hidden>Multi-select parts</button>
+                    <button type="button" id="exam-preview-add" draggable="true" disabled>Add to exam</button>
+                    <span id="exam-selection" class="muted" role="status"></span>
                     <div id="question-versions" role="group" aria-label="Whose reading" hidden></div>
                     <div id="question-view" role="group" aria-label="View" hidden></div>
                     <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy and font"><svg class="icon" data-icon="more" aria-hidden="true"></svg></button>
@@ -154,6 +161,17 @@
               <div class="material-content"></div>
             </aside>
           </div>
+          <section id="exam-planner" aria-labelledby="planner-title" hidden>
+            <header class="exam-controls">
+              <h2 id="planner-title"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg>Exam planner</h2>
+              <input id="exam-title" aria-label="Exam title" placeholder="Untitled exam" maxlength="160">
+              <span id="exam-total" role="status"></span>
+              <span id="exam-storage" class="muted"></span>
+              <button type="button" id="exam-add" disabled>Add selected</button>
+              <button type="button" id="exam-open" class="primary" disabled>Preview exam</button>
+            </header>
+            <div id="exam-track"></div>
+          </section>
         </section>
 
         <section id="sources" class="work-view" data-workspace-view="sources" aria-labelledby="sources-title" hidden>
@@ -177,11 +195,6 @@
           </div>
           <aside id="catalogue-inspector" class="catalogue-inspector" aria-label="Document inspector" hidden></aside>
           </div>
-        </section>
-
-        <section id="assessments" class="work-view" data-workspace-view="assessments" aria-labelledby="assessments-title" hidden>
-          <header class="view-heading"><h1 id="assessments-title" tabindex="-1">Assessments</h1></header>
-          <div class="empty-state"><h2>Worksheets and examinations</h2><p>Assessment construction is planned for this workspace.</p><a href="#questions">Browse the library</a></div>
         </section>
 
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>

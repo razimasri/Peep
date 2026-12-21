@@ -679,6 +679,17 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   }
 
   return {
+    // Share the live boxes between workspaces without sharing their arrangement.
+    useLayout(key, initial) {
+      if (storageKey === key) return;
+      for (const id of minimised) trayRemove("box:" + id);
+      minimised.clear();
+      storageKey = key;
+      layout = initial;
+      tree = load();
+      render();
+      syncTray();
+    },
     open: openBox,
     close: closeBox,
     isVisible: (id) => visible.has(id),
