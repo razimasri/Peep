@@ -84,7 +84,9 @@ export async function reconstructDocument(
     assets = new Map(),
     pages = [],
     // Printed question totals the board reads (IB "[Maximum mark: N]").
-    maxima = new Map();
+    maxima = new Map(),
+    // "Each question is worth [N marks]" statements, in reading order (IB essays).
+    markStatements = [];
   let assetMs = 0;
   // Margins are measured from the board's text edge (no Cambridge imprint).
   if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
@@ -153,6 +155,7 @@ export async function reconstructDocument(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
+      if (writtenBoard) markStatements.push(...writtenBoard.markStatements(data.lines).map((item) => ({ ...item, page: number })));
       if (writtenBoard?.frontPage(data.lines)) continue;
       const reference = referencePage(data);
       if (reference) {
@@ -552,6 +555,15 @@ export async function reconstructDocument(
     const own = parts.filter((part) => String(part.question) === question);
     const root = own.find((part) => !part.path);
     if (root && own.every((part) => part.marks == null)) root.marks = marks;
+  }
+  // A question that prints no mark at all takes the last "Each question is
+  // worth" statement before it.
+  for (const root of markStatements.length ? parts.filter((part) => !part.path) : []) {
+    const own = parts.filter((part) => part.question === root.question);
+    const [page, box] = root.printed_at?.[0] ?? [];
+    if (page == null || own.some((part) => part.marks != null)) continue;
+    const statement = markStatements.filter((item) => item.page < page || (item.page === page && item.y < box[1])).at(-1);
+    if (statement) root.marks = statement.marks;
   }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {

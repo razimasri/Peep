@@ -70,6 +70,21 @@ export function questionMaximum(lines, shift = 0) {
   });
 }
 
+// Essay papers print one mark for every question instead of a mark per part:
+// "Each question is worth [15 marks]." on the cover (History P2 M25), or "Each
+// question in this section is worth [25 marks]." under a section heading
+// (Philosophy P1 M25, wrapped over two lines). Returns [{ y, marks }].
+export function markStatements(lines) {
+  const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  const statements = [];
+  all.forEach((line, index) => {
+    const text = [all[index - 1], line].filter(Boolean).map((item) => clean(item.text)).join(" ");
+    const match = /\bEach\s+question\s+(?:in\s+this\s+section\s+)?is\s+worth\s+\[(\d+)\s*marks?\]/i.exec(text);
+    if (match && /\[\d+\s*marks?\]/i.test(clean(line.text))) statements.push({ y: line.bbox[1], marks: Number(match[1]) });
+  });
+  return statements;
+}
+
 const rewrite = (line, text) => ({
   ...line,
   text,

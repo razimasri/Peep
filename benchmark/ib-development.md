@@ -557,3 +557,14 @@ markscheme verify. The papers route to `ib/written` and read their parts (Digita
 HL: 29). Their markschemes have no reader yet. Biology and Maths samples are unchanged.
 Three-language covers (Studies in language and literature, Language acquisition: "English A:
 literature – Higher level – Paper 1", "Arabic / Arabe / Árabe B") are not read yet.
+
+## Session 12: 21 December 2026, essay marks
+
+Pure-essay papers print one mark for every question instead of a mark per part, on the
+question paper, not the markscheme (which gives markbands only): "Each question is worth
+[15 marks]." on the cover (History P2 M25, with a non-breaking space) or "Each question in
+this section is worth [25 marks]." under each section heading (Philosophy P1 M25, wrapped
+over two lines). **Fix** (`ib_written_layout` 7 → 8): a question that prints no mark at all
+takes the last such statement before it. History P2 TZ1 now gives 15 to each of its 24
+questions; Philosophy P1 TZ2 HL, SL and TZ3 HL give 25 to each of 16. Biology P2 TZ1 HL and
+Maths AA P1 TZ1 HL are unchanged. The markschemes themselves still have no marks.
