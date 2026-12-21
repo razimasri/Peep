@@ -80,12 +80,31 @@ Status: none.
 ### Dot-and-cross and electron-shell diagrams (ionic and covalent bonding)
 Kind: both
 Subjects: 0620, 0654, 0971, 5070 chemistry; 9701
-Examples:
+Examples: 0620 is not in the import archive. These are from 0971, its 9–1
+version, which uses the same question papers. Found by searching the text of
+the 0971 question papers for "dot-and-cross", "outer shell electrons" and
+"electron arrangement"; more than 40 papers match, so this is a selection.
 - 0654_y17_qp_2 Q14: four drawings of "O C O", one of them right (multiple
   choice).
+- Covalent, choose the diagram (MCQ, four options): 0971_s22_qp_12 Q7,
+  0971_s22_qp_21 Q6 (nitrogen), 0971_s22_qp_22 Q6, 0971_s23_qp_12 and
+  0971_s23_qp_22 (ammonia), 0971_s24_qp_22 Q4 (water) *(agent)*
+- Atom, choose the diagram: 0971_s22_qp_11 Q25 (outer shell of a noble gas) *(agent)*
+- Covalent, complete a part-drawn diagram (written): 0971_s18_qp_31 (ammonia),
+  0971_w18_qp_42 (ethyne), 0971_s19_qp_42 (phosphine), 0971_w21_qp_32 (water),
+  0971_w21_qp_42 (COCl₂), 0971_s22_qp_42 (NCl₃), 0971_s23_qp_42 (ethanoic
+  acid) *(agent)*
+- Covalent, draw from nothing (written): 0971_w19_qp_32 (methane),
+  0971_w19_qp_42 (methanol) *(agent)*
+- Ionic, complete with ions and charges (written): 0971_s20_qp_41,
+  0971_s20_qp_42 (magnesium ions), 0971_s21_qp_41 (outer shells of the ions),
+  0971_s22_qp_42, 0971_w22_qp_42 Q(iv) *(agent)*
+- Atom, complete the shells (written): 0971_s19_qp_31 (oxygen atom),
+  0971_w22_qp_32 (silicon atom) *(agent)*
 Variants: covalent Lewis style (symbols with electron marks between them);
 outer-shell only, or full shells drawn as circles; ionic (bracketed ions with
-charges, ions side by side); a blank or part-drawn diagram to complete.
+charges, ions side by side); single atoms as shells; a blank or part-drawn
+diagram to complete; a diagram drawn from nothing in an empty space.
 Tasks on it: choose the correct diagram; complete it; draw it; deduce the
 formula or bond type.
 Meaning to keep: atoms, electron marks as printed (dot, cross) and which atom
@@ -93,6 +112,42 @@ they come from, shared pairs, charges and brackets. Counts as drawn, never
 corrected, because the wrong options are the point.
 Status: format designed (`electron_diagram`, native-formats.md §5.2, rank 17;
 priority not set). MCQ layout keeps the diagrams whole (2026-12-21). No reader.
+
+### Pedigree diagrams (family trees)
+Kind: both
+Subjects: 0610, 0970, 0654 biology; 9700
+Examples: found by searching the text of the 0970 and 0654 question papers for
+"pedigree", "family tree" and "affected male"; this is a selection.
+- 0654_m25_qp_22 Q12 **(owner)**; not in the import archive, so not checked
+- 0970_s24_qp_21 Q34: four pedigrees; which proves a dominant allele (MCQ) *(agent)*
+- 0654_w20_qp_23 Q11, 0654_w24_qp_22 Q11: inheritance of a recessive
+  condition (MCQ) *(agent)*
+- 0654_w21_qp_22 Q11: a disease caused by a dominant allele (MCQ) *(agent)*
+- 0654_s21_qp_21: long and short fur in cats; count the heterozygous cats (MCQ) *(agent)*
+- 0654_s21_qp_22 Q11 (rabbits), 0654_w23_qp_21 (cats, polydactyly),
+  0654_w24_qp_21 (cattle with and without horns): animals (MCQ) *(agent)*
+- 0654_s17_qp_32 Q13: family tree with each member's genotype written on it
+  (written) *(agent)*
+- 0970_w18_qp_42 (haemophilia), 0970_s20_qp_41 and 0970_s22_qp_42 (colour
+  blindness), 0970_w21_qp_22 (alleles written as Xᴴ): sex-linked *(agent)*
+- 0970_s18_qp_21 Q32, 0970_w24_qp_42 Q5: blood groups (codominance) *(agent)*
+- 0654_s16_qp_22 and 0654_s16_qp_32 Fig. 10.1, 0654_w23_qp_41 Q1(a),
+  0970_w21_qp_32: cystic fibrosis (written) *(agent)*
+- 0970_s20_qp_42 (cheetahs), 0970_w25_qp_32 (pod colour in pea plants):
+  non-human populations (written) *(agent)*
+Variants: standard symbols (square male, circle female, shaded affected) with a
+printed key; numbered individuals or generations; genotypes or blood groups
+written beside individuals; four small pedigrees as MCQ options; animals and
+plants as well as people.
+Tasks on it: deduce whether an allele is dominant or recessive; give the
+genotype of a numbered individual; count heterozygotes; probability of a
+child's phenotype; explain the evidence; choose the pedigree that proves a
+pattern.
+Meaning to keep: individuals (sex, affected, number, any written genotype or
+phenotype), matings, offspring and generations; the key's symbol meanings;
+links from answer spaces to individuals.
+Status: format named (`pedigree`, native-formats.md §5.2 "Other common
+content", rank 13). No reader.
 
 ### Charts, graphs and number lines
 Kind: format
