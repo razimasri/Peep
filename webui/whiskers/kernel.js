@@ -37,6 +37,7 @@ import { readScheme } from "./mark-scheme.js";
 import { readExaminerReport } from "./boards/cambridge/examiner-report.js";
 import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
+import { greekLatex } from "./greek.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -529,7 +530,9 @@ export async function reconstructDocument(
             assetMs += performance.now() - started;
           }
           if (!["text", "equation"].includes(block.kind)) continue;
-          const formulas = layout.formulas.get(block) ?? [];
+          // Greek letters in notation are LaTeX commands (prose keeps them).
+          const formulas = (layout.formulas.get(block) ?? []).map((formula) =>
+            ({ ...formula, latex: greekLatex(formula.latex) }));
           if (
             formulas.some(
               (formula) => formula.bounds_evidence === "glyph_boxes",

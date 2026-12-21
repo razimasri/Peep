@@ -4,6 +4,7 @@
 // cannot. Detection in prose favours precision: a missed formula stays text, a
 // false one would teach later readers that V₁ or "In" is chemistry.
 
+import { ceParticles } from "./greek.js";
 const ELEMENTS = new Set(("H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni Cu Zn " +
   "Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd " +
   "Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf " +
@@ -14,9 +15,10 @@ const MOLECULES = new Set(["H2", "N2", "O2", "O3", "Cl2", "Br2", "S8", "P4"]);
 const SUB = "₀₁₂₃₄₅₆₇₈₉", SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const digits = (text, from) => Array.from(text, (c) => (from.includes(c) ? String(from.indexOf(c)) : c)).join("");
 
-// mhchem source for chemistry written with Unicode or plain scripts.
+// mhchem source for chemistry written with Unicode or plain scripts; the
+// particle symbols α, β, γ are bare commands (\ce{^{4}_{2}\alpha}).
 export function mhchemSource(text) {
-  return text
+  const source = text
     .trim()
     // A printed blank (an omitted product) is a gap, not mhchem subscripts.
     .replace(/_{3,}/g, (run) => "$\\underline{\\hspace{" + Math.round(run.length * 0.3) + "em}}$")
@@ -34,10 +36,8 @@ export function mhchemSource(text) {
     .replace(/≡/g, "#")
     .replace(/[−–]/g, "-")
     .replace(/×/g, "$\\times$")
-    .replace(/α/g, "$\\alpha$")
-    .replace(/β/g, "$\\beta$")
-    .replace(/γ/g, "$\\gamma$")
     .replace(/\s+/g, " ");
+  return ceParticles(source);
 }
 export const mhchem = (text) => "\\ce{" + mhchemSource(text) + "}";
 

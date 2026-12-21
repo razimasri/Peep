@@ -1,5 +1,6 @@
 // Geometric nuclide identifiers from cambridge_notation.py at 1ba451e.
 import { superscript, subscript } from "./scripts.js";
+import { ceParticles } from "./greek.js";
 function leftScript(glyphs, base, above) {
   const [x, baseline] = base.origin,
     size = base.size;
@@ -68,7 +69,7 @@ export function* nuclides(glyphs) {
       (/^\d+$/.test(upper) ? superscript(upper) : "^{" + upper + "}") +
       subscript(lower) +
       name;
-    // mhchem isotope notation: \ce{^{16}_{8}O}, \ce{^{4}_{2}$\alpha$}; a
+    // mhchem isotope notation: \ce{^{16}_{8}O}, \ce{^{4}_{2}\alpha}; a
     // letter standing for the mass number is maths: \ce{^{$x$}_{90}Th}.
     let latex =
       "^{" +
@@ -76,7 +77,7 @@ export function* nuclides(glyphs) {
       "}_{" +
       lower +
       "}" +
-      (name === "α" ? "$\\alpha$" : name);
+      ceParticles(name);
     const group = new Set([...mass, ...number, ...symbol]);
     if (charges.length === 1) {
       const sign = charges[0].c === "+" ? "+" : "-";

@@ -13,10 +13,10 @@ export const components = Object.freeze({
   // whole printed table (table_reasons), so a native table can be complete.
   // Written table cells take their text from the decoded page lines inside
   // them (ligatures and symbols fixed by glyph identity), not raw glyphs.
-  mcq_layout: { version: 24, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 25, dependencies: ["page_text", "classification"] },
   written_layout: { version: 17, dependencies: ["page_text", "classification"] },
-  mcq_notation: { version: 22, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 16, dependencies: ["written_layout", "glyphs"] },
+  mcq_notation: { version: 23, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 17, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

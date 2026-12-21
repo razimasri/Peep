@@ -1515,7 +1515,9 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Symptom:** the arrow, one filled outline (shaft and curved head), was a
   figure owning "238", "₉₂U" and "x"; the rest was a jumbled text row.
 - **Expected:** one stem equation
-  `\ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{$y$}_{2}$\alpha$}`.
+  `\ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{$y$}_{2}\alpha}` (corrected by the
+  human report on revision 13024: the particle is a bare `\alpha` inside \ce,
+  not `$\alpha$`; see "Greek letters in notation"). Do not revert.
 - **Cause:** the shape is neither text nor a stroked arrow, so arrow rules miss it.
 - **General rule:** the shape is a reviewed `path:` entry ("→"); a letter mass
   number is maths inside \ce (`nuclides.js`); a stem row of nuclides joined by
@@ -1531,6 +1533,69 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   written_notation 15 → 16 (letter mass numbers); no glyphs bump.
 - **Not verified:** written papers with letter mass numbers (0625_s16_qp_41 not
   available locally); the web view.
+
+### Stacked fraction parts placed by the nearest letter
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; choice assignment
+- **Source:** Cambridge 0654_m25_qp_22 Q40 (p14), human report on revision
+  13024 (combine "r B v = 2 π T"; one-label "r" + "π").
+- **Symptom:** choice B, `v = r/(2πT)`, was "v =", "2", "π" in B, the
+  numerator "r" a separate B equation and "T" a C equation; no \frac. A, C and
+  D were already whole.
+- **Expected:** B one equation `v = \frac{r}{2\pi T}`. (The report's hint
+  read like `2πr/T`; the printed B is r over 2πT, which is C inverted.)
+- **Cause:** only the numerator followed the bar ("a line above a bar takes the
+  choice of the line below it"); each denominator piece took the letter nearest
+  its own centre. B's denominator is wider than its letter gap allows, so "T"
+  (centre 47 pt from C, 52 pt from B) went to C. A, C and D have narrow
+  denominators, which is why only B failed.
+- **General rule:** a stacked fraction is placed as a unit: every part over or
+  under a bar takes the choice of the bar and all its parts together
+  (`fractionChoice`, `textChoiceFor` on their union, so the "between this letter
+  and the next" rule applies). A part never falls back to its own nearest letter;
+  a stem fraction stays in the stem.
+- **Must not change:** Q40 A, C, D; 0654_m25_qp_12 Q37; 8780_w11/w13 fractions;
+  nuclide prescripts (0654_m25_qp_22 Q15).
+- **Scope checked:** CLI before/after on 0654_m25_qp_22, 0654_m25_qp_12,
+  8780_w11_qp_1, 8780_w13_qp_1, 0653_m23_qp_12, 0580_m25_qp_12, 9702_s23_qp_11,
+  9702_s23_qp_12, 0580_s24_qp_41, 9702_s23_qp_21, 0625_s23_qp_41: only
+  0654_m25_qp_22 Q40 changed by this rule. Several syllabuses, one board.
+- **Change:** `questionLayout` in `mcq-layout.js` (replaces the numerator-only
+  rule); mcq_layout 24 → 25.
+- **Not verified:** IB multiple choice (letters lead their options; no IB paper
+  run); the web view.
+
+### Greek letters in notation
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** notation (both routes); mhchem
+- **Source:** Cambridge 0654_m25_qp_22 Q39, Q40, human report on revision 13024;
+  user decision 2026-12-21: "π stays as printed in prose".
+- **Symptom:** maths kept raw Greek characters (`v = \frac{2πr}{T}`,
+  `\frac{gxsinθ}{2}`); \ce wrapped particles in maths (`^{y}_{2}$\alpha$`).
+- **Expected:** `\frac{2\pi r}{T}`, `\theta`; `\ce{… + ^{$y$}_{2}\alpha}`.
+- **Cause:** Greek letters were converted piecemeal (Δ and δ in a few
+  builders, charts through `symbolLatex`); every other builder copied the
+  character. mhchem typesets `\alpha`, `\beta`, `\gamma` itself.
+- **General rule:** `greek.js`: every formula's LaTeX passes `greekLatex` once,
+  where formulas leave notation for typography (`kernel.js`): a Greek letter in
+  maths is its command (a space before a following letter, `\pi r`); `\text{}`
+  and `\pu{}` keep their characters (µ and Ω are upright units); inside `\ce{}`
+  only `$…$` is maths, and the particles α, β, γ are bare commands
+  (`ceParticles`, also used by `chemistry.js` and `nuclides.js`). Prose never
+  passes through it, so π, ρ, θ, β in sentences stay as printed.
+- **Must not change:** prose Greek ("emits a β-particle", "density ρ", "the
+  π⁺ meson"); `\pu{20 Ω}`; "Preserve π" (0580_m25_qp_12 Q8, a value, not maths).
+- **Scope checked:** the same eleven papers: 0654_m25_qp_22 Q39 and Q40,
+  9702_s23_qp_12 Q17 A (`\theta`) changed; prose Greek in 8780_w11 Q10,
+  9702_s23_qp_21, 0625_s23_qp_41, 9702_s23_qp_12 unchanged.
+- **Change:** `greek.js` (new); `kernel.js`, `chemistry.js`, `nuclides.js`;
+  mcq_notation 22 → 23, written_notation 16 → 17.
+- **Not verified:** no written paper with Greek inside a formula was found, so
+  the written route is checked only for unchanged prose; 0580_m25_qp_12 Q8's π
+  currently decodes as "r" (font AllAndNone; pre-existing, not addressed); IB;
+  the web view (KaTeX/MathJax mhchem render of bare `\alpha`).
 
 ### Figure label taken for margin text
 

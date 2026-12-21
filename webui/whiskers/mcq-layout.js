@@ -205,7 +205,7 @@ export function questionLayout(
     (drawing) => !symbols.some((symbol) => symbol.paths.includes(drawing)),
   );
   // A short rule with text just above and below it is a fraction bar: notation,
-  // not artwork. Its numerator goes with its denominator's choice.
+  // not artwork. It is placed in a choice as a unit (fractionChoice).
   const fractionBars = available.filter((drawing) => {
     const [x0, y0, x1, y1] = drawing.bbox;
     if (y1 - y0 > 1.2 || x1 - x0 < 2) return false;
@@ -227,6 +227,16 @@ export function questionLayout(
       bar.bbox[0] - 1 <= middle && middle <= bar.bbox[2] + 1 &&
       ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
         (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
+  };
+  // A stacked fraction is placed as a unit: every part takes the choice of
+  // the bar and all its parts together, never the letter nearest that part.
+  const fractionChoices = new Map();
+  const fractionChoice = (bar) => {
+    if (!fractionChoices.has(bar)) {
+      const parts = Object.values(lines).map(inked).filter((box) => fractionBar(box) === bar);
+      fractionChoices.set(bar, textChoiceFor(union([bar.bbox, ...parts]), markers, lettersLead));
+    }
+    return fractionChoices.get(bar);
   };
   const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
@@ -302,20 +312,14 @@ export function questionLayout(
       continue;
     }
     if (key === null && regular) {
-      const bar = fractionBars.find((drawing) =>
-        box[3] <= drawing.bbox[1] + 1 && drawing.bbox[1] - box[3] <= height * 0.6 &&
-        drawing.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= drawing.bbox[2] + 1);
-      const below = bar && Object.values(lines).map(inked).find((other) =>
-        other[1] >= bar.bbox[3] - 1 && other[1] - bar.bbox[3] <= height * 0.6 &&
-        bar.bbox[0] - 1 <= (other[0] + other[2]) / 2 && (other[0] + other[2]) / 2 <= bar.bbox[2] + 1);
-      key = below ? textChoiceFor(below, markers, lettersLead) : null;
+      const bar = fractionBar(box);
+      if (bar) key = fractionChoice(bar);
       // Small raised print (a nuclide's prescript or charge) rises above its
       // row, so its centre can fall in the row above: it belongs to the row
       // whose letter line its bottom edge sits on.
-      if (key === null && !bar && !fractionBar(box) &&
-        line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
+      else if (line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
         key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
-      if (key === null) key = textChoiceFor(box, markers, lettersLead);
+      if (key === null && !bar) key = textChoiceFor(box, markers, lettersLead);
     }
     const stemSentence =
       key === null &&

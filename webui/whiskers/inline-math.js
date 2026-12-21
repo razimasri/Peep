@@ -145,7 +145,7 @@ export function joinNuclides(page, raw, parts) {
 }
 // A row of nuclides joined by "+" and one arrow (a nuclear equation) is one
 // mhchem equation, built from the nuclide groups in printed order:
-// \ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{4}_{2}$\alpha$}. Only when every
+// \ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{4}_{2}\alpha}. Only when every
 // glyph of the row's pieces is a nuclide's or an operator's.
 export function joinNuclideEquations(page, raw, parts) {
   for (const part of parts) {
