@@ -136,7 +136,8 @@ Each stage starts only on request, after Cambridge work allows.
    `scheme: "text"` (component `ib_text_markscheme_layout`). See the development log,
    sessions 5–7.
 6. **Subject-guide references** and syllabus tags.
-7. **Maintenance** for IB runs.
+7. **Maintenance** for IB runs: done 21 December 2026. Question papers as for Cambridge;
+   a scheme by the reader whose components its run records (`maintenance.js`).
 
 ## Defaults taken in stage 2 (reversible; revisit before importing)
 
