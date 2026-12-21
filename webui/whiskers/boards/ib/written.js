@@ -131,7 +131,8 @@ const rewrite = (line, text) => ({
 // page evidence is left unchanged.
 //  - Furniture and everything from the closing "Disclaimer:"/"References:"
 //    block on are dropped.
-//  - "1." in the margin reads as the question number "1".
+//  - "1." in the margin (or 7 pt in, in a tick-box table) and a gap label
+//    "[ – 1 – ]" in the margin read as the question number "1".
 //  - Unmapped dotted leaders read as dots, so they become answer space; a
 //    unit printed after them is kept.
 //  - Stray control characters at a line's edges are removed.
@@ -146,8 +147,19 @@ export function pageLines(lines, shift = 0) {
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
     if (line.bbox[1] >= end || furniture.test(text)) return [];
-    if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
-      return [[key, rewrite(line, text.match(number)[1])]];
+    // In a tick-box table the number stands in the first cell, 7 pt in from
+    // the margin (English ab initio listening M25: "1." at 50 pt); it is
+    // placed at the margin, where the shared layout opens questions.
+    const offset = line.bbox[0] - textEdge - shift;
+    // A gap fill labels its answers at the margin as the gaps in the text:
+    // "[ – 1 – ]" (Portuguese B listening M25).
+    const gap = /^\[\s*[–-]\s*(\d{1,2})\s*[–-]\s*\]$/.exec(text);
+    if (gap && Math.abs(offset) < 4) return [[key, rewrite(line, gap[1])]];
+    if (number.test(text) && offset > -4 && offset < 10) {
+      const placed = rewrite(line, text.match(number)[1]);
+      if (offset >= 4) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
+      return [[key, placed]];
+    }
     const marker = footnoteMarker(line);
     if (marker) return [[key, rewrite(line, marker)]];
     const leader = unmappedLeader.exec(text);

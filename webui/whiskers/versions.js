@@ -51,7 +51,7 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 14, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 15, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
