@@ -20,13 +20,19 @@ export const components = Object.freeze({
   // Fraction bars: a rule of a ruled grid is never one (geometry.js
   // gridRuleTest), in mcq_notation 24 and written_notation 18 too. MCQ stacked
   // labels stay apart across a drawn rule.
-  mcq_layout: { version: 26, dependencies: ["page_text", "classification"] },
+  // mcq_layout 27 / written_layout 21: table cells set in more than one size
+  // are read with their scripts (inline-math.js cellScripts): the cell text
+  // gets Unicode scripts ("4.87 × 10²⁴", "C₂H₄", "⁷⁹Br") and `cell_runs` holds
+  // the formulas (\ce, \pu, powers of ten, R_{\text{f}}); `scripts` stays
+  // only for cells whose scripts could not all be placed with certainty.
+  mcq_layout: { version: 27, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
   // written_layout 20 / written_artwork 11: a bare "%" after an answer space is
   // its unit, \% (quantities.js answerUnit).
-  written_layout: { version: 20, dependencies: ["page_text", "classification"] },
+  // written_layout 21: table cell scripts, as mcq_layout 27.
+  written_layout: { version: 21, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },

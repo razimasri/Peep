@@ -3,6 +3,7 @@
 import { centre, union, within, transformPoint } from "./geometry.js";
 import { boldCells } from "./text-styles.js";
 import { tableInk } from "./tables.js";
+import { tableScripts } from "./inline-math.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -274,7 +275,7 @@ function decodedCellText(cell, inside) {
 // completeness): a merged or unruled cell, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
 // glyph read only on the page), or a cell set in more than one size (scripts).
-function gridReasons(table, rows, lines, paths, excluded, images) {
+function gridReasons(table, rows, lines, paths, excluded, images, scripts) {
   const reasons = new Set(),
     cells = table.cell_boxes.flat().filter(Boolean),
     inside = Object.values(lines).filter((line) => within(table.bbox, line.bbox));
@@ -288,6 +289,9 @@ function gridReasons(table, rows, lines, paths, excluded, images) {
     if (!cell) return;
     const own = inside.filter((line) => within(cell, line.bbox))
       .sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+    // A cell read with its scripts (tableScripts) was checked against its
+    // decoded lines there; an unsure one keeps its flat text and `scripts`.
+    if (scripts.texts[i][j] != null) return;
     if (bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
     if (mixedSizes(own)) reasons.add("scripts");
   }));
@@ -302,6 +306,7 @@ export function placeTables(
   excluded,
   margin = null,
   images = [],
+  raw = {},
 ) {
   const placed = [];
   const parts = [
@@ -345,6 +350,19 @@ export function placeTables(
     const pageLines = Object.values(lines);
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
       const text = cell && decodedCellText(cell, pageLines);
+      if (text != null) rows[i][j] = text;
+    }));
+    // Cells in more than one size: their scripts, read from the glyphs.
+    const scripts = tableScripts(
+      table.cell_boxes.map((row) => row.map((cell) => {
+        if (!cell) return [];
+        const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
+        return mixedSizes(ids.map((id) => lines[id])) ? ids : [];
+      })),
+      lines,
+      raw,
+    );
+    scripts.texts.forEach((row, i) => row.forEach((text, j) => {
       if (text != null) rows[i][j] = text;
     }));
     const previous = part.blocks.get(page) ?? [],
@@ -428,7 +446,8 @@ export function placeTables(
       if (bold) block.cell_bold = bold;
     }
     if (!graph)
-      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images);
+      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts);
+    if (!graph && scripts.runs) block.cell_runs = scripts.runs;
     if (graph) {
       const labels = previous.filter(
         (b) =>

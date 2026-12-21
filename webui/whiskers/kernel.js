@@ -234,6 +234,7 @@ export async function reconstructDocument(
           excluded,
           null,
           page.evidence.images,
+          data.raw,
         );
         tablePlacements[number] = placedTables.map((item) => ({
           question: item.part.question,
@@ -351,6 +352,7 @@ export async function reconstructDocument(
             drawings.paths.filter((path) => contains(box, path.bbox)),
             drawings.images.filter((image) => contains(box, image.bbox)),
             tables.filter((table) => contains(box, table.bbox)),
+            data.raw,
           );
           // A nuclide printed inside a stem sentence ("An oxygen nucleus, ¹⁶₈O, is")
           // is typeset in place, as in written papers.
