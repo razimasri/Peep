@@ -435,3 +435,34 @@ right margin (right edges 525 and 545 pt) counted as marks, since the shared lay
 bracketed number ending past 86% of the page width. IB marks are right-aligned on the text
 edge, 552.8 pt, so the board sets the shared layout's new `markEdge` option to 550 pt; Cambridge
 keeps the default. Across the 32 sampled IB papers only that part changes (13(b) now 4).
+
+## Session 8: 21 December 2026, sample check of IB markschemes
+
+**Sample.** 63 English markschemes of the eight routed subjects, seven from each session May
+2021 – May 2025 (one per subject within a session, least-used subject and paper first, fixed
+seed), read from the archive in place with main at 31d78f4; each identified, read and
+compared with its extracted question paper. 38 matched completely: answer keys 10 of 12,
+science tables 13 of 23, Mathematics 9 of 15, Computer science and ESS 6 of 12.
+
+Failures, by cause:
+- Science tables: older schemes print the question number on a question's first row only;
+  later rows read "b", "aii", "bi", "(b)" and were dropped (Biology P2 N21 and N22, Biology P3
+  M23, Physics P2 N24, Chemistry P1B M25). Repeated labels in Design technology P3 M24 (66
+  marks against 40) and SEHS P2 N23 (7(a)).
+- Mathematics: "(i)" after "(h)" read as a sub-part (AI SL P2 N22); question totals that do not
+  match their parts (AI HL P1 M21, AA HL P2 N22, AI SL P2 N22); label mismatches (AA HL P1 M21
+  TZ2 question 2, AI HL P1 M24 15(a)).
+- Computer science: composite awards, as in session 7.
+- Answer keys: "D B" (Physics P1 N22 question 28); question 1 missing (Design technology P1 N23).
+- Papers and identification: Mathematics AA SL P2 N21 extracts "No written questions found";
+  Physics P1A TZ1 SL M25 does not identify (no printed session or year found).
+
+**Fix: rows without a question number** (`ib_markscheme_layout` 2 → 3). A row whose question
+cell reads a part without a number continues the previous row's question: "b" → (b), "aii" →
+(a)(ii), "bi" → (b)(i), a numeral alone the next numeral of the letter ("i" after (h)
+without numerals is the letter); a numeral that is not next is left unreadable. Totals
+"Max 2" and "2 Max." are read. Of the 23 sampled table schemes the five above now match their
+papers' labels; Biology P2 N21 (27 entries, 64 marks), Biology P2 N22 (37, 85), Biology P3
+M23 (69, 135) and Chemistry P1B M25 (19, 25) match completely; Physics P2 N24 reads 48 of 50
+because the scheme prints no total for 5(b)(i). The other 18 read as before, as do the
+science, Design technology and SEHS schemes of sessions 5 and 7.

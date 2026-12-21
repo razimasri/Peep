@@ -42,12 +42,29 @@ function columnText(spans) {
 }
 
 // "1." "(b)" "(ii)", in older schemes "1." "b" "ii" or "1." "c" "i.",
-// sometimes one span "6. (b) (i)": the printed label 1(b)(ii).
-function rowLabel(spans) {
+// sometimes one span "6. (b) (i)": the printed label 1(b)(ii). Older schemes
+// print the number on a question's first row only; later rows read "b",
+// "aii", "bi" or "(b)" and continue the previous row's question.
+const roman = "(i{1,3}|iv|vi{0,3}|ix|x)";
+const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+function rowLabel(spans, previous) {
   const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").trim();
   const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
-  if (!match) return null;
-  return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
+  if (match) return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
+  const last = /^(\d+)(?:\(([a-z])\))?(?:\(([ivx]+)\))?$/.exec(previous ?? "");
+  if (!last) return null;
+  const [, question, letter, numeral] = last;
+  const bare = text.replace(/\.$/, "").replace(/\s+/g, "");
+  // A numeral alone continues the letter: after (a)(i), "ii" is (a)(ii); "i"
+  // after (h) without numerals is the letter (i).
+  const alone = new RegExp("^\\(?" + roman + "\\)?$").exec(bare);
+  const next = numeral ? romans[romans.indexOf(numeral) + 1] : "i";
+  if (alone && alone[1] === next && !(alone[1] === "i" && letter === "h" && !numeral))
+    return question + (letter ? "(" + letter + ")" : "") + "(" + alone[1] + ")";
+  if (alone && alone[1].length > 1) return null;
+  const part = new RegExp("^\\(?([a-z])\\)?(?:\\(?" + roman + "\\)?)?$").exec(bare);
+  if (part) return question + "(" + part[1] + ")" + (part[2] ? "(" + part[2] + ")" : "");
+  return null;
 }
 
 // pages: [{ pageText, tables }]. Each table row is one entry; a row whose
@@ -71,10 +88,12 @@ export function readMarkscheme(pages) {
         for (const span of inside)
           column[span.box[0] >= frame.total - 1 ? "total" : span.box[0] >= frame.notes - 1 ? "notes"
             : span.box[0] >= frame.answers - 1 ? "answers" : "question"].push(span);
-        const label = rowLabel(column.question);
+        const label = rowLabel(column.question, current?.printed_label);
         const answer = columnText(column.answers), guidance = columnText(column.notes);
         const printed = columnText(column.total);
-        const marks = /^\[?(\d{1,2})\]?(?:\s*max)?$/i.exec(printed.trim())?.[1];
+        // "2", "[2]", "2 max", "2 Max.", "Max 2".
+        const total = /^(?:\[?(\d{1,2})\]?(?:\s*max\.?)?|max\.?\s*(\d{1,2}))$/i.exec(printed.trim());
+        const marks = total?.[1] ?? total?.[2];
         if (label) {
           current = {
             printed_label: label,
