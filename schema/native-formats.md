@@ -310,9 +310,14 @@ steepness) or "constant", with "from the origin", "from zero", "to zero",
 no corner, a curved piece that bends both ways (an inflection) is said as two
 pieces split where it is
 steepest ("increasing, increasing gradient; then increasing, decreasing
-gradient"), only when each side bends one way: over 0.3 pt off its own chord
-on one side and no more on the other, the tolerance that says a piece bends
-one way (`chart_series` 11; version 10 asked a fiftieth of the y axis). Points stay axis fractions even when one axis prints a
+gradient"), only when each side bends one way (over 0.3 pt off its own chord
+on one side, no more on the other), and either the piece and each side bend
+by at least a fiftieth of the y axis (`chart_series` 10), or, for a gentler
+bend, the curve's own Bézier control polygon confirms it: over the piece, its
+turns of 1° or more (at vertices with both arms 2 pt or more) change sign once, from the bend before the split to the
+bend after it, each side turning by at least 5° in all (`chart_series` 11).
+Sampled points alone never split a bend under a fiftieth; a piece with no
+Béziers has only the fiftieth rule. Points stay axis fractions even when one axis prints a
 scale; a curve's one clear turning point is given separately as
 `"extrema":[{"kind":"maximum|minimum","at":[0.559,0.945],"x":34}]`: `at` in
 axis fractions, and `x` or `y` in data units along an axis that prints a scale

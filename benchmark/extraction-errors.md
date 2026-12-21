@@ -2067,16 +2067,27 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   widths, past which it is a sparse dash-dot, not a plotting style) is a
   series, `layout.series[key].dashed`; solid caps no longer than one period,
   starting within one period beyond its end and running on, complete it.
-  Straight dashed strokes stay unread. An inflection splits when each side
-  bends one way (over 0.3 pt on one side, no more on the other: the existing
-  one-way tolerance; points are exact Bézier samples kept to 0.001 of an axis).
+  Straight dashed strokes stay unread. An inflection splits a piece at its
+  steepest point when each side bends one way (over 0.3 pt off its chord on
+  one side, no more on the other) on one of two tiers: (a) clear, the piece
+  and each side bending by a fiftieth of the y axis (unchanged from
+  chart_series 10); (b) gentler, confirmed by the curve's own Bézier control
+  polygon over the piece: its turns of 1° or more (at vertices with both arms
+  2 pt or more) change sign once, from the
+  sampled bend before the split to the one after it, each side turning by at
+  least 5° in all (a cubic bends no more often than its control polygon
+  turns; 5° is several times the turn that control points kept to 0.1 pt make
+  on arms of 2 pt or more). Samples alone never split below a fiftieth; a
+  piece without Béziers has only tier (a).
   With two or more lines, a label in words just over a line's highest point
   names it (a lone letter there names the point).
 - **Result:** Q4 complete: X "increasing, increasing gradient, from the
   origin; then increasing, decreasing gradient; then decreasing, increasing
   gradient; then decreasing, decreasing gradient, to zero", maximum at pH 3
   (printed peak 3.05: (255.9 − 193.0)/247.1 × 12); Y as before, maximum pH 7.6;
-  labels linked as `series_label`. Native draws X dashed.
+  labels linked as `series_label`. Native draws X dashed. Tiers: X's rise
+  (lesser bend 0.41 pt, under the fiftieth, 2.31 pt) splits on tier (b), its
+  control polygon turning +18° then −65°; its fall and both of Y's on (a).
 - **Must not change:** dashed reading-off lines (0625_s24_qp_23 Q4, straight:
   unchanged); dashed gridlines (`layout.grid.dashed`: 0580_s21_qp_43, s23_41,
   w23_31, m25_22 unchanged); point letters over a crest (0625_m25_qp_22 Q33
@@ -2086,15 +2097,21 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   0654_m24_qp_12 Q4 (above); 0654_m23_qp_12 and 0654_m23_qp_22 Q4 (the dashed
   "40 °C" curve read, "decreasing, constant gradient; then decreasing,
   decreasing gradient", labelled; the dashed and dotted straight lines stay
-  unread, chart partial); 0654_s22_qp_21 Q5 B (solid hump with a gentle
-  inflection now read: "…from the origin… then decreasing, decreasing
-  gradient", maximum at 0.451; checked on the render). No written paper changed.
+  unread, chart partial; no inflection split needed); 0654_s22_qp_21 Q5 B
+  (solid hump: rise on tier (b), lesser bend 0.98 pt under the fiftieth
+  1.27 pt, control polygon +40° then −86°; fall on (a); "…from the origin…
+  then decreasing, decreasing gradient", maximum at 0.451; checked on the
+  render). No written paper changed; existing sketch wording unchanged. The
+  same 69 papers were re-run for the two-tier rule with the same result; the
+  last guard (arms of 2 pt) was re-run on the four changed papers only (it
+  can only withhold tier (b) splits, which no unchanged paper used).
 - **Change:** `dashedCurve`, `dashPeriod`, caps and peak labels in
-  `chartSeries`, inflection tolerance in `sketchShape` (`chart-series.js`);
+  `chartSeries`, `confirmed` and `bezierSegments` for `sketchShape`
+  (`chart-series.js`; `mcq-chart.js` passes each curve's Béziers);
   series class `dashed` in `webui/native/chart.js`; native-formats §5;
   chart_series 10 → 11, mcq_chart 16 → 17.
-- **Related:** "Inflected sketch curves unread; peak not stored" (its bend
-  threshold is replaced here), "Sketch graph with a scale on one axis unread",
+- **Related:** "Inflected sketch curves unread; peak not stored" (its
+  fiftieth-of-the-axis threshold kept as tier (a)), "Sketch graph with a scale on one axis unread",
   dashed construction lines (chart_series 5) and dashed gridlines.
 - **Not handled:** dashed curves drawn as separate dash pieces (no dash
   pattern); straight dashed or dotted series (0654_m23_qp_12 Q4 10 °C and

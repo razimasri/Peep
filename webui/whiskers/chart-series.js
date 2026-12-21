@@ -34,6 +34,21 @@ function paintColour(path) {
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
+// A path's cubic Béziers in page points: [p0, p1, p2, p3] each.
+export function bezierSegments(path) {
+  const out = [], at = (values) => transformPoint(values, path.matrix);
+  let current = null;
+  for (const [op, ...values] of path.segments ?? []) {
+    if (op === "M" || op === "L") current = at(values);
+    else if (op === "C" && current) {
+      const [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
+      out.push([current, p1, p2, p3]);
+      current = p3;
+    }
+  }
+  return out;
+}
+
 // Page-point subpaths of a path: each a list of points, Béziers sampled.
 export function subpaths(path) {
   const out = [];
@@ -1029,6 +1044,51 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
   };
 }
 
+// Signed turn in degrees (+ to the left) at b on the way a → b → c.
+function turnAt(a, b, c) {
+  const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+  return Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * (180 / Math.PI);
+}
+
+// Whether a curve's Bézier control points confirm one inflection in a
+// sampled piece split at index k (chart_series 11). controls: its cubic
+// segments [p0, p1, p2, p3] in the same space as the samples; segments
+// meeting end to end form one control polygon. Over the piece's x span, the
+// polygon's turns (at vertices whose arms are both 2 pt or more, turning by
+// 1° or more: smooth joins turn by none) must
+// change sign once, the first sign that of the samples before the split and
+// the second that of those after it (control points stand off the curve, so
+// where the sign changes along x need not match the steepest sample), and
+// each side turning by at least 5° in all. A cubic bends no
+// more often than its control polygon turns (variation diminishing), so
+// the polygon's one change in direction confirms the bend the samples show;
+// 5° is several times the turn that control points kept to 0.1 pt make on
+// arms of 2 pt or more (shorter arms, as on a cap, are not counted).
+function confirmed(controls, run, k) {
+  if (!controls?.length) return false;
+  const polygons = [];
+  for (const [p0, p1, p2, p3] of controls) {
+    const last = polygons.at(-1);
+    if (last && distance(last.at(-1), p0) <= 0.5) last.push(p1, p2, p3);
+    else polygons.push([p0, p1, p2, p3]);
+  }
+  // Each polygon read left to right, as the samples are.
+  for (const polygon of polygons) if (polygon[0][0] > polygon.at(-1)[0]) polygon.reverse();
+  const [lo, hi] = [run[0][0], run.at(-1)[0]].sort((a, b) => a - b);
+  const turns = polygons.flatMap((polygon) => polygon.slice(1, -1)
+    .filter((p, i) => distance(polygon[i], p) >= 2 && distance(p, polygon[i + 2]) >= 2)
+    .map((p) => { const i = polygon.indexOf(p); return { x: p[0], t: turnAt(polygon[i - 1], p, polygon[i + 1]) }; }))
+    .filter(({ x, t }) => lo <= x && x <= hi && Math.abs(t) >= 1).sort((a, b) => a.x - b.x);
+  const sampled = (from, to) => Math.sign(run.slice(from, to).reduce((sum, p, i, list) =>
+    i && i < list.length - 1 ? sum + turnAt(list[i - 1], p, list[i + 1]) : sum, 0));
+  const [first, second] = [sampled(0, k + 1), sampled(k, run.length)];
+  if (!first || first !== -second) return false;
+  const change = turns.findIndex(({ t }) => Math.sign(t) !== first);
+  if (change <= 0 || turns.slice(change).some(({ t }) => Math.sign(t) !== second)) return false;
+  const before = turns.slice(0, change), after = turns.slice(change);
+  return Math.abs(before.reduce((sum, { t }) => sum + t, 0)) >= 5 && Math.abs(after.reduce((sum, { t }) => sum + t, 0)) >= 5;
+}
+
 // The shape of a sketch graph's line or curve (schema/native-formats.md §5)
 // in words, from its points as fractions of the axes (origin 0, each drawn
 // axis line's far end 1) and the axes' lengths in pt, so that tolerances are
@@ -1046,17 +1106,18 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
 // times the median step: curves are sampled finer). On a curve with no corner
 // (one smooth stroke), a curved piece that bends
 // both ways (an inflection: the rise of a skewed hump, an S) is split where it
-// is steepest when each side then bends one way: it stands off its own chord
-// by over 0.3 pt on one side and by no more on the other (chart_series 11;
-// the same tolerance that says a piece bends one way: sampled points are
-// exact Bézier points kept to a thousandth of an axis, under 0.25 pt, where
-// chart_series 10 asked a fiftieth of the y axis and missed gentle
-// inflections a curve's control points show), so the inflection is said
+// is steepest when each side then bends one way (over 0.3 pt off its own
+// chord on one side, no more on the other), clearly or confirmed: either the
+// piece and each side bend by a fiftieth of the y axis (2 pt on a 100 pt
+// plot, four times a sketch's stroke; chart_series 10), or, for a gentler
+// bend, the curve's own Bézier control points (controls, in the samples'
+// space) confirm the inflection (confirmed; chart_series 11). Sampled points
+// alone never split below a fiftieth. So the inflection is said
 // as two pieces in the same words ("increasing, increasing gradient; then
 // increasing, decreasing gradient"). Precision over recall: null
 // when the line turns back or runs upright, a piece bends both ways otherwise
 // or is under 2 pt, or there are more than five pieces.
-export function sketchShape(fractions, [lx, ly], straight = false) {
+export function sketchShape(fractions, [lx, ly], straight = false, controls = []) {
   const points = fractions.map(([x, y]) => [x * lx, y * ly])
     .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
   if (points.length < 2 || points.some((p, i) => i && p[0] < points[i - 1][0] - 0.5)) return null;
@@ -1095,16 +1156,20 @@ export function sketchShape(fractions, [lx, ly], straight = false) {
     else if (!straight && turning.length) return null;
     else pieces.push(piece);
   }
-  // A curved piece bending both ways, split at its inflection.
-  const bend = 0.3;
+  // A curved piece bending both ways, split at its inflection: each side
+  // bending one way by a fiftieth of the y axis, or (a gentler bend) by over
+  // 0.3 pt when the curve's own control polygon confirms the inflection.
+  const bend = Math.max(1, ly / 50);
   for (let i = 0; i < pieces.length; i++) {
     const { run, turn, above, below } = pieces[i];
-    if (straight || runs.length > 1 || run.length < 5 || Math.min(above, below) <= bend) continue;
+    if (straight || runs.length > 1 || run.length < 5 || Math.min(above, below) <= 0.3) continue;
     const slope = (k) => Math.abs((run[k + 1][1] - run[k - 1][1]) / Math.max(1e-6, run[k + 1][0] - run[k - 1][0]));
     let k = 1;
     for (let j = 2; j < run.length - 1; j++) if (slope(j) > slope(k)) k = j;
     const halves = [measure(run.slice(0, k + 1), turn), measure(run.slice(k))];
-    if (halves.some((half) => half.run.length < 3 || Math.min(half.above, half.below) > bend || Math.max(half.above, half.below) <= bend)) continue;
+    if (halves.some((half) => half.run.length < 3 || Math.min(half.above, half.below) > 0.3 || Math.max(half.above, half.below) <= 0.3)) continue;
+    const clear = Math.min(above, below) >= bend && halves.every((half) => Math.max(half.above, half.below) >= bend);
+    if (!clear && !confirmed(controls, run, k)) continue;
     pieces.splice(i, 1, ...halves);
     i++;
   }

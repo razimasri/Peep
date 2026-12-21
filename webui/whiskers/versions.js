@@ -94,7 +94,8 @@ export const components = Object.freeze({
   // v15: written_chart 12 (a sketch may print a scale on one axis).
   // v16: chart_series 10 (inflected sketch curves); a sketch curve's one clear
   // turning point is stored (`extrema`), in data units along a scaled axis.
-  // v17: chart_series 11 (dashed series, peak labels, gentler inflections).
+  // v17: chart_series 11 (dashed series, peak labels, inflections confirmed
+  // by control points); sketchShape is given the curve's own Béziers.
   mcq_chart: { version: 17, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
@@ -133,7 +134,8 @@ export const components = Object.freeze({
   // two pieces when each bends one way clearly (sketchShape).
   // v11: a curve stroked with a regular dash pattern is a series (with its
   // caps; layout.series[key].dashed); a label just over a line's highest
-  // point names it; inflection split at the 0.3 pt one-way tolerance.
+  // point names it; a gentler inflection (under a fiftieth of the y axis)
+  // splits when the curve's Bézier control polygon confirms it.
   chart_series: { version: 11, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.

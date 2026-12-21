@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { chartOfBlock, mixedSegments } from "./chart-axes.js";
-import { chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
+import { bezierSegments, chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 
 // A label block holding several printed lines (a scale joined by
@@ -250,12 +250,24 @@ function sketchSeries(chart, ...rest) {
   // wave). Precision over recall: only a line whose shape is confirmed keeps
   // its points; the rest are left unread, so no doubtful value is stored.
   const drawn = (read.value.series ?? []).filter((entry) => ["line", "curve"].includes(entry.kind));
+  // A curve's own Béziers (from its source paths), in sketchShape's space (pt
+  // from the origin, y up): those whose ends lie on its sampled points.
+  const ink = rest[3] ?? [];
+  const controlsOf = (entry) => {
+    const seqnos = new Set(read.series_paints?.[entry.key] ?? []);
+    const sampled = entry.points.map(([x, y]) => [origin[0] + x * lengths[0], origin[1] - y * lengths[1]]);
+    const on = (p) => sampled.some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1);
+    return ink.filter((path) => seqnos.has(path.seqno)).flatMap(bezierSegments)
+      .filter(([p0, , , p3]) => on(p0) && on(p3))
+      .filter((segment, i, list) => list.findIndex((other) => other.every((p, j) => Math.hypot(p[0] - segment[j][0], p[1] - segment[j][1]) <= 0.01)) === i)
+      .map((segment) => segment.map(([x, y]) => [x - origin[0], origin[1] - y]));
+  };
   const upright = (entry) => Math.max(...entry.points.map(([x]) => x)) - Math.min(...entry.points.map(([x]) => x)) < 1.5 / lengths[0];
   const ends = (entry) => [entry.points[0], entry.points.at(-1)].map(([x, y]) => [x * lengths[0], y * lengths[1]]);
   const joined = (entry) => drawn.some((other) => other !== entry &&
     ends(entry).some((p) => ends(other).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.5)));
   const shapes = new Map(drawn.filter((entry) => !upright(entry) && !joined(entry))
-    .map((entry) => [entry, sketchShape(entry.points, lengths, entry.kind === "line")]).filter(([, shape]) => shape));
+    .map((entry) => [entry, sketchShape(entry.points, lengths, entry.kind === "line", controlsOf(entry))]).filter(([, shape]) => shape));
   const unread = new Set((read.value.series ?? []).filter((entry) => !shapes.has(entry)));
   if (unread.size) {
     const kept = read.value.series.filter((entry) => !unread.has(entry)), gone = new Set([...unread].map((entry) => entry.key));
