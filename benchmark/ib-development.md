@@ -532,3 +532,11 @@ question runs onto a line beginning "(a) and (b).", which was read as part (a) a
 took (d)'s [2] (6 against the scheme's 4). A new board option of the shared layout,
 `joinedReferences`, reads such a line as text; it is off for Cambridge. The paper now matches
 its scheme. The sampled Maths, CS, ESS and science table papers are otherwise unchanged.
+
+## Session 10: 21 December 2026, markscheme numbers without M
+
+Eight May 2025 Biology markschemes (P1B and P2, TZ2 and TZ3, HL and SL) were unverified with
+"No Cambridge publisher evidence". Their covers print the document number without the `M`
+(`2225 – 6014`, against TZ1's `2225 – 6008M`), so no IB evidence was found. **Fix**
+(`ib_metadata` 5 → 6): the `M` is optional when the cover also has its `Markscheme` line, and
+only an `M` claims the document type. All eight now verify and read their scheme entries.
