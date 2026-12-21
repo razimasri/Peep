@@ -83,7 +83,15 @@ export function markStatements(lines) {
     const match = /\bEach\s+question\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text);
     if (match && /\[\d+\s*marks?\]/i.test(clean(line.text))) statements.push({ y: line.bbox[1], marks: Number(match[1]) });
   });
-  return statements;
+  // A paper of which the candidate answers one question gives each question the
+  // paper's maximum: "Answer one question." (English A P2), "Complete one task."
+  // (English B P1), "Write a guided analysis of text 1 or text 2." (English A SL P1).
+  // Only a line that opens so: "Section B: answer one question." (sciences) is not one.
+  const choice = all.some((line) => /^(?:Answer\s+one\s+question\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.)/.test(clean(line.text)));
+  const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text))])
+    .find(([, match]) => match);
+  if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) });
+  return statements.sort((a, b) => a.y - b.y);
 }
 
 const rewrite = (line, text) => ({
