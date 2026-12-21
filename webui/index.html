@@ -153,10 +153,6 @@
               <div class="question-panel-header" data-dock-header><h2 id="suko-title"><svg class="icon" data-icon="tutor" aria-hidden="true"></svg>Suko</h2></div>
               <div class="material-content"></div>
             </aside>
-            <section id="debugger-box" class="debugger-box" aria-labelledby="debugger-heading">
-              <div class="question-panel-header" data-dock-header><h2 id="debugger-heading"><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span id="debugger-title">Debugger</span></h2></div>
-              <div class="debugger-body"></div>
-            </section>
           </div>
         </section>
 
@@ -289,6 +285,11 @@
     </form>
   </dialog>
 
+  <!-- The extraction debugger (developer mode): a popup that minimises to the tray. -->
+  <dialog id="debugger-box" class="debugger-box debugger-popup" aria-labelledby="debugger-heading">
+    <div class="question-panel-header debugger-header"><h2 id="debugger-heading"><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span id="debugger-title">Debugger</span></h2><div class="debugger-controls"><button id="debugger-minimise" type="button" class="dock-control" title="Minimise the debugger" aria-label="Minimise the debugger"><svg class="icon" data-icon="minimise" aria-hidden="true"></svg></button><button id="debugger-close" type="button" class="dock-control" title="Close the debugger and save corrections" aria-label="Close the debugger and save corrections"><svg class="icon" data-icon="close" aria-hidden="true"></svg></button></div></div>
+    <div class="debugger-body"></div>
+  </dialog>
   <dialog id="layout-dialog" aria-labelledby="layout-dialog-title">
     <header class="panel-header"><h2 id="layout-dialog-title">Save layout</h2><button type="button" data-close-dialog>Cancel</button></header>
     <form id="layout-form" class="dialog-body">

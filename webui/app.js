@@ -24,6 +24,7 @@ import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
 import { busy, tick } from "./busy.js";
+import { trayAdd, trayRemove } from "./tray.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -213,15 +214,29 @@ function focusedPartId() {
   return part?.id ?? null;
 }
 
-// The Debugger box holds one session at a time, pinned to the question (and
+// The Debugger popup holds one session at a time, pinned to the question (and
 // revision) or mark scheme it was opened for: selecting another question leaves
-// it alone, since it holds unsaved correction drafts. Closing the box, opening
-// another session or changing library ends it through endDebugger, the one path
-// that saves those drafts.
+// it alone, since it holds unsaved correction drafts. Minimising keeps the
+// session as a tab in the tray. Closing the popup, opening another session or
+// changing library ends it through endDebugger, the one path that saves those drafts.
 const debuggerBox = $("debugger-box");
 const debuggerTitle = $("debugger-title");
 const debuggerBody = debuggerBox.querySelector(".debugger-body");
 let debugSession = null, debugOpening = false, debugEnding = Promise.resolve();
+
+function showDebugger() {
+  trayRemove("debugger");
+  if (!debuggerBox.open) debuggerBox.show();
+  $("debugger-minimise").focus({ preventScroll: true });
+}
+function minimiseDebugger() {
+  if (!debuggerBox.open) return;
+  debuggerBox.close();
+  trayAdd("debugger", { label: debuggerTitle.textContent.split(" · ")[0], title: `Restore the debugger: ${debuggerTitle.textContent}`,
+    icon: "debugger", restore: showDebugger });
+}
+$("debugger-minimise").onclick = minimiseDebugger;
+$("debugger-close").onclick = () => { void endDebugger(); };
 
 function debuggerIdle() {
   debuggerTitle.textContent = "Debugger";
@@ -241,6 +256,8 @@ function endDebugger() {
   session.developerSwitch?.remove();
   session.urls.forEach(url => URL.revokeObjectURL(url));
   debuggerIdle();
+  debuggerBox.close();
+  trayRemove("debugger");
   debugEnding = Promise.resolve().then(() => session.inspection?.close() ?? false).then(stored => {
     if (stored) notify("Debugger corrections saved to the library.");
     // Saved corrections add a Human version: show its toggle if that question is still shown.
@@ -250,10 +267,10 @@ function endDebugger() {
   return debugEnding;
 }
 
-// Starts a session in the Debugger box, ending the current one first. The same
+// Starts a session in the Debugger popup, ending the current one first. The same
 // session is only brought forward; clicks while one starts are ignored.
 async function openDebugger(key, title, control, load) {
-  if (debugSession?.key === key) { dock.open("debugger"); return; }
+  if (debugSession?.key === key) { showDebugger(); return; }
   if (debugOpening) return;
   debugOpening = true;
   control.disabled = true;
@@ -276,7 +293,7 @@ async function openDebugger(key, title, control, load) {
   // The status line above already announces each phase; endDebugger also ends this.
   const work = session.work = busy(debuggerBox, { label: status.textContent, announce: false,
     skeleton: { into: debuggerBody, kind: "page" } });
-  dock.open("debugger");
+  showDebugger();
   try {
     await load(session, status, work);
   } catch (error) {
@@ -302,7 +319,7 @@ function debuggerOverlayControl(source, question, originalPage) {
     : `Fix how question ${question.label} was read`;
   const key = scheme ? `scheme:${source.id}:${question?.label ?? ""}` : `question:${question.key}:${question.revision}`;
   const title = scheme ? `${source.name} · how Peep read the mark scheme` : `Question ${question.label} · how Peep read it`;
-  const header = debuggerBox.querySelector("[data-dock-header]");
+  const header = debuggerBox.querySelector(".debugger-header");
   const control = button("", () => openDebugger(key, title, control, async (session, status, work) => {
     const body = debuggerBody;
     const live = () => session.live;
@@ -313,7 +330,7 @@ function debuggerOverlayControl(source, question, originalPage) {
     };
     const showSwitch = (developerSwitch) => {
       session.developerSwitch = developerSwitch;
-      header.insertBefore(developerSwitch, header.querySelector(".dock-controls"));
+      header.insertBefore(developerSwitch, header.querySelector(".debugger-controls"));
     };
     session.question = scheme ? null : question;
     const original = (async () => {
@@ -1475,9 +1492,6 @@ const dockBoxes = [
   { id: "preview", element: $("question-preview-box"), home: [["results", "right"], ["explorer", "right"], [null, "right"]] },
   ...materialKinds.map((id) => ({ id, element: materialBox(id), icon: materialBox(id).querySelector("h2 .icon"),
     home: [...materialKinds.map((kind) => [kind, "center"]), ["preview", "right"], [null, "right"]] })),
-  // Developer mode only; without it the box is not registered and the dock drops it from the page.
-  ...(developerMode ? [{ id: "debugger", element: debuggerBox, title: "Debugger", icon: debuggerBox.querySelector("h2 .icon"),
-    home: [["preview", "right"], ["source", "left"], ["results", "right"], [null, "right"]] }] : []),
 ];
 // Built-in arrangements offered under Boxes; Browse is the default layout.
 const layoutPresets = [
@@ -1502,7 +1516,7 @@ const dock = createDock({
 // Named layouts the user saved: a browser preference like peep:layout.
 const LAYOUTS_KEY = "peep:layouts", LAYOUTS_VERSION = 1, LAYOUT_LIMIT = 12;
 // The list as stored, which save, replace and delete rewrite: a layout naming a
-// box not registered now (the Debugger outside developer mode) is kept for later.
+// box not registered now (such as the Debugger, a dock box until it became a popup) is kept.
 function storedLayouts() {
   try {
     const stored = JSON.parse(localStorage.getItem(LAYOUTS_KEY));
@@ -1576,11 +1590,6 @@ $("layout-form").addEventListener("submit", (event) => {
   $("layout-dialog").close();
 });
 $("layout-dialog").addEventListener("close", () => $("layout-menu").focus());
-// Every layout change re-renders the workbench. A Debugger box no longer in the
-// layout (closed, reset or left out, even as an inactive tab) ends its session;
-// an inactive tab keeps it.
-if (developerMode) new MutationObserver(() => { if (debugSession && !dock.isOpen("debugger")) void endDebugger(); })
-  .observe($("question-workbench"), { childList: true });
 // List filter facts read on first use (question-filters.js): one value per question.
 const revisionsOf = (list) => list.map(({ revision }) => revision).filter((revision) => revision != null);
 const bankWith = (method) => {

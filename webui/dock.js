@@ -10,6 +10,7 @@
 // takes the remaining space; in other splits the sizes act as proportions.
 
 import { icon } from "./icons.js";
+import { trayAdd, trayRemove } from "./tray.js";
 
 export const MIN_WIDTH = 145;
 export const MIN_HEIGHT = 120;
@@ -174,6 +175,7 @@ const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.to
 const icons = {
   menu: icon("more").outerHTML,
   close: icon("close").outerHTML,
+  minimise: icon("minimise").outerHTML,
 };
 
 function part(rect, zone, fraction) {
@@ -197,6 +199,9 @@ function part(rect, zone, fraction) {
 //   onVisibility(id, visible): a box became shown or hidden (closed or an
 //     inactive tab; isOpen tells them apart).
 //   emptyText: shown when every box is closed.
+// Closing a box (its header button, its menu or Boxes) minimises it: it leaves
+// the layout and waits as a tab in the tray (tray.js) until restored. A layout
+// applied later that includes it takes it out of the tray.
 export function createDock({ root, boxes, layout, storageKey, version = 1, fill, narrow = "not all",
   onVisibility = () => {}, emptyText = "All boxes are closed." }) {
   const byId = new Map(boxes.map((box) => [box.id, box]));
@@ -208,6 +213,8 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   const empty = Object.assign(document.createElement("p"), { className: "dock-empty muted", textContent: emptyText });
   const menu = createMenu();
   let menuButton = null;
+  // Boxes the user minimised, in the order they went to the tray.
+  const minimised = new Set();
   let tree = load();
   let elements = new Map();
   let groups = [];
@@ -220,6 +227,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
 
   for (const box of boxes) decorate(box);
   render();
+  syncTray();
 
   // A stored box that is not registered now is left out of what is shown; the
   // stored layout keeps it until the user next changes or resizes the layout.
@@ -227,6 +235,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       if (saved?.version === version) {
+        for (const id of Array.isArray(saved.minimised) ? saved.minimised : []) if (ids.includes(id)) minimised.add(id);
         const pruned = saved.layout === null ? null : pruneLayout(saved.layout, ids);
         if (saved.layout === null || pruned) return pruned;
       }
@@ -235,7 +244,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   }
 
   function save() {
-    try { localStorage.setItem(storageKey, JSON.stringify({ version, layout: tree })); } catch {}
+    try { localStorage.setItem(storageKey, JSON.stringify({ version, layout: tree, minimised: [...minimised] })); } catch {}
   }
 
   function decorate(box) {
@@ -248,9 +257,9 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     options.setAttribute("aria-haspopup", "menu");
     options.setAttribute("aria-expanded", "false");
     options.onclick = () => menu.show(options, boxMenu(box.id));
-    const close = Object.assign(document.createElement("button"), { type: "button", className: "dock-control", innerHTML: icons.close,
-      title: `Close ${box.title}` });
-    close.setAttribute("aria-label", `Close ${box.title}`);
+    const close = Object.assign(document.createElement("button"), { type: "button", className: "dock-control", innerHTML: icons.minimise,
+      title: `Minimise ${box.title}` });
+    close.setAttribute("aria-label", `Minimise ${box.title}`);
     close.onclick = () => closeBox(box.id);
     controls.append(options, close);
     box.header.append(controls);
@@ -484,12 +493,22 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
 
   // ---- Operations
 
+  // Tray tabs for minimised boxes; a box back in the layout leaves the tray.
+  function syncTray() {
+    for (const id of minimised) {
+      if (findGroup(tree, id)) { minimised.delete(id); trayRemove("box:" + id); continue; }
+      const box = byId.get(id);
+      trayAdd("box:" + id, { label: box.title, icon: box.icon ?? box.header.querySelector("h2 .icon"), restore: () => openBox(id) });
+    }
+  }
+
   function extentOf(target, zone) {
     const element = target == null ? root : groupWith(target)?.element;
     return (element && lengthAcross(element.getBoundingClientRect(), zone)) || 600;
   }
 
   function openBox(id) {
+    if (minimised.delete(id)) { trayRemove("box:" + id); save(); }
     if (findGroup(tree, id)) return change(activateBox(tree, id));
     syncSizes();
     const [target, zone] = byId.get(id).home?.find(([near]) => near == null || findGroup(tree, near)) ?? [null, "right"];
@@ -499,7 +518,9 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
   function closeBox(id) {
     if (!findGroup(tree, id)) return;
     syncSizes();
+    minimised.add(id);
     change(removeBox(tree, id));
+    syncTray();
     if (document.activeElement === document.body) menuButton?.focus();
   }
 
@@ -549,7 +570,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
       for (const { node } of others) {
         items.push({ label: `Stack with ${titles(node)}`, action: () => change(moveBox(tree, id, node.active, "center")) });
       }
-      items.push("-", { label: `Close ${title(id)}`, action: () => closeBox(id) });
+      items.push("-", { label: `Minimise ${title(id)}`, action: () => closeBox(id) });
       return items;
     };
   }
@@ -648,6 +669,7 @@ export function createDock({ root, boxes, layout, storageKey, version = 1, fill,
     if (!pruned) return false;
     tree = pruned;
     render();
+    syncTray();
     save();
     return true;
   }
