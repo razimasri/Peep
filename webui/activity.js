@@ -10,6 +10,7 @@ let finished = [];
 let totals = {};
 let paused = false;
 let writable = false;
+let opened = false;
 let timer;
 const listeners = new Set();
 const lists = new Map();
@@ -116,6 +117,7 @@ function render() {
     note = imports.eta ? `About ${imports.eta} min left` : "";
   } else if (now) headline = "Updating the library";
   else if (imports.scanning) headline = "Scanning the import folder…";
+  else if (!opened) headline = "Nothing running";
   else if (!writable) {
     headline = "Nothing running";
     note = "This library is read-only. Imports and updates are off.";
@@ -185,6 +187,20 @@ function changed() {
 }
 
 export const activity = {
+  snapshot() {
+    return { sources, finished, totals, paused };
+  },
+  remote(state) {
+    if (state.sources) {
+      sources.imports = { ...state.sources.imports, treeShown:false, priority:[], priorityTools:false };
+      sources.updates = state.sources.updates;
+      finished = state.finished;
+      totals = state.totals;
+    }
+    paused = Boolean(state.requestedPause);
+    if (state.starting || state.error) sources.imports = { scanning:!!state.starting, warning:state.error || "Starting the Ubuntu importer…" };
+    changed();
+  },
   get paused() { return paused; },
   onPause(listener) { listeners.add(listener); },
   setPaused(value) {
@@ -209,6 +225,7 @@ export const activity = {
     totals = {};
     paused = false;
     writable = canWrite;
+    opened = true;
     $("activity-done").open = false;
     changed();
   },

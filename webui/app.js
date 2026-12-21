@@ -6,6 +6,7 @@ import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
+import { hostedViewer, withHostedWriter } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
@@ -705,7 +706,9 @@ async function updateExtraction(bank, source, undo, box = null) {
       phase("Stopping the background update");
       await whiskers.prepareSwitch("Making way for your request");
     }
-    const result = undo ? await revertJsRevision(bank, lastExtraction.proof) : await replaceJsRevision(bank, source, phase);
+    if (hostedViewer) phase("Waiting for the Ubuntu importer to finish the current document");
+    const result = await withHostedWriter(bank, () => undo
+      ? revertJsRevision(bank, lastExtraction.proof) : replaceJsRevision(bank, source, phase));
     lastExtraction = undo ? undefined : { bank, source: source.id, proof: result.verification };
     work.message = result.warning ?? (undo ? "Reverted to the previous extraction." : "Re-extracted and saved." + duration());
     if (bank === saved && !result.warning) {

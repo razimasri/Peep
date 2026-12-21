@@ -610,3 +610,13 @@ recent documents, which hides where work is in a large `import/` folder.
   queued files in the running batch show their place in line.
 - Activity uses the same tree for current and upcoming work, so the user can
   see which folder is being processed and what comes next.
+
+## Direct server storage
+
+The HTTPS launcher in `tools/hosted/launch.sh` serves the existing UI directly,
+not a streamed desktop. `server-files.js` adapts the existing folder-handle
+operations to the authenticated, root-confined API in `tools/hosted/server.mjs`.
+The server supplies folder browsing and atomic, version-checked file publication;
+Hosted intake runs in a private Ubuntu renderer managed by `tools/hosted/import-worker.mjs`. Server handle
+preferences are serialized separately from native browser handles. Only one
+interactive session owns the tree at once. Closing the viewer leaves the importer running.

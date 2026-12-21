@@ -32,7 +32,7 @@ services:
     environment:
       PUID: "${PEEP_UID:?}"
       PGID: "${PEEP_GID:?}"
-      CUSTOM_USER: peep
+      CUSTOM_USER: node
       PASSWORD: "${PEEP_PASSWORD:?}"
       TITLE: Peep Hosted
       HARDEN_DESKTOP: "true"

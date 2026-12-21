@@ -1,0 +1,218 @@
+import { pipeline } from 'node:stream/promises';
+import { importWorker } from './import-worker.mjs';
+// Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
+import { createServer } from 'node:https';
+import { promises as fs, constants } from 'node:fs';
+import { dirname, resolve, join, sep, extname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
+
+const config = process.env.PEEP_CONFIG;
+if (!config) throw new Error('Launch with tools/hosted/launch.sh');
+const root = await fs.realpath((await fs.readFile(join(config, 'root'), 'utf8')).trim());
+const password = (await fs.readFile(join(config, 'password'), 'utf8')).trim();
+const username = process.env.PEEP_USER || 'node';
+const web = fileURLToPath(new URL('../../webui/', import.meta.url));
+const schema = fileURLToPath(new URL('../../schema/question_bank.sql', import.meta.url));
+const namespace = createHash('sha256').update(root).digest('hex').slice(0, 24);
+const expected = Buffer.from('Basic ' + Buffer.from(`${username}:${password}`).toString('base64'));
+const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.wasm':'application/wasm', '.woff2':'font/woff2', '.woff':'font/woff', '.sql':'text/plain' };
+let owner, lastSeen = 0;
+const fail = (status, message, name = 'OperationError') => Object.assign(new Error(message), { status, name });
+function claim(req) {
+  if (req.worker) {
+    if (req.worker !== worker.job) throw fail(409, 'Worker superseded.');
+    return;
+  }
+  const client = req.headers['x-peep-client'];
+  if (!/^[a-f0-9-]{36}$/.test(client || '')) throw fail(400, 'Missing browser session. Reload Peep.');
+  if (owner && owner !== client && Date.now() - lastSeen < 120000) throw fail(409, 'This server library is open in another browser. Close it there and wait two minutes before retrying.', 'InvalidStateError');
+  owner = client; lastSeen = Date.now();
+}
+function relative(value) {
+  if (typeof value !== 'string' || value.includes('\\') || value.includes('\0') || value.startsWith('/') || value.split('/').some(p => p === '..' || p === '.' || p.startsWith('.peep-write-'))) throw fail(400, 'Invalid library path.');
+  return value;
+}
+async function pathFor(value, missing = false) {
+  const rel = relative(value);
+  let current = root;
+  const parts = rel.split('/').filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    current = join(current, parts[i]);
+    try {
+      const stat = await fs.lstat(current);
+      if (stat.isSymbolicLink()) throw fail(403, 'Symbolic links are not accessible from Hosted.');
+    } catch (e) {
+      if (e.code === 'ENOENT' && missing && i === parts.length - 1) return current;
+      throw e;
+    }
+  }
+  return current;
+}
+const version = s => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+async function stamp(path) { return version(await fs.stat(path, { bigint:true })); }
+async function body(req, limit = 512 * 1024 * 1024) {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > limit) throw fail(413, 'File exceeds the 512 MiB transfer limit.'); chunks.push(chunk); }
+  return Buffer.concat(chunks);
+}
+function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':'application/json' }); res.end(JSON.stringify(data)); }
+// Only one filesystem mutation is in flight, including compare-and-replace.
+let tail = Promise.resolve();
+function serial(operation) { const result = tail.then(operation); tail = result.catch(() => {}); return result; }
+async function api(req, res, url) {
+  if (url.pathname === '/api/config' && req.method === 'GET') return json(res, { namespace, name:basename(root) });
+  // Custom header plus strict Origin validation prevent cross-site filesystem requests.
+  const origin = req.headers.origin;
+  if (!req.worker && origin && origin !== `https://${req.headers.host}`) throw fail(403, 'Cross-origin request refused.');
+  if (req.headers['x-peep-namespace'] !== namespace) throw fail(409, 'Server library root changed. Reload Peep.');
+  if (!req.worker && url.pathname === '/api/release' && req.method === 'POST') {
+    if (owner === req.headers['x-peep-client']) owner = undefined;
+    return json(res,{});
+  }
+  if (req.worker && url.pathname === '/api/report' && req.method === 'POST') {
+    claim(req);
+    worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
+    return json(res, worker.job);
+  }
+  claim(req);
+  if (url.pathname === '/api/heartbeat' && req.method === 'POST') return json(res, {});
+  const rel = relative(url.searchParams.get('path') ?? '');
+  if (url.pathname === '/api/jobs' && !req.worker) {
+    if (req.method === 'POST') {
+      const { action, paused } = JSON.parse((await body(req,4096)).toString());
+      if (action === 'watch') {
+        const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
+        if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
+        await worker.start(rel);
+      } else if (worker.job?.path === rel) {
+        if (action === 'pause') worker.job.paused = Boolean(paused);
+        if (action === 'scan') worker.job.scan++;
+      }
+    }
+    return json(res,worker.state(rel));
+  }
+  if (url.pathname === '/api/entries' && req.method === 'GET') {
+    const dir = await pathFor(rel);
+    const entries = await fs.readdir(dir, { withFileTypes:true });
+    return json(res, entries.filter(e => !e.isSymbolicLink() && !e.name.startsWith('.peep-write-') && (e.isDirectory() || e.isFile())).map(e => ({ name:e.name, kind:e.isDirectory() ? 'directory':'file' })));
+  }
+  if (url.pathname === '/api/handle' && req.method === 'POST') {
+    const options = JSON.parse((await body(req, 4096)).toString());
+    const file = await pathFor(rel, !!options.create);
+    if (options.create) {
+      if (!rel) throw fail(400, 'Choose a child folder.');
+      if (options.kind === 'directory') await fs.mkdir(file).catch(e => { if (e.code !== 'EEXIST') throw e; });
+      else { const h = await fs.open(file, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600).catch(e => { if (e.code !== 'EEXIST') throw e; }); await h?.close(); }
+    }
+    const s = await fs.lstat(file);
+    if (s.isSymbolicLink() || (options.kind === 'directory' ? !s.isDirectory() : !s.isFile())) throw fail(400, 'Wrong entry type.', 'TypeMismatchError');
+    return json(res, {});
+  }
+  if (url.pathname === '/api/file' && req.method === 'GET') {
+    const file = await pathFor(rel);
+    const h = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const s = await h.stat({ bigint:true });
+      if (!s.isFile()) throw fail(400, 'Not a file.');
+      if (req.headers['x-peep-cached'] === version(s)) { res.writeHead(204).end(); return; }
+      if (s.size > 16n * 1024n * 1024n) {
+        res.writeHead(200, { 'Content-Type':'application/octet-stream', 'Content-Length':String(s.size),
+          'X-Peep-Version':version(s), 'X-Peep-Modified':String(s.mtimeNs / 1000000n) });
+        const stream = h.createReadStream({autoClose:false});
+        await pipeline(stream,res);
+        return;
+      }
+      const data = await h.readFile();
+      if (version(await h.stat({ bigint:true })) !== version(s)) throw fail(409, 'File changed while reading. Retry.', 'NotReadableError');
+      res.writeHead(200, { 'Content-Type':'application/octet-stream', 'X-Peep-Version':version(s), 'X-Peep-Modified':String(Number(s.mtimeNs / 1000000n)) }); res.end(data);
+    } finally { await h.close(); }
+    return;
+  }
+  if (url.pathname === '/api/file' && req.method === 'PUT') {
+    const data = await body(req);
+    const file = await pathFor(rel);
+    const baseline = req.headers['x-peep-version'];
+    if (!baseline || await stamp(file) !== baseline) throw fail(409, 'File changed before publication. Reopen the library and retry.', 'LibraryChanged');
+    if (basename(file) === 'bank.sqlite') for (const suffix of ['-wal','-journal','-shm']) {
+      try { await fs.lstat(file + suffix); throw fail(409, 'Close the library in the other application before saving.'); }
+      catch(e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    const tmp = join(dirname(file), '.peep-write-' + randomUUID());
+    try {
+      const patch = req.headers['x-peep-patch'] === '1';
+      if (patch) await fs.copyFile(file,tmp,constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+      const h = await fs.open(tmp, patch ? 'r+' : 'wx', (await fs.stat(file)).mode & 0o777);
+      try {
+        if (req.headers['x-peep-patch'] === '1') {
+          const length = data.readUInt32BE(0);
+          const { ranges, size } = JSON.parse(data.subarray(4,4+length).toString());
+          if (!Number.isSafeInteger(size) || size < 0 || size > (await fs.stat(file)).size + data.length) throw fail(400,'Invalid database size.');
+
+          let at = 4 + length;
+          for (const [offset,count] of ranges) {
+            if (![offset,count].every(n => Number.isSafeInteger(n) && n >= 0) || offset+count > size || at+count > data.length) throw fail(400,'Invalid database range.');
+            let written = 0;
+            while (written < count) {
+              const result = await h.write(data,at+written,count-written,offset+written);
+              if (!result.bytesWritten) throw fail(500,'Incomplete database write.');
+              written += result.bytesWritten;
+            }
+            at += count;
+          }
+          if (at !== data.length) throw fail(400,'Invalid database patch.');
+          await h.truncate(size);
+        } else await h.writeFile(data);
+        await h.sync();
+      } finally { await h.close(); }
+      if (await stamp(file) !== baseline) throw fail(409, 'File changed during publication.', 'LibraryChanged');
+      claim(req);
+      await fs.rename(tmp, file);
+      if (req.worker && basename(file) === 'bank.sqlite') worker.changed();
+      const dir = await fs.open(dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
+    } finally { await fs.unlink(tmp).catch(() => {}); }
+    return json(res, {});
+  }
+  if (url.pathname === '/api/entry' && req.method === 'DELETE') {
+    if (!rel) throw fail(403, 'Cannot delete the library root.');
+    const file = await pathFor(rel);
+    const s = await fs.lstat(file);
+    // Deliberately no recursive removal of server folders.
+    if (s.isDirectory()) await fs.rmdir(file); else await fs.unlink(file);
+    return json(res, {});
+  }
+  throw fail(404, 'Unknown server operation.');
+}
+async function serve(req, res) {
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('Referrer-Policy','same-origin');
+  const auth = Buffer.from(req.headers.authorization || '');
+  if (!req.worker && (auth.length !== expected.length || !timingSafeEqual(auth, expected))) { res.writeHead(401, { 'WWW-Authenticate':'Basic realm="Peep", charset="UTF-8"' }); res.end('Log in to Peep.'); return; }
+  try {
+    const url = new URL(req.url, 'https://localhost');
+    if (url.pathname.startsWith('/api/')) {
+      if (req.method === 'GET' || ['/api/heartbeat','/api/report'].includes(url.pathname)) await api(req,res,url);
+      else await serial(() => api(req,res,url));
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Method not allowed.');
+    const path = decodeURIComponent(url.pathname);
+    const file = ['/question_bank.sql','/runtime/whiskers/schema.sql'].includes(path) ? schema : resolve(web, '.' + (path.endsWith('/') ? path+'index.html' : path));
+    if (file !== schema && !file.startsWith(resolve(web) + sep)) throw fail(403, 'Outside application.');
+    let data = await fs.readFile(file);
+    if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
+      .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +
+        JSON.stringify(req.worker ?? null).replaceAll('<','\\u003c') + ';</script>')
+      .replace(/<p class="hosted-guide">.*?<\/p>/g, '<p class="hosted-guide">Imports run on Ubuntu. Once files are copied, you can close this tab and return to Activity later.</p>'));
+    res.writeHead(200, { 'Content-Type':types[extname(file)] || 'application/octet-stream' }); res.end(req.method === 'HEAD' ? undefined : data);
+  } catch(e) {
+    if (res.headersSent) { res.destroy(); return; }
+    const name = e.code === 'ENOENT' ? 'NotFoundError' : e.code === 'ENOTEMPTY' ? 'InvalidModificationError' : e.name;
+    json(res, { message:e.status ? e.message : e.code === 'ENOENT' ? 'Entry not found.' : 'Server operation failed. Check folder permissions and server logs.', name }, e.status || (e.code === 'ENOENT' ? 404 : 500));
+    if (!e.status && e.code !== 'ENOENT') console.error(e);
+  }
+}
+const worker = importWorker(serve);
+const server = createServer({ key:await fs.readFile(join(config,'tls.key')), cert:await fs.readFile(join(config,'tls.crt')) }, serve);
+server.listen(Number(process.env.PEEP_PORT || 8000), process.env.PEEP_BIND || '0.0.0.0', () => console.log('Peep direct HTTPS UI ready.'));

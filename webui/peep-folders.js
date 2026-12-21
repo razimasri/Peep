@@ -1,4 +1,5 @@
-﻿import { bankFiles } from "./bank-files.js";
+import { hostedViewer, workerFolder, serverFiles, encodeServerHandles, decodeServerHandles } from "./server-files.js";
+import { bankFiles } from "./bank-files.js";
 import { mergeBank } from "./browse-questions.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
@@ -8,6 +9,10 @@ import { newestFirst, readPriority, underPath } from "./intake-order.js";
 
 const $ = (id) => document.getElementById(id);
 function settings(key, value) {
+  if (serverFiles) {
+    key = "server:" + key;
+    if (value !== undefined) value = encodeServerHandles(value);
+  }
   return new Promise((resolve, reject) => {
     const request = indexedDB.open("peep", 1);
     request.onupgradeneeded = () => request.result.createObjectStore("settings");
@@ -18,7 +23,7 @@ function settings(key, value) {
       const transaction = storage.transaction("settings", value === undefined ? "readonly" : "readwrite");
       const store = transaction.objectStore("settings");
       const operation = value === undefined ? store.get(key) : store.put(value, key);
-      transaction.oncomplete = () => { storage.close(); resolve(operation.result); };
+      transaction.oncomplete = () => { storage.close(); resolve(serverFiles ? decodeServerHandles(operation.result) : operation.result); };
       transaction.onabort = () => { storage.close(); reject(transaction.error); };
     };
   });
@@ -386,7 +391,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     // A library opened without a current stored list, or with a long tail of
     // additions to it, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    if (!bank.listing?.stored || bank.listing.deltas > 30)
+    if (!hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30))
       void publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message));
     changed(bank, false);
     previous?.close();
@@ -501,7 +506,9 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     }, notify);
   };
 
-  if (canPick) {
+  if (globalThis.PEEP_WORKER) {
+    void run("Opening server library…", () => openHandle(workerFolder()));
+  } else if (canPick) {
     void settings("last-bank").then(async (handle) => {
       if (!handle || interacted) return;
       recent = handle;

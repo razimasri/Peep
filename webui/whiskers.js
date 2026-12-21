@@ -1,3 +1,4 @@
+import { withHostedWriter } from "./server-files.js";
 import { publishMaintenanceFailure, publishSchemeExtraction } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
@@ -113,6 +114,7 @@ export function installWhiskers({ busy, refresh, visible = () => null, turn = { 
     if (message) throw new Error(message);
   }
   function schedule(delay = 1500) {
+    if (globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER && !queuedRequests().length) return;
     clearTimeout(timer);
     timer = setTimeout(tick, delay);
   }
@@ -229,8 +231,9 @@ export function installWhiskers({ busy, refresh, visible = () => null, turn = { 
       // A due turn queues for the lock like a request: after the current
       // import document, before the next.
       const due = !manual && turn.due();
-      await navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual && !due }, async lock => {
-        if (!lock) { blockedBy = 'Another tab is updating this library.'; return; }
+      await withHostedWriter(bank, () => navigator.locks.request('peep-whiskers:' + bank.id, { ifAvailable: !manual && !due }, async lock => {
+        // A hosted viewer leaves updates to the server importer; another viewer tab is not a conflict.
+        if (!lock) { blockedBy = globalThis.PEEP_SERVER && !globalThis.PEEP_WORKER ? '' : 'Another tab is updating this library.'; return; }
         blockedBy = '';
         if (busy(manual || due)) return;
         const jobs = queuedRequests();
@@ -306,7 +309,7 @@ export function installWhiskers({ busy, refresh, visible = () => null, turn = { 
         }
         // Replan once on the next tick, with the latest manual requests.
         replan = true;
-      });
+      }));
     } catch (error) {
       issue = error.message;
       // Infrastructure failures cannot trigger a busy retry loop.

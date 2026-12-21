@@ -1,3 +1,4 @@
+import { pathParts } from "./bank-files.js";
 // Filesystem publication only. Python supplies identified document paths.
 import { digest } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
@@ -8,15 +9,15 @@ function parts(path) {
   return result;
 }
 
-async function at(root, path, create = false) {
-  const names = parts(path);
+async function at(root, path, create = false, intake = false) {
+  const names = intake ? pathParts(path, true) : parts(path);
   const name = names.pop();
   for (const directory of names) root = await root.getDirectoryHandle(directory, { create });
   return root.getFileHandle(name, { create });
 }
 
-async function optional(root, path) {
-  try { return await at(root, path); }
+async function optional(root, path, intake = false) {
+  try { return await at(root, path, false, intake); }
   catch (error) { if (error.name === "NotFoundError") return null; throw error; }
 }
 
@@ -85,10 +86,10 @@ async function removeIntake(bank, readStored, documents, paths, checkSelection) 
     if (!source.path?.startsWith("import/")) continue;
     const stored = await readStored(source.repositoryPath);
     if (!stored || await digest(stored) !== source.sha256) throw new Error("Stored PDF changed; intake kept.");
-    const original = await optional(bank.handle, source.path);
+    const original = await optional(bank.handle, source.path, true);
     if (!original) continue;
     if (!checkSelection && await digest(await original.getFile()) !== source.sha256) throw new Error("Intake PDF changed; intake kept.");
-    const names = parts(source.path);
+    const names = pathParts(source.path, true);
     const name = names.pop();
     let directory = bank.handle;
     const parents = [];

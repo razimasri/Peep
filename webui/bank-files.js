@@ -18,9 +18,11 @@ export async function originalSnapshot(bank, source) {
 }
 
 // Recorded paths identify bytes stored in the selected bank database.
-function pathParts(path) {
+export function pathParts(path, intake = false) {
+  // Ubuntu intake folders may contain colons; recorded repository paths must stay portable.
+  const allowColon = intake && globalThis.PEEP_SERVER && path.startsWith("import/");
   const parts = path.split("/");
-  if (parts.some((part) => !part || part === "." || part === ".." || /[\\:\u0000]/.test(part))) {
+  if (parts.some((part) => !part || part === "." || part === ".." || /[\\\u0000]/.test(part) || (!allowColon && part.includes(":")))) {
     throw new Error("Invalid bank file path.");
   }
   return parts;
@@ -29,7 +31,7 @@ function pathParts(path) {
 export function bankFiles(handle, entries = [], readAsset = async () => null) {
   const files = new Map(entries.map(({ path, file }) => [path, file]));
   async function read(path) {
-    const parts = pathParts(path);
+    const parts = pathParts(path, true);
     if (!handle) return files.get(path) ?? null;
     let directory = handle;
     try {
