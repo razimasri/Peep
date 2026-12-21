@@ -4,6 +4,7 @@
 // labels and the drawn paths inside its box.
 import { chartOfBlock, mixedSegments } from "./chart-axes.js";
 import { chartSeries, subpaths, white } from "./chart-series.js";
+import { flowGraph } from "./flow-graph.js";
 
 // A label block holding several printed lines (a scale joined by
 // joinAxisScales) is read as one label per line, each with its own box.
@@ -111,4 +112,31 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
     overlaps(path.bbox, chart.value.layout.plot) && !(path.paint !== "stroke" && white(path)));
   if (stray) chart.completeness = "partial";
   return chart;
+}
+
+// The flow graph (flowchart, food chain or web, cycle) of an MCQ figure that
+// is not a chart, read by the written papers' flow-graph.js from the figure's
+// owned labels, the question's other text and the strokes inside its box. An
+// MCQ has no answer spaces. Ink reaching into the figure from outside it (a
+// stroke drawn across several figures) is not read, so the graph is partial.
+// Precision over recall: null when a linked label holds an arrow among words.
+export function mcqFlow(block, number, blocks, text, paths, images = []) {
+  const owned = blocks.filter((other) => other.owner === block);
+  const others = blocks.filter((other) => other.kind === "text" && other.owner !== block);
+  const flow = flowGraph(block, number, owned, text, paths, new Set(), images, others, []);
+  if (!flow) return null;
+  // A drawn arrow read as a glyph and set in one block with a name ("→ green
+  // anaconda") is an edge the graph cannot follow inside a node's text: no graph.
+  if (flow.links.some((link) => {
+    const printed = String(text.get(link.block) ?? "").trim();
+    return /[→⟶←⟵↑↓]/u.test(printed) && !/^[→⟶←⟵↑↓]$/u.test(printed);
+  })) return null;
+  const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
+  const within = (b) => around[0] <= b[0] && b[2] <= around[2] && around[1] <= b[1] && b[3] <= around[3];
+  const [x0, y0, x1, y1] = block.box;
+  const stray = paths.some((path) => path.bbox && path.paint !== "endPath" && !within(path.bbox) && !white(path) &&
+    path.bbox[0] < x1 && path.bbox[2] > x0 && path.bbox[1] < y1 && path.bbox[3] > y0);
+  if (!stray) return flow;
+  const reasons = [...(flow.value.unrepresented?.[0]?.reasons ?? []), "outside_ink"];
+  return { ...flow, completeness: "partial", value: { ...flow.value, unrepresented: [{ key: "graph", reasons }] } };
 }
