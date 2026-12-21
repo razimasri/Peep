@@ -242,14 +242,20 @@ function edgeBarcode(line, height) {
 }
 // Answer-line dots drawn in an unmapped font arrive as control characters; the
 // mark (and any unit) printed after them still counts.
+const topicTitle = /^(?=.*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[^。、「」『』？?！!：:,.()（）\d]{1,12}$/u;
+// Elsewhere (9716 essays: "La santé et la forme") a title is a short
+// capitalised phrase at the number edge.
+const latinTitle = /^(?=\p{Lu})[^.?!:;,()\[\]\d]{3,40}$/u;
 const unreadableLeader = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\s]{5,}(?=[^\x00-\x1f\ufffd\[]{0,12}\[\s*\d{1,2}\s*\]\s*$)/;
 // Unmapped glyphs arrive as control characters. A line of them (answer dots in
 // an unmapped font) is not text; one stray glyph in a sentence is, and is
 // stripped later: "(a)\t \x07島のみかんは…" in 8281 papers.
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const unreadable = (text) => {
-  const count = text.match(controls)?.length ?? 0;
-  return count > 0 && count * 4 > text.replace(controls, "").replace(/\s/g, "").length;
+  const count = text.match(controls)?.length ?? 0,
+    readable = text.replace(controls, "").replace(/\s/g, "").length;
+  // One stray glyph is unreadable only alone: "1\t \t \x07「祖" (8281 2023).
+  return count > 0 && count * 4 > readable && (count > 1 || !readable);
 };
 export function bodyLine(line) {
   const text = line.text.trim(),
@@ -536,9 +542,24 @@ export class WrittenLayout {
         )
         .map((line) => line.bbox[1]),
     );
+    // Furigana: small kana set just above the kanji they read. The base line
+    // carries the text; the readings are not separate lines.
+    // Sizes are of the glyphs: readings are often padded with full-size spaces.
+    const all = Object.values(data.lines);
+    const size = (line) => Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size ?? 0));
+    const ruby = (line) => {
+      const [x0, y0, x1, y1] = line.bbox;
+      return /^[\p{Script=Hiragana}\p{Script=Katakana}ー\s]+$/u.test(line.text.trim()) &&
+        all.some((base) => {
+          const { bbox: b, text } = base;
+          return b[1] > y0 && b[1] <= y1 + 4 && size(line) <= size(base) * 0.6 &&
+            b[0] < x1 && x0 < b[2] && /\p{Script=Han}/u.test(text);
+        });
+    };
     const body = Object.entries(data.lines).filter(
       ([key, line]) =>
         !heading.has(key) &&
+        !ruby(line) &&
         line.bbox[1] < footer &&
         (margin === null || line.bbox[0] < margin) &&
         !edgeBarcode(line, data.height) &&
@@ -568,12 +589,39 @@ export class WrittenLayout {
       letters(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu) > letters(/\p{Script=Latin}/gu) ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [];
+    // A topic title stands alone on its row (in touching fragments where a
+    // kanji has furigana), directly above a question number; a Latin title
+    // starts at the number's edge.
+    const titles = new Set();
+    for (const [, line] of mirror ? [] : entries) {
+      const row = entries.filter(([, other]) => Math.abs(other.bbox[1] - line.bbox[1]) < 4)
+        .sort(([, a], [, b]) => a.bbox[0] - b.bbox[0]);
+      if (row[0][1] !== line || row.some(([, other], index) => index && other.bbox[0] > row[index - 1][1].bbox[2] + 6)) continue;
+      const x0 = line.bbox[0], y1 = Math.max(...row.map(([, other]) => other.bbox[3]));
+      const title = row.map(([, other]) => other.text.replace(controls, "").trim()).join("");
+      const cjk = topicTitle.test(title);
+      if (!cjk && !latinTitle.test(title)) continue;
+      const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && other.text.trim());
+      const nextRow = Math.min(...below.map(([, other]) => other.bbox[1]));
+      const next = below.filter(([, other]) => other.bbox[1] < nextRow + 4).sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0]?.[1];
+      if (next && questionPattern.test(next.text.trim()) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
+        for (const [key] of row) titles.add(key);
+    }
+    // Japanese essay papers (8281, 2013–2020) set the whole text block, numbers
+    // included, 17 pt left of the imprint. Read from that edge when it, and not
+    // the standard one, holds the next question with its text.
+    let indent = this.indent;
+    const next = (line) => line.text.trim().match(/^([1-9]\d?)\s+\S/)?.[1] === String(this.lastQuestion + 1);
+    if (!mirror && !body.some(([, line]) => next(line) && Math.abs(line.bbox[0] - this.indent - 50.5) <= 2.5)) {
+      const outdented = body.find(([, line]) => line.bbox[0] < 40 + this.indent && next(line));
+      if (outdented) indent = outdented[1].bbox[0] - textEdge;
+    }
     const ordered = entries.sort(mirror ? rightToLeftRowOrder : rowOrder);
     for (const [key, line] of markersFirst(ordered, mirror)) {
       const rawText = line.text,
         box = line.bbox,
         // Horizontal rules below are for a text block at the standard edge.
-        left = mirror ? inset(line, mirror) : box[0] - this.indent,
+        left = mirror ? inset(line, mirror) : box[0] - indent,
         top = box[1];
       let text = normalize(line)
         .replace(unreadableLeader, " .......... ")
@@ -627,6 +675,9 @@ export class WrittenLayout {
         boundaries.push([pending[0]?.top ?? top, this.current()]);
         for (const item of pending.splice(0)) this.addText(number, ...item.text);
       } else if (root && this.question === null) continue;
+      // A topic title (8281 essays: 世代の違い) introduces the next question,
+      // not the one before it.
+      if (!opens && !root && titles.has(key)) this.preface = true;
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
         if (this.question !== null && left < this.partMargin && partPattern.test(text)) {

@@ -26,7 +26,12 @@ export const components = Object.freeze({
   // answer space no longer covers its unit (records.js links the unit).
   // written_layout 20 / written_artwork 11: a bare "%" after an answer space is
   // its unit, \% (quantities.js answerUnit).
-  written_layout: { version: 20, dependencies: ["page_text", "classification"] },
+  // written_layout 21: furigana are not lines; a page whose next question sits
+  // left of the standard edge (8281 essays) reads from that edge; one stray
+  // unmapped glyph beside a little text no longer drops the line. Language
+  // essay papers: a topic title opens the question below it, each question
+  // takes the cover total, and a manuscript answer grid page is not read.
+  written_layout: { version: 21, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -51,7 +56,7 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 15, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 16, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
