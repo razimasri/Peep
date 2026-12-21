@@ -271,7 +271,7 @@ whole, with its symbols.
           "ticks":[{"key":"tick:x:0","label":"0","value":0},
                    {"key":"tick:x:200","label":"200","value":200}]}],
  "series":[{"key":"s1","kind":"points|line|curve|bars","points":[[0,0],[10,4.2]],
-            "marker":"cross|plus|circle|dot","label":"A",
+            "marker":"cross|plus|circle|dot|square|triangle","label":"A",
             "read_from":"plotted|printed_table|described"}],
  "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks|outside_ink"]}],
  "grid":{"key":"grid","printed":true},"measurable":true,
@@ -422,10 +422,31 @@ one length (within 0.5 pt, at most 12 pt); or a half bar, one end inside the
 marker (within its radius of the centre) and uncapped, the other capped. A
 bar is kept only when exactly one plotted marker lies on it and every stroke
 of its paths belongs to a kept bar; strokes printed twice over count once.
-Uncapped bars, horizontal bars and bars on bar charts stay unread
+Uncapped bars and horizontal bars stay unread
 (`unread_marks`). A dot drawn as a fill and an outline of one paint, two
 paths over each other, is one `dot` marker (it was a `circle` and a `dot`
 series before `chart_series` 6).
+
+**Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
+10). Optional additions, so `chart` stays at version 1. `marker` may be
+`square` (a closed four-corner outline as wide as high) or `triangle` (three
+corners, apex up over the middle of a level base); a fill and an outline over
+each other, of any paints, are one marker, and the fill's paint is kept as
+`layout.series[key].fill` (`#rrggbb`); the same shape printed twice over
+itself is one marker. Where a read line has exactly one vertex inside a
+marker's box, the point is that vertex; otherwise a square stands at its
+centre, and a triangle at its box centre only when its centroid reads the
+same value (printers use either), else it stays unread. Squares or triangles of different fills are different series. Error
+bars are read on them as on dots. On a bar chart (`kind:"bar"`, upright,
+unstacked bars) a capped upright stroke centred on a bar's top (within
+0.5 pt) through that top, or a half bar from it, is that bar's error bar:
+`errors` then runs parallel to `bars` in the value axis's units, with the
+same `error_cap_pt` / `error_width` layout fields; the same ownership rules
+apply. Horizontal bars, histograms and stacked bars keep their whiskers
+unread. A key's sample printed inside the plot (a marker with a one-line
+label of three or more letters starting within three line heights right of
+it on its line, and no marker of its kind that near) is not a point and
+stays unread.
 
 **Point labels** (`chart_series` 4) are chart annotations. Optional
 additions, so `chart` stays at version 1:
@@ -1034,7 +1055,8 @@ native output, so the two must coexist.
   `layout.grid.over_bars` says the paper paints them after the bars. Error
   bars (`errors`) are drawn under their markers from low to high at the
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
-  its one cap. A key
+  its one cap. A bar's error bar is drawn over the bars, centred on its top.
+  Squares and triangles take their printed `fill`. A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -1809,6 +1831,19 @@ this list says what is done and what comes next.
    x axis crossing mid-height (IB Physics P1 M22 TZ1 SL Q13: every grid line
    has the axes' weight, so no single axis pair is chosen, and its x ticks
    are confirmed only by gridlines).
+   Done (2026-12-21): **squares, triangles, bar error bars**
+   (`chart_series` 7, `mcq_chart` 10; §5). Read: M24 P3 TZ2 SL Q15 bar
+   error bars (19–23, 26–32, 31–37, 41–57; the chart stays partial on its
+   patterned fills); N23 P3 HL (TZ1, TZ2) Q18 grey squares with half bars;
+   squares on M24 P3 TZ1 HL Q20 and TZ2 HL Q9(b), triangles on M24 P3 TZ2
+   SL/HL Q11 and Q9(b) and M23 P3 TZ2 HL Q2 and Q18 (whose key samples
+   inside the plot are no longer points: a key dot there was read before).
+   M23 Q2's triangle bars stay unread: the crosses' bars at the same x pass
+   through the triangles, so no bar has one owner. Checked with
+   `tools/whiskers.mjs extract` on 20 papers against main; nothing else
+   changed. Left: horizontal bars, histogram bars, grey-filled circles read
+   as a `circle` and a `dot` series (M24 P3 Q11, Q9(b)), bar charts drawn
+   only when complete or when a point is read (`readSomething`).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
@@ -1972,7 +2007,11 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   Flow graphs are unchanged. Manager's reading (to confirm with the owner):
   a partial chart with no plotted mark read keeps its picture with "Not read
   yet", since bare axes would make every option of a "which graph" question
-  look alike.
+  look alike. Owner, 2026-12-21: read bars count as plotted marks, so a bar
+  chart with its bars read is drawn under the banner; and a partial table is
+  rebuilt as now under the same banner, print warning and Ctrl+P prompt.
+  Every partial table carries it, with or without recorded reasons
+  (`unrepresented`): a table no check confirmed may not match the paper.
 
 ## 13. Risks
 

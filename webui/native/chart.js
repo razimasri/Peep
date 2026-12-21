@@ -109,9 +109,10 @@ export function drawableChart(object) {
       Array.isArray(s.points) && s.points.length > 1 && s.points.every(point));
 }
 
-// A partial chart with no plotted mark read would show bare axes, alike for
-// every option of a "which graph" question: Native keeps its picture instead.
-export const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length);
+// A partial chart with no plotted mark read (no point, no bar) would show
+// bare axes, alike for every option of a "which graph" question: Native keeps
+// its picture instead.
+export const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length || series.bars?.length);
 
 function svgElement(name, attributes = {}, parent) {
   const node = document.createElementNS(NS, name);
@@ -157,7 +158,7 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
   const along = placer(numeric, layout.axes[numeric.key]?.ticks);
   const across = xAxis.scale === "linear" && !flat ? placer(xAxis, layout.axes[xAxis.key]?.ticks) : null;
   const base = flat ? layout.axes[yAxis.key].line[0][0] : layout.axes[xAxis.key].line[0][1];
-  const filled = [];
+  const filled = [], errorBars = [];
   if (!along) return filled;
   for (const series of value.series ?? []) {
     if (series.kind !== "bars") continue;
@@ -173,7 +174,13 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
       svgElement("rect", rect, group);
       if (style.fill) filled.push(rect);
     });
+    // Error bars on upright bars: centred on each bar's top, over the bars.
+    if (!flat) errorBars.push([series, style, (series.bars ?? []).map((bar, i) => {
+      const span = style.bars?.[i], top = "value" in bar ? along(bar.value) : NaN;
+      return finite(span) && span.length === 2 && Number.isFinite(top) ? [(span[0] + span[1]) / 2, top] : null;
+    })]);
   }
+  for (const [series, style, at] of errorBars) drawErrorBars(svg, series, style, at, along, 6);
   return filled;
 }
 
@@ -233,6 +240,26 @@ function sketchPlacers(xLine, yLine) {
   return [f => origin[0] + f * (far[0] - origin[0]), f => origin[1] - f * (origin[1] - far[1])];
 }
 
+// Error bars (series `errors`, parallel to its points or bars): from low to
+// high on the value axis at each mark's page position `at` ([x, y], y its
+// value), capped at the printed length; a half bar (null end) runs from the
+// mark to its cap. Drawn at the printed width (`error_width`, else the series').
+function drawErrorBars(parent, series, style, at, place, defaultCap) {
+  const errors = Array.isArray(series.errors) ? series.errors : [];
+  if (!errors.length) return;
+  const bars = svgElement("g", { class: "error-bar", ...printedWidth(style.error_width ?? style.width) }, parent);
+  const cap = (style.error_cap_pt ?? defaultCap) / 2;
+  at.forEach((mark, i) => {
+    const range = errors[i];
+    if (!point(mark) || !Array.isArray(range) || range.length !== 2 || range.every(v => v == null)) return;
+    const ends = range.map(v => v == null ? NaN : place(v)), [x, from] = mark;
+    if (ends.some((y, k) => range[k] != null && !Number.isFinite(y))) return;
+    const [a, b] = ends.map(y => Number.isFinite(y) ? y : from);
+    svgElement("line", { x1: x, y1: a, x2: x, y2: b }, bars);
+    for (const y of ends) if (Number.isFinite(y)) svgElement("line", { x1: x - cap, y1: y, x2: x + cap, y2: y }, bars);
+  });
+}
+
 // Plotted series through the axes' placers: markers in their printed style
 // and size, lines and curves at their printed width.
 function drawSeries(svg, value, layout, px, py) {
@@ -242,31 +269,26 @@ function drawSeries(svg, value, layout, px, py) {
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
     const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
-    const group = svgElement("g", { class: "series series-" + series.kind, ...printedWidth(style.width) }, svg);
+    // A filled square or triangle keeps its printed fill.
+    const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
+    const group = svgElement("g", { class: "series series-" + series.kind, ...(look.length ? { style: look.join(";") } : {}) }, svg);
     if (["line", "curve"].includes(series.kind) && points.length > 1)
       svgElement("polyline", { points: points.map(p => p.join(",")).join(" ") }, group);
     if (series.kind !== "points") continue;
     const r = (style.marker_pt ?? 4) / 2;
     // Error bars under the markers: low to high at the point's x, capped at
     // the printed width; a half bar (null end) runs from the point to its cap.
-    const errors = Array.isArray(series.errors) ? series.errors : [];
-    const bars = errors.length ? svgElement("g", { class: "error-bar", ...printedWidth(style.error_width) }, group) : null;
-    const cap = (style.error_cap_pt ?? 2 * r) / 2;
-    if (bars) (series.points ?? []).forEach((p, i) => {
-      const range = errors[i];
-      if (!point(p) || !Array.isArray(range) || range.length !== 2 || range.every(v => v == null)) return;
-      const ends = range.map(v => v == null ? NaN : py(v)), x = px(p[0]), at = py(p[1]);
-      if (!Number.isFinite(x) || !Number.isFinite(at) || ends.some((y, k) => range[k] != null && !Number.isFinite(y))) return;
-      const [a, b] = ends.map(y => Number.isFinite(y) ? y : at);
-      svgElement("line", { x1: x, y1: a, x2: x, y2: b }, bars);
-      for (const y of ends) if (Number.isFinite(y)) svgElement("line", { x1: x - cap, y1: y, x2: x + cap, y2: y }, bars);
-    });
+    drawErrorBars(group, series, style, (series.points ?? []).map(p => point(p) ? [px(p[0]), py(p[1])] : null), py, 2 * r);
     for (const [x, y] of points) {
       if (series.marker === "cross" || series.marker === "plus") {
         const [dx, dy] = series.marker === "cross" ? [r, r] : [r, 0], marker = "marker marker-" + series.marker;
         svgElement("line", { class: marker, x1: x - dx, y1: y - dy, x2: x + dx, y2: y + dy }, group);
         svgElement("line", { class: marker, x1: x - dy, y1: y + dx, x2: x + dy, y2: y - dx }, group);
-      } else svgElement("circle", { class: "marker marker-" + (series.marker === "dot" ? "dot" : "circle"), cx: x, cy: y, r }, group);
+      } else if (series.marker === "square")
+        svgElement("rect", { class: "marker marker-square", x: x - r, y: y - r, width: 2 * r, height: 2 * r }, group);
+      else if (series.marker === "triangle")
+        svgElement("polygon", { class: "marker marker-triangle", points: `${x},${y - r} ${x - r},${y + r} ${x + r},${y + r}` }, group);
+      else svgElement("circle", { class: "marker marker-" + (series.marker === "dot" ? "dot" : "circle"), cx: x, cy: y, r }, group);
     }
   }
 }
@@ -328,7 +350,9 @@ function renderNumberLine(object, picture, box, overlay) {
     const style = layout.series?.[series.key] ?? {}, sbox = style.box;
     if (!finite(sbox) || sbox.length !== 4) continue;
     const y = (sbox[1] + sbox[3]) / 2, r = (style.marker_pt ?? 6) / 2;
-    const group = svgElement("g", { class: "series series-" + series.kind, ...printedWidth(style.width) }, svg);
+    // A filled square or triangle keeps its printed fill.
+    const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
+    const group = svgElement("g", { class: "series series-" + series.kind, ...(look.length ? { style: look.join(";") } : {}) }, svg);
     const circle = (x, filled) => svgElement("circle", { class: "marker marker-" + (filled ? "dot" : "circle"), cx: x, cy: y, r }, group);
     if (series.kind === "points")
       for (const [v] of series.points ?? []) if (Number.isFinite(at(v))) circle(at(v), series.marker === "dot");
