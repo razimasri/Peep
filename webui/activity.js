@@ -191,6 +191,13 @@ export const activity = {
     return { sources, finished, totals, paused };
   },
   remote(state, priority = []) {
+    const counts = $("activity-workers");
+    counts.hidden = !state.workers || Boolean(state.error || state.starting);
+    if (!counts.hidden) {
+      const { checking, extracting, writing, total } = state.workers;
+      const active = checking + extracting;
+      setText(counts, `PDF workers: ${active}/${total} active · ${extracting} extracting · ${checking} checking · ${total - active} idle · Database writer: ${Number(writing)}/1`);
+    }
     if (state.sources) {
       sources.imports = { ...state.sources.imports, treeShown:false, priority, priorityTools:false };
       sources.updates = state.sources.updates;
@@ -220,6 +227,7 @@ export const activity = {
     changed();
   },
   open(canWrite) {
+    $("activity-workers").hidden = true;
     sources = empty();
     finished = [];
     totals = {};
