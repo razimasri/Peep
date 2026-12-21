@@ -1907,6 +1907,14 @@ this list says what is done and what comes next.
    plan. Like every native object, it is
    complete only when every item and slot is read, and the picture is kept.
 
+8. **Done (2026-12-21): table cell glyphs without a box.** `tableInputs` in
+   `webui/whiskers/tables.js` gives a drawn glyph with no box of its own the
+   box of the page-text character of the same text at the same origin
+   (0.01 pt), each page-text character once (mcq_layout 27, written_layout
+   21; see the extraction error register). Written cells already took this
+   text from the decoded page lines, so it matters only where the detector
+   text is kept: mixed-size or straddling written cells and MCQ table cells.
+
 `column_arithmetic` is deferred until a paper needs it.
 
 1. **Consumer first: registry and serialiser (no schema change).** Write

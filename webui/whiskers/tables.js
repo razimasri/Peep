@@ -291,9 +291,18 @@ function subpathEdges(path) {
 export function tableInputs(evidence) {
   const chars = [];
   const raw = Object.values(evidence.pageText?.raw ?? {}).flat();
+  // A drawn glyph the page text could not match to one drawing (another font
+  // record, or drawn twice over itself) keeps no box; the page text's
+  // character of the same text at the same origin (to 0.01 pt) gives one of
+  // them its box, each page-text character once.
+  const at = (text, [x, y]) => text + "," + Math.round(x * 100) + "," + Math.round(y * 100);
+  const laid = new Map(raw.filter(char => char.origin && char.bbox).map(char => [at(char.c, char.origin), char.bbox]));
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
-      const { text } = glyph, box = glyph.bbox;
+      const { text } = glyph;
+      const key = !glyph.bbox && text && glyph.origin ? at(text, glyph.origin) : null;
+      const box = glyph.bbox ?? (key ? laid.get(key) : null);
+      if (key) laid.delete(key);
       if (!text || !box) continue;
       const [x0, top, x1, bottom] = box;
       chars.push({ text, x0, top, x1, bottom });
