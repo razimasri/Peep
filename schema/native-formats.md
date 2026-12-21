@@ -273,7 +273,7 @@ whole, with its symbols.
  "series":[{"key":"s1","kind":"points|line|curve|bars","points":[[0,0],[10,4.2]],
             "marker":"cross|plus|circle|dot","label":"A",
             "read_from":"plotted|printed_table|described"}],
- "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks"]}],
+ "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks|outside_ink"]}],
  "grid":{"key":"grid","printed":true},"measurable":true,
  "layout":{"page":16,"plot":[x0,y0,x1,y1],
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
@@ -392,7 +392,10 @@ when two or more lines are drawn and it sits at the end of exactly one. An
 empty grid gives no series. A raster image over the plot, marker glyphs (text
 "×", "+"), more than six open lines (pieces of one line, listed in either
 order, join end to end first), or any other ink left over gives an
-`unrepresented` entry instead of a guess, and keeps the chart `partial`. A
+`unrepresented` entry instead of a guess, and keeps the chart `partial`. On
+multiple-choice graphs, ink drawn from outside the figure that reaches into
+the plot (a stroke across several option graphs) is not read and gives
+`outside_ink` (`mcq_chart` 8), as on MCQ flow graphs. A
 chart is `complete` only when every mark is read, both axes are captioned
 (a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
 are later.
@@ -968,8 +971,9 @@ native output, so the two must coexist.
   all keeps the picture and "Not read yet" note. Sketch graphs count as
   fully read, with no warning (`drawableChart` in
   `webui/native/chart.js`, used by `app.js` `appendNativeChart`): a
-  `kind:"sketch"` chart, stored `partial`, that has nothing `unrepresented`, no unplaced `label` link and
-  only lines and curves with points in axis fractions, mapped from 0 at the
+  `kind:"sketch"` chart that has nothing `unrepresented`, no unplaced `label` link and
+  only lines and curves with points in axis fractions (stored `complete`
+  since `mcq_chart` 8; `mcq_chart` 7 stored them `partial`), mapped from 0 at the
   origin to 1 at each axis line's far end. A sketch draws its axis lines and
   arrowheads, the printed origin "0" without tick marks, its titles as
   printed (the x title ends under the arrow, just below the axis), no grid
@@ -1613,6 +1617,43 @@ this list says what is done and what comes next.
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
    "speed / m/s"); written-paper sketches.
+   Done (2026-12-21): **MCQ sketch titles and completeness** (`mcq_chart` 8).
+   Split titles: the MCQ layout leaves a two-line axis title in pieces when
+   its option slots or caption grouping cut it. In 0654_s22_qp_21 Q5 "rate
+   of" of B and D sits 2 pt left of the midway cut between the option
+   letters, so it went to option A/C and to A's/C's figure (whose box
+   reaches over it), where their charts left it an unplaced `label`; in
+   0625_w23_qp_21 Q2 "speed" over "m / s" (a fraction-bar caption, centred)
+   was not grouped by `unscaledAxisCaption` (`mcq-labels.js`, which groups
+   only left-aligned lines), so each line alone matched and neither was
+   owned. `claimSplitTitles` (`mcq-chart.js`, run by `kernel.js` before the
+   charts) lets a sketch take back one-line text it does not own when the
+   text is set line over line with a title line it owns (or, wholly loose,
+   ends beside the figure's left edge, its middle level with the figure),
+   aligned left, centre or right; loose text must be in the figure's option
+   (or neither in one), text another figure owns only when that figure's
+   chart leaves it unplaced. Two candidates for one place or two loose
+   groups take nothing, and the lines move (owner and option) only when
+   the figure's chart is then a sketch linking every one as an axis title.
+   Completeness: a sketch with nothing `unrepresented`, no unplaced label
+   and only lines and curves in axis fractions is stored `complete`
+   (`drawableChart` keeps reading `mcq_chart` 7 runs). Ink from outside the
+   figure reaching into the plot now records `outside_ink` instead of
+   leaving a partial chart with no reason. Checked with
+   `tools/whiskers.mjs extract` on 10 papers against the branch base:
+   0654_s22_qp_21 Q5 B (hump: axes, `unread_marks`, partial) and D
+   (complete) are new charts, A and C complete (their unplaced "rate of"
+   gone); 0625_w23_qp_21 Q2 is a new sketch, speed in \pu{m/s} over time
+   in \pu{s}, its curve's four pieces shaped, partial for the section
+   letters A–D on the curve; sketches that were fully read became
+   `complete` (0625_w23_qp_21 Q3, Q11; 0625_w22_qp_12 Q12; 0625_s24_qp_21
+   Q11, Q27; 0654_s25_qp_21 Q14), nothing else changed. Guards
+   0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
+   written 0625_s22_qp_43 identical apart from the `mcq_chart` version.
+   The new charts were rendered beside page crops and inspected outside the
+   app; not checked in the app. Not exercised: `outside_ink` on a chart (no
+   case in the 10 papers); IB papers. Left: split titles of scaled charts
+   and x titles left loose under a figure.
    Done (2026-12-21): **IB multiple choice, first coverage** (`ib_mcq_layout`
    2; no shared component bumped). `tools/whiskers.mjs extract` on 12 IB
    Paper 1 / 1A papers (Physics M21 TZ2 HL, M22 TZ1 SL, N23 TZ1 HL, M24 TZ2

@@ -50,7 +50,10 @@ export const components = Object.freeze({
   // v6: a diamond is a decision only when its text is a question (D9).
   // v7: sketch graphs (kind "sketch"): unscaled axes with titles and at most
   // "0" at the origin; series in axis fractions, kept only where the shape is confirmed.
-  mcq_chart: { version: 7, dependencies: ["mcq_layout"] },
+  // v8: sketches take back axis title lines the layout split from them; a
+  // sketch whose lines were all read is complete; ink from outside the figure
+  // is recorded (`outside_ink`).
+  mcq_chart: { version: 8, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).

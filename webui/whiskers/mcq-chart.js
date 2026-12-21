@@ -81,11 +81,81 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [],
   chart.links = chart.links.map((link) => ({ ...link, block: link.block.split_of ?? link.block }));
   // A sketch's title words need not be centred on their axis, so a title
   // line with another line of text set just above or below it that the
-  // figure does not own may be part of a longer title: no chart.
+  // figure does not own (claimSplitTitles did not take it back) may be part
+  // of a longer title: no chart.
   if (chart.value.kind === "sketch" && chart.links.some(({ role, block: title }) => role === "axis_caption" &&
     blocks.some((other) => other.kind === "text" && other !== block && other.owner !== block && other.box && stacked(title.box, other.box))))
     return null;
   return chart;
+}
+
+// Axis title lines the MCQ layout split from their sketch graph (a longer
+// title set over two lines: "rate of" over "photosynthesis", "speed" over
+// "m / s"). A candidate is a one-line text block the figure does not own,
+// either loose (in the figure's option, or neither in one) or owned by
+// another figure whose chart leaves it unplaced; it is set line over line
+// with a title line the figure owns, or, for a title wholly left loose, ends
+// beside the figure's left edge with its middle level with the figure; it is
+// aligned (left, centre or right) with the line it continues. The figure takes
+// the lines, with their option, only when its chart is then a sketch linking
+// every one as an axis title. Precision over recall: two candidates for one
+// place, two loose groups, or any line not read as a title leave all as they were.
+export function claimSplitTitles(number, blocks, text, lines, paths, images = [], options = {}) {
+  const figures = blocks.filter((block) => ["graph", "figure"].includes(block.kind) && block.box);
+  const height = (b) => b.box[3] - b.box[1];
+  const printed = (b) => String(text.get(b) ?? "").trim();
+  const aligned = (a, b) => {
+    const h = Math.min(height(a), height(b));
+    return stacked(a.box, b.box) && [Math.abs(a.box[0] - b.box[0]), Math.abs(a.box[2] - b.box[2]),
+      Math.abs(a.box[0] + a.box[2] - b.box[0] - b.box[2]) / 2].some((d) => d <= 0.3 * h);
+  };
+  const unplaced = (owner, label) => figures.includes(owner) &&
+    Boolean(mcqChart(owner, number, blocks, text, lines, paths, images, options)?.links
+      .some((link) => link.block === label && link.role === "label"));
+  for (const figure of figures) {
+    const free = (b) => b.kind === "text" && b.owner !== figure && b.box && b.lines?.length === 1 && height(b) > 0 &&
+      printed(b) && !/[.?:]$/.test(printed(b));
+    const loose = blocks.filter((b) => free(b) && !b.owner && (b.choice ?? null) === (figure.choice ?? null));
+    const owned = blocks.filter((b) => b.kind === "text" && b.owner === figure && b.box && height(b) > 0);
+    const beside = loose.filter((b) => figure.box[0] - 2 * height(b) <= b.box[2] && b.box[2] <= figure.box[0] + 0.5 * height(b) &&
+      figure.box[1] <= (b.box[1] + b.box[3]) / 2 && (b.box[1] + b.box[3]) / 2 <= figure.box[3]);
+    const lent = blocks.filter((b) => free(b) && b.owner && b.owner !== figure &&
+      owned.some((line) => aligned(line, b)) && unplaced(b.owner, b));
+    const pool = [...loose, ...lent];
+    // Grow from the owned title lines, then each taken line in turn.
+    const taken = [], queue = [...owned];
+    let doubtful = false;
+    while (queue.length && !doubtful) {
+      const line = queue.shift();
+      for (const side of [-1, 1]) {
+        const next = pool.filter((b) => !taken.includes(b) && aligned(line, b) && Math.sign(b.box[1] - line.box[1]) === side);
+        if (next.length > 1) doubtful = true;
+        else if (next.length) taken.push(next[0]), queue.push(next[0]);
+      }
+    }
+    // A title left wholly loose: one stacked group beside the figure.
+    if (!taken.length && beside.length) {
+      const group = [beside[0]];
+      for (let grown = true; grown;) {
+        grown = false;
+        for (const b of beside) if (!group.includes(b) && group.some((line) => aligned(line, b))) group.push(b), grown = true;
+      }
+      if (group.length === beside.length) taken.push(...group);
+    }
+    if (doubtful || !taken.length) continue;
+    const before = taken.map((b) => [b, b.owner]);
+    for (const b of taken) b.owner = figure;
+    const chart = mcqChart(figure, number, blocks, text, lines, paths, images, options);
+    if (chart?.value.kind === "sketch" && taken.every((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")))
+      for (const b of taken) {
+        if (figure.choice) b.choice = figure.choice;
+        else delete b.choice;
+      }
+    else for (const [b, owner] of before) {
+      if (owner) b.owner = owner;
+      else delete b.owner;
+    }
+  }
 }
 
 // A label printed as a quantity symbol: one letter, set in italic (flagged or
@@ -138,11 +208,12 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   const chart = read ? { ...read, paints: axes.paints, series_paints: Object.fromEntries(Object.entries(read.series_paints)
     .map(([key, seqnos]) => [key, [...new Set(seqnos)]])) } : axes;
   // Never complete while ink reaching into the plot from outside the figure
-  // was not read.
+  // was not read: recorded as `outside_ink`, as on MCQ flow graphs.
   const stray = local.some((path) => path.bbox && path.paint !== "endPath" && !within(path.bbox) &&
     overlaps(path.bbox, chart.value.layout.plot) && !(path.paint !== "stroke" && white(path)));
-  if (stray) chart.completeness = "partial";
-  return chart;
+  if (!stray) return chart;
+  const reasons = [...new Set([...(chart.value.unrepresented?.[0]?.reasons ?? []), "outside_ink"])];
+  return { ...chart, completeness: "partial", value: { ...chart.value, unrepresented: [{ key: "series", reasons }] } };
 }
 
 // The series of a sketch graph (kind "sketch": unscaled axes), read by
@@ -150,8 +221,9 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
 // axis line's far end, so its points are fractions of the axes
 // (`coordinates: "axis_fraction"`). A line or curve whose geometry says its
 // shape plainly, and that meets no other end to end, also gets `shape` in
-// words (sketchShape). Never complete: the
-// renderer cannot yet draw unscaled series.
+// words (sketchShape). Complete when every plotted line was read: nothing
+// unrepresented, no label left unplaced, and only lines and curves in axis
+// fractions (what Native's drawableChart draws without a warning).
 function sketchSeries(chart, ...rest) {
   const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
   const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
@@ -189,7 +261,10 @@ function sketchSeries(chart, ...rest) {
     read.links = read.links.map((link) => (link.role === "series_label" && gone.has(link.key) ? { ...link, role: "label", key: "" } : link));
   }
   const series = read.value.series?.map((entry) => ({ ...entry, coordinates: "axis_fraction", shape: shapes.get(entry) }));
-  return { ...read, completeness: "partial",
+  const complete = !read.value.unrepresented?.length && Boolean(series?.length) &&
+    !read.links.some((link) => link.role === "label") &&
+    series.every((entry) => ["line", "curve"].includes(entry.kind) && entry.points.length > 1);
+  return { ...read, completeness: complete ? "complete" : "partial",
     value: { ...read.value, axes: chart.value.axes, ...(series ? { series } : {}), layout: { ...read.value.layout, axes: layout.axes } } };
 }
 
