@@ -603,3 +603,12 @@ stated." is read like "is worth"; English B listening HL now totals its printed 
 essay papers of these subjects print only the paper's maximum and have no marks yet. Their
 markschemes have no reader yet. Biology, Maths, Physics, Economics and Digital society
 samples are unchanged.
+
+**Fix: one-question papers** (`ib_written_layout` 10 → 11). Essay papers of the language
+subjects print only the paper's maximum. Where the cover has a line opening "Answer one
+question.", "Complete one task." or "Write a guided analysis of text 1 or text 2." (or "…
+of one of the following texts."), a question that prints no mark takes the paper's maximum:
+English A Literature P2 (30), English B P1 HL and SL (30), English A Literature SL P1 (20).
+HL P1, where both texts are answered, stays without marks. "Section B: answer one question."
+(sciences) does not open a line so; Biology P2 TZ1 HL M23 and M25 and Maths AA P1 TZ1 HL M25
+are unchanged, as are History P2 and Philosophy P1.
