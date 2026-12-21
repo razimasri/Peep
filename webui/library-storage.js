@@ -1,3 +1,4 @@
+import { detail, stage } from "./hosted-performance.js";
 import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from "./repository.js";
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
@@ -38,12 +39,16 @@ export function removeStaleSwaps(directory, name, id) {
   });
 }
 
-export async function publishInitialJsAppend(bank, source, options = {}, signal, { client = new ExtractionClient(), ready } = {}) {
+export async function publishInitialJsAppend(bank, source, options = {}, signal, slot = {}) {
+  const { client = new ExtractionClient(), ready } = slot;
   const cancel = () => client.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     // Don't open a baseline while a queued PDF is still extracting.
+    stage("waitPDF");
     await ready;
+    if (slot.prepMs != null) detail({ ahead: slot.prepMs });
+    stage("original");
     publicationStage = "Preparing import";
     return await initialAppend(bank, client, source, options, signal);
   } finally {
@@ -82,8 +87,10 @@ async function initialAppend(bank, client, source, options, signal) {
   signal?.throwIfAborted();
   const input = intakePath != null ? await stagedOriginal() : file;
   checkSelection();
+  stage("candidate");
   publicationStage = "Building database candidate";
   const candidate = await client.preparePrivateAppend(baseline, input, options);
+  detail(candidate.workerSteps);
   signal?.throwIfAborted();
   const proof = candidate.verification;
   if (candidate.status !== "candidate" || candidate.publication?.eligible !== false ||
@@ -118,6 +125,7 @@ async function initialAppend(bank, client, source, options, signal) {
         await recheck();
       },
     });
+    stage("reload");
     publicationStage = "Reloading library";
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
@@ -127,6 +135,7 @@ async function initialAppend(bank, client, source, options, signal) {
         throw new Error("Library closed, changed or reload superseded.");
       }
       saved.reloaded = true;
+      stage("cleanup");
       publicationStage = "Checking stored PDF and cleaning up";
       checkSelection();
       const stored = await files.read("repository/" + proof.sourcePath);
@@ -159,6 +168,9 @@ async function checkUnchanged(dbHandle, baseline) {
 export let databaseWriting = false;
 export let publicationStage = "";
 export async function commitLibrary(bank, baseline, changes, options) {
+  stage("assets");
+  if (globalThis.PEEP_WORKER) detail({ dbMiB: changes.size / 1048576, ranges: changes.ranges.length,
+    patchKiB: changes.ranges.reduce((sum, range) => sum + range.bytes.length, 0) / 1024 });
   databaseWriting = true;
   try { return await writeLibrary(bank, baseline, changes, options); }
   finally { databaseWriting = false; publicationStage = ""; }
@@ -172,6 +184,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
       await before?.();
       await checkSidecars(dbDirectory, dbHandle.name);
       await checkUnchanged(dbHandle, baseline);
+      stage("patch");
       publicationStage = "Preparing database changes";
       for (const { offset, bytes } of changes.ranges) await writer.write({ type: "write", position: offset, data: bytes });
       await writer.truncate(changes.size);
@@ -183,6 +196,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
       throw error;
     }
     let closeError;
+    stage("save");
     publicationStage = "Saving database";
     try { await writer.close(); }
     catch (error) {
@@ -191,6 +205,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
     }
     let saved;
     try {
+      stage("download");
       publicationStage = "Verifying saved database";
       saved = await savedChanges(dbHandle, changes);
       if (saved) await checkSidecars(dbDirectory, dbHandle.name);
@@ -216,7 +231,10 @@ async function savedChanges(dbHandle, { size, ranges }) {
     const stored = await readFileSnapshot(async () => {
       // Hosted Files are immutable downloaded snapshots. Avoid one HTTP
       // version check per range; confirm the same version once at the end.
-      if (!globalThis.PEEP_WORKER || !file) file = await dbHandle.getFile();
+      if (!globalThis.PEEP_WORKER || !file) {
+        file = await dbHandle.getFile();
+        stage("verify");
+      }
       return file.slice(offset, offset + bytes.length);
     }, "saved library database", { bytes: true });
     if (file.size !== size || stored.byteLength !== bytes.length) return null;
@@ -351,7 +369,11 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
   const prepared = preparedSchemes.get(slot);
   preparedSchemes.delete(slot);
-  const { identified, scheme } = prepared?.file === file ? prepared.result : await readSchemeFile(file, slot?.client);
+  stage("pdf");
+  const reused = prepared?.file === file;
+  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client);
+  detail({ mode: reused ? "reused" : "inline" });
+  stage("link");
   if (slot) publicationStage = "Linking answers to questions";
   if (paperKeys && !paperKeys.includes(paperKey(identified.paper)))
     throw new Error(`${file.name} belongs to a different paper.`);
@@ -365,6 +387,7 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
     const changes = await bank.prepareSource(baseline, schema, source);
+    detail({ foreignKeys: changes.foreignKeyMs });
     const repository = await handle.getDirectoryHandle("repository", { create: true });
     const unchanged = async () => { if (await digest(file) !== sha256) throw new Error(file.name + " changed while it was being imported."); };
     const published = await commitLibrary(bank, baseline, changes, {
@@ -374,6 +397,7 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
       },
       async after() { await inspectOriginal(repository, path, sha256, true); },
     });
+    stage("reload");
     if (slot) publicationStage = "Reloading mark scheme and paper";
     const scope = slot && Number.isSafeInteger(changes.documentId) ? { documents: [changes.documentId] } : undefined;
     if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
@@ -386,10 +410,13 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
 // source of its question paper, already in the library, with the answers read
 // from it, then remove the import copy. Returns { path, sha256, summary, warning }.
 export async function publishSchemeIntake(bank, file, intakePath, slot) {
+  stage("waitPDF");
   await slot?.ready;
+  if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
   let saved;
   try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot }); }
   finally { if (slot) publicationStage = ""; }
+  stage("cleanup");
   try {
     await cleanupSelectedIntake({ handle: bank.handle }, (path) => bank.files.read("repository/" + path),
       [{ sha256: saved.sha256, intake_path: intakePath }], { [saved.sha256]: saved.path }, () => {});
@@ -401,11 +428,19 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
 
 // Read the answers of a mark scheme already in the library again, replacing
 // this importer's earlier reading. source: the library document; file: its original.
-export async function publishSchemeExtraction(bank, source, file) {
+export async function publishSchemeExtraction(bank, source, file, slot) {
   const { dbHandle, dbDirectory } = bank;
   if (!dbHandle) throw new Error("Open the library folder with write access to extract.");
   if (await digest(file) !== source.sha256) throw new Error("The original PDF does not match the saved mark scheme.");
-  const { identified, scheme } = await readSchemeFile(file);
+  // Maintenance reopens the original: match both the verified bytes and
+  // the filename before reusing an earlier reading of that PDF.
+  const prepared = preparedSchemes.get(slot);
+  preparedSchemes.delete(slot);
+  const reused = prepared?.file.name === file.name && prepared?.result.identified.sha256 === source.sha256;
+  stage("pdf");
+  const { identified, scheme } = reused ? prepared.result : await readSchemeFile(file, slot?.client);
+  detail({ mode: reused ? "reused" : "inline" });
+  stage("link");
   if (identified.sha256 !== source.sha256) throw new Error("The original PDF changed while it was being read.");
   if (!scheme.entries.length) throw new Error(`No answers could be read (layout: ${scheme.structure.variant}).`);
   const schema = await librarySchema();
@@ -413,8 +448,11 @@ export async function publishSchemeExtraction(bank, source, file) {
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
     const changes = await bank.prepareSchemeExtraction(baseline, schema, { documentId: source.id, sha256: source.sha256, scheme });
+    detail({ foreignKeys: changes.foreignKeyMs });
     const published = await commitLibrary(bank, baseline, changes);
-    if (!await bank.reload(undefined, published)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
+    stage("reload");
+    const scope = slot ? { documents: [source.id] } : undefined;
+    if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     return { summary: changes.summary, variant: scheme.structure.variant };
   });
 }

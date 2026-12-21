@@ -1,3 +1,5 @@
+import { maintenancePool } from "./hosted-maintenance.js";
+import { beginJob, endJob, measuredStage, showTimings, timingReports, stage } from "./hosted-performance.js";
 import { pathParts } from "./bank-files.js";
 import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
@@ -121,7 +123,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  let poll, generation = 0, revision, refreshing = false, remoteState;
+  let poll, generation = 0, revision, refreshing = false, remoteState, lastRefresh = -Infinity;
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
@@ -140,18 +142,29 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const state = await (await request("jobs",bank.handle.path,options)).json();
       if (sequence !== generation) return;
       if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
+      showTimings(state);
       remoteState = state;
       showRemote();
       $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
       // Keep polling Activity, but coalesce library downloads while away.
       // Leave revision unchanged so the next visible poll catches up.
       if (revision !== undefined && (document.hidden || !$("settings").hidden)) return;
+      // Activity remains live. Coalesce expensive viewer downloads during a
+      // burst, then catch up on the first idle report, including after pause.
+      if (state.busy && !state.requestedPause && performance.now() - lastRefresh < 30000) return;
       if (state.revision !== undefined && revision !== state.revision && !refreshing) {
         const previous = revision;
         revision = state.revision;
         if (previous !== undefined) {
           refreshing = true;
-          try { if (await reload() === false) revision = previous; } finally { refreshing = false; }
+          const started = performance.now();
+          try {
+            if (await reload() === false) revision = previous;
+            else {
+              lastRefresh = performance.now();
+              console.info(`[Peep timing] viewer refresh | ms: total=${Math.round(lastRefresh - started)}`);
+            }
+          } finally { refreshing = false; }
         }
       }
     } catch (error) {
@@ -194,6 +207,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const width = budget ? Math.max(1, budget - checkAhead)
     : Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memory / 2)));
   const extractors = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
+  const maintenance = globalThis.PEEP_WORKER ? maintenancePool(width, () => recordSave("updates")) : null;
   const preparing = new Set();
   const checkClients = Array.from({ length: budget || width }, () => new ExtractionClient(() => {
     if (checking && !completed) reportCheck(checkMessage());
@@ -981,15 +995,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  const savedCounts = { papers: 0, schemes: 0 };
+  const savedCounts = { papers: 0, schemes: 0, updates: 0 };
   const recentSaves = [];
   let lastSave;
+  function recordSave(kind) {
+    savedCounts[kind]++;
+    lastSave = performance.now();
+    recentSaves.push(lastSave);
+  }
   function finishJob(job) {
-    if (globalThis.PEEP_WORKER && ["saved", "partial"].includes(job.state)) {
-      savedCounts[supportedScheme(job.document) ? "schemes" : "papers"]++;
-      lastSave = performance.now();
-      recentSaves.push(lastSave);
-    }
+    if (globalThis.PEEP_WORKER && ["saved", "partial"].includes(job.state))
+      recordSave(supportedScheme(job.document) ? "schemes" : "papers");
     const path = job.document.path;
     problems.delete(path);
     // A scheme waiting for its paper is not a problem; it is tried again later.
@@ -1028,7 +1044,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.state = saved.warning || !summary || summary.unlinked?.length ? "partial" : "saved";
     job.message = "Mark scheme saved" + (summary ? `: ${summary.entries ?? 0} answer groups, ${summary.linked ?? 0} linked.` : " as a source; no answers were read.") +
       (saved.warning ? " " + saved.warning : "");
-    try { await refresh(); }
+    try { stage("refresh"); await refresh(); }
     catch (error) {
       job.state = "partial";
       job.message += " Reopen the library to refresh the view. " + error.message;
@@ -1063,7 +1079,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
       if (!saved.reloaded) stopForReopen();
       else {
-        try { await refresh(); }
+        try { stage("refresh"); await refresh(); }
         catch (error) {
           job.state = "partial";
           job.message += " Reopen the library to refresh the view. " + error.message;
@@ -1084,6 +1100,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (blocked()) return;
     const selected = review.filter(item => item.include);
     if (!selected.length) return;
+    maintenance?.yieldToIntake();
     const assignedSchemes = new Set(selected.flatMap((item) => item.scheme ? [item.scheme.sha256] : []));
     // Papers before schemes, so a scheme finds a paper from the same batch.
     const isScheme = (item) => item.classification?.kind === "mark_scheme";
@@ -1135,6 +1152,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!job || interrupted) return;
       const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
       if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
+      const started = performance.now();
       preparing.add(job);
       job.slot.ready = (scheme ? prepareSchemeAhead(job.document.file, job.slot)
         : job.slot.client.preExtractAppend(job.document.file, job.options, glyphs))
@@ -1143,6 +1161,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         // the verified intake copy during this paper's normal turn.
         .catch(() => job.slot.client.cancel())
         .finally(() => {
+          job.slot.prepMs = Math.round(performance.now() - started);
           preparing.delete(job);
           if (active) renderActivity();
         });
@@ -1175,8 +1194,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           job.message = "Waiting for the current library update";
           renderActivity();
         }
+        const waiting = performance.now();
         await navigator.locks.request("peep-whiskers:" + getBank().id, async () => {
-          if (!interrupted) await runJob(job);
+          if (interrupted) return;
+          beginJob(supportedScheme(job.document) ? "import scheme" : "import paper", job.document.file.name,
+            { lock: performance.now() - waiting });
+          try { await runJob(job); }
+          finally { endJob(job.state === "active" ? "error" : job.state); }
         });
       } catch (error) {
         if (error.name === "PublicationUnknown") {
@@ -1407,7 +1431,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   if (globalThis.PEEP_WORKER) {
     // Record concurrency just before a client goes idle, including bursts
     // entirely between reports. One timestamp per level bounds the history.
-    const clients = [...checkClients, ...extractors];
+    const pdfClients = [...extractors, ...maintenance.clients];
+    const clients = [...checkClients, ...pdfClients];
     const lastBusy = new Map();
     for (const client of clients) client.onIdle = () => {
       lastBusy.set(clients.filter(item => item.pending.size).length, performance.now());
@@ -1416,13 +1441,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const report = async () => {
       try {
         const ready = Boolean(getBank()?.handle);
+        const snapshot = activity.snapshot();
+        const update = snapshot.sources.updates.now;
+        const updates = maintenance.queue;
         const workers = {
           total: globalThis.PEEP_WORKER.workers ?? width + checkAhead,
           checking: checkClients.filter(client => client.pending.size).length,
-          extracting: extractors.filter(client => client.pending.size).length,
+          extracting: pdfClients.filter(client => client.pending.size).length,
           writing: databaseWriting,
-          prepared: interrupted ? 0 : upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length,
-          stage: publicationStage || (active?.state === "active" ? active.message :
+          prepared: updates.filter(item => item.prepared).length +
+            (interrupted ? 0 : upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length),
+          stage: measuredStage() || publicationStage || update?.note || (active?.state === "active" ? active.message :
             maintenanceActive() ? "Library maintenance" : paused ? "Paused" :
             discovery ? "Scanning" : checking ? "Checking files" : working ? "Importing" : "Idle")
         };
@@ -1430,7 +1459,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const cutoff = performance.now() - 30000;
         for (const [count, time] of lastBusy) if (time >= cutoff) workers.peak = Math.max(workers.peak, count);
         const now = performance.now();
-        const key = JSON.stringify([active?.document.path, workers.stage]);
+        const key = JSON.stringify([update?.key ?? active?.document.path, workers.stage]);
         if (key !== stageKey) { stageKey = key; stageStart = now; }
         workers.seconds = Math.floor((now - stageStart) / 1000);
         while (recentSaves.length && recentSaves[0] < now - 300000) recentSaves.shift();
@@ -1440,7 +1469,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           key: job.document.path, name: job.document.path,
           note: job.slot.prepared ? "Ready to save" : preparing.has(job) ? "Preparing" : "Waiting"
         }));
-        const state = { ...activity.snapshot(), workers, output, queue, busy:Boolean(working || checking || streaming || maintenanceActive()),
+        if (!queue.length) queue.push(...updates);
+        const state = { ...snapshot, workers, output, queue, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
+          busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };
@@ -1462,6 +1493,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // Any import work, including background checks and ready papers waiting
     // between batches; maintenance yields to it.
     hasWork: () => Boolean(working) || checking || streaming || (!paused && review.some(item => item.include)),
+    maintenancePool: maintenance,
     documentsFinished: () => finished,
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
@@ -1473,8 +1505,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       scheduleCheck(0);
     },
     reset() {
-      clearInterval(poll); generation++; revision = undefined;
-      savedCounts.papers = savedCounts.schemes = recentSaves.length = 0;
+      clearInterval(poll); generation++; revision = undefined; lastRefresh = -Infinity;
+      savedCounts.papers = savedCounts.schemes = savedCounts.updates = recentSaves.length = 0;
       lastSave = undefined;
       reopenRequired = false;
       clearTimeout(timer);

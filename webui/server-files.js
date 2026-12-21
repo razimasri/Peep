@@ -1,3 +1,5 @@
+import { detail } from "./hosted-performance.js";
+
 // File System Access-compatible handles; semantic extraction stays in Whiskers.
 let client, namespace, heartbeat;
 if (globalThis.PEEP_SERVER) {
@@ -183,8 +185,10 @@ class ServerHandle {
           const metadata = new TextEncoder().encode(JSON.stringify({ ranges,size }));
           const prefix = new DataView(new ArrayBuffer(4));
           prefix.setUint32(0,metadata.length);
-          await request('file',handle.path,{method:'PUT',headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':'1'},body:new Blob([prefix,metadata,...chunks])});
+          const response = await request('file',handle.path,{method:'PUT',headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':'1'},body:new Blob([prefix,metadata,...chunks])});
           handle.cached = null;
+          const timing = response.headers.get("Server-Timing");
+          if (timing) detail({ server: timing.replaceAll(";dur=", "=") });
         },
         async abort() { closed = true; chunks.length = 0; }
       };

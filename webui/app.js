@@ -1799,6 +1799,9 @@ function renderMaterial(kind) {
 
 async function publishChange(alreadyLoaded = false) {
   if (saved?.id) changes?.postMessage(saved.id);
+  // The headless importer reads the refreshed bank directly. Rebuilding the
+  // search snippets, explorer and exam views is only useful for a viewer.
+  if (alreadyLoaded && globalThis.PEEP_WORKER) return;
   if (alreadyLoaded) rebuildBank();
   else await refreshLibrary();
 }
@@ -1998,7 +2001,7 @@ installSyllabusDialog(() => saved);
 const MAINTENANCE_TURN = 5;
 let maintenanceTurnAt = 0;
 const whiskers = installWhiskers({
-  busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
+  busy: manual => (!manual && intake.hasWork()), refresh: publishChange, pool: intake.maintenancePool,
   turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
