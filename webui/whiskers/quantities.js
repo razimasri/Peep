@@ -44,6 +44,10 @@ const unitLatex = (unit) =>
 
 // The \pu latex for text that is only a unit ("cm", "m s⁻¹"), else null.
 const wholeUnit = new RegExp("^(?:" + bareUnit.source + ")$", "u");
+// An answer space's unit printed after it: an SI unit as \pu{…}, a bare
+// percentage sign as \% (the chart caption form).
+export const answerUnit = (text) => String(text ?? "").trim() === "%" ? "\\%" : unitOnly(text);
+
 export function unitOnly(text) {
   const unit = String(text ?? "").trim();
   return unit && wholeUnit.test(unit) ? "\\pu{" + unitLatex(unit) + "}" : null;

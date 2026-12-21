@@ -9,7 +9,7 @@ import {
 } from "./geometry.js";
 import { ownedAt, figureWindows } from "./written-tables.js";
 import { isPromptText } from "./written-layout.js";
-import { unitOnly } from "./quantities.js";
+import { answerUnit } from "./quantities.js";
 const gaps = (a, b) => [
   Math.max(a[0] - b[2], b[0] - a[2], 0),
   Math.max(a[1] - b[3], b[1] - a[3], 0),
@@ -559,7 +559,7 @@ export function placeArtwork(
           .sort((a, b) => a.box[0] - b.box[0])[0];
       // As for a typed answer line: "w = ....... cm".
       if (before && isPromptText(text(before))) space.prompt = text(before);
-      const unit = after && unitOnly(text(after));
+      const unit = after && answerUnit(text(after));
       if (unit) space.unit = unit;
       blocks.push(space);
       for (const [index] of run) answerTiles.add(index);

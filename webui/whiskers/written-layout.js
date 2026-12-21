@@ -2,7 +2,7 @@
 // layout_common.py and pdf_structure.content_lines at 1ba451e.
 import { centre, union } from "./geometry.js";
 import { displayRows } from "./written-display.js";
-import { unitOnly } from "./quantities.js";
+import { answerUnit } from "./quantities.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // A heading that names the question in words, alone on its line:
 // "Question 1" (General Paper) or "もんだい　1" (Japanese).
@@ -423,7 +423,7 @@ function lineBlocks(number, line, text, characters, dotsSource) {
     // Later stages copy blocks, so records.js finds these text blocks again
     // beside the space on its line rather than by reference.
     if (isPromptText(before)) space.prompt = before;
-    const unit = unitOnly(after);
+    const unit = answerUnit(after);
     if (unit) space.unit = unit;
   });
   return content;

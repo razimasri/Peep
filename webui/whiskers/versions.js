@@ -24,7 +24,9 @@ export const components = Object.freeze({
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
-  written_layout: { version: 19, dependencies: ["page_text", "classification"] },
+  // written_layout 20 / written_artwork 11: a bare "%" after an answer space is
+  // its unit, \% (quantities.js answerUnit).
+  written_layout: { version: 20, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -117,7 +119,7 @@ export const components = Object.freeze({
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },
   written_artwork: {
-    version: 10,
+    version: 11,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

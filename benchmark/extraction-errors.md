@@ -1810,8 +1810,14 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   papers: only boxes changed, in seven IB Biology papers (spaces stop at "µm"
   or "%"; one text fragment after a space stops covering the line); no text changed.
 - **Change:** `lineBlocks` in `written-layout.js`; written_layout 18 → 19.
-- **Not verified:** stored links in a library; the web view. A "%" after a space
-  is still not recorded as its unit (`unitOnly`).
+- **Follow-up:** a bare "%" after an answer space is its unit, stored as `\%`
+  like a chart caption's (`answerUnit` in `quantities.js`, used by
+  `written-layout.js` and drawn spaces in `written-artwork.js`); written_layout
+  19 → 20, written_artwork 10 → 11. CLI on the same 30 papers: only units
+  added, on 12 spaces (0580_s23_qp_41 Q5(a)(ii), 0625_s22_qp_43 Q2(b)(ii),
+  0654_m24_qp_42 Q6(b)(iii), 0654_s18_qp_41 Q8(a)(i), 0654_w18_qp_42 Q2(a),
+  seven IB Biology papers).
+- **Not verified:** stored links in a library; the web view.
 
 ### Bar chart with slanted class-interval categories unread
 
