@@ -1,17 +1,21 @@
 // A private headless renderer runs the same intake, SQLite and Whiskers workers
 // as Web. It has no desktop, published ports, host mounts or login credentials.
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
 
 export function importWorker(serve) {
+  const server = createHash('sha256').update(process.env.PEEP_CONFIG ?? '').digest('hex').slice(0, 16);
   // A restart cannot stop the previous importer reliably (systemd ends the
   // server, and its docker stop with it). Any importer container that exists as
   // this server starts belongs to an earlier server and can no longer reach it.
   // Listed now, before this server can start its own.
+  // Each server labels its importers with its config folder, so a second
+  // Hosted (a test server) never removes another's.
   try {
-    const stale = execFileSync('docker', ['ps', '-aq', '--filter', 'name=^peep-import-'], { encoding:'utf8' }).split('\n').filter(Boolean);
+    const stale = execFileSync('docker', ['ps', '-a', '--filter', 'name=^peep-import-', '--format', '{{.ID}} {{.Label "peep.server"}}'], { encoding:'utf8' })
+      .split('\n').filter(Boolean).map(line => line.split(' ')).filter(([, owner]) => owner === server).map(([id]) => id);
     if (stale.length) spawn('docker', ['rm', '-f', ...stale], { stdio:'ignore' }).unref();
   } catch { /* Docker unavailable: starting the importer reports it */ }
   let job, child, listener, lastReport, status, revision = 0;
@@ -45,7 +49,7 @@ export function importWorker(serve) {
     });
     await new Promise((resolve,reject) => listener.once('error',reject).listen(0,'127.0.0.1',resolve));
     const url = 'http://127.0.0.1:' + listener.address().port + '/' + token;
-    child = spawn('docker', ['run','--rm','--name','peep-import-' + job.id,'--init','--network=host','--user=911:1000',
+    child = spawn('docker', ['run','--rm','--name','peep-import-' + job.id,'--label','peep.server=' + server,'--init','--network=host','--user=911:1000',
       '--cap-drop=ALL','--security-opt=no-new-privileges','--shm-size=2g',
       // The image's 1024 soft limit is exhausted by Chromium's worker pools and shared memory.
       '--ulimit=nofile=65536:65536','-e','HOME=/tmp',
