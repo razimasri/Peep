@@ -55,7 +55,9 @@ export const components = Object.freeze({
   // number edge directly over the next question (Choose the correct answer.),
   // leads that question while one is open, not the question before.
   // written_layout 26: a marked heading's words after its dash are the section title.
-  written_layout: { version: 26, dependencies: ["page_text", "classification"] },
+  // written_layout 27: a mark on a section's instruction is the next question's
+  // when that question offers at least as many options.
+  written_layout: { version: 27, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },

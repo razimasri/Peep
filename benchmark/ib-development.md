@@ -892,3 +892,14 @@ Korean) gain Text A–C sections and option papers (Computer science P2, Geograp
 SEHS P3) gain their Option sections; parts and marks unchanged, Cambridge unchanged.
 written_layout 26, ib_written_layout 20. This also ends the German B and Geography
 heading leaks noted above.
+
+Section-instruction marks. Spanish B P2 TZ2 SL prints "Elige las cuatro frases verdaderas.
+(Párrafos 1–3) [4]" under the Text A heading, above question 1, so the 4 went into the
+section instruction and the paper read 37 of 40. A mark at the mark edge on a section's
+instruction is now held for the next question and given to it when the question has no
+mark of its own and at least that many option labels (A–H). Hindi B listening HL's "[5]"
+over the true/false statements 6–10 is a group total and stays out (25 of 25).
+written_layout 27. A/B: only that paper changed (now 40); Cambridge unchanged.
+
+Marks against the printed maximum, all 583 IB papers: apart from that paper, every paper
+whose questions sum above the cover total is a choice paper (answer N of M), as expected.

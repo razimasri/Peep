@@ -468,6 +468,8 @@ export class WrittenLayout {
     this.optional = false;
     // Lines after EITHER/OR introduce the next question, if one follows.
     this.preface = false;
+    // A mark printed on a section's instruction, for the question after it.
+    this.heldMark = null;
   }
   addText(number, key, line, text, characters, rawText) {
     for (const [block, value] of lineBlocks(
@@ -659,6 +661,7 @@ export class WrittenLayout {
           ...(marked ? { marked: true } : {}),
         };
         this.sections.push(this.section);
+        this.heldMark = null;
         this.question = null;
         this.path = "";
         this.preface = false;
@@ -692,6 +695,10 @@ export class WrittenLayout {
           number,
           glyphFragment(line, characters, root[0] === root[1] ? root[1] : root[0]),
         ]);
+        if (this.heldMark) {
+          this.part("").held = this.heldMark;
+          this.heldMark = null;
+        }
         boundaries.push([pending[0]?.top ?? top, this.current()]);
         for (const item of pending.splice(0)) this.addText(number, ...item.text);
       } else if (root && this.question === null) continue;
@@ -725,6 +732,14 @@ export class WrittenLayout {
       if (this.question === null) {
         if (this.heading) {
           const heading = this.heading;
+          // The mark of the question it introduces (Spanish B: "Elige las
+          // cuatro frases verdaderas. [4]" over question 1).
+          const held = !mirror && text.match(markPattern);
+          if (held && !held[1] && box[2] >= (this.markEdge ?? data.width * 0.86)) {
+            this.heldMark = { marks: Number(held[2]), printed: [number, glyphFragment(line, characters, held[0])] };
+            text = text.slice(0, held.index).trimEnd();
+            if (!text) continue;
+          }
           if (!heading.instruction.length && centred && !sectionInstruction.test(text))
             heading.title = [heading.title, text].filter(Boolean).join(" ");
           else heading.instruction.push(text);
@@ -838,11 +853,17 @@ export class WrittenLayout {
           copy.owner = copies.get(block.owner);
         }
       }
+      // A mark held from a section's instruction is the question's when it
+      // offers at least that many options to choose ("Elige las cuatro… [4]"
+      // over A–H), not when it heads a group of statements (Hindi B: [5] over 6–10).
+      const options = [...part.blocks.values()].flat()
+        .filter((block) => /^(?:\p{Lu}|[\u0915-\u0939])\.(?:\s|$)/u.test(part.text_overrides.get(block) ?? "")).length;
+      const held = part.held && part.marks === null && options >= part.held.marks ? part.held : null;
       return {
         question: part.question,
         path: part.path,
-        marks: part.marks,
-        printed_at: part.printed_at,
+        marks: held ? held.marks : part.marks,
+        printed_at: held ? [...part.printed_at, held.printed] : part.printed_at,
         pages: Object.fromEntries(
           [...part.blocks].map(([number, blocks]) => [
             number,
