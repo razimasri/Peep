@@ -2178,6 +2178,20 @@ this list says what is done and what comes next.
    21; see the extraction error register). Written cells already took this
    text from the decoded page lines, so it matters only where the detector
    text is kept: mixed-size or straddling written cells and MCQ table cells.
+9. **Measure before fixing (added 2026-12-22, not started).** The 2026-12-21
+   debugger-report work drifted into one question's follow-ups (sketch
+   curves, dashed and dotted lines, ticks), each fixing 1–7 questions, with
+   thresholds resting on one or two papers. Before more figure work:
+   - rank failure categories across the banks with `tools/whiskers.mjs
+     coverage --json` and `flags` (partial charts, loose labels, unread
+     notation, unmatched marks …) by questions affected, and fix the largest
+     with rules checked across many papers; reports become examples within a
+     category, not the to-do list;
+   - review the 2026-12-21 sketch thresholds together (0.3 pt one-way bend,
+     1/50 axis split, 5° control-polygon turn, dash period 12 → 20 widths,
+     label-alignment cue; commits `0646d3d`, `4f64cab`, `737c440`, `b6e10c9`,
+     `cc741de`): find more examples or simplify;
+   - when the report queue is empty, work down the ranked list.
 
 `column_arithmetic` is deferred until a paper needs it.
 
