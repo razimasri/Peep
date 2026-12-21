@@ -33,7 +33,7 @@
   font-family: var(--paper-font, var(--preview-font, var(--font)));
   color: var(--paper-ink);
 }
-.native-chart :is(.axis, .tick, .series, .leader) {
+.native-chart :is(.axis, .tick, .series, .error-bar, .leader) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));

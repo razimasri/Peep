@@ -400,6 +400,29 @@ chart is `complete` only when every mark is read, both axes are captioned
 (a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
 are later.
 
+**Error bars** (`chart_series` 6). Optional additions, so `chart` stays at
+version 1:
+```json
+{"series":[{"key":"s1","kind":"points","marker":"dot","points":[[0.5,12],[1,32]],
+            "errors":[[10,14],null],"read_from":"plotted"}],
+ "layout":{"series":{"s1":{"width":0.5,"marker_pt":3.4,"error_cap_pt":5.1,"error_width":0.5}}}}
+```
+`errors` runs parallel to `points`: `[low, high]` in y data values (rounded
+as points are), `null` for a point with no bar. A half bar printed on one
+side only has `null` on the unprinted side (`[null, 32]`). `layout.series`
+keeps the cap length in page points (`error_cap_pt`) and the bars' stroke
+width when it differs from the series' (`error_width`). Read on point series
+only: an upright stroke at a marker's x (within 0.5 pt) through the marker's
+centre, with one horizontal cap centred on each end (within 0.5 pt), both of
+one length (within 0.5 pt, at most 12 pt); or a half bar, one end inside the
+marker (within its radius of the centre) and uncapped, the other capped. A
+bar is kept only when exactly one plotted marker lies on it and every stroke
+of its paths belongs to a kept bar; strokes printed twice over count once.
+Uncapped bars, horizontal bars and bars on bar charts stay unread
+(`unread_marks`). A dot drawn as a fill and an outline of one paint, two
+paths over each other, is one `dot` marker (it was a `circle` and a `dot`
+series before `chart_series` 6).
+
 **Point labels** (`chart_series` 4) are chart annotations. Optional
 additions, so `chart` stays at version 1:
 ```json
@@ -990,7 +1013,10 @@ native output, so the two must coexist.
   calls the overlay today; it is for that panel. Blocks without a chart
   object stay Paper. Point labels (`annotations`) are drawn at their printed
   place with their leaders. Gridlines are drawn again across filled bars when
-  `layout.grid.over_bars` says the paper paints them after the bars. A key
+  `layout.grid.over_bars` says the paper paints them after the bars. Error
+  bars (`errors`) are drawn under their markers from low to high at the
+  point's x with caps of `error_cap_pt`; a half bar runs from the point to
+  its one cap. A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -1028,7 +1054,7 @@ native output, so the two must coexist.
   renderers emit classes (`native-chart`, `number-line`, `axis`, `tick`,
   `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
   `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
-  `marker marker-<style>`, `arrowhead`, `legend-swatch`, `legend-label`,
+  `marker marker-<style>`, `error-bar`, `arrowhead`, `legend-swatch`, `legend-label`,
   `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
   `native-flow-graph`, `node`, `edge`) and put measured values on the element
   (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
@@ -1708,6 +1734,29 @@ this list says what is done and what comes next.
    two stacked graphs in one figure is a number line with an unprinted dot at
    0 (N23 Q11). Both stored, partial; fixing them bumps `mcq_chart` (and
    `written_chart` for the first).
+   Done (2026-12-21): **error bars** (`chart_series` 6, `mcq_chart` 9; §5).
+   IB Biology M25 Paper 1B TZ2 HL Q4 (and the SL paper's same graph) prints
+   a filled dot as a fill and an outline (two paths), and each capped
+   error bar as three strokes (bar, two caps) painted twice over. The
+   dots read as two series (`circle` and `dot`); bars of 10 pt or less were
+   unread marks and the two longer ones were each read twice as `line`
+   series (four lines), so Native drew stray lines and no bars. Now the dots
+   are one series with `errors`, the stray lines are gone and nothing is
+   unread; the chart stays `partial` because its x title "Laccase
+   concentration / mg ml⁻¹" is not read. N23 Paper 3 HL (TZ1 and TZ2) Q18
+   reads half bars (`[null, high]`) on its dot series; its square markers
+   and their bars stay unread. `chart.js` draws the bars (class
+   `error-bar`, width and colour from the series rules of the sheet).
+   Checked with `tools/whiskers.mjs extract` on 11 papers against the
+   branch base: the target, IB Biology M25 1B TZ2 SL, N23 P3 TZ1 and TZ2
+   HL (also dots merged on Q11's scatter), M24 P3 TZ2 SL; guards
+   0625_s22_qp_43, 0625_w22_qp_21, 0580_w24_qp_42, 0654_s23_qp_42, IB
+   Physics P1 M22 TZ1 SL and N23 TZ1 HL identical apart from the version
+   fields (M24 P3 too: its error bars are on bars or have no chart). The
+   target's Q4 and N23 Q18 were rendered beside page crops outside the
+   app; not checked in the app. Left: error bars on bar charts (M24 P3 Q2,
+   Q15: one-sided, from the bar top), horizontal bars, square and triangle
+   markers.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

@@ -247,6 +247,20 @@ function drawSeries(svg, value, layout, px, py) {
       svgElement("polyline", { points: points.map(p => p.join(",")).join(" ") }, group);
     if (series.kind !== "points") continue;
     const r = (style.marker_pt ?? 4) / 2;
+    // Error bars under the markers: low to high at the point's x, capped at
+    // the printed width; a half bar (null end) runs from the point to its cap.
+    const errors = Array.isArray(series.errors) ? series.errors : [];
+    const bars = errors.length ? svgElement("g", { class: "error-bar", ...printedWidth(style.error_width) }, group) : null;
+    const cap = (style.error_cap_pt ?? 2 * r) / 2;
+    if (bars) (series.points ?? []).forEach((p, i) => {
+      const range = errors[i];
+      if (!point(p) || !Array.isArray(range) || range.length !== 2 || range.every(v => v == null)) return;
+      const ends = range.map(v => v == null ? NaN : py(v)), x = px(p[0]), at = py(p[1]);
+      if (!Number.isFinite(x) || !Number.isFinite(at) || ends.some((y, k) => range[k] != null && !Number.isFinite(y))) return;
+      const [a, b] = ends.map(y => Number.isFinite(y) ? y : at);
+      svgElement("line", { x1: x, y1: a, x2: x, y2: b }, bars);
+      for (const y of ends) if (Number.isFinite(y)) svgElement("line", { x1: x - cap, y1: y, x2: x + cap, y2: y }, bars);
+    });
     for (const [x, y] of points) {
       if (series.marker === "cross" || series.marker === "plus") {
         const [dx, dy] = series.marker === "cross" ? [r, r] : [r, 0], marker = "marker marker-" + series.marker;

@@ -53,7 +53,8 @@ export const components = Object.freeze({
   // v8: sketches take back axis title lines the layout split from them; a
   // sketch whose lines were all read is complete; ink from outside the figure
   // is recorded (`outside_ink`).
-  mcq_chart: { version: 8, dependencies: ["mcq_layout"] },
+  // v9: chart_series 6 (error bars, filled-and-outlined dots) through chartSeries.
+  mcq_chart: { version: 9, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -65,7 +66,9 @@ export const components = Object.freeze({
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
-  chart_series: { version: 5, dependencies: ["written_chart"] },
+  // v6: capped vertical error bars on plotted points (`errors`); a dot filled
+  // and outlined as two paths is one dot.
+  chart_series: { version: 6, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },
