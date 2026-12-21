@@ -2091,7 +2091,7 @@ window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
 installHostedUpdate();
-installSyllabusDialog(() => saved);
+installSyllabusDialog(() => saved, () => catalogue?.refresh());
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;
 let maintenanceTurnAt = 0;

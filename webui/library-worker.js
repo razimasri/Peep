@@ -159,6 +159,22 @@ const operations = {
     console.log(`Peep Human readings read: ${((performance.now() - started) / 1000).toFixed(1)} s (${found.length} questions)`);
     return found;
   },
+  // Saved syllabus editions that have nodes, newest first, each with its
+  // projected nodes (syllabus-projection.js) in tree order.
+  syllabusTrees() {
+    const db = current.db;
+    const editions = rows(db, `SELECT e.id, s.awarding_body, s.code, s.qualification, s.title,
+        e.first_exam_year, e.last_exam_year, e.publication_version
+      FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE EXISTS (SELECT 1 FROM syllabus_node n WHERE n.edition_id=e.id)
+      ORDER BY s.awarding_body, s.code, e.first_exam_year DESC, e.id`);
+    return editions.map(([id, board, code, qualification, title, first, last, version]) => ({
+      id, board, code, qualification, title, first, last, version,
+      nodes: rows(db, `SELECT id, parent_id, printed_label, kind, tier, title, outcome_text
+        FROM syllabus_node WHERE edition_id=? ORDER BY position, id`, [id])
+        .map(([id, parent, label, kind, tier, title, text]) => ({ id, parent, label, kind, tier, title, text })),
+    }));
+  },
   // Figures stored in the database by older libraries.
   asset({ path }) {
     const value = rows(current.db, `SELECT f.media_type,c.content FROM local_file f
