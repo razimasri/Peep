@@ -100,7 +100,10 @@ export const components = Object.freeze({
   // by control points); sketchShape is given the curve's own Béziers.
   // v18: written_chart 13 (a sketch's scaled axis keeps its unlabelled tick marks).
   // v19: written_chart 14 (unlabelled tick marks on scaled charts with no grid).
-  mcq_chart: { version: 19, dependencies: ["mcq_layout"] },
+  // v20: chart_series 12 (straight dashed and dotted series); sketch lines
+  // that share a start or an end and fan out are separate series (only one's
+  // end meeting another's start joins them).
+  mcq_chart: { version: 20, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -144,7 +147,11 @@ export const components = Object.freeze({
   // caps; layout.series[key].dashed); a label just over a line's highest
   // point names it; a gentler inflection (under a fiftieth of the y axis)
   // splits when the curve's Bézier control polygon confirms it.
-  chart_series: { version: 11, dependencies: ["written_chart"] },
+  // v12: a straight line stroked with a short regular dash or dot pattern is
+  // a series (`dashed: true | "dotted"`) when it starts at another line's end
+  // and runs on to a label naming a line; caps paired with lines nearest
+  // first; labels stacked beside as many crowded line ends match in order.
+  chart_series: { version: 12, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

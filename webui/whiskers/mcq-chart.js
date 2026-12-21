@@ -247,7 +247,8 @@ function sketchSeries(chart, ...rest) {
   if (!read) return null;
   // An upright line (an arrow marking a height, "Ea") is not a plotted
   // function. Lines that meet end to end are one drawing read in pieces (a
-  // wave). Precision over recall: only a line whose shape is confirmed keeps
+  // wave): one's end is the other's start. Lines that share a start (or an
+  // end) and fan out are separate series. Precision over recall: only a line whose shape is confirmed keeps
   // its points; the rest are left unread, so no doubtful value is stored.
   const drawn = (read.value.series ?? []).filter((entry) => ["line", "curve"].includes(entry.kind));
   // A curve's own Béziers (from its source paths), in sketchShape's space (pt
@@ -263,9 +264,10 @@ function sketchSeries(chart, ...rest) {
       .map((segment) => segment.map(([x, y]) => [x - origin[0], origin[1] - y]));
   };
   const upright = (entry) => Math.max(...entry.points.map(([x]) => x)) - Math.min(...entry.points.map(([x]) => x)) < 1.5 / lengths[0];
-  const ends = (entry) => [entry.points[0], entry.points.at(-1)].map(([x, y]) => [x * lengths[0], y * lengths[1]]);
+  const at = (point) => [point[0] * lengths[0], point[1] * lengths[1]];
+  const meets = (p, q) => Math.hypot(at(p)[0] - at(q)[0], at(p)[1] - at(q)[1]) <= 1.5;
   const joined = (entry) => drawn.some((other) => other !== entry &&
-    ends(entry).some((p) => ends(other).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.5)));
+    (meets(entry.points.at(-1), other.points[0]) || meets(entry.points[0], other.points.at(-1))));
   const shapes = new Map(drawn.filter((entry) => !upright(entry) && !joined(entry))
     .map((entry) => [entry, sketchShape(entry.points, lengths, entry.kind === "line", controlsOf(entry))]).filter(([, shape]) => shape));
   const unread = new Set((read.value.series ?? []).filter((entry) => !shapes.has(entry)));
