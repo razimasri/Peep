@@ -848,7 +848,9 @@ literature and language and literature paper 2 four questions, 120. Urdu text is
   characters touching on one row are one line again, also after a question number
   ("13 公" + "寓的居民…").
 - An answer line of unmapped dots after a part label ("(a)  �…", Mandarin ab initio
-  listening 6) is an answer line, as one without a label already was.
+  listening 6) or a prompt ("Justification :  �…", French B P2) is an answer line, as one
+  without either already was; 41 reading booklets now give their justification lines as
+  answer spaces with the prompt (text only; the same questions and marks).
 
 `ib_written_layout` 17 → 18, `written_layout` 22 → 23. All 583 May 2025 question papers
 were extracted with the committed engine and with the change: only listening papers (a

@@ -43,8 +43,9 @@ const furniture =
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
 // possibly with the unit printed after them: "�…�µm" (Biology P1B TZ1 SL M25
-// 2(a)), or after a part label: "(a)  �…" (Mandarin ab initio listening M25 6).
-const unmappedLeader = /^(\([a-z]\)\s*)?(?:\ufffd\s*){5,}([^\ufffd\[]{0,12})$/;
+// 2(a)), or after a part label or a prompt: "(a)  �…" (Mandarin ab initio
+// listening M25 6), "Justification :  �…" (French B P2).
+const unmappedLeader = /^(\([a-z]\)\s*|[^\ufffd]{1,24}?\s*:\s*)?(?:\ufffd\s*){5,}([^\ufffd\[]{0,12})$/;
 
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
