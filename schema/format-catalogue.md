@@ -149,6 +149,66 @@ links from answer spaces to individuals.
 Status: format named (`pedigree`, native-formats.md §5.2 "Other common
 content", rank 13). No reader.
 
+### Electrical circuit diagrams
+Kind: both
+Subjects: 0625, 0972, 0654 physics; 9702; 0478 and 9618 (logic only, see below)
+Examples: found by searching the text of the 2019–2025 0625 question papers
+for circuit wording; most papers hold at least one, so this is a selection.
+- Read a given circuit (MCQ): 0625_s19_qp_12 Q32, 0625_s19_qp_13 Q32 (lamp,
+  bell and switches S1–S3), 0625_m23_qp_12 Q27, 0625_m23_qp_22 Q28 (part of
+  a circuit, with resistor values) *(agent)*
+- Choose the circuit (MCQ, four circuits as options): 0625_s19_qp_12 ("ammeter
+  and voltmeter correctly connected"), 0625_s23_qp_12 Q26 (measure a
+  resistance), 0625_s23_qp_11 Q26 (four students' diagrams) *(agent)*
+- Potential dividers: 0625_m19_qp_12 Q32, 0625_s21_qp_21 Q32 (LDR),
+  0625_w19_qp_11 Q33 (resistance wire XY) *(agent)*
+- Sensing circuits: 0625_s23_qp_22 Q29 (lamp switched by a change in the
+  environment) *(agent)*
+- Component symbols: 0625_s23_qp_13 Q27 (six components), 0625_s23_qp_33
+  Q8(a); draw one symbol: 0625_s19_qp_61 (f) and 0625_w20_qp_53 (variable
+  resistor), 0625_w19_qp_32 (a)(i) (cell) *(agent)*
+- Complete a circuit (written): 0625_s19_qp_32 Q10 (two lamps in parallel),
+  0625_s19_qp_52 (f), 0625_m19_qp_52 (add a variable resistor),
+  0625_w19_qp_31 Q10 (draw the meters in) *(agent)*
+- Draw or redraw a circuit (written): 0625_m19_qp_32 (c) (switches for lamps
+  X and Y), 0625_s20_qp_61 (e) (three lamps), 0625_m23_qp_42 (series) *(agent)*
+- Calculation on a given circuit (written): 0625_s23_qp_41 Q7 (battery, switch,
+  voltmeter, three 40 Ω resistors), 0625_s23_qp_31 Q9 (series, two labelled
+  components) *(agent)*
+- Practical set-up as a circuit: 0625_s23_qp_53 Fig. 2.1 ("circuit A, set up
+  for you") *(agent)*
+Variants: standard symbols (cell, battery, lamp, resistor, variable resistor,
+thermistor, LDR, diode, fuse, switch, motor, bell, ammeter, voltmeter, relay)
+joined by wires; component labels and values (40 Ω, R1, S1); series and
+parallel; part of a circuit; incomplete circuits with gaps; four circuits as
+MCQ options.
+Tasks on it: identify a component; choose the correct circuit; complete or draw
+one; read meter positions; calculate current, voltage or resistance; predict
+what happens when a switch closes.
+Meaning to keep: a netlist (components with type, label and value, and the
+nodes they join), meter placement, switch states, and the drawing's layout so
+it can be redrawn as printed.
+Status: format named (netlist and inline symbols, native-formats.md §5.1
+rank 9). No reader.
+
+### Logic-gate circuits and truth tables
+Kind: both
+Subjects: 0625 physics; 0478, 9618 computer science
+Examples:
+- 0625_w19_qp_21 Q32 (a combination of gates, two inputs), 0625_w19_qp_22 Q33
+  (which single gate matches the combination), 0625_w19_qp_23 (which truth
+  table is the AND gate) (MCQ) *(agent)*
+- 0625_s19_qp_42 (c) (truth table for a NAND gate), 0625_s19_qp_43 (b) (NOR
+  gate) (written) *(agent)*
+Variants: gate symbols joined by wires with labelled inputs and outputs; truth
+tables, complete or with blanks to fill.
+Tasks on it: complete the truth table; name the gate; choose the equivalent
+gate; draw the circuit from a statement.
+Meaning to keep: gates (type, inputs, output) and their connections; the truth
+table as a table linked to the circuit's inputs and outputs.
+Status: format named (native-formats.md §5.1 rank 8). No reader. Computer
+Science examples still to collect.
+
 ### Charts, graphs and number lines
 Kind: format
 Subjects: every science and maths syllabus; 0460 geography; 0455 economics;
