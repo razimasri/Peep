@@ -719,16 +719,28 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const section = $("activity-import-tree");
     section.hidden = !entries.length;
     if (!entries.length) return;
-    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges()].join(":");
+    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges(), working, checking, paused, reopenRequired].join(":");
     if (key === treeKey) return;
     treeKey = key;
     const reviewed = new Map(review.map((item) => [item.path, item]));
     const files = entries.filter(({ path }) => !path.includes("!/"))
-      .map(({ path }) => ({ path, state: fileState(path, reviewed), note: problems.get(path)?.message ?? inventory?.rows.get(path)?.failure }));
+      .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed),
+        note: problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure }));
     renderImportTree($("activity-import-tree-list"), buildImportTree(files), {
       expanded: treeExpanded,
       prioritised: bank?.id ? readPriority(bank.id) : [],
       prioritise: bank?.id && ((path) => { addPriority(bank.id, path); renderActivity(); }),
+      fileActions: (file) => {
+        const item = reviewed.get(file.path) ?? problems.get(file.path)?.document ?? file.entry;
+        const actions = [{ label: "Open PDF", run: () => openPdf(async () => item.file ?? file.entry.file) }];
+        if (file.state === "attention") actions.unshift(retryAction(item, item.conflict ? "Import this copy" : "Try again"));
+        return actions.map(({ label, disabled, run }) => {
+          const control = button(label, () => Promise.resolve(run()).catch((error) => { control.title = error.message; }));
+          control.setAttribute("aria-label", `${label}: ${file.path}`);
+          control.disabled = Boolean(disabled);
+          return control;
+        });
+      },
     });
   }
 
