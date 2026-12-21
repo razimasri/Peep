@@ -43,7 +43,7 @@ export const components = Object.freeze({
   ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
-  ib_text_markscheme_layout: { version: 5, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  ib_text_markscheme_layout: { version: 6, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   ib_written_layout: { version: 14, dependencies: ["page_text", "written_layout"] },

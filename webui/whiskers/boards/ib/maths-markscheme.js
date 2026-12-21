@@ -247,9 +247,34 @@ export function readMathsMarkscheme(pages) {
   return finish(entries, issues, "ib_maths", "ib_maths_markscheme", "IB mathematics markscheme questions");
 }
 
-// Computer science and Environmental systems and societies.
+// Pure-essay schemes print no mark per question, only markbands: a "Marks |
+// Level descriptor" table whose bands run down from "13–15" (History P2 and P3
+// M25) or "21–25" (Global politics P2, both Philosophy P1 tables). Each question
+// is marked out of the top band, when every table tops out alike. Criteria
+// schemes (Language B P1: "Criterion A: Language", a table per criterion) add
+// their tables up, so they are left alone. Returns the top band or null.
+function markbandTop(pages) {
+  const tops = [];
+  for (const { pageText } of pages) {
+    const lines = Object.values(pageText.lines).map((line) => ({ text: line.text.replace(controls, "").trim(), box: line.bbox }));
+    if (lines.some((line) => /^Criterion [A-Z]\b/.test(line.text))) return null;
+    const header = lines.find((line) => /^Level descriptor$/i.test(line.text));
+    const bands = header ? lines.filter((line) => line.box[0] < header.box[0] && line.box[1] > header.box[1])
+      .map((line) => /^(\d{1,2})\s*[–-]\s*(\d{1,2})$/.exec(line.text)).filter(Boolean) : [];
+    if (bands.length) tops.push(bands.reduce((top, band) => Number(band[2]) > Number(top[2]) ? band : top));
+  }
+  return tops.length && tops.every((top) => top[2] === tops[0][2]) ? tops[0] : null;
+}
+
+// Computer science, Environmental systems and societies and every other
+// subject without its own reader.
 export function readTextMarkscheme(pages, subject) {
   const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin");
+  const top = entries.length && entries.every((entry) => entry.maximum_marks == null && !entry.printed_label.includes("(")) && markbandTop(pages);
+  if (top) for (const entry of entries) {
+    entry.maximum_marks = Number(top[2]);
+    entry.printed_total = "Markbands " + top[0];
+  }
   return finish(entries, issues, "ib_text", "ib_text_markscheme", "IB markscheme questions");
 }
 
