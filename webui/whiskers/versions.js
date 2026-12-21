@@ -45,7 +45,10 @@ export const components = Object.freeze({
   // v5: flow graphs (flowcharts, food chains and webs, cycles) of MCQ figures
   // that are not charts, read by flow-graph.js, so changes there bump mcq_chart
   // too; partial when ink reaches into the figure from outside it.
-  mcq_chart: { version: 6, dependencies: ["mcq_layout"] },
+  // v6: a diamond is a decision only when its text is a question (D9).
+  // v7: sketch graphs (kind "sketch"): unscaled axes with titles and at most
+  // "0" at the origin; series in axis fractions, kept only where the shape is confirmed.
+  mcq_chart: { version: 7, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
