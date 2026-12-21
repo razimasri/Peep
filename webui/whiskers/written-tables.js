@@ -2,6 +2,7 @@
 // Candidates come from the ported detector, never a second PDF parser.
 import { centre, union, within, transformPoint } from "./geometry.js";
 import { boldCells } from "./text-styles.js";
+import { tableInk } from "./tables.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -238,6 +239,32 @@ function gridLabels(box, blocks, text) {
   }
   return labels;
 }
+// Why a ruled table's cells may not be the whole printed table (native table
+// completeness): a merged or unruled cell, ink that is not ruling, text outside
+// every cell, a cell whose detector text differs from its decoded lines (a
+// glyph read only on the page), or a cell set in more than one size (scripts).
+function gridReasons(table, rows, lines, paths, excluded, images) {
+  const reasons = new Set(),
+    cells = table.cell_boxes.flat().filter(Boolean),
+    inside = Object.values(lines).filter((line) => within(table.bbox, line.bbox));
+  if (table.cell_boxes.some((row) => row.includes(null))) reasons.add("merged_cell");
+  if (tableInk(table.cell_boxes, paths.filter((path) => !excluded.has(path.seqno)), images))
+    reasons.add("picture");
+  if (inside.some((line) => !cells.some((cell) => within(cell, line.bbox))))
+    reasons.add("unclaimed_text");
+  const bare = (text) => String(text ?? "").replace(/\s+/g, "");
+  table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+    if (!cell) return;
+    const own = inside.filter((line) => within(cell, line.bbox))
+      .sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+    if (bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
+    const sizes = own.flatMap((line) => line.spans)
+      .filter((span) => String(span.decoded_text ?? span.text ?? "").trim() && span.size > 0)
+      .map((span) => span.size);
+    if (sizes.length && Math.min(...sizes) < 0.85 * Math.max(...sizes)) reasons.add("scripts");
+  }));
+  return [...reasons];
+}
 export function placeTables(
   page,
   boundaries,
@@ -246,6 +273,7 @@ export function placeTables(
   paths,
   excluded,
   margin = null,
+  images = [],
 ) {
   const placed = [];
   const parts = [
@@ -366,6 +394,8 @@ export function placeTables(
       );
       if (bold) block.cell_bold = bold;
     }
+    if (!graph)
+      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images);
     if (graph) {
       const labels = previous.filter(
         (b) =>

@@ -146,7 +146,11 @@ export async function proofCoverage(bankPath) {
       return { kind: chart.value?.kind ?? "chart", drawn };
     }
     if (native.some((item) => item.format === "flow_graph")) return { kind: "flow_graph", drawn: flowGraphObject(block) ? "fully_read" : "not_drawn" };
-    if (block.kind === "table" || block.table) return { kind: "table", drawn: block.table ? "fully_read" : "not_drawn" };
+    // A table is fully read only when its native object says so (records.js).
+    if (block.kind === "table" || block.table) {
+      const complete = native.some((item) => item.format === "table" && item.completeness === "complete");
+      return { kind: "table", drawn: !block.table?.cells?.length ? "not_drawn" : complete ? "fully_read" : "partial" };
+    }
     if (["figure", "graph"].includes(block.kind) || block.asset) return { kind: "not read", drawn: "not_drawn" };
     return null;
   };

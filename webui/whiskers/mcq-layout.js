@@ -23,6 +23,7 @@ import {
   optionStrokeBoxes,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
+import { tableInk } from "./tables.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -159,6 +160,8 @@ export function questionLayout(
         data &&
         !illustratedChoiceTable(table, printed, lines, available, images)
       ) {
+        if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing)), images))
+          data.table_reasons.push("picture");
         layout.push(data);
         for (const id of data.lines) assigned.add(id);
         available = available.filter((drawing) => !tableDrawing(box, drawing));
@@ -182,6 +185,8 @@ export function questionLayout(
       continue;
     }
     const [header, cells] = tableLayout;
+    if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing)), images))
+      header.table_reasons.push("picture");
     layout.push(header, ...cells);
     for (const block of [header, ...cells])
       for (const id of block.lines) assigned.add(id);

@@ -7,6 +7,23 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// Native table completeness evidence: printed lines inside the table that no
+// cell holds, and cell text set in more than one size (scripts read flat).
+function unclaimed(box, lines, claimed) {
+  return Object.keys(lines).some((number) => !claimed.has(number) && within(box, lines[number].bbox));
+}
+function mixedSizes(ids, lines) {
+  const sizes = ids.flatMap((number) => lines[number].spans)
+    .filter((span) => String(span.decoded_text ?? span.text ?? "").trim() && span.size > 0)
+    .map((span) => span.size);
+  return sizes.length > 0 && Math.min(...sizes) < 0.85 * Math.max(...sizes);
+}
+function tableReasons(box, lines, claimed, flat) {
+  return [
+    ...(unclaimed(box, lines, new Set(claimed)) ? ["unclaimed_text"] : []),
+    ...(mixedSizes(flat, lines) ? ["scripts"] : []),
+  ];
+}
 const block = (
   kind,
   box,
@@ -142,6 +159,10 @@ export function choiceTable(table, markers, lines) {
     tableBlock = block("table", box, header.anchors, null, null, {
       cells: matrix,
       header_rows: headerRows,
+      // Body cells are read through their cell blocks (kernel); the header
+      // keeps its raw lines, so only its sizes are checked here.
+      table_reasons: tableReasons(box, lines,
+        [...markerIds, ...header.anchors, ...[...cells.values()].flat()], header.anchors),
     });
   // Each cell block's place in the matrix, so the cells can take the block's
   // final text and notation once it is read (kernel); not stored.
@@ -243,6 +264,7 @@ export function numberedTable(table, markers, lines) {
   return block("table", box, ids, null, null, {
     cells: matrix,
     ...(bold ? { cell_bold: bold } : {}),
+    table_reasons: tableReasons(box, lines, ids, ids),
     header_rows: [
       matrix[0].map((text, column) => ({
         column,
