@@ -7,6 +7,7 @@ import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
+import { singleRegion } from "./spatial.js";
 import { chartObject, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
@@ -17,7 +18,7 @@ import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
-import { installWhiskers } from "./whiskers.js";
+import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSuko } from "./suko-tutor.js";
@@ -750,9 +751,12 @@ function humanSummary(chosen, hints) {
   box.append(raw);
   return box;
 }
-// Paper | Native: native draws complete charts and flow graphs from their
-// native objects (schema/native-formats.md §8.3). A partial chart shows the
-// paper picture only, so students never see read marks doubled over it.
+// Paper | Native (schema/native-formats.md §8.3), offered on every question
+// with a table or figure. Paper is the printed look: figure pictures, and
+// tables as their printed region. Native draws complete charts and flow graphs
+// from their native objects and rebuilds tables; any other figure keeps its
+// picture with a "Not read yet" note. A partial chart shows the paper picture
+// only, so students never see read marks doubled over it.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
@@ -823,15 +827,52 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
   return true;
 }
-const nativeFigure = block => completeChart(block) || flowGraphObject(block);
-function hasNativeChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(nativeFigure) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(nativeFigure)) ||
-    hasNativeChart(part.parts));
+const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) ||
+  ["figure", "graph", "table"].includes(block.kind));
+function hasPaperAndNative(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(hasViews) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(hasViews)) ||
+    hasPaperAndNative(part.parts));
+}
+function appendTable(block, parent) {
+  const wrap = element("div", "", "table-scroll question-table");
+  wrap.append(nativeTable(block.table));
+  parent.append(wrap);
+  return wrap;
+}
+// A table in Paper: its printed region, drawn from the page of the original
+// (page-picture.js). The rebuilt table stands in when that cannot be drawn.
+function appendPaperTable(block, parent, sequence) {
+  const region = singleRegion(block), bank = saved;
+  const source = region && documents.find(doc => doc.id === region.document);
+  if (!source?.path || !bank?.files) return false;
+  const figure = element("figure", "", "paper-table");
+  figure.append(element("figcaption", "Loading table…", "muted"));
+  parent.append(figure);
+  const width = (region.box[2] - region.box[0]) * 4 / 3;
+  import("./page-picture.js")
+    .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), region.page, region.box))
+    .then(blob => {
+      if (stale(sequence) || !figure.isConnected) return;
+      const url = URL.createObjectURL(blob);
+      imageURLs.push(url);
+      const img = element("img");
+      img.alt = "Table as printed. Choose Native to read it as text.";
+      img.style.cssText = `display:block;width:100%;max-width:${width}px;height:auto`;
+      img.src = url;
+      figure.replaceChildren(img);
+    })
+    .catch(() => { if (!stale(sequence) && figure.isConnected) figure.replaceWith(appendTable(block, element("div"))); });
+  return true;
+}
+function notReadYet() {
+  const note = element("p", "Not read yet", "native-pending");
+  note.title = "Peep has not read this figure into a native drawing yet, so the printed picture is shown.";
+  return note;
 }
 function renderViewSwitch(detail) {
   const bar = $("question-view");
-  bar.hidden = !hasNativeChart(detail.parts);
+  bar.hidden = !hasPaperAndNative(detail.parts);
   bar.replaceChildren(...[["paper", "Paper"], ["native", "Native"]].map(([value, name]) => {
     const choice = button(name, () => {
       nativeView = value;
@@ -886,7 +927,11 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (context.hidden.has(block.id)) continue;
     if (nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
-    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) continue;
+    const pending = nativeView === "native" && !block.table;
+    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
+      if (pending) parent.append(notReadYet());
+      continue;
+    }
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
       while (index + 1 < blocks.length) {
@@ -902,12 +947,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
       appendBlockRuns(paragraph, block, {inline:block.kind !== 'equation'});
       parent.append(paragraph);
     }
-    if (block.table) {
-      const table = nativeTable(block.table);
-      const wrap = element("div", "", "table-scroll question-table");
-      wrap.append(table);
-      parent.append(wrap);
-    }
+    if (block.table && (nativeView === "native" || !appendPaperTable(block, parent, sequence))) appendTable(block, parent);
     if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
       const figure = element("figure");
       const fallback = element("figcaption", "Loading figure…");
@@ -922,6 +962,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
         img.src = url;
         figure.replaceChildren(img);
       }).catch(() => { fallback.textContent = "Figure unavailable. See the original PDF."; });
+      if (pending) parent.append(notReadYet());
     } else if (!block.runs.length && !block.table && ["figure", "graph", "table", "matching", "equation"].includes(block.kind)) {
       parent.append(element("p", "See the original PDF for this item.", "muted"));
     }
@@ -1088,6 +1129,27 @@ $("question-copy-llm").addEventListener("click", async () => {
     control.title = error.message;
   }
   setTimeout(() => { control.textContent = "Copy for LLM"; }, 1500);
+});
+// Re-extract this paper: queued as the next document in the shared
+// one-at-a-time slot (between import documents, never interrupting one),
+// through maintenance's guarded activation, so its holds for review and the
+// pinned visible revision apply. Activity shows its progress and result.
+$("question-reextract").addEventListener("click", () => {
+  const control = $("question-reextract");
+  const source = documents.find(doc => doc.kind === "question_paper" && doc.sha256 === questionDetail?.question.original);
+  if (!source) return;
+  let label = "Queued: see Activity", message = "";
+  if (currentRun(source)) {
+    label = "Already up to date";
+    message = "This paper was last extracted by the current version of Peep.";
+  } else if ((message = whiskers.request(source))) label = "Not queued";
+  control.textContent = label;
+  control.title = message || "Re-extraction is queued. Activity shows its progress.";
+  if (!message) {
+    $("question-more-menu").hidePopover();
+    setActivity(true);
+  }
+  setTimeout(() => { control.textContent = "Re-extract this paper"; }, 2500);
 });
 // The question as shown, as portable HTML: blob-backed figures become data
 // URLs so the paste does not depend on this tab; MathML keeps its TeX.
@@ -1318,6 +1380,8 @@ async function renderPreview(question) {
   $("question-versions").hidden = true;
   $("question-view").hidden = true;
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
+  $("question-reextract").hidden = !(saved?.dbHandle &&
+    documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
   try {
     const bank = saved;
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
@@ -1632,8 +1696,13 @@ const explorer = createQuestionExplorer({ preview, clearPreview, showResults: ()
 } });
 installLlmSettings();
 installSyllabusDialog(() => saved);
+// Maintenance yields to imports, but takes one turn after every few imported documents.
+const MAINTENANCE_TURN = 5;
+let maintenanceTurnAt = 0;
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
+  turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
+    take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
     revision: questionDetail.question.revision } : null,
 });

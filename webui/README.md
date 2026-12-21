@@ -150,8 +150,13 @@ STIX2 maths font beside serif text and its Fira maths font beside sans-serif tex
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
 
-When a question has a complete chart or flow graph, **Paper | Native** chooses
-between the paper's picture and a drawing from its native object. In Native, a
+When a question has a table or a figure, **Paper | Native** chooses how they
+look. Paper (the default) is the printed look: figure pictures, and each table as
+its printed region drawn from the original's page by PDF.js (`page-picture.js`;
+the rebuilt table stands in if the page cannot be drawn). Native rebuilds tables
+and draws complete charts and flow graphs from their native objects; any other
+figure, including a partial chart, keeps its picture with a muted "Not read yet"
+note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
 (`native/sheets.css`). Sheets change presentation only, never values, scale or
 positions. Both choices are remembered in this browser.
@@ -160,8 +165,11 @@ When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.
 Each alternative is tinted more strongly the newer it is than the reading
-shown. The Paper | Native switch, shown for a question with a native chart, sits beside it. The More (⋯) menu after them holds
-**Copy for LLM**, **Copy HTML** and the font choice. **Copy for LLM** copies the shown reading as structured data:
+shown. The Paper | Native switch, shown for a question with a table or figure, sits beside it. The More (⋯) menu after them holds
+**Copy for LLM**, **Copy HTML**, **Re-extract this paper** (writable libraries)
+and the font choice. **Re-extract this paper** says so when the paper's latest run is
+already current; otherwise it queues the paper as an explicit request in Activity
+(below), under maintenance's holds. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
 - notation in its native format;
 - tables and answer spaces;
@@ -409,7 +417,8 @@ current document before it is saved. The badge counts imports and requests, not
 automatic updates, and shows **!** when only failures remain.
 Saving finishes before the requested document starts. Closing the tab
 stops browser work. Explicit requests can run between import documents.
-Foreground imports take priority over automatic maintenance.
+Foreground imports take priority over automatic maintenance, which still takes
+one turn between import documents after every five imported documents.
 Replacements rejected by an older publisher can retry once after a publisher
 activation fix; other unchanged failures remain stopped.
 

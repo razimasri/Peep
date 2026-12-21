@@ -83,6 +83,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let restored = 0;
   let lastCheckPaint = 0;
   let batchSize = 0, done = 0, failed = 0, skipped = 0, started = 0;
+  // Documents finished since the page opened, across batches.
+  let finished = 0;
   let warning = "";
   const cacheWarning = () => { warning = "This browser cannot remember checked files, so each visit rechecks the folder."; };
   async function checkpoint(items, removed = []) {
@@ -1137,6 +1139,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       skipping = false;
       if (job.state !== "active") {
         done++;
+        finished++;
         if (["failed", "unknown"].includes(job.state)) failed++;
         if (job.state === "held") { skipped++; if (!job.waiting) needsReview++; }
         if (job.state === "partial") needsReview++;
@@ -1335,6 +1338,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // Any import work, including background checks and ready papers waiting
     // between batches; maintenance yields to it.
     hasWork: () => Boolean(working) || checking || streaming || (!paused && review.some(item => item.include)),
+    documentsFinished: () => finished,
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       scheduleCheck(0);
