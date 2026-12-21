@@ -170,7 +170,8 @@ shown. The Paper | Native switch, shown for a question with a native chart, sits
 - a list of figures that exist only as pictures.
 
 **Copy HTML** copies the question's HTML markup as plain text: styles inlined,
-figures and formula SVGs embedded. It does not put rendered rich text or an
+figures and formula SVGs embedded. It opens with the question title, paper,
+syllabus, source file and page, question ID, revision and review state. It does not put rendered rich text or an
 `innerText` fallback on the clipboard.
 
 See [native formats](../schema/native-formats.md).

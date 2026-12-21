@@ -1163,7 +1163,17 @@ $("question-copy-html").addEventListener("click", async () => {
       details.open = true;
       sectionCopy.push(details);
     }
-    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...sectionCopy, ...copy.childNodes);
+    // Where the question comes from, so a pasted copy can be traced to its paper and reading.
+    const { question, detail, chosen } = questionDetail;
+    const original = documents.find(source => source.sha256 === question.original);
+    const provenance = [
+      question.entries[0]?.title,
+      original && `Source: ${original.name}${detail.page ? `, page ${detail.page}` : ""}`,
+      `Question ID: ${question.key.replace(/^saved:/, "")}`,
+      question.revision != null && `Revision: ${chosen?.revision ?? question.revision}${chosen?.kind ? ` (${chosen.kind})` : ""}`,
+      question.reviewState && `Review: ${question.reviewState}`,
+    ].filter(Boolean).map(line => element("p", line));
+    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...provenance, ...sectionCopy, ...copy.childNodes);
     const html = wrapper.outerHTML;
     // Copy HTML copies the markup itself, never a rendered rich-text copy or an
     // innerText fallback: every paste target receives the HTML source.

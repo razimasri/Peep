@@ -1689,3 +1689,24 @@ Only explicit human review approves a snapshot.
   words read correctly and word precision against the reference rose from 98.7% to
   99.5%; the trial entry was not kept.
 - **Not verified:** other Arabic papers; Hebrew.
+
+### A full-size glyph set below its line joined the line
+
+- **Status:** fixed (page_text 8 → 9)
+- **Category and first failing stage:** figure labels; page_text
+- **Source:** Cambridge 0654_m25_qp_22 Q26, rows A and B: the repeat-unit "n" below
+  the bracket's "H" read as one label "H n", drawn at the H with the n over the
+  bracket. Rows C and D, where MuPDF already split the lines, were right.
+- **Cause:** MuPDF gave the H and the n, which sits 0.46 em lower at the same size,
+  one span on one line, with a trailing space span in another font.
+  `splitOffsetDigits` split such a step only for two adjacent digits stepping
+  0.55 em or more.
+- **General rule:** one inked span (whitespace-only spans aside) whose glyphs step
+  0.4 em or more off their baseline, left to right without overlap, is separate
+  printed lines. Superscript rise (about a third of an em) stays on its line.
+- **Change:** `splitOffsetDigits` in `typography.js`.
+- **Scope checked:** 0654_m25_qp_22: only "H n" ×2 became "H" + "n".
+  0654_m25_qp_42: a graph origin "0 0" printed corner to corner became two "0"
+  labels at their own positions; nothing else changed.
+- **Not verified:** other syllabi, and same-size scripts raised or lowered by 0.4 em
+  or more.
