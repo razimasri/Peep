@@ -129,6 +129,18 @@ function scale(axis, positions) {
     resolution = [1, 2, 5].some((m) => Math.abs(tenth / power - m) < 1e-6) ? tenth : power;
   return { at: (pos) => v0 + ((pos - p0) * (v1 - v0)) / (p1 - p0), resolution };
 }
+// Category position at a page position along a categorical axis (chart_series
+// 9): 0 at the first category's printed centre, 1 at the next, straight
+// between neighbours and extrapolated by the end step; two decimals.
+function categoryScale(positions) {
+  const n = positions?.length ?? 0, dir = n >= 2 ? Math.sign(positions[n - 1] - positions[0]) : 0;
+  if (!dir) return null;
+  return (pos) => {
+    let i = 0;
+    while (i < n - 2 && (pos - positions[i + 1]) * dir > 0) i++;
+    return round(i + (pos - positions[i]) / (positions[i + 1] - positions[i]), 2);
+  };
+}
 function snap(value, { resolution, log }) {
   if (log) return Number(value.toPrecision(3));
   const places = Math.max(0, Math.ceil(-Math.log10(resolution) - 1e-9));
@@ -217,7 +229,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // A bar chart reads one numeric axis; its categories are named, not scaled.
   const categorical = value.axes.find((a) => a.scale === "categorical");
   if (categorical ? !(categorical.orientation === "x" ? sy : sx) : !sx || (!line && !sy)) return null;
-  const toData = ([x, y]) => [snap(sx.at(x), sx), snap(sy.at(y), sy)];
+  // On a categorical axis a line's points take category positions there.
+  const across = categorical && categoryScale(layout.axes[categorical.key]?.categories);
+  const toData = ([x, y]) => categorical?.orientation === "x" ? [across(x), snap(sy.at(y), sy)]
+    : categorical ? [snap(sx.at(x), sx), across(y)] : [snap(sx.at(x), sx), snap(sy.at(y), sy)];
   const inside = ([x, y], pad = 1.5) => x0 - pad <= x && x <= x1 + pad && y0 - pad <= y && y <= y1 + pad;
   const overlaps = (b) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   const used = new Set([...chart.paints, ...excluded]);
@@ -438,8 +453,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         continue;
       }
     }
-    // A bar chart's values are its bars: other strokes stay unread.
-    if (!categorical) lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
+    lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
   else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
@@ -457,6 +471,19 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         join.curved ||= line.curved;
       } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length });
     }
+  // Over a categorical axis (chart_series 9) a line or curve counts only when
+  // it reaches across two or more category centres and is not level: bar
+  // outlines, stacked-bar rules, error bars, key samples and gridline pieces
+  // stay unread.
+  if (categorical) {
+    const k = categorical.orientation === "x" ? 0 : 1, centres = layout.axes[categorical.key]?.categories ?? [];
+    const kept = chains.filter(({ points }) => {
+      const along = points.map((p) => p[k]), value = points.map((p) => p[1 - k]);
+      const [lo, hi] = [Math.min(...along), Math.max(...along)];
+      return across && centres.filter((c) => lo - 0.5 <= c && c <= hi + 0.5).length >= 2 && Math.max(...value) - Math.min(...value) > 1;
+    });
+    chains.splice(0, chains.length, ...kept);
+  }
   const readable = chains.length <= MAX_LINES;
 
   // 4. Series: one per marker style with enough markers, one per line.
@@ -545,7 +572,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (curve && points.length > 120) points = points.filter((_, i) => i % Math.ceil(points.length / 120) === 0 || i === points.length - 1);
       const data = points.map(toData).filter((p, i, list) => !i || p[0] !== list[i - 1][0] || p[1] !== list[i - 1][1]);
       if (data.length < 2) continue;
-      lineKeys.push([add({ kind: curve ? "curve" : "line", points: data }, boxOf(chain.points), chain.width, null, chain.paths), chain]);
+      lineKeys.push([add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths), chain]);
     }
 
   // 5. Where two or more lines are drawn, a label set at the end of exactly

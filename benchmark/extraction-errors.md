@@ -1893,6 +1893,56 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** stored rows (caption links checked by replaying
   `captionTargets` on CLI output); the web view.
 
+### Curve over bars on a categorical axis unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart series (`chartSeries` in
+  `chart-series.js`); Native chart rendering
+- **Source:** IB Biology M25 Paper 1B TZ1 SL Q2 (p5), follow-up to "Bar chart
+  with slanted class-interval categories unread"
+- **Symptom:** the fitted normal curve drawn over the seven bars stayed
+  `unread_marks`; the chart was partial.
+- **Expected:** the curve as a series, rising to a peak near the third
+  category (22.0–22.9) and falling.
+- **Cause:** on a chart with a categorical axis every stroke but the bars was
+  left unread: there was no coordinate for a point between categories.
+- **General rule:** a line or curve over a categorical axis (an open, undashed
+  stroke inside the plot that is no leader, bar outline or gridline, read by
+  the ordinary line rules) is a series when it reaches across two or more
+  category centres and is not level (moves more than 1 pt along the value
+  axis). Its points store a category position on that axis (0 = the first
+  category's printed centre, 1 the next, straight between centres and
+  extrapolated by the end step) and the value on the other; the series names
+  the axis in `category_axis`. Native maps positions back to the printed
+  centres.
+- **Result:** SL Q2 is a complete bar chart: bars 3, 5, 6, 3, 2, 1, 1 as before
+  and curve `s2` from (−0.75, 0.8) up to 5.2 at 2.35 and down to (7.24, 0).
+- **Must not change:** bar reading (bars are read first, as before);
+  gridlines painted over bars (`layout.grid.over_bars`: 0580_w23_qp_31 Q3(a),
+  0580_s25_qp_33 Q12, 0580_m25_qp_22 Q11; recorded by the axes, never line
+  candidates), stacked-bar rules (0580_m25_qp_22 Q11; read with their bars,
+  and one bar wide), hatched divided bars (0460_s25_qp_11
+  p2: hatch strokes span no two centres, chart unchanged, still partial);
+  markers on a categorical chart stay unread.
+- **Scope checked:** `several boards`: CLI `reconstruct` against main 8765c90
+  on 57 papers: the 25-paper chart set (0580 m22 22, m24 42, s21 43, s23 41,
+  s25 33, s25 43, w23 31/32/33/41, w24 42, w25 11, w25 42, m24 32, m25 22;
+  0625 s22 43, s25 42, w19 41; 0654 s23 41/42/43, m24 42, w23 42, s18 41,
+  w18 42), all 25 local IB 2025 question papers, and 7 Cambridge geography
+  papers with climate-graph wording (0460 m23 22, s22 13, s23 21, s25 11,
+  s25 42, w22 21, w24 11; 0460_w25_qp_21 fails on main and was skipped). Only
+  SL TZ1 Q2 changed. No climate graph in them gave a chart with a
+  categorical axis (why was not traced), so word categories under a line are
+  untested.
+- **Change:** `categoryScale`, category positions in `toData`, the chain guard
+  and `category_axis` in `chartSeries` (`chart-series.js`); `categoryPlacer`
+  in `renderChart` (`webui/native/chart.js`); chart_series 8 → 9, mcq_chart
+  13 → 14.
+- **Not verified:** the Native view in a browser (the SVG was built in Node
+  with a stub DOM: the polyline spans x 177.6–502.7 pt, y top 358.3 pt, against
+  the printed curve's box 177.6–502.7, 359.0; peak between the third and fourth
+  centres); stored rows; horizontal bar charts with a line; a second value axis.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

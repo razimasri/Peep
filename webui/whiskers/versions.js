@@ -85,7 +85,8 @@ export const components = Object.freeze({
   // cut at an axis they start just beyond); a sketch's axes may be named by
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
-  mcq_chart: { version: 13, dependencies: ["mcq_layout"] },
+  // v14: chart_series 9 (lines over a categorical axis in category positions).
+  mcq_chart: { version: 14, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -114,7 +115,10 @@ export const components = Object.freeze({
   // tops of upright unstacked bars.
   // v8: a line starting or ending just beyond an axis (up to two of its widths)
   // is cut where it crosses the axis.
-  chart_series: { version: 8, dependencies: ["written_chart"] },
+  // v9: a line or curve over a categorical axis that reaches across two or
+  // more category centres and is not level is read, its points in category
+  // positions there (`category_axis`).
+  chart_series: { version: 9, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

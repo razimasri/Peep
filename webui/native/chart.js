@@ -140,6 +140,18 @@ function placer(axis, positions) {
   return v1 !== v0 ? v => p0 + (v - v0) * (p1 - p0) / (v1 - v0) : null;
 }
 
+// Page position of a category position (0 at the first category's printed
+// centre, 1 at the next; straight between neighbours, extrapolated by the end
+// step), for lines over a categorical axis.
+function categoryPlacer(positions) {
+  const n = positions?.length ?? 0;
+  if (n < 2 || !finite(positions)) return null;
+  return v => {
+    const i = Math.max(0, Math.min(n - 2, Math.floor(v)));
+    return positions[i] + (v - i) * (positions[i + 1] - positions[i]);
+  };
+}
+
 // Bars are opaque in their printed paint (#rrggbb), an unpainted bar in the
 // sheet's paper colour, so gridlines stop at a bar as on the paper; outlined
 // only when printed so.
@@ -385,10 +397,12 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   const xAxis = axisOf("x"), yAxis = axisOf("y");
   const xLine = layout.axes?.[xAxis?.key]?.line, yLine = layout.axes?.[yAxis?.key]?.line;
   if (!xAxis || !yAxis || !xLine?.every(point) || !yLine?.every(point)) return null;
-  // A sketch's series are axis fractions; any other chart's are read through its ticks.
+  // A sketch's series are axis fractions; any other chart's are read through its
+  // ticks, or its printed category centres on a categorical axis.
   const sketch = value.kind === "sketch";
   const [px, py] = sketch ? sketchPlacers(xLine, yLine)
-    : [placer(xAxis, layout.axes[xAxis.key]?.ticks), placer(yAxis, layout.axes[yAxis.key]?.ticks)];
+    : [xAxis, yAxis].map(axis => axis.scale === "categorical" ? categoryPlacer(layout.axes[axis.key]?.categories)
+      : placer(axis, layout.axes[axis.key]?.ticks));
   if (sketch && !px) return null;
   const [x0, y0, x1, y1] = layout.plot;
   // An axis symbol printed past the arrow ("x", "p"); older runs kept the
