@@ -2004,7 +2004,11 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   Flow graphs are unchanged. Manager's reading (to confirm with the owner):
   a partial chart with no plotted mark read keeps its picture with "Not read
   yet", since bare axes would make every option of a "which graph" question
-  look alike.
+  look alike. Owner, 2026-12-21: read bars count as plotted marks, so a bar
+  chart with its bars read is drawn under the banner; and a partial table is
+  rebuilt as now under the same banner, print warning and Ctrl+P prompt.
+  Every partial table carries it, with or without recorded reasons
+  (`unrepresented`): a table no check confirmed may not match the paper.
 
 ## 13. Risks
 

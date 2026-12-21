@@ -109,9 +109,10 @@ export function drawableChart(object) {
       Array.isArray(s.points) && s.points.length > 1 && s.points.every(point));
 }
 
-// A partial chart with no plotted mark read would show bare axes, alike for
-// every option of a "which graph" question: Native keeps its picture instead.
-export const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length);
+// A partial chart with no plotted mark read (no point, no bar) would show
+// bare axes, alike for every option of a "which graph" question: Native keeps
+// its picture instead.
+export const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length || series.bars?.length);
 
 function svgElement(name, attributes = {}, parent) {
   const node = document.createElementNS(NS, name);

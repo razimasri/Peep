@@ -788,11 +788,11 @@ applyNativeSheet();
 // Native objects read the sheet when drawn. These redraw the preview's in
 // place when it changes, so selection, filters and scroll stay.
 let nativeRedraws = [];
-// The warning over a partial chart's drawing (D10). Dismissing hides it on
-// screen for this chart only; it still prints (desk.css).
-function partialChartWarning() {
+// The warning over a partial chart's drawing or table (D10). Dismissing hides
+// it on screen for this figure only; it still prints (desk.css).
+function partialWarning(text) {
   const note = element("div", "", "native-partial-note");
-  note.append(element("span", "Some marks on this graph were not read — compare with Paper view."));
+  note.append(element("span", text));
   const dismiss = button("✕", () => note.classList.add("dismissed"));
   dismiss.setAttribute("aria-label", "Dismiss this warning");
   note.append(dismiss);
@@ -808,7 +808,7 @@ function appendNativeChart(block, parent, blocks) {
   figure.append(svg);
   if (!drawableChart(object)) {
     figure.classList.add("native-partial");
-    figure.prepend(partialChartWarning());
+    figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
   }
   parent.append(figure);
   nativeRedraws.push(() => {
@@ -854,11 +854,20 @@ function hasPaperAndNative(parts) {
     (part.choices ?? []).some(choice => (choice.blocks ?? []).some(hasViews)) ||
     hasPaperAndNative(part.parts));
 }
+// A partial table is drawn under the D10 warning, with or without recorded
+// reasons: no check confirmed it is the whole printed table. Paper view's
+// stand-in table (no page picture to compare with) has none.
+const partialTable = block => (block.native ?? []).some(item => item.format === "table" && item.completeness === "partial");
 function appendTable(block, parent) {
   const wrap = element("div", "", "table-scroll question-table");
   wrap.append(nativeTable(block.table));
-  parent.append(wrap);
-  return wrap;
+  let shown = wrap;
+  if (nativeView === "native" && partialTable(block)) {
+    shown = element("figure", "", "native-partial native-partial-table");
+    shown.append(partialWarning("This table may not match the paper — compare with Paper view."), wrap);
+  }
+  parent.append(shown);
+  return shown;
 }
 // A table in Paper: its printed region, drawn from the page of the original
 // (page-picture.js), sharp at any zoom. The rebuilt table stands in when that
@@ -893,18 +902,23 @@ function setNativeView(value) {
   try { localStorage.setItem(VIEW_KEY, value); } catch {}
   if (questionDetail?.question) void preview(questionDetail.question);
 }
-// Printing partial charts (D10). Peep has no Print action of its own, so
-// Ctrl+P / ⌘P asks first when any shown chart is partial. The browser's own
-// Print menu cannot be held from beforeprint, so each chart's warning also
-// prints, dismissed or not (desk.css, @media print).
+// Printing partial charts and tables (D10). Peep has no Print action of its
+// own, so Ctrl+P / ⌘P asks first when any shown chart or table is partial. The
+// browser's own Print menu cannot be held from beforeprint, so each warning
+// also prints, dismissed or not (desk.css, @media print).
 document.addEventListener("keydown", event => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key?.toLowerCase() !== "p") return;
   const dialog = $("print-partial-dialog");
-  const partial = [...document.querySelectorAll("figure.native-partial")].filter(figure => figure.getClientRects().length).length;
-  if (!partial || dialog.open) return;
+  const shown = [...document.querySelectorAll("figure.native-partial")].filter(figure => figure.getClientRects().length);
+  const tables = shown.filter(figure => figure.classList.contains("native-partial-table")).length, graphs = shown.length - tables;
+  if (!shown.length || dialog.open) return;
   event.preventDefault();
-  $("print-partial-text").textContent = (partial === 1 ? "1 graph on this page is" : `${partial} graphs on this page are`) +
-    " incomplete in Native view: some marks were not read. Each prints with a warning. Paper view prints the graphs as on the paper.";
+  const count = (n, noun) => n ? `${n} ${noun}${n === 1 ? "" : "s"}` : "";
+  const items = [count(graphs, "graph"), count(tables, "table")].filter(Boolean).join(" and ");
+  const noun = !tables ? "graphs" : !graphs ? "tables" : "figures";
+  $("print-partial-title").textContent = `Print incomplete ${noun}?`;
+  $("print-partial-text").textContent = `${items} on this page ${shown.length === 1 ? "is" : "are"}` +
+    ` incomplete in Native view: some ${tables ? "parts" : "marks"} were not read. Each prints with a warning. Paper view prints the ${noun} as on the paper.`;
   dialog.showModal();
 });
 $("print-partial-anyway").onclick = () => { $("print-partial-dialog").close(); window.print(); };
