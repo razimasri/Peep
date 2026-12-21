@@ -498,9 +498,11 @@ CREATE INDEX question_flag_question ON question_flag(question_id, resolved_at);
 -- Native beside Paper: its graphs, tables and figures were read correctly. The
 -- positive counterpart of question_flag, for a proof bank of fully read
 -- figures: node tools/whiskers.mjs coverage BANK. revision_id is the revision
--- shown (no reference: old revisions are pruned); a check on an older revision
--- than the active one says the question needs checking again. A check stands
--- until withdrawn_at is set.
+-- shown (no reference: checks made before revisions were kept may name a pruned
+-- one). The checked revision is kept while the check stands: re-extraction
+-- moves the check to a new revision that shows the same and leaves it on the
+-- kept one when the reading changed, so the question needs checking again. A
+-- check stands until withdrawn_at is set.
 CREATE TABLE question_check (
     id INTEGER PRIMARY KEY,
     question_id INTEGER NOT NULL REFERENCES question(id),
