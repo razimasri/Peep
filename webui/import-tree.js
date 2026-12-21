@@ -39,7 +39,9 @@ const countText = (counts) => stateOrder.filter((state) => counts[state])
 // container: a <ul>. expanded: a Set of folder paths kept by the caller.
 // prioritise(path) is offered on folders with files still queued.
 export function renderImportTree(container, root, { expanded, prioritised = [], prioritise, fileActions = () => [] }) {
-  const focusPath = container.contains(document.activeElement) ? document.activeElement.closest("[data-path]")?.dataset.path : null;
+  const focused = container.contains(document.activeElement) ? document.activeElement : null;
+  const focusPath = focused?.closest("[data-path]")?.dataset.path;
+  const focusLabel = focused?.getAttribute("aria-label");
   const rows = [];
   function folderRow(folder, depth) {
     const open = expanded.has(folder.path);
@@ -91,5 +93,10 @@ export function renderImportTree(container, root, { expanded, prioritised = [], 
   }
   folderRow(root, 0);
   container.replaceChildren(...rows);
-  if (focusPath) container.querySelector(`[data-path="${CSS.escape(focusPath)}"] button`)?.focus({ preventScroll: true });
+  // Keep focus on the same control across a rebuild, else on its row.
+  if (focusPath) {
+    const row = container.querySelector(`[data-path="${CSS.escape(focusPath)}"]`);
+    const same = [...row?.querySelectorAll("button") ?? []].find((control) => focusLabel && control.getAttribute("aria-label") === focusLabel);
+    (same ?? row?.querySelector("button:not(:disabled)"))?.focus({ preventScroll: true });
+  }
 }
