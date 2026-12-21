@@ -574,3 +574,32 @@ prints a part of two points of two marks as "[2+2]", on the paper and in the sch
 read the sum. Geography P2 TZ1 M25: paper and scheme agree on every part (1(b), 1(c), 2(b),
 2(c), 3(b), 3(c) gave no mark, and the scheme read 2(b) as 1). This was the unchecked
 Geography pairing: the booklet and scheme share their paper key and labels.
+
+## Session 13: 21 December 2026, language subjects
+
+Studies in language and literature and Language acquisition print their covers in English,
+French and Spanish (`ib_metadata` 7 → 8). The English heading is read as the usual name,
+level and paper lines:
+- Question papers: one line, "English B – Higher level – Paper 1" (or "… – Paper 2 –
+  Listening comprehension", a question paper).
+- Markschemes: "Marking notes" (French B: "Marking notes Zone 1") or "Markscheme", a date
+  "May / Mai / Mayo de 2025", the name ("English A: literature" above its two translations,
+  or "English / Anglais / Inglés B", read as "English B"), then the level, alone with
+  "Paper / Épreuve / Prueba 1" below, or with the paper on one line (Spanish ab initio).
+- Chinese B listening prints the variety: "Chinese B (Cantonese)" on the paper,
+  "Cantonese / Cantonais / Cantonés" below the scheme's name. It is part of the subject, so
+  the Cantonese and Mandarin papers stay apart (`CHINESEBCANTONESE`, `CHINESEBMANDARIN`).
+- A language subject's own papers carry its language as a filename suffix
+  ("Spanish_ab_initio_…_Spanish", all French B and Spanish B files); they are not
+  translations. Latin's "_Spanish" files still are, and stay out.
+- The English A Language and literature P1 TZ2 scheme prints "Eng A"; a shortened first
+  word is spelt out from the filename, so it pairs with its paper.
+
+Sampled (M25): one paper and one scheme of every Language acquisition subject (70 files) and
+all 16 English-language-named Language A schemes verify; Latin, Classical Greek, Akan A,
+Literature and performance verify. Papers route to `ib/written` and read their questions.
+**Fix** (`ib_written_layout` 9 → 10): "Each question is allocated [1 mark] unless otherwise
+stated." is read like "is worth"; English B listening HL now totals its printed 25. The
+essay papers of these subjects print only the paper's maximum and have no marks yet. Their
+markschemes have no reader yet. Biology, Maths, Physics, Economics and Digital society
+samples are unchanged.

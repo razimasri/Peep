@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 7;
+export const IB_IDENTIFICATION_REVISION = 8;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -92,7 +92,7 @@ export function hasIbEvidence(text) {
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*Markscheme\s*$/m.test(text) &&
+    (/^\s*(?:Markscheme|Marking notes(?: Zone \d)?)\s*$/m.test(text) &&
       new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
   );
 }
@@ -124,7 +124,35 @@ export function parseIbFileName(filename) {
     paper: component(fileLevels[level], paper),
     timezone: zone(tz),
     language,
+    subject_name: subject.replace(/_+/g, " "),
   });
+}
+
+// Language subjects print their covers in English, French and Spanish. The
+// English heading is put first as the usual lines: name, level, "Paper n".
+//  - Question papers: "English B – Higher level – Paper 1" on one line.
+//  - Markschemes: a date "May / Mai / Mayo de 2025", then the name ("English A:
+//    literature" above its translations, or "English / Anglais / Inglés B"), then
+//    the level, alone with "Paper / Épreuve / Prueba 1" below, or as "Standard
+//    level – Paper 2 – Listening comprehension" (Spanish ab initio M25).
+const levelWords = "(?:Higher|Standard)(?: level)?(?: and standard level)?";
+const levelAndPaper = new RegExp("^(" + levelWords + ")(?: – (Paper \\d[AB]?(?: – .+)?))?$", "i");
+function trilingualHeading(lines) {
+  const one = new RegExp("^(.+?) – (" + levelWords + ") – (Paper \\d[AB]?(?: – .+)?)$", "i");
+  const heading = lines.map((line) => one.exec(line)).find(Boolean);
+  if (heading) return heading.slice(1, 4);
+  const date = lines.findIndex((line) => /^(?:April|May|October|November) \/ /.test(line));
+  // Language A names have their two translations between name and level.
+  const at = date < 0 ? -1 : lines.findIndex((line, index) => index > date + 1 && index <= date + 4 && levelAndPaper.test(line));
+  if (at < 0) return null;
+  const level = levelAndPaper.exec(lines[at]);
+  // A variety below the name, "Cantonese / Cantonais / Cantonés", is part of the
+  // subject, as question papers print it: "Chinese B (Cantonese)".
+  const variety = lines.slice(date + 2, at).map((line) => /^(\S+) \/ \S+ \/ \S+$/.exec(line)).find(Boolean);
+  const name = lines[date + 1].replace(/^(.+?) \/ .+ \/ \S+(.*)$/, "$1$2") + (variety ? " (" + variety[1] + ")" : "");
+  const paper = level[2] ?? lines.slice(at + 1).map((line) =>
+    /^Paper \/ \S+ \/ \S+ (\d[AB]?)$/.exec(line)).find(Boolean)?.[1];
+  return paper ? [name, level[1], /^Paper/.test(paper) ? paper : "Paper " + paper] : null;
 }
 
 export function parseIbCover(text) {
@@ -134,6 +162,8 @@ export function parseIbCover(text) {
     .filter(Boolean);
   const flat = lines.join(" ");
   const result = metadata({});
+  const heading = trilingualHeading(lines);
+  if (heading) lines.unshift(...heading);
   const at = lines.findIndex((line) => levels[line.toLowerCase()]);
   if (at >= 0) {
     const level = levels[lines[at].toLowerCase()];
@@ -165,12 +195,13 @@ export function parseIbCover(text) {
       result.booklet = paper[2]?.toLowerCase() ?? null;
     }
   }
-  const markscheme = lines.some((line) => line === "Markscheme");
+  // French B M25: "Marking notes Zone 1".
+  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/.test(line));
   result.type = markscheme
     ? "ms"
     : result.booklet && /resource booklet|text booklet/.test(result.booklet)
       ? "resource"
-      : result.paper && !result.booklet
+      : result.paper && (!result.booklet || result.booklet === "listening comprehension")
         ? "qp"
         : null;
   // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");
@@ -178,7 +209,7 @@ export function parseIbCover(text) {
   const digits = flat.replace(/(\d) (?=\d)/g, "$1");
   const date = digits.match(
     /\b(?:\d{1,2} )?(April|May|October|November)(?: ?\/ ?| )(20\d{2})\b/,
-  );
+  ) ?? digits.match(/\b(April|May|October|November)(?: \/ [^\/\d]+?)+ ?\/? ?(20\d{2})\b/);
   if (date) {
     result.session = months[date[1].toLowerCase()];
     result.year = date[2].slice(-2);
@@ -239,10 +270,18 @@ export function identifyIbDocument(filename, text) {
     issues.push("Printed document number disagrees with the document type.");
   if (printed.reference_claims && printed.reference_claims.language !== "ENG")
     issues.push("Only English IB documents are supported yet.");
+  // A cover may shorten the language, "Eng A: language and literature" (English
+  // A P1 TZ2 M25 markscheme); the filename spells it out.
+  const [short] = printed.subject_name?.split(" ") ?? [], [full] = claims?.subject_name.split(" ") ?? [];
+  if (short && full && full.length > short.length && full.toLowerCase().startsWith(short.toLowerCase())) {
+    printed.subject_name = full + printed.subject_name.slice(short.length);
+    printed.syllabus = [subjectCode(printed.subject_name)];
+  }
   // Question papers never print the time zone; the filename is the only claim.
   let variantEvidence = printed.timezone ? "printed" : null;
   if (claims) {
-    if (claims.language !== "English")
+    // A language subject's own papers carry its language ("Spanish_ab_initio_…_Spanish").
+    if (claims.language !== "English" && !printed.subject_name?.startsWith(claims.language + " "))
       issues.push("Only English IB documents are supported yet.");
     // A 2025 Paper 1B markscheme cover prints only "Paper 1": the filename's
     // 1A or 1B is the more specific claim.
