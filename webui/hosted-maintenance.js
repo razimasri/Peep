@@ -1,0 +1,89 @@
+// Hosted only. Speculate on the PDF, never on database pages. The scheduler
+// still chooses exactly one job from the live plan under the document lock.
+import { ExtractionClient } from "./extraction-client.js";
+import { prepareSchemeAhead } from "./library-storage.js";
+
+export function maintenancePool(width, onSaved) {
+  const clients = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
+  const ahead = new Map();
+  let current;
+
+  function discard(slot) {
+    ahead.delete(slot.candidate.document_id);
+    slot.client.cancel();
+  }
+
+  function releaseIdle() {
+    for (const slot of ahead.values()) discard(slot);
+    for (const client of clients) if (client !== current?.client && client.worker) client.cancel();
+  }
+
+  function reserve(candidate) {
+    const used = new Set([...ahead.values()].map(slot => slot.client));
+    const client = clients.find(client => client !== current?.client && !used.has(client));
+    return { client, candidate, generation: client.generation, warm: Boolean(client.worker) };
+  }
+
+  async function prepare(bank, slot, glyphs) {
+    const { candidate, client, generation } = slot;
+    const started = performance.now();
+    try {
+      const file = await bank.files.repositoryFile(candidate.path);
+      if (!file || file.size !== candidate.size || bank.closed || generation !== client.generation) return;
+      if (candidate.kind === "mark_scheme") {
+        await prepareSchemeAhead(file, slot);
+      } else {
+        const assignments = await glyphs;
+        if (!assignments || generation !== client.generation) return;
+        await client.preExtractRevision(file, candidate.name, candidate.options, assignments);
+      }
+      slot.prepared = generation === client.generation;
+    } catch {
+      // Speculation isn't an attempt. Retry once on the verified original
+      // when the scheduler actually selects this document.
+      if (generation === client.generation) client.cancel();
+    } finally {
+      slot.prepMs = Math.round(performance.now() - started);
+    }
+  }
+
+  function take(bank, candidate, upcoming) {
+    const wanted = new Map([candidate, ...upcoming].map(item => [item.document_id, item]));
+    for (const slot of ahead.values()) {
+      const old = slot.candidate, next = wanted.get(old.document_id);
+      if (!next || next.signature !== old.signature || next.name !== old.name || next.path !== old.path)
+        discard(slot);
+    }
+    current = ahead.get(candidate.document_id) ?? reserve(candidate);
+    ahead.delete(candidate.document_id);
+    let glyphs;
+    for (const item of upcoming) {
+      if (ahead.has(item.document_id)) continue;
+      if (item.kind === "question_paper") glyphs ??= bank.glyphAssignments().catch(() => null);
+      const slot = reserve(item);
+      ahead.set(item.document_id, slot);
+      slot.ready = prepare(bank, slot, glyphs);
+    }
+    return current;
+  }
+
+  return {
+    clients, take, releaseIdle,
+    // Don't keep a whole library-update window resident during a long import.
+    yieldToIntake() {
+      if (ahead.size > 1) releaseIdle();
+    },
+    finish(completed) {
+      if (completed) onSaved();
+      else current?.client.cancel();
+      current = undefined;
+    },
+    get queue() {
+      return [...ahead.values()].map(({ candidate, prepared, prepMs }) => ({
+        key: "update:" + candidate.document_id, name: candidate.name,
+        note: prepared ? "Update ready to save" : prepMs == null ? "Preparing update" : "Waiting for update",
+        prepared: Boolean(prepared)
+      }));
+    },
+  };
+}

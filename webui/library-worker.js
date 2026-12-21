@@ -267,7 +267,7 @@ const operations = {
   // an original already in the library and a paper the library does not hold.
   async catalogueSource({ file, schema, source }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
-    let summary = null;
+    let summary = null, documentId, foreignKeyMs;
     if (kind !== "mark_scheme") throw new Error("Only mark schemes can be kept as sources here.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
@@ -291,7 +291,7 @@ const operations = {
         const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
           [fileId, kind, filename, JSON.stringify(metadata ?? {})]);
-        const documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
+        documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
         db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
@@ -299,10 +299,12 @@ const operations = {
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
         if (source.scheme?.entries?.length) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
+        const started = performance.now();
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
+        foreignKeyMs = performance.now() - started;
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
-      }).then((changes) => Object.assign(changes, { summary }));
+      }).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
     } finally { reference.close(); }
   },
   // Read answers again for a mark scheme already in the library, replacing only
@@ -311,7 +313,7 @@ const operations = {
     if (!scheme?.entries?.length) throw new Error("No answers were read from this mark scheme.");
     const { Database } = await openSqlite();
     const reference = new Database();
-    let summary;
+    let summary, foreignKeyMs;
     try {
       reference.run(schema);
       return await edit(file, (db, listing) => {
@@ -323,10 +325,12 @@ const operations = {
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
         if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
+        const started = performance.now();
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The answers failed foreign-key validation.");
+        foreignKeyMs = performance.now() - started;
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
-      }).then((changes) => Object.assign(changes, { summary }));
+      }).then((changes) => Object.assign(changes, { summary, foreignKeyMs }));
     } finally { reference.close(); }
   },
   // A reviewed syllabus reading (schema/ai-document), kept whole and projected

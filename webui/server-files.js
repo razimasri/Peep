@@ -1,3 +1,5 @@
+import { detail } from "./hosted-performance.js";
+
 // File System Access-compatible handles; semantic extraction stays in Whiskers.
 let client, namespace, heartbeat;
 if (globalThis.PEEP_SERVER) {
@@ -42,7 +44,8 @@ export function installHostedUpdate() {
         const line = current.log.trim().split("\n").at(-1);
         if (current.active) { status.textContent = line || "Updating…"; continue; }
         if (current.started !== started) { location.reload(); return; }
-        throw new Error(line || "The update stopped before the server restarted.");
+        const reason = current.log.split("\n").findLast(text => /^(?:\w*Error:|fatal:|error:|Could not merge)/i.test(text));
+        throw new Error("Update failed before restart. " + (reason || line || "Check the Hosted update log."));
       }
     } catch (error) {
       status.textContent = error.message;
@@ -182,8 +185,10 @@ class ServerHandle {
           const metadata = new TextEncoder().encode(JSON.stringify({ ranges,size }));
           const prefix = new DataView(new ArrayBuffer(4));
           prefix.setUint32(0,metadata.length);
-          await request('file',handle.path,{method:'PUT',headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':'1'},body:new Blob([prefix,metadata,...chunks])});
+          const response = await request('file',handle.path,{method:'PUT',headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':'1'},body:new Blob([prefix,metadata,...chunks])});
           handle.cached = null;
+          const timing = response.headers.get("Server-Timing");
+          if (timing) detail({ server: timing.replaceAll(";dur=", "=") });
         },
         async abort() { closed = true; chunks.length = 0; }
       };

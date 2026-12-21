@@ -453,6 +453,7 @@ export class WrittenLayout {
     this.lastQuestion = 0;
     // Offset of the text block from the standard 49.6 pt edge (see page()).
     this.indent = 0;
+    this.rightToLeft = false;
     // Horizontal offset of a text block centred on a page wider than A4 (a
     // board sets it per page); the body's right bound moves with it.
     this.shift = 0;
@@ -585,8 +586,11 @@ export class WrittenLayout {
     // numbers and part labels at the right margin, marks at the left.
     const letters = (pattern) =>
       body.reduce((total, [, line]) => total + (line.text.match(pattern)?.length ?? 0), 0);
-    const mirror =
-      letters(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu) > letters(/\p{Script=Latin}/gu) ? data.width : null;
+    // A page with no letters (Hebrew B listening: only gap labels) keeps the
+    // direction of the page before it.
+    const rightToLeft = letters(/[\p{Script=Arabic}\p{Script=Hebrew}]/gu), latin = letters(/\p{Script=Latin}/gu);
+    if (rightToLeft || latin) this.rightToLeft = rightToLeft > latin;
+    const mirror = this.rightToLeft ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [];
     // A topic title stands alone on its row (in touching fragments where a

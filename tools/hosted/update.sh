@@ -9,6 +9,14 @@ clean() {
   [[ -z $(git status --porcelain) ]] || { echo 'Commit local changes before updating Hosted.' >&2; exit 1; }
 }
 clean
+# The systemd update unit may inherit a different PATH from the SSH login.
+# Use the running server's Node for checks, redeployment and the next launch.
+pid=$(systemctl --user show peep-web.service -p MainPID --value)
+if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+  runtime=$(readlink -e "/proc/$pid/exe")
+  export PATH="$(dirname "$runtime"):$PATH"
+fi
+node -e 'if (Number(process.versions.node.split(".")[0]) < 22) { console.error("Peep updates require Node 22 or newer."); process.exit(1); }'
 git fetch origin main
 target=$(git rev-parse FETCH_HEAD)
 before=$(git rev-parse HEAD)

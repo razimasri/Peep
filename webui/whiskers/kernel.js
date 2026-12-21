@@ -208,7 +208,7 @@ export async function reconstructDocument(
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift) : data.lines,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width) : data.lines,
           bars, paths: page.evidence.paths, tables,
         });
         const parts = [

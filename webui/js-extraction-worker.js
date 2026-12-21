@@ -11,7 +11,7 @@ const readCover = async (data, page) =>
 let index;
 let schema;
 // At most one unpublished paper per worker. Its records never leave this worker.
-let pendingAppend;
+let pendingAppend, pendingRevision;
 let queue = Promise.resolve();
 async function references() {
   if (!index) {
@@ -66,7 +66,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "pre_extract_append" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
+      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -102,16 +102,27 @@ self.onmessage = ({ data: request }) => {
           // Saves keep the library's stored list current (library-listing.js).
           adapters.listing = (await import("./library-listing.js")).trackListing;
           const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
-          if (type === "pre_extract_append") {
-            pendingAppend = undefined;
-            pendingAppend = await preExtractAppend(new Uint8Array(await request.file.arrayBuffer()),
-              request.file.name, adapters, request.options, request.glyphs);
+          if (type === "pre_extract_append" || type === "pre_extract_revision") {
+            const revision = type === "pre_extract_revision";
+            pendingAppend = pendingRevision = undefined;
+            const prepare = await preExtractAppend(new Uint8Array(await request.file.arrayBuffer()),
+              revision ? request.filename : request.file.name, adapters, request.options, request.glyphs, revision);
+            if (revision) pendingRevision = prepare;
+            else pendingAppend = prepare;
           } else {
-            const prepare = type === "prepare_private_revision_activation" ? preparePrivateRevisionActivation :
+            // Only automatic revision activation may consume a revision snapshot.
+            const activate = (!request.reviewed && pendingRevision) || preparePrivateRevisionActivation;
+            const prepare = type === "prepare_private_revision_activation" ? activate :
               type === "prepare_private_revision" ? preparePrivateRevision : pendingAppend ?? preparePrivateAppend;
-            pendingAppend = undefined;
+            pendingAppend = pendingRevision = undefined;
+            const steps = {};
+            if (request.timing) adapters.onStep = (name, ms) => {
+              steps[name.replaceAll(" ", "_")] = ms;
+              if (name === "pre-extracted" || name === "extraction") steps.mode = name === "pre-extracted" ? "reused" : "inline";
+            };
             result = await prepare(fileSource(request.library), new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
+            if (request.timing) result.workerSteps = steps;
           }
         } else result = await extractDocument(
           new Uint8Array(request.data),

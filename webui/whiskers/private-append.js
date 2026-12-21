@@ -438,14 +438,15 @@ function extractWithGlyphs(data, filename, adapters, options, glyphs) {
 
 // Extract ahead without opening the library. Only this closure can supply the
 // snapshot to prepareCandidate; no caller-provided records cross the boundary.
-export async function preExtractAppend(data, filename, adapters, options, glyphs) {
+export async function preExtractAppend(data, filename, adapters, options, glyphs, revision = false) {
   const snapshot = await extractWithGlyphs(data, filename, adapters, options, glyphs);
   // Publication uses the relational records, not the duplicate display tree.
   delete snapshot.questions;
   const hash = snapshot.source_sha256 ?? await digest(data);
   const inputs = JSON.stringify([filename, options, glyphs]);
   return (image, pdf, name, currentAdapters, settings) =>
-    prepareCandidate(image, pdf, name, currentAdapters, settings, false, null, { snapshot, hash, inputs });
+    prepareCandidate(image, pdf, name, currentAdapters, settings, revision, revision ? { reviewed: false } : null,
+      { snapshot, hash, inputs });
 }
 
 export function preparePrivateRevision(image, data, filename, adapters, options = {}) {
@@ -523,7 +524,12 @@ async function prepareCandidate(
   // Timing for each re-extraction step, shown in the browser console.
   let last = performance.now();
   const steps = [];
-  const mark = (step) => { const now = performance.now(); steps.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
+  const mark = (step) => {
+    const now = performance.now();
+    steps.push(`${step} ${((now - last) / 1000).toFixed(1)} s`);
+    adapters.onStep?.(step, now - last);
+    last = now;
+  };
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
     // The host's stored list of the library, told at the end what this save

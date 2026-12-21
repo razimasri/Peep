@@ -38,6 +38,21 @@ function paintColour(path) {
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
+// A path's cubic Béziers in page points: [p0, p1, p2, p3] each.
+export function bezierSegments(path) {
+  const out = [], at = (values) => transformPoint(values, path.matrix);
+  let current = null;
+  for (const [op, ...values] of path.segments ?? []) {
+    if (op === "M" || op === "L") current = at(values);
+    else if (op === "C" && current) {
+      const [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
+      out.push([current, p1, p2, p3]);
+      current = p3;
+    }
+  }
+  return out;
+}
+
 // Page-point subpaths of a path: each a list of points, Béziers sampled
 // evenly, each turning point in y (a crest's true height) taking the place of
 // the nearest inner sample.
@@ -83,6 +98,27 @@ function dashRun(parts) {
   return spans.every((span, i) => !i || (span[0] - spans[i - 1][1] >= 0.5 && span[0] - spans[i - 1][1] < 4));
 }
 
+// A curve stroked with a dash pattern (a plotted series told apart by its
+// line style, chart_series 11): one subpath with Béziers that bends (a point
+// over 1 pt off its chord), dashed in a regular pattern whose period is at
+// most 12 line widths. Reading-off and construction lines and dashed
+// gridlines are straight, so they never pass; a pattern longer than that is
+// a sparse dash-dot or a broken line, not a plotting style.
+function dashedCurve(path) {
+  const dash = path.dash ?? [], width = path.lineWidth || 1;
+  if (!dash.length || dash.some((d) => !(d > 0)) || dashPeriod(path) > 12 * width) return false;
+  const parts = subpaths(path);
+  if (parts.length !== 1 || !path.segments.some(([op]) => op === "C")) return false;
+  const points = parts[0], [a, b] = [points[0], points.at(-1)], length = distance(a, b);
+  return length >= 1 && points.some((p) => Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / length > 1);
+}
+
+// The length of a stroke's dash pattern (an odd list repeats once more).
+function dashPeriod(path) {
+  const dash = path.dash ?? [];
+  return dash.reduce((a, b) => a + b, 0) * (dash.length % 2 ? 2 : 1);
+}
+
 // Caps of dashed strokes: every piece straight, at most 3 pt, on the line of
 // a dashed stroke's piece and within 3 pt beyond one of its ends.
 function dashCaps(parts, dashed) {
@@ -120,7 +156,7 @@ function upTriangle(path, parts) {
 }
 
 // Data value at a page position along one axis, from its printed ticks.
-function scale(axis, positions) {
+export function scale(axis, positions) {
   const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
     .filter(([pos, value]) => Number.isFinite(pos) && Number.isFinite(value));
   if (ticks.length < 2) return null;
@@ -153,7 +189,7 @@ function categoryScale(positions) {
     return round(i + (pos - positions[i]) / (positions[i + 1] - positions[i]), 2);
   };
 }
-function snap(value, { resolution, log }) {
+export function snap(value, { resolution, log }) {
   if (log) return Number(value.toPrecision(3));
   const places = Math.max(0, Math.ceil(-Math.log10(resolution) - 1e-9));
   return Number((Math.round(value / resolution) * resolution).toFixed(places));
@@ -309,11 +345,18 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // "V") at axis ends, short tick marks standing on an axis. A plotted cross
   // at the origin is two separate strokes, and a plotted dot or circle at an
   // axis end is round, drawn with curves alone: never an arrowhead.
+  // Short open solid strokes set aside here or below stay candidates for a
+  // dashed curve's caps (step 3).
+  const small = [];
   for (const path of ink) {
     const [bx0, by0, bx1, by1] = path.bbox, mid = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (Math.max(bx1 - bx0, by1 - by0) <= 12 && axisEnds.some((end) => distance(end, mid) <= 6) &&
       !(path.segments.every(([op]) => op !== "L") && roundPath(path, subpaths(path))) &&
-      (path.paint !== "stroke" || subpaths(path).some((points) => points.length >= 3))) unread.delete(path);
+      (path.paint !== "stroke" || subpaths(path).some((points) => points.length >= 3))) {
+      unread.delete(path);
+      const parts = path.paint === "stroke" && !path.dash?.length ? subpaths(path) : [];
+      if (parts.length === 1 && !parts[0].closed) small.push({ path, points: parts[0] });
+    }
     else if (path.paint === "stroke" && Math.max(bx1 - bx0, by1 - by0) <= 10 && Math.min(bx1 - bx0, by1 - by0) <= 0.5 &&
       subpaths(path).every((points) => points.length === 2 && points.some(onAxis))) unread.delete(path);
   }
@@ -470,17 +513,22 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   // 3. Lines and curves: open strokes of some length inside the plot.
   // Dashed construction lines (reading-off lines) are not lines: strokes with
   // a dash pattern, runs of short collinear dashes, and the short caps drawn
-  // apart at a dashed stroke's ends. They stay unread.
+  // apart at a dashed stroke's ends. They stay unread. A dashed curve
+  // (dashedCurve) is a line, marked dashed.
   const dashedPieces = [...unread].filter((path) => path.paint === "stroke" && path.dash?.length)
     .flatMap((path) => subpaths(path).filter((points) => points.length === 2));
   const lines = [], gridlike = [], leaders = [];
   for (const path of unread) {
     // An unread bar's outline is not a line.
-    if (path.paint !== "stroke" || path.dash?.length || markerPaths.has(path) || barOutline(path) || withheld.has(path)) continue;
+    const dashed = Boolean(path.dash?.length);
+    if (path.paint !== "stroke" || (dashed && !dashedCurve(path)) || markerPaths.has(path) || barOutline(path) || withheld.has(path)) continue;
     if (dashRun(subpaths(path)) || dashCaps(subpaths(path), dashedPieces)) continue;
     const parts = subpaths(path);
     const [bx0, by0, bx1, by1] = path.bbox;
-    if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) continue;
+    if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) {
+      if (!dashed && parts.length === 1 && !parts[0].closed) small.push({ path, points: parts[0] });
+      continue;
+    }
     // A line starting or ending just beyond an axis, by up to two of its own
     // widths (a curve drawn from the axis's outer edge), starts or ends on it:
     // the piece beyond is cut off where the line crosses the axis. A point
@@ -536,7 +584,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         continue;
       }
     }
-    lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
+    lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C"), dashed, period: dashed ? dashPeriod(path) : 0 });
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
   else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
@@ -545,15 +593,45 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const chains = [];
   for (const line of lines)
     for (const points of line.parts) {
-      const after = chains.find((c) => c.width === line.path.lineWidth && distance(c.points.at(-1), points[0]) <= 0.5),
-        join = after ?? chains.find((c) => c.width === line.path.lineWidth && distance(c.points[0], points.at(-1)) <= 0.5);
+      const alike = (c) => c.width === line.path.lineWidth && c.dashed === Boolean(line.dashed);
+      const after = chains.find((c) => alike(c) && distance(c.points.at(-1), points[0]) <= 0.5),
+        join = after ?? chains.find((c) => alike(c) && distance(c.points[0], points.at(-1)) <= 0.5);
       if (join) {
         if (after) join.points.push(...points.slice(1));
         else join.points.unshift(...points.slice(0, -1));
         join.paths.add(line.path);
         join.curved ||= line.curved;
-      } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length });
+      } else chains.push({ points: [...points], paths: new Set([line.path]), curved: line.curved, width: line.path.lineWidth, vertices: points.length, dashed: Boolean(line.dashed), period: line.period });
     }
+  // A dashed curve's caps: the solid pieces drawn apart at its ends (where
+  // the dash pattern would leave the end open), each no longer than one dash
+  // period, starting within one period beyond the curve's end and running on
+  // away from it. They complete the curve.
+  for (const chain of chains.filter((c) => c.dashed)) {
+    const length = (points) => points.slice(1).reduce((sum, p, i) => sum + distance(p, points[i]), 0);
+    for (const end of [0, 1]) {
+      const pts = end ? chain.points : [...chain.points].reverse(), tip = pts.at(-1), back = pts.at(-2);
+      const out = [tip[0] - back[0], tip[1] - back[1]], norm = Math.hypot(...out) || 1;
+      const ahead = (p) => ((p[0] - tip[0]) * out[0] + (p[1] - tip[1]) * out[1]) / norm;
+      const caps = [...small.map((c) => ({ ...c, chain: null })), ...chains.filter((c) => c !== chain && !c.dashed && c.width === chain.width)
+        .map((c) => ({ path: null, points: c.points, chain: c }))].flatMap((cap) => {
+        if (length(cap.points) > chain.period + 0.1) return [];
+        const [p, q] = distance(cap.points[0], tip) <= distance(cap.points.at(-1), tip) ? [cap.points, null] : [[...cap.points].reverse(), null];
+        return distance(p[0], tip) <= chain.period && ahead(p[0]) >= -0.5 && ahead(p.at(-1)) > ahead(p[0]) ? [{ ...cap, ordered: p }] : [];
+      });
+      if (caps.length !== 1) continue;
+      const [cap] = caps;
+      if (end) chain.points.push(...cap.ordered);
+      else chain.points.unshift(...[...cap.ordered].reverse());
+      if (cap.chain) {
+        cap.chain.paths.forEach((path) => chain.paths.add(path));
+        chains.splice(chains.indexOf(cap.chain), 1);
+      } else {
+        chain.paths.add(cap.path);
+        small.splice(small.indexOf(small.find((c) => c.path === cap.path)), 1);
+      }
+    }
+  }
   // Over a categorical axis (chart_series 9) a line or curve counts only when
   // it reaches across two or more category centres and is not level: bar
   // outlines, stacked-bar rules, error bars, key samples and gridline pieces
@@ -659,17 +737,23 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       if (curve && points.length > 120) points = points.filter((_, i) => i % Math.ceil(points.length / 120) === 0 || i === points.length - 1);
       const data = points.map(toData).filter((p, i, list) => !i || p[0] !== list[i - 1][0] || p[1] !== list[i - 1][1]);
       if (data.length < 2) continue;
-      lineKeys.push([add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths), chain]);
+      const key = add({ kind: curve ? "curve" : "line", ...(categorical ? { category_axis: categorical.key } : {}), points: data }, boxOf(chain.points), chain.width, null, chain.paths);
+      if (chain.dashed) seriesLayout[key].dashed = true;
+      lineKeys.push([key, chain]);
     }
 
   // 5. Where two or more lines are drawn, a label set at the end of exactly
-  // one of them names it ("A", "B"). One line's end label may name a point,
-  // so it stays a plain label.
+  // one of them, or a label in words just over its highest point (chart_series
+  // 11: "enzyme X"; a lone letter there names the point), names it ("A", "B"). One line's end label may name a
+  // point, so it stays a plain label.
   const free = links.filter((link) => link.role === "label");
   for (const link of free) {
     const label = link.block;
     if (lineKeys.length < 2 || label.leader_anchor) continue;
-    const claims = lineKeys.filter(([, chain]) => [chain.points[0], chain.points.at(-1)].some(([px, py]) =>
+    // Over a peak only words name a line: a lone letter there names the point.
+    const top = (points) => points.reduce((a, b) => (b[1] < a[1] ? b : a)),
+      worded = !POINT_LABEL.test(String(text.get(label) ?? "").trim());
+    const claims = lineKeys.filter(([, chain]) => [chain.points[0], chain.points.at(-1), ...(worded ? [top(chain.points)] : [])].some(([px, py]) =>
       label.box[0] - 4 <= px && px <= label.box[2] + 4 && label.box[1] - 4 <= py && py <= label.box[3] + 4));
     if (claims.length !== 1) continue;
     const [key] = claims[0], entry = series.find((s) => s.key === key);
@@ -1049,6 +1133,51 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
   };
 }
 
+// Signed turn in degrees (+ to the left) at b on the way a → b → c.
+function turnAt(a, b, c) {
+  const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]];
+  return Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * (180 / Math.PI);
+}
+
+// Whether a curve's Bézier control points confirm one inflection in a
+// sampled piece split at index k (chart_series 11). controls: its cubic
+// segments [p0, p1, p2, p3] in the same space as the samples; segments
+// meeting end to end form one control polygon. Over the piece's x span, the
+// polygon's turns (at vertices whose arms are both 2 pt or more, turning by
+// 1° or more: smooth joins turn by none) must
+// change sign once, the first sign that of the samples before the split and
+// the second that of those after it (control points stand off the curve, so
+// where the sign changes along x need not match the steepest sample), and
+// each side turning by at least 5° in all. A cubic bends no
+// more often than its control polygon turns (variation diminishing), so
+// the polygon's one change in direction confirms the bend the samples show;
+// 5° is several times the turn that control points kept to 0.1 pt make on
+// arms of 2 pt or more (shorter arms, as on a cap, are not counted).
+function confirmed(controls, run, k) {
+  if (!controls?.length) return false;
+  const polygons = [];
+  for (const [p0, p1, p2, p3] of controls) {
+    const last = polygons.at(-1);
+    if (last && distance(last.at(-1), p0) <= 0.5) last.push(p1, p2, p3);
+    else polygons.push([p0, p1, p2, p3]);
+  }
+  // Each polygon read left to right, as the samples are.
+  for (const polygon of polygons) if (polygon[0][0] > polygon.at(-1)[0]) polygon.reverse();
+  const [lo, hi] = [run[0][0], run.at(-1)[0]].sort((a, b) => a - b);
+  const turns = polygons.flatMap((polygon) => polygon.slice(1, -1)
+    .filter((p, i) => distance(polygon[i], p) >= 2 && distance(p, polygon[i + 2]) >= 2)
+    .map((p) => { const i = polygon.indexOf(p); return { x: p[0], t: turnAt(polygon[i - 1], p, polygon[i + 1]) }; }))
+    .filter(({ x, t }) => lo <= x && x <= hi && Math.abs(t) >= 1).sort((a, b) => a.x - b.x);
+  const sampled = (from, to) => Math.sign(run.slice(from, to).reduce((sum, p, i, list) =>
+    i && i < list.length - 1 ? sum + turnAt(list[i - 1], p, list[i + 1]) : sum, 0));
+  const [first, second] = [sampled(0, k + 1), sampled(k, run.length)];
+  if (!first || first !== -second) return false;
+  const change = turns.findIndex(({ t }) => Math.sign(t) !== first);
+  if (change <= 0 || turns.slice(change).some(({ t }) => Math.sign(t) !== second)) return false;
+  const before = turns.slice(0, change), after = turns.slice(change);
+  return Math.abs(before.reduce((sum, { t }) => sum + t, 0)) >= 5 && Math.abs(after.reduce((sum, { t }) => sum + t, 0)) >= 5;
+}
+
 // The shape of a sketch graph's line or curve (schema/native-formats.md §5)
 // in words, from its points as fractions of the axes (origin 0, each drawn
 // axis line's far end 1) and the axes' lengths in pt, so that tolerances are
@@ -1065,10 +1194,21 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
 // either end of a drawn straight segment (a step over 8 pt and over 2.5
 // times the median step: curves are sampled finer). A straight upright piece
 // (within 0.5 pt across) is a vertical jump, "rising vertically" or "falling
-// vertically" (a step line). A wave is said whole (sketchWave). Precision
-// over recall: null when the line turns back, a curved piece runs upright, a
-// piece bends both ways or is under 2 pt, or there are more than five pieces.
-export function sketchShape(fractions, [lx, ly], straight = false) {
+// vertically" (a step line). A wave is said whole (sketchWave). On a curve with
+// no corner (one smooth stroke), a curved piece that bends
+// both ways (an inflection: the rise of a skewed hump, an S) is split where it
+// is steepest when each side then bends one way (over 0.3 pt off its own
+// chord on one side, no more on the other), clearly or confirmed: either the
+// piece and each side bend by a fiftieth of the y axis (2 pt on a 100 pt
+// plot, four times a sketch's stroke), or, for a gentler
+// bend, the curve's own Bézier control points (controls, in the samples'
+// space) confirm the inflection (confirmed). Sampled points
+// alone never split below a fiftieth. So the inflection is said
+// as two pieces in the same words ("increasing, increasing gradient; then
+// increasing, decreasing gradient"). Precision over recall: null
+// when the line turns back, a curved piece runs upright, a piece bends both
+// ways otherwise or is under 2 pt, or there are more than five pieces.
+export function sketchShape(fractions, [lx, ly], straight = false, controls = []) {
   const points = fractions.map(([x, y]) => [x * lx, y * ly])
     .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
   if (points.length < 2 || points.some((p, i) => i && p[0] < points[i - 1][0] - 0.5)) return null;
@@ -1108,6 +1248,23 @@ export function sketchShape(fractions, [lx, ly], straight = false) {
     if (!straight && turning.length === 1) pieces.push(measure(run.slice(0, turning[0] + 1), run.turn), measure(run.slice(turning[0])));
     else if (!straight && turning.length) return null;
     else pieces.push(piece);
+  }
+  // A curved piece bending both ways, split at its inflection: each side
+  // bending one way by a fiftieth of the y axis, or (a gentler bend) by over
+  // 0.3 pt when the curve's own control polygon confirms the inflection.
+  const bend = Math.max(1, ly / 50);
+  for (let i = 0; i < pieces.length; i++) {
+    const { run, turn, above, below } = pieces[i];
+    if (straight || runs.length > 1 || run.length < 5 || Math.min(above, below) <= 0.3) continue;
+    const slope = (k) => Math.abs((run[k + 1][1] - run[k - 1][1]) / Math.max(1e-6, run[k + 1][0] - run[k - 1][0]));
+    let k = 1;
+    for (let j = 2; j < run.length - 1; j++) if (slope(j) > slope(k)) k = j;
+    const halves = [measure(run.slice(0, k + 1), turn), measure(run.slice(k))];
+    if (halves.some((half) => half.run.length < 3 || Math.min(half.above, half.below) > 0.3 || Math.max(half.above, half.below) <= 0.3)) continue;
+    const clear = Math.min(above, below) >= bend && halves.every((half) => Math.max(half.above, half.below) >= bend);
+    if (!clear && !confirmed(controls, run, k)) continue;
+    pieces.splice(i, 1, ...halves);
+    i++;
   }
   // Each piece as a direction and steepness; pieces said alike with nothing
   // between them (a curve split at a sharp sample, turning the way it bends;

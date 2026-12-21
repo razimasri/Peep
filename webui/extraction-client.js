@@ -1,4 +1,20 @@
 // Transport only. Rules belong to the shared Whiskers engine in whiskers/.
+// Intake and maintenance own separate warm workers, but share one Hosted
+// execution budget when a folder scan overlaps an update.
+let available = globalThis.PEEP_WORKER?.workers;
+const waiting = [];
+async function withPermit(client, send) {
+  const generation = client.generation;
+  if (available) available--;
+  else await new Promise(resolve => waiting.push(resolve));
+  try {
+    if (generation !== client.generation) throw new Error("Operation cancelled.");
+    return await send();
+  } finally {
+    if (waiting.length) waiting.shift()();
+    else available++;
+  }
+}
 export class ExtractionClient {
   constructor(onProgress = () => {}, { keepAlive = false } = {}) {
     this.keepAlive = keepAlive;
@@ -12,13 +28,14 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./js-extraction-bootstrap.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "pre-extract-append");
+    url.searchParams.set("transport", "pre-extract-revision");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
     this.worker.onmessage = ({ data }) => {
       if (data.type === "progress") { this.onProgress(data); return; }
       const pending = this.pending.get(data.id);
       if (!pending) return;
+      if (this.pending.size === 1) this.onIdle?.();
       this.pending.delete(data.id);
       this.releaseWhenIdle();
       if (data.type === "error") {
@@ -44,6 +61,11 @@ export class ExtractionClient {
   }
 
   request(type, fields = {}, transfers = []) {
+    const send = () => this.dispatch(type, fields, transfers);
+    return available == null ? send() : withPermit(this, send);
+  }
+
+  dispatch(type, fields, transfers) {
     clearTimeout(this.idleTimer);
     this.start();
     const id = ++this.sequence;
@@ -55,7 +77,17 @@ export class ExtractionClient {
   }
 
   async preExtractAppend(file, options, glyphs) {
+    // Hosted discovery returns a lazy handle. Structured cloning would
+    // strip its arrayBuffer method, forcing serial extraction at save time.
+    if (globalThis.PEEP_WORKER && !(file instanceof Blob)) {
+      const generation = this.generation;
+      file = new File([await file.arrayBuffer()], file.name, { type: file.type });
+      if (generation !== this.generation) throw new Error("Operation cancelled.");
+    }
     return this.request("pre_extract_append", { file, options, glyphs });
+  }
+  preExtractRevision(file, filename, options, glyphs) {
+    return this.request("pre_extract_revision", { file, filename, options, glyphs });
   }
   preparePrivateAppend(library, file, options = {}) {
     return this.preparePrivateCandidate("prepare_private_append", library, file, options);
@@ -71,7 +103,7 @@ export class ExtractionClient {
     const generation = this.generation;
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
-    return this.request(type, { library, data, filename: file.name, options, reviewed }, [data]);
+    return this.request(type, { library, data, filename: file.name, options, reviewed, timing: !!globalThis.PEEP_WORKER }, [data]);
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }
@@ -96,6 +128,7 @@ export class ExtractionClient {
     this.worker?.terminate();
     this.worker = null;
     for (const { reject } of this.pending.values()) reject(Object.assign(new Error(message), name && { name }));
+    if (this.pending.size) this.onIdle?.();
     this.pending.clear();
   }
 }

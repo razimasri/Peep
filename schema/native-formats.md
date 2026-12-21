@@ -279,20 +279,20 @@ whole, with its symbols.
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
            "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],"major_at":[x,y],
                    "widths":{"minor":0.25,"major":0.7,"axis":1}},
-           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4,"dashed":true}},
            "aspect":1.6}}
 ```
 A figure printing two graphs apart, each with its own axes, has one `chart`
 object for each (native_object positions 0 and 1 on the figure block, each
 with its own `layout.plot` and links); Native draws them in order, or keeps
 the picture when either cannot be drawn, and the §10 envelope lists them as
-`charts` (`mcq_chart` 15).
+`charts` (`mcq_chart` 20).
 `kind` and `measurable` are optional and absent from Peep's reading of graphs;
 only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
 lines it reads (below). `series` is absent when no plotted marks are read.
 Tick keys are by value (`tick:x:200`, `tick:y:0.1`), never by index, so a
 re-extraction or an edit keeps them. `major` is the step between printed labels and `minor` the step
-of the finest gridline; `label` keeps the printed string. Completeness is the
+of the finest gridline (or, on a chart with no printed gridline, of its unlabelled tick marks: see below); `label` keeps the printed string. Completeness is the
 object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
@@ -303,7 +303,18 @@ tick marks as on any chart, when the other axis prints at most its origin "0"
 and no run of numbers set as one label. That axis keeps `scale`, `min`, `max`,
 `major` and its ticks; the chart stays a sketch, so series points are still
 axis fractions, and Native draws that axis's tick marks with its labels and its
-title below them. An axis may instead be named only by a letter past its
+title below them. Its unlabelled tick marks (`written_chart` 13) are kept as
+on a number line: `minor` is their step and `layout.axes[key].minor_ticks`
+their page positions, when each is a short stroke across the axis with the
+labelled marks' ends (within 0.5 pt) and weight, all on one lattice of 2 to 10
+steps per labelled step; Native draws them as long as the labelled marks.
+Any scaled axis of a chart with no printed gridline keeps them the same way
+(`written_chart` 14), also when they are all shorter than the labelled marks,
+one length, sharing an end with them (unlabelled marks of the labelled
+length are then left out); a shorter set also records `tick_pt` and
+`minor_tick_pt`, the printed reach across the axis (above and below the x
+axis, left and right of the y axis), and Native draws the minor marks in
+that proportion of its tick length. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
@@ -315,7 +326,34 @@ steepness) or "constant", with "from the origin", "from zero", "to zero",
 (two points at one x) is "rising vertically" or "falling vertically". A wave
 is said whole: "oscillating about zero, from the origin, rising first,
 constant amplitude, 2.5 cycles" (amplitude words only when the crests are
-measured alike or steadily changing). Number lines are
+measured alike or steadily changing). On a curve with
+no corner, a curved piece that bends both ways (an inflection) is said as two
+pieces split where it is
+steepest ("increasing, increasing gradient; then increasing, decreasing
+gradient"), only when each side bends one way (over 0.3 pt off its own chord
+on one side, no more on the other), and either the piece and each side bend
+by at least a fiftieth of the y axis (`chart_series` 10), or, for a gentler
+bend, the curve's own Bézier control polygon confirms it: over the piece, its
+turns of 1° or more (at vertices with both arms 2 pt or more) change sign once, from the bend before the split to the
+bend after it, each side turning by at least 5° in all (`chart_series` 11).
+Sampled points alone never split a bend under a fiftieth; a piece with no
+Béziers has only the fiftieth rule. Points stay axis fractions even when one axis prints a
+scale; a curve's one clear turning point is given separately as
+`"extrema":[{"kind":"maximum|minimum","at":[0.559,0.945],"x":34}]`: `at` in
+axis fractions, and `x` or `y` in data units along an axis that prints a scale
+(at that scale's resolution). It is recorded only on a curve whose shape is
+confirmed, when its highest point stands above both ends (or its lowest below
+them) by at least a twentieth of the y axis, and not both (`mcq_chart` 16).
+A curve stroked with a dash pattern is a series told apart by its line style
+(`chart_series` 11): one subpath with Béziers that bends (a point over 1 pt
+off its chord), its pattern regular with a period of at most 12 line widths;
+the solid caps drawn apart at its ends (each at most one period long,
+starting within one period beyond the end and running on) complete it.
+`layout.series[key].dashed: true` records the style, and Native draws it
+dashed. Straight dashed strokes (reading-off and construction lines, dashed
+gridlines) stay unread. Where two or more lines are drawn, a label in words
+just over a line's highest point names it, like a label at a line's end
+(a lone letter there names the point). Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -334,13 +372,13 @@ whole as `\%\text{ of total}` (`written_chart` 9). Gridlines may be as heavy
 as the axes: the axes are then the pair meeting at the plot's lower left
 corner, every other candidate a gridline across the plot. With no such pair,
 an x axis may cross the plot at mid-height (negative values below it,
-`written_chart` 12): the y axis is the one upright line every level line
+`written_chart` 15): the y axis is the one upright line every level line
 starts from, the x axis the one level line through a "0" printed beside the
 y axis, between its ends; every other candidate must be a gridline of one
 span (level ones as long as the x axis, upright ones across it). Otherwise
 there is no chart. On MCQ graphs a gridline of a full grid (one of three or
 more of one span) meeting or crossing an axis confirms a tick label with no
-mark (`mcq_chart` 15). A unit printed as a word
+mark (`mcq_chart` 20). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
@@ -450,12 +488,12 @@ of its paths belongs to a kept bar; strokes printed twice over count once.
 Uncapped bars and level whiskers on points stay unread
 (`unread_marks`). A cap may be printed as a filled rectangle at most 1.5 pt
 thick and at least 3 pt long, read as a stroke along its middle
-(`chart_series` 10). A dot drawn as a fill and an outline of one paint, two
+(`chart_series` 12). A dot drawn as a fill and an outline of one paint, two
 paths over each other, is one `dot` marker (it was a `circle` and a `dot`
 series before `chart_series` 6). A round fill and an outline of different
 paints over each other (same box within 0.3 pt, paired one to one) are one
 `dot` keeping the fill's paint as `layout.series[key].fill`, as squares do
-(`chart_series` 10, `mcq_chart` 16); dots of different fills are different
+(`chart_series` 12, `mcq_chart` 20); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
 
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
@@ -475,14 +513,14 @@ unstacked bars) a capped upright stroke centred on a bar's top (within
 same `error_cap_pt` / `error_width` layout fields; the same ownership rules
 apply. On horizontal unstacked bars (categories on y) the same whisker
 turned a quarter, a level stroke through the middle of the bar's end with an
-upright cap on each end, gives `errors` on the x axis (`chart_series` 10,
-`mcq_chart` 15); native charts draw it level over the bars. Histograms and
+upright cap on each end, gives `errors` on the x axis (`chart_series` 12,
+`mcq_chart` 20); native charts draw it level over the bars. Histograms and
 stacked bars keep their whiskers unread (no printed example found). A fill
 or stroke in a one-ink Black separation (`DeviceN`/`Separation` … `Black`)
 has its tint as an amount of ink: tint 1 is black (read as white, and grey
-tints inverted, before `chart_series` 10). Error-bar ends mark statistics
+tints inverted, before `chart_series` 12). Error-bar ends mark statistics
 (SD, SE), not values set on the grid, so they are read at a tenth of the
-axis resolution, a hundredth of the step (`chart_series` 10; points and bars
+axis resolution, a hundredth of the step (`chart_series` 12; points and bars
 keep a tenth of the step). As a safety net, an error bar whose end would move
 by more than a quarter of the point resolution, or has no value, stays
 unread (`unread_marks`) and is not read as a line. A key's sample printed inside the plot (a marker with a one-line
@@ -611,7 +649,7 @@ step before the first centre), to two decimals. The other coordinate is read
 on the numeric axis as usual. Renderers map positions back to the printed
 centres the same way. A line or curve over the bars (a fitted curve over a
 histogram of class intervals, a temperature line over monthly rainfall) is
-read by the ordinary line rules (an open, undashed stroke inside the plot,
+read by the ordinary line rules (an open stroke inside the plot, undashed or a dashed curve,
 not a leader, a bar outline or a gridline) and counts only when it reaches
 across two or more category centres and is not level (it moves more than
 1 pt along the value axis). Bar outlines, stacked-bar rules, error bars,
@@ -714,7 +752,7 @@ printed grid, for older readers. `payload_json.cell_bold`, when present, is a
 matrix of booleans aligned with `cells`: true where every text span of the cell
 is printed bold (mcq_layout 24, written_layout 17). It is omitted when no cell
 is bold; Native draws exactly those cells bold and no others.
-`payload_json.cell_runs` (mcq_layout 27, written_layout 22), when present, is
+`payload_json.cell_runs` (mcq_layout 27, written_layout 23), when present, is
 the first form of rich cells: a matrix aligned with `cells`, null where the
 plain cell text is enough, otherwise the cell as runs `[{"text":…},{"latex":…}]`
 (the `textRuns` shape a block's text and `content_math` spans make). A cell set
@@ -753,7 +791,7 @@ two, at its row's baseline, without a base beside it, sub- and superscripts in
 one run, or a letter script or mass number no formula covers) and
 `maths` (formulas in the table or its cell blocks, which plain cells read
 flat). A table no layout checked stays partial without reasons. Reading cell
-scripts (mcq_layout 27, written_layout 22) cleared `scripts` from all nine
+scripts (mcq_layout 27, written_layout 23) cleared `scripts` from all nine
 tables that had it in a 14-paper sample; six became complete.
 
 **Answer spaces and response formats.** Format `response`, one per answer space:
@@ -1808,10 +1846,10 @@ this list says what is done and what comes next.
    inflected curves and energy profiles are unread marks. Step lines (a
    straight upright piece is a vertical jump) and waves (three or more
    alternate humps, each one crest, from and back to the axis, touching it
-   between humps for at most 1 pt) are read (`mcq_chart` 15, 0654_w18_qp_12
+   between humps for at most 1 pt) are read (`mcq_chart` 20, 0654_w18_qp_12
    Q28 A, C and Q36); a Bézier is sampled at its turning points so crests
    read at their printed height, and tick marks drawn in a wave's own path
-   are not the wave (`chart_series` 10). No chart when a title
+   are not the wave (`chart_series` 12). No chart when a title
    line has text it does not own set just above or below (a longer title
    split by the layout). Sketches are stored `partial` because the renderer
    could not then draw unscaled series; it now draws a sketch whose lines
@@ -1832,7 +1870,8 @@ this list says what is done and what comes next.
    0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
    written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
    checked in the app. Left: inflected curves
-   (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
+   (S shapes, skewed humps; read since `chart_series` 10 when each side of one
+   inflection per piece bends clearly; several inflections in a piece, waves); a printed grid on an unscaled sketch (recorded
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
    "speed / m/s"); written-paper sketches.
@@ -1981,14 +2020,14 @@ this list says what is done and what comes next.
    changed. Left: horizontal bars, histogram bars, grey-filled circles read
    as a `circle` and a `dot` series (M24 P3 Q11, Q9(b)), bar charts drawn
    only when complete or when a point is read (`readSomething`).
-   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 10,
-   `mcq_chart` 16; §5) are one `dot` with its `fill`, drawn natively as a
+   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 12,
+   `mcq_chart` 20; §5) are one `dot` with its `fill`, drawn natively as a
    filled circle with an outline: M24 P3 TZ2 SL Q11 (both graphs, #b2b2b2),
    TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 (#333333) lose their
    duplicate `circle` series. Checked with `tools/whiskers.mjs extract` on 16
    papers against main; nothing else changed.
-   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 13,
-   `mcq_chart` 16; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
+   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 15,
+   `mcq_chart` 20; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
    the axes' 0.5 weight, both axes arrowed past the grid) is read complete:
    x 0–26.26 (ticks 5.0–25.0, minor 2.5), y −5.63–5.69 (ticks −5.0–5.0),
    one curve (peaks 4 at 0 and 20, trough −4 at 10). The x axis is the level
@@ -2005,8 +2044,8 @@ this list says what is done and what comes next.
    Q12: the frame's bottom edge forms a lower-left pair), "+2"-style labels
    (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14, done below);
    Native draws gridlines to the axis ends, past a grid the arrows overrun.
-   Done (2026-12-21): **horizontal bar error bars** (`chart_series` 10,
-   `mcq_chart` 15, `written_artwork` 14, `flow_graph` 5; §5). Searched the
+   Done (2026-12-21): **horizontal bar error bars** (`chart_series` 12,
+   `mcq_chart` 20, `written_artwork` 14, `flow_graph` 5; §5). Searched the
    page text of 233 English IB Biology/ESS papers for error-bar wording and
    scanned the drawings of 390 IB Biology/ESS and 2497 Cambridge
    0610/0970/9700/0653/0654/0680/9693/0438 papers for whiskers across a bar's
@@ -2032,8 +2071,8 @@ this list says what is done and what comes next.
    P2 SL fail on their covers before and after) against the branch base:
    only these charts changed, and figures on M24 P3 TZ2 HL p25, N21 P2 HL p5,
    M23 P3 TZ2 HL p36 and 0580_s25_qp_33 p5 now own their end tick labels.
-   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 16,
-   `written_chart` 13, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
+   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 20,
+   `written_chart` 15, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
    the figure splits at the one clear gap with a pair of axes either side
    (chart-axes.js chartRegions); each side is read alone, and both must read
    (else the figure is read whole, as before). Displacement/cm against
