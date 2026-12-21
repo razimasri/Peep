@@ -19,6 +19,7 @@ export class ExtractionClient {
       if (data.type === "progress") { this.onProgress(data); return; }
       const pending = this.pending.get(data.id);
       if (!pending) return;
+      if (this.pending.size === 1) this.onIdle?.();
       this.pending.delete(data.id);
       this.releaseWhenIdle();
       if (data.type === "error") {
@@ -55,6 +56,13 @@ export class ExtractionClient {
   }
 
   async preExtractAppend(file, options, glyphs) {
+    // Hosted discovery returns a lazy handle. Structured cloning would
+    // strip its arrayBuffer method, forcing serial extraction at save time.
+    if (globalThis.PEEP_WORKER && !(file instanceof Blob)) {
+      const generation = this.generation;
+      file = new File([await file.arrayBuffer()], file.name, { type: file.type });
+      if (generation !== this.generation) throw new Error("Operation cancelled.");
+    }
     return this.request("pre_extract_append", { file, options, glyphs });
   }
   preparePrivateAppend(library, file, options = {}) {
@@ -96,6 +104,7 @@ export class ExtractionClient {
     this.worker?.terminate();
     this.worker = null;
     for (const { reject } of this.pending.values()) reject(Object.assign(new Error(message), name && { name }));
+    if (this.pending.size) this.onIdle?.();
     this.pending.clear();
   }
 }

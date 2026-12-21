@@ -44,8 +44,10 @@ export async function publishInitialJsAppend(bank, source, options = {}, signal,
   try {
     // Don't open a baseline while a queued PDF is still extracting.
     await ready;
+    publicationStage = "Preparing import";
     return await initialAppend(bank, client, source, options, signal);
   } finally {
+    publicationStage = "";
     signal?.removeEventListener("abort", cancel);
   }
 }
@@ -80,6 +82,7 @@ async function initialAppend(bank, client, source, options, signal) {
   signal?.throwIfAborted();
   const input = intakePath != null ? await stagedOriginal() : file;
   checkSelection();
+  publicationStage = "Building database candidate";
   const candidate = await client.preparePrivateAppend(baseline, input, options);
   signal?.throwIfAborted();
   const proof = candidate.verification;
@@ -115,6 +118,7 @@ async function initialAppend(bank, client, source, options, signal) {
         await recheck();
       },
     });
+    publicationStage = "Reloading library";
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
@@ -123,6 +127,7 @@ async function initialAppend(bank, client, source, options, signal) {
         throw new Error("Library closed, changed or reload superseded.");
       }
       saved.reloaded = true;
+      publicationStage = "Checking stored PDF and cleaning up";
       checkSelection();
       const stored = await files.read("repository/" + proof.sourcePath);
       if (!stored || await digest(stored) !== sha256) throw new Error("Stored PDF changed.");
@@ -152,19 +157,22 @@ async function checkUnchanged(dbHandle, baseline) {
 // were prepared from. The browser stages a copy, so a failure before close
 // leaves the previous library; afterwards the saved file decides the outcome.
 export let databaseWriting = false;
+export let publicationStage = "";
 export async function commitLibrary(bank, baseline, changes, options) {
   databaseWriting = true;
   try { return await writeLibrary(bank, baseline, changes, options); }
-  finally { databaseWriting = false; }
+  finally { databaseWriting = false; publicationStage = ""; }
 }
 
 async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { before, after } = {}) {
   for (let attempt = 0; ; attempt++) {
     const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true });
     try {
+      publicationStage = "Staging originals and assets";
       await before?.();
       await checkSidecars(dbDirectory, dbHandle.name);
       await checkUnchanged(dbHandle, baseline);
+      publicationStage = "Preparing database changes";
       for (const { offset, bytes } of changes.ranges) await writer.write({ type: "write", position: offset, data: bytes });
       await writer.truncate(changes.size);
       await after?.();
@@ -175,6 +183,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
       throw error;
     }
     let closeError;
+    publicationStage = "Saving database";
     try { await writer.close(); }
     catch (error) {
       closeError = error;
@@ -182,6 +191,7 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
     }
     let saved;
     try {
+      publicationStage = "Verifying saved database";
       saved = await savedChanges(dbHandle, changes);
       if (saved) await checkSidecars(dbDirectory, dbHandle.name);
     } catch (cause) { throw unknownOutcome(cause); }
@@ -204,13 +214,16 @@ async function savedChanges(dbHandle, { size, ranges }) {
   let file;
   for (const { offset, bytes } of ranges) {
     const stored = await readFileSnapshot(async () => {
-      file = await dbHandle.getFile();
+      // Hosted Files are immutable downloaded snapshots. Avoid one HTTP
+      // version check per range; confirm the same version once at the end.
+      if (!globalThis.PEEP_WORKER || !file) file = await dbHandle.getFile();
       return file.slice(offset, offset + bytes.length);
     }, "saved library database", { bytes: true });
     if (file.size !== size || stored.byteLength !== bytes.length) return null;
     const view = new Uint8Array(stored);
     for (let i = 0; i < bytes.length; i++) if (view[i] !== bytes[i]) return null;
   }
+  if (globalThis.PEEP_WORKER && file && await dbHandle.getFile() !== file) return null;
   return file;
 }
 

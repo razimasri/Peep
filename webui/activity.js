@@ -194,9 +194,10 @@ export const activity = {
     const counts = $("activity-workers");
     counts.hidden = !state.workers || Boolean(state.error || state.starting);
     if (!counts.hidden) {
-      const { checking, extracting, writing, total } = state.workers;
+      const { checking, extracting, writing, total, peak, prepared, stage } = state.workers;
       const active = checking + extracting;
-      setText(counts, `PDF workers: ${active}/${total} active · ${extracting} extracting · ${checking} checking · ${total - active} idle · Database writer: ${Number(writing)}/1`);
+      const detail = stage ? ` · Peak (30 s): ${peak} · ${prepared} awaiting publication · Stage: ${stage}` : "";
+      setText(counts, `PDF workers: ${active}/${total} active · ${extracting} extracting · ${checking} checking${detail} · Database writer: ${writing ? "busy" : "idle"}`);
     }
     if (state.sources) {
       sources.imports = { ...state.sources.imports, treeShown:false, priority, priorityTools:false };

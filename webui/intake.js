@@ -3,7 +3,7 @@ import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { databaseWriting, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
+import { databaseWriting, publicationStage, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
@@ -1124,6 +1124,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (!glyphs || !job || interrupted || !supportedPaper(job.document)) return;
       preparing.add(job);
       job.slot.ready = job.slot.client.preExtractAppend(job.document.file, job.options, glyphs)
+        .then(() => { job.slot.prepared = true; })
         // A stale File or failed worker isn't an import failure. Retry from
         // the verified intake copy during this paper's normal turn.
         .catch(() => job.slot.client.cancel())
@@ -1390,6 +1391,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   };
   if (globalThis.PEEP_WORKER) {
+    // Record concurrency just before a client goes idle, including bursts
+    // entirely between reports. One timestamp per level bounds the history.
+    const clients = [...checkClients, ...extractors];
+    const lastBusy = new Map();
+    for (const client of clients) client.onIdle = () => {
+      lastBusy.set(clients.filter(item => item.pending.size).length, performance.now());
+    };
     let scan = 0;
     const report = async () => {
       try {
@@ -1398,8 +1406,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           total: globalThis.PEEP_WORKER.workers ?? width + checkAhead,
           checking: checkClients.filter(client => client.pending.size).length,
           extracting: extractors.filter(client => client.pending.size).length,
-          writing: databaseWriting
+          writing: databaseWriting,
+          prepared: upcoming.slice(batchAt + 1, batchAt + width).filter(job => job.slot.prepared).length,
+          stage: publicationStage || (active?.state === "active" ? active.message :
+            maintenanceActive() ? "Library maintenance" : paused ? "Paused" :
+            discovery ? "Scanning" : checking ? "Checking files" : working ? "Importing" : "Idle")
         };
+        workers.peak = workers.checking + workers.extracting;
+        const cutoff = performance.now() - 30000;
+        for (const [count, time] of lastBusy) if (time >= cutoff) workers.peak = Math.max(workers.peak, count);
         const state = { ...activity.snapshot(), workers, busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
