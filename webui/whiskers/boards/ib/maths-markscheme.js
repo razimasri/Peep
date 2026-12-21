@@ -70,15 +70,21 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\]|max\s*\[(\d{1
 // pages: [{ pageText }]. Returns scheme entries for the smallest labelled
 // parts. marks: "totals" (Mathematics) — a part ends with "[N marks]", and a
 // total shared by sub-parts ("(a) (i) … (ii) … [5 marks]") is given to the
-// last of them, as the question paper does, and recorded on all; "margin" or
+// last of them, as the question paper does, and recorded on all. A total
+// closes only parts of its own letter: a letter printed without one (AA HL P2
+// N22 7(a)) takes what the question total leaves. "margin" or
 // "award" — each part prints its own mark.
 function readLabelled(pages, marks) {
   let entries = [], issues = [], closed = false;
-  let question = null, letter = null, roman = null, current = null, group = [], groupStart = 0, letterX = null;
+  let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
     current = { printed_label: label(), maximum_marks: null, answer_text: "", guidance_text: null,
-      printed_total: null, page_index, pages: [page_index], lines: [] };
+      printed_total: null, page_index, pages: [page_index], lines: [], letter };
+    if (group.some((entry) => entry.letter && entry.letter !== letter)) {
+      pending.push(...group.filter((entry) => entry.letter));
+      group = group.filter((entry) => !entry.letter);
+    }
     entries.push(current);
     group.push(current);
   };
@@ -102,7 +108,11 @@ function readLabelled(pages, marks) {
         // Parts still open (a question without parts, or a last part with no
         // total of its own) take what the question total leaves.
         if (group.length && total > marks()) closeGroup(total - marks(), row.text);
-        group = [];
+        else if (pending.length === 1 && total > marks()) {
+          pending[0].maximum_marks = total - marks();
+          pending[0].printed_total = row.text;
+        }
+        group = []; pending = [];
         const sum = marks();
         if (sum !== total) issues.push({ reason: "Part marks do not add up to the question total", label: question, total, sum });
         closed = true;
@@ -120,7 +130,7 @@ function readLabelled(pages, marks) {
       // first question total, which passes over the numbered instructions.
       if (number && (Number(number) === Number(question ?? 0) + 1 || (number === "1" && !closed))) {
         if (number === "1" && !closed) { entries = []; issues = []; }
-        question = number; letter = null; roman = null; group = []; labelled = true;
+        question = number; letter = null; roman = null; group = []; pending = []; labelled = true;
       }
       for (const [index, token] of (question ? tokens : []).entries()) {
         // The letter restated before its next sub-part: "(b) (ii)".
@@ -194,6 +204,7 @@ function finish(entries, issues, model, pipeline, noun) {
     };
     delete entry.lines;
     delete entry.question;
+    delete entry.letter;
     delete entry.shared_total;
   }
   if (!entries.length) issues.push({ reason: "No " + noun + " found" });

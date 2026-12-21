@@ -475,3 +475,10 @@ SEHS P2 N23 30 and 90 (was 31 and 95), Chemistry P2 N22 58 and 90 with no issues
 20 sampled tables are unchanged. In Mathematics, "(i)" after "(h)" with no numeral open is
 the letter when it stands in the letters' column: AI SL P2 N22 reads 43 entries and 80 marks
 with no issues. The seven Mathematics baselines are unchanged.
+
+**Fix: a letter without its total** (`ib_maths_markscheme_layout` 3 → 4). A part total now
+closes only the parts of its own letter. A letter that prints no total takes what the question
+total leaves: AA HL P2 N22 7(a) has no "[3 marks]", so it was folded into 7(b)'s total.
+That scheme now reads 110 marks with no issues, and the Maths baselines and the other sampled
+Maths, CS and ESS schemes are unchanged. AI HL P1 M21 question 16 stays flagged: the scheme
+itself prints [3] and [2] against "Total [6 marks]".
