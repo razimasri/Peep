@@ -1281,3 +1281,18 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
     background-size: auto;
   }
 }
+
+/* Activity: the import/ folder tree (import-tree.js). */
+.import-tree { list-style: none; margin: 0; padding: 0; font-size: .84rem; max-height: 24rem; overflow: auto; }
+.import-tree li { display: flex; align-items: center; flex-wrap: wrap; column-gap: .4rem; padding: .12rem 0 .12rem calc(var(--depth) * .8rem); }
+.import-tree-toggle { display: inline-flex; align-items: center; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.import-tree-folder .import-tree-name { font-weight: 600; }
+.import-tree-file { padding-left: calc(var(--depth) * .8rem + 1.35rem) !important; }
+.import-tree-file .import-tree-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-tree-counts { font-size: .76rem; }
+.import-tree-state, .import-tree-badge { color: var(--muted); font-size: .76rem; }
+.import-tree-file[data-state="attention"] .import-tree-state { color: var(--orange-dark); font-weight: 600; }
+.import-tree-file[data-state="importing"] .import-tree-state { color: var(--orange); }
+.import-tree-badge { color: var(--orange-dark); }
+.import-tree-folder[data-working] .import-tree-name { color: var(--orange-dark); }
+.import-tree-file[data-state="importing"] { background: var(--accent-wash); }

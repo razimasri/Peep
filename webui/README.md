@@ -511,5 +511,12 @@ recent documents, which hides where work is in a large `import/` folder.
   with their state, failure and result links. Build it from the existing
   IndexedDB intake queue and SQLite results, paged or lazily expanded so large
   folders never load whole.
+- Started: Activity shows an Import folder tree (`import-tree.js`) built from
+  the discovered list and intake state, with rolled-up counts, lazily expanded
+  folders (200 files shown per folder) and Prioritise on folders with queued files.
+  Files have Open PDF, and Try again when they need attention, and Browse questions
+  once imported or already in the library. The current document is shown in
+  the tree (its folders open, with Skip), replacing the Now row for imports;
+  queued files in the running batch show their place in line.
 - Activity uses the same tree for current and upcoming work, so the user can
   see which folder is being processed and what comes next.

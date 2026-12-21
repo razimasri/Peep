@@ -137,7 +137,8 @@ function render() {
     bar.value = imports.done ?? 0;
   } else bar.removeAttribute("value");
 
-  $("activity-now").hidden = !now;
+  // An import's current document is shown in the Import folder tree instead.
+  $("activity-now").hidden = !now || Boolean(importing && imports.treeShown);
   renderList("activity-now-list", now ? [now] : []);
   const next = [requested.length ? plural(requested.length, "request") : "",
     importsLeft ? plural(importsLeft, "import") : "",
