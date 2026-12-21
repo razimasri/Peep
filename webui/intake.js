@@ -721,7 +721,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const section = $("activity-import-tree");
     section.hidden = !entries.length;
     if (!entries.length) return;
-    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges(), working, checking, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
+    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, active?.message, preparing.size, priorityChanges(), working, checking, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
     if (key === treeKey) return;
     treeKey = key;
     const reviewed = new Map(review.map((item) => [item.path, item]));
