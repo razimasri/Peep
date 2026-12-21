@@ -824,3 +824,44 @@ change; only the 13 right-to-left papers changed, each from failed to its printe
 listening 25 (Arabic ab initio 22 questions, Arabic B HL 17, SL 20, Hebrew B 21), paper 1 90,
 literature and language and literature paper 2 four questions, 120. Urdu text is garbled
 (its font has no usable Unicode mapping). Cambridge 8680 papers are unchanged.
+
+## Session 22: 21 December 2026, text headings, answer letters, Philosophy P3, level-only schemes
+
+- Listening papers: the "Text B" heading and its introduction ended the question before
+  it (French B HL Q5 took "Texte B … Choisissez la bonne réponse."). The IB pre-pass marks
+  a text heading: a word and a letter alone on its row at the text edge ("Texte B",
+  "Текст Б", "文本A", "पाठांश क"), or at the right edge reversed in right-to-left papers
+  ("«ب» صنلا" is "النص «ب»", "'א טסקט" is "טקסט א'"). The layout opens a section for it
+  before the first question (first letter only) or after another such section, so
+  "Source D" (Global politics P1) and "Stimulus A" (SCA P1) stay text. Hindi B HL Q5 no
+  longer takes the "[5]" of the next text's instructions (29 → 25 marks).
+- Right-to-left options: the letter lies inside its option's box, whose text opens with
+  the letter's full stop; read as "أ. عشرة أشهر.". "هـ" tabbed to its text and mirrored gap
+  labels "] – 1 – [" are read the right way round.
+- Philosophy P3 TZ3 HL: one unnumbered question, a passage then (a) [10] and (b) [15]. A
+  paper with no question yet opens question 1 at its first part "(a)"; the passage is its
+  text (0 → 25 marks).
+
+- Mandarin ab initio sets pinyin over every character, so each character came as its own
+  line ("选|出|五|个…") with the pinyin read as text. Pinyin over Chinese is dropped like
+  furigana (the base's size is read from all its spans, as a board may blank some), and
+  characters touching on one row are one line again, also after a question number
+  ("13 公" + "寓的居民…").
+- An answer line of unmapped dots after a part label ("(a)  �…", Mandarin ab initio
+  listening 6) is an answer line, as one without a label already was.
+
+`ib_written_layout` 17 → 18, `written_layout` 22 → 23. All 583 May 2025 question papers
+were extracted with the committed engine and with the change: only listening papers (a
+section per text, the same questions and marks except Hindi B HL) and Philosophy P3 changed;
+the Chinese and answer-line changes then changed only the text of 25 language papers
+(Japanese and Chinese papers, and listening papers with labelled unmapped answer lines),
+with the same questions and marks.
+
+Cambridge (`scheme_layout` 3 → 4): a mark scheme with only a band table (8670 P4, "22+" …
+"0–5", unruled) was saved with nothing read. It is now a levels-only scheme, and a
+levels-only scheme gets one entry per question of its paper (or per question its tables
+name), linked by label, with the bands as guidance. Its maximum is the top band's; for an
+open top band, the question's own from its paper, else the smallest equal share of the
+cover total above the band ("maximum raw mark 75", "22+": 25). Maintenance reads
+Cambridge schemes saved with nothing read once (117 in the Cambridge library). Tested on
+a copy of that library: 8670 s11 P4 saves 8 entries of 25, all linked.

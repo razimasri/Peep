@@ -35,6 +35,44 @@ export function linkSchemeEntries(db, paperId, schemeId = null) {
   return unlinked;
 }
 
+// A levels-only scheme (no answer table, only level or band descriptors:
+// 8670 P4 "22+" … "0–5") applies to the questions its tables name, and when
+// they name none, to every question of its paper. Each gets an entry with the
+// descriptors. Its maximum is the top band's when one table applies and its
+// top band is closed; else the question's own from its paper; else, for an
+// open top band ("22+"), the smallest equal share of the scheme's printed
+// total above it (75 → 25: "Answer any three questions").
+export const levelsOnly = (scheme) =>
+  !scheme?.entries?.length && scheme?.structure?.variant === "level_descriptors" && scheme.structure.levels?.length > 0;
+function levelEntries(db, paperId, levels, total) {
+  const own = ({ question, path }) => values(db, `SELECT p.maximum_marks FROM question q JOIN question_revision r ON r.question_id=q.id
+      JOIN question_part p ON p.revision_id=r.id AND p.part_path=? WHERE q.paper_id=? AND q.printed_label=?
+      AND r.review_state IN ('draft','approved') AND p.maximum_marks IS NOT NULL`, [path, paperId, question])[0]?.[0] ?? null;
+  const share = (tables) => {
+    const top = tables.length === 1 ? tables[0].bands.reduce((best, band) => (band.min > best.min ? band : best)) : null;
+    if (!total || !top || top.max != null) return null;
+    for (let count = total; count >= 1; count--)
+      if (total % count === 0 && total / count > top.min) return total / count;
+    return null;
+  };
+  const scoped = levels.flatMap((table) => (table.scope ?? []).map((label) => [label, [table]]));
+  const targets = scoped.length ? scoped : values(db, `SELECT DISTINCT q.printed_label FROM question q
+      JOIN question_revision r ON r.question_id=q.id WHERE q.paper_id=? AND r.review_state IN ('draft','approved')
+      ORDER BY CAST(q.printed_label AS INTEGER), q.printed_label`, [paperId]).map(([label]) => [label, levels]);
+  const range = (band) => band.max == null ? band.min + "+" : band.min === band.max ? String(band.min) : band.min + "–" + band.max;
+  return targets.filter(([label]) => labelPath(label)).map(([label, tables]) => {
+    const tops = tables.length === 1 ? tables[0].bands.map((band) => band.max) : [null];
+    return {
+      label,
+      marks: tops.includes(null) ? own(labelPath(label)) ?? share(tables) : Math.max(...tops),
+      answer: null,
+      guidance: tables.map((table) => [table.heading, ...table.bands.map((band) => range(band) + ": " + band.descriptor)]
+        .filter(Boolean).join("\n")).join("\n\n"),
+      rules: { schema_version: 2, kind: "levels", model: "levels", source: "levels_only_scheme", levels: tables },
+    };
+  });
+}
+
 // Replace this importer's earlier reading of one scheme document with a new
 // one. Refuses when a person has approved or rejected any of its links.
 export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
@@ -62,6 +100,7 @@ export function saveSchemeEntries(db, documentId, paperId, scheme, startedAt) {
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
     [runId, scheme.general_guidance ?? null, JSON.stringify(scheme.structure ?? {})]);
   const schemeId = values(db, "SELECT last_insert_rowid()")[0][0];
+  if (levelsOnly(scheme)) scheme = { ...scheme, entries: levelEntries(db, paperId, scheme.structure.levels, scheme.structure.printed_maximum) };
   scheme.entries.forEach((entry, position) => {
     if (!labelPath(entry.label)) throw new Error("Unexpected question label in answer row " + (position + 1) + ".");
     const marks = Number.isSafeInteger(entry.marks) && entry.marks >= 0 ? entry.marks : null;

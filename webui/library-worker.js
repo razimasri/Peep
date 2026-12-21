@@ -6,7 +6,7 @@ import { readListing, saveListing, trackListing } from "./library-listing.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
-import { saveSchemeEntries } from "./whiskers/scheme-links.js";
+import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { projectSyllabus } from "./syllabus-projection.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -298,7 +298,7 @@ const operations = {
         db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
-        if (source.scheme?.entries?.length) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
+        if (source.scheme?.entries?.length || levelsOnly(source.scheme)) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
         const started = performance.now();
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
         foreignKeyMs = performance.now() - started;
@@ -310,7 +310,7 @@ const operations = {
   // Read answers again for a mark scheme already in the library, replacing only
   // this importer's earlier reading of it.
   async extractScheme({ file, schema, documentId, sha256, scheme }) {
-    if (!scheme?.entries?.length) throw new Error("No answers were read from this mark scheme.");
+    if (!scheme?.entries?.length && !levelsOnly(scheme)) throw new Error("No answers were read from this mark scheme.");
     const { Database } = await openSqlite();
     const reference = new Database();
     let summary, foreignKeyMs;

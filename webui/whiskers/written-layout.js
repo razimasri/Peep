@@ -543,17 +543,19 @@ export class WrittenLayout {
         )
         .map((line) => line.bbox[1]),
     );
-    // Furigana: small kana set just above the kanji they read. The base line
+    // Furigana: small kana set just above the kanji they read; the base line
     // carries the text; the readings are not separate lines.
     // Sizes are of the glyphs: readings are often padded with full-size spaces.
     const all = Object.values(data.lines);
     const size = (line) => Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size ?? 0));
     const ruby = (line) => {
       const [x0, y0, x1, y1] = line.bbox;
-      return /^[\p{Script=Hiragana}\p{Script=Katakana}ー\s]+$/u.test(line.text.trim()) &&
+      // Pinyin over Chinese (Mandarin ab initio M25: "xuǎn" over 选) likewise.
+      return /^(?:[\p{Script=Hiragana}\p{Script=Katakana}ー\s]+|[a-zü\u00e0-\u00fc\u0101-\u01dc\s]+)$/u.test(line.text.trim()) &&
         all.some((base) => {
           const { bbox: b, text } = base;
-          return b[1] > y0 && b[1] <= y1 + 4 && size(line) <= size(base) * 0.6 &&
+          // The base's spans keep their sizes when a board rewrites its text.
+          return b[1] > y0 && b[1] <= y1 + 4 && size(line) <= Math.max(0, ...base.spans.map((span) => span.size ?? 0)) * 0.6 &&
             b[0] < x1 && x0 < b[2] && /\p{Script=Han}/u.test(text);
         });
     };
@@ -592,7 +594,7 @@ export class WrittenLayout {
     if (rightToLeft || latin) this.rightToLeft = rightToLeft > latin;
     const mirror = this.rightToLeft ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
-    const pending = [];
+    const pending = [], orphans = [];
     // A topic title stands alone on its row (in touching fragments where a
     // kanji has furigana), directly above a question number; a Latin title
     // starts at the number's edge.
@@ -633,14 +635,21 @@ export class WrittenLayout {
       if (mirror) text = text.replace(mirroredLabel, "$1($2)");
       const centred =
         left >= 105 && Math.abs(centre(box)[0] - data.width / 2) < data.width * 0.1;
-      const section = centred ? text.match(sectionPattern) : null;
+      // A board may mark a heading itself (IB listening: "Texte B"). It opens a
+      // section before the first question or after another such section;
+      // elsewhere ("Stimulus A" after a question) it is the question's text.
+      // The first is the first letter: "Text A", "Текст А", "पाठांश क", "النص «أ»".
+      const marked = line.textHeading && (this.section?.marked ||
+        (this.lastQuestion === 0 && /(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading)));
+      const section = marked ? [text, null, ""] : centred ? text.match(sectionPattern) : null;
       if (section && !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2])) {
-        const label = "Section " + section[1].toUpperCase();
+        const label = marked ? line.textHeading : "Section " + section[1].toUpperCase();
         // A repeated heading on a continuation page is a running header.
         if (this.section?.label === label) continue;
         if (this.question !== null) boundaries.push([top, null]);
         this.section = this.heading = {
           label, title: section[2].trim(), instruction: [], page: number, box: [...box], questions: [],
+          ...(marked ? { marked: true } : {}),
         };
         this.sections.push(this.section);
         this.question = null;
@@ -682,6 +691,20 @@ export class WrittenLayout {
       // A topic title (8281 essays: 世代の違い) introduces the next question,
       // not the one before it.
       if (!opens && !root && titles.has(key)) this.preface = true;
+      // A paper of one unnumbered question (IB Philosophy P3: a passage, then
+      // (a) and (b)) opens question 1 at its first part; the page's lines
+      // before it are the question's text.
+      if (this.question === null && this.lastQuestion === 0 && !this.heading &&
+          left < this.partMargin && /^\s*\(a\)/.test(text)) {
+        this.lastQuestion = 1;
+        this.question = "1";
+        this.path = "";
+        this.part("");
+        this.preface = false;
+        const held = [...orphans.splice(0), ...pending.splice(0)].sort((a, b) => a.top - b.top);
+        boundaries.push([held[0]?.top ?? top, this.current()]);
+        for (const item of held) this.addText(number, ...item.text);
+      }
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
         if (this.question !== null && left < this.partMargin && partPattern.test(text)) {
@@ -699,7 +722,7 @@ export class WrittenLayout {
             heading.title = [heading.title, text].filter(Boolean).join(" ");
           else heading.instruction.push(text);
           heading.box = union([heading.box, box]);
-        }
+        } else orphans.push({ top, text: [key, line, text, characters, rawText] });
         continue;
       }
       if (left < this.partMargin) {
