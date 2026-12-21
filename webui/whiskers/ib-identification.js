@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 8;
+export const IB_IDENTIFICATION_REVISION = 9;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -118,7 +118,7 @@ export function parseIbFileName(filename) {
       ? "ms"
       : /resource booklet|text booklet/.test(booklet ?? "")
         ? "resource"
-        : !booklet || booklet === "question booklet"
+        : !booklet || /(?:^| )question booklet$|^history of /.test(booklet)
           ? "qp"
           : null,
     paper: component(fileLevels[level], paper),
@@ -197,11 +197,16 @@ export function parseIbCover(text) {
   }
   // French B M25: "Marking notes Zone 1".
   const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/.test(line));
+  // Language B and ab initio "Paper 2 – Reading comprehension" prints the same
+  // heading on both booklets; the instructions name them: "Question and answer
+  // booklet – Instructions to candidates" or "Text booklet – …" (English B M25).
+  const instructions = lines.map((line) => /^(Question and answer|Text) booklet – Instructions to candidates$/i.exec(line)?.[1].toLowerCase()).find(Boolean);
   result.type = markscheme
     ? "ms"
-    : result.booklet && /resource booklet|text booklet/.test(result.booklet)
+    : (result.booklet && /resource booklet|text booklet/.test(result.booklet)) || instructions === "text"
       ? "resource"
-      : result.paper && (!result.booklet || result.booklet === "listening comprehension")
+      : result.paper && (!result.booklet || result.booklet === "listening comprehension" || instructions === "question and answer" ||
+          /^history of /.test(result.booklet)) // History P3 regions: "Paper 3 – history of Europe".
         ? "qp"
         : null;
   // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");

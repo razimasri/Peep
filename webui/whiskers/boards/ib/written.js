@@ -76,13 +76,14 @@ export function questionMaximum(lines, shift = 0) {
 // "Each question is worth [15 marks]." on the cover (History P2 M25), or "Each
 // question in this section is worth [25 marks]." under a section heading
 // (Philosophy P1 M25, wrapped over two lines), or "Each question is allocated
-// [1 mark] unless otherwise stated." (Language B listening M25). Returns [{ y, marks }].
+// [1 mark] unless otherwise stated." (Language B listening M25), or "Each task
+// is worth [15 marks]." (Spanish ab initio P1 M25). Returns [{ y, marks }].
 export function markStatements(lines) {
   const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
   const statements = [];
   all.forEach((line, index) => {
     const text = [all[index - 1], line].filter(Boolean).map((item) => clean(item.text)).join(" ");
-    const match = /\bEach\s+question\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text);
+    const match = /\bEach\s+(?:question|task)\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text);
     if (match && /\[\d+\s*marks?\]/i.test(clean(line.text))) statements.push({ y: line.bbox[1], marks: Number(match[1]) });
   });
   // A paper of which the candidate answers one question gives each question the
@@ -93,7 +94,28 @@ export function markStatements(lines) {
   const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text))])
     .find(([, match]) => match);
   if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) });
+  // A paper whose cover sets every text, "Write a guided analysis of text 1." and
+  // "… of text 2." (English A HL P1 M25, [40 marks]), shares the maximum
+  // equally between them.
+  const texts = all.filter((line) => /^Write\s+a\s+guided\s+analysis\s+of\s+text\s+\d\.$/.test(clean(line.text))).length;
+  if (!choice && texts > 1 && maximum && Number(maximum[1][1]) % texts === 0)
+    statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) / texts });
   return statements.sort((a, b) => a.y - b.y);
+}
+
+// Sources print footnotes under a text, numbered by a raised figure at the
+// margin: "¹ the United Nations Security Council: …" (Global politics P1 M25,
+// 8 pt figure before 15 pt text). Read as "1 the …", the figure would open a
+// question. Question numbers are full size and carry a full stop.
+const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+function footnoteMarker(line) {
+  const spans = line.spans.filter((span) => clean(span.text));
+  const [figure, next] = spans;
+  if (!next || !/^\d{1,2}$/.test(clean(figure.text))) return null;
+  const height = (span) => span.bbox[3] - span.bbox[1];
+  if (height(figure) > 0.7 * height(next)) return null;
+  return [...clean(figure.text)].map((digit) => superscripts[digit]).join("") + " " +
+    spans.slice(1).map((span) => clean(span.text)).join(" ");
 }
 
 const rewrite = (line, text) => ({
@@ -113,6 +135,8 @@ const rewrite = (line, text) => ({
 //  - Unmapped dotted leaders read as dots, so they become answer space; a
 //    unit printed after them is kept.
 //  - Stray control characters at a line's edges are removed.
+//  - A footnote marker opening a line reads as a superscript, not a question
+//    number.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
 export function pageLines(lines, shift = 0) {
@@ -124,6 +148,8 @@ export function pageLines(lines, shift = 0) {
     if (line.bbox[1] >= end || furniture.test(text)) return [];
     if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
+    const marker = footnoteMarker(line);
+    if (marker) return [[key, rewrite(line, marker)]];
     const leader = unmappedLeader.exec(text);
     if (leader) return [[key, rewrite(line, ".".repeat(20) + (leader[1].trim() ? " " + leader[1].trim() : ""))]];
     // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
