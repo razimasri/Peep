@@ -371,6 +371,34 @@ const operations = {
       });
     } finally { reference.close(); }
   },
+  // Open problem reports on one question, newest first; none in an older bank.
+  questionFlags: ({ question }) =>
+    rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_flag'").length
+      ? rows(current.db, `SELECT id, view, note, created_at FROM question_flag
+          WHERE question_id=? AND resolved_at IS NULL ORDER BY id DESC`, [question])
+        .map(([id, view, note, created]) => ({ id, view, note, created }))
+      : [],
+  // A person's report that a question looks wrong, or (clear) the closing of
+  // its open reports. Changes nothing the list or extraction reads.
+  async flagQuestion({ file, schema, flag: { question, revision, view, note = "", clear } }) {
+    if (!Number.isInteger(question)) throw new Error("This question is not saved in the library.");
+    if (!clear && !["paper", "native"].includes(view)) throw new Error("Unknown preview view.");
+    if (note.length > 2000) throw new Error("Keep the note under 2,000 characters.");
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    try {
+      reference.run(schema);
+      return await edit(file, (db, listing) => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        if (clear) db.run("UPDATE question_flag SET resolved_at=? WHERE question_id=? AND resolved_at IS NULL", [timestamp(), question]);
+        else db.run("INSERT INTO question_flag (question_id, revision_id, view, note, created_at) VALUES (?, ?, ?, ?, ?)",
+          [question, revision ?? null, view, note, timestamp()]);
+        db.run("COMMIT");
+        listing.keep();
+      });
+    } finally { reference.close(); }
+  },
   async create({ schema }) {
     const { Database } = await openSqlite();
     const db = new Database();

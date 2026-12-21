@@ -1156,6 +1156,70 @@ $("question-reextract").addEventListener("click", () => {
   }
   setTimeout(() => { control.textContent = "Re-extract this paper"; }, 2500);
 });
+// Problem reports (question_flag) for the developer: the menu and the meta
+// line say when the shown question already has open reports.
+const savedQuestionId = (question) => Number(/^saved:(\d+)$/.exec(question?.key ?? "")?.[1] ?? NaN);
+function showFlags(flags) {
+  const control = $("question-flag"), meta = $("question-meta");
+  const summary = flags.map(({ created, view, note }) => `${created} · ${view}${note ? `: ${note}` : ""}`).join("\n");
+  control.textContent = flags.length ? `Flagged (${flags.length}) · add another…` : "Flag a problem…";
+  control.title = flags.length ? summary : "Report that this question looks wrong, for the developer to fix";
+  $("question-unflag").hidden = control.hidden || !flags.length;
+  meta.querySelector(".question-flagged")?.remove();
+  if (!flags.length) return;
+  const mark = element("span", `${meta.textContent ? " · " : ""}Flagged`, "question-flagged");
+  mark.title = summary;
+  meta.append(mark);
+}
+async function refreshFlags(bank, question, sequence = renderSequence) {
+  const flags = await bank.questionFlags(savedQuestionId(question)).catch(() => []);
+  if (sequence === renderSequence && bank === saved && selected === question.key) showFlags(flags);
+}
+let flagTarget;
+$("question-flag").addEventListener("click", () => {
+  const question = questionDetail?.question;
+  if (!saved?.dbHandle || question?.key !== selected) return;
+  const view = $("question-view").hidden ? "paper" : nativeView;
+  flagTarget = { bank: saved, question, view, revision: questionDetail.chosen?.revision ?? question.revision };
+  $("question-more-menu").hidePopover();
+  $("flag-view").textContent = view === "native" ? "Native" : "Paper";
+  $("flag-note").value = "";
+  $("flag-status").textContent = "";
+  $("flag-submit").disabled = false;
+  $("flag-dialog").showModal();
+});
+$("flag-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { bank, question, view, revision } = flagTarget ?? {};
+  if (!bank) return;
+  $("flag-submit").disabled = true;
+  $("flag-status").textContent = "Saving…";
+  try {
+    const { publishQuestionFlag } = await import("./library-storage.js");
+    await publishQuestionFlag(bank, { question: savedQuestionId(question), revision, view, note: $("flag-note").value.trim() });
+    $("flag-dialog").close();
+    await refreshFlags(bank, question);
+  } catch (error) {
+    $("flag-status").textContent = `Could not save the flag. ${error.message}`;
+    $("flag-submit").disabled = false;
+  }
+});
+$("flag-dialog").addEventListener("close", () => { flagTarget = undefined; $("question-more").focus(); });
+$("question-unflag").addEventListener("click", async () => {
+  const control = $("question-unflag"), bank = saved, question = questionDetail?.question;
+  if (!bank?.dbHandle || question?.key !== selected) return;
+  control.disabled = true;
+  try {
+    const { publishQuestionFlag } = await import("./library-storage.js");
+    await publishQuestionFlag(bank, { question: savedQuestionId(question), clear: true });
+    await refreshFlags(bank, question);
+    $("question-more-menu").hidePopover();
+  } catch (error) {
+    control.textContent = "Could not clear";
+    control.title = error.message;
+    setTimeout(() => { control.textContent = "Clear flag"; control.title = "Mark this question's open problem reports as dealt with"; }, 2500);
+  } finally { control.disabled = false; }
+});
 // The question as shown, as portable HTML: blob-backed figures become data
 // URLs so the paste does not depend on this tab; MathML keeps its TeX.
 // A paste has no Peep stylesheet: carry each element's rendered layout and
@@ -1397,6 +1461,9 @@ async function renderPreview(question) {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-reextract").hidden = !(saved?.dbHandle &&
     documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
+  $("question-flag").hidden = !(saved?.dbHandle && Number.isInteger(savedQuestionId(question)));
+  showFlags([]);
+  if (!$("question-flag").hidden) void refreshFlags(saved, question, sequence);
   try {
     const bank = saved;
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);

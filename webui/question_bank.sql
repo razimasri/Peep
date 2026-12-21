@@ -477,6 +477,23 @@ CREATE TABLE glyph_assignment (
     assigned_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) STRICT;
 
+-- A person's report, from the question preview, that a question looks wrong
+-- (mostly a Native graph, table or figure that is wrong or missing), for a
+-- developer to list and fix by cause: node tools/whiskers.mjs flags BANK.
+-- revision_id is the revision shown, kept without a reference because old
+-- revisions are pruned; view is the preview's Paper | Native choice. A flag
+-- is open until resolved_at is set.
+CREATE TABLE question_flag (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id),
+    revision_id INTEGER,
+    view TEXT NOT NULL CHECK (view IN ('paper', 'native')),
+    note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 2000),
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+) STRICT;
+CREATE INDEX question_flag_question ON question_flag(question_id, resolved_at);
+
 -- Native formats (schema/native-formats.md §6.2). A typed reading of a block,
 -- or of characters in its text when char_start is set. value is the canonical
 -- form of format, validated in JS (webui/native/formats.js), not here. LaTeX,

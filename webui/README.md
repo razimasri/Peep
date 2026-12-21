@@ -166,8 +166,12 @@ chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.
 Each alternative is tinted more strongly the newer it is than the reading
 shown. The Paper | Native switch, shown for a question with a table or figure, sits beside it. The More (⋯) menu after them holds
-**Copy for LLM**, **Copy HTML**, **Re-extract this paper** (writable libraries)
-and the font choice. **Re-extract this paper** says so when the paper's latest run is
+**Copy for LLM**, **Copy HTML**, **Re-extract this paper** and **Flag a problem…**
+(writable libraries) and the font choice. **Flag a problem…** records, in the library's
+`question_flag` table, that the question looks wrong (mostly a Native graph, table or
+figure that is wrong or missing), with an optional note and the Paper | Native view
+shown. A flagged question says **Flagged** after its details and offers **Clear flag**;
+a developer lists open flags with `node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite`. **Re-extract this paper** says so when the paper's latest run is
 already current; otherwise it queues the paper as an explicit request in Activity
 (below), under maintenance's holds. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
