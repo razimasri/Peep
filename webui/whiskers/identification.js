@@ -134,7 +134,9 @@ export function parseFirstPage(text) {
       !/^[ \t]*(?:INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
         text,
       ) &&
-      /\bQUESTION PAPER\b|\bSPECIMEN PAPER\b|READ THESE INSTRUCTIONS FIRST/.test(
+      // 2020 covers answered in a booklet print only "INSTRUCTIONS" and
+      // "INFORMATION": "The total mark for this paper is 50."
+      /\bQUESTION PAPER\b|\bSPECIMEN PAPER\b|READ THESE INSTRUCTIONS FIRST|\bTHE TOTAL MARK FOR THIS PAPER IS \d/.test(
         flat,
       )
     )

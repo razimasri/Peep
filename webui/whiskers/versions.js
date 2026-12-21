@@ -1,7 +1,9 @@
 // JavaScript behavior revisions. These describe executable JS stages; they
 // never claim that an unported Python component ran or that outputs have parity.
 export const components = Object.freeze({
-  metadata: { version: 2, dependencies: [] },
+  // metadata 3: a Cambridge cover with only "The total mark for this paper is
+  // N" (2020 onwards, answered in a booklet) is a question paper.
+  metadata: { version: 3, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one

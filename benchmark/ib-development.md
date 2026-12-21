@@ -911,3 +911,13 @@ same font ("पाठां�श", "में", "के"). page_text 11. A/B: t
 Hindi papers and Cambridge 8687_w20_qp_02; structure unchanged. Not fixed: the U+FFFD
 after some signs are unmapped consonant glyphs (varied gids 25–60), not duplicates, so
 they stay unknown rather than being dropped.
+
+Cambridge 2020 covers. Question papers answered in a booklet (9093, 9699, 8695, 9715–9719
+and others, 2020 onwards) print neither "QUESTION PAPER" nor "READ THESE INSTRUCTIONS
+FIRST", only INSTRUCTIONS and INFORMATION, so their type was missing and they failed
+"The filename and cover do not match". "The total mark for this paper is N" now marks a
+question paper (headed documents such as mark schemes and inserts are told first).
+metadata 3. All 41 such papers in the Cambridge census now identify. On a random 3,000 of
+the 87,690 PDFs in the Cambridge import folder, 124 change, all named qp, all from
+unverified to verified question papers (s20–w25); nothing else changes. About 4% of
+that folder should therefore publish on the next intake with this engine.
