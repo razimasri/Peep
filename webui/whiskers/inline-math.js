@@ -143,6 +143,50 @@ export function joinNuclides(page, raw, parts) {
     }
   }
 }
+// A row of nuclides joined by "+" and one arrow (a nuclear equation) is one
+// mhchem equation, built from the nuclide groups in printed order:
+// \ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{4}_{2}$\alpha$}. Only when every
+// glyph of the row's pieces is a nuclide's or an operator's.
+export function joinNuclideEquations(page, raw, parts) {
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [],
+      text = part.text_overrides,
+      free = (block) => block.kind === "text" && !block.owner && !block.choice && text.has(block);
+    for (const seed of [...blocks]) {
+      if (!blocks.includes(seed) || !free(seed) || !part.formulas.get(seed)?.some((span) => span.latex.startsWith("\\ce{^{")))
+        continue;
+      const overlap = (a, b) =>
+        Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]) >
+        0.5 * Math.min(a.box[3] - a.box[1], b.box[3] - b.box[1]);
+      const row = blocks.filter((block) => free(block) && overlap(seed, block));
+      const glyphs = row.flatMap((block) => block.lines.flatMap((id) => raw[id] ?? [])).filter((glyph) => glyph.c.trim());
+      const found = [...nuclides(glyphs)],
+        members = new Set(found.flatMap(({ group }) => [...group])),
+        operators = glyphs.filter((glyph) => !members.has(glyph));
+      if (found.length < 2 || operators.some((glyph) => !/^[+→]$/.test(glyph.c)) ||
+        operators.filter((glyph) => glyph.c === "→").length !== 1)
+        continue;
+      const left = (item) => item.group ? Math.min(...[...item.group].map((glyph) => glyph.bbox[0])) : item.bbox[0],
+        items = [...found, ...operators].sort((a, b) => left(a) - left(b));
+      if (!items.every((item, index) => Boolean(item.group) === (index % 2 === 0)) || items.length % 2 === 0)
+        continue;
+      const value = items.map((item) => item.group ? item.text : item.c).join(" "),
+        latex = "\\ce{" + items.map((item) =>
+          item.group ? item.latex.slice(4, -1) : item.c === "→" ? "->" : "+").join(" ") + "}";
+      const [first, ...rest] = row.sort((a, b) => a.box[0] - b.box[0]);
+      first.kind = "equation";
+      first.lines = row.flatMap((block) => block.lines);
+      first.box = union(row.map((block) => block.box));
+      text.set(first, value);
+      part.formulas.set(first, [formulaSpan(0, Array.from(value).length, latex, glyphs)]);
+      for (const block of rest) {
+        blocks.splice(blocks.indexOf(block), 1);
+        text.delete(block);
+        part.formulas.delete(block);
+      }
+    }
+  }
+}
 const powers = "[" + superscripts + "]+",
   quantity = new RegExp(
     "(?<![\\d.])(?:(\\d+(?:\\.\\d+)?)\\s*×\\s*)?10(" + powers + ")",

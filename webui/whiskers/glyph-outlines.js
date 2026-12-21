@@ -46,4 +46,8 @@ export default Object.freeze({
   // pseudocode on its page 4 ("Total ← 0").
   "path:8abe95e1e0593695326456efb27617d38e01c10199bb75ebe0c2a6e0a2c5ac9b": "\u2190",
   "path:f7524f89e470b23e01939e594259bb5f9d494fd6d7944b5ae962e9fba7caff52": "\u2190",
+  // A reaction arrow drawn as one filled outline (shaft and curved head) in a
+  // nuclear equation. Rendered and confirmed in Cambridge 0654_m25_qp_22 Q39
+  // (page 14).
+  "path:42b5d369c04f46a11d15a4bb72b2067b705ff7ff740ba55f453ae1460b42d6c9": "\u2192",
 });

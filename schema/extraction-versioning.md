@@ -57,7 +57,9 @@ Every run stores, in `extraction_run`:
   up, with the text applied (a library assignment or a shipped
   `glyph-outlines.js` entry) or `null` when none applied. Keys come from
   the debugger glyph assigner (`glyph_assignment`): `outline:<sha256>` for an
-  exact embedded outline, `name:<font>/<glyph>` otherwise. Glyphs left raw are
+  exact embedded outline, `name:<font>/<glyph>` otherwise. Shapes drawn as
+  page paths and looked up by `readDrawnGlyphs` record `path:<sha256>`; these
+  are shipped-only (the assigner accepts no path keys). Glyphs left raw are
   listed in the run diagnostics under "Undecoded symbol glyphs".
 - `importer_name` `whiskers-js-<pipeline>` and `state`
   (`succeeded`, `needs_review`, `failed`).

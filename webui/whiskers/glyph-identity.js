@@ -391,8 +391,10 @@ export function assignmentKey({ fingerprint = null, font = "", name = null }) {
 
 // The reviewed shipped reading of an assignment key, or null: what identify
 // applies when no library assignment overrides it.
+// Drawn shapes ("path:" keys, readDrawnGlyphs) are shipped-only.
 export const shippedReading = (key) =>
-  key?.startsWith("outline:") ? outlines[key.slice(8)] ?? null : null;
+  key?.startsWith("outline:") ? outlines[key.slice(8)] ?? null
+    : key?.startsWith("path:") ? outlines[key] ?? null : null;
 
 // Unicode for a glyph name: uniXXXX, uXXXX[XX] or an ITC Zapf Dingbats name.
 // Zapf names (a1...a191) are trusted only in fonts flagged symbolic, because
@@ -669,8 +671,15 @@ export async function readDrawnGlyphs(evidence) {
       (char) => char.c.trim() && Math.min(x1, char.bbox[2]) - Math.max(x0, char.bbox[0]) > 0.3,
     );
     if (ink) continue;
-    const text = arrow ?? outlines["path:" + (await pathFingerprint(path))],
-      into = text ? found : loose;
+    let text = arrow;
+    if (!arrow) {
+      // Record the lookup (the text applied, or null) like a font glyph's
+      // assignment key, so a new shipped entry re-extracts only these papers.
+      const key = "path:" + (await pathFingerprint(path));
+      text = outlines[key] ?? null;
+      (evidence.glyphs ??= { inputs: {}, unresolved: [] }).inputs[key] = text;
+    }
+    const into = text ? found : loose;
     if (!into.has(key)) into.set(key, []);
     into.get(key).push({ text, bbox, paints: [...paints] });
   }

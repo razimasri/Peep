@@ -28,6 +28,12 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// A line's inked extent. MuPDF can end a raised letter's line with a blank
+// span on the row baseline, stretching its box down past a fraction bar.
+function inked(line) {
+  const ink = line.spans.filter((span) => span.text.trim());
+  return line.content_box ?? (ink.length ? union(ink.map((span) => span.bbox)) : line.bbox);
+}
 // Small raised or lowered spans of a line. MuPDF ends a line after a
 // superscript; subscripted (chemical) rows are left to the reaction rules.
 function scripts(line) {
@@ -198,15 +204,25 @@ export function questionLayout(
   const fractionBars = available.filter((drawing) => {
     const [x0, y0, x1, y1] = drawing.bbox;
     if (y1 - y0 > 1.2 || x1 - x0 < 2) return false;
-    const over = (line) => {
-      const box = line.content_box ?? line.bbox, middle = (box[0] + box[2]) / 2;
+    const over = (box) => {
+      const middle = (box[0] + box[2]) / 2;
       return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
     };
-    const gap = (line) => (line.bbox[3] - line.bbox[1]) * 0.6;
-    return Object.values(lines).some((line) => over(line) && line.bbox[3] <= y0 + 1 && y0 - line.bbox[3] <= gap(line)) &&
-      Object.values(lines).some((line) => over(line) && line.bbox[1] >= y1 - 1 && line.bbox[1] - y1 <= gap(line));
+    const gap = (box) => (box[3] - box[1]) * 0.6;
+    const boxes = Object.values(lines).map(inked);
+    return boxes.some((box) => over(box) && box[3] <= y0 + 1 && y0 - box[3] <= gap(box)) &&
+      boxes.some((box) => over(box) && box[1] >= y1 - 1 && box[1] - y1 <= gap(box));
   });
   available = available.filter((drawing) => !fractionBars.includes(drawing));
+  // The bar a part (by inked extent) sits on or hangs from, within 0.6 of
+  // its height (the gap a printed fraction leaves either side of its bar).
+  const fractionBar = (box) => {
+    const height = box[3] - box[1], middle = (box[0] + box[2]) / 2;
+    return fractionBars.find((bar) =>
+      bar.bbox[0] - 1 <= middle && middle <= bar.bbox[2] + 1 &&
+      ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
+        (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
+  };
   const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
   const diagramPieces = new Map();
@@ -260,15 +276,22 @@ export function questionLayout(
     if (assigned.has(number) || charges.has(number)) continue;
     let box = line.content_box ?? line.bbox,
       key = markerLines.get(number) ?? null;
+    // A fraction's part is placed by its ink.
+    if (fractionBar(inked(line))) box = inked(line);
     const text = normalize(line),
       height = box[3] - box[1];
     // A line in the question-number margin below every figure and choice
-    // ("Space for working") belongs to no choice and labels no figure.
+    // ("Space for working") belongs to no choice and labels no figure. A line
+    // under a figure's span (give or take a line height) and within two line
+    // heights of its bottom is that figure's label, however far left it starts.
     const margin =
       key === null &&
       stemLeft !== null &&
       box[0] < stemLeft - height &&
-      box[1] >= contentBottom;
+      box[1] >= contentBottom &&
+      !figures.some((figure) =>
+        figure.box[0] - height <= box[0] && box[2] <= figure.box[2] + height &&
+        box[1] - figure.box[3] <= 2 * height);
     if (margin) {
       layout.push({ kind: "text", box, lines: [number], choice: null, owner: null });
       continue;
@@ -277,15 +300,18 @@ export function questionLayout(
       const bar = fractionBars.find((drawing) =>
         box[3] <= drawing.bbox[1] + 1 && drawing.bbox[1] - box[3] <= height * 0.6 &&
         drawing.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= drawing.bbox[2] + 1);
-      const below = bar && Object.values(lines).find((other) =>
-        other.bbox[1] >= bar.bbox[3] - 1 && other.bbox[1] - bar.bbox[3] <= height * 0.6 &&
-        bar.bbox[0] - 1 <= (other.bbox[0] + other.bbox[2]) / 2 && (other.bbox[0] + other.bbox[2]) / 2 <= bar.bbox[2] + 1);
-      key = below ? textChoiceFor(below.content_box ?? below.bbox, markers, lettersLead) : null;
+      const below = bar && Object.values(lines).map(inked).find((other) =>
+        other[1] >= bar.bbox[3] - 1 && other[1] - bar.bbox[3] <= height * 0.6 &&
+        bar.bbox[0] - 1 <= (other[0] + other[2]) / 2 && (other[0] + other[2]) / 2 <= bar.bbox[2] + 1);
+      key = below ? textChoiceFor(below, markers, lettersLead) : null;
+      // Small raised print (a nuclide's prescript or charge) rises above its
+      // row, so its centre can fall in the row above: it belongs to the row
+      // whose letter line its bottom edge sits on.
+      if (key === null && !bar && !fractionBar(box) &&
+        line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
+        key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
       if (key === null) key = textChoiceFor(box, markers, lettersLead);
     }
-    // A small prescript (the mass number of "¹⁵₇X") rises above its choice row.
-    if (key === null && regular && line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
-      key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
     const stemSentence =
       key === null &&
       stemLeft !== null &&
@@ -303,10 +329,7 @@ export function questionLayout(
       box[1] <= previousStem.box[3] + height * 0.5 &&
       !/[.?!:]$/.test(normalize(lines[previousStem.lines[0]]));
     // Either side of a fraction bar is part of the fraction, never a label.
-    const inFraction = fractionBars.some((bar) =>
-      bar.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= bar.bbox[2] + 1 &&
-      ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
-        (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
+    const inFraction = Boolean(fractionBar(box));
     const candidates = figures.filter(
       (figure) =>
         !inFraction &&
