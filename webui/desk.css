@@ -1294,3 +1294,5 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .import-tree-file[data-state="attention"] .import-tree-state { color: var(--orange-dark); font-weight: 600; }
 .import-tree-file[data-state="importing"] .import-tree-state { color: var(--orange); }
 .import-tree-badge { color: var(--orange-dark); }
+.import-tree-folder[data-working] .import-tree-name { color: var(--orange-dark); }
+.import-tree-file[data-state="importing"] { background: var(--accent-wash); }

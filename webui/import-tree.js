@@ -55,6 +55,7 @@ export function renderImportTree(container, root, { expanded, prioritised = [], 
     toggle.className = "import-tree-toggle";
     toggle.setAttribute("aria-expanded", String(open));
     toggle.append(element("span", open ? "▾" : "▸", "tree-chevron"), element("span", folder.name + "/", "import-tree-name"));
+    if (folder.counts.importing) li.dataset.working = "";
     li.append(toggle, element("span", countText(folder.counts), "muted import-tree-counts"));
     if (prioritise && folder.counts.queued && folder.path !== "import") {
       const chosen = prioritised.some((path) => folder.path === path || folder.path.startsWith(path + "/"));
@@ -70,7 +71,7 @@ export function renderImportTree(container, root, { expanded, prioritised = [], 
     const children = [...folder.folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     for (const child of children) folderRow(child, depth + 1);
     const files = [...folder.files].sort((a, b) => stateOrder.indexOf(a.state) - stateOrder.indexOf(b.state)
-      || a.name.localeCompare(b.name, undefined, { numeric: true }));
+      || (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     for (const file of files.slice(0, fileLimit)) rows.push(fileRow(file, depth + 1));
     if (files.length > fileLimit) {
       const more = element("li", `${(files.length - fileLimit).toLocaleString()} more files not shown`, "muted import-tree-file");
@@ -85,7 +86,7 @@ export function renderImportTree(container, root, { expanded, prioritised = [], 
     li.style.setProperty("--depth", depth);
     const name = element("span", file.name, "import-tree-name");
     name.title = file.note ?? file.path;
-    li.append(name, element("span", importStates[file.state], "import-tree-state"), ...fileActions(file));
+    li.append(name, element("span", file.state === "importing" && file.note ? file.note : file.order === 1 ? "next" : file.order ? `queued · ${file.order.toLocaleString()} to go` : importStates[file.state], "import-tree-state"), ...fileActions(file));
     return li;
   }
   folderRow(root, 0);

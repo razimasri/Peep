@@ -70,6 +70,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     interrupted = true;
   }
   let active;
+  // The import batch in progress, for the folder tree's order of what comes next.
+  let upcoming = [], batchAt = 0;
   let preferredScheme;
   let pendingCopy;
   let timer;
@@ -702,7 +704,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // The import/ folder tree in Activity, rebuilt only when discovery, progress,
   // problems or priority change.
   const treeExpanded = new Set(["import"]);
-  let treeKey = "";
+  let treeKey = "", treeActive;
   function fileState(path, reviewed) {
     if (active?.document.path === path || [...preparing].some((job) => job.document.path === path)) return "importing";
     if (problems.has(path)) return "attention";
@@ -719,13 +721,22 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const section = $("activity-import-tree");
     section.hidden = !entries.length;
     if (!entries.length) return;
-    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges(), working, checking, paused, reopenRequired].join(":");
+    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges(), working, checking, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
     if (key === treeKey) return;
     treeKey = key;
     const reviewed = new Map(review.map((item) => [item.path, item]));
+    // Open the folders down to the current document once, when it changes.
+    const current = active?.document.path;
+    if (current && current !== treeActive) {
+      const parts = current.split("/");
+      for (let index = 1; index < parts.length; index++) treeExpanded.add(parts.slice(0, index).join("/"));
+    }
+    treeActive = current;
+    const order = new Map();
+    for (const job of upcoming.slice(batchAt + 1)) if (job.state === "queued") order.set(job.document.path, order.size + 1);
     const files = entries.filter(({ path }) => !path.includes("!/"))
-      .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed),
-        note: problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure }));
+      .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed), order: order.get(entry.path),
+        note: (entry.path === current ? active.message : undefined) ?? problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure }));
     renderImportTree($("activity-import-tree-list"), buildImportTree(files), {
       expanded: treeExpanded,
       prioritised: bank?.id ? readPriority(bank.id) : [],
@@ -736,6 +747,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const paper = inventory?.rows.get(file.path)?.classification?.paper ?? item.classification?.paper;
         if (paper && ["imported", "library"].includes(file.state))
           actions.unshift({ label: "Browse questions", run() { openActivity(false); showPaper(paperKey(paper)); } });
+        if (file.path === current) actions.unshift({ label: "Skip", disabled: !appendController || skipping, run: skipActive });
         if (file.state === "attention") actions.unshift(retryAction(item, item.conflict ? "Import this copy" : "Try again"));
         return actions.map(({ label, disabled, run }) => {
           const control = button(label, () => Promise.resolve(run()).catch((error) => { control.title = error.message; }));
@@ -779,7 +791,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       busy: Boolean(working) || checking, scanning, total: batchSize, done,
       eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
       remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length,
-      attention, attentionTotal, priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
+      attention, attentionTotal, treeShown: Boolean(entries.length), priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
       warning: reopenRequired ? "Reopen the library to continue importing." : warning,
     });
     publishAttention();
@@ -1037,6 +1049,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   async function importBatch(batch) {
+    upcoming = batch;
+    batchAt = 0;
     // The first paper follows the normal path. Other workers only extract
     // independent snapshots; each slot is refilled after its turn to publish.
     const glyphs = width > 1 && batch.length > 1 ? await getBank().glyphAssignments().catch(() => null) : null;
@@ -1070,6 +1084,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }
       }
       active = job;
+      batchAt = index;
       job.state = "active";
       job.message = job.document.classification.route ? "Preparing document" : "Catalogue only";
       renderActivity();
@@ -1131,6 +1146,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       active = undefined;
       renderActivity();
     }
+    upcoming = [];
   }
 
   async function scanImport(background = false) {
