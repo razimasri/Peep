@@ -156,7 +156,7 @@ function chartLabels(box, blocks, text, owner) {
   const [left, top, right, bottom] = box,
     value = (block) => (text.get(block) ?? "").trim(),
     height = (block) => block.box[3] - block.box[1],
-    number = /^[−–-]?\s?\d+(?:\.\d+)?$/;
+    number = /^(?:[−–-]\s?|\+)?\d+(?:\.\d+)?$/;
   const short = (block, words) => {
     const v = value(block);
     return (
