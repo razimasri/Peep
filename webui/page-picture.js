@@ -8,10 +8,11 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdfjs-6.5.438/pdf.worker
 // One open document at a time: the preview shows one paper's question.
 let open;
 
-// key: the original's sha256; read: returns the original File; page: zero-based
-// page index; box: [x0, y0, x1, y1] in page points from the top left, as
-// source regions record them. Resolves to a PNG Blob.
-export async function regionPicture(key, read, page, box, pixelsPerPoint = 3) {
+// Drawing resolution, in device pixels per page point: never below the old
+// fixed 3 (about 216 dpi), at most 12, and no picture above 24 megapixels.
+const MIN_SCALE = 3, MAX_SCALE = 12, MAX_PIXELS = 24e6;
+
+async function openPage(key, read, page) {
   if (open?.key !== key) {
     const previous = open;
     open = { key, pdf: read().then(file => {
@@ -21,12 +22,13 @@ export async function regionPicture(key, read, page, box, pixelsPerPoint = 3) {
     previous?.pdf.then(pdf => pdf.destroy()).catch(() => {});
   }
   const current = open;
-  let pdf;
-  try { pdf = await current.pdf; }
+  try { return await (await current.pdf).getPage(page + 1); }
   catch (error) { if (open === current) open = undefined; throw error; }
-  const source = await pdf.getPage(page + 1);
+}
+
+async function draw(key, read, page, box, scale) {
+  const source = await openPage(key, read, page);
   const [x0, y0, x1, y1] = box;
-  const scale = pixelsPerPoint;
   // Source regions are measured with the page unrotated (mupdf-evidence.js).
   const viewport = source.getViewport({ scale, rotation: 0, offsetX: -x0 * scale, offsetY: -y0 * scale });
   const canvas = document.createElement("canvas");
@@ -37,5 +39,45 @@ export async function regionPicture(key, read, page, box, pixelsPerPoint = 3) {
   context.fillRect(0, 0, canvas.width, canvas.height);
   await source.render({ canvas, canvasContext: context, viewport, annotationMode: pdfjs.AnnotationMode.DISABLE }).promise;
   source.cleanup();
-  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Could not draw the page.")), "image/png"));
+  return canvas;
+}
+
+// key: the original's sha256; read: returns the original File; page: zero-based
+// page index; box: [x0, y0, x1, y1] in page points from the top left, as
+// source regions record them. Resolves to a canvas the caller sizes with CSS
+// (width, height: auto). It stays sharp at any size: drawn first for its
+// largest CSS size (box points × 4/3) at this screen's pixel ratio, then drawn
+// again whenever its device-pixel width outgrows the drawing by a fifth
+// (browser zoom, a wider pane, a denser screen).
+export async function regionPicture(key, read, page, box, cssWidth = (box[2] - box[0]) * 4 / 3) {
+  const width = box[2] - box[0], height = box[3] - box[1];
+  const scaleFor = devicePixels => Math.min(MAX_SCALE, Math.sqrt(MAX_PIXELS / (width * height)),
+    Math.max(MIN_SCALE, devicePixels / width));
+  let drawn = scaleFor(cssWidth * (globalThis.devicePixelRatio || 1)), wanted = drawn, drawing = false;
+  const shown = await draw(key, read, page, box, drawn);
+  const redraw = async () => {
+    if (drawing) return;
+    drawing = true;
+    try {
+      while (wanted > drawn * 1.2 && shown.isConnected) {
+        const scale = wanted, next = await draw(key, read, page, box, scale);
+        shown.width = next.width; shown.height = next.height;
+        shown.getContext("2d").drawImage(next, 0, 0);
+        drawn = scale;
+      }
+    } catch { /* Keep the sharpest drawing made. */ }
+    drawing = false;
+  };
+  const observer = new ResizeObserver(([entry]) => {
+    if (!shown.isConnected) return;
+    const device = entry.devicePixelContentBoxSize?.[0]?.inlineSize ??
+      entry.contentRect.width * (globalThis.devicePixelRatio || 1);
+    wanted = Math.max(wanted, scaleFor(device));
+    void redraw();
+  });
+  // device-pixel-content-box also reports zoom and screen changes; browsers
+  // without it (Safari) report the CSS box, read with the current ratio.
+  try { observer.observe(shown, { box: "device-pixel-content-box" }); }
+  catch { observer.observe(shown); }
+  return shown;
 }

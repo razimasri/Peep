@@ -859,7 +859,8 @@ function appendTable(block, parent) {
   return wrap;
 }
 // A table in Paper: its printed region, drawn from the page of the original
-// (page-picture.js). The rebuilt table stands in when that cannot be drawn.
+// (page-picture.js), sharp at any zoom. The rebuilt table stands in when that
+// cannot be drawn.
 function appendPaperTable(block, parent, sequence) {
   const region = singleRegion(block), bank = saved;
   const source = region && documents.find(doc => doc.id === region.document);
@@ -869,16 +870,13 @@ function appendPaperTable(block, parent, sequence) {
   parent.append(figure);
   const width = (region.box[2] - region.box[0]) * 4 / 3;
   import("./page-picture.js")
-    .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), region.page, region.box))
-    .then(blob => {
+    .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), region.page, region.box, width))
+    .then(picture => {
       if (stale(sequence) || !figure.isConnected) return;
-      const url = URL.createObjectURL(blob);
-      imageURLs.push(url);
-      const img = element("img");
-      img.alt = "Table as printed. Choose Native to read it as text.";
-      img.style.cssText = `display:block;width:100%;max-width:${width}px;height:auto`;
-      img.src = url;
-      figure.replaceChildren(img);
+      picture.setAttribute("role", "img");
+      picture.setAttribute("aria-label", "Table as printed. Choose Native to read it as text.");
+      picture.style.cssText = `display:block;width:100%;max-width:${width}px;height:auto`;
+      figure.replaceChildren(picture);
     })
     .catch(() => { if (!stale(sequence) && figure.isConnected) figure.replaceWith(appendTable(block, element("div"))); });
   return true;
