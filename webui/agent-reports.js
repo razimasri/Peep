@@ -1,7 +1,7 @@
 // Development aid: hand debugger reports to an agent through the library's
 // database/agent-reports.json. Transient queue like attention.json; the
 // correction itself is saved to the library separately (SQLite stays the source).
-const NOTE = "Debugger reports for an agent. Each entry is a peep-extraction-intent v6 report: read benchmark/extraction-errors.md " +
+const NOTE = "Debugger reports for an agent. Each entry is a peep-extraction-intent v7 report: read benchmark/extraction-errors.md " +
   "(and its reading rules) before acting. Set status to \"addressed\" (with a short \"resolution\") or \"deferred\" when done; " +
   "Peep replaces an entry only when the same debugger session reports again.";
 

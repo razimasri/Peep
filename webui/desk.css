@@ -1068,6 +1068,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-types { margin-left: .35rem; letter-spacing: .1em; }
 .debug-types span { cursor: context-menu; }
 .debug-types.mixed { color: #c2410c; }
+/* The native type assigned to a group's figure, table or graph, and the person's verdict on it. */
+.debug-native { margin-left: .4rem; font-family: ui-monospace, Consolas, monospace; }
+.debug-island header:has(.debug-native:not(:empty)) { max-width: 34rem; }
+.debug-type-menu label { font-size: .82rem; padding: .1rem .5rem; }
+.debug-type-menu:not(.wide) strong { max-width: 24rem; }
 .debug-type-menu { position: absolute; z-index: 10; display: grid; gap: .15rem; min-width: 12rem; padding: .45rem;
   background: var(--paper, #fff); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px #0002; }
 .debug-type-menu strong { font-size: .78rem; color: var(--muted); padding: 0 .3rem .2rem; }

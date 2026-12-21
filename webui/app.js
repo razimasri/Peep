@@ -15,9 +15,9 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
-import { nativeTypeTags } from "./native/type-tag.js";
+import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
-import { applyHumanHints, mergeCorrections } from "./human-hints.js";
+import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
@@ -1000,11 +1000,19 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (context.hidden.has(block.id)) continue;
     // Developer mode names the native type assigned to each figure, table or
     // graph, so its assignment can be checked at a glance (not printed or copied).
-    if (developerMode && !context.exam)
-      for (const tag of nativeTypeTags(block)) parent.append(element("p", tag, "native-type-tag"));
-    if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent, context.blocks) ||
+    // A person's verdict on that type follows it (Peep's reading of the revision
+    // corrected, and the Human reading). One that rejects the native reading
+    // (not that kind of object, another type, read wrongly) has Native show
+    // the block's picture instead, and the tag says so.
+    const verdict = context.exam ? null : block.native_verdict, rejected = nativeRejected(verdict);
+    const tags = developerMode && !context.exam ? nativeTypeTags(block).map(tag =>
+      element("p", tag + (verdict ? " · " + nativeVerdictPhrase(verdict) : ""), "native-type-tag")) : [];
+    parent.append(...tags);
+    const fellBack = outcome => { if (nativeView === "native") for (const tag of tags) tag.textContent += " — " + outcome; };
+    if (rejected && !block.table) fellBack(block.asset ? "showing the picture" : "no picture to show");
+    if (!context.exam && nativeView === "native" && !block.table && !rejected && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
-    const pending = !context.exam && nativeView === "native" && !block.table;
+    const pending = !context.exam && nativeView === "native" && !block.table && !rejected;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
       if (pending) parent.append(notReadYet());
       continue;
@@ -1024,7 +1032,12 @@ function addBlocks(blocks, parent, image, sequence, context) {
       appendBlockRuns(paragraph, block, {inline:block.kind !== 'equation'});
       parent.append(paragraph);
     }
-    if (block.table && (nativeView === "native" || !appendPaperTable(block, parent, sequence))) appendTable(block, parent);
+    if (block.table) {
+      // A rejected table falls back on its printed region, as Paper draws it.
+      const printed = (nativeView !== "native" || rejected) && appendPaperTable(block, parent, sequence);
+      if (!printed) appendTable(block, parent);
+      if (rejected) fellBack(printed ? "showing the printed table" : "no picture to fall back on, so the table is still drawn");
+    }
     if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
       const figure = element("figure");
       const fallback = element("figcaption", "Loading figure…");
@@ -1051,7 +1064,8 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     context = compositionContext(parts, safeImages);
     // In Native, box text is drawn in its flow graph, not as question text.
     if (nativeView === "native")
-      for (const block of context.blocks.values()) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
+      for (const block of context.blocks.values())
+        if (!nativeRejected(block.native_verdict)) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
   }
   for (const [index, part] of parts.entries()) {
     const section = element("section", "", "question-part");
@@ -1625,7 +1639,7 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
     renderVersions(question, versions, chosen);
-    const { detail, hints } = await readReading(bank, question, chosen);
+    const { detail, hints } = await readReading(bank, question, chosen, versions);
     const placed = new Map();
     for (const hint of hints ?? []) if (hint.block != null) placed.set(hint.block, [...placed.get(hint.block) ?? [], hint]);
     if (sequence !== renderSequence || bank !== saved) return;
@@ -1662,8 +1676,18 @@ async function renderPreview(question) {
   renderMaterials();
 }
 
-async function readReading(bank, question, chosen) {
+// Peep's reading also honours a person's verdicts on native readings (and
+// nothing else of theirs) when the corrections were made against the revision
+// shown; ones made on an older extraction wait for a fresh judgement. An LLM's
+// reading is never marked. `versions` is given by the question view only.
+async function readReading(bank, question, chosen, versions = []) {
   const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
+  if (chosen?.kind === "peep") {
+    const human = versions.find(version => version.kind === "human" && version.revision === chosen.revision);
+    // Peep's reading still opens when the corrections cannot be read.
+    const rows = human && await bank.correction(human.ids).catch(() => null);
+    if (rows) applyNativeVerdicts(detail, mergeCorrections(rows));
+  }
   if (chosen?.kind !== "human") return { detail, hints: null };
   return applyHumanHints(detail, mergeCorrections(await bank.correction(chosen.ids)));
 }

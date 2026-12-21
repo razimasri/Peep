@@ -80,6 +80,14 @@ Drag in either direction; partial intersections and edge contacts count. Review
 matches before including them: bounds can overmatch, and raw marks may already
 be represented in the saved question. Tracing never crops or deletes originals.
 
+In the islands view (**Fix this part**), a figure, table or graph shows the
+native type Peep assigned it after its group's name, such as
+`Chart · sketch · line · partial`. Right-click it for **Native reading**:
+**Right ✓**, **Not a chart — keep the picture** (worded by the type),
+**Should be…** (another type) or **Wrong reading…** (tick what is wrong), and
+**Clear verdict**. The note stays the place for free text. The verdict is
+recorded with the object's correction and reported as a `= native` line.
+
 Expand **Extraction corrections · development only** for filtered bulk edits
 and diagnostics. Bulk classification replaces all roles with the chosen role.
 Selection spans object filters on one page;
@@ -187,6 +195,10 @@ positions. Both choices are remembered in this browser.
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.
+A figure, table or graph whose native reading a person marked as not that kind
+of object, another type or read wrongly is shown as its picture in Native too,
+in the Human reading and in Peep's reading of the revision corrected (not a
+later extraction, nor an LLM's reading); developer mode's type tag says so.
 Each alternative is tinted more strongly the newer it is than the reading
 shown. The Paper | Native switch, shown for a question with a table or figure, sits beside it. The More (⋯) menu after them holds
 **Copy for LLM**, **Copy HTML**, **Re-extract this paper** and **Flag a problem…**

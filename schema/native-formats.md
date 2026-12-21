@@ -98,9 +98,9 @@ Three design choices sit behind this model.
   and LLM native objects are rows in their revision and have no producer of their
   own. A person's input is stored as a diff, not a copy:
   - the diff is `human_correction.corrections_json`, the debugger's
-    `peep-extraction-intent` JSON v4: per-object `expected` entries (format,
-    points-at, intent, printed, inclusion…), `operations` and
-    `rejectedCandidates`; the report-v6 text is only its readable rendering;
+    `peep-extraction-intent` JSON v5: per-object `expected` entries (format,
+    points-at, intent, printed, inclusion, native…), `operations` and
+    `rejectedCandidates`; the report-v7 text is only its readable rendering;
   - `human_correction.question_revision_id` names the contemporary Peep or LLM
     revision it was made against, and that revision is then kept.
 
@@ -1237,10 +1237,39 @@ native output, so the two must coexist.
   working, suspected misprint, suspected misreading, with a note.
 - The lite SVG editor stays a hint tool. Its splits can name elements ("this
   path is R1").
+- **Native reading** (2026-12-21): in the islands view a figure, table or graph
+  shows the native type Peep assigned it (`nativeTypeTags`,
+  `webui/native/type-tag.js`) after its group's icons. Its right-click menu
+  records a verdict on that reading as the correction's `expected.native`:
+  `{verdict, assigned, type?, faults?}`.
+  - `verdict` is `right`, `not_native` (not that kind of object: keep the
+    picture), `wrong_type` (with `type`: `sketch_graph`, `scaled_graph`,
+    `bar_chart`, `histogram`, `number_line`, `flow_diagram`, `table`,
+    `labelled_figure` or `picture`) or `wrong_reading` (the type is right; with
+    optional `faults` from `axis`, `scale_values`, `line_or_points`,
+    `missing_line`, `labels`, `arrows`, `cells`, offered as they fit the type).
+  - `assigned` is the type judged, `format[/kind]`: `chart/sketch`, `chart`
+    (scaled), `flow_graph/flowchart`, `table`, `labelled_figure`, or `picture`
+    when nothing native was assigned.
+  - Clearing a verdict stores `native: null`. The object's note carries any
+    free text. A figure read as a `flow_graph` starts in the `flow_diagram` role,
+    as a chart starts in `graph_sketch` or `graph_full`.
+  - The block carries the verdict as `native_verdict` in the Human reading
+    (`applyHumanHints`) and, alone of a person's hints, in Peep's reading of
+    the same revision the corrections were made against
+    (`applyNativeVerdicts`). Corrections made on an older extraction are not
+    applied to a newer one, and an LLM's reading is never marked. `not_native`, `wrong_type` and `wrong_reading` make Native
+    show the block's picture instead of the chart or flow graph, and a table's
+    printed region instead of the rebuilt table (which stays when that region
+    cannot be drawn). `right` changes no rendering. Developer mode's type tag
+    names the verdict.
 
-### 9.2 Report format v6 (`peep-extraction-intent`)
+### 9.2 Report format v7 (`peep-extraction-intent`)
 
-Additive `=` operations, keeping v5 readable:
+Additive `=` operations, keeping v5 and v6 readable. A new line type or
+`expected` key takes the next report version and the next JSON version together
+(v6 with JSON v4; v7 with JSON v5); readers ignore keys they do not know, so
+older saved corrections load unchanged.
 
 ```
 = format #812 smiles "[H]C([H])=C([H])[H]" depiction=displayed
@@ -1248,7 +1277,16 @@ Additive `=` operations, keeping v5 readable:
 = intent #812 deliberate_error basis=question_wording  note: "which diagram is wrong"
 = intent #820 misreading_suspected  note: superscript looks like 2 in the PDF
 = quantity #803[4:11] \pu{25.0 cm^3}
+= native #830 right assigned=chart/sketch
+= native #831 not_native assigned=chart/sketch
+= native #832 wrong_type assigned=flow_graph/flowchart should-be=labelled_figure
+= native #833 wrong_reading assigned=chart faults=axis,scale_values
 ```
+
+`= native` (v7) is the person's verdict on the native type assigned to a
+figure, table or graph (§9.1). `right` is an anchor: a later extraction should
+not lose that reading. The others are extraction faults: the figure was
+misidentified, or identified and misread.
 
 Human hints keep their reading rules (`benchmark/extraction-errors.md`). A terse
 or plain hint is probably incomplete, not an unusual convention. Under ⚛, plain
@@ -1444,6 +1482,7 @@ this list says what is done and what comes next.
   validation, "Is this how it is printed?" prompt (`printed: true`, report
   `note: as printed`), intent menu, points-at (right-click a piece, Points at…, click the figure),
   report v6 (corrections JSON v4). Saved `chemistry: true` still reads as `format: mhchem`.
+  Native reading verdicts in the islands view (2026-12-21): report v7 (corrections JSON v5), §9.1.
 - **Stage 4 human hints, done:** the Human view applies exclusions, intent and
   validated notation from merged debugger corrections over their base; other
   hints are shown beside their blocks; stale when the base is not the current
