@@ -66,6 +66,7 @@ export const components = Object.freeze({
   // other axis confirms the tick label at its foot (within 1 pt); ink inside a
   // figure set within the graph (a key's sample markers) is not the chart's;
   // chart_series 7 (value resolution) through chartSeries.
+  // v10: chart_series 7 (square and triangle markers, error bars on bars and squares).
   mcq_chart: { version: 10, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
@@ -82,6 +83,9 @@ export const components = Object.freeze({
   // and outlined as two paths is one dot.
   // v7: values snap to a tenth of the step only when that is 1, 2 or 5 times
   // a power of ten (a step of 4 snaps to 0.1, not 0.4).
+  // v7: square and upright triangle markers (a fill and an outline over each
+  // other are one, keeping the fill); error bars on them and centred on the
+  // tops of upright unstacked bars.
   chart_series: { version: 7, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
