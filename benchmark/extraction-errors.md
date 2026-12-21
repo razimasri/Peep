@@ -1440,6 +1440,49 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** `optionStrokeBoxes` in `mcq-graphics.js`; mcq_layout 21 → 22.
 - **Not verified:** other boards; the web view.
 
+### Curved strokes joined neighbouring choice figures
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; artwork slots
+- **Source:** Cambridge 0654_w18_qp_12 Q15 (p7), debugger report: choice C
+  should be 231–378 and D 384–539, not cut at x 344.
+- **Symptom:** one stroked path held B's stopcock legs (curves) and C's heat
+  arrow; a curve made `optionStrokeBoxes` return the whole path box, which
+  bridged B and C. The column clusters then failed, so C's condenser was cut
+  at the letter midpoint and D took 60 pt of blank space. Separately, curve
+  control points overshoot the ink (wave troughs to y 606 in 0654_m23_qp_22
+  Q35), so many 2×2 choice grids fell back to whole slot cells.
+- **Cause:** `optionStrokeBoxes` split only line-only paths into subpaths and
+  sized curves by their control points.
+- **General rule:** a stroked path's separate subpaths are separate artwork
+  pieces whether drawn with lines or curves, and a curve is sized by its own
+  extremes, not its control points.
+- **Must not change:** the cases "Hidden hatching widened choice figures"
+  (clip edges, swatch keys), "Dotted-particle choice figures cut, shared or
+  dropped" (8780_w13 Q5), "Choice letters printed beneath what they name",
+  "Keys beside choices taken by the choices" (owned "=" labels in 0625_m23_qp_22
+  Q6), "Clipped artwork stretched figures over captions" (tables) and
+  "Figures stored their whole page". All held. Owned labels stay separate
+  blocks outside the figure box by convention (C's "heat" label lies 4 pt below).
+- **Scope checked:** CLI against main on 0654_w18_qp_11/12/13, 0654_w02_qp_1,
+  0654_m23_qp_22, 0654_y17_qp_2, 0625_s24_qp_22/23, 0625_m23_qp_22,
+  0625_s19_qp_21, 0625_w21_qp_22, 0625_s22_qp_21, 0653_m23_qp_12,
+  0653_s15_qp_13, 0653_s17_qp_13, 0653_s23_qp_11, 0653_w20_qp_12,
+  0654_s19_qp_12, 0654_w22_qp_11, 0654_w24_qp_12, 0654_s25_qp_11,
+  0970_s24_qp_11/22, 8780_w11/w12/w13_qp_1. Changed boxes moved from slot
+  cells to the ink; rendered checks: w18 Q15 (C 239–376, D 403–539);
+  0970_s24_qp_11 Q23 (the D drawing, previously swallowed by B, is restored);
+  0654_w22_qp_11 Q40 (the key circles leave B as their own figure);
+  0654_w02_qp_1 Q36 (cuts move from 193/308/423, which clipped about 2 pt off
+  B–D, into the blank gaps at 182/298/413); 8780_w13 Q7 (B no longer reaches
+  into D); 0625_m23_qp_22 Q6, 0625_w21_qp_22 Q30, 0654_s19_qp_12 Q32,
+  0654_m23_qp_22 Q35, 0654_w18_qp_13 Q36 all fit the ink. 8780_w11 Q2 B and D
+  become graphs like A and C. Unchanged: w12, y17, 0970_s24_qp_22, s22, s25.
+- **Change:** `optionStrokeBoxes` and `curveExtremes` in `mcq-graphics.js`;
+  mcq_layout 27 → 28.
+- **Not verified:** other boards; the web view; row outer edges still clamp
+  to the question bounds.
+
 ### Keys beside choices taken by the choices
 
 - **Status:** fixed, awaiting review

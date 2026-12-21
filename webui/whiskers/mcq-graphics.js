@@ -66,21 +66,47 @@ export function pathBounds(path) {
     ];
   return [bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad];
 }
+// Points where a cubic Bézier reaches its extreme x or y.
+function curveExtremes(p0, p1, p2, p3) {
+  const points = [];
+  for (let axis = 0; axis < 2; axis++) {
+    const [a0, a1, a2, a3] = [p0[axis], p1[axis], p2[axis], p3[axis]];
+    const a = -a0 + 3 * a1 - 3 * a2 + a3,
+      b = 2 * (a0 - 2 * a1 + a2),
+      c = a1 - a0;
+    const roots =
+      Math.abs(a) < 1e-9
+        ? Math.abs(b) < 1e-9 ? [] : [-c / b]
+        : b * b - 4 * a * c < 0
+          ? []
+          : [1, -1].map((sign) => (-b + sign * Math.sqrt(b * b - 4 * a * c)) / (2 * a));
+    for (const t of roots)
+      if (t > 0 && t < 1)
+        points.push([0, 1].map((k) => {
+          const u = 1 - t;
+          return u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k];
+        }));
+  }
+  return points;
+}
 export function optionStrokeBoxes(path) {
   if (
     path.type !== "s" ||
     !path.items.length ||
-    path.items.some((item) => item[0] !== "l")
+    path.items.some((item) => item[0] !== "l" && item[0] !== "c")
   )
     return [pathBounds(path)];
+  // A curve contributes its own extremes, not its control points, which
+  // can stand well outside the ink (the troughs of a drawn wave).
   const subpaths = [];
-  for (const [, start, end] of path.items) {
+  for (const [kind, start, ...rest] of path.items) {
     if (
       !subpaths.length ||
       !start.every((value, axis) => value === subpaths.at(-1).at(-1)[axis])
     )
       subpaths.push([start]);
-    subpaths.at(-1).push(end);
+    if (kind === "c") subpaths.at(-1).push(...curveExtremes(start, ...rest));
+    subpaths.at(-1).push(rest.at(-1));
   }
   const pad = (path.width ?? 0) / 2;
   // Each piece is only what its clips leave visible (a hatch clipped to a leaf

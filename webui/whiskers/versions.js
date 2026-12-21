@@ -33,7 +33,7 @@ export const components = Object.freeze({
   // mcq_layout 27 also: an axis's tick (a short straight stroke standing on a
   // straight line at least 30 pt long) is no mark of a dot-and-cross diagram,
   // so tick labels either side of one stay the graph's.
-  mcq_layout: { version: 27, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 28, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
