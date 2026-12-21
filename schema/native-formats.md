@@ -973,7 +973,12 @@ native output, so the two must coexist.
   origin to 1 at each axis line's far end. A sketch draws its axis lines and
   arrowheads, the printed origin "0" without tick marks, its titles as
   printed (the x title ends under the arrow, just below the axis), no grid
-  and no scale. The read-over-picture overlay stays for checking:
+  and no scale. On every chart the y title is drawn where the paper printed
+  it (`chartTitles`: the boxes, span lines and text size of the labels linked
+  `axis_caption`, less an end letter), horizontal with its printed line
+  breaks and alignment, turned a quarter only when its spans' text matrices
+  are; with no linked label it runs up the left side as before. The
+  read-over-picture overlay stays for checking:
   `renderChart(object, { picture, region, overlay: true })` lays the
   figure's picture under the plot (clipped to it, placed at the block's
   source region) with the read series over it, so a misplaced mark shows.

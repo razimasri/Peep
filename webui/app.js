@@ -8,7 +8,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
-import { chartObject, drawableChart, renderChart } from "./native/chart.js";
+import { chartObject, chartTitles, drawableChart, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
@@ -799,10 +799,11 @@ function partialChartWarning() {
 // A partial chart with no plotted mark read would show bare axes, alike for
 // every option of a "which graph" question: it keeps its picture instead.
 const readSomething = object => (object.value?.series ?? []).some(series => series.points?.length);
-function appendNativeChart(block, parent) {
+function appendNativeChart(block, parent, blocks) {
   const object = chartObject(block);
   if (object && !drawableChart(object) && !readSomething(object)) return false;
-  let svg = object && renderChart(object);
+  const titles = object ? chartTitles(block, blocks) : {};
+  let svg = object && renderChart(object, { titles });
   if (!svg) return false;
   const figure = element("figure");
   figure.append(svg);
@@ -812,7 +813,7 @@ function appendNativeChart(block, parent) {
   }
   parent.append(figure);
   nativeRedraws.push(() => {
-    const next = renderChart(object);
+    const next = renderChart(object, { titles });
     if (next) { svg.replaceWith(next); svg = next; }
   });
   applyPreviewFont();
@@ -962,7 +963,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
+    if (nativeView === "native" && !block.table && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
     const pending = nativeView === "native" && !block.table;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
