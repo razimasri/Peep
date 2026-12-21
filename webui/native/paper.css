@@ -65,7 +65,9 @@
 }
 
 /* Flow graphs are drawn as pictures: flow-graph.js copies these rules, and
-   the custom properties they use, into the picture. */
+   the custom properties they use, into the picture. The composited figure
+   (picture and labels) is sized by --paper-px-per-pt and its labels inked by
+   --paper-ink, as charts are (app.js appendNativeFlowGraph). */
 .native-flow-graph :is(.node, .edge) {
   fill: none;
   stroke: var(--paper-ink);

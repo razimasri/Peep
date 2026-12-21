@@ -602,6 +602,27 @@ function pairedArrows(paths) {
   return arrows;
 }
 
+// A drawing in the blank run inside one span (fixed-pitch spaces padding
+// "Count   1") splits the span there, so the drawing reads in place. Only when
+// the span's characters are its text and only blanks lie under the drawing.
+function splitAround(line, chars, [left, , right]) {
+  line.spans = line.spans.flatMap((span) => {
+    if (span.decoded_text != null || !(span.bbox[0] < left && right < span.bbox[2])) return [span];
+    const own = chars.filter((char) => char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] <= span.bbox[2] + 0.1);
+    if (own.map((char) => char.c).join("") !== span.text) return [span];
+    const before = own.findLastIndex((char) => char.c.trim() && char.bbox[2] <= left + 0.5),
+      after = own.findIndex((char) => char.c.trim() && char.bbox[0] >= right - 0.5);
+    if (before < 0 || after < 0 || own.slice(before + 1, after).some((char) => char.c.trim())) return [span];
+    const part = (list) => ({
+      ...span,
+      text: list.map((char) => char.c).join(""),
+      origin: [list[0].origin[0], span.origin[1]],
+      bbox: [list[0].bbox[0], span.bbox[1], list.at(-1).bbox[2], span.bbox[3]],
+    });
+    return [part(own.slice(0, before + 1)), part(own.slice(after))];
+  });
+}
+
 // Text drawn as filled outlines (an equation object converted to curves)
 // leaves a blank gap in its line, sometimes padded with spaces. Read a drawing
 // as text only when its shape is a reviewed "path:" entry and it sits in a
@@ -651,6 +672,7 @@ export async function readDrawnGlyphs(evidence) {
   // Read shapes are text, not drawings: figures, tables and rules never see them.
   const read = new Set();
   for (const [key, glyphs] of found) {
+    for (const { bbox } of glyphs) splitAround(evidence.pageText.lines[key], evidence.pageText.raw[key], bbox);
     // An unread part overlapping a read glyph (the bar through ⦵) is its own.
     for (const part of loose.get(key) ?? []) {
       const glyph = glyphs.find(({ bbox }) =>
