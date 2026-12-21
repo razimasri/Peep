@@ -67,7 +67,7 @@ function leadingLabels(text) {
 // "Award [2 max]", "Award max [4].", "Award [5] max" or "Award up to [2 max]"
 // after the label.
 const marginMark = /\s*\[(\d{1,2})(?:\s*max)?\]$/i;
-const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\]|max\s*\[(\d{1,2})\]|\[(\d{1,2})\]\s*max\b)/i;
+const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\d{1,2})\]|\[(\d{1,2})\]\s*max\b)/i;
 
 // pages: [{ pageText }]. Returns scheme entries for the smallest labelled
 // parts. marks: "totals" (Mathematics) — a part ends with "[N marks]", and a

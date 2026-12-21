@@ -14,6 +14,9 @@ export const partMargin = 112;
 // bracketed number ending short of it is figure text, such as array indices
 // "[23] [24]" (Computer science P1 HL M25).
 export const markEdge = 550;
+// "(a) and (b)." opening a line continues a sentence (Computer science P1 SL
+// M21 13(d)); it does not return to part (a).
+export const joinedReferences = true;
 // Some papers centre the A4 text block on a larger page (Mathematics AA SL P2
 // N21: 637 pt wide, numbers at 63.5 pt); its edges move by half the difference.
 export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
