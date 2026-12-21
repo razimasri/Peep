@@ -18,6 +18,8 @@ import {
   graphicBlocks,
   choiceCaptions,
   choiceConnectors,
+  intersection,
+  lettersBeneath,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
 const normalize = (line) =>
@@ -121,8 +123,13 @@ export function questionLayout(
   tables,
 ) {
   const lines = uniqueChoiceLines(source),
-    markers = choiceMarkers(lines),
-    regular = regularChoices(markers);
+    printed = choiceMarkers(lines),
+    regular = regularChoices(printed);
+  // Letters printed beneath what they name: geometry reads them as if each
+  // stood above its content (R3), unless they label one drawing (R2). The
+  // stored marker blocks and the question's choices keep the printed boxes.
+  const beneath = lettersBeneath(lines, drawings, initialImages, printed, regular),
+    markers = beneath && !beneath.drawing ? beneath.markers : printed;
   const markerLines = new Map(
     Object.entries(markers).map(([key, [number]]) => [number, key]),
   );
@@ -133,12 +140,12 @@ export function questionLayout(
   for (const table of tables) {
     const box = table.bbox;
     if (table.cells.length < 2) continue;
-    const tableLayout = choiceTable(table, markers, lines);
+    const tableLayout = choiceTable(table, printed, lines);
     if (!tableLayout) {
-      const data = numberedTable(table, markers, lines);
+      const data = numberedTable(table, printed, lines);
       if (
         data &&
-        !illustratedChoiceTable(table, markers, lines, available, images)
+        !illustratedChoiceTable(table, printed, lines, available, images)
       ) {
         layout.push(data);
         for (const id of data.lines) assigned.add(id);
@@ -148,7 +155,7 @@ export function questionLayout(
     }
     const illustrated = illustratedChoiceTable(
       table,
-      markers,
+      printed,
       lines,
       available,
       images,
@@ -172,6 +179,10 @@ export function questionLayout(
   available = available.filter(
     (drawing) => !legend.some((key) => key.paths.includes(drawing)),
   );
+  const diagrams = markedDiagrams(lines, available, assigned, markerLines);
+  available = available.filter(
+    (drawing) => !diagrams.some((diagram) => diagram.paths.includes(drawing)),
+  );
   const symbols = inlineSymbols(lines, available, assigned);
   available = available.filter(
     (drawing) => !symbols.some((symbol) => symbol.paths.includes(drawing)),
@@ -191,6 +202,19 @@ export function questionLayout(
   });
   available = available.filter((drawing) => !fractionBars.includes(drawing));
   const figures = graphicBlocks(bounds, available, images, markers, regular);
+  // Each marked diagram is one figure of its own; its text pieces are its labels.
+  const diagramPieces = new Map();
+  for (const diagram of diagrams) {
+    if (regular) diagram.choice = choiceFor(diagram.box, markers);
+    for (const number of diagram.pieces) diagramPieces.set(number, diagram);
+    delete diagram.paths;
+    delete diagram.pieces;
+    figures.push(diagram);
+  }
+  // The stem drawings that letters beneath them label (R2).
+  const labelled = beneath?.drawing
+    ? figures.filter((figure) => figure.choice === null && intersection(figure.box, beneath.drawing))
+    : [];
   for (const key of legend) delete key.paths;
   for (const symbol of symbols) {
     delete symbol.paths;
@@ -348,6 +372,23 @@ export function questionLayout(
     // A letter naming part of one labelled diagram belongs to that diagram.
     if (markerLines.has(number))
       owner = figures.find((figure) => figure.labelled && within(figure.box, box, height)) ?? owner;
+    // Letters beneath one drawing are its labels (R2); a letter at the end of
+    // a leader points at the leader's other end.
+    if (markerLines.has(number) && labelled.length) {
+      const found = leaderOwner(box, labelled, available);
+      const area = (figure) => {
+        const shared = intersection(figure.box, beneath.drawing);
+        return (shared[2] - shared[0]) * (shared[3] - shared[1]);
+      };
+      owner = found?.figure ?? labelled.toSorted((a, b) => area(b) - area(a))[0];
+      anchor = found ? [owner, found.point] : null;
+    }
+    // The text pieces of a marked diagram are its labels (R4).
+    if (diagramPieces.has(number)) {
+      owner = diagramPieces.get(number);
+      key = owner.choice;
+      anchor = null;
+    }
     if (
       owner &&
       line.spans.some((span) => !span.text.trim()) &&
@@ -435,7 +476,7 @@ export function questionLayout(
   joinAroundSymbols(layout, symbols, lines);
   joinAxisScales(layout, lines);
   joinOriginLabels(layout, lines);
-  detachTrailingText(layout);
+  detachTrailingText(layout, markerLines);
   if (regular && !figures.length) {
     const connectors = choiceConnectors(layout, available, markers);
     if (connectors) layout.push(connectors);
@@ -445,7 +486,7 @@ export function questionLayout(
       Math.round(a.box[1] / 2) - Math.round(b.box[1] / 2) ||
       a.box[0] - b.box[0],
   );
-  return { blocks: layout, markers, lines };
+  return { blocks: layout, markers: printed, lines };
 }
 // One diagram split by its own labels: a flow chart whose middle step is text
 // leaves a gap between path groups. Merge side-by-side figures when the gap is
@@ -537,6 +578,85 @@ function joinStackedLabels(layout, lines) {
     upper.lines.push(...lower.lines);
     layout.splice(layout.indexOf(lower), 1);
   }
+}
+// Text pieces on one baseline with small painted marks in the gap between
+// them AND above, below or outside them (the dots and crosses round the
+// symbols of a dot-and-cross diagram) are one drawing, not a sentence with an
+// inline symbol (R4): one figure holding every such mark, whatever its size,
+// with the pieces as its labels. A mark is small when neither side exceeds a
+// third of the text height (a printed dot or cross is about a fifth; a symbol
+// set in a sentence is half the height or more). Marks count as around a
+// piece within half its height of it.
+function markedDiagrams(lines, drawings, assigned, markerLines) {
+  const rows = Object.entries(lines)
+    .filter(([number]) => !assigned.has(number) && !markerLines.has(number))
+    .map(([number, line]) => ({
+      number,
+      box: line.content_box ?? line.bbox,
+      baseline: line.spans[0]?.origin[1],
+      size: line.spans[0]?.size ?? 0,
+    }));
+  const small = (drawing, height) =>
+    Math.max(drawing.bbox[2] - drawing.bbox[0], drawing.bbox[3] - drawing.bbox[1]) <= height / 3;
+  const near = (drawing, box, height) =>
+    Math.max(
+      box[0] - drawing.bbox[2],
+      drawing.bbox[0] - box[2],
+      box[1] - drawing.bbox[3],
+      drawing.bbox[1] - box[3],
+    ) <= height / 2;
+  const found = [];
+  for (const row of rows) {
+    const height = row.box[3] - row.box[1];
+    const right = rows.find(
+      (other) =>
+        other !== row &&
+        Math.abs(other.baseline - row.baseline) < row.size * 0.3 &&
+        other.box[0] > row.box[2] &&
+        other.box[0] - row.box[2] <= 2 * height,
+    );
+    if (!right) continue;
+    const gap = [row.box[2] - 1, row.box[1] - height * 0.25, right.box[0] + 1, row.box[3] + height * 0.25];
+    const inGap = drawings.filter(
+      (drawing) =>
+        gap[0] <= drawing.bbox[0] &&
+        drawing.bbox[2] <= gap[2] &&
+        gap[1] <= drawing.bbox[1] &&
+        drawing.bbox[3] <= gap[3],
+    );
+    if (!inGap.length || !inGap.every((drawing) => small(drawing, height))) continue;
+    const around = drawings.some(
+      (drawing) =>
+        !inGap.includes(drawing) &&
+        small(drawing, height) &&
+        [row.box, right.box].some((box) => near(drawing, box, height)),
+    );
+    if (!around) continue;
+    // Pairs sharing a piece ("O" | "C", "C" | "O") are one diagram.
+    const pieces = [row, right],
+      joined = found.filter((diagram) => pieces.some((piece) => diagram.includes(piece)));
+    for (const diagram of joined) found.splice(found.indexOf(diagram), 1);
+    found.push([...new Set([...pieces, ...joined.flat()])]);
+  }
+  return found.map((pieces) => {
+    const paths = drawings.filter((drawing) =>
+      pieces.some((piece) => {
+        const height = piece.box[3] - piece.box[1];
+        return small(drawing, height) && near(drawing, piece.box, height);
+      }),
+    );
+    const [x0, y0, x1, y1] = union([...paths.map((drawing) => drawing.bbox), ...pieces.map((piece) => piece.box)]);
+    return {
+      kind: "figure",
+      box: [x0 - 1.25, y0 - 1.25, x1 + 1.25, y1 + 1.25],
+      choice: null,
+      rasters: [],
+      lines: [],
+      owner: null,
+      paths,
+      pieces: pieces.map((piece) => piece.number),
+    };
+  });
 }
 // A small drawing printed inside a text line, between words on the same
 // baseline ("represented by ⊗ ?"), is a symbol of that sentence, not part of a
@@ -830,12 +950,12 @@ function joinOriginLabels(layout, lines) {
 }
 // Text below the last row of choices ("Space for working") is assigned to the
 // nearest column. Lines far below everything else of that choice do not
-// belong to it.
-function detachTrailingText(layout) {
+// belong to it. A choice letter (printed beneath its content) keeps its choice.
+function detachTrailingText(layout, markerLines) {
   for (const key of new Set(layout.map((block) => block.choice).filter(Boolean))) {
     const members = layout.filter((block) => block.choice === key);
     for (const block of members.toSorted((a, b) => b.box[1] - a.box[1])) {
-      if (block.kind !== "text" || block.owner) break;
+      if (block.kind !== "text" || block.owner || markerLines.has(block.lines[0])) break;
       const rest = members.filter((other) => other !== block && other.choice === key);
       const height = block.box[3] - block.box[1];
       if (!rest.length || block.box[1] - Math.max(...rest.map((other) => other.box[3])) <= 2 * height) break;

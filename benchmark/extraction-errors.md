@@ -1324,6 +1324,64 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not done:** inline clusters in multi-line MCQ rows; written-route labels
   unchanged; the pdf.js provider does not read drawn glyphs; other papers not checked.
 
+### Choice letters printed beneath what they name
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; choice orientation and ownership
+- **Source:** Cambridge 0654_y17_qp_2 Q1 (p2), Q14 (p7), Q28 (p12), SHA-256
+  `5264fcf66706f656410be8ed8166a73101e528582ca81b8eaef768ef70900843`; debugger reports
+- **Symptom:** Q1 (a letter row under one diagram, each letter at the end of a
+  leader) and Q28 (a row under four blocks on one ground line) stored four bare
+  letters with no owner. Q14 (a 2×2 grid, each letter beneath its drawing) gave
+  the top drawings to the stem and the bottom ones to A and B; C and D were empty.
+- **Expected:** Q1 and Q28: one whole stem figure owning the letters (Q1 with the
+  leader's inner end as `leader_anchor`). Q14: each drawing in the choice beneath it.
+- **Cause:** slots, text assignment and captions assume content lies beside or
+  below its letter; only letters scattered round or stacked beside a drawing could
+  belong to it; `leaderOwner` accepted leader ends only left or right of a label.
+- **General rule:** R1: letters alone on their rows, with content between each row
+  and the previous one (or the stem's last sentence) and nothing but margin lines
+  below the last row, caption the content above them. R2: a single row whose
+  letters all end leaders into that content, or under one connected drawing running
+  over three or more of their columns, labels that drawing, kept whole. R3:
+  otherwise each letter owns the content above it, read as if printed above it.
+  A leader may end within half a label's height of any side of it.
+- **Must not change:** letters above or beside their content (Q26, Q27; 8780_w13
+  Q5 and Q20; all of 8780_w11); scattered letters owned by a figure (Q2, Q4, Q5).
+  All unchanged.
+- **Scope checked:** `several syllabuses`, all Cambridge: CLI on 0654_y17_qp_2,
+  0654_m23_qp_22, 0654_w02_qp_1, 0625_m23_qp_22, 0653_m23_qp_12, 0970_s24_qp_11,
+  0970_s24_qp_22, 8780_w11_qp_1, 8780_w13_qp_1 against a fresh baseline: only Q1,
+  Q14 and Q28 changed. R1 fired nowhere else, so R3 for a single row is unexercised.
+- **Change:** `lettersBeneath` in `mcq-graphics.js`; `questionLayout` and
+  `detachTrailingText` in `mcq-layout.js`; `leaderOwner` in `mcq-labels.js`;
+  mcq_layout 19 → 20.
+- **Not verified:** other boards (the IB module shares this code); the web view.
+
+### Dot-and-cross diagram split into pieces, marks dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; inline symbols and artwork grouping
+- **Source:** Cambridge 0654_y17_qp_2 Q14 (p7), SHA-256 as above
+- **Symptom:** the dots and crosses between "O", "C" and "O" became inline symbols,
+  the symbols were joined into the sentence "O C O", the drawing was shattered into
+  tiny figures, and lone pairs clustered apart (both sides of drawing B) were dropped
+  by the minimum figure width.
+- **Expected:** one figure per drawing holding every mark, with "O", "C", "O" as
+  text blocks it owns (the shape of structural formulas such as Q26).
+- **Cause:** `inlineSymbols` looked only at the gap between two pieces on one baseline.
+- **General rule:** R4: painted marks in the gap between two text pieces are an
+  inline symbol only when the drawing is confined to that gap. When small marks
+  (no side over a third of the text height) also lie above, below or outside the
+  pieces, within half their height, the pieces and all those marks are one figure
+  that owns the pieces; no mark of it is dropped for size.
+- **Must not change:** inline symbols and drawn arrows in sentences, structural
+  formulas and reaction schemes (8780_w11, 8780_w13 Q20, 0654_y17 Q26): unchanged.
+- **Scope checked:** the nine papers above; R4 fired only on Q14.
+- **Change:** `markedDiagrams` in `mcq-layout.js`; mcq_layout 19 → 20 (same change).
+- **Not verified:** ionic diagrams with drawn brackets or charges; dot-and-cross
+  layouts in written papers (not routed through this code); the web view.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
