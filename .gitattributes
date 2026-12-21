@@ -1,4 +1,5 @@
 .githooks/* text eol=lf
+tools/hosted/*.sh text eol=lf
 
 # These generated artifacts previously appeared in the repository.
 /debug/** binary linguist-generated
