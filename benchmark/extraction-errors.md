@@ -2141,3 +2141,31 @@ Only explicit human review approves a snapshot.
   labels at their own positions; nothing else changed.
 - **Not verified:** other syllabi, and same-size scripts raised or lowered by 0.4 em
   or more.
+
+### Table cell glyphs without a box dropped from the detector text
+
+- **Status:** fixed (mcq_layout 26 → 27, written_layout 20 → 21)
+- **Category and first failing stage:** tables; `tableInputs` in `tables.js`
+- **Source:** 0654_m24_qp_42 Q2(a) p6 ("obse va i s" for "observations",
+  "vi enty" for "violently"); 0625_s25_qp_42 Q10(a) p19 ("am t" for
+  "diameter", "K" for "/ K"); 0625_s23_qp_52 Q2(b)(ii), 0654_s23_qp_43 Q11(c),
+  0580_w23_qp_32 Q4(a) (empty or cut cells); periodic tables of 0654 papers.
+- **Cause:** a drawn glyph gets a box only when the page text matches it to one
+  drawing. One in another font record, or drawn twice over itself, kept none
+  and its text dropped out of the detector's cell text.
+- **General rule:** a glyph without a box takes the box of the page-text
+  character of the same text at the same origin (rounded to 0.01 pt); each
+  page-text character gives its box once, so an overprint is not doubled.
+- **Change:** `tableInputs` in `tables.js` (ported from the unmerged draft
+  7257a72).
+- **Scope checked:** 15 papers (0625_s23_qp_52, 0654_s23_qp_43,
+  0654_m24_qp_42, 0580_w23_qp_32, 0580_s23_qp_41, 0625_s25_qp_42, and MCQ
+  0625_s23_qp_21/22, 0654_s23_qp_21/22/23, 0625_s25_qp_21/22,
+  0654_m24_qp_22), CLI `extract` before/after against 263b278: detector cell
+  text recovered as above (pages rendered and checked), but every extracted
+  question, table cell and completeness reason is identical, because written
+  cells already read the decoded page lines (`decodedCellText`) and the
+  periodic tables are not question tables. The German IB Biology HL P1B TZ3
+  paper showed no detector change; the English HP1B TZ3 paper was not found.
+- **Not verified:** a mixed-size or straddling written cell, or an MCQ table
+  cell, that loses a glyph this way (none in the sample); the PDF.js provider.
