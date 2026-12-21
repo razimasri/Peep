@@ -2,6 +2,7 @@ import { createTimeline } from "./exam-timeline.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
 import { partNames } from "./exam-parts.js";
 import { paperPace } from "./exam-timing.js";
+import { sharedMarks } from "./question-summary.js";
 import { paperLabel } from "./ui.js";
 
 const $ = id => document.getElementById(id);
@@ -33,13 +34,18 @@ export function createExamMaker({ inspect, reading, renderItem, bank }) {
     },
   });
 
+  function paperShare(question, paperMarks) {
+    if (question.paper == null) return null;
+    return sharedMarks([...questions.values()].filter(other => other.paper === question.paper), paperMarks);
+  }
+
   // Drafts contain references only. Re-resolve against the open library after
   // each refresh, retaining the position of any question that disappeared.
   function resolve({ id, key = id, reading, paths = [], marks, revision }) {
     const question = questions.get(key);
     const item = { id: itemId(key, paths), key, reading, paths, question, revision };
     if (!question) return { ...item, source: "Unavailable", excerpt: "Question no longer in library" };
-    const paper = question.name || paperLabel(question.entries[0]?.paper) || "Unclassified";
+    const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
     item.excerpt = paths.length ? partNames(paths) : question.snippet;
     item.marks = paths.length ? (revision === question.revision ? marks : null) : question.marks;
@@ -47,7 +53,8 @@ export function createExamMaker({ inspect, reading, renderItem, bank }) {
     if (!paces.has(paperId)) paces.set(paperId, paperPace(bank(), question).catch(() => null));
     paces.get(paperId).then(pace => {
       item.pace = pace;
-      if (items.includes(item)) renderTotals();
+      if (item.marks == null && pace && !paths.length) item.marks = paperShare(question, pace.marks);
+      if (items.includes(item)) item.marks == null ? renderTotals() : render();
       preview.refreshTotals();
     });
     return item;

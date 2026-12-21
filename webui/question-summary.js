@@ -10,3 +10,17 @@ export function questionMarks(parts) {
   }
   return sum;
 }
+
+// A multiple-choice paper prints no marks beside its questions: its total,
+// less the marks that are printed, is shared equally among them. Unknown
+// when a written question also lacks marks or the share is not whole.
+export function sharedMarks(paperQuestions, paperMarks) {
+  let remaining = paperMarks, unmarked = 0;
+  for (const question of paperQuestions) {
+    if (question.marks != null) remaining -= question.marks;
+    else if (question.assessment !== "multiple-choice") return null;
+    else unmarked++;
+  }
+  const share = remaining / unmarked;
+  return Number.isInteger(share) && share > 0 ? share : null;
+}

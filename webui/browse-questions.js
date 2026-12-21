@@ -1,4 +1,4 @@
-﻿import { questionMarks } from "./question-summary.js";
+﻿import { questionMarks, sharedMarks } from "./question-summary.js";
 import { assessmentType, paperKey, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 
@@ -245,6 +245,17 @@ export function readBank(database, scope, report) {
     // Recorded options or a recorded paper format; otherwise no type is shown.
     question.assessment = question.flags & FLAGS.choices ? "multiple-choice"
       : assessmentType(question.entries.map(({ format }) => format));
+  }
+  // Marks a multiple-choice paper leaves unprinted, from its recorded total.
+  const byPaper = new Map();
+  for (const question of questions.values()) {
+    if (question.paper == null || !(question.paperMarks > 0)) continue;
+    if (!byPaper.has(question.paper)) byPaper.set(question.paper, []);
+    byPaper.get(question.paper).push(question);
+  }
+  for (const paperQuestions of byPaper.values()) {
+    const share = sharedMarks(paperQuestions, paperQuestions[0].paperMarks);
+    if (share != null) for (const question of paperQuestions) question.marks ??= share;
   }
   mark("parts and sections");
   // A paper with right-to-left script in its stored question text, by the test
