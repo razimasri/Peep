@@ -297,7 +297,13 @@ object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
 carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
-tick (`tick:x:0`). An axis may instead be named only by a letter past its
+tick (`tick:x:0`). One axis may instead print a scale (`written_chart` 12):
+three or more numbers beside it, fitted to a progression and confirmed by its
+tick marks as on any chart, when the other axis prints at most its origin "0"
+and no run of numbers set as one label. That axis keeps `scale`, `min`, `max`,
+`major` and its ticks; the chart stays a sketch, so series points are still
+axis fractions, and Native draws that axis's tick marks with its labels and its
+title below them. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
@@ -449,7 +455,7 @@ paths over each other, is one `dot` marker (it was a `circle` and a `dot`
 series before `chart_series` 6). A round fill and an outline of different
 paints over each other (same box within 0.3 pt, paired one to one) are one
 `dot` keeping the fill's paint as `layout.series[key].fill`, as squares do
-(`chart_series` 9, `mcq_chart` 14); dots of different fills are different
+(`chart_series` 10, `mcq_chart` 16); dots of different fills are different
 series, and a fill or outline with more than one partner stays as printed.
 
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
@@ -590,6 +596,28 @@ about its centre there (`categories` positions are those centres) and set the
 x title below them. Interval categories are still categories: a class
 interval chart with no numeric x scale is `kind:"bar"` (IB Biology M25 P1B
 TZ1 SL Q2).
+**Lines over a categorical axis** (`chart_series` 9). Optional additions, so
+`chart` stays at version 1:
+```json
+{"key":"s2","kind":"curve","category_axis":"axis:x","points":[[-0.75,0.8],[2.35,5.2],[7.24,0]],"read_from":"plotted"}
+```
+A `line` or `curve` series on a chart with a categorical axis names that axis
+in `category_axis`; its points keep axis order (`[x, y]`), and their
+coordinate on that axis is a **category position**: 0 is the first
+category's printed centre (`layout.axes[key].categories[0]`), 1 the next, and
+so on, straight between neighbouring centres and extrapolated by the end step
+before the first and after the last (−0.75 is three quarters of the first
+step before the first centre), to two decimals. The other coordinate is read
+on the numeric axis as usual. Renderers map positions back to the printed
+centres the same way. A line or curve over the bars (a fitted curve over a
+histogram of class intervals, a temperature line over monthly rainfall) is
+read by the ordinary line rules (an open, undashed stroke inside the plot,
+not a leader, a bar outline or a gridline) and counts only when it reaches
+across two or more category centres and is not level (it moves more than
+1 pt along the value axis). Bar outlines, stacked-bar rules, error bars,
+key samples, hatching and gridlines painted over bars (`grid.over_bars`)
+stay unread, as do markers on such a chart, so the chart stays partial. The
+value axis is the chart's other axis; a second value axis is not read yet.
 The key (`legend`) is read when it lies in the chart's own figure
 block: each swatch (a small bar shape outside the plot, white counting as
 unfilled) matches exactly one series by paint and has exactly one free
@@ -686,7 +714,7 @@ printed grid, for older readers. `payload_json.cell_bold`, when present, is a
 matrix of booleans aligned with `cells`: true where every text span of the cell
 is printed bold (mcq_layout 24, written_layout 17). It is omitted when no cell
 is bold; Native draws exactly those cells bold and no others.
-`payload_json.cell_runs` (mcq_layout 27, written_layout 21), when present, is
+`payload_json.cell_runs` (mcq_layout 27, written_layout 22), when present, is
 the first form of rich cells: a matrix aligned with `cells`, null where the
 plain cell text is enough, otherwise the cell as runs `[{"text":…},{"latex":…}]`
 (the `textRuns` shape a block's text and `content_math` spans make). A cell set
@@ -725,7 +753,7 @@ two, at its row's baseline, without a base beside it, sub- and superscripts in
 one run, or a letter script or mass number no formula covers) and
 `maths` (formulas in the table or its cell blocks, which plain cells read
 flat). A table no layout checked stays partial without reasons. Reading cell
-scripts (mcq_layout 27, written_layout 21) cleared `scripts` from all nine
+scripts (mcq_layout 27, written_layout 22) cleared `scripts` from all nine
 tables that had it in a 14-paper sample; six became complete.
 
 **Answer spaces and response formats.** Format `response`, one per answer space:
@@ -1914,14 +1942,14 @@ this list says what is done and what comes next.
    changed. Left: horizontal bars, histogram bars, grey-filled circles read
    as a `circle` and a `dot` series (M24 P3 Q11, Q9(b)), bar charts drawn
    only when complete or when a point is read (`readSomething`).
-   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 9,
-   `mcq_chart` 14; §5) are one `dot` with its `fill`, drawn natively as a
+   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 10,
+   `mcq_chart` 16; §5) are one `dot` with its `fill`, drawn natively as a
    filled circle with an outline: M24 P3 TZ2 SL Q11 (both graphs, #b2b2b2),
    TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 (#333333) lose their
    duplicate `circle` series. Checked with `tools/whiskers.mjs extract` on 16
    papers against main; nothing else changed.
-   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 12,
-   `mcq_chart` 15; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
+   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 13,
+   `mcq_chart` 16; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
    the axes' 0.5 weight, both axes arrowed past the grid) is read complete:
    x 0–26.26 (ticks 5.0–25.0, minor 2.5), y −5.63–5.69 (ticks −5.0–5.0),
    one curve (peaks 4 at 0 and 20, trough −4 at 10). The x axis is the level
@@ -1965,8 +1993,8 @@ this list says what is done and what comes next.
    P2 SL fail on their covers before and after) against the branch base:
    only these charts changed, and figures on M24 P3 TZ2 HL p25, N21 P2 HL p5,
    M23 P3 TZ2 HL p36 and 0580_s25_qp_33 p5 now own their end tick labels.
-   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 15,
-   `written_chart` 12, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
+   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 16,
+   `written_chart` 13, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
    the figure splits at the one clear gap with a pair of axes either side
    (chart-axes.js chartRegions); each side is read alone, and both must read
    (else the figure is read whole, as before). Displacement/cm against

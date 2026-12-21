@@ -20,6 +20,18 @@ import {
 import { questionMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
+
+// A manuscript answer grid (genkō yōshi, 8281 essays) prints only character
+// counts ("5", "10", "(600)") and a box for the chosen question's number.
+const gridCount = /^\(?\d{1,4}\)?$/;
+function answerGrid(data) {
+  const text = Object.values(data.lines)
+    .filter((line) => line.bbox[1] > 55 && line.bbox[1] < data.height * 0.65)
+    .map((line) => line.text.trim())
+    .filter(Boolean);
+  return text.filter((item) => gridCount.test(item)).length >= 5 &&
+    text.every((item) => gridCount.test(item) || /選んだ問題の番号|^[\p{Script=Hiragana}\s]+$/u.test(item));
+}
 import { readAnswerKey } from "./boards/ib/scheme.js";
 import { readMathsMarkscheme, readTextMarkscheme } from "./boards/ib/maths-markscheme.js";
 import { readMarkscheme } from "./boards/ib/markscheme.js";
@@ -134,6 +146,7 @@ export async function reconstructDocument(
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],
     };
   }
+  let versionPages = 0, repeated = false;
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const evidenceStarted = performance.now();
@@ -156,6 +169,11 @@ export async function reconstructDocument(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
+      if (route.path === "cambridge/written" && answerGrid(data)) continue;
+      // A booklet in two scripts (IB Chinese B) repeats the paper after its
+      // second version title page; only the first version is read.
+      if (writtenBoard?.versionPage?.(data.lines) && versionPages++) repeated = true;
+      if (repeated || writtenBoard?.versionPage?.(data.lines)) continue;
       if (writtenBoard) markStatements.push(...writtenBoard.markStatements(data.lines).map((item) => ({ ...item, page: number })));
       if (writtenBoard?.frontPage(data.lines)) continue;
       const reference = referencePage(data);
@@ -600,6 +618,13 @@ export async function reconstructDocument(
     const statement = markStatements.filter((item) => item.page < page || (item.page === page && item.y < box[1])).at(-1);
     if (statement) root.marks = statement.marks;
   }
+  // A Cambridge essay paper ("Answer one question", 8281 Paper 3) prints no
+  // mark beside its questions: each is worth the paper's total ("Your essay
+  // will be marked out of 40" on covers before 2016).
+  const essayTotal = route.path === "cambridge/written" && /\b(?:Answer one question|Choose one of the topics)\b/i.test(cover)
+    ? cover.match(/total mark for this paper is\s+(\d+)|essay will be marked out of\s+(\d+)/i) : null;
+  if (essayTotal && parts.every((part) => part.marks == null))
+    for (const root of parts.filter((part) => !part.path)) root.marks = Number(essayTotal[1] ?? essayTotal[2]);
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];

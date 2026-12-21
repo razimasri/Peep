@@ -28,6 +28,12 @@ export function frontPage(lines) {
     line.bbox[1] < 200);
 }
 
+// A booklet set in two scripts repeats the paper after a title page per
+// script: "Simplified version", then "Traditional version" (Chinese B P2 M25).
+export function versionPage(lines) {
+  return Object.values(lines).some((line) => /^(?:Simplified|Traditional) version$/.test(line.text.trim()));
+}
+
 // Continuation notes and page furniture inside the text block. Mathematics
 // heads each question with its total, "[Maximum mark: 6]", which its parts'
 // marks already give.
@@ -138,9 +144,13 @@ const rewrite = (line, text) => ({
 //  - Stray control characters at a line's edges are removed.
 //  - A footnote marker opening a line reads as a superscript, not a question
 //    number.
+//  - A page that asks not to be written on is dropped.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
 export function pageLines(lines, shift = 0) {
+  // A page left blank says so in three languages, wrapped over several lines;
+  // nothing on it belongs to a question.
+  if (Object.values(lines).some((line) => /^Please do not write on this page\.?$/i.test(clean(line.text)))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
@@ -155,6 +165,10 @@ export function pageLines(lines, shift = 0) {
     // "[ – 1 – ]" (Portuguese B listening M25).
     const gap = /^\[\s*[–-]\s*(\d{1,2})\s*[–-]\s*\]$/.exec(text);
     if (gap && Math.abs(offset) < 4) return [[key, rewrite(line, gap[1])]];
+    // A number tabbed to its text on one line, as Chinese and Japanese
+    // booklets set it from 10 on: "10.\t 左边水槽里的水…" (Chinese B P2 M25).
+    const joined = /^([1-9]\d?)\.\t\s*(\S.*)$/.exec(line.text.replace(/^[\x00-\x08\x0b\x0c\x0e-\x1f]+/, "").trim());
+    if (joined && Math.abs(offset) < 4) return [[key, rewrite(line, joined[1] + " " + joined[2])]];
     if (number.test(text) && offset > -4 && offset < 10) {
       const placed = rewrite(line, text.match(number)[1]);
       if (offset >= 4) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];

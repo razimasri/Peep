@@ -455,11 +455,11 @@ the case was recorded; the Python tests it names exist only at the
 | Error bars unread, filled dots read twice | IB Biology M25 Paper 1B TZ2 HL Q4, PDF page 9 (Peep Proof) | Each dot is a fill and an outline (two paths), each bar three strokes painted twice; dots became `circle` and `dot` series, bars of 10 pt or less unread and the two longer ones four `line` series. `chart_series` 6 (`mcq_chart` 9): a fill and outline of one paint over each other are one dot; a capped upright stroke through exactly one plotted marker (or a half bar from inside it) is that point's error bar, stored as `errors` `[low, high]` (§5); doubled strokes count once. | `tools/whiskers.mjs extract` on 11 papers against the branch base: Q4 (also in the SL paper) one dot series with nine bars, nothing unread (partial: x title unread); N23 P3 HL Q18 half bars; guards identical apart from versions ([native formats](../schema/native-formats.md), error bars). Not handled: bars on bar charts, horizontal bars, square markers. |
 | MCQ graphs withheld for a label at the axis foot; scale partial without reason; values off a 0.4 grid | IB Biology P1 N22 HL Q6, Q8 (SL Q9, Q12, Q28); 0625_w25_qp_12 Q2, Q14 | The first x label ("4", "400") or y "0" sat 0.3–0.8 pt off the other axis with no mark, so `unsnapped` withheld the chart; the scale branch set partial with no `unrepresented`; a key's markers drawn as their own figure inside the graph were read as a point; a step of 4 snapped values to 0.4 (148 for 150). `mcq_chart` 10: the other axis confirms the label at its foot within 1 pt; scales record `unread_marks`; ink inside a nested figure is not the chart's. `chart_series` 7: resolution is a tenth of the step only when 1, 2 or 5 × 10ⁿ, else 10ⁿ. | `tools/whiskers.mjs extract` on 19 papers against the branch base: only these charts changed; page renders compared ([native formats](../schema/native-formats.md)). Not handled: error bar on a triangle marker read as a line (N22 Q6); x axis crossing mid-height (Physics P1 M22 TZ1 SL Q13). |
 | Square and triangle markers and bar error bars unread | IB Biology M24 Paper 3 TZ2 SL Q15, N23 Paper 3 HL Q18, M23 Paper 3 TZ2 HL Q2, Q18 | Squares and triangles were no markers (unread marks); whiskers on bar tops unread; a key sample inside the plot read as a point. `chart_series` 7 (`mcq_chart` 10): closed square and upright triangle outlines are markers (fill and outline one, fill kept); error bars on them and centred on upright bar tops (`errors` parallel to `bars`); a marker with a word label just right of it and no marker of its kind as near is a key sample, unread. | `tools/whiskers.mjs extract` on 20 papers against main: only the IB charts listed in [native formats](../schema/native-formats.md) history changed. Not handled: horizontal and histogram bars, grey-filled circles (circle + dot series). |
-| Grey-filled circles read as two series | IB Biology M24 Paper 3 TZ2 SL Q11 (both graphs), TZ2 HL Q9(b) | A grey fill under a black outline is two paths of different paints, so the same points became a `circle` and a `dot` series. `chart_series` 9 (`mcq_chart` 14): a round fill and outline of different paints with the same box (within 0.3 pt), paired one to one, are one `dot` keeping the fill (`layout.series[key].fill`); native charts draw it filled with an outline. Black dots and open circles at other points stay separate series. | `tools/whiskers.mjs extract` on 16 papers (6 IB, 10 Cambridge graph papers) against main: only M24 TZ2 SL Q11 ×2, TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 changed (one filled dot series each); page renders compared ([native formats](../schema/native-formats.md)). |
-| x axis crossing at mid-height unread | IB Physics P1 M22 TZ1 SL Q13 (HL Q13); 0625_s22_qp_11 Q20, 0625_s18_qp_23 Q12 | Every gridline had the axes' weight, so the lower-left corner rule found no axis pair and no chart was read; Cambridge wave graphs (lighter grids) were withheld because their x labels sit on gridlines with no tick mark. `written_chart` 12 (`mcq_chart` 15): with no lower-left pair, the axes are the upright line every level line starts from and the one level line through the y axis's "0", when every other candidate is a gridline of one span; the crossing axis fills the grid's missing line when reading spacing. On MCQ graphs a gridline of a full grid confirms a tick label. | `tools/whiskers.mjs extract` on 17 papers against the branch base: only M22 TZ1 SL/HL Q13 (complete) and five Cambridge wave/zigzag graphs (partial) gained charts; page and Native renders compared ([native formats](../schema/native-formats.md)). Not handled: a grid framed by a box (N22 SL Q12), "+2" labels (M18 TZ1 SL Q14). |
-| Error bars on horizontal bars unread; Black-separation ink read as white | IB Biology M18 Paper 3 TZ1 SL Q5, PDF page 11 (also Q1, page 2) | No chart: the end tick labels "−20" and "40" centred on the axis ends 0.04 pt outside the figure, so the tick row was unowned; whiskers on horizontal bar ends were never read; caps printed as 1 pt filled rectangles in a `DeviceN` Black separation counted as white (tint 1 taken as paper) and were no strokes. `written_artwork` 14: tick-row centres may lie within 1 pt of the figure's edges. `chart_series` 10 (`mcq_chart` 15, `flow_graph` 5 for the shared `white`): a one-ink Black separation's tint is ink; a thin filled rectangle (≤ 1.5 pt thick, ≥ 3 pt long) can be a cap; a level capped stroke through the middle of a horizontal unstacked bar's end is its error bar (`errors` on x); native draws it level. Error-bar ends mark statistics, not grid values: they are read at a hundredth of the step (points and bars keep a tenth); an end that would move by over a quarter of the point resolution, or has no value, leaves its bar unread (and no line). | `tools/whiskers.mjs extract` on 19 papers (17 extracted) against the branch base: Q5 left chart IGF 24 (raw 24.03) [19, 29] (printed 18.93–29.09); Control's whisker unread; Q1 six point error bars and its line; M23 P3 TZ2 HL Q2 seven triangle bars and the "300" tick; finer error values on M24 P3 TZ2 SL Q15, N21 P2 HL p7 (846, 904, 1070, 1056; measured 845.6, 903.0, 1069.7, 1055.4), N23 P3 TZ1 HL p35, N22 P1 HL p7; four figures own their end tick labels; nothing else changed. Page and native renders compared ([native formats](../schema/native-formats.md)). Not handled: Q5 right (no category names of its own); histograms and stacked bars (no printed example in 233 IB papers' text or 2887 papers' drawings). |
-| Sketch step lines and waves unread | Cambridge 0654_w18_qp_12 Q28 A, C (page 11) and Q36 (page 14) | Q28 A and C (speed–time step lines, one 1.5 pt path over the 1 pt axis, with vertical jumps) and Q36's five sine waves read their points but kept none: `sketchShape` refused an upright piece, and a wave has more than five pieces; the stem wave's zero-crossing ticks were drawn in its own path and joined it. `mcq_chart` 15: a straight upright piece is "rising/falling vertically" (a jump is two points at one x); three or more alternate one-crest humps from and back to the axis are "oscillating about zero …, N cycles" with amplitude words only when measured alike or steadily changing. `chart_series` 10: Béziers sampled at their turning points in y (crests were up to 1.2 % low); short pieces standing across an axis in a line's path are ticks. | `tools/whiskers.mjs reconstruct` on 18 papers against the branch head: Q28 A, C and Q36 (all five) read; 0654_m23_qp_12 Q35 (same figures) and 0625_w22_qp_22 Q31 A waves read; crest points moved to the true turning point on 0625_w22_qp_21 Q30, 0654_w23_qp_11 Q4, 0625_s18_qp_23 Q19, 0625_s22_qp_11 Q20, IB M22 P1 TZ1 SL Q8 (shapes unchanged); nothing else. Page overlays compared. Not handled: rectified humps touching the axis (0625_w22_qp_22 Q31 B), waves starting or ending off the axis. |
-| x axis at mid-height inside a box frame unread | IB Physics P1 N22 SL Q12, PDF page 8 | The grid is framed by a closed box (rules on all four sides, at the axes' 0.5 pt weight); the frame's lower left was the one meeting pair, so its bottom (y = −3) was taken as the x axis, the x labels under the "0" line were unclaimed and no chart was read. `written_chart` 12 (`mcq_chart` 15): when the one lower-left pair is a closed frame, the mid-height rule (the level line through the y axis's "0", every other candidate a gridline of one span) chooses the x axis instead, only when numeric labels stand just under that line and none under the frame's bottom; otherwise the frame stays the axes. | `tools/whiskers.mjs extract` on 20 papers (IB N22 Physics P1 SL/HL, P2 SL, Chemistry P1 SL, P2 HL, Biology P1 HL, SEHS P1 SL; M22 TZ1 SL, N23 TZ2 SL, M18 TZ1 SL Physics P1; 0970_s23 21, 41; 0971_s23_41; 0625_m24 12, 42, 62; 0625_s22_11; 0625_w24_21; 0654_m24 22, 42) against the branch base: only Q12 changed (partial: x 0–4 mm, y −3–3 mm, one curve of 33 points, each within half a resolution of the drawn curve); 42 other figures whose candidates form a closed frame (boxed diagrams and graphs) found no inner "0" line and kept their output. Not handled: titles above the y axis and past the x axis end ("displacement / mm", "x / mm") stay unread. |
+| Grey-filled circles read as two series | IB Biology M24 Paper 3 TZ2 SL Q11 (both graphs), TZ2 HL Q9(b) | A grey fill under a black outline is two paths of different paints, so the same points became a `circle` and a `dot` series. `chart_series` 10 (`mcq_chart` 16): a round fill and outline of different paints with the same box (within 0.3 pt), paired one to one, are one `dot` keeping the fill (`layout.series[key].fill`); native charts draw it filled with an outline. Black dots and open circles at other points stay separate series. | `tools/whiskers.mjs extract` on 16 papers (6 IB, 10 Cambridge graph papers) against main: only M24 TZ2 SL Q11 ×2, TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 changed (one filled dot series each); page renders compared ([native formats](../schema/native-formats.md)). |
+| x axis crossing at mid-height unread | IB Physics P1 M22 TZ1 SL Q13 (HL Q13); 0625_s22_qp_11 Q20, 0625_s18_qp_23 Q12 | Every gridline had the axes' weight, so the lower-left corner rule found no axis pair and no chart was read; Cambridge wave graphs (lighter grids) were withheld because their x labels sit on gridlines with no tick mark. `written_chart` 13 (`mcq_chart` 16): with no lower-left pair, the axes are the upright line every level line starts from and the one level line through the y axis's "0", when every other candidate is a gridline of one span; the crossing axis fills the grid's missing line when reading spacing. On MCQ graphs a gridline of a full grid confirms a tick label. | `tools/whiskers.mjs extract` on 17 papers against the branch base: only M22 TZ1 SL/HL Q13 (complete) and five Cambridge wave/zigzag graphs (partial) gained charts; page and Native renders compared ([native formats](../schema/native-formats.md)). Not handled: a grid framed by a box (N22 SL Q12), "+2" labels (M18 TZ1 SL Q14). |
+| Error bars on horizontal bars unread; Black-separation ink read as white | IB Biology M18 Paper 3 TZ1 SL Q5, PDF page 11 (also Q1, page 2) | No chart: the end tick labels "−20" and "40" centred on the axis ends 0.04 pt outside the figure, so the tick row was unowned; whiskers on horizontal bar ends were never read; caps printed as 1 pt filled rectangles in a `DeviceN` Black separation counted as white (tint 1 taken as paper) and were no strokes. `written_artwork` 14: tick-row centres may lie within 1 pt of the figure's edges. `chart_series` 10 (`mcq_chart` 16, `flow_graph` 5 for the shared `white`): a one-ink Black separation's tint is ink; a thin filled rectangle (≤ 1.5 pt thick, ≥ 3 pt long) can be a cap; a level capped stroke through the middle of a horizontal unstacked bar's end is its error bar (`errors` on x); native draws it level. Error-bar ends mark statistics, not grid values: they are read at a hundredth of the step (points and bars keep a tenth); an end that would move by over a quarter of the point resolution, or has no value, leaves its bar unread (and no line). | `tools/whiskers.mjs extract` on 19 papers (17 extracted) against the branch base: Q5 left chart IGF 24 (raw 24.03) [19, 29] (printed 18.93–29.09); Control's whisker unread; Q1 six point error bars and its line; M23 P3 TZ2 HL Q2 seven triangle bars and the "300" tick; finer error values on M24 P3 TZ2 SL Q15, N21 P2 HL p7 (846, 904, 1070, 1056; measured 845.6, 903.0, 1069.7, 1055.4), N23 P3 TZ1 HL p35, N22 P1 HL p7; four figures own their end tick labels; nothing else changed. Page and native renders compared ([native formats](../schema/native-formats.md)). Not handled: Q5 right (no category names of its own); histograms and stacked bars (no printed example in 233 IB papers' text or 2887 papers' drawings). |
+| Sketch step lines and waves unread | Cambridge 0654_w18_qp_12 Q28 A, C (page 11) and Q36 (page 14) | Q28 A and C (speed–time step lines, one 1.5 pt path over the 1 pt axis, with vertical jumps) and Q36's five sine waves read their points but kept none: `sketchShape` refused an upright piece, and a wave has more than five pieces; the stem wave's zero-crossing ticks were drawn in its own path and joined it. `mcq_chart` 16: a straight upright piece is "rising/falling vertically" (a jump is two points at one x); three or more alternate one-crest humps from and back to the axis are "oscillating about zero …, N cycles" with amplitude words only when measured alike or steadily changing. `chart_series` 10: Béziers sampled at their turning points in y (crests were up to 1.2 % low); short pieces standing across an axis in a line's path are ticks. | `tools/whiskers.mjs reconstruct` on 18 papers against the branch head: Q28 A, C and Q36 (all five) read; 0654_m23_qp_12 Q35 (same figures) and 0625_w22_qp_22 Q31 A waves read; crest points moved to the true turning point on 0625_w22_qp_21 Q30, 0654_w23_qp_11 Q4, 0625_s18_qp_23 Q19, 0625_s22_qp_11 Q20, IB M22 P1 TZ1 SL Q8 (shapes unchanged); nothing else. Page overlays compared. Not handled: rectified humps touching the axis (0625_w22_qp_22 Q31 B), waves starting or ending off the axis. |
+| x axis at mid-height inside a box frame unread | IB Physics P1 N22 SL Q12, PDF page 8 | The grid is framed by a closed box (rules on all four sides, at the axes' 0.5 pt weight); the frame's lower left was the one meeting pair, so its bottom (y = −3) was taken as the x axis, the x labels under the "0" line were unclaimed and no chart was read. `written_chart` 13 (`mcq_chart` 16): when the one lower-left pair is a closed frame, the mid-height rule (the level line through the y axis's "0", every other candidate a gridline of one span) chooses the x axis instead, only when numeric labels stand just under that line and none under the frame's bottom; otherwise the frame stays the axes. | `tools/whiskers.mjs extract` on 20 papers (IB N22 Physics P1 SL/HL, P2 SL, Chemistry P1 SL, P2 HL, Biology P1 HL, SEHS P1 SL; M22 TZ1 SL, N23 TZ2 SL, M18 TZ1 SL Physics P1; 0970_s23 21, 41; 0971_s23_41; 0625_m24 12, 42, 62; 0625_s22_11; 0625_w24_21; 0654_m24 22, 42) against the branch base: only Q12 changed (partial: x 0–4 mm, y −3–3 mm, one curve of 33 points, each within half a resolution of the drawn curve); 42 other figures whose candidates form a closed frame (boxed diagrams and graphs) found no inner "0" line and kept their output. Not handled: titles above the y axis and past the x axis end ("displacement / mm", "x / mm") stay unread. |
 | Printed sections and EITHER/OR | Cambridge 9274_w17_qp_11 (original not on this machine) | Section headings and EITHER/OR between optional questions were dropped or added to the previous question's text. A centred "Section X" line (not "… starts on page n" or a continuation) closes the open question and starts a section; centred lines after it are its title, other lines its instruction. Stored as `paper_resource` kind `section`, linked from each question's root part. A margin EITHER, and OR once an EITHER has been seen, is dropped; lines after it go to the next question unless a part marker shows they belong to the open one. Re-extraction adds new section rows instead of holding. Written layout 10. | Not checked on the original: no 9274 PDF available. Code inspection only; no extraction, browser or regression checks. |
 
 ### Inline font lost inside a merged span — 0478_s25_qp_21 Q3
@@ -1897,6 +1897,108 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   caption of the same figures; their charts lose the `label` link.
 - **Not verified:** stored rows (caption links checked by replaying
   `captionTargets` on CLI output); the web view.
+
+### Curve over bars on a categorical axis unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart series (`chartSeries` in
+  `chart-series.js`); Native chart rendering
+- **Source:** IB Biology M25 Paper 1B TZ1 SL Q2 (p5), follow-up to "Bar chart
+  with slanted class-interval categories unread"
+- **Symptom:** the fitted normal curve drawn over the seven bars stayed
+  `unread_marks`; the chart was partial.
+- **Expected:** the curve as a series, rising to a peak near the third
+  category (22.0–22.9) and falling.
+- **Cause:** on a chart with a categorical axis every stroke but the bars was
+  left unread: there was no coordinate for a point between categories.
+- **General rule:** a line or curve over a categorical axis (an open, undashed
+  stroke inside the plot that is no leader, bar outline or gridline, read by
+  the ordinary line rules) is a series when it reaches across two or more
+  category centres and is not level (moves more than 1 pt along the value
+  axis). Its points store a category position on that axis (0 = the first
+  category's printed centre, 1 the next, straight between centres and
+  extrapolated by the end step) and the value on the other; the series names
+  the axis in `category_axis`. Native maps positions back to the printed
+  centres.
+- **Result:** SL Q2 is a complete bar chart: bars 3, 5, 6, 3, 2, 1, 1 as before
+  and curve `s2` from (−0.75, 0.8) up to 5.2 at 2.35 and down to (7.24, 0).
+- **Must not change:** bar reading (bars are read first, as before);
+  gridlines painted over bars (`layout.grid.over_bars`: 0580_w23_qp_31 Q3(a),
+  0580_s25_qp_33 Q12, 0580_m25_qp_22 Q11; recorded by the axes, never line
+  candidates), stacked-bar rules (0580_m25_qp_22 Q11; read with their bars,
+  and one bar wide), hatched divided bars (0460_s25_qp_11
+  p2: hatch strokes span no two centres, chart unchanged, still partial);
+  markers on a categorical chart stay unread.
+- **Scope checked:** `several boards`: CLI `reconstruct` against main 8765c90
+  on 57 papers: the 25-paper chart set (0580 m22 22, m24 42, s21 43, s23 41,
+  s25 33, s25 43, w23 31/32/33/41, w24 42, w25 11, w25 42, m24 32, m25 22;
+  0625 s22 43, s25 42, w19 41; 0654 s23 41/42/43, m24 42, w23 42, s18 41,
+  w18 42), all 25 local IB 2025 question papers, and 7 Cambridge geography
+  papers with climate-graph wording (0460 m23 22, s22 13, s23 21, s25 11,
+  s25 42, w22 21, w24 11; 0460_w25_qp_21 fails on main and was skipped). Only
+  SL TZ1 Q2 changed. No climate graph in them gave a chart with a
+  categorical axis (why was not traced), so word categories under a line are
+  untested.
+- **Change:** `categoryScale`, category positions in `toData`, the chain guard
+  and `category_axis` in `chartSeries` (`chart-series.js`); `categoryPlacer`
+  in `renderChart` (`webui/native/chart.js`); chart_series 8 → 9, mcq_chart
+  13 → 14.
+- **Not verified:** the Native view in a browser (the SVG was built in Node
+  with a stub DOM: the polyline spans x 177.6–502.7 pt, y top 358.3 pt, against
+  the printed curve's box 177.6–502.7, 359.0; peak between the third and fourth
+  centres); stored rows; horizontal bar charts with a line; a second value axis.
+
+### Sketch graph with a scale on one axis unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ chart axes (`readChart` in
+  `chart-axes.js` through `mcq_chart`); Native chart rendering
+- **Source:** Cambridge 0654_m25_qp_12 Q6 (p3), reported with no description
+- **Symptom:** the four option graphs (x "temperature / °C" with 0, 30, 60
+  over seven tick marks; y "enzyme activity" with an arrowhead and no numbers)
+  stayed pictures (`labelled_figure`), their tick labels and titles loose labels.
+- **Expected:** a sketch per option: x scaled 0–60 in \pu{°C}, y titled only.
+- **Cause:** neither path took one scaled and one unscaled axis. The scaled
+  path read the number-free y as categories and `categories()` found none; the
+  sketch path allows at most an origin "0" on each axis.
+- **General rule:** on a sketch, one axis may print a scale (three or more
+  numbers beside it, fitted and confirmed by tick marks as on any chart) when
+  the other prints at most its origin "0" and no run of numbers set as one
+  label; that axis keeps scale, min, max, major and ticks, and the series stay
+  axis fractions. Native draws that axis's tick marks and puts the x title
+  below its tick labels (other sketches and charts unchanged).
+- **Result:** Q6 A–D are sketches, `partial`: the skewed humps are inflected,
+  so `sketchShape` gives no shape and they stay `unread_marks` (unchanged
+  policy). Also 0654_m23_qp_12 and 0654_m23_qp_22 Q4 (y mass of starch 0–10 g,
+  x "time") and 0654_m24_qp_12 Q4 (x pH 0–12, y "enzyme activity"), all
+  `partial`; axes checked against page renders.
+- **Must not change:** charts read on the scaled path (tried first); two
+  numbers on an axis (still refused); 0625_s24_qp_22 Q13 (x printed as one run
+  "0 1 2 … 10": refused by the run guard, unchanged); written charts (only
+  `mcq-chart.js` asks for sketches).
+- **Scope checked:** `one syllabus` for changes (0654), with CLI `extract`
+  before/after against main a4c0ddb on 68 papers: 48 MCQ (0654 m23 12/22, m24
+  12, m25 12/22, s22 21, every 0654 and 0653 paper 11/12/13 from s23 to w25,
+  0653 m23–m25 12, 0625 s24 22/23, 8780 w11 1) and 20 of the chart set (0625
+  s22 43, s25 42, w19 41, m25 22, s22 23; 0654 s23 41/42/43, m24 42, w23 42;
+  0580 m22 22, w23 31/32, w25 11, s25 33/43, w24 42, s23 41, m24 42, s21 43).
+  Only the four questions above changed. An earlier trial also left IB CHEMI
+  M25 SP1A and HP1A TZ2 unchanged (not re-run on this base).
+- **Change:** `readChart` in `chart-axes.js` (`scaledSide`, run guard); sketch
+  tick marks and x title in `renderChart` (`webui/native/chart.js`);
+  native-formats §5; written_chart 11 → 12, mcq_chart 14 → 15.
+- **Related:** "Sketch graph with letter-named axes stored as a picture",
+  "Graph with gridlines as heavy as its axes unread", "Bar chart with slanted
+  class-interval categories unread", "Curve over bars on a categorical axis
+  unread" (categories are still sought only off the sketch path).
+- **Not handled:** 0654_s22_qp_21 Q26 (x 9–13, y "mass lost"): its two-line x
+  title lies below the figure box and is not owned, so the sketch has no x
+  title (MCQ ownership). Unlabelled tick marks between labels are not recorded
+  as `minor`, so Native draws marks only at labelled ticks. Inflected curves.
+- **Not verified:** a browser; the Native drawing was checked by calculation in
+  Node with a stub DOM (Q6: marks at 0/30/60, x title at 252 pt below tick
+  labels at 248 pt, where main put it at 242 pt over them; 0654_w23_qp_11 Q4
+  sketches drawn identically to main). Stored rows.
 
 ## Checking a change
 
