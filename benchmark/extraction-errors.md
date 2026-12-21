@@ -1792,6 +1792,27 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   labelled force arrows (none of their charts changed); stroked "MLL" open
   heads (not handled); the debugger in a browser; other boards' sketches.
 
+### Answer space over its unit after unmapped leaders
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** written layout; line fragments
+- **Source:** IB Biology P1B TZ1 SL M25 Q2(a)(i), (ii) (debugger: "µm" shown twice)
+- **Symptom:** the space stored unit `\pu{µm}` and a loose "µm" text block; Native
+  drew both.
+- **Cause:** the leader glyphs have no Unicode mapping (the IB module rewrites
+  them as dots), so `fragmentBox` could not find them and gave the space the
+  whole line's box, covering the unit; `records.js` `beside` only links text
+  right of the space.
+- **General rule:** a line fragment whose glyphs cannot be found spans only the
+  line between the fragments found beside it.
+- **Must not change:** lines whose leaders are mapped (Cambridge written papers).
+- **Scope checked:** CLI on 22 IB question papers and 8 Cambridge written
+  papers: only boxes changed, in seven IB Biology papers (spaces stop at "µm"
+  or "%"; one text fragment after a space stops covering the line); no text changed.
+- **Change:** `lineBlocks` in `written-layout.js`; written_layout 18 → 19.
+- **Not verified:** stored links in a library; the web view. A "%" after a space
+  is still not recorded as its unit (`unitOnly`).
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

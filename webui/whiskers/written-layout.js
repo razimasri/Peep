@@ -372,7 +372,7 @@ function lineBlocks(number, line, text, characters, dotsSource) {
   function fragmentBox(fragment) {
     const token = compact(fragment),
       start = glyphText.indexOf(token, glyphCursor);
-    if (start < 0 || !token) return line.bbox;
+    if (start < 0 || !token) return null;
     glyphCursor = start + token.length;
     const first = Array.from(glyphText.slice(0, start)).length;
     return union(
@@ -399,6 +399,20 @@ function lineBlocks(number, line, text, characters, dotsSource) {
   const remainder = text.slice(cursor).trim();
   if (remainder)
     content.push([block("text", fragmentBox(remainder)), remainder]);
+  // A fragment whose glyphs cannot be found (dots with no Unicode mapping,
+  // rewritten by a board module) spans the line between the fragments found
+  // beside it, so it never covers a unit or prompt printed next to it.
+  content.forEach(([item], index) => {
+    if (item.box) return;
+    const found = (step) => {
+      for (let i = index + step; i >= 0 && i < content.length; i += step)
+        if (content[i][0].box) return content[i][0].box;
+      return null;
+    };
+    const left = found(-1), right = found(1);
+    item.box = [left ? left[2] : line.bbox[0], line.bbox[1], right ? right[0] : line.bbox[2], line.bbox[3]];
+    if (item.box[2] <= item.box[0]) item.box = line.bbox;
+  });
   // "w = ........ cm": the short text before an answer space ending in = or :
   // is its prompt, and a unit printed after it is its unit. The text blocks
   // stay as printed; these record what they mean for the space.
