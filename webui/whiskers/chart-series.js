@@ -267,7 +267,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     }
     if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p)))) continue;
     // Long straight axis-parallel strokes across the plot are gridlines the
-    // axes reading did not recognise; one alone stays unread.
+    // axes reading did not recognise; one alone stays unread (on a sketch,
+    // whose axes record no grid, one or two are lines).
     if (parts.length === 1 && parts[0].length === 2) {
       const [a, b] = parts[0];
       if ((Math.abs(a[0] - b[0]) <= 0.3 && Math.abs(a[1] - b[1]) >= 0.9 * (y1 - y0)) ||
@@ -280,6 +281,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (!categorical) lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
+  else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
   // Pieces of one line drawn as separate paths or subpaths join end to end,
   // listed in either order.
   const chains = [];
@@ -722,4 +724,87 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
     series_paints: seriesPaints,
     series_regions: regions,
   };
+}
+
+// The shape of a sketch graph's line or curve (schema/native-formats.md §5)
+// in words, from its points as fractions of the axes (origin 0, each drawn
+// axis line's far end 1) and the axes' lengths in pt, so that tolerances are
+// on the page. The drawing splits into pieces at corners and at a curved
+// run's one turning point; each piece is straight or bends one way and is
+// said as direction then steepness ("increasing, decreasing gradient";
+// gradient words describe steepness, so a decay curve is "decreasing,
+// decreasing gradient"; a level piece is "constant"), with "from the origin",
+// "from zero", "to zero" or "at zero" where it starts, ends or lies on the
+// x axis, or ", crossing zero"; pieces are joined by "; then". A corner is,
+// on a line of straight segments (straight: true), a turn of over 3°; on a
+// curve (sampled), a turn of over 25° that outweighs the turns beside it
+// twice (a curve sampled coarsely turns about as much at each sample), or
+// either end of a drawn straight segment (a step over 8 pt and over 2.5
+// times the median step: curves are sampled finer). Precision over recall: null
+// when the line turns back or runs upright, a piece bends both ways or is
+// under 2 pt, or there are more than five pieces.
+export function sketchShape(fractions, [lx, ly], straight = false) {
+  const points = fractions.map(([x, y]) => [x * lx, y * ly])
+    .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
+  if (points.length < 2 || points.some((p, i) => i && p[0] < points[i - 1][0] - 0.5)) return null;
+  // The signed turn at each inner point (+ to the left), and step lengths.
+  const turns = points.map((p, i) => {
+    if (!i || i === points.length - 1) return 0;
+    const [a, c] = [points[i - 1], points[i + 1]], u = [p[0] - a[0], p[1] - a[1]], v = [c[0] - p[0], c[1] - p[1]];
+    return Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * (180 / Math.PI);
+  });
+  const steps = points.slice(1).map((p, i) => distance(p, points[i])),
+    median = [...steps].sort((p, q) => p - q)[Math.floor(steps.length / 2)],
+    drawn = (k) => k >= 0 && k < steps.length && steps[k] > Math.max(8, 2.5 * median);
+  const corner = (i) => straight ? Math.abs(turns[i]) > 3
+    : Math.abs(turns[i]) > 25 && Math.abs(turns[i]) > 2 * Math.max(Math.abs(turns[i - 1] ?? 0), Math.abs(turns[i + 1] ?? 0)) ||
+      drawn(i - 1) || drawn(i);
+  // Each run keeps the turn at its start.
+  const runs = [[points[0]]];
+  points.slice(1).forEach((p, k) => {
+    runs.at(-1).push(p);
+    if (k + 2 < points.length && corner(k + 1)) runs.push(Object.assign([p], { turn: turns[k + 1] }));
+  });
+  // One piece: its chord, and how far its points stand off it (+ above).
+  const measure = (run, turn = 0) => {
+    const [a, b] = [run[0], run.at(-1)], length = distance(a, b);
+    const off = run.slice(1, -1).map((p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length);
+    return { run, a, b, length, turn, above: Math.max(0, ...off), below: Math.max(0, ...off.map((d) => -d)) };
+  };
+  const pieces = [];
+  for (const run of runs) {
+    const piece = measure(run, run.turn), straight = Math.max(piece.above, piece.below) <= Math.max(0.6, 0.015 * piece.length);
+    // A curved run with a turning point (a hump) is two pieces.
+    const ys = run.map((p) => p[1]), top = ys.indexOf(Math.max(...ys)), bottom = ys.indexOf(Math.min(...ys));
+    const turning = [top, bottom].filter((k) => k > 0 && k < run.length - 1 &&
+      Math.min(Math.abs(ys[k] - ys[0]), Math.abs(ys[k] - ys.at(-1))) > 0.5);
+    if (!straight && turning.length === 1) pieces.push(measure(run.slice(0, turning[0] + 1), run.turn), measure(run.slice(turning[0])));
+    else if (!straight && turning.length) return null;
+    else pieces.push(piece);
+  }
+  // Each piece as a direction and steepness; pieces said alike with nothing
+  // between them (a curve split at a sharp sample, turning the way it bends;
+  // straight pieces with no corner) are one.
+  const said = [];
+  for (const { run, a, b, length, above, below, turn } of pieces) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], tolerance = Math.max(0.6, 0.015 * length);
+    if (length < 2 || dx <= 0.5) return null;
+    const level = Math.abs(dy) <= Math.max(0.6, 0.03 * dx), straight = Math.max(above, below) <= tolerance;
+    // Each point of a piece lies no further back than the last (within 0.3 pt).
+    if (!level && run.some((p, i) => i && (dy > 0 ? p[1] < run[i - 1][1] - 0.3 : p[1] > run[i - 1][1] + 0.3))) return null;
+    if (!straight && (level || Math.min(above, below) > 0.3)) return null;
+    const words = straight ? (level ? "constant" : (dy > 0 ? "increasing" : "decreasing") + ", constant gradient")
+      : (dy > 0 ? "increasing" : "decreasing") + ", " + ((above > below) === (dy > 0) ? "decreasing" : "increasing") + " gradient";
+    const last = said.at(-1);
+    if (last?.words === words && (straight ? !last.curved && Math.abs(turn) <= 3 : last.curved && (turn > 0) === (below > above))) last.b = b;
+    else said.push({ words, a, b, curved: !straight, level: straight && level });
+  }
+  // Where each piece starts and ends on the x axis.
+  const zero = (p) => Math.abs(p[1]) <= 1.5;
+  const words = said.map(({ words, a, b, level }) => {
+    if (level) return words + (zero(a) && zero(b) ? " at zero" : "");
+    const start = Math.hypot(a[0], a[1]) <= 2 ? ", from the origin" : zero(a) ? ", from zero" : "";
+    return words + start + (zero(b) ? ", to zero" : a[1] * b[1] < 0 && !zero(a) ? ", crossing zero" : "");
+  });
+  return words.length && words.length <= 5 ? words.join("; then ") : null;
 }

@@ -257,7 +257,15 @@ re-extraction or an edit keeps them. `major` is the step between printed labels 
 of the finest gridline; `label` keeps the printed string. Completeness is the
 object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
-shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
+shape described (`"shape":"increasing, decreasing gradient"`). Their axes
+carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
+tick (`tick:x:0`). Series points are fractions of the axes
+(`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
+line's far end, negative below or left of it), never data values. `shape`
+joins pieces with "; then", each a direction and a steepness ("increasing,
+constant gradient", "decreasing, decreasing gradient"; gradient words mean
+steepness) or "constant", with "from the origin", "from zero", "to zero",
+"at zero" or "crossing zero" where the piece meets the x axis. Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -1242,8 +1250,8 @@ this list says what is done and what comes next.
   Q39, 0625_s23_qp_23 Q36, 0654_s23_qp_12 Q39, 0654_w24_qp_11 Q40), points with
   a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: a
   line on the plot's edge is not ink (0625_w22_qp_22 Q2 C); the wave
-  0625_s22_qp_21 Q21 has unconfirmed ticks; qualitative sketch graphs with
-  only "0" stay labelled figures. Dash caps and thousands separators are done
+  0625_s22_qp_21 Q21 has unconfirmed ticks. Qualitative sketch graphs are
+  done (2026-12-21, `mcq_chart` 6, below). Dash caps and thousands separators are done
   (2026-12-21, below).
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
@@ -1472,6 +1480,46 @@ this list says what is done and what comes next.
    MCQ figure goes through the same `readNumberLine` (via `chartOfBlock`) and
    `chartSeries` as on written papers, but a narrow text search of 0625 and
    0654 MCQ papers found none with arrowheads, so the route is unexercised.
+   Done (2026-12-21): **MCQ sketch graphs** (`mcq_chart` 6). When no scaled
+   chart, number line or scale reads, `chartAxes` (`chart-axes.js`, MCQ only
+   through `chartOfBlock`'s `sketch` option) takes the same single pair of
+   meeting axes as unscaled: each axis prints at most a "0" at the origin
+   (claimed as the tick `tick:x:0`, with the short marks across the origin),
+   both axes need a title (a quantity in words, or "quantity / unit"; words
+   need not be centred and may sit level with the origin "0", past the x
+   arrow or over the y arrow) and arrowheads at both far ends or a printed
+   origin. `mcq-chart.js` reads the series with `chartSeries` through unit
+   axes (0 at the origin, 1 at each axis line's far end), so points are
+   axis fractions (`coordinates: "axis_fraction"`); one or two full-span
+   level lines are lines there (three or more are still a grid).
+   `sketchShape` (`chart-series.js`) says the shape (§5) only when the
+   geometry is plain: pieces split at corners (any turn over 3° on straight
+   segments; on curves a turn over 25° that outweighs its neighbours twice,
+   or the ends of a drawn straight segment) and at a curve's one turning
+   point, each straight or bending one way and monotonic; else no `shape`.
+   No shape for lines meeting end to end (waves read in pieces); upright
+   lines (an "Eₐ" arrow) are dropped as unread marks; no chart when a title
+   line has text it does not own set just above or below (a longer title
+   split by the layout). Sketches are always `partial`: the renderer cannot
+   yet draw unscaled series. Checked with `tools/whiskers.mjs extract` on 19
+   papers against the branch base: 72 sketch charts in 14 papers, 54 with
+   a shape on every line; overlays of the stored axes, points and shapes on
+   page renders inspected for 0625_w22_qp_12 Q12, 0625_w23_qp_21 Q3,
+   0625_s24_qp_21 Q11 and Q27 (lines crossing zero, along the axis),
+   0654_s25_qp_21 Q14 (three-segment heating curves, no origin "0"),
+   0654_w23_qp_11 Q4 (∩ and U enzyme curves; the two with inflections get
+   no shape), 0654_s22_qp_21 Q5 (A, C; B and D withheld: "rate of" is not
+   owned by their figures), 0625_w22_qp_22 Q40 (decay to background),
+   0625_w22_qp_21 Q30, 0625_w22_qp_22 Q31 and 0654_m23_qp_12 Q35 (waves:
+   points, no shape), 0654_w22_qp_23 Q19 (energy profiles: S-shaped, no
+   shape) and 0625_w24_qp_23 Q10 (gridded, `too_many_lines`). Guards
+   0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
+   written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
+   checked in the app. Left: a renderer for unscaled series; inflected curves
+   (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
+   nowhere; its lines stay `too_many_lines`); keys of line styles on
+   sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
+   "speed / m/s"); written-paper sketches.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

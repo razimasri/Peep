@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { chartOfBlock, mixedSegments } from "./chart-axes.js";
-import { chartSeries, subpaths, white } from "./chart-series.js";
+import { chartSeries, sketchShape, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 
 // A label block holding several printed lines (a scale joined by
@@ -75,7 +75,20 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [])
   if (rotated) return null;
   // Pieces of a split block link to the block they came from.
   chart.links = chart.links.map((link) => ({ ...link, block: link.block.split_of ?? link.block }));
+  // A sketch's title words need not be centred on their axis, so a title
+  // line with another line of text set just above or below it that the
+  // figure does not own may be part of a longer title: no chart.
+  if (chart.value.kind === "sketch" && chart.links.some(({ role, block: title }) => role === "axis_caption" &&
+    blocks.some((other) => other.kind === "text" && other !== block && other.owner !== block && other.box && stacked(title.box, other.box))))
+    return null;
   return chart;
+}
+
+// Two text boxes set line over line: overlapping across, the gap between
+// them under half the first's height.
+function stacked([x0, y0, x1, y1], [a0, b0, a1, b1]) {
+  const gap = Math.max(b0 - y1, y0 - b1);
+  return Math.min(x1, a1) > Math.max(x0, a0) && gap >= -0.5 * (y1 - y0) && gap <= 0.5 * (y1 - y0);
 }
 
 function readChart(block, number, blocks, owned, text, lines, paths, images, whole) {
@@ -90,7 +103,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   // one path) is read by its pieces.
   const local = paths.flatMap((path) => path.bbox && path.paint === "stroke" && !within(path.bbox) && overlaps(path.bbox, block.box)
     ? apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls }))) : [path]);
-  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true });
+  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true, sketch: true });
   if (!found || found.unsnapped) return null;
   const { residue, unsnapped, ...axes } = found;
   // A printed scale (a ruler, a meter) is kept as its scale; what stands on it
@@ -101,7 +114,8 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   for (const s of residue) shared.set(s.paint, [...(shared.get(s.paint) ?? []), s]);
   const ink = local.flatMap((path) => !shared.has(path.seqno) ? [path]
     : local.find((other) => other.seqno === path.seqno) === path ? apart(path, shared.get(path.seqno)) : []);
-  const read = chartSeries({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
+  const sketch = axes.value.kind === "sketch";
+  const read = (sketch ? sketchSeries : chartSeries)({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
     new Set(), images, blocks.filter((other) => other !== block));
   // Pieces of one shared path list its seqno once.
   const chart = read ? { ...read, paints: axes.paints, series_paints: Object.fromEntries(Object.entries(read.series_paints)
@@ -112,6 +126,54 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
     overlaps(path.bbox, chart.value.layout.plot) && !(path.paint !== "stroke" && white(path)));
   if (stray) chart.completeness = "partial";
   return chart;
+}
+
+// The series of a sketch graph (kind "sketch": unscaled axes), read by
+// chartSeries through axes running from 0 at the origin to 1 at each drawn
+// axis line's far end, so its points are fractions of the axes
+// (`coordinates: "axis_fraction"`). A line or curve whose geometry says its
+// shape plainly, and that meets no other end to end, also gets `shape` in
+// words (sketchShape). Never complete: the
+// renderer cannot yet draw unscaled series.
+function sketchSeries(chart, ...rest) {
+  const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
+  const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
+  const lengths = [far[0] - origin[0], origin[1] - far[1]];
+  if (!(lengths[0] > 0 && lengths[1] > 0)) return null;
+  const unit = (orientation) => ({ key: "axis:" + orientation, orientation, scale: "linear", minor: 0.01,
+    ticks: [{ key: "tick:" + orientation + ":0", label: "0", value: 0 }, { key: "tick:" + orientation + ":1", label: "1", value: 1 }] });
+  const read = chartSeries({ ...chart, value: { ...chart.value, axes: [unit("x"), unit("y")], layout: { ...layout, axes: {
+    "axis:x": { ...layout.axes["axis:x"], ticks: [origin[0], far[0]] },
+    "axis:y": { ...layout.axes["axis:y"], ticks: [origin[1], far[1]] },
+  } } } }, ...rest);
+  if (!read) return null;
+  // An upright line (an arrow marking a height, "Ea") is not a plotted
+  // function. Lines that meet end to end are one drawing read in pieces (a
+  // wave). Precision over recall: only a line whose shape is confirmed keeps
+  // its points; the rest are left unread, so no doubtful value is stored.
+  const drawn = (read.value.series ?? []).filter((entry) => ["line", "curve"].includes(entry.kind));
+  const upright = (entry) => Math.max(...entry.points.map(([x]) => x)) - Math.min(...entry.points.map(([x]) => x)) < 1.5 / lengths[0];
+  const ends = (entry) => [entry.points[0], entry.points.at(-1)].map(([x, y]) => [x * lengths[0], y * lengths[1]]);
+  const joined = (entry) => drawn.some((other) => other !== entry &&
+    ends(entry).some((p) => ends(other).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.5)));
+  const shapes = new Map(drawn.filter((entry) => !upright(entry) && !joined(entry))
+    .map((entry) => [entry, sketchShape(entry.points, lengths, entry.kind === "line")]).filter(([, shape]) => shape));
+  const unread = new Set((read.value.series ?? []).filter((entry) => !shapes.has(entry)));
+  if (unread.size) {
+    const kept = read.value.series.filter((entry) => !unread.has(entry)), gone = new Set([...unread].map((entry) => entry.key));
+    const reasons = [...new Set([...(read.value.unrepresented?.[0]?.reasons ?? []), "unread_marks"])];
+    read.series_regions = read.series_regions.filter((_, i) => !unread.has(read.value.series[i]));
+    read.series_paints = Object.fromEntries(Object.entries(read.series_paints).filter(([key]) => !gone.has(key)));
+    const { series: _, ...rest } = read.value.layout;
+    const layoutSeries = Object.fromEntries(Object.entries(read.value.layout.series ?? {}).filter(([key]) => !gone.has(key)));
+    read.value = { ...read.value, ...(kept.length ? { series: kept } : {}), unrepresented: [{ key: "series", reasons }],
+      layout: { ...rest, ...(kept.length ? { series: layoutSeries } : {}) } };
+    if (!kept.length) delete read.value.series;
+    read.links = read.links.map((link) => (link.role === "series_label" && gone.has(link.key) ? { ...link, role: "label", key: "" } : link));
+  }
+  const series = read.value.series?.map((entry) => ({ ...entry, coordinates: "axis_fraction", shape: shapes.get(entry) }));
+  return { ...read, completeness: "partial",
+    value: { ...read.value, axes: chart.value.axes, ...(series ? { series } : {}), layout: { ...read.value.layout, axes: layout.axes } } };
 }
 
 // The flow graph (flowchart, food chain or web, cycle) of an MCQ figure that
