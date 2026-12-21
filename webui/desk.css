@@ -562,17 +562,20 @@ h1:focus, h2:focus, main:focus { outline: none; }
   margin: 0; border: 0; border-radius: 0; overflow: hidden; }
 .debug-explode[open] { display: flex; flex-direction: column; }
 .debug-explode > * { flex: none; min-width: 0; }
-/* The Debugger box: the page takes the space its tools leave; saved content and diagnostics follow below. */
-.debugger-box { display: flex; flex-direction: column; }
+/* The Debugger popup: the page takes the space its tools leave; saved content and diagnostics follow below. */
+.debugger-popup { position: fixed; inset: 2.5dvh 2.5vw; z-index: 4; width: auto; height: auto; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper);
+  box-shadow: 0 12px 40px #2d211c40; overflow: hidden; }
+.debugger-popup[open] { display: flex; flex-direction: column; }
+.debugger-header { display: flex; align-items: center; gap: .5rem; flex: none; }
+.debugger-header > h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debugger-controls { display: flex; gap: .15rem; margin-left: auto; }
 .debugger-body { flex: 1 1 0px; min-height: 0; display: flex; flex-direction: column; gap: .7rem; overflow: auto; padding: .7rem .75rem; }
 .debugger-body > p:empty { display: none; }
 .debugger-body .source-inspector { flex: 1 0 100%; display: flex; flex-direction: column; }
 .debugger-body .source-inspector > p { max-height: 2.8em; overflow: auto; }
 .debugger-body .source-stage { flex: 1 1 0; min-height: 18rem; }
 .debugger-body .source-viewport { max-height: none; }
-/* Stacked as a tab, the box still names the question its session belongs to. */
-.debugger-box.debugging.dock-stacked > [data-dock-header] > h2 { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
-.debugger-box.debugging.dock-stacked > [data-dock-header] > h2 .icon { display: none; }
 .source-stage { display: flex; gap: .4rem; min-height: 0; }
 .source-stage > .source-viewport { flex: 1 1 0; min-width: 0; }
 /* Parts rail: bars for each part, nested by depth; off-screen parts squeezed at the ends. */
@@ -843,7 +846,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .question-explorer, .question-index { border-bottom: 1px solid var(--line); }
   .question-explorer .virtual-scroll { flex: none; height: 11rem; }
   .question-index .virtual-scroll { flex: none; height: 15rem; }
-  .question-preview, .material-content, .debugger-body { flex: none; max-height: 65dvh; }
+  .question-preview, .material-content { flex: none; max-height: 65dvh; }
   .settings-row { grid-template-columns: 1fr; }
   .settings-row button { justify-self: start; }
   .view-heading { flex-wrap: wrap; }
@@ -1296,3 +1299,13 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .import-tree-badge { color: var(--orange-dark); }
 .import-tree-folder[data-working] .import-tree-name { color: var(--orange-dark); }
 .import-tree-file[data-state="importing"] { background: var(--accent-wash); }
+/* The tray (tray.js): minimised boxes and popups wait at the bottom right;
+   Activity opens at the bottom left. */
+.tray { position: fixed; right: .75rem; bottom: .75rem; z-index: 5; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end;
+  gap: .35rem; max-width: calc(100vw - 1.5rem); pointer-events: none; }
+.tray-tab { pointer-events: auto; display: inline-flex; align-items: center; gap: .35rem; max-width: 16rem; padding: .3rem .7rem;
+  border: 1px solid var(--line); border-radius: 1em; background: var(--paper); color: var(--ink); font-size: .84rem;
+  box-shadow: 0 4px 14px #2d211c26; cursor: pointer; }
+.tray-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray-tab:hover { background: var(--accent-wash); color: var(--orange-dark); }
+.tray-tab .icon { flex: none; width: 1rem; height: 1rem; }

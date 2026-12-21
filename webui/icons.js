@@ -21,6 +21,7 @@ export const icons = {
   density: ui("rows-4", "Row density"),
   more: ui("ellipsis", "More options"),
   close: ui("x", "Close"),
+  minimise: ui("minus", "Minimise"),
   copy: ui("copy", "Copy"),
   search: ui("search", "Find"),
   "open-external": ui("external-link", "Open in a new tab"),

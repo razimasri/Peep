@@ -97,14 +97,17 @@ keys keep paper order. Printed-section breakers, and collapsing sections, apply 
 paper order. Opening a paper from elsewhere returns to paper order.
 The Questions workspace is a docking layout (`dock.js`) of seven boxes: Explorer,
 Questions, Preview and the study aids Mark scheme, Examiner report, Source and Suko,
-which start stacked as tabs on the right. In developer mode an eighth box, Debugger,
-holds the extraction debugger; it starts closed and opens beside the Preview. Drag a
+which start stacked as tabs on the right. Drag a
 box by its header or tab onto another box: an edge zone splits that box, the centre stacks the two as tabs and the
 outer edge of the workbench docks along that whole side; a translucent preview shows
 where it will land. Drag the dividers between boxes, or focus them and use the arrow
 keys, to resize. Each header's options menu moves a box left, right, up or down,
-stacks it with another group or closes it. **Boxes** beside the question count
-lists the layouts, then the boxes, where closed boxes reopen. The built-in layouts are
+stacks it with another group or minimises it. A box's minimise button (or its menu, or
+unticking it under Boxes) moves it to a tab in the tray at the bottom right of the
+window (`tray.js`); the tab restores it to its usual place. The tray is remembered
+with the layout, and applying a layout that includes a minimised box restores it.
+**Boxes** beside the question count lists the layouts, then the boxes, where boxes
+left out of the layout reopen. The built-in layouts are
 Browse (the default: Explorer, Questions, Preview, then the study aids as tabs), Read
 (Preview beside Mark scheme) and Review (Questions, Preview, then Source above Mark
 scheme). **Save current layout as…** names the current arrangement (up to 12; saving
@@ -420,10 +423,11 @@ See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 ## Debugger and re-extraction
 
 In developer mode (`?developer=1`, the alpha default), a question's **Source**
-panel has a bug icon that opens the debugger in the **Debugger** box, so the question
-list and Preview stay usable beside it. The box holds one session, pinned to the
-question and revision (or mark scheme) it was opened for; selecting another question
-leaves it alone, and a stacked Debugger tab keeps its session. Closing the box,
+panel has a bug icon that opens the debugger in the **Debugger** popup, a large
+window over the workspace. Its minimise button sends it to a tab in the tray, keeping
+its session, so the question list and Preview are usable meanwhile; the tab restores it.
+The popup holds one session, pinned to the question and revision (or mark scheme) it
+was opened for; selecting another question leaves it alone. Its close button,
 opening the debugger for something else or changing library ends the session, saving
 its corrections as a Human revision. It loads the original PDF
 (checked against its saved hash) in the PDF.js inspector with the saved
