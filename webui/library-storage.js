@@ -6,10 +6,19 @@ import { ExtractionClient } from "./extraction-client.js";
 // The browser stages writes to a teacher-selected file; close is the commit
 // point. SQLite's own recovery files mean another application is using it.
 export async function checkSidecars(directory, name) {
-  for (const suffix of ["-wal", "-journal", "-shm"]) {
-    try { await directory.getFileHandle(name + suffix); }
+  const names = ["-wal", "-journal", "-shm"].map(suffix => name + suffix);
+  const warning = "Close the library in the other application and let SQLite finish recovery before reopening it.";
+  if (globalThis.PEEP_SERVER) {
+    // One fresh directory listing avoids three expected HTTP 404s per reload.
+    for await (const [entry] of directory.entries()) {
+      if (names.includes(entry)) throw new Error(warning);
+    }
+    return;
+  }
+  for (const sidecar of names) {
+    try { await directory.getFileHandle(sidecar); }
     catch (error) { if (error.name === "NotFoundError") continue; throw error; }
-    throw new Error("Close the library in the other application and let SQLite finish recovery before reopening it.");
+    throw new Error(warning);
   }
 }
 

@@ -1,3 +1,5 @@
+import { pathParts } from "./bank-files.js";
+import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
@@ -119,7 +121,33 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
+  let poll, generation = 0, revision, refreshing = false;
+  async function remote(action, value) {
+    const bank = getBank(), sequence = generation;
+    if (!bank?.handle) return;
+    try {
+      const options = action ? { method:"POST", body:JSON.stringify({ action, paused:value }) } : {};
+      const state = await (await request("jobs",bank.handle.path,options)).json();
+      if (sequence !== generation) return;
+      if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
+      activity.remote(state);
+      $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
+      if (state.revision !== undefined && revision !== state.revision && !refreshing) {
+        const previous = revision;
+        revision = state.revision;
+        if (previous !== undefined) {
+          refreshing = true;
+          try { if (await reload() === false) revision = previous; } finally { refreshing = false; }
+        }
+      }
+    } catch (error) {
+      if (sequence !== generation) return;
+      activity.remote({error:error.message});
+      $("import-status").textContent = error.message;
+    }
+  }
   function scheduleCheck(delay = 10000) {
+    if (hostedViewer) return;
     clearTimeout(timer);
     if (paused || !getBank()?.handle) return;
     timer = setTimeout(async () => {
@@ -221,8 +249,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     try {
       const bank = getBank();
       async function resolve(path) {
-        const parts = path.split("/");
-        if (parts.shift() !== "import" || parts.some(part => !part || part === "." || part === ".." || /[\\:]/.test(part))) throw new Error("Invalid import path.");
+        const parts = pathParts(path, true);
+        if (parts.shift() !== "import" || !parts.length) throw new Error("Invalid import path.");
         let dir = await bank.handle.getDirectoryHandle("import");
         const name = parts.pop();
         for (const part of parts) dir = await dir.getDirectoryHandle(part);
@@ -1171,6 +1199,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function scanImport(background = false) {
     if (!background) openImport();
+    if (hostedViewer) { await remote("watch"); await remote("scan"); return; }
     if (reopenRequired) { reportCheck("Reopen the library before continuing."); return; }
     if (working || checking || blocked()) return;
     interrupted = false;
@@ -1233,6 +1262,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   activity.onPause((value) => {
+    if (hostedViewer) { void remote("pause",value); return; }
     paused = value;
     if (paused) {
       clearTimeout(timer);
@@ -1340,6 +1370,25 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       setWorking(undefined);
     }
   };
+  if (globalThis.PEEP_WORKER) {
+    let scan = 0;
+    const report = async () => {
+      try {
+        const ready = Boolean(getBank()?.handle);
+        const state = { ...activity.snapshot(), busy:Boolean(working || checking || streaming || maintenanceActive()),
+          starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
+          error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "" };
+        const body = JSON.stringify(state,(key,value) => ["actions","priority"].includes(key) ? undefined : value);
+        const command = await (await request("report","",{method:"POST",body})).json();
+        if (ready) {
+          activity.setPaused(command.paused);
+          if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
+        }
+      } catch (error) { console.warn(error.message); }
+      finally { setTimeout(report,1500); }
+    };
+    setTimeout(report,500);
+  }
   return {
     isBusy: () => Boolean(working) || checking || streaming,
     // Any import work, including background checks and ready papers waiting
@@ -1348,9 +1397,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     documentsFinished: () => finished,
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
+      if (hostedViewer) {
+        void remote("watch");
+        poll = setInterval(() => void remote(), 3000);
+        return;
+      }
       scheduleCheck(0);
     },
     reset() {
+      clearInterval(poll); generation++; revision = undefined;
       reopenRequired = false;
       clearTimeout(timer);
       cancelWorkers();

@@ -1,0 +1,62 @@
+// A private headless renderer runs the same intake, SQLite and Whiskers workers
+// as Web. It has no desktop, published ports, host mounts or login credentials.
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { spawn } from 'node:child_process';
+
+export function importWorker(serve) {
+  let job, child, listener, lastReport, status, revision = 0;
+  const token = randomUUID();
+  const cookie = 'peepWorker=' + randomUUID();
+  const failed = message => { status = { error: message }; };
+  function stop() {
+    listener?.close();
+    if (child && child.exitCode === null) {
+      spawn('docker',['stop','--time=5','peep-import-' + job.id],{stdio:'ignore'}).unref();
+    }
+  }
+  async function start(path) {
+    if (job && job.path === path && !status?.error && Date.now()-lastReport < 90000) return;
+    if (job && job.path !== path && !status?.error && (!status?.paused || status.busy))
+      throw Object.assign(new Error('Pause Hosted activity and wait for the current document before switching libraries.'), {status:409});
+    stop();
+    job = { path, id:randomUUID(), paused:false, scan:0 };
+    status = { starting:true }; lastReport = Date.now();
+    const current = job;
+    listener = createServer((req,res) => {
+      if (current !== job || !listener.listening || req.headers.host !== '127.0.0.1:' + listener.address().port) { res.writeHead(403).end(); return; }
+      if (req.url === '/' + token) {
+        res.writeHead(303, { Location:'/', 'Set-Cookie':cookie + '; Path=/; HttpOnly; SameSite=Strict', 'Referrer-Policy':'no-referrer' }).end(); return;
+      }
+      if (req.headers.cookie !== cookie) { res.writeHead(403).end(); return; }
+      req.worker = current;
+      serve(req,res);
+    });
+    await new Promise((resolve,reject) => listener.once('error',reject).listen(0,'127.0.0.1',resolve));
+    const url = 'http://127.0.0.1:' + listener.address().port + '/' + token;
+    child = spawn('docker', ['run','--rm','--name','peep-import-' + job.id,'--init','--network=host','--user=911:1000',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--shm-size=2g','-e','HOME=/tmp',
+      '--entrypoint=/usr/lib/chromium/chromium','lscr.io/linuxserver/chromium:latest',
+      '--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
+      '--disable-background-timer-throttling','--disable-renderer-backgrounding',
+      '--user-data-dir=/tmp/peep-worker',url], {stdio:['ignore','ignore','pipe']});
+    child.stderr.on('data', data => {
+      const line = data.toString().replaceAll(token,'[private]');
+      if (!/dbus|bus.cc|ssl_client_socket/.test(line)) console.error(line.slice(0,500));
+    });
+    child.on('error', () => { if (current === job) failed('Cannot launch the Hosted worker. Check Docker.'); });
+    child.on('exit', code => { if (current === job) failed('Hosted worker stopped (' + code + '). Refresh the import folder to restart.'); });
+  }
+  process.once('SIGTERM', () => { stop(); process.exit(); });
+  return {
+    start,
+    get job() { return job; },
+    report(value) { status = value; lastReport = Date.now(); },
+    changed() { revision++; },
+    state(path) {
+      if (!job || path !== job.path) return { inactive:true };
+      return { ...status, revision, requestedPause:job.paused,
+        ...(Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };
+    }
+  };
+}
