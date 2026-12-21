@@ -107,7 +107,12 @@ function scale(axis, positions) {
   }
   // A tenth of the finest gridline step: plotted vectors are exact, but no
   // finer than a reader could tell apart on the printed grid.
-  const resolution = (axis.minor ?? axis.major ?? Math.abs(v1 - v0) / 10) / 10;
+  // A tenth that is not 1, 2 or 5 times a power of ten (a step of 4 gives
+  // 0.4) cannot hold every printed value (15 lies between 14.8 and 15.2), so
+  // that power of ten is used instead.
+  const tenth = (axis.minor ?? axis.major ?? Math.abs(v1 - v0) / 10) / 10,
+    power = 10 ** Math.floor(Math.log10(tenth) + 1e-9),
+    resolution = [1, 2, 5].some((m) => Math.abs(tenth / power - m) < 1e-6) ? tenth : power;
   return { at: (pos) => v0 + ((pos - p0) * (v1 - v0)) / (p1 - p0), resolution };
 }
 function snap(value, { resolution, log }) {
