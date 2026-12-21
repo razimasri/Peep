@@ -48,7 +48,8 @@ function columnText(spans) {
 const roman = "(i{1,3}|iv|vi{0,3}|ix|x)";
 const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 function rowLabel(spans, previous) {
-  const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").trim();
+  // A stray guillemet from the answer column: "1.(d)(vii) «" (Chemistry N22).
+  const text = [...spans].sort((a, b) => a.box[0] - b.box[0]).map((span) => span.text).join(" ").replace(/[«»]/g, "").trim();
   const match = /^([1-9]\d?)\.?((?:\s*\(?[a-z]{1,4}\)?\.?)*)$/.exec(text);
   if (match) return match[1] + [...match[2].matchAll(/\(?([a-z]{1,4})\)?\.?/g)].map((part) => "(" + part[1] + ")").join("");
   const last = /^(\d+)(?:\(([a-z])\))?(?:\(([ivx]+)\))?$/.exec(previous ?? "");
@@ -76,14 +77,18 @@ export function readMarkscheme(pages) {
     const spans = Object.values(pageText.lines).flatMap((line) => line.spans)
       .filter((span) => clean(span.text).trim())
       .map((span) => ({ text: clean(span.text), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2 }));
+    const used = new Set();
     for (const table of tables?.tables ?? []) {
       const header = headerFrame(table, spans);
       frame = header ?? frame;
       if (!frame) continue;
       for (const row of header ? table.rows.slice(1) : table.rows) {
-        const inside = spans.filter((span) => span.y > row.bbox[1] && span.y < row.bbox[3] &&
+        // A page may report overlapping tables (Design technology P3 M24); a
+        // span belongs to the first row that takes it.
+        const inside = spans.filter((span) => !used.has(span) && span.y > row.bbox[1] && span.y < row.bbox[3] &&
           span.box[0] >= table.bbox[0] - 2 && span.box[2] <= table.bbox[2] + 2);
         if (!inside.length) continue;
+        for (const span of inside) used.add(span);
         const column = { question: [], answers: [], notes: [], total: [] };
         for (const span of inside)
           column[span.box[0] >= frame.total - 1 ? "total" : span.box[0] >= frame.notes - 1 ? "notes"
