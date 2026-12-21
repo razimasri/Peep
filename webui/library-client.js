@@ -6,17 +6,19 @@ export class LibraryClient {
     this.worker = new Worker(new URL("./library-worker.js", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending.get(data.id);
+      if (data.progress) { pending?.progress?.(data.progress); return; }
       this.pending.delete(data.id);
       if (data.error) pending?.reject(Object.assign(new Error(data.error.message), { name: data.error.name }));
       else pending?.resolve(data.result);
     };
     this.worker.onerror = event => this.close(event.message || "The library worker failed to load.");
   }
-  ask(type, request = {}) {
+  // progress: called with what a long operation reports while it runs.
+  ask(type, request = {}, progress) {
     if (this.closed) return Promise.reject(new Error(this.closed));
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject, progress });
       this.worker.postMessage({ id, type, ...request });
     });
   }

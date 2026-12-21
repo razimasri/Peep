@@ -122,20 +122,21 @@ function rebuildBank() {
 }
 
 async function refreshLibrary() {
-  // The questions already shown stay, dimmed, under an indeterminate line: a reload reports no progress.
+  // The questions already shown stay, dimmed, under a line that is indeterminate
+  // unless the library is read in full (no current stored list), which reports its steps.
   const work = busy($("question-results"), { label: "Reloading the library…", dim: true });
   try {
-    return await reloadLibrary();
+    return await reloadLibrary(({ label, value, max }) => work.update({ label: `Reloading the library: ${label}…`, value, max }));
   } finally {
     work.done();
   }
 }
 
-async function reloadLibrary() {
+async function reloadLibrary(progress) {
   const sequence = ++refreshSequence;
   const bank = saved;
   try {
-    await bank.reload();
+    await bank.reload(undefined, undefined, undefined, progress);
     if (sequence !== refreshSequence || bank !== saved) return;
     storageError = bank.storageIssue ?? "";
   } catch (error) {

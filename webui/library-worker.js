@@ -2,6 +2,7 @@
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
 import { readBank, readContentFacts, readQuestion } from "./browse-questions.js";
+import { readListing, saveListing, trackListing } from "./library-listing.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
@@ -95,17 +96,20 @@ function replace(next) {
   current?.db.close();
   current = next;
 }
+// change(db, listing): after its last commit it tells the stored list what it
+// changed (library-listing.js trackListing), or the next open reads the library.
 async function edit(file, change) {
   const { db } = await openFile(file);
   try {
-    change(db);
+    change(db, trackListing(db));
     return db.changes();
   } finally { db.close(); }
 }
 
 const operations = {
   // Staged until accepted, so the previous view keeps answering meanwhile.
-  async open({ file, scope }) {
+  // A full open uses the library's stored list when it is current.
+  async open({ file, scope }, report) {
     staged?.db.close();
     staged = undefined;
     const started = performance.now();
@@ -113,9 +117,13 @@ const operations = {
     try {
       if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
         throw new Error("This library uses an older format. Create a new library and re-import the sources.");
-      const contents = readBank(next.db, scope);
-      console.log(`Peep library opened in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
-      staged = next;
+      const stored = scope ? null : readListing(next.db);
+      const contents = stored?.contents ?? readBank(next.db, scope, report);
+      console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
+      // listing: what the page needs to decide whether to store the list again.
+      // A list read in full is held for that save, until another file is accepted.
+      if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0 };
+      staged = Object.assign(next, { held: !scope && !stored ? contents : undefined });
       return contents;
     } catch (error) { next.db.close(); throw error; }
   },
@@ -162,13 +170,41 @@ const operations = {
     try { return { reverted: revertedUpdate(opened.db), candidates: scan(opened.db, options) }; }
     finally { if (opened !== current) opened.db.close(); }
   },
-  revert: ({ file, proof }) => edit(file, db => revertActivation(db, proof)),
-  fail: ({ file, candidate, message }) => edit(file, db => {
+  revert: ({ file, proof }) => edit(file, (db, listing) => {
+    revertActivation(db, proof);
+    listing.append({ documents: rows(db, "SELECT document_id FROM extraction_run WHERE id=?", [proof.runId]).map(([id]) => id) });
+  }),
+  // The failure is kept in whiskers_job, which the list does not show.
+  fail: ({ file, candidate, message }) => edit(file, (db, listing) => {
     db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
     // Enforcement is on, so a bad reference fails as it is written.
     recordFailure(db, candidate, message);
     db.run("COMMIT");
+    listing.keep();
   }),
+  // Store the list this library opens with: the first time, after a save that
+  // did not keep it current, or to fold a long tail of additions into it.
+  // Returns the pages to save, or null when there is no list to store for this file.
+  async saveListing({ file, schema }) {
+    const held = current && sameFile(file, current.file) ? current.held : undefined;
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    let saved = false;
+    try {
+      reference.run(schema);
+      const changes = await edit(file, db => {
+        // Read before the table is added: a schema change also advances the counter.
+        const contents = held ?? readListing(db)?.contents;
+        if (!contents) return;
+        addMissingTables(db, reference);
+        // A schema served without the table (a stale copy) stores nothing.
+        if (!rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return;
+        saveListing(db, contents);
+        saved = true;
+      });
+      return saved ? changes : null;
+    } finally { reference.close(); }
+  },
   // Peep's, an LLM's and a person's reading of one question, in default order:
   // LLM, Peep, then Human, whose corrections are hints rather than a finished
   // reading (schema/native-formats.md, D2).
@@ -208,7 +244,7 @@ const operations = {
     const reference = new Database();
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         for (const [run] of rows(db, `SELECT id FROM derivation_run WHERE producer_kind='human'
@@ -222,6 +258,7 @@ const operations = {
         db.run(`INSERT INTO human_correction (derivation_run_id, document_id, extraction_run_id, question_revision_id, report, corrections_json)
           VALUES (?, ?, ?, ?, ?, ?)`, [run, record.document, record.run ?? null, record.revision ?? null, record.report, record.corrections]);
         db.run("COMMIT");
+        listing.keep();
       });
     } finally { reference.close(); }
   },
@@ -237,7 +274,7 @@ const operations = {
     const reference = new Database();
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         if (rows(db, "SELECT 1 FROM local_file WHERE sha256=?", [sha256]).length)
@@ -264,6 +301,7 @@ const operations = {
         if (source.scheme?.entries?.length) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
         db.run("COMMIT");
+        listing.append({ documents: [documentId] });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
   },
@@ -276,7 +314,7 @@ const operations = {
     let summary;
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         if (!rows(db, `SELECT 1 FROM document d JOIN local_file f ON f.id=d.file_id
@@ -287,6 +325,7 @@ const operations = {
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
         if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The answers failed foreign-key validation.");
         db.run("COMMIT");
+        listing.append({ documents: [documentId] });
       }).then((changes) => Object.assign(changes, { summary }));
     } finally { reference.close(); }
   },
@@ -320,7 +359,7 @@ const operations = {
     const reference = new Database();
     try {
       reference.run(schema);
-      return await edit(file, db => {
+      return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         if (text == null) db.run("DELETE FROM glyph_assignment WHERE key=?", [key]);
@@ -328,6 +367,7 @@ const operations = {
           ON CONFLICT(key) DO UPDATE SET text=excluded.text, example_document_id=excluded.example_document_id,
           example_page=excluded.example_page, assigned_at=CURRENT_TIMESTAMP`, [key, text, document ?? null, page ?? null]);
         db.run("COMMIT");
+        listing.keep();
       });
     } finally { reference.close(); }
   },
@@ -344,7 +384,8 @@ const operations = {
 let queue = Promise.resolve();
 self.onmessage = ({ data: { id, type, ...request } }) => {
   queue = queue.then(async () => {
-    try { postMessage({ id, result: await operations[type](request) }); }
+    // Progress reaches the page while the operation is still running.
+    try { postMessage({ id, result: await operations[type](request, progress => postMessage({ id, progress })) }); }
     catch (error) { postMessage({ id, error: { name: error.name, message: error.message } }); }
   });
 };

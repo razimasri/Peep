@@ -1,0 +1,78 @@
+// The list a library opens with (readBank's result), stored in the library so
+// that opening reads one record: the tables it is derived from lie scattered
+// through the whole file. Derived data, never the source: it is used only while
+// the file is exactly as the last writer of the list left it.
+//
+// library_listing rows: 'state' { reader, change_counter }, 'base' (the whole
+// list) and, in id order, one 'delta' per later save (a scoped read). Rows per
+// paper would lie as scattered as the tables; a long tail of deltas is folded
+// into the base by saveListing.
+import { LIST_VERSION, mergeBank, readBank } from "./browse-questions.js";
+
+const STATE = 1, BASE = 2;
+const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
+const serialise = ({ documents, questions, identities, scope }) =>
+  JSON.stringify({ documents, questions, identities: [...identities], scope });
+
+// Whether the stored list describes this file: written by this reader, and no
+// change committed since, by anyone (Database.changeCounter).
+function current(db) {
+  const counter = db.changeCounter?.();
+  if (counter == null || !rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='library_listing'").length) return false;
+  try {
+    const state = JSON.parse(rows(db, "SELECT value FROM library_listing WHERE id=?", [STATE])[0]?.[0] ?? "null");
+    return state?.reader === LIST_VERSION && state.change_counter === counter;
+  } catch { return false; }
+}
+
+// Inside the transaction that ends a save: its commit advances the counter once.
+function stamp(db) {
+  db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: (db.changeCounter() + 1) >>> 0 })]);
+}
+
+// { contents, deltas } when the library holds a current list, otherwise null.
+export function readListing(db) {
+  if (!current(db)) return null;
+  const parse = value => { const piece = JSON.parse(value); piece.identities = new Set(piece.identities); return piece; };
+  // One long record whose pages are not in file order: read in large pieces.
+  const base = db.scan(() => rows(db, "SELECT value FROM library_listing WHERE id=?", [BASE]))[0]?.[0];
+  if (base == null) return null;
+  const deltas = rows(db, "SELECT value FROM library_listing WHERE part='delta' ORDER BY id");
+  return { contents: deltas.reduce((view, [value]) => mergeBank(view, parse(value)), parse(base)), deltas: deltas.length };
+}
+
+// Call before a save's first write. Afterwards append({ documents }) records
+// what the save changed for those documents, and keep() that it changed nothing
+// the list shows. A save that calls neither leaves the list out of date, and the
+// next open reads the library instead. Neither can fail the save.
+export function trackListing(db) {
+  const tracked = current(db);
+  const finish = add => {
+    if (!tracked) return;
+    try {
+      db.run("BEGIN IMMEDIATE");
+      add?.();
+      stamp(db);
+      db.run("COMMIT");
+    } catch (error) {
+      try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
+      console.warn("Peep library list not updated: " + error.message);
+    }
+  };
+  return {
+    append: scope => finish(() => db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(readBank(db, scope))])),
+    keep: () => finish(),
+  };
+}
+
+// Store contents (a full readBank result) as the library's list.
+export function saveListing(db, contents) {
+  db.scan(() => {
+    db.run("BEGIN IMMEDIATE");
+    db.run("DELETE FROM library_listing");
+    db.run("INSERT INTO library_listing (id, part, value) VALUES (?, 'base', ?)", [BASE, serialise(contents)]);
+    stamp(db);
+    db.run("COMMIT");
+  });
+}

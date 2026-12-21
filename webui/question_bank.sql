@@ -622,6 +622,16 @@ CREATE TABLE exemplar_target (
     PRIMARY KEY (part_id, concept_id)
 ) STRICT;
 
+-- The list a library opens with (webui/library-listing.js): derived from the
+-- tables above and never authoritative. 'state' records the reader version and
+-- the file change counter it is valid for; 'base' is the whole list; each
+-- 'delta', in id order, is what one later save changed.
+CREATE TABLE library_listing (
+    id INTEGER PRIMARY KEY,
+    part TEXT NOT NULL CHECK (part IN ('state', 'base', 'delta')),
+    value TEXT NOT NULL
+) STRICT;
+
 -- Reference columns used for lookups. Without these, finding the rows that
 -- point at a part, region, file or revision reads the whole table, which in a
 -- large library costs seconds per query. block_part also covers the search

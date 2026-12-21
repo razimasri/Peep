@@ -360,6 +360,28 @@ export async function publishSyllabusReading(bank, text, verified) {
   });
 }
 
+// Store the list the library opens with (library-listing.js) when it holds none
+// that is current, or to fold a long tail of additions into it. Nothing on view
+// changes. Takes the document lock as imports and maintenance do, so none of
+// them prepares a save against the file this one replaces.
+export function publishListing(bank) {
+  const { id, dbHandle, dbDirectory } = bank;
+  if (!id || !dbHandle || !bank.handle) return Promise.resolve(false);
+  return navigator.locks.request("peep-whiskers:" + id, () => navigator.locks.request("peep-library:" + id, async () => {
+    if (bank.closed) return false;
+    const started = performance.now();
+    const schema = await librarySchema();
+    await checkSidecars(dbDirectory, dbHandle.name);
+    const baseline = await dbHandle.getFile();
+    const changes = await bank.prepareListing(baseline, schema);
+    if (!changes || bank.closed) return false;
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+    bank.listing = { stored: true, deltas: 0 };
+    console.log(`Peep library list stored in ${((performance.now() - started) / 1000).toFixed(1)} s`);
+    return true;
+  }));
+}
+
 // A failed extraction is recorded without replacing any content.
 export async function publishMaintenanceFailure(bank, candidate, message) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {

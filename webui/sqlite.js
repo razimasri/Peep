@@ -217,6 +217,14 @@ async function load(wasm) {
       }
     }
     getRowsModified() { return this.db.changes(); }
+    // The file's change counter (header bytes 24 to 27), which SQLite advances
+    // once for every committed change, whoever makes it. Undefined without a file.
+    changeCounter() {
+      if (!this.file) return undefined;
+      const bytes = new Uint8Array(4);
+      this.file.read(bytes, 24);
+      return new DataView(bytes.buffer).getUint32(0);
+    }
     changes() { return this.file.changes(); }
     export() {
       if (!this.file) return sqlite.capi.sqlite3_js_db_export(this.db);

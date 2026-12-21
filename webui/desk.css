@@ -90,6 +90,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .bank-start img { display: block; width: 5.35rem; height: auto; margin-bottom: 1rem; }
 .bank-start p { margin-block: .5rem 1rem; color: var(--muted); }
 .bank-start #folder-status { margin-bottom: 0; }
+.bank-start #folder-progress { margin-top: .5rem; }
 #bank-name { overflow-wrap: anywhere; }
 #intake-status:empty { display: none; }
 

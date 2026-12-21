@@ -319,6 +319,25 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+### The stored list
+
+The list a library opens with (`readBank` in `browse-questions.js`) is stored in
+the library, in `library_listing`, by `library-listing.js`. The tables it is
+derived from lie scattered through the whole file, so reading them costs
+thousands of small file reads; the stored list is one record. It is derived
+data: it is used only while its recorded reader version equals `LIST_VERSION`
+and its recorded change counter equals the file's (SQLite advances that counter
+on every committed change, whoever makes it). Otherwise the library is read in
+full, with progress, and the list is stored again in the background.
+
+- A save path ends by telling the list what it changed: `append({ documents })`,
+  or `keep()` when it changed nothing the list shows (`trackListing`). A path
+  that does neither is safe; it only makes the next open a full read.
+- Increment `LIST_VERSION` when `readBank` returns something different for the
+  same library. Every library then rebuilds its list once, on its next open.
+- Each save adds one small row; a long tail of them is folded into the list at
+  the next open.
+
 ## AI endpoints
 
 **Settings → AI endpoints** stores connections to an OpenAI-compatible server, such
