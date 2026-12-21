@@ -2046,6 +2046,64 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   (214.75, 337.92), (452.90, 337.92) pt against the printed (221.21, 140.31),
   (402.08, 140.31), (214.75, 337.94), (452.92, 337.94). Stored rows.
 
+### Dashed curve in a sketch unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart series (`chartSeries` and
+  `sketchShape` in `chart-series.js`, through `mcq_chart`); Native series style
+- **Source:** Cambridge 0654_m24_qp_12 Q4 (p3), user request after "Inflected
+  sketch curves unread; peak not stored"
+- **Symptom:** of the two pH curves, the dashed "enzyme X" stayed unread
+  (`unread_marks`), so the chart stayed partial; neither label named its curve.
+- **Cause:** (1) every stroke with a dash pattern was set aside as a
+  construction line; (2) its solid caps at the ends were drawn apart (one
+  taken for axis furniture at the origin, one as a subpath of the solid
+  curve's path); (3) its rise inflects gently (0.41 pt off its chord), under
+  the fiftieth of the y axis chart_series 10 asked, though the control points
+  show the inflection; (4) "enzyme X"/"enzyme Y" sit over the peaks, and only
+  labels at a line's ends named lines.
+- **General rule:** a curve stroked with a regular dash pattern (one subpath
+  with Béziers that bends over 1 pt off its chord; period at most 12 line
+  widths, past which it is a sparse dash-dot, not a plotting style) is a
+  series, `layout.series[key].dashed`; solid caps no longer than one period,
+  starting within one period beyond its end and running on, complete it.
+  Straight dashed strokes stay unread. An inflection splits when each side
+  bends one way (over 0.3 pt on one side, no more on the other: the existing
+  one-way tolerance; points are exact Bézier samples kept to 0.001 of an axis).
+  With two or more lines, a label in words just over a line's highest point
+  names it (a lone letter there names the point).
+- **Result:** Q4 complete: X "increasing, increasing gradient, from the
+  origin; then increasing, decreasing gradient; then decreasing, increasing
+  gradient; then decreasing, decreasing gradient, to zero", maximum at pH 3
+  (printed peak 3.05: (255.9 − 193.0)/247.1 × 12); Y as before, maximum pH 7.6;
+  labels linked as `series_label`. Native draws X dashed.
+- **Must not change:** dashed reading-off lines (0625_s24_qp_23 Q4, straight:
+  unchanged); dashed gridlines (`layout.grid.dashed`: 0580_s21_qp_43, s23_41,
+  w23_31, m25_22 unchanged); point letters over a crest (0625_m25_qp_22 Q33
+  "P" stays an annotation); existing sketch shape wording.
+- **Scope checked:** CLI `extract` before/after against main 0646d3d on 69
+  papers (the 68 of the previous case and 0580_m25_qp_22). Changed:
+  0654_m24_qp_12 Q4 (above); 0654_m23_qp_12 and 0654_m23_qp_22 Q4 (the dashed
+  "40 °C" curve read, "decreasing, constant gradient; then decreasing,
+  decreasing gradient", labelled; the dashed and dotted straight lines stay
+  unread, chart partial); 0654_s22_qp_21 Q5 B (solid hump with a gentle
+  inflection now read: "…from the origin… then decreasing, decreasing
+  gradient", maximum at 0.451; checked on the render). No written paper changed.
+- **Change:** `dashedCurve`, `dashPeriod`, caps and peak labels in
+  `chartSeries`, inflection tolerance in `sketchShape` (`chart-series.js`);
+  series class `dashed` in `webui/native/chart.js`; native-formats §5;
+  chart_series 10 → 11, mcq_chart 16 → 17.
+- **Related:** "Inflected sketch curves unread; peak not stored" (its bend
+  threshold is replaced here), "Sketch graph with a scale on one axis unread",
+  dashed construction lines (chart_series 5) and dashed gridlines.
+- **Not handled:** dashed curves drawn as separate dash pieces (no dash
+  pattern); straight dashed or dotted series (0654_m23_qp_12 Q4 10 °C and
+  25 °C); keys of line styles.
+- **Not verified:** a browser. Native checked by calculation in Node with a
+  stub DOM: the X polyline runs (193.0, 211.1) → peak (256.0, 128.4) →
+  (311.6, 211.1) against the printed (193.0, 211.1), (255.9, 128.4), (311.6,
+  211.1), in a group of class `dashed` (paper.css `--paper-dash`). Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
