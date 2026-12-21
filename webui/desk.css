@@ -450,8 +450,8 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 /* Native view: a figure shown as its printed picture because it is not read yet. */
 .question-content .native-pending { margin: -.5rem 0 .75rem; font-size: .75rem; color: var(--muted); text-align: center; }
-/* Native view: a partial chart drawn with only its read parts (D10), warned
-   by a banner across the top of its figure, in room kept clear so it hides
+/* Native view: a partial chart drawn with only its read parts, or a partial
+   table (D10), warned by a banner across the top of its figure, in room kept clear so it hides
    no tick label or arrowhead. Dismissed, it leaves the screen but still
    prints, without its button. */
 .question-content figure.native-partial { position: relative; }
@@ -460,6 +460,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
   padding: .15rem .2rem .15rem .6rem; border: 1px solid #edd1b4; border-radius: var(--radius); background: var(--accent-wash); color: var(--orange-dark); font-size: .75rem; }
 .native-partial-note button { min-height: 0; padding: .1rem .4rem; border: 0; background: none; color: inherit; line-height: 1; }
 .native-partial-note.dismissed { display: none; }
+.question-content figure.native-partial-table > .question-table { margin: 0; }
 @media print {
   .native-partial-note, .native-partial-note.dismissed { position: static; display: flex; }
   .native-partial-note button { display: none; }
