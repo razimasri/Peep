@@ -424,7 +424,8 @@ export async function reconstructDocument(
           // Numeric axes and plotted series of multiple-choice graphs (native chart).
           for (const block of blocks)
             if (["graph", "figure"].includes(block.kind)) {
-              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images);
+              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                { symbolLabels: Boolean(board?.symbolLabels) });
               if (chart) block.chart = chart;
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {

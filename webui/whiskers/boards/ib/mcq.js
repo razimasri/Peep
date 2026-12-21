@@ -5,8 +5,9 @@
 // Evidence: benchmark/ib-development.md.
 
 // Page furniture: page number "– 3 –", document number "2224 – 6201",
-// "Turn over" and the copyright line.
-export const furniture = /^(?:©|Turn over$|[–-]\s*\d+\s*[–-]$|\d{4}\s*[–-]\s*\d{4}M?$)/i;
+// "Turn over", the copyright line, and a line of nothing but control glyphs
+// (a lone U+0008 in the question margin below the last question).
+export const furniture = /^(?:©|Turn over$|[–-]\s*\d+\s*[–-]$|\d{4}\s*[–-]\s*\d{4}M?$|[\u0000-\u001f]+$)/i;
 
 // Question numbers print as "12." in the margin, 40–46 pt from the page edge.
 export function questionMarkers(lines) {
@@ -16,15 +17,27 @@ export function questionMarkers(lines) {
     .sort((a, b) => a.bbox[1] - b.bbox[1]);
 }
 
-// Options print as "A." on their own: read them as the bare letter the shared
+// Options print as "A." on their own, sometimes followed by a tab or a
+// control glyph ("A.\b", U+0008): read them as the bare letter the shared
 // choice stage expects. Copies; the page lines are left unchanged.
+// An option letter prints at the left of its option, the option to its right
+// (a 2 × 2 grid of graphs: "A." beside the y axis of its own graph), so it is
+// marked `leads`: choice slots and ownership then follow the letter on the
+// left, not the nearest (questionLayout). Bare letters "A" without the full
+// stop label positions on one drawing and are not marked.
+const bare = (text) => text.replace(/[\s\u0000-\u001f]+/g, "");
 export function optionLines(lines) {
   return Object.fromEntries(Object.entries(lines).map(([key, line]) =>
-    [key, /^[A-D]\.$/.test(line.text.trim())
-      ? { ...line, text: line.text.trim()[0], spans: line.spans.map((span) =>
-          span.text.trim() ? { ...span, text: span.text.trim()[0] } : span) }
+    [key, /^[A-D]\.$/.test(bare(line.text))
+      ? { ...line, leads: true, text: bare(line.text)[0], spans: line.spans.map((span) =>
+          bare(span.text) ? { ...span, text: bare(span.text)[0] } : span.text.trim() ? { ...span, text: "" } : span) }
       : line]));
 }
+
+// Graph axes are labelled with italic symbols: the axis's own symbol at its
+// end ("I", "V") and symbolic ticks ("I₀", "2T", "f₀"). An italic symbol beside
+// an axis is never a bar chart's category name (mcqChart's symbolLabels).
+export const symbolLabels = true;
 
 // The last page ends with a disclaimer and numbered source references; nothing
 // from there on belongs to a question. Returns the top of that block.

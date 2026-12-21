@@ -15,8 +15,10 @@ export const components = Object.freeze({
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
-  // furniture around the shared MCQ choice and block layout.
-  ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
+  // furniture around the shared MCQ choice and block layout. 2: options
+  // followed by a control glyph, letters that lead their options, italic
+  // axis symbols that are never chart categories.
+  ib_mcq_layout: { version: 2, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |

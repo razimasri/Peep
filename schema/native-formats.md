@@ -1586,6 +1586,60 @@ this list says what is done and what comes next.
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
    "speed / m/s"); written-paper sketches.
+   Done (2026-12-21): **IB multiple choice, first coverage** (`ib_mcq_layout`
+   2; no shared component bumped). `tools/whiskers.mjs extract` on 12 IB
+   Paper 1 / 1A papers (Physics M21 TZ2 HL, M22 TZ1 SL, N23 TZ1 HL, M24 TZ2
+   HL, M25 1A TZ1 HL; Chemistry N21 SL, M23 TZ2 HL, N24 HL, M25 1A TZ3 SL;
+   Biology N22 HL; SEHS M22 HL; Design technology M23 TZ1 HL): all succeeded,
+   labels 1..n, 450 questions, 373 figure and graph blocks, no flow graph or
+   scale. Questions without choices A–D 18 → 11; scaled charts 3 complete + 6
+   partial, unchanged (a wrong one the fix exposed is withheld, below);
+   sketches 3 → 5; one number line. Three IB
+   defects, fixed in the board module with a convention the shared MCQ
+   layout reads; Cambridge paths are unchanged:
+   - Option letters followed by a control glyph ("A.\b", U+0008, May 2021
+     Physics) were not options: 11 of 40 questions had no choices and their
+     letters became figure labels (4 still have none; those and the 7 in
+     other papers were not inspected). `optionLines` ignores control characters;
+     a line of nothing but control glyphs (a lone "\b" stored as text in the
+     last question of 7 papers) is furniture.
+   - IB prints each letter at the left of its option ("A." beside its own
+     graph's y axis), but slots were cut midway between letters and text went
+     to the nearest letter, so in every 2 × 2 grid of graphs the right part of
+     A's graph and its x-axis label joined B's figure (M22 Q8 "s", M24 Q24,
+     Q33, Q35 "t", "2T", M25 Q13, N23 Q2, Q6, Q36, N21 Q29). `optionLines`
+     now marks dotted letters `leads`; when every printed letter leads,
+     `questionLayout` cuts a row's slots just before each next letter
+     (`artworkSlots`) and gives content to the row's last letter on its left
+     (`choiceFor`, `textChoiceFor`, `choiceCaptions`). Bare letters (positions
+     A–D on one drawing, M24 Q30) are not marked and read as before. With whole
+     figures, M25 Q33 A and C read as sketches (increasing with decreasing
+     gradient; constant).
+   - Whole figures exposed a wrong chart: M22 Q16 A stored its y axis as
+     categories "I" and "I₀" (the axis symbol and a symbolic tick). IB labels
+     axes with italic symbols, so with the board's `symbolLabels` `mcqChart`
+     stores no chart whose category is an italic one-letter symbol.
+   Checked: page renders with the stored figure boxes, labels, axes, ticks and
+   sketch lines overlaid for M22 Q8 and Q16, M24 Q30 and Q35, M25 Q33, N21 Q29
+   and Q30, M21 Q3 and Q7, N23 Q8 and Q11, N24 Q27; the other IB questions
+   compared before and after (text and figure ownership, only the changes
+   above). Cambridge guards 0625_s23_qp_22, 0625_s24_qp_21, 0625_w22_qp_22,
+   0654_m24_qp_12, 0654_w22_qp_23 and 0654_w23_qp_11: records identical, only
+   the registry listing in `provenance` (`ib_mcq_layout`) differs. Not checked
+   in the app. Left (IB): axes titled only by italic symbols at their ends (V,
+   t; Eₖ, s; P, V; p, pV; I, θ) and symbolic ticks (T, 2T, I₀, x₀) are not
+   sketches (most IB Physics option graphs, M22 Q8, M24 Q35); letters centred
+   beside their graphs cut rows at the letter's top (N21 Q29 D's upper half
+   in B's figure); choice tables with a double rule are one figure with the
+   letters as labels (M21 Q3, Q14, Q17, Q29, Q33, Q37); y tick columns set
+   as one block without confirmed marks (N22 Q6, Q8, M25 Q31) and an axis
+   crossing mid-height (M22 Q13) give no chart; questions whose letters
+   label one drawing keep it split into choice pieces (M24 Q30, before and
+   after). Shared readers, also Cambridge: "m/z" is read as symbol m with unit
+   "\text{z}" (N21 Q30: a one-letter word unit is accepted); the top axis of
+   two stacked graphs in one figure is a number line with an unprinted dot at
+   0 (N23 Q11). Both stored, partial; fixing them bumps `mcq_chart` (and
+   `written_chart` for the first).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
