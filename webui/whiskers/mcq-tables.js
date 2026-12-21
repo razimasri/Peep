@@ -1,6 +1,7 @@
 // MCQ table interpretation from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
+import { boldCells } from "./text-styles.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -26,6 +27,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
   const tops = [...new Set(boxes.map((cell) => cell[1]))].sort((a, b) => a - b);
   const rows = new Map(tops.map((top) => [top, []])),
     leaf = columns.map(() => ""),
+    leafLines = columns.map(() => []),
     anchors = [];
   for (const cell of boxes) {
     const covered = columns.flatMap(([left, right], index) =>
@@ -50,7 +52,10 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
         text,
       });
     anchors.push(...ids);
-    if (text) leaf[column] = text;
+    if (text) {
+      leaf[column] = text;
+      leafLines[column] = ids;
+    }
   }
   const headers = [...rows.values()],
     hasSpans = headers
@@ -59,6 +64,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
   return {
     anchors: [...new Set(anchors)],
     leaf,
+    leafLines,
     headers: headers.length > 1 || hasSpans ? headers : null,
   };
 }
@@ -125,6 +131,7 @@ export function choiceTable(table, markers, lines) {
     return null;
   const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
     matrix = [header.leaf],
+    matrixLines = [header.leafLines],
     owned = [],
     // The rows above the choice rows are the table's header, even one plain row.
     headerRows =
@@ -150,6 +157,10 @@ export function choiceTable(table, markers, lines) {
             .join("\n"),
         ),
     ]);
+    matrixLines.push([
+      [markers[key][0]],
+      ...columns.slice(1).map((_, index) => cells.get(keyFor(key, index + 1)) ?? []),
+    ]);
     for (let index = 1; index < columns.length; index++) {
       const ids = cells.get(keyFor(key, index)) ?? [];
       if (!ids.length) continue;
@@ -166,6 +177,8 @@ export function choiceTable(table, markers, lines) {
       tableBlock.cellBlocks.push([matrix.length - 1, index, cell]);
     }
   }
+  const bold = boldCells(matrixLines, lines);
+  if (bold) tableBlock.cell_bold = bold;
   return [tableBlock, owned];
 }
 export function numberedTable(table, markers, lines) {
@@ -186,6 +199,7 @@ export function numberedTable(table, markers, lines) {
   )
     return null;
   const matrix = [],
+    matrixLines = [],
     ids = [];
   for (let index = 0; index < rows.length; index++) {
     const columns = rows[index].map((cell) =>
@@ -200,6 +214,7 @@ export function numberedTable(table, markers, lines) {
           column.map((number) => normalize(lines[number])).join("\n"),
         ),
       );
+      matrixLines.push(columns);
       continue;
     }
     if (
@@ -220,11 +235,14 @@ export function numberedTable(table, markers, lines) {
       if (values[0] !== String(matrix.length) || !values.every(Boolean))
         return null;
       matrix.push(values);
+      matrixLines.push(entries.map((number) => [number]));
     }
   }
   if (new Set(ids).size !== ids.length) return null;
+  const bold = boldCells(matrixLines, lines);
   return block("table", box, ids, null, null, {
     cells: matrix,
+    ...(bold ? { cell_bold: bold } : {}),
     header_rows: [
       matrix[0].map((text, column) => ({
         column,

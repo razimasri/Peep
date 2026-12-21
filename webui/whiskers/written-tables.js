@@ -1,6 +1,7 @@
 // Table/grid ownership rules ported from written_layout.py at 1ba451e.
 // Candidates come from the ported detector, never a second PDF parser.
 import { centre, union, within, transformPoint } from "./geometry.js";
+import { boldCells } from "./text-styles.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -354,6 +355,17 @@ export function placeTables(
       owner: null,
       choice: null,
     };
+    if (!graph) {
+      const bold = boldCells(
+        table.rows.map((row) =>
+          row.cells.map((cell) =>
+            cell ? ids.filter((id) => within(cell, lines[id].bbox)) : [],
+          ),
+        ),
+        lines,
+      );
+      if (bold) block.cell_bold = bold;
+    }
     if (graph) {
       const labels = previous.filter(
         (b) =>

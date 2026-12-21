@@ -11,6 +11,30 @@ export function fontFamily(font, flags) {
   return null;
 }
 
+// Which cells of a table are printed bold, from the source lines of each cell
+// (a matrix of line ids aligned with the table's cells). A cell is bold only
+// when every span of text in it is; null when no cell is, so plain tables
+// store nothing.
+export function boldCells(cellLines, lines) {
+  let any = false;
+  const matrix = cellLines.map((row) =>
+    row.map((ids) => {
+      const spans = (ids ?? [])
+        .flatMap((id) => lines[id]?.spans ?? [])
+        .filter((span) => (span.decoded_text ?? span.text ?? "").trim());
+      const bold =
+        spans.length > 0 &&
+        spans.every(
+          (span) =>
+            Boolean((span.flags ?? 0) & 16) || /bold/i.test(span.font ?? ""),
+        );
+      any ||= bold;
+      return bold;
+    }),
+  );
+  return any ? matrix : null;
+}
+
 export function textRuns(text, formulas = [], prose = false) {
   const characters = Array.from(text),
     runs = [];

@@ -64,6 +64,8 @@ export function choiceInTable(choice, blocks) {
 export function nativeTable(model) {
   const table = element("table", "", "question-semantic-table");
   const headers = Array.isArray(model.header_rows) ? model.header_rows : [];
+  // Cells printed bold, as extraction read them (cell_bold, aligned with cells).
+  const bold = (row, column) => Array.isArray(model.cell_bold) && model.cell_bold[row]?.[column] === true;
   if (headers.length) {
     const head = element("thead");
     const occupied = [];
@@ -79,6 +81,8 @@ export function nativeTable(model) {
         th.colSpan = cell?.colspan ?? 1;
         th.rowSpan = cell?.rowspan ?? 1;
         th.scope = th.colSpan > 1 ? "colgroup" : "col";
+        // A single header row is the first matrix row; tiers have no cell weights.
+        if (cell && headers.length === 1 && th.colSpan === 1 && bold(0, column)) th.style.fontWeight = "bold";
         for (let offset = 0; offset < th.colSpan; offset++) occupied[column + offset] = index + th.rowSpan;
         column += th.colSpan;
         row.append(th);
@@ -89,10 +93,12 @@ export function nativeTable(model) {
   }
   const body = element("tbody");
   // Header metadata replaces the first matrix row, including multi-tier headers.
-  for (const cells of model.cells.slice(headers.length ? 1 : 0)) {
+  const first = headers.length ? 1 : 0;
+  model.cells.slice(first).forEach((cells, offset) => {
     const row = element("tr");
-    for (const value of cells) {
+    cells.forEach((value, column) => {
       const cell = element("td");
+      if (bold(first + offset, column)) cell.style.fontWeight = "bold";
       let previousLeader = false;
       String(value ?? "").split("\n").forEach((line, index) => {
         const isLeader = /^\s*(?:[.\u00b7\u2026]\s*){5,}$/.test(line);
@@ -110,9 +116,9 @@ export function nativeTable(model) {
         } else cell.append(document.createTextNode(line));
       });
       row.append(cell);
-    }
+    });
     body.append(row);
-  }
+  });
   table.append(body);
   return table;
 }

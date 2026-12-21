@@ -102,4 +102,6 @@
   border: calc(var(--paper-line-width) * var(--paper-stroke-scale)) solid var(--paper-ink);
   background: none;
 }
-.question-table .question-semantic-table th { text-align: center; }
+/* Headings take the weight of the text around them, not the browser's bold
+   for th. Cells printed bold are set bold by nativeTable from cell_bold. */
+.question-table .question-semantic-table th { text-align: center; font-weight: inherit; }

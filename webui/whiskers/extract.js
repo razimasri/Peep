@@ -58,6 +58,7 @@ function questionViews(database, records) {
           block.table = {
             cells: block.table.cells,
             header_rows: block.table.header_rows ?? null,
+            ...(block.table.cell_bold ? { cell_bold: block.table.cell_bold } : {}),
           };
       }
     }
