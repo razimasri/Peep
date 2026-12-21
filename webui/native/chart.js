@@ -43,7 +43,15 @@ const point = p => Array.isArray(p) && p.length === 2 && finite(p);
 // box and both axes (one for a number line), and a single source region on the
 // layout's page.
 export function chartObject(block) {
-  const object = (block?.native ?? []).find(item => item.format === "chart");
+  return renderable(block, (block?.native ?? []).find(item => item.format === "chart"));
+}
+// Every chart of the block, in order (a figure printing two graphs has one
+// for each), or [] when any of them is not renderable.
+export function chartObjects(block) {
+  const objects = (block?.native ?? []).filter(item => item.format === "chart");
+  return objects.every(object => renderable(block, object)) ? objects : [];
+}
+function renderable(block, object) {
   const layout = object?.value?.layout, region = singleRegion(block);
   if (!layout || !region || !block.asset || layout.plot?.length !== 4 || !finite(layout.plot)) return null;
   if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null; // layout.page is 1-based, region.page 0-based
@@ -65,9 +73,10 @@ export function chartObject(block) {
 // union, each printed line's left and right ends (from the spans' lines, or
 // a label's box), the printed text size, and whether the text runs a quarter
 // turn (as the Paper compositor reads it from the spans' text matrices).
-// blocks: the question's blocks by id.
-export function chartTitles(block, blocks) {
-  const object = chartObject(block), found = {};
+// blocks: the question's blocks by id; object: the chart, when the block
+// has several (else its first).
+export function chartTitles(block, blocks, object = chartObject(block)) {
+  const found = {};
   const regions = new Map((block?.components ?? []).map(c => [c.block_id, c.region?.box]));
   for (const link of object?.links ?? []) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);

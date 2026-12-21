@@ -13,7 +13,7 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
-import { chartObject, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
+import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
@@ -815,23 +815,29 @@ function partialWarning(text) {
   note.append(dismiss);
   return note;
 }
+// A figure printing two graphs has a chart for each: each is drawn, in
+// order, or the figure keeps its picture when any one cannot be.
 function appendNativeChart(block, parent, blocks) {
-  const object = chartObject(block);
-  if (object && !drawableChart(object) && !readSomething(object)) return false;
-  const titles = object ? chartTitles(block, blocks) : {};
-  let svg = object && renderChart(object, { titles });
-  if (!svg) return false;
-  const figure = element("figure");
-  figure.append(svg);
-  if (!drawableChart(object)) {
-    figure.classList.add("native-partial");
-    figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
-  }
-  parent.append(figure);
-  nativeRedraws.push(() => {
-    const next = renderChart(object, { titles });
-    if (next) { svg.replaceWith(next); svg = next; }
+  const objects = chartObjects(block);
+  if (!objects.length || objects.some(object => !drawableChart(object) && !readSomething(object))) return false;
+  const drawn = objects.map(object => {
+    const titles = chartTitles(block, blocks, object);
+    return { object, titles, svg: renderChart(object, { titles }) };
   });
+  if (drawn.some(({ svg }) => !svg)) return false;
+  for (const chart of drawn) {
+    const figure = element("figure");
+    figure.append(chart.svg);
+    if (!drawableChart(chart.object)) {
+      figure.classList.add("native-partial");
+      figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
+    }
+    parent.append(figure);
+    nativeRedraws.push(() => {
+      const next = renderChart(chart.object, { titles: chart.titles });
+      if (next) { chart.svg.replaceWith(next); chart.svg = next; }
+    });
+  }
   applyPreviewFont();
   return true;
 }

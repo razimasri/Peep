@@ -602,13 +602,43 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     candidates[categorical] = [];
     axes[categorical] = { categorical: true, groups, name: categorical };
   }
+  // An x scale printed largely in runs of tick labels set as one label each
+  // ("0.5 1", "1.5", "2 2.5 3"): when its separate labels do not fit alone,
+  // each number of a run is placed at the one tick mark standing on the axis
+  // under its share of the run (within half a line). A number with no such
+  // mark, or with two, places none of the runs.
+  const runTicks = () => {
+    const marks = strokes.filter((s) => s.vertical && s.hi - s.lo <= 12 && s.lo - 1 <= hx.at && hx.at <= s.hi + 1 &&
+      hx.lo + 1 < s.at && s.at <= hx.hi + 1);
+    const placed = [];
+    for (const row of rows) {
+      let offset = 0;
+      for (const token of row.text.split(/\s+/)) {
+        const start = row.text.indexOf(token, offset), share = row.lineBox[0] +
+          ((row.lineBox[2] - row.lineBox[0]) * (start + token.length / 2)) / row.text.length;
+        offset = start + token.length;
+        const under = [...new Set(marks.filter((s) => Math.abs(s.at - share) <= row.height / 2).map((s) => Math.round(s.at * 10)))];
+        if (under.length !== 1) return [];
+        placed.push({ ...number(token), printed: token, pos: under[0] / 10, label: row });
+      }
+    }
+    return placed;
+  };
   for (const name of ["x", "y"]) {
     if (name === categorical || unscaled) continue;
-    const list = candidates[name], places = Math.max(0, ...list.map((c) => c.places));
-    const scaled = list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) }));
-    const found = fit(scaled, Math.max(0.75, 0.01 * lengths[name]));
+    const tolerance = Math.max(0.75, 0.01 * lengths[name]), read = (list) => {
+      const places = Math.max(0, ...list.map((c) => c.places));
+      const found = fit(list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), tolerance);
+      return found && { ...found, places, name };
+    };
+    let found = read(candidates[name]);
+    const runs = !found && name === "x" ? runTicks() : [];
+    if (runs.length) {
+      found = read([...candidates.x, ...runs]);
+      if (found) rows.forEach((row) => claimed.add(row));
+    }
     if (!found) return null;
-    axes[name] = { ...found, places, name };
+    axes[name] = found;
   }
   // A run of tick labels set as one label ("10.0 12.0 14.0") continues the x
   // progression when each value's predicted position lies under its share of
@@ -1053,6 +1083,51 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // With input.corner, a labelled tick placed by the fit alone (no mark).
     ...(corner && unsnapped ? { unsnapped: true } : {}),
   };
+}
+
+// Two graphs printed in one figure, each with its own axes (N23 P1 TZ2 SL
+// Q14: displacement against distance above displacement against time). The
+// figure's ink and owned labels, projected across one direction, leave clear
+// gaps; a gap splits the figure when each side holds a pair of axes: an
+// upright and a level stroke at least 30 pt long that meet or cross. Returns
+// the two sides ([{ box, owned }, …], in reading order) when exactly one gap,
+// across or down, splits the figure so; null otherwise (one graph, three, or
+// a gap that is not the only one between the pairs).
+export function chartRegions(block, owned, paths, excluded = new Set()) {
+  const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
+  const inside = paths.filter((path) => path.bbox && path.paint !== "endPath" && !excluded.has(path.seqno) &&
+    around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3]);
+  if (owned.some((label) => !label.box)) return null;
+  const strokes = inside.filter((path) => path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op)))
+    .flatMap((path) => lineSegments(path));
+  const upright = strokes.filter(([a, b]) => Math.abs(a[0] - b[0]) <= 0.3 && Math.abs(a[1] - b[1]) >= 30)
+    .map(([a, b]) => [a[0], Math.min(a[1], b[1]), a[0], Math.max(a[1], b[1])]);
+  const level = strokes.filter(([a, b]) => Math.abs(a[1] - b[1]) <= 0.3 && Math.abs(a[0] - b[0]) >= 30)
+    .map(([a, b]) => [Math.min(a[0], b[0]), a[1], Math.max(a[0], b[0]), a[1]]);
+  const pairs = upright.flatMap((v) => level.filter((h) => h[0] - 2 <= v[0] && v[0] <= h[2] + 2 && v[1] - 2 <= h[1] && h[1] <= v[3] + 2)
+    .map((h) => [Math.min(v[0], h[0]), v[1], Math.max(v[0], h[2]), v[3]]));
+  if (pairs.length < 2) return null;
+  const boxes = [...inside.map((path) => path.bbox), ...owned.map((label) => label.box)];
+  const splits = [];
+  for (const k of [0, 1]) {
+    const spans = boxes.map((b) => [b[k], b[k + 2]]).sort((p, q) => p[0] - q[0]);
+    let end = spans[0][1];
+    for (const [lo, hi] of spans.slice(1)) {
+      if (lo > end + 1) {
+        const cut = (end + lo) / 2;
+        if (pairs.some((p) => p[k + 2] < cut) && pairs.some((p) => p[k] > cut)) splits.push({ k, cut });
+      }
+      end = Math.max(end, hi);
+    }
+  }
+  if (splits.length !== 1) return null;
+  const [{ k, cut }] = splits;
+  return [0, 1].map((side) => {
+    const box = [...block.box];
+    box[side ? k : k + 2] = cut;
+    const centre = (b) => (b[k] + b[k + 2]) / 2;
+    return { box, owned: owned.filter((label) => (centre(label.box) > cut) === Boolean(side)) };
+  });
 }
 
 // The adapter: a written graph or figure block, its owned labels and the page's

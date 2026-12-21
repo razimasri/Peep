@@ -282,6 +282,11 @@ whole, with its symbols.
            "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
            "aspect":1.6}}
 ```
+A figure printing two graphs apart, each with its own axes, has one `chart`
+object for each (native_object positions 0 and 1 on the figure block, each
+with its own `layout.plot` and links); Native draws them in order, or keeps
+the picture when either cannot be drawn, and the §10 envelope lists them as
+`charts` (`mcq_chart` 15).
 `kind` and `measurable` are optional and absent from Peep's reading of graphs;
 only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
 lines it reads (below). `series` is absent when no plotted marks are read.
@@ -1921,7 +1926,7 @@ this list says what is done and what comes next.
    `tools/whiskers.mjs extract` on 17 papers against the branch base: nothing
    else changed; page renders compared. Left: a grid framed by a box (N22 SL
    Q12: the frame's bottom edge forms a lower-left pair), "+2"-style labels
-   (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14);
+   (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14, done below);
    Native draws gridlines to the axis ends, past a grid the arrows overrun.
    Done (2026-12-21): **horizontal bar error bars** (`chart_series` 10,
    `mcq_chart` 15, `written_artwork` 14, `flow_graph` 5; §5). Searched the
@@ -1950,6 +1955,21 @@ this list says what is done and what comes next.
    P2 SL fail on their covers before and after) against the branch base:
    only these charts changed, and figures on M24 P3 TZ2 HL p25, N21 P2 HL p5,
    M23 P3 TZ2 HL p36 and 0580_s25_qp_33 p5 now own their end tick labels.
+   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 15,
+   `written_chart` 12, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
+   the figure splits at the one clear gap with a pair of axes either side
+   (chart-axes.js chartRegions); each side is read alone, and both must read
+   (else the figure is read whole, as before). Displacement/cm against
+   distance/cm: x 0–8.574 (ticks 1–5), y −6.2–6.1 (ticks −5, 0, 5), a cosine
+   (5 at 0, −5 at 2, 5 at 4, −5 at 6). Against time/s: x 0–4.09 (ticks
+   0.5–3, from the runs "0.5 1", "1.5", "2 2.5 3" placed at their tick
+   marks), a sine (5 at 0.5, −5 at 1.5, 5 at 2.5, 0 at 3). Both partial: the
+   x titles sit past the arrows and the y titles outside the figure, unread.
+   An axis tick between two tick labels no longer makes them a dot-and-cross
+   diagram. MCQ only; written figures are still read whole. Checked with
+   `tools/whiskers.mjs extract` on 20 papers against the branch base: only
+   this figure's charts changed (M18 P1 TZ2 SL Q7's figures regroup their
+   labels; neither read a chart before or after).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

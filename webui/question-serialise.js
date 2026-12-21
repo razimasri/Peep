@@ -58,20 +58,22 @@ function blockItem(block, blocks, unrepresented) {
   }
   if (block.asset) {
     const item = { type: "figure", kind: block.kind, format: "picture", picture: block.asset.path };
-    const chart = native(block, "chart");
-    if (chart) {
+    // A figure printing two graphs has a chart for each, listed as `charts`.
+    const charts = (block.native ?? []).filter(object => object.format === "chart").map(chart => {
       // Each plotted series points back at its marks on the page.
       const document = block.regions?.[0]?.document, page = chart.value.layout?.page;
       const series = (chart.value.series ?? []).map(entry => {
         const box = chart.value.layout?.series?.[entry.key]?.box;
         return box && page != null ? { ...entry, evidence: [{ document, page, box }] } : entry;
       });
-      item.chart = { ...chart.value, ...(series.length ? { series } : {}), completeness: chart.completeness };
       if (chart.value.unrepresented?.some(entry => entry.key === "series"))
         unrepresented.push({ kind: "chart_series", figure: block.asset.path,
           reasons: chart.value.unrepresented.find(entry => entry.key === "series").reasons,
           note: "Some plotted marks on this chart were not read; look at the picture or the original." });
-    }
+      return { ...chart.value, ...(series.length ? { series } : {}), completeness: chart.completeness };
+    });
+    if (charts.length === 1) [item.chart] = charts;
+    else if (charts.length) item.charts = charts;
     // A flow graph: node text and edge labels are the printed labels they link.
     const flow = native(block, "flow_graph");
     if (flow) {
