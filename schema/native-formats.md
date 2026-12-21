@@ -1539,6 +1539,22 @@ this list says what is done and what comes next.
    renderer centres the labels under their ticks). Left: thermometers and
    other scales whose labels are joined or whose edge is a rounded tube,
    vertical scales (measuring cylinders), arcs (meters).
+   Done (2026-12-21): **partial food web and ruler rechecked; no
+   regression.** Both were partial when written up and still are, for the
+   same unread ink, so nothing was changed. 0654_s23_qp_42 Q7(a) (flow_graph
+   3, b050918, and main 5e930e3): 9 nodes, 12/12 edges, partial for
+   `picture` only. The organism drawings (eagle, snake, rat, frog and the
+   rest) are attached to their nodes but not stored. Native does not draw
+   them, so the figure is withheld and Paper shows. "12/12 edges" in the
+   flow_graph 3 entry counts edges and does not mean complete. It would
+   become complete only if Native showed each node's picture (for example
+   as a Paper crop); that is a design choice, not a reading fix.
+   0625_w25_qp_12 Q2 (mcq_chart 4, b0ae419, and main): the 0–7 cm scale
+   is read in full. It is partial because the five ball-bearings and the two
+   dashed lines that bound them stand on the ruler unread, and "cm" is left
+   as a plain `label` link. It has no series, so Native keeps the picture.
+   The scale branch stores no `unrepresented` entry, so the reason does not
+   appear in the object.
    Done (2026-12-21): **MCQ flowcharts** (`mcq_chart` 5). A multiple-choice
    figure that is not a chart is read by the written papers' `flowGraph`
    (`flow-graph.js`) through `mcqFlow` in `mcq-chart.js`, from the figure's
