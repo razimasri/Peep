@@ -207,6 +207,9 @@ shown. The Paper | Native switch, shown for a question with a table or figure, s
 figure that is wrong or missing), with an optional note and the Paper | Native view
 shown. A flagged question says **Flagged** after its details and offers **Clear flag**;
 a developer lists open flags with `node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite`.
+In developer mode the menu has neither **Flag a problem…** nor **Clear flag**: the
+debugger holds the whole-question note and its **Clear** (below), writing the same
+`question_flag` rows. **Flagged** still shows, and flags made either way read the same.
 Its positive counterpart, **Looks right in Native ✓** (writable libraries, questions with
 the Paper | Native switch), records at once in `question_check` that the question's graphs,
 tables and figures look right in Native beside Paper, against the revision shown. A checked
@@ -517,9 +520,45 @@ its corrections as a Human revision. It loads the original PDF
 regions, run diagnostics and rendered question content, and offers the
 **Extraction corrections** tools described above. In its **Table candidates** and
 **Vector paths** layers, click a candidate to mark it out or back in; copied
-corrections list the ones marked out. **Report to agent** (beside **Copy for the
-developer**) also saves the report into the library's `database/agent-reports.json`
-for an agent; it is a transient hand-off queue, the correction stays in the library.
+corrections list the ones marked out.
+
+The debugger also holds the question-level controls, in a row under its toolbar
+(writable libraries, question papers):
+
+- **Everything right ✓** toggles the same `question_check` as the question page's
+  **Looks right in Native ✓**, against the revision the debugger was opened on, and
+  reads the same way: **Checked right · undo**, **Changed since checked · check again**
+  or **Checked on an older reading · check again**. The page's quick button stays.
+- **Something else is wrong with this question…** is one text field for what the
+  tools cannot express. **Save note** records it as a `question_flag` with the
+  Paper | Native view the question was showing when the debugger opened. Open flags
+  are listed beside it with **Clear**, which closes them all, as **Clear flag** does.
+
+Every problem reaches the developer through one queue, the library's
+`database/agent-reports.json` (`agent-reports.js`). It is a transient hand-off;
+corrections stay in `human_correction` and notes in `question_flag`.
+
+- Filing is automatic: whenever the debugger saves corrections that changed (on
+  **Copy for the developer** and when it closes) and whenever a note is saved.
+  There is no **Report to agent** button. A native verdict alone, or a note
+  alone, files too.
+- There is one entry per source file, question revision and debugger session,
+  replaced in place: `{key, source: {filename, sha256}, revision, question,
+  report, corrections, notes, reported, status}`. `report` and `corrections` are
+  present when the session has corrections; `notes` (`[{note, view, noted}]`)
+  when it saved whole-question notes. A session left with neither withdraws its
+  entry while it is still open. The store of corrections is shared by a paper's
+  questions in one session, so an entry's report can cover other questions too.
+- An entry carries no page evidence: `corrections` leaves out `originalEvidence`,
+  `pageCaptures` and the run's `diagnostics_json`, which made each entry megabytes.
+  Each correction keeps its own object, and `human_correction` keeps the full
+  capture. Entries written before this are left as they are.
+- A developer agent sets an entry's `status` to `addressed` (with a short
+  `resolution`) or `deferred`. The debugger shows the question's entries under the
+  controls as **Developer queue:** open, addressed with the resolution, or deferred.
+  It is read when the debugger opens and after each filing. A later save from the
+  same session files the entry as open again; clearing flags never reopens an
+  answered entry.
 
 **Unidentified symbols** lists glyphs Whiskers left as raw codes in the paper
 (for example ticks from a subset font without names). **Show** points at one in

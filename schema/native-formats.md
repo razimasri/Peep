@@ -1315,6 +1315,26 @@ native output, so the two must coexist.
     printed region instead of the rebuilt table (which stays when that region
     cannot be drawn). `right` changes no rendering. Developer mode's type tag
     names the verdict.
+- **Question-level controls and one queue** (2026-12-21): the debugger is the
+  one place to report an extraction problem. Its toolbar row holds **Everything
+  right ✓** (the `question_check` the question page's quick **Looks right in
+  Native ✓** also toggles) and a whole-question note, **Something else is wrong
+  with this question…**, saved as a `question_flag`. In developer mode the
+  question page's **Flag a problem…** and **Clear flag** are hidden; they stay
+  without it. Neither table changed, so older flags and checks read as before.
+  - Every save of changed corrections, and every note, is filed automatically in
+    the library's `database/agent-reports.json`: one entry per source file,
+    question revision and debugger session, replaced in place. A native verdict
+    alone or a note alone files too.
+  - The entry is `{key, source, revision, question, report?, corrections?,
+    notes?, reported, status}`. `report` is the v7 text of §9.2 and
+    `corrections` its JSON without page evidence (`originalEvidence`,
+    `pageCaptures`, the run's `diagnostics_json`); `notes` is
+    `[{note, view, noted}]`. `human_correction` keeps the full payload. The
+    entry is a wrapper of the queue, not part of the report format, so it has
+    no version of its own and changes none in §9.2.
+  - A developer agent answers with `status` `addressed` (and `resolution`) or
+    `deferred`; the debugger shows that answer on the question.
 
 ### 9.2 Report format v7 (`peep-extraction-intent`)
 

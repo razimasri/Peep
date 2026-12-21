@@ -355,6 +355,7 @@ function debuggerOverlayControl(source, question, originalPage) {
   const header = debuggerBox.querySelector(".debugger-header");
   const control = button("", () => openDebugger(key, title, control, async (session, status, work) => {
     const body = debuggerBody;
+    const openedView = $("question-view").hidden ? "paper" : nativeView;
     const live = () => session.live;
     const step = (text, value = null, max = null) => {
       if (!live()) return;
@@ -394,12 +395,55 @@ function debuggerOverlayControl(source, question, originalPage) {
     step("Reading the saved extraction…");
     const revision = await bank.readDebugRevision(source.id, question.revision);
     if (!live()) return;
+    // The developer's queue: the debugger files this question's entry and
+    // shows what the queue says about the question.
+    const asked = { sha256: source.sha256, question: question.label ?? null };
+    const agentQueue = bank.dbDirectory ? {
+      async read() {
+        const { readAgentReports, questionReports } = await import("./agent-reports.js");
+        return questionReports(await readAgentReports(bank), asked);
+      },
+      async file(report, options) {
+        const { agentReportEntry, writeAgentReport, questionReports } = await import("./agent-reports.js");
+        try {
+          return questionReports(await writeAgentReport(bank, agentReportEntry({ ...report, question: asked.question }), options), asked);
+        } catch (error) {
+          // A closed debugger has nowhere of its own to say so.
+          if (!live()) notify("Could not file the debugger report for the developer: " + error.message);
+          throw error;
+        }
+      },
+    } : null;
+    // The question's flag and check, saved as the question page saves them and
+    // against the revision and view the debugger was opened on.
+    const id = savedQuestionId(question);
+    const questionControls = bank.dbHandle && Number.isInteger(id) ? {
+      flags: () => bank.questionFlags(id),
+      async flag(note) {
+        const { publishQuestionFlag } = await import("./library-storage.js");
+        await publishQuestionFlag(bank, { question: id, revision: question.revision, view: openedView, note });
+        void refreshFlags(bank, question);
+        return openedView;
+      },
+      async clearFlags() {
+        const { publishQuestionFlag } = await import("./library-storage.js");
+        await publishQuestionFlag(bank, { question: id, clear: true });
+        void refreshFlags(bank, question);
+      },
+      async checks() {
+        const { current, text, title } = checkWording(await bank.questionChecks(id), question.revision, "Everything right ✓");
+        return { current: Boolean(current), text, title };
+      },
+      async check(withdraw) {
+        const { publishQuestionCheck } = await import("./library-storage.js");
+        await publishQuestionCheck(bank, { question: id, revision: question.revision, withdraw });
+        // The page's own check, when it shows this question with one.
+        if (questionDetail?.question.key === question.key && !$("question-check").hidden)
+          void refreshChecks(bank, question, questionDetail.chosen?.revision ?? questionDetail.question.revision);
+      },
+    } : null;
     const inspection = session.inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
-      startPart: focusedPartId(),
-      reportToAgent: bank.dbDirectory ? async entry => {
-        const { writeAgentReport } = await import("./agent-reports.js");
-        await writeAgentReport(bank, { ...entry, question: question.label ?? null });
-      } : null,
+      startPart: focusedPartId(), agentQueue, questionControls,
       saveCorrections: async record => {
         const { publishHumanCorrection } = await import("./library-storage.js");
         await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
@@ -1340,19 +1384,27 @@ $("question-unflag").addEventListener("click", async () => {
 // bank: offered with the Paper | Native switch and recorded against the
 // revision shown. The meta line says when that revision is checked.
 let checkState;
-function showChecks(checks, revision) {
-  const control = $("question-check"), meta = $("question-meta");
+// How a revision's check reads, here and in the debugger (which names the
+// unchecked state its own way).
+function checkWording(checks, revision, unchecked = "Looks right in Native ✓") {
   const current = checks.find(check => check.revision === revision);
   // A check on another revision still in the library: that reading was kept
   // because this one differs from it. One whose revision is gone predates that.
   const changed = !current && checks.find(check => check.kept);
+  return { current,
+    text: current ? "Checked right · undo" : changed ? "Changed since checked · check again"
+      : checks.length ? "Checked on an older reading · check again" : unchecked,
+    title: current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
+      : changed ? `Checked ${changed.created} on an earlier reading, which this one differs from. Compare Native with Paper again to check this one.`
+      : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
+      : "Record that this question's graphs, tables and figures look right in Native beside Paper" };
+}
+function showChecks(checks, revision) {
+  const control = $("question-check"), meta = $("question-meta");
+  const { current, text, title } = checkWording(checks, revision);
   checkState = { revision, current: Boolean(current) };
-  control.textContent = current ? "Checked right · undo" : changed ? "Changed since checked · check again"
-    : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
-  control.title = current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
-    : changed ? `Checked ${changed.created} on an earlier reading, which this one differs from. Compare Native with Paper again to check this one.`
-    : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
-    : "Record that this question's graphs, tables and figures look right in Native beside Paper";
+  control.textContent = text;
+  control.title = title;
   meta.querySelector(".question-checked")?.remove();
   if (!current) return;
   const mark = element("span", `${meta.textContent ? " · " : ""}Checked`, "question-checked");
@@ -1633,9 +1685,11 @@ async function renderPreview(question) {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-reextract").hidden = !(saved?.dbHandle &&
     documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
-  $("question-flag").hidden = !(saved?.dbHandle && Number.isInteger(savedQuestionId(question)));
+  // In developer mode the debugger holds the flag controls; the Flagged mark stays.
+  const flaggable = saved?.dbHandle && Number.isInteger(savedQuestionId(question));
+  $("question-flag").hidden = developerMode || !flaggable;
   showFlags([]);
-  if (!$("question-flag").hidden) void refreshFlags(saved, question, sequence);
+  if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
   showChecks([], null);
   try {

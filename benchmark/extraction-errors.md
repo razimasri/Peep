@@ -115,7 +115,13 @@ combined or split objects, maths reassignments, and table or vector candidates
 marked out. The [web UI guide](../webui/README.md) describes the controls.
 Drafts last for the session, so copy or download them before closing.
 
-Reports may also arrive in the library's `database/agent-reports.json` (debugger **Report to agent**); mark each entry `addressed` (with a short `resolution`) or `deferred`.
+Reports also arrive in the library's `database/agent-reports.json`, the one queue for debugger feedback. The debugger files an
+entry whenever it saves corrections that changed or a whole-question note, one per source file, question revision and session.
+`report` is the `peep-extraction-intent` report below (absent from a note-only entry). `notes` (`[{note, view, noted}]`) are a
+person's words about the whole question, also open in `question_flag`: read them as a symptom to investigate, not a patch. Newer
+entries carry no page evidence (`originalEvidence`, `pageCaptures`, run diagnostics): locate by `source.sha256`, page and geometry,
+or read the full capture from `human_correction`. Mark each entry `addressed` (with a short `resolution`) or `deferred`; the
+debugger shows that answer to the person, so write the resolution for them.
 
 To act on a `peep-extraction-intent` report:
 
