@@ -21,6 +21,7 @@ case ${1:-start} in
   start) ;;
   *) echo "Usage: bash tools/hosted/launch.sh [start|stop]" >&2; exit 1 ;;
 esac
+writer=$(bash build-writer.sh)
 docker info >/dev/null
 docker image inspect lscr.io/linuxserver/chromium:latest >/dev/null 2>&1 ||
   docker pull lscr.io/linuxserver/chromium:latest
@@ -45,7 +46,7 @@ if [[ ! -s $config/tls.key || ! -s $config/tls.crt ]]; then
 fi
 export PEEP_CONFIG="$config" PEEP_PORT="${PEEP_PORT:-8000}" PEEP_BIND="${PEEP_BIND:-0.0.0.0}" PEEP_USER="${PEEP_USER:-node}"
 systemd-run --user --unit=peep-web --collect --property=Restart=on-failure \
-  --setenv="PEEP_CONFIG=$PEEP_CONFIG" --setenv="PEEP_PORT=$PEEP_PORT" \
+  --setenv="PEEP_SQLITE_WRITER=$writer" --setenv="PEEP_CONFIG=$PEEP_CONFIG" --setenv="PEEP_PORT=$PEEP_PORT" \
   --setenv="PEEP_BIND=$PEEP_BIND" --setenv="PEEP_USER=$PEEP_USER" \
   "$(command -v node)" "$server"
 sleep 1

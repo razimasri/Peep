@@ -28,7 +28,7 @@ function current(db) {
 // Inside the transaction that ends a save: its commit advances the counter once.
 function stamp(db) {
   db.run("INSERT OR REPLACE INTO library_listing (id, part, value) VALUES (?, 'state', ?)",
-    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: (db.changeCounter() + 1) >>> 0 })]);
+    [STATE, JSON.stringify({ reader: LIST_VERSION, change_counter: db.nextChangeCounter() })]);
 }
 
 // { contents, deltas } when the library holds a current list, otherwise null.
