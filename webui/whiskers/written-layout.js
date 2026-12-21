@@ -429,6 +429,9 @@ export class WrittenLayout {
     this.lastQuestion = 0;
     // Offset of the text block from the standard 49.6 pt edge (see page()).
     this.indent = 0;
+    // Horizontal offset of a text block centred on a page wider than A4 (a
+    // board sets it per page); the body's right bound moves with it.
+    this.shift = 0;
     this.issues = [];
     // Printed sections, each with its heading, instruction and questions.
     this.sections = [];
@@ -521,7 +524,7 @@ export class WrittenLayout {
         line.bbox[1] < footer &&
         (margin === null || line.bbox[0] < margin) &&
         !edgeBarcode(line, data.height) &&
-        bodyLine(line),
+        bodyLine(this.shift ? { ...line, bbox: [line.bbox[0] - this.shift, line.bbox[1], line.bbox[2] - this.shift, line.bbox[3]] } : line),
     );
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
