@@ -2193,6 +2193,28 @@ this list says what is done and what comes next.
      `cc741de`): find more examples or simplify;
    - when the report queue is empty, work down the ranked list.
 
+   **First ranking (2026-12-22, Peep Full: 1838 question papers, 14,073
+   questions).** `coverage` now reads the revision the bank shows (active,
+   else newest approved, then draft; 12,602 questions had no active
+   revision, so it had seen 638 questions with figures, now 3402). Report
+   queue empty (15/15 addressed). By size:
+   1. *Figures with no native object:* 5150 figures in 3064 questions;
+      8291 1176, 0654 645, 9231 556, 0262 350, 0410 338, 8780 320, the
+      868x languages ~800. All are stored as SVG with empty paint
+      manifests, so the bank cannot say what they are; 1699 carry a
+      `labelled_figure`. Next: classify a sample by native type before
+      choosing a reader.
+   2. *Undecoded notation glyphs* (run diagnostics): 57,634 glyphs in 167
+      papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651.
+   3. *Partial tables:* 481 of 616 tables. `table_reasons` are not
+      persisted (native `evidence_json` is `{}`), so they cannot be ranked
+      from the bank.
+   4. *Marks differ from the cover total:* 302 papers (86 read no marks),
+      mostly 868x languages and 8291; written layout, not native.
+   5. *Charts and diagrams:* 76 partial or undrawn charts, 34 undrawn flow
+      graphs, 21 sketches (in 7 questions). The 2026-12-21 sketch work
+      served this last row.
+
 `column_arithmetic` is deferred until a paper needs it.
 
 1. **Consumer first: registry and serialiser (no schema change).** Write

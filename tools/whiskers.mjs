@@ -118,6 +118,11 @@ const records = (result) => (result?.values ?? []).map((row) => Object.fromEntri
 const hasTable = (db, name) => db.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
 const PAPER_NAME = `(SELECT d.original_filename FROM paper_document pd JOIN document d ON d.id = pd.document_id
   WHERE pd.paper_id = q.paper_id AND d.kind = 'question_paper' ORDER BY d.id LIMIT 1)`;
+// The revision the question bank shows (browse-questions.js): the active one,
+// else the newest approved, then draft, revision.
+const SHOWN_REVISION = `SELECT q.id AS question_id, COALESCE(q.active_revision_id, (SELECT c.id FROM question_revision c
+  WHERE c.question_id = q.id AND c.review_state IN ('approved', 'draft')
+  ORDER BY c.review_state = 'approved' DESC, c.revision_number DESC LIMIT 1)) AS revision FROM question q`;
 // Open problem reports flagged from the question preview (question_flag),
 // oldest first.
 export function openFlags(bankPath) {
@@ -130,7 +135,7 @@ export function openFlags(bankPath) {
   });
 }
 // Proof coverage, for a proof bank of fully read figures: every figure of each
-// question's active revision, by kind, as Native draws it (native/chart.js,
+// question's shown revision, by kind, as Native draws it (native/chart.js,
 // native/flow-graph.js, tables rebuilt from their cells; a figure with no
 // native object is "not read"), and its question's proof: flagged (open
 // question_flag), checked on the active revision (question_check), changed
@@ -167,7 +172,7 @@ export async function proofCoverage(bankPath) {
     if (hasTable(db, "question_flag"))
       for (const { question_id } of records(db.exec("SELECT DISTINCT question_id FROM question_flag WHERE resolved_at IS NULL")[0])) flagged.add(question_id);
     const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, q.printed_label AS question,
-        q.active_revision_id AS revision FROM question q WHERE q.active_revision_id IN (SELECT p.revision_id
+        s.revision FROM question q JOIN (${SHOWN_REVISION}) s ON s.question_id = q.id WHERE s.revision IN (SELECT p.revision_id
         FROM question_part p JOIN content_block b ON b.part_id = p.id
         WHERE b.kind IN ('figure', 'graph', 'table') OR b.asset_file_id IS NOT NULL) ORDER BY q.id`)[0]);
     return questions.map((entry) => {
