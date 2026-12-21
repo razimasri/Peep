@@ -1,0 +1,57 @@
+name: peep-hosted
+services:
+  # Only the viewer is published. Chromium reaches the static server over
+  # their shared loopback, a secure context for directory handles and locks.
+  web:
+    image: node:22-alpine
+    user: "${PEEP_UID:?}:${PEEP_GID:?}"
+    working_dir: /peep
+    command: ["node", "tools/serve.mjs", "4173", "--hosted"]
+    read_only: true
+    volumes:
+      - ../../webui:/peep/webui:ro
+      - ../../schema/question_bank.sql:/peep/schema/question_bank.sql:ro
+      - ../serve.mjs:/peep/tools/serve.mjs:ro
+    ports:
+      - "127.0.0.1:4174:3001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 15s
+      start_period: 3s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  session:
+    image: lscr.io/linuxserver/chromium:latest
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_healthy
+    shm_size: 2gb
+    environment:
+      PUID: "${PEEP_UID:?}"
+      PGID: "${PEEP_GID:?}"
+      CUSTOM_USER: peep
+      PASSWORD: "${PEEP_PASSWORD:?}"
+      TITLE: Peep Hosted
+      HARDEN_DESKTOP: "true"
+      HARDEN_OPENBOX: "true"
+      SELKIES_FILE_TRANSFERS: none
+      SELKIES_COMMAND_ENABLED: "false"
+      SELKIES_ALLOWED_ORIGINS: "https://127.0.0.1:4174,https://localhost:4174"
+      CHROME_CLI: >-
+        --app=http://127.0.0.1:4173/
+        --no-first-run --disable-background-timer-throttling
+        --disable-backgrounding-occluded-windows --disable-renderer-backgrounding
+    volumes:
+      - profile:/config
+      - type: bind
+        source: "${PEEP_LIBRARY_ROOT:?}"
+        target: /libraries
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+
+volumes:
+  profile:

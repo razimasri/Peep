@@ -29,6 +29,8 @@ import { trayAdd, trayRemove } from "./tray.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+const hosted = document.documentElement.classList.contains("hosted");
+if (hosted) $("bank-start").querySelector("a").target = "_blank";
 const suko = createSuko({ bank: () => saved });
 installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
@@ -65,7 +67,7 @@ function showView(view, focus = false) {
     else link.removeAttribute("aria-current");
   }
   const heading = active.querySelector("h1");
-  document.title = `Peep · ${heading.textContent}`;
+  document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
   if (focus) heading.focus({ preventScroll: true });
 }

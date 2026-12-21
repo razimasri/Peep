@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Peep · Hosted (Ubuntu)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "bash tools/hosted/launch.sh",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Peep · Web",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/tools/serve.mjs",
+      "serverReadyAction": {
+        "pattern": "Peep is running at (http://localhost:[0-9]+/)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
+    }
+  ]
+}
