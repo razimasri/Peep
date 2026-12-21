@@ -289,6 +289,10 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .tree-chevron { flex: 0 0 1.35rem; text-align: center; color: var(--muted); font-size: 1rem; line-height: 1.7; }
 .tree-chevron[data-toggle]:hover { background: var(--accent-wash); color: var(--orange-dark); }
 .tree-label { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree-pin { cursor: pointer; color: var(--muted); padding-inline: .15rem; visibility: hidden; }
+.tree-row:hover .tree-pin, .tree-pin[data-pinned="true"] { visibility: visible; }
+.tree-pin[data-pinned="true"] { color: var(--orange); }
+.tree-pin:hover { color: var(--orange-dark); }
 .tree-count { color: var(--muted); font-size: .79rem; font-variant-numeric: tabular-nums; }
 .tree-row:hover, .question-result:hover { background: var(--paper); }
 .tree-row[aria-selected="true"], .question-result[aria-selected="true"] { background: var(--accent-wash); box-shadow: inset .22rem 0 var(--orange); }

@@ -27,6 +27,17 @@ const SORTS = {
   review: { name: "Needs review first", key: (question) => needsReview(question) ? 0 : 1 },
 };
 
+// Pinned syllabuses, across libraries: board and code together, so two boards
+// sharing a code stay apart.
+const PINS_KEY = "peep:pinned-syllabi";
+const pins = new Set();
+try { for (const key of JSON.parse(localStorage.getItem(PINS_KEY)) ?? []) if (typeof key === "string") pins.add(key); } catch {}
+function syllabusPin(node) {
+  const field = node.path.at(-1);
+  if (field?.dimension !== "syllabus" || field.value == null) return null;
+  return JSON.stringify([node.path.find(({ dimension }) => dimension === "board")?.value ?? null, field.value]);
+}
+
 function preferences(key) {
   let saved;
   try { if (key) saved = JSON.parse(localStorage.getItem(key)); } catch {}
@@ -171,11 +182,28 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     }
     const label = element("span", node.label, "tree-label");
     label.title = node.label;
-    row.append(arrow, label, element("span", node.members.length.toLocaleString(), "tree-count"));
+    row.append(arrow, label);
+    const pinKey = syllabusPin(node);
+    let pin;
+    if (pinKey) {
+      const pinned = pins.has(pinKey);
+      pin = element("span", pinned ? "★" : "☆", "tree-pin");
+      pin.dataset.pinned = pinned;
+      pin.title = pinned ? "Unpin this syllabus" : "Pin this syllabus to the top";
+      pin.setAttribute("aria-hidden", "true");
+      if (pinned) row.setAttribute("aria-description", "Pinned");
+      row.append(pin);
+    }
+    row.append(element("span", node.members.length.toLocaleString(), "tree-count"));
     row.onclick = (event) => {
       tree.focus({ preventScroll: true });
       treeIndex = index;
-      if (event.target === arrow && arrow.hasAttribute("data-toggle")) {
+      if (pin && event.target === pin) {
+        if (pins.has(pinKey)) pins.delete(pinKey);
+        else pins.add(pinKey);
+        try { localStorage.setItem(PINS_KEY, JSON.stringify([...pins])); } catch {}
+        renderTree(node.key);
+      } else if (event.target === arrow && arrow.hasAttribute("data-toggle")) {
         toggleBranch(node);
       } else {
         selectScope(node.path);
@@ -257,6 +285,9 @@ export function createQuestionExplorer({ preview, clearPreview, showResults, fac
     treeItems = [];
     let syllabusIndex = 0;
     function add(nodes, hue = null, shade = null) {
+      // Pinned syllabuses first, otherwise in their usual order.
+      if (nodes.some((node) => pins.has(syllabusPin(node))))
+        nodes = [...nodes.filter((node) => pins.has(syllabusPin(node))), ...nodes.filter((node) => !pins.has(syllabusPin(node)))];
       for (const [index, node] of nodes.entries()) {
         const dimension = node.path.at(-1)?.dimension;
         const branchHue = dimension === "syllabus" ? [34, 155, 210, 275][syllabusIndex++ % 4] : hue;
