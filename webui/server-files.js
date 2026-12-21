@@ -145,6 +145,32 @@ export function databasePatch(native, size, ranges, chunks) {
   return new Blob([prefix, metadata, ...chunks]);
 }
 
+// The library database, read in pieces from the server instead of downloaded
+// whole. Like a browser File, it is a snapshot: once the database changes, reads
+// fail with NotReadableError and the caller takes a new one. It travels to
+// workers as plain data; sqlite.js reads it there with synchronous requests.
+class RemoteFile {
+  constructor(path, version, modified, name, start, end) {
+    this.peepRemote = { path, version, client, namespace, start, end };
+    this.name = name; this.size = end - start; this.lastModified = modified; this.type = '';
+  }
+  slice(start = 0, end = this.size) {
+    const clamp = n => Math.max(0, Math.min(this.size, n < 0 ? this.size + n : n));
+    const { path, version, start: base } = this.peepRemote, from = clamp(start), to = Math.max(from, clamp(end));
+    return new RemoteFile(path, version, this.lastModified, this.name, base + from, base + to);
+  }
+  async arrayBuffer() {
+    const { path, version, start, end } = this.peepRemote;
+    if (start === end) return new ArrayBuffer(0);
+    const chunks = [];
+    for (let at = start; at < end; at += 64 * 1024 * 1024) {
+      const response = await request('file', path, { headers:{ 'X-Peep-Version':version, 'X-Peep-Range':`${at}-${Math.min(end, at + 64 * 1024 * 1024)}` } });
+      chunks.push(await response.arrayBuffer());
+    }
+    return chunks.length === 1 ? chunks[0] : new Blob(chunks).arrayBuffer();
+  }
+  async text() { return new TextDecoder().decode(await this.arrayBuffer()); }
+}
 class ServerHandle {
   constructor(path, kind, namespace, name, meta) { this.path=path; this.kind=kind; this.namespace=namespace; this.name=name ?? path.split('/').pop(); this.meta=meta; }
   async queryPermission() { return this.namespace === namespace ? 'granted' : 'denied'; }
@@ -176,8 +202,14 @@ class ServerHandle {
   async removeEntry(name) { this.check(); await request('entry',childPath(this.path,name),{ method:'DELETE' }); }
   async snapshot() {
     this.check();
-    const response=await request('file',this.path,this.cached ? { headers:{'X-Peep-Cached':this.cached.version} } : {});
+    const database = this.name === 'bank.sqlite';
+    const response=await request('file',this.path,{ headers:{ ...(this.cached ? {'X-Peep-Cached':this.cached.version} : {}), ...(database ? {'X-Peep-Stat':'1'} : {}) } });
     if (response.status === 204) return this.cached;
+    if (database) {
+      const version = response.headers.get('X-Peep-Version');
+      this.cached = { file:new RemoteFile(this.path, version, Number(response.headers.get('X-Peep-Modified')), this.name, 0, Number(response.headers.get('X-Peep-Size'))), version };
+      return this.cached;
+    }
     const result = { file:new File([await response.blob()],this.name,{ type:/\.pdf$/i.test(this.name) ? 'application/pdf' : '', lastModified:Number(response.headers.get('X-Peep-Modified')) }), version:response.headers.get('X-Peep-Version') };
     if (this.name === 'bank.sqlite') this.cached = result;
     return result;

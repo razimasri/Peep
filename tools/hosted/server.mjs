@@ -218,6 +218,27 @@ async function api(req, res, url) {
       const s = await h.stat({ bigint:true });
       if (!s.isFile()) throw fail(400, 'Not a file.');
       if (req.headers['x-peep-cached'] === version(s)) { res.writeHead(204).end(); return; }
+      // The library database is read in pieces: a stat, then ranges of the version the reader holds.
+      if (req.headers['x-peep-stat']) {
+        res.writeHead(200, { 'X-Peep-Version':version(s), 'X-Peep-Size':String(s.size), 'X-Peep-Modified':String(Number(s.mtimeNs / 1000000n)) }).end();
+        return;
+      }
+      const range = /^(\d+)-(\d+)$/.exec(req.headers['x-peep-range'] ?? '');
+      if (req.headers['x-peep-range'] !== undefined) {
+        if (req.headers['x-peep-version'] !== version(s)) throw fail(409, 'The library changed. Reopen it.', 'NotReadableError');
+        const start = Number(range?.[1]), end = Number(range?.[2]);
+        if (!range || end < start || end - start > 64 * 1024 * 1024 || BigInt(end) > s.size) throw fail(400, 'Invalid range.');
+        const data = Buffer.alloc(end - start);
+        let read = 0;
+        while (read < data.length) {
+          const { bytesRead } = await h.read(data, read, data.length - read, start + read);
+          if (!bytesRead) break;
+          read += bytesRead;
+        }
+        if (read !== data.length || version(await h.stat({ bigint:true })) !== version(s)) throw fail(409, 'The library changed while reading. Reopen it.', 'NotReadableError');
+        res.writeHead(200, { 'Content-Type':'application/octet-stream', 'X-Peep-Version':version(s) }).end(data);
+        return;
+      }
       if (s.size > 16n * 1024n * 1024n) {
         res.writeHead(200, { 'Content-Type':'application/octet-stream', 'Content-Length':String(s.size),
           'X-Peep-Version':version(s), 'X-Peep-Modified':String(s.mtimeNs / 1000000n) });
