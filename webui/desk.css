@@ -1393,3 +1393,35 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .board-badge { flex: none; display: inline-block; padding: 0 .4em; border: 1px solid var(--line); border-radius: .35em;
   color: var(--muted); font-size: .72rem; font-weight: 600; line-height: 1.5; letter-spacing: .02em; white-space: nowrap; }
 .affiliation-notice { max-width: 34rem; font-size: .76rem; }
+
+/* Hosted Activity: keep controls and overall progress visible while browsing jobs. */
+.activity-drawer.server-activity {
+  width: min(32rem, calc(100vw - 1.5rem));
+  height: min(40rem, calc(100dvh - 1.5rem));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.server-activity > .panel-header:first-child { padding: .6rem .85rem; }
+.server-activity > .activity-section { background: var(--warm); }
+.server-activity #activity-body { overflow: auto; flex: 1; min-height: 0; }
+.server-activity #activity-bar { width: 100%; height: .45rem; accent-color: var(--orange-dark); }
+#activity-views { display: flex; padding: .35rem .45rem; gap: .2rem; border-bottom: 1px solid var(--line); }
+#activity-views button { flex: 1; border-color: transparent; padding-inline: .15rem; background: transparent; }
+#activity-views button[aria-pressed=true] { background: var(--accent-wash); color: var(--orange-dark); font-weight: 700; }
+#activity-views span { font-size: .8rem; }
+.activity-split { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; color: var(--orange-dark); }
+#stage-elapsed { white-space: nowrap; }
+#activity-file { font-weight: 700; font-size: 1.1rem; }
+#activity-workers p:empty { display: none; }
+.activity-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: .55rem 0; padding: .65rem 0; background: var(--warm); border-radius: var(--radius); }
+.activity-metrics div { padding-inline: .5rem; text-align: center; }
+.activity-metrics div + div { border-left: 1px solid var(--line); }
+.activity-metrics dt { color: var(--muted); font-size: .8rem; }
+.activity-metrics dd { margin: .2rem 0 0; font-size: 1.15rem; font-weight: 700; }
+.server-activity summary { cursor: pointer; color: var(--orange-dark); }
+.server-activity .activity-row strong { font-size: .9rem; }
+.server-activity .activity-row { gap: .18rem; padding-block: .6rem; }
+#activity-recent .activity-row { border-top: 1px solid var(--line); }
+#activity-rate { margin-bottom: .35rem; }

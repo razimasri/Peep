@@ -95,6 +95,78 @@ function renderList(id, items) {
   }
 }
 
+// Hosted presents a single server snapshot. Keep view selection and scroll
+// independent of the polling cadence and of the local Web activity tree.
+let remoteState;
+const panes = ["live", "queue", "attention", "history"];
+function selectPane(name) {
+  for (const pane of panes) $("activity-" + pane + "-pane").hidden = pane !== name;
+  for (const button of $("activity-views").children) button.setAttribute("aria-pressed", String(button.dataset.pane === name));
+  $("activity-body").scrollTop = 0;
+}
+for (const button of $("activity-views").children) button.onclick = () => selectPane(button.dataset.pane);
+
+function elapsed(seconds) {
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+function historyRow(item) {
+  if (!item.at) return item;
+  const time = new Date(item.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return { ...item, note: [time, item.outcome, item.note].filter(Boolean).join(" · ") };
+}
+function renderHosted(now, importing, queued, issues) {
+  const { workers, output, queue = [], error, starting, age = 0 } = remoteState;
+  const { imports } = sources;
+  const stale = age > 10000;
+  const unavailable = error || starting || stale;
+  if (unavailable) {
+    setText($("activity-headline"), error ? "Importer unavailable" : starting ? "Starting importer…" : "Waiting for server update");
+    setText($("activity-note"), error || (stale ? `Last report ${elapsed(Math.floor(age / 1000))} ago` : ""));
+    $("activity-note").hidden = !error && !stale;
+    $("activity-bar").hidden = true;
+  } else if (!paused && imports.total && (importing || imports.scanning)) {
+    setText($("activity-headline"), `${imports.done ?? 0} of ${imports.total} processed`);
+    const note = [imports.scanning ? "Still finding files · total may grow" : imports.eta ? `About ${imports.eta} min left` : "", imports.warning, sources.updates.status].filter(Boolean).join(" · ");
+    setText($("activity-note"), note);
+    $("activity-note").hidden = !note;
+    $("activity-bar").hidden = false;
+    $("activity-bar").max = imports.total;
+    $("activity-bar").value = imports.done ?? 0;
+  }
+  setText($("queue-count"), queued.toLocaleString());
+  setText($("issue-count"), issues.toLocaleString());
+  $("activity-now").hidden = Boolean(workers || unavailable || !now);
+  $("activity-workers").hidden = !workers || Boolean(unavailable);
+  if (workers && !unavailable) {
+    const { checking, extracting, total, stage, writing, prepared, peak, seconds } = workers;
+    setText($("activity-stage"), stage || now?.note || "Idle");
+    setText($("stage-elapsed"), seconds == null ? "" : elapsed(seconds));
+    const path = (now?.name || "").split("/");
+    setText($("activity-file"), path.pop());
+    setText($("activity-path"), path.join("/"));
+    setText($("worker-load"), `${checking + extracting} / ${total}`);
+    setText($("worker-ready"), String(prepared ?? "—"));
+    setText($("worker-writer"), writing ? "Busy" : "Idle");
+    const context = writing ? "Saving one document at a time to protect the library." :
+      prepared && !checking && !extracting ? "Prepared files are waiting for the current document to finish." :
+      !now && !paused && stage === "Idle" ? "Imports continue on the server when you close this tab." : "";
+    setText($("activity-context"), context);
+    setText($("worker-breakdown"), `${extracting} extracting · ${checking} checking · Peak in 30 seconds: ${peak ?? "—"}`);
+  }
+  $("activity-output").hidden = !output || Boolean(unavailable);
+  if (output) {
+    setText($("activity-saved"), [plural(output.papers, "question paper"), plural(output.schemes, "mark scheme"),
+      plural(output.updates ?? 0, "update")].join(" · "));
+    setText($("activity-rate"), plural(output.recent, "save") + " in the last 5 min" + (output.last == null ? "" : " · Last save " + elapsed(output.last) + " ago"));
+    renderList("activity-recent", finished.filter(item => item.outcome === "imported" || item.outcome === "updated").slice(0, 3).map(historyRow));
+  }
+  $("activity-preview").hidden = !queue.length || Boolean(unavailable);
+  renderList("activity-preview-list", queue);
+  $("queue-empty").hidden = Boolean(queued || queue.length || !$("activity-priority").hidden);
+  $("issues-empty").hidden = Boolean(issues);
+  $("history-empty").hidden = Boolean(finished.length);
+}
+
 function render() {
   timer = undefined;
   const { imports, updates } = sources;
@@ -163,10 +235,11 @@ function render() {
   const summary = Object.entries(totals).map(([outcome, count]) => `${count.toLocaleString()} ${outcome}`).join(" · ");
   $("activity-done").hidden = !summary;
   setText($("activity-done-summary"), `Done: ${summary}`);
-  renderList("activity-done-list", finished);
+  renderList("activity-done-list", remoteState ? finished.map(historyRow) : finished);
+  if (remoteState) renderHosted(now, importing, requested.length + Math.max(0, importsLeft) + updatesLeft, attentionTotal);
 
   setText($("activity-pause"), paused ? "Resume" : "Pause");
-  $("activity-pause").disabled = !writable;
+  $("activity-pause").disabled = !writable || Boolean(remoteState?.error || remoteState?.starting);
   setText($("pause-auto-import"), paused ? "Resume activity" : "Pause activity");
 
   // Automatic updates run often and quietly, so they do not inflate the badge.
@@ -191,21 +264,24 @@ export const activity = {
     return { sources, finished, totals, paused };
   },
   remote(state, priority = []) {
-    const counts = $("activity-workers");
-    counts.hidden = !state.workers || Boolean(state.error || state.starting);
-    if (!counts.hidden) {
-      const { checking, extracting, writing, total } = state.workers;
-      const active = checking + extracting;
-      setText(counts, `PDF workers: ${active}/${total} active · ${extracting} extracting · ${checking} checking · ${total - active} idle · Database writer: ${Number(writing)}/1`);
+    if (!remoteState) {
+      $("activity").classList.add("server-activity");
+      $("activity-views").hidden = false;
+      $("activity-done").open = true;
+      selectPane("live");
     }
+    remoteState = state;
     if (state.sources) {
-      sources.imports = { ...state.sources.imports, treeShown:false, priority, priorityTools:false };
+      sources.imports = { ...state.sources.imports, treeShown:false, priority, priorityTools:Boolean(state.hostedPriority?.pending?.length || priority.length) };
       sources.updates = state.sources.updates;
       finished = state.finished;
       totals = state.totals;
     }
     paused = Boolean(state.requestedPause);
-    if (state.starting || state.error) sources.imports = { scanning:!!state.starting, warning:state.error || "Starting the Ubuntu importer…" };
+    if (state.starting || state.error) {
+      sources = empty();
+      sources.imports = { scanning: !!state.starting, warning: state.error || "Starting the Ubuntu importer…" };
+    }
     changed();
   },
   get paused() { return paused; },
@@ -223,11 +299,17 @@ export const activity = {
   },
   finish(item, outcome) {
     totals[outcome] = (totals[outcome] ?? 0) + 1;
+    if (globalThis.PEEP_WORKER) item = { ...item, at: Date.now(), outcome };
     finished = [item, ...finished.filter(other => other.key !== item.key)].slice(0, finishedLimit);
     changed();
   },
   open(canWrite) {
     $("activity-workers").hidden = true;
+    remoteState = undefined;
+    $("activity").classList.remove("server-activity");
+    $("activity-views").hidden = true;
+    for (const pane of panes) $("activity-" + pane + "-pane").hidden = false;
+    for (const id of ["activity-output", "activity-preview", "queue-empty", "issues-empty", "history-empty"]) $(id).hidden = true;
     sources = empty();
     finished = [];
     totals = {};

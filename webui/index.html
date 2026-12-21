@@ -227,15 +227,51 @@
       <p id="activity-headline"></p>
       <progress id="activity-bar" aria-label="Progress" hidden></progress>
       <p id="activity-note" class="muted" hidden></p>
-      <p id="activity-workers" class="muted" hidden></p>
-      <p class="hosted-guide">Jobs run on the host. Close your local browser tab to disconnect, not the Peep window inside it.</p>
+    </section>
+    <div id="activity-views" role="group" aria-label="Activity views" hidden>
+      <button type="button" data-pane="live" aria-pressed="true">Live</button>
+      <button type="button" data-pane="queue" aria-pressed="false">Queue <span id="queue-count"></span></button>
+      <button type="button" data-pane="attention" aria-pressed="false">Issues <span id="issue-count"></span></button>
+      <button type="button" data-pane="history" aria-pressed="false">History</button>
+    </div>
+    <div id="activity-body">
+    <div id="activity-live-pane">
+    <section id="activity-workers" class="activity-section" hidden>
+      <div class="activity-split"><strong id="activity-stage"></strong><span id="stage-elapsed" class="muted"></span></div>
+      <p id="activity-file"></p>
+      <p id="activity-path" class="muted"></p>
+      <dl class="activity-metrics">
+        <div><dt>PDF workers</dt><dd id="worker-load"></dd></div>
+        <div><dt>Ready to save</dt><dd id="worker-ready"></dd></div>
+        <div><dt>Database</dt><dd id="worker-writer"></dd></div>
+      </dl>
+      <p id="activity-context" class="muted"></p>
+      <details><summary>Worker details</summary><p id="worker-breakdown" class="muted"></p></details>
+    </section>
+    <section class="activity-section" id="activity-output" hidden>
+      <h3>Saved this session</h3>
+      <p id="activity-saved"></p>
+      <p id="activity-rate" class="muted"></p>
+      <ul id="activity-recent" class="item-list"></ul>
     </section>
     <section id="activity-now" class="activity-section" aria-labelledby="activity-now-title" hidden><h3 id="activity-now-title">Now</h3><ul id="activity-now-list" class="item-list"></ul></section>
+    </div>
+    <div id="activity-queue-pane">
+    <p class="activity-section muted" id="queue-empty" hidden>No documents waiting.</p>
     <section id="activity-next" class="activity-section" aria-labelledby="activity-next-title" hidden><h3 id="activity-next-title">Next</h3><p id="activity-next-summary" class="muted"></p><ul id="activity-next-list" class="item-list"></ul></section>
+    <section class="activity-section" id="activity-preview" hidden><h3>Next in this batch</h3><ol class="item-list" id="activity-preview-list"></ol></section>
     <section id="activity-priority" class="activity-section" aria-labelledby="activity-priority-title" hidden><h3 id="activity-priority-title">Import priority</h3><p class="muted">Prioritised folders import first. The current document is not interrupted.</p><div class="search-field"><input id="priority-find" type="search" placeholder="Find a folder" aria-label="Find a folder waiting to import" autocomplete="off"></div><div><button id="priority-choose" type="button">Choose folder…</button></div><p id="priority-message" class="muted" role="status" hidden></p><ul id="activity-priority-list" class="item-list"></ul></section>
     <section id="activity-import-tree" class="activity-section" aria-labelledby="activity-import-tree-title" hidden><h3 id="activity-import-tree-title">Import folder</h3><ul id="activity-import-tree-list" class="import-tree"></ul></section>
+    </div>
+    <div id="activity-attention-pane">
+    <p class="activity-section muted" id="issues-empty" hidden>No issues reported.</p>
     <section id="activity-attention" class="activity-section" aria-labelledby="activity-attention-title" hidden><h3 id="activity-attention-title">Needs attention</h3><ul id="activity-attention-list" class="item-list"></ul><p id="activity-more" class="muted" hidden></p></section>
+    </div>
+    <div id="activity-history-pane">
+    <p class="activity-section muted" id="history-empty" hidden>No finished jobs yet.</p>
     <details id="activity-done" class="activity-section" hidden><summary id="activity-done-summary">Done</summary><ul id="activity-done-list" class="item-list"></ul></details>
+    </div>
+    </div>
   </aside>
   <p id="job-announcement" class="visually-hidden" role="status"></p>
 

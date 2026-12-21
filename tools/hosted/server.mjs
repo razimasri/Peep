@@ -201,7 +201,9 @@ async function api(req, res, url) {
     const tmp = join(dirname(file), '.peep-write-' + randomUUID());
     try {
       const patch = req.headers['x-peep-patch'] === '1';
+      const copyStart = performance.now();
       if (patch) await fs.copyFile(file,tmp,constants.COPYFILE_FICLONE | constants.COPYFILE_EXCL);
+      const copied = performance.now();
       const h = await fs.open(tmp, patch ? 'r+' : 'wx', (await fs.stat(file)).mode & 0o777);
       try {
         if (req.headers['x-peep-patch'] === '1') {
@@ -223,7 +225,12 @@ async function api(req, res, url) {
           if (at !== data.length) throw fail(400,'Invalid database patch.');
           await h.truncate(size);
         } else await h.writeFile(data);
+        const syncStart = performance.now();
         await h.sync();
+        if (patch && req.worker) {
+          const durations = { copy: copied - copyStart, write: syncStart - copied, sync: performance.now() - syncStart };
+          res.setHeader("Server-Timing", Object.entries(durations).map(([key, ms]) => key + ";dur=" + Math.round(ms)).join(", "));
+        }
       } finally { await h.close(); }
       if (await stamp(file) !== baseline) throw fail(409, 'File changed during publication.', 'LibraryChanged');
       claim(req);

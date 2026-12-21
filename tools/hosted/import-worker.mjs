@@ -2,6 +2,7 @@
 // as Web. It has no desktop, published ports, host mounts or login credentials.
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { availableParallelism, totalmem } from 'node:os';
 import { spawn } from 'node:child_process';
 
 export function importWorker(serve) {
@@ -20,7 +21,9 @@ export function importWorker(serve) {
     if (job && job.path !== path && !status?.error && (!status?.paused || status.busy))
       throw Object.assign(new Error('Pause Hosted activity and wait for the current document before switching libraries.'), {status:409});
     stop();
-    job = { path, id:randomUUID(), paused:false, scan:0 };
+    // Reserve two logical CPUs for the host and one GiB per active PDF worker.
+    const workers = Math.max(1, Math.min(availableParallelism() - 2, Math.floor(totalmem() / 2**30) - 2));
+    job = { path, id:randomUUID(), paused:false, scan:0, workers };
     status = { starting:true }; lastReport = Date.now();
     const current = job;
     listener = createServer((req,res) => {
@@ -57,7 +60,7 @@ export function importWorker(serve) {
     changed() { revision++; },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };
-      return { ...status, revision, requestedPause:job.paused,
+      return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused,
         ...(Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };
     }
   };

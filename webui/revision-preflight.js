@@ -1,3 +1,4 @@
+import { stage, detail } from "./hosted-performance.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { checkSidecars, commitLibrary } from "./library-storage.js";
@@ -8,8 +9,8 @@ const reopenRequired = new WeakSet();
 
 // Only a saved source enters this boundary. Display pins are sampled at
 // reload, never used to alter the database's active revision pointers.
-export function publishJsRevision(bank, source, options = {}, signal, visibleQuestion) {
-  return prepareRevision(bank, source, options, signal, visibleQuestion);
+export function publishJsRevision(bank, source, options = {}, signal, visibleQuestion, client) {
+  return prepareRevision(bank, source, options, signal, visibleQuestion, false, undefined, client);
 }
 
 // Explicit re-extraction: replace the saved result in one step. Shares the
@@ -49,7 +50,7 @@ export function revertJsRevision(bank, proof) {
   }));
 }
 
-async function prepareRevision(bank, source, options, signal, visibleQuestion, reviewed = false, onPhase = () => {}) {
+async function prepareRevision(bank, source, options, signal, visibleQuestion, reviewed = false, onPhase = () => {}, pooled) {
   const { id, handle, dbHandle, dbDirectory, files } = bank;
   const { id: documentId, name, path, sha256, size } = source;
   if (!id || !handle || !dbHandle || !dbDirectory || !files || !documentId ||
@@ -74,18 +75,20 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
     throw new Error("Repository original missing or changed.");
   const baseline = await dbHandle.getFile();
   checkSelection();
-  const client = new ExtractionClient();
+  const client = pooled ?? new ExtractionClient();
   const cancel = () => client.cancel();
   signal?.addEventListener("abort", cancel, { once: true });
   let candidate;
+  stage("candidate");
   onPhase("Extracting");
   try {
     const file = new File([original], name);
     candidate = await client.preparePrivateRevisionActivation(baseline, file, options, reviewed);
   } finally {
     signal?.removeEventListener("abort", cancel);
-    client.cancel();
+    if (!pooled) client.cancel();
   }
+  detail(candidate.workerSteps);
   checkSelection();
   const proof = candidate.verification;
   if (!reviewed && candidate.extractionStatus !== "succeeded") {
@@ -119,10 +122,12 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       if (error.name === "PublicationUnknown") reopenRequired.add(bank);
       throw error;
     }
+    stage("cleanup");
     await removeFigures(repository, candidate.removedFigures).catch(() => {});
     const saved = { status: "saved", documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
+      stage("reload");
       if (!sameBank() || !await bank.reload(visibleQuestion, published, { documents: [documentId] }) || !sameBank())
         throw new Error("Library closed, changed or reload superseded.");
       saved.reloaded = true;
