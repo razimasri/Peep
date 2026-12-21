@@ -453,8 +453,52 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // the plot, as long as that axis (within a tenth). Gridlines are never
   // required to be lighter; bars of differing heights are not gridlines.
   const pairs = () => vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
+  // An x axis crossing the plot at mid-height (negative values below it):
+  // the y axis is the one upright candidate every level candidate starts
+  // from, and the x axis the one level candidate through a "0" printed beside
+  // it, between its ends. Every other candidate must be a gridline: level ones
+  // from the y axis as long as the x axis (within a tenth), upright ones
+  // across the x axis within the y axis, each set of one span. Anything else
+  // is ambiguous: null.
+  const midHeight = () => {
+    const from = vertical.filter((v) => horizontal.every((h) => Math.abs(h.lo - v.at) <= 2));
+    const v = from.length === 1 ? from[0] : null;
+    const level = v ? [...new Set(labels.flatMap((label) => {
+      const [, y0, x1, y1] = union(label.lines), height = y1 - y0, value = number(String(label.text ?? ""));
+      if (!(height > 0) || value?.int !== 0 || x1 > v.at + 1.5 || v.at - x1 > 3 * height) return [];
+      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= height / 2);
+    }))] : [];
+    const h = level.length === 1 && v.lo + 2 < level[0].at && level[0].at < v.hi - 2 ? level[0] : null;
+    if (!h) return null;
+    const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
+    const oneSpan = (list) => list.every((s) => Math.abs(s.lo - list[0].lo) <= 2 && Math.abs(s.hi - list[0].hi) <= 2);
+    const gridline = (s) => s.vertical
+      ? h.lo + 2 < s.at && s.at <= h.hi + 2 && s.lo < h.at - 2 && h.at + 2 < s.hi && v.lo - 2 <= s.lo && s.hi <= v.hi + 2
+      : Math.abs(s.lo - v.at) <= 2 && Math.abs((s.hi - s.lo) - (h.hi - h.lo)) <= 0.1 * (h.hi - h.lo) && v.lo - 2 <= s.at && s.at <= v.hi + 2;
+    return rest.every(gridline) && oneSpan(rest.filter((s) => s.vertical)) && oneSpan(rest.filter((s) => !s.vertical))
+      ? { v, h, rest } : null;
+  };
+  // Numeric labels set just under a level line, within its ends.
+  const under = (s) => labels.filter((label) => {
+    const [x0, y0, x1, y1] = union(label.lines), height = y1 - y0, cx = (x0 + x1) / 2;
+    return height > 0 && number(String(label.text ?? "").trim()) && y0 >= s.at - 1 && y0 - s.at <= 2 * height &&
+      s.lo - 1.5 <= cx && cx <= s.hi + 1.5;
+  }).length;
+  // A plot framed by a closed box (a rule on all four sides) has its frame's
+  // lower left as the one meeting pair. That pair stays the axes unless a
+  // level line through a "0" beside the frame's left side crosses the plot
+  // (an x axis at mid-height), numeric labels stand just under it and none
+  // under the frame's bottom: then that line is the x axis.
+  const pair = pairs().length === 1 ? pairs()[0] : null;
+  const framed = pair && horizontal.some((s) => Math.abs(s.at - pair[0].lo) <= 2 && Math.abs(s.lo - pair[0].at) <= 2 && Math.abs(s.hi - pair[1].hi) <= 2) &&
+    vertical.some((s) => Math.abs(s.at - pair[1].hi) <= 2 && Math.abs(s.lo - pair[0].lo) <= 2 && Math.abs(s.hi - pair[1].at) <= 2);
+  const mid = (vertical.length > 1 || horizontal.length > 1) && (!pairs().length || framed) ? midHeight() : null;
   let heavyGrid = new Set();
-  if (corner && (vertical.length > 1 || horizontal.length > 1)) {
+  if (mid && (!framed || (under(mid.h) && !under(pair[1])))) {
+    heavyGrid = new Set(mid.rest.flatMap((s) => s.indices));
+    [vertical, horizontal] = [[mid.v], [mid.h]];
+  }
+  else if (corner && (vertical.length > 1 || horizontal.length > 1)) {
     const found = pairs();
     if (found.length === 1) [vertical, horizontal] = [[found[0][0]], [found[0][1]]];
   } else if (vertical.length > 1 || horizontal.length > 1) {
@@ -470,32 +514,6 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
         heavyGrid = new Set(rest.flatMap((s) => s.indices));
         [vertical, horizontal] = [[v], [h]];
       }
-    }
-  }
-  // An x axis crossing the plot at mid-height (negative values below it):
-  // with no pair meeting at the lower left, the y axis is the one upright
-  // candidate every level candidate starts from, and the x axis the one level
-  // candidate through a "0" printed beside it, between its ends. Every other
-  // candidate must be a gridline: level ones from the y axis as long as the x
-  // axis (within a tenth), upright ones across the x axis within the y axis,
-  // each set of one span. Anything else is ambiguous: no axes.
-  if ((vertical.length > 1 || horizontal.length > 1) && !pairs().length) {
-    const from = vertical.filter((v) => horizontal.every((h) => Math.abs(h.lo - v.at) <= 2));
-    const v = from.length === 1 ? from[0] : null;
-    const level = v ? [...new Set(labels.flatMap((label) => {
-      const [, y0, x1, y1] = union(label.lines), height = y1 - y0, value = number(String(label.text ?? ""));
-      if (!(height > 0) || value?.int !== 0 || x1 > v.at + 1.5 || v.at - x1 > 3 * height) return [];
-      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= height / 2);
-    }))] : [];
-    const h = level.length === 1 && v.lo + 2 < level[0].at && level[0].at < v.hi - 2 ? level[0] : null;
-    const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
-    const oneSpan = (list) => list.every((s) => Math.abs(s.lo - list[0].lo) <= 2 && Math.abs(s.hi - list[0].hi) <= 2);
-    const gridline = (s) => s.vertical
-      ? h.lo + 2 < s.at && s.at <= h.hi + 2 && s.lo < h.at - 2 && h.at + 2 < s.hi && v.lo - 2 <= s.lo && s.hi <= v.hi + 2
-      : Math.abs(s.lo - v.at) <= 2 && Math.abs((s.hi - s.lo) - (h.hi - h.lo)) <= 0.1 * (h.hi - h.lo) && v.lo - 2 <= s.at && s.at <= v.hi + 2;
-    if (h && rest.every(gridline) && oneSpan(rest.filter((s) => s.vertical)) && oneSpan(rest.filter((s) => !s.vertical))) {
-      heavyGrid = new Set(rest.flatMap((s) => s.indices));
-      [vertical, horizontal] = [[v], [h]];
     }
   }
   if (vertical.length !== 1 || horizontal.length !== 1) return null;

@@ -97,8 +97,8 @@ export const components = Object.freeze({
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (a fill and an outline of different paints are one dot).
-  // v15: written_chart 12 (an x axis crossing at mid-height); a gridline of a
-  // full grid confirms a tick label with no mark.
+  // v15: written_chart 12 (an x axis crossing at mid-height, also inside a
+  // closed box frame); a gridline of a full grid confirms a tick label with no mark.
   //      also chart_series 10 (a Black separation's tint is ink) and flow_graph 5.
   mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
@@ -119,6 +119,9 @@ export const components = Object.freeze({
   // v12: an x axis crossing the plot at mid-height, among gridlines as heavy
   // as the axes: the level line through the "0" beside the y axis; the axis
   // stands in for the gridline it replaces when reading grid spacing.
+  // Inside a plot framed by a closed box, that line is the x axis (not the
+  // frame's bottom) when numeric labels stand just under it and none under
+  // the frame.
   written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
