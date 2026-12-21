@@ -35,7 +35,9 @@ export function importWorker(serve) {
     await new Promise((resolve,reject) => listener.once('error',reject).listen(0,'127.0.0.1',resolve));
     const url = 'http://127.0.0.1:' + listener.address().port + '/' + token;
     child = spawn('docker', ['run','--rm','--name','peep-import-' + job.id,'--init','--network=host','--user=911:1000',
-      '--cap-drop=ALL','--security-opt=no-new-privileges','--shm-size=2g','-e','HOME=/tmp',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--shm-size=2g',
+      // The image's 1024 soft limit is exhausted by Chromium's worker pools and shared memory.
+      '--ulimit=nofile=65536:65536','-e','HOME=/tmp',
       '--entrypoint=/usr/lib/chromium/chromium','lscr.io/linuxserver/chromium:latest',
       '--headless','--no-sandbox','--disable-gpu','--disable-background-networking',
       '--disable-background-timer-throttling','--disable-renderer-backgrounding',
