@@ -1995,6 +1995,57 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   labels at 248 pt, where main put it at 242 pt over them; 0654_w23_qp_11 Q4
   sketches drawn identically to main). Stored rows.
 
+### Inflected sketch curves unread; peak not stored
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** sketch series shape (`sketchShape` in
+  `chart-series.js`); MCQ sketch series (`sketchSeries` in `mcq-chart.js`)
+- **Source:** Cambridge 0654_m25_qp_12 Q6 (p3), user request to read the
+  curves after "Sketch graph with a scale on one axis unread"
+- **Symptom:** the four skewed humps (peaks near 35, 20, 30 and 50 °C) were
+  dropped as `unread_marks`: each rise bends one way and then the other, and
+  a piece bending both ways gave no shape. The peak, which tells the options
+  apart, was stored nowhere.
+- **Expected:** each curve read with its shape and its peak in °C.
+- **General rule:** on a curve with no corner, a curved piece bending both ways
+  is split where it is steepest when each side then bends one way, both by at
+  least a fiftieth of the y axis (2 pt on a 100 pt plot, four times a sketch
+  stroke; sampled Béziers stand off their chords by under 0.3 pt where they do
+  not bend); the pieces are said in the existing words. A confirmed curve's
+  one turning point (its highest point at least a twentieth of the y axis
+  above both ends, or its lowest as far below, not both, and not a level
+  stretch) is stored as `extrema` [{kind, at}] in axis fractions, with `x`/`y`
+  in data units along an axis that prints a scale. Points stay axis fractions.
+- **Result:** Q6 A–D complete: "increasing, increasing gradient; then
+  increasing, decreasing gradient; then decreasing, increasing gradient[; then
+  decreasing, decreasing gradient], to zero", maxima at 34, 20, 30 and 49 °C
+  (printed peaks 33.7, 20.0, 30.0, 49.3 °C from the PDF paths).
+- **Must not change:** every existing sketch shape (none changed wording);
+  curves with a corner (8780_w11_qp_1 Q2 A, whose last long sample would have
+  been said as a straight tail, stays unread); plateaus (0625_m25_qp_22 Q3's
+  level stretch at zero gets no minimum); waves and multi-peaked strokes.
+- **Scope checked:** `several syllabuses` (0654, 0653, 0625, 0580, 8780): CLI
+  `extract` before/after against main 1d4a589 on the 68 papers of the
+  scale-on-one-axis case (48 MCQ, 20 written chart papers). Changed:
+  0654_m25_qp_12 Q6 A–D (read, complete); 0654_w23_qp_11 Q4 B and D (read,
+  complete), A and C (`extrema` added); 0654_w23_qp_13 Q4 B and C (read,
+  complete, maxima at 0.667 of the axis); 0654_m24_qp_12 Q4 (enzyme Y read,
+  maximum at pH 7.6; chart still partial, enzyme X unread); 8780_w11_qp_1 Q2
+  stem and D (`extrema` added, shape unchanged). No written paper changed.
+- **Change:** inflection split in `sketchShape`; `extremum` in `mcq-chart.js`
+  (`scale`, `snap` exported from `chart-series.js`); native-formats §5;
+  chart_series 9 → 10, mcq_chart 15 → 16.
+- **Related:** "Sketch graph with letter-named axes stored as a picture" (y17
+  Q3 wording), "Sketch graph with a scale on one axis unread"; the MCQ sketch
+  notes in native-formats §8 (0654_w23_qp_11 Q4: its two inflected curves are
+  now read).
+- **Not handled:** inflected curves with a corner; several inflections in one
+  piece; waves; a stroke's turning point when the curve has two.
+- **Not verified:** a browser. Native was checked by calculation in Node with a
+  stub DOM: Q6's four polylines peak at (221.20, 140.30), (402.05, 140.30),
+  (214.75, 337.92), (452.90, 337.92) pt against the printed (221.21, 140.31),
+  (402.08, 140.31), (214.75, 337.94), (452.92, 337.94). Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

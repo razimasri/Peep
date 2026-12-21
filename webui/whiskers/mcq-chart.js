@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { chartOfBlock, mixedSegments } from "./chart-axes.js";
-import { chartSeries, sketchShape, subpaths, white } from "./chart-series.js";
+import { chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 
 // A label block holding several printed lines (a scale joined by
@@ -229,7 +229,8 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
 // axis line's far end, so its points are fractions of the axes
 // (`coordinates: "axis_fraction"`). A line or curve whose geometry says its
 // shape plainly, and that meets no other end to end, also gets `shape` in
-// words (sketchShape). Complete when every plotted line was read: nothing
+// words (sketchShape), and its one clear turning point (`extrema`, extremum).
+// Complete when every plotted line was read: nothing
 // unrepresented, no label left unplaced, and only lines and curves in axis
 // fractions (what Native's drawableChart draws without a warning).
 function sketchSeries(chart, ...rest) {
@@ -268,12 +269,57 @@ function sketchSeries(chart, ...rest) {
     if (!kept.length) delete read.value.series;
     read.links = read.links.map((link) => (link.role === "series_label" && gone.has(link.key) ? { ...link, role: "label", key: "" } : link));
   }
-  const series = read.value.series?.map((entry) => ({ ...entry, coordinates: "axis_fraction", shape: shapes.get(entry) }));
+  const series = read.value.series?.map((entry) => {
+    const turning = shapes.has(entry) && extremum(entry.points, chart.value, origin, far, entry.kind === "curve");
+    return { ...entry, coordinates: "axis_fraction", shape: shapes.get(entry), ...(turning ? { extrema: [turning] } : {}) };
+  });
   const complete = !read.value.unrepresented?.length && Boolean(series?.length) &&
     !read.links.some((link) => link.role === "label") &&
     series.every((entry) => ["line", "curve"].includes(entry.kind) && entry.points.length > 1);
   return { ...read, completeness: complete ? "complete" : "partial",
     value: { ...read.value, axes: chart.value.axes, ...(series ? { series } : {}), layout: { ...read.value.layout, axes: layout.axes } } };
+}
+
+// A sketch curve's one turning point, for a curve whose shape is confirmed
+// (sketchShape: monotonic pieces): its highest point when that stands above
+// both ends by at least a twentieth of the y axis, or its lowest when that
+// stands as far below them; not both. A twentieth (5 pt on a 100 pt plot,
+// half a line of text) is the least rise a reader takes for a peak at print
+// size; a sketch stroke's wobble is a tenth of that. A level stretch at the
+// extreme (samples within a tenth of that of it spread over more than a
+// twentieth of the x axis) is no turning point. Its place is that corner on
+// a line, on a curve the vertex of the parabola through that sample and its
+// neighbours, as axis fractions (`at`), and as data along an axis that prints
+// a scale (`x`, `y`, at that scale's resolution). Null for a curve with no
+// such turning point.
+function extremum(points, value, origin, far, curved) {
+  const EDGE = 0.05;
+  if (!(points?.length >= 3)) return null;
+  const ys = points.map(([, y]) => y), ends = [ys[0], ys.at(-1)];
+  const top = ys.indexOf(Math.max(...ys)), bottom = ys.indexOf(Math.min(...ys));
+  const peak = top > 0 && top < ys.length - 1 && ys[top] - Math.max(...ends) >= EDGE,
+    dip = bottom > 0 && bottom < ys.length - 1 && Math.min(...ends) - ys[bottom] >= EDGE;
+  if (peak === dip) return null;
+  const i = peak ? top : bottom, near = points.filter(([, y]) => Math.abs(y - ys[i]) <= EDGE / 10).map(([x]) => x);
+  if (Math.max(...near) - Math.min(...near) > EDGE) return null;
+  const [[x0, y0], [x1, y1], [x2, y2]] = [points[i - 1], points[i], points[i + 1]];
+  const d = (x0 - x1) * (x0 - x2) * (x1 - x2);
+  let vx = x1, vy = y1;
+  if (curved && Math.abs(d) > 1e-12) {
+    const a = (x2 * (y1 - y0) + x1 * (y0 - y2) + x0 * (y2 - y1)) / d,
+      b = (x2 * x2 * (y0 - y1) + x1 * x1 * (y2 - y0) + x0 * x0 * (y1 - y2)) / d;
+    if (Math.abs(a) > 1e-9) {
+      vx = Math.min(x2, Math.max(x0, -b / (2 * a)));
+      vy = y1 + a * (vx * vx - x1 * x1) + b * (vx - x1);
+    }
+  }
+  const at = [vx, vy].map((v) => Math.round(v * 1000) / 1000), data = {};
+  for (const [k, name] of [[0, "x"], [1, "y"]]) {
+    const axis = value.axes.find((entry) => entry.orientation === name);
+    const read = axis?.scale && scale(axis, value.layout.axes["axis:" + name]?.ticks);
+    if (read) data[name] = snap(read.at(origin[k] + at[k] * (far[k] - origin[k])), read);
+  }
+  return { kind: peak ? "maximum" : "minimum", at, ...data };
 }
 
 // The flow graph (flowchart, food chain or web, cycle) of an MCQ figure that

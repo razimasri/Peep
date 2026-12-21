@@ -108,7 +108,7 @@ function upTriangle(path, parts) {
 }
 
 // Data value at a page position along one axis, from its printed ticks.
-function scale(axis, positions) {
+export function scale(axis, positions) {
   const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
     .filter(([pos, value]) => Number.isFinite(pos) && Number.isFinite(value));
   if (ticks.length < 2) return null;
@@ -141,7 +141,7 @@ function categoryScale(positions) {
     return round(i + (pos - positions[i]) / (positions[i + 1] - positions[i]), 2);
   };
 }
-function snap(value, { resolution, log }) {
+export function snap(value, { resolution, log }) {
   if (log) return Number(value.toPrecision(3));
   const places = Math.max(0, Math.ceil(-Math.log10(resolution) - 1e-9));
   return Number((Math.round(value / resolution) * resolution).toFixed(places));
@@ -974,9 +974,17 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
 // curve (sampled), a turn of over 25° that outweighs the turns beside it
 // twice (a curve sampled coarsely turns about as much at each sample), or
 // either end of a drawn straight segment (a step over 8 pt and over 2.5
-// times the median step: curves are sampled finer). Precision over recall: null
-// when the line turns back or runs upright, a piece bends both ways or is
-// under 2 pt, or there are more than five pieces.
+// times the median step: curves are sampled finer). On a curve with no corner
+// (one smooth stroke), a curved piece that bends
+// both ways (an inflection: the rise of a skewed hump, an S) is split where it
+// is steepest when each side then bends one way and both bends are clear,
+// each standing off the piece's chord by a fiftieth of the y axis (2 pt on a
+// 100 pt plot, four times a sketch's stroke; sampled Béziers stand off their
+// chords by under 0.3 pt where they do not bend), so the inflection is said
+// as two pieces in the same words ("increasing, increasing gradient; then
+// increasing, decreasing gradient"). Precision over recall: null
+// when the line turns back or runs upright, a piece bends both ways otherwise
+// or is under 2 pt, or there are more than five pieces.
 export function sketchShape(fractions, [lx, ly], straight = false) {
   const points = fractions.map(([x, y]) => [x * lx, y * ly])
     .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
@@ -1015,6 +1023,19 @@ export function sketchShape(fractions, [lx, ly], straight = false) {
     if (!straight && turning.length === 1) pieces.push(measure(run.slice(0, turning[0] + 1), run.turn), measure(run.slice(turning[0])));
     else if (!straight && turning.length) return null;
     else pieces.push(piece);
+  }
+  // A curved piece bending both ways, split at its inflection.
+  const bend = Math.max(1, ly / 50);
+  for (let i = 0; i < pieces.length; i++) {
+    const { run, turn, above, below } = pieces[i];
+    if (straight || runs.length > 1 || run.length < 5 || Math.min(above, below) <= 0.3 || Math.min(above, below) < bend) continue;
+    const slope = (k) => Math.abs((run[k + 1][1] - run[k - 1][1]) / Math.max(1e-6, run[k + 1][0] - run[k - 1][0]));
+    let k = 1;
+    for (let j = 2; j < run.length - 1; j++) if (slope(j) > slope(k)) k = j;
+    const halves = [measure(run.slice(0, k + 1), turn), measure(run.slice(k))];
+    if (halves.some((half) => half.run.length < 3 || Math.min(half.above, half.below) > 0.3 || Math.max(half.above, half.below) < bend)) continue;
+    pieces.splice(i, 1, ...halves);
+    i++;
   }
   // Each piece as a direction and steepness; pieces said alike with nothing
   // between them (a curve split at a sharp sample, turning the way it bends;

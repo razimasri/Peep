@@ -306,7 +306,19 @@ line's far end, negative below or left of it), never data values. `shape`
 joins pieces with "; then", each a direction and a steepness ("increasing,
 constant gradient", "decreasing, decreasing gradient"; gradient words mean
 steepness) or "constant", with "from the origin", "from zero", "to zero",
-"at zero" or "crossing zero" where the piece meets the x axis. Number lines are
+"at zero" or "crossing zero" where the piece meets the x axis. On a curve with
+no corner, a curved piece that bends both ways (an inflection) is said as two
+pieces split where it is
+steepest ("increasing, increasing gradient; then increasing, decreasing
+gradient"), only when each bends one way by at least a fiftieth of the y axis
+(`chart_series` 10). Points stay axis fractions even when one axis prints a
+scale; a curve's one clear turning point is given separately as
+`"extrema":[{"kind":"maximum|minimum","at":[0.559,0.945],"x":34}]`: `at` in
+axis fractions, and `x` or `y` in data units along an axis that prints a scale
+(at that scale's resolution). It is recorded only on a curve whose shape is
+confirmed, when its highest point stands above both ends (or its lowest below
+them) by at least a twentieth of the y axis, and not both (`mcq_chart` 16).
+Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -1735,7 +1747,8 @@ this list says what is done and what comes next.
    0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
    written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
    checked in the app. Left: inflected curves
-   (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
+   (S shapes, skewed humps; read since `chart_series` 10 when each side of one
+   inflection per piece bends clearly; several inflections in a piece, waves); a printed grid on an unscaled sketch (recorded
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
    "speed / m/s"); written-paper sketches.

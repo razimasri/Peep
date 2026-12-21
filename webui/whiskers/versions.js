@@ -92,7 +92,9 @@ export const components = Object.freeze({
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (lines over a categorical axis in category positions).
   // v15: written_chart 12 (a sketch may print a scale on one axis).
-  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
+  // v16: chart_series 10 (inflected sketch curves); a sketch curve's one clear
+  // turning point is stored (`extrema`), in data units along a scaled axis.
+  mcq_chart: { version: 16, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -126,7 +128,9 @@ export const components = Object.freeze({
   // v9: a line or curve over a categorical axis that reaches across two or
   // more category centres and is not level is read, its points in category
   // positions there (`category_axis`).
-  chart_series: { version: 9, dependencies: ["written_chart"] },
+  // v10: a sketch curve bending both ways is split at its steepest point into
+  // two pieces when each bends one way clearly (sketchShape).
+  chart_series: { version: 10, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },
