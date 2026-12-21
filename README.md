@@ -13,6 +13,9 @@ Peep **alpha 0.5** is deployed from `main` to
 Peep application code is **AGPL-3.0-or-later**; see [LICENSE](LICENSE).
 Third-party code, data and fonts retain their own copyright and licence notices.
 
+Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press & Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers. Exam boards are shown as plain text badges; Peep does not use
+their logos.
+
 ## Architecture
 
 | Path | Responsibility |
