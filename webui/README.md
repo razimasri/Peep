@@ -494,7 +494,7 @@ available. The document list is a secondary view using the same filters.
 ### Activity and import as a tree
 
 Prioritising exists in a minimal form: Activity lists the folders of files still
-waiting, each with a Prioritise button, and shows prioritised folders with Clear.
+waiting, each with a Prioritise button, with a Find a folder box (all waiting folders, 20 matches) and a Choose folder… picker started in `import/`, and shows prioritised folders with Clear.
 Priority is a list of `import/` path prefixes in browser storage
 (`peep-import-priority:<library id>`, helpers in `intake-order.js`). Prioritised
 files are discovered first (`importEntries`), checked first, and ordered first in

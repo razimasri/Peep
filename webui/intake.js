@@ -665,16 +665,34 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     folders = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     return folders;
   }
+  let priorityQuery = "";
+  const priorityNote = (text) => { $("priority-message").textContent = text; $("priority-message").hidden = !text; };
+  $("priority-find").addEventListener("input", (event) => { priorityQuery = event.target.value.trim().toLowerCase(); renderActivity(); });
+  $("priority-choose").addEventListener("click", async () => {
+    const bank = getBank();
+    if (!bank?.handle || !window.showDirectoryPicker) return priorityNote("This browser cannot choose a folder here. Use Find a folder.");
+    priorityNote("");
+    try {
+      const importHandle = await bank.handle.getDirectoryHandle("import");
+      const picked = await window.showDirectoryPicker({ startIn: importHandle, id: "peep-priority" });
+      const segments = await importHandle.resolve(picked);
+      if (!segments?.length) return priorityNote("Choose a folder inside import/.");
+      addPriority(bank.id, "import/" + segments.join("/"));
+      renderActivity();
+    } catch (error) {
+      if (error?.name !== "AbortError") priorityNote(error?.name === "NotFoundError" ? "This library has no import folder yet." : "Could not use that folder.");
+    }
+  });
   function priorityRows() {
     const id = getBank()?.id;
     if (!id) return [];
     const chosen = readPriority(id);
     const changed = () => { renderActivity(); };
-    const pending = pendingFolders().filter(([folder]) => !chosen.includes(folder));
+    const pending = pendingFolders().filter(([folder]) => !chosen.includes(folder) && folder.toLowerCase().includes(priorityQuery));
     return [
       ...chosen.map(path => ({ key: "priority:" + path, name: path, note: "Prioritised: its files import first.",
         actions: [{ label: "Clear", title: `Clear priority for ${path}`, run: () => { removePriority(id, path); changed(); } }] })),
-      ...pending.slice(0, 8).map(([folder, count]) => ({ key: "folder:" + folder, name: folder,
+      ...pending.slice(0, priorityQuery ? 20 : 8).map(([folder, count]) => ({ key: "folder:" + folder, name: folder,
         note: `${count.toLocaleString()} ${count === 1 ? "file" : "files"} waiting`,
         actions: [{ label: "Prioritise", title: `Prioritise ${folder}`, run: () => { addPriority(id, folder); changed(); } }] })),
     ];
@@ -711,7 +729,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       busy: Boolean(working) || checking, scanning, total: batchSize, done,
       eta: !checking && done >= 3 && left ? Math.ceil(left * elapsed / done) : 0,
       remaining: left - Number(Boolean(active)) + review.filter(item => item.include).length,
-      attention, attentionTotal, priority: priorityRows(),
+      attention, attentionTotal, priority: priorityRows(), priorityTools: Boolean(getBank()?.handle),
       warning: reopenRequired ? "Reopen the library to continue importing." : warning,
     });
     publishAttention();
