@@ -339,6 +339,21 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (path.paint === "stroke" && parts.every((points) => points.length === 2))
       for (const [a, b] of parts) strokes.push({ a, b, path, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], length: distance(a, b) });
   }
+  // A fill and an outline of different paints over each other (same box
+  // within 0.3 pt) are one dot keeping the fill's paint (chart_series 9), as
+  // squares do. Only one-to-one pairs merge; ambiguous ones stay as printed.
+  const lone = (style) => markers.filter((m) => m.style === style && m.paths.length === 1);
+  const coincide = (a, b) => paintColour(a.paths[0]) !== paintColour(b.paths[0]) &&
+    a.paths[0].bbox.every((v, i) => Math.abs(v - b.paths[0].bbox[i]) <= 0.3);
+  const outlines = lone("circle");
+  for (const dot of lone("dot")) {
+    const found = outlines.filter((o) => coincide(dot, o));
+    if (found.length !== 1 || lone("dot").filter((d) => coincide(d, found[0])).length !== 1) continue;
+    dot.fill = paintColour(dot.paths[0]);
+    dot.paths.push(found[0].paths[0]);
+    dot.width = found[0].width;
+    markers.splice(markers.indexOf(found[0]), 1);
+  }
   const paired = new Set();
   for (const s of strokes) {
     if (paired.has(s) || s.length < MARKER.min) continue;
@@ -371,9 +386,9 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const markerPaths = new Set(markers.flatMap((m) => m.paths));
   for (const path of markerPaths)
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
-  // Squares or triangles of different fills are different series.
-  const styleOf = (m) => (["square", "triangle"].includes(m.style) ? m.style + ":" + (m.fill ?? "") : m.style);
-  const styles = ["cross", "plus", "circle", "dot", ...new Set(markers.filter((m) => ["square", "triangle"].includes(m.style)).map(styleOf))];
+  // Squares, triangles or outlined dots of different fills are different series.
+  const styleOf = (m) => (["square", "triangle"].includes(m.style) || m.fill ? m.style + ":" + (m.fill ?? "") : m.style);
+  const styles = ["cross", "plus", "circle", "dot", ...new Set(markers.filter((m) => ["square", "triangle"].includes(m.style) || m.fill).map(styleOf))];
   const plottedStyle = (style) => markers.filter((m) => styleOf(m) === style && m.paths.every((p) => markerPaths.has(p)));
   // Error bars stand on plotted markers and on the tops of upright bars.
   const errors = errorBars([...styles.filter((style) => plottedStyle(style).length >= MIN_MARKERS).flatMap(plottedStyle),

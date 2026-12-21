@@ -269,7 +269,7 @@ function drawSeries(svg, value, layout, px, py) {
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
     const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
-    // A filled square or triangle keeps its printed fill.
+    // A filled square, triangle or outlined dot keeps its printed fill.
     const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
     const group = svgElement("g", { class: "series series-" + series.kind, ...(look.length ? { style: look.join(";") } : {}) }, svg);
     if (["line", "curve"].includes(series.kind) && points.length > 1)
