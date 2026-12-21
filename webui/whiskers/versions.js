@@ -97,7 +97,8 @@ export const components = Object.freeze({
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (a fill and an outline of different paints are one dot).
-  mcq_chart: { version: 14, dependencies: ["mcq_layout"] },
+  // v15: chart_series 10 (a Black separation's tint is ink) and flow_graph 5.
+  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -128,15 +129,24 @@ export const components = Object.freeze({
   // is cut where it crosses the axis.
   // v9: a round fill and outline of different paints over each other (one to
   // one, same box within 0.3 pt) are one dot keeping the fill (layout fill).
-  chart_series: { version: 9, dependencies: ["written_chart"] },
+  // v10: error bars on horizontal unstacked bars (level, centred on the bar's
+  // end); a cap may be a thin filled rectangle; a one-ink Black separation's
+  // tint is ink (tint 1 black; read as white, and its paint inverted, before);
+  // error-bar ends are read at a hundredth of the step (points and bars keep
+  // a tenth); an end off by over a quarter of the point resolution, or with
+  // no value, leaves its error bar unread.
+  chart_series: { version: 10, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
-  flow_graph: { version: 4, dependencies: ["written_artwork"] },
+  // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js).
+  flow_graph: { version: 5, dependencies: ["written_artwork"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
+  // 14: a chart's tick-label row may centre up to 1 pt past the figure's edges
+  // (end labels centred on the axis ends).
   written_artwork: {
-    version: 13,
+    version: 14,
     dependencies: ["written_notation", "figure_capture"],
   },
 });
