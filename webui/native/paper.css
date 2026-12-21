@@ -22,6 +22,7 @@
   --paper-grid-minor-opacity: .45;
   --paper-grid-major-opacity: .7;
   --paper-dash: 4 3;                /* lines printed dashed */
+  --paper-dot: 0 2.5;               /* lines printed dotted (round dots) */
   --paper-grid-dash: 1 1;           /* gridlines printed dashed (fine, as on graph paper) */
 }
 
@@ -77,6 +78,7 @@
 }
 .native-flow-graph .arrowhead { fill: var(--paper-ink); }
 :is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
+.native-chart .dotted { stroke-dasharray: var(--paper-dot); stroke-linecap: round; }
 .native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }
 
 /* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the

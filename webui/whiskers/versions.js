@@ -114,10 +114,13 @@ export const components = Object.freeze({
   // by control points); sketchShape is given the curve's own Béziers.
   // v18: written_chart 13 (a sketch's scaled axis keeps its unlabelled tick marks).
   // v19: written_chart 14 (unlabelled tick marks on scaled charts with no grid).
-  // v20: chart_series 12 (a fill and an outline of different paints are one dot);
+  // v20: chart_series 12 (straight dashed and dotted series); sketch lines
+  // that share a start or an end and fan out are separate series (only one's
+  // end meeting another's start joins them).
+  // v21: chart_series 13 (a fill and an outline of different paints are one dot);
   //      written_chart 15 (an x axis crossing at mid-height, also inside a
   // closed box frame); a gridline of a full grid confirms a tick label with no mark.
-  //      also chart_series 12 (a Black separation's tint is ink) and flow_graph 5.
+  //      also chart_series 13 (a Black separation's tint is ink) and flow_graph 5.
   //      also two graphs in one figure, apart, each with its own axes
   //      (chart-axes.js chartRegions): a chart each, both or neither; and
   //      written_chart 15's runs of tick labels placed at their tick marks;
@@ -126,8 +129,8 @@ export const components = Object.freeze({
   //      piece of a line is a vertical jump ("rising vertically", "falling
   //      vertically"), so step lines keep their points; a wave of three or more
   //      alternate humps from and back to the axis is "oscillating about zero"
-  //      with its cycles and amplitude; and chart_series 12's sampling and ticks.
-  mcq_chart: { version: 20, dependencies: ["mcq_layout"] },
+  //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
+  mcq_chart: { version: 21, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -187,18 +190,22 @@ export const components = Object.freeze({
   // caps; layout.series[key].dashed); a label just over a line's highest
   // point names it; a gentler inflection (under a fiftieth of the y axis)
   // splits when the curve's Bézier control polygon confirms it.
-  // v12: a round fill and outline of different paints over each other (one to
+  // v12: a straight line stroked with a short regular dash or dot pattern is
+  // a series (`dashed: true | "dotted"`) when it starts at another line's end
+  // and runs on to a label naming a line; caps paired with lines nearest
+  // first; labels stacked beside as many crowded line ends match in order.
+  // v13: a round fill and outline of different paints over each other (one to
   // one, same box within 0.3 pt) are one dot keeping the fill (layout fill).
-  // Also v12: error bars on horizontal unstacked bars (level, centred on the bar's
+  // Also v13: error bars on horizontal unstacked bars (level, centred on the bar's
   // end); a cap may be a thin filled rectangle; a one-ink Black separation's
   // tint is ink (tint 1 black; read as white, and its paint inverted, before);
   // error-bar ends are read at a hundredth of the step (points and bars keep
   // a tenth); an end off by over a quarter of the point resolution, or with
   // no value, leaves its error bar unread.
-  // Also v12: a Bézier is sampled at its turning points in y (each takes the
+  // Also v13: a Bézier is sampled at its turning points in y (each takes the
   // nearest inner sample's place), so a crest is read at its printed height;
   // short pieces standing across an axis in a line's own path are tick marks.
-  chart_series: { version: 12, dependencies: ["written_chart"] },
+  chart_series: { version: 13, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
