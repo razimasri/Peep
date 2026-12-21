@@ -83,10 +83,23 @@ export function optionStrokeBoxes(path) {
     subpaths.at(-1).push(end);
   }
   const pad = (path.width ?? 0) / 2;
-  return subpaths.map((points) => {
-    const box = union(points.map(([x, y]) => [x, y, x, y]));
-    return [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
-  });
+  // Each piece is only what its clips leave visible (a hatch clipped to a leaf
+  // outline); a piece whose stroked ink misses the clip is not artwork. A line
+  // centred on the clip's edge still shows half its width, so the clip is
+  // widened by that half-width.
+  const clip = path.visibleBox && [
+    path.visibleBox[0] - pad,
+    path.visibleBox[1] - pad,
+    path.visibleBox[2] + pad,
+    path.visibleBox[3] + pad,
+  ];
+  return subpaths
+    .map((points) => {
+      const box = union(points.map(([x, y]) => [x, y, x, y])),
+        padded = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+      return clip ? intersection(padded, clip) : padded;
+    })
+    .filter(Boolean);
 }
 function artworkSlots(bounds, markers) {
   const bands = [],

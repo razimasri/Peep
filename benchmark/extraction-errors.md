@@ -900,7 +900,8 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   figure grouping used their unclipped path bounds.
 - **General rule:** artwork is sized by the part its clips leave visible; fully
   hidden paint is ignored.
-- **Must not change:** multiple-choice graphics and tables, which still use unclipped bounds.
+- **Must not change:** multiple-choice tables, which still use unclipped bounds.
+  Multiple-choice graphics follow since "Hidden hatching widened choice figures".
 - **Scope checked:** CLI on both papers, 0654_s24_qp_53, 0654_w20_qp_31,
   0580_s12_qp_42 and 0607_s20_qp_41 (only these figures changed; one 1 pt).
 - **Change:** `visibleBox` in `mupdf-evidence.js`, used by `written-artwork.js`
@@ -1400,6 +1401,29 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Change:** two entries in `glyph-outlines.js`; no component bump (shipped
   entries are recorded in `glyph_inputs` and re-extract only the papers that looked them up).
 - **Not verified:** other Wingdings subsets; the web view.
+
+### Hidden hatching widened choice figures
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; artwork slots
+- **Source:** Cambridge 0654_w02_qp_1 Q4 (p3), debugger report: choice B's figure
+  should start at x 240, not 209.
+- **Symptom:** each shaded leaf is hatched with strokes clipped to its outline;
+  the strokes' unclipped ends (A 135–219, B 207–291; visible 141–183, 252–285)
+  overlapped, so the two drawings looked joined and were cut at x 209.
+- **Cause:** `optionStrokeBoxes` (choice artwork pieces) ignored clips, unlike
+  `pathBounds` (stem artwork) and the written route.
+- **General rule:** a choice artwork piece is only what its clips leave visible,
+  the clip widened by half the stroke width (a line centred on the clip edge
+  still shows); a piece whose ink misses the clip is dropped.
+- **Must not change:** lines lying on a clip edge (0653_m23_qp_12 Q37 number
+  lines, 0654_m23_qp_22 Q35 axes broke when the clip was applied before the
+  stroke width); swatch keys.
+- **Scope checked:** nine Cambridge papers (0654 y17, w02, m23; 0625 m23; 0653
+  m23; 0970 s24 ×2; 8780 w11, w13) against a fresh baseline: only w02 Q4
+  changed (A 51–185, B 251–385, D tightened); its key figure unchanged.
+- **Change:** `optionStrokeBoxes` in `mcq-graphics.js`; mcq_layout 21 → 22.
+- **Not verified:** other boards; the web view.
 
 ### Keys beside choices taken by the choices
 
