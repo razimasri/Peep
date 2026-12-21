@@ -42,7 +42,8 @@ export function installHostedUpdate() {
         const line = current.log.trim().split("\n").at(-1);
         if (current.active) { status.textContent = line || "Updating…"; continue; }
         if (current.started !== started) { location.reload(); return; }
-        throw new Error(line || "The update stopped before the server restarted.");
+        const reason = current.log.split("\n").findLast(text => /^(?:\w*Error:|fatal:|error:|Could not merge)/i.test(text));
+        throw new Error("Update failed before restart. " + (reason || line || "Check the Hosted update log."));
       }
     } catch (error) {
       status.textContent = error.message;
