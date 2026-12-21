@@ -903,3 +903,11 @@ written_layout 27. A/B: only that paper changed (now 40); Cambridge unchanged.
 
 Marks against the printed maximum, all 583 IB papers: apart from that paper, every paper
 whose questions sum above the cover total is a choice paper (answer N of M), as expected.
+
+Devanagari doubled signs. MuPDF reads Noto Sans Devanagari with each part of a vowel
+sign or anusvara mapped to the sign ("पााठांं�श", "मेंं", "केे"). A dependent sign never
+repeats, so the evidence provider now drops an identical sign directly after itself in the
+same font ("पाठां�श", "में", "के"). page_text 11. A/B: text changed only in the five IB
+Hindi papers and Cambridge 8687_w20_qp_02; structure unchanged. Not fixed: the U+FFFD
+after some signs are unmapped consonant glyphs (varied gids 25–60), not duplicates, so
+they stay unknown rather than being dropped.

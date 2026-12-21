@@ -11,6 +11,8 @@ import { fontProgram, readDrawnGlyphs, undecodable } from "./glyph-identity.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
 
+// Devanagari dependent vowel signs and nasal marks.
+const devanagariSign = /^[\u0900-\u0903\u093a-\u094c\u094e\u094f\u0955-\u0957\u0962\u0963]$/u;
 const identity = [1, 0, 0, 1, 0, 0];
 const events = [
   "fillPath",
@@ -395,6 +397,12 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
         if (matched.length === 1) {
           matched[0].bbox = bbox;
           matched[0].bboxKind = "layout";
+        }
+        // Devanagari fonts may map each part of a vowel sign to the sign
+        // ("पााठ"); a dependent sign never repeats, so the second is dropped.
+        if (devanagariSign.test(c) && chars.at(-1)?.c === c && chars.at(-1)?.font === info.name) {
+          font.destroy();
+          return;
         }
         if (previous && previous.font_id === id && previous.size === size) {
           previous.text += c;
