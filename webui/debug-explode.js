@@ -14,6 +14,8 @@ import { validate } from "./native/validators.js";
 // Icons beside each group's name show what its members are identified as; a
 // mixed group shows each kind. Right-click the name to retype the whole group,
 // or right-click a piece to retype just that piece (people group messily).
+// "PDF snapshot" shows the part as printed, cropped from the rendered page, in a
+// panel that can be dragged by its title and resized from its corner.
 // Notation formats the picker offers; a new format is one more line here.
 // "wrap" turns a bare value into the form its validator reads.
 const FORMATS = {
@@ -28,7 +30,8 @@ const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ",
   graph_sketch:"⟋", graph_full:"▦", choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
   roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name,
-  latexOf = () => "", formatOf = () => null, intentOf = () => null, mathElement = null, svgOf = () => null, svgPreview = null }) {
+  latexOf = () => "", formatOf = () => null, intentOf = () => null, mathElement = null, svgOf = () => null, svgPreview = null,
+  snapshot = null }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
   const [sl,st,sr,sb] = region(scope), cx = (sl+sr)/2, cy = (st+sb)/2, spread = .6;
@@ -916,7 +919,35 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const fit = () => { free = false; focus(focused); };
   const zoomOut = button("−", () => zoomBy(1/1.25)), zoomIn = button("+", () => zoomBy(1.25)), fitButton = button("Fit", fit);
   zoomOut.title = "Zoom out (−)"; zoomIn.title = "Zoom in (+)"; fitButton.title = "Fit everything (0)";
-  actions.append(undoButton, zoomOut, zoomIn, fitButton, back, help, button("Cancel", () => dialog.close()), save);
+  // The part as printed, for comparing with the pieces on the board.
+  const shot = element("figure", "", "debug-snapshot");
+  shot.hidden = true;
+  const shotButton = button("PDF snapshot", () => {
+    if (!shot.firstChild) {
+      const image = snapshot?.();
+      const grip = element("figcaption", "As printed · " + nameOf(scope));
+      grip.title = "Drag to move";
+      grip.onpointerdown = e => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation(); grip.setPointerCapture(e.pointerId);
+        const start = [e.clientX - shot.offsetLeft, e.clientY - shot.offsetTop];
+        grip.onpointermove = m => Object.assign(shot.style, {
+          left: Math.max(0, Math.min(m.clientX - start[0], board.clientWidth - 40)) + "px",
+          top: Math.max(0, Math.min(m.clientY - start[1], board.clientHeight - 24)) + "px", right: "auto" });
+        grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; };
+      };
+      shot.append(grip, image ?? element("p", "The page is not rendered, so there is no snapshot.", "muted"));
+      // The board's own pointer handling (panning, dropping) stays out of the panel.
+      shot.addEventListener("pointerdown", e => e.stopPropagation());
+      shot.addEventListener("wheel", e => e.stopPropagation());
+    }
+    shot.hidden = !shot.hidden;
+    shotButton.setAttribute("aria-pressed", String(!shot.hidden));
+  });
+  shotButton.setAttribute("aria-pressed", "false");
+  shotButton.title = "Show the part as printed in the PDF";
+  shotButton.disabled = !snapshot;
+  actions.append(shotButton, undoButton, zoomOut, zoomIn, fitButton, back, help, button("Cancel", () => dialog.close()), save);
   // Wheel zooms about the pointer; dragging empty board (or with the middle button) pans.
   board.addEventListener("wheel", e => {
     e.preventDefault();
@@ -954,7 +985,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
   const footer = element("footer", "", "debug-explode-footer");
   note.textContent = "Drag to rearrange · double-click to drill in or break apart · right-click to add a note";
   footer.append(note);
-  board.append(...zones.map(z => z.node));
+  board.append(...zones.map(z => z.node), shot);
   board.prepend(bud);
   dialog.append(header, board, footer, menu);
   dialog.addEventListener("pointerdown", e => { if (!menu.contains(e.target)) menu.hidden = true; });

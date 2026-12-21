@@ -49,6 +49,20 @@ function sessionStore(file, revision) {
     merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
   return stores.get(key);
 }
+// The rendered PDF page cropped to a region in points (with a little margin),
+// as a new canvas; null when the page is not rendered.
+function pdfSnapshot(paper, [l, t, r, b], margin = 6) {
+  const scale = Number(paper?.dataset.pixelsPerPoint);
+  if (!paper?.width || !scale) return null;
+  const x = Math.max(0, Math.floor((l - margin) * scale)), y = Math.max(0, Math.floor((t - margin) * scale));
+  const w = Math.min(paper.width, Math.ceil((r + margin) * scale)) - x, h = Math.min(paper.height, Math.ceil((b + margin) * scale)) - y;
+  if (w <= 0 || h <= 0) return null;
+  const copy = document.createElement("canvas");
+  copy.width = w; copy.height = h;
+  copy.getContext("2d").drawImage(paper, x, y, w, h, 0, 0, w, h);
+  return copy;
+}
+
 export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", reportToAgent = null } = {}) {
   const store = sessionStore(file, revision);
   const roleSetting = roleSets[roleSet] ?? roleSets.question_paper;
@@ -489,6 +503,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
         })) : null,
         formatOf: o => formatOf(state(o)), intentOf: o => state(o).intent ?? null,
         latexOf: o => state(o).latex ?? o.original?.latex ?? o.original?.formulas?.[0]?.latex ?? "",
+        snapshot: () => pdfSnapshot(view.querySelector("canvas"), region(scope)),
         apply: final => applyIslands(final, region) }); }
       catch (error) { console.error(error); hint.textContent = "Could not open the islands view: " + error.message; }
     },

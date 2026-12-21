@@ -1019,6 +1019,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-explode-footer small { flex: 1 1 0; min-width: 0; max-height: 3.2em; overflow: auto; color: var(--muted); }
 .debug-explode.dragging .debug-islands { overflow: visible; z-index: 2; }
 .debug-explode > .debug-islands { flex: 1 1 0; position: relative; min-height: 0; overflow: hidden; touch-action: none; }
+/* The part as printed (debug-explode.js): a movable, resizable panel over the board. */
+.debug-snapshot { position: absolute; top: 3rem; right: 1rem; z-index: 3; margin: 0; display: flex; flex-direction: column;
+  width: min(28rem, 40%); height: min(20rem, 45%); min-width: 8rem; min-height: 5rem; resize: both; overflow: hidden;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px #2d211c33; }
+.debug-snapshot[hidden] { display: none; }
+.debug-snapshot figcaption { flex: none; padding: .3rem .6rem; font-size: .8rem; color: var(--muted); cursor: move;
+  border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none; }
+.debug-snapshot canvas { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; background: #fff; }
+.debug-snapshot p { padding: .6rem; }
 .debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent;
   cursor: grab; transition: border-color var(--motion-fast); }
 .debug-island:active { cursor: grabbing; }
