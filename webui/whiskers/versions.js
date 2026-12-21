@@ -122,6 +122,9 @@ export const components = Object.freeze({
   // Inside a plot framed by a closed box, that line is the x axis (not the
   // frame's bottom) when numeric labels stand just under it and none under
   // the frame.
+  // Also v12: a horizontal bar chart printing no category names takes the
+  // rows of the bar chart beside it on the page when its bars stand exactly
+  // on them (chart-axes.js chartRows, onRows; kernel.js).
   written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
