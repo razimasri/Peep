@@ -38,7 +38,7 @@ export function versionPage(lines) {
 // heads each question with its total, "[Maximum mark: 6]", which its parts'
 // marks already give.
 const furniture =
-  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|Turn over \/ Tournez la page \/ Véase al dorso$|Notes\/Notas:?$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Answers written on this page will not be marked\.?$)/i;
+  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|Turn over \/ Tournez la page \/ Véase al dorso$|Notes\/Notas:?$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Do not write solutions on this page\.?$|Answers must be written within the answer boxes provided\.?$|Answers written on this page will not be marked\.?$)/i;
 // A question number printed with its full stop: "1.".
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",

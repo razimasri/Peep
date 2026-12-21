@@ -51,7 +51,10 @@ export const components = Object.freeze({
   // a paper of one unnumbered question opens question 1 at its first part;
   // pinyin over Chinese is dropped like furigana.
   // written_layout 24: table cell glyph boxes and scripts, as mcq_layout 27.
-  written_layout: { version: 24, dependencies: ["page_text", "classification"] },
+  // written_layout 25: an instruction set clear of the text above it, at the
+  // number edge directly over the next question (Choose the correct answer.),
+  // leads that question while one is open, not the question before.
+  written_layout: { version: 25, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -76,7 +79,9 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 18, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 19: "Do not write solutions on this page." and
+  // "Answers must be written within the answer boxes provided." are furniture.
+  ib_written_layout: { version: 19, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

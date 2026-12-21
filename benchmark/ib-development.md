@@ -867,3 +867,20 @@ open top band, the question's own from its paper, else the smallest equal share 
 cover total above the band ("maximum raw mark 75", "22+": 25). Maintenance reads
 Cambridge schemes saved with nothing read once (117 in the Cambridge library). Tested on
 a copy of that library: 8670 s11 P4 saves 8 entries of 25, all linked.
+
+## Session 23: 21 December 2026, instruction lines lead the next question
+
+An instruction line between two questions ("Choose the correct answer.", "Answer the
+following question.", "Write a guided analysis of the following text.", and the same in
+every language) went to the end of the question before it. A line now leads the next
+question when it stands alone at the question-number edge, directly above that number,
+ends with a full stop, and is clear of the text above it (more than 10 pt). It applies
+only while a question is open, so section instructions stay with their section. Lines
+ending with a colon ("References/Références/Referencias:", code prompts) are left alone.
+"Do not write solutions on this page." and "Answers must be written within the answer
+boxes provided." are IB furniture. written_layout 25, ib_written_layout 19.
+
+A/B on the 583 IB papers: no structural change; text changed in 83 papers (listening and
+reading booklets, Language A paper 1, Geography P1, Maths papers losing the furniture line).
+Cambridge: no change. Known remaining: a "Text B — …" heading still leaks into the
+question before it in German B P2 TZ2 HL (Q13), and Geography P1's "Option B — …".

@@ -246,6 +246,7 @@ const topicTitle = /^(?=.*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]
 // Elsewhere (9716 essays: "La santé et la forme") a title is a short
 // capitalised phrase at the number edge.
 const latinTitle = /^(?=\p{Lu})[^.?!:;,()\[\]\d]{3,40}$/u;
+const leadIn = /^(?=\p{Lu})[^.?!:;\[\]\d]{3,60}\.$/u;
 const unreadableLeader = /[\x00-\x08\x0b\x0c\x0e-\x1f\ufffd\s]{5,}(?=[^\x00-\x1f\ufffd\[]{0,12}\[\s*\d{1,2}\s*\]\s*$)/;
 // Unmapped glyphs arrive as control characters. A line of them (answer dots in
 // an unmapped font) is not text; one stray glyph in a sentence is, and is
@@ -598,7 +599,7 @@ export class WrittenLayout {
     // A topic title stands alone on its row (in touching fragments where a
     // kanji has furigana), directly above a question number; a Latin title
     // starts at the number's edge.
-    const titles = new Set();
+    const titles = new Set(), leads = new Set();
     for (const [, line] of mirror ? [] : entries) {
       const row = entries.filter(([, other]) => Math.abs(other.bbox[1] - line.bbox[1]) < 4)
         .sort(([, a], [, b]) => a.bbox[0] - b.bbox[0]);
@@ -606,12 +607,18 @@ export class WrittenLayout {
       const x0 = line.bbox[0], y1 = Math.max(...row.map(([, other]) => other.bbox[3]));
       const title = row.map(([, other]) => other.text.replace(controls, "").trim()).join("");
       const cjk = topicTitle.test(title);
-      if (!cjk && !latinTitle.test(title)) continue;
+      // An instruction set clear of the text above it (English B listening:
+      // "Choose the correct answer." over 11–15) leads the questions after it.
+      const clear = !entries.some(([, other]) => other.bbox[1] < line.bbox[1] - 2 && other.bbox[3] > line.bbox[1] - 10 && other.text.trim());
+      if (!cjk && !latinTitle.test(title) && !(clear && leadIn.test(title))) continue;
       const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && other.text.trim());
       const nextRow = Math.min(...below.map(([, other]) => other.bbox[1]));
       const next = below.filter(([, other]) => other.bbox[1] < nextRow + 4).sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0]?.[1];
       if (next && questionPattern.test(next.text.trim()) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
-        for (const [key] of row) titles.add(key);
+        for (const [key] of row) {
+          titles.add(key);
+          if (!cjk && !latinTitle.test(title)) leads.add(key);
+        }
     }
     // Japanese essay papers (8281, 2013–2020) set the whole text block, numbers
     // included, 17 pt left of the imprint. Read from that edge when it, and not
@@ -690,7 +697,7 @@ export class WrittenLayout {
       } else if (root && this.question === null) continue;
       // A topic title (8281 essays: 世代の違い) introduces the next question,
       // not the one before it.
-      if (!opens && !root && titles.has(key)) this.preface = true;
+      if (!opens && !root && titles.has(key) && (this.question !== null || !leads.has(key))) this.preface = true;
       // A paper of one unnumbered question (IB Philosophy P3: a passage, then
       // (a) and (b)) opens question 1 at its first part; the page's lines
       // before it are the question's text.
