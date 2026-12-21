@@ -6,11 +6,12 @@ import { subjects } from "../../ib-identification.js";
 const titles = Object.fromEntries(Object.entries(subjects).map(([name, code]) =>
   [code, name.replace(/\p{L}+/gu, (word) => word === "and" ? word : word[0].toUpperCase() + word.slice(1))]));
 
-export const syllabus = (code) => ({
+// A subject outside the list keeps the name its cover printed.
+export const syllabus = (code, name = null) => ({
   awarding_body: "IB",
   code,
   qualification: "IBDP",
-  title: titles[code] ?? code,
+  title: titles[code] ?? name ?? code,
 });
 
 export const format = (pipeline) => pipeline === "written"
