@@ -12,9 +12,11 @@ export const isMathsMarkscheme = (metadata) =>
   metadata.type === "ms" && ["MATHX", "MATHY"].includes(metadata.syllabus?.[0]);
 // Computer science and Environmental systems and societies lay out their
 // markschemes the same way but print each part's mark differently (see
-// readTextMarkscheme); registered as ib_text_markscheme_layout.
+// readTextMarkscheme); registered as ib_text_markscheme_layout. Any other
+// subject's markscheme (Digital society, the language subjects, subjects
+// identified by their printed name) is read with margin marks.
 const textMarks = { COMSC: "award", ENVSO: "margin", BUSMT: "margin", ECONO: "margin", GEOGR: "margin", GLPOL: "margin", HISTX: "margin", PHILO: "margin", PSYCH: "margin", SOCAN: "margin", WLDRE: "margin" };
-export const isTextMarkscheme = (metadata) => metadata.type === "ms" && metadata.syllabus?.[0] in textMarks;
+export const isTextMarkscheme = (metadata) => metadata.type === "ms" && !isMathsMarkscheme(metadata);
 
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
@@ -76,6 +78,24 @@ const marginSpan = (row) => {
   return last.box[0] > row.width * 0.8 ||
     (last.box[0] > row.width * 0.5 && previous && last.box[0] - previous.box[2] >= 12);
 };
+// Language acquisition markschemes are ruled tables whose last column holds
+// each answer's mark as a bare number (English B P2 M25: "1" under "Marks").
+// The header is printed in the scheme's language ("Points", "Punkte", "分数"),
+// so it is told by its shape: four or more cells 30 pt apart, no digits, the
+// last a single word at the right edge. That cell's edges give the column.
+function markColumnOf(row) {
+  const cells = [];
+  for (const span of row.spans) {
+    const cell = cells.at(-1);
+    if (cell && span.box[0] - cell.box[2] < 8) cell.box = [cell.box[0], cell.box[1], span.box[2], cell.box[3]], cell.text += span.text;
+    else cells.push({ box: [...span.box], text: span.text });
+  }
+  const last = cells.at(-1);
+  if (cells.length < 4 || /\d/.test(row.text) || !/^\S+$/.test(last.text.trim()) || last.box[0] < row.width * 0.85 ||
+    cells.some((cell, index) => index && cell.box[0] - cells[index - 1].box[2] < 30)) return null;
+  return [last.box[0] - 12, last.box[2] + 12];
+}
+const inColumn = (span, column) => /^\d{1,2}$/.test(span.text.trim()) && (span.box[0] + span.box[2]) / 2 > column[0] && (span.box[0] + span.box[2]) / 2 < column[1];
 // Geography prints a two-point part as "[2+2]" (P2 M25): the mark is the sum.
 const marginMark = /\s*\[(\d{1,2}(?:\s*\+\s*\d{1,2})*)(?:\s*max)?\]$/i;
 const sum = (value) => value.split("+").reduce((total, item) => total + Number(item), 0);
@@ -89,7 +109,7 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\
 // N22 7(a)) takes what the question total leaves. "margin" or
 // "award" — each part prints its own mark.
 function readLabelled(pages, marks) {
-  let entries = [], issues = [], closed = false;
+  let entries = [], issues = [], closed = false, markColumn = null;
   let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
@@ -124,6 +144,8 @@ function readLabelled(pages, marks) {
   pages.forEach(({ pageText }, page_index) => {
     for (const row of pageRows(pageText)) {
       if (furniture.test(row.text)) continue;
+      const column = marks === "margin" && markColumnOf(row);
+      if (column) { markColumn = column; continue; }
       const totalMatch = marks === "totals" && questionTotal.exec(row.text);
       if (totalMatch && question) {
         const total = Number(totalMatch[1] ?? totalMatch[2]);
@@ -194,7 +216,8 @@ function readLabelled(pages, marks) {
       // Not after a heading: "(b) Keystone species: [1 max]" starts an answer
       // that awards its points (ESS P1 M22).
       const margin = marks === "margin" && marginMark.exec(text);
-      const own = marks === "margin" ? margin && (marginSpan(row) || (question_rows?.open && !/:$/.test(text.slice(0, margin.index).trim()))) && margin
+      const cell = marks === "margin" && markColumn && inColumn(row.spans.at(-1), markColumn) && /\s*(\d{1,2})\s*$/.exec(text);
+      const own = marks === "margin" ? (margin && (marginSpan(row) || (question_rows?.open && !/:$/.test(text.slice(0, margin.index).trim()))) && margin) || cell
         : marks === "award" ? awardMark.exec(text) : null;
       if (own && current.maximum_marks == null) {
         current.maximum_marks = sum(own[1] ?? own[2] ?? own[3]);
@@ -206,6 +229,15 @@ function readLabelled(pages, marks) {
       if (!current.pages.includes(page_index)) current.pages.push(page_index);
     }
   });
+  // In a table, a lone "(a)" opens the answer: an optional article, "2. (a)
+  // unique perspective" (English B P2 TZ1 HL M25), not a part.
+  if (markColumn) for (const entry of entries) {
+    const question = entry.printed_label.replace(/\(.*$/, "");
+    if (entry.printed_label === question + "(a)" && !entries.some((other) => other !== entry && other.printed_label.startsWith(question) && /^(?:\(|$)/.test(other.printed_label.slice(question.length)))) {
+      entry.printed_label = question;
+      entry.lines[0] = "(a) " + (entry.lines[0] ?? "");
+    }
+  }
   return { entries, issues };
 }
 
@@ -217,7 +249,7 @@ export function readMathsMarkscheme(pages) {
 
 // Computer science and Environmental systems and societies.
 export function readTextMarkscheme(pages, subject) {
-  const { entries, issues } = readLabelled(pages, textMarks[subject]);
+  const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin");
   return finish(entries, issues, "ib_text", "ib_text_markscheme", "IB markscheme questions");
 }
 

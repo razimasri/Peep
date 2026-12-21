@@ -236,7 +236,7 @@ function ibRoute(identity, cover) {
   if (isTextMarkscheme(m))
     return { path: "ib/scheme", scheme: "text", subject: m.syllabus[0], profile_key: "ib-alpha-text-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (m.type !== "qp")
-    throw new Error("Only IB question papers and science and mathematics markschemes can be extracted yet.");
+    throw new Error("Only IB question papers and markschemes can be extracted yet.");
   const year = 2000 + Number(m.year);
   if (/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
     return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
