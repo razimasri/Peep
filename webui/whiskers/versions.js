@@ -39,7 +39,9 @@ export const components = Object.freeze({
   // label's box; no chart with an unconfirmed tick or rotated tick labels.
   // v3: written_chart 8 and chart_series 5 (dashed gridlines, axis arrowheads,
   // thousands separators, dashed construction lines, pieces in either order).
-  mcq_chart: { version: 3, dependencies: ["mcq_layout"] },
+  // v4: printed scales without arrowheads (rulers, meters: `scale: true`
+  // number lines), each label confirmed by a tick at one shared offset.
+  mcq_chart: { version: 4, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).

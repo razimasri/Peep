@@ -1416,6 +1416,29 @@ this list says what is done and what comes next.
    outside the app; not checked in the app. Not exercised: a run of separate
    short dashes as a construction line (no local case), grids mixing solid
    and dashed lines of one class, open "V" arrowheads (not recorded).
+   Done (2026-12-21): **one-line scales in MCQ** (`mcq_chart` 4). A printed
+   scale with no arrowheads (a ruler's or meter's edge) is read as a
+   `number_line` with `scale: true` by the same `readNumberLine` in
+   `chart-axes.js` (MCQ only, through `chartOfBlock`'s `scales` option):
+   three or more labels in an arithmetic progression under the edge, each
+   beside the longest tick hanging from the edge within its height, all at
+   one shared offset (within 1 pt; a ruler prints its numbers just right of
+   the ticks), every tick snapped, minor ticks on a lattice of the major
+   step. The ruler's other edge and the end strokes of its frame are allowed;
+   an object's edge standing on the ruler is not a tick. Withheld whenever a
+   numeric label in the row is not one of the scale's (the thermometer
+   0625_s22_qp_22 Q16 sets "90 100" as one label, so no scale is stored).
+   What stands on a scale (balls, a rod) is not read as marks and the unit
+   ("cm") stays a plain label, so these are partial; `records.js` gives a
+   scale no drawing response. Read: 0625_w25_qp_12 Q2 (0–7 cm, mm minor
+   ticks, edge from −0.23 to 7.47) and 0625_w25_qp_13 Q2 (damaged ruler,
+   1–8 cm, minor 0.2). Checked with `tools/whiskers.mjs extract` on 18 MCQ
+   papers (0625 2022–2025) against main: the other 16 identical apart from
+   the `mcq_chart` version in `extraction_run`. Page crops with the stored
+   ticks overlaid were inspected; Native not checked in the app (the
+   renderer centres the labels under their ticks). Left: thermometers and
+   other scales whose labels are joined or whose edge is a rounded tube,
+   vertical scales (measuring cylinders), arcs (meters).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

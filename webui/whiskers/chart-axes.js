@@ -194,7 +194,14 @@ function schematic(line, candidates, marks, foreign) {
 // stroke meeting it (a graph whose y axis was not read) or a parallel line of
 // the same extent (a ruler's other edge) gives null, as does more than one
 // such line. Marks on it are chart-series.js's.
-function readNumberLine({ box, page, labels, segments, foreign = [] }) {
+// With `scales` (MCQ figures), a printed scale without arrowheads is read too:
+// a ruler's or meter's edge with ticks standing on it (up to 30 pt long), its
+// labels each beside the longest tick near it at one shared offset (a ruler
+// prints its numbers just right of the ticks); its other edge and the end
+// strokes closing the frame are allowed. Precision over recall: null when a
+// numeric label in the row is not one of the scale's (a run like "90 100" set
+// as one label), so a scale is never stored with a value it could not confirm.
+function readNumberLine({ box, page, labels, segments, foreign = [], scales = false }) {
   const horizontal = [], vertical = [];
   segments.forEach((s, index) => {
     const [dx, dy] = [s.b[0] - s.a[0], s.b[1] - s.a[1]];
@@ -219,16 +226,17 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
   }).filter((label) => label.height > 0);
   const found = lines.filter((l) => l.hi - l.lo >= 60).flatMap((line) => {
     const length = line.hi - line.lo, tolerance = Math.max(0.75, 0.01 * length);
+    const edge = scales && lines.some((l) => l !== line && Math.abs(l.lo - line.lo) <= 3 && Math.abs(l.hi - line.hi) <= 3);
     if (vertical.some((s) => s.hi - s.lo >= 30 && s.lo - 2 <= line.at && line.at <= s.hi + 2 &&
-      line.lo - 2 <= s.at && s.at <= line.hi + 2)) return [];
-    if (lines.some((l) => l !== line && Math.abs(l.lo - line.lo) <= 3 && Math.abs(l.hi - line.hi) <= 3)) return [];
+      line.lo - 2 <= s.at && s.at <= line.hi + 2 && !(edge && Math.min(Math.abs(s.at - line.lo), Math.abs(s.at - line.hi)) <= 2))) return [];
+    if (!scales && lines.some((l) => l !== line && Math.abs(l.lo - line.lo) <= 3 && Math.abs(l.hi - line.hi) <= 3)) return [];
     // An arrowhead: a small filled shape centred on the line at an end.
     const arrows = ["min", "max"].filter((end) => {
       const x = end === "min" ? line.lo : line.hi;
       return foreign.some((b) => Math.max(b[2] - b[0], b[3] - b[1]) <= 12 &&
         Math.abs((b[1] + b[3]) / 2 - line.at) <= 2 && b[0] - 4 <= x && x <= b[2] + 4);
     });
-    if (!arrows.length) return [];
+    if (!arrows.length && !scales) return [];
     // Labels under the line; a minus may be an en dash with a space after it.
     const candidates = sized.flatMap((label) => {
       const [x0, y0, x1] = label.lineBox, cx = (x0 + x1) / 2,
@@ -237,9 +245,23 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
         line.lo - 1.5 <= cx && cx <= line.hi + 1.5 ? [{ ...value, printed: label.text, pos: cx, label }] : [];
     });
     const places = Math.max(0, ...candidates.map((c) => c.places));
-    const marks = vertical.filter((s) => s.hi - s.lo <= 12 && s.lo - 1 <= line.at && line.at <= s.hi + 1 &&
+    let marks = vertical.filter((s) => s.hi - s.lo <= 12 && s.lo - 1 <= line.at && line.at <= s.hi + 1 &&
       line.lo - 1 <= s.at && s.at <= line.hi + 1);
-    if (candidates.length === 2) {
+    const scale = scales && !arrows.length;
+    if (scale) {
+      // Ticks hang from the edge on the labels' side (an object's edge standing
+      // on the ruler is not one); one mark per position (a guide line drawn
+      // down to a tick is not another tick).
+      marks = vertical.filter((s) => s.hi - s.lo <= 30 && line.at - 1 <= s.lo && s.lo <= line.at + 1 &&
+        line.lo - 1 <= s.at && s.at <= line.hi + 1).sort((p, q) => (q.hi - q.lo) - (p.hi - p.lo))
+        .filter((s, i, all) => !all.slice(0, i).some((o) => Math.abs(o.at - s.at) <= 0.3));
+      // Every numeric label in the row must be one of the scale's.
+      const height = Math.max(0, ...candidates.map((c) => c.label.height));
+      if (candidates.length < 3 || sized.some((label) => /\d/.test(label.text) && !candidates.some((c) => c.label === label) &&
+        label.lineBox[1] >= line.at - 0.3 * height && label.lineBox[1] - line.at <= 2 * height &&
+        label.lineBox[2] >= line.lo && label.lineBox[0] <= line.hi)) return [];
+    }
+    if (candidates.length === 2 && !scale) {
       const plain = schematic(line, candidates.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), marks, foreign);
       return plain ? [{ line, arrows, places, ...plain }] : [];
     }
@@ -249,9 +271,17 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     // Label centres stray from their ticks (a wide minus), so snap within a tenth of a step.
     const predicted = (c) => fitted.first.pos + fitted.slope * (c.int - fitted.first.int),
       snap = Math.max(1, 0.1 * Math.abs(fitted.slope * fitted.step));
-    const ticks = fitted.sorted.map((c) => ({ c, mark: marks.filter((s) => Math.abs(s.at - predicted(c)) <= snap)
-      .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0] }));
+    const ticks = scale
+      // A scale's label sits beside the longest tick within its height, at one offset for all.
+      ? fitted.sorted.map((c) => ({ c, mark: marks.filter((s) => Math.abs(s.at - predicted(c)) <= c.label.height)
+        .sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0] }))
+      : fitted.sorted.map((c) => ({ c, mark: marks.filter((s) => Math.abs(s.at - predicted(c)) <= snap)
+        .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0] }));
     if (ticks.some((t) => !t.mark)) return [];
+    if (scale) {
+      const offsets = ticks.map((t) => t.mark.at - t.c.pos);
+      if (Math.max(...offsets) - Math.min(...offsets) > 1 || new Set(ticks.map((t) => t.mark)).size !== ticks.length) return [];
+    }
     const [a, b] = [ticks[0], ticks.at(-1)];
     const slope = (b.mark.at - a.mark.at) / (b.c.int - a.c.int), major = Math.abs(slope * fitted.step);
     const error = Math.max(...ticks.map((t) => Math.abs(t.mark.at - (a.mark.at + slope * (t.c.int - a.c.int)))));
@@ -270,10 +300,10 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
         return Math.abs(steps_ - Math.round(steps_)) * minor <= Math.max(0.5, 0.1 * minor);
       })) return [];
     }
-    return [{ line, arrows, fitted, places, ticks, slope, error, minors, minor, major }];
+    return [{ line, arrows, fitted, places, ticks, slope, error, minors, minor, major, scale }];
   });
   if (found.length !== 1) return null;
-  const { line, arrows, fitted, places, ticks, slope, error, minors, minor, schematic: plain } = found[0];
+  const { line, arrows, fitted, places, ticks, slope, error, minors, minor, schematic: plain, scale } = found[0];
   const used = new Set([...line.indices, ...ticks.map((t) => t.mark.index), ...minors.map((s) => s.index)]);
   // Short collinear pieces of another weight at the ends belong to the line.
   for (const s of horizontal)
@@ -334,7 +364,8 @@ function readNumberLine({ box, page, labels, segments, foreign = [] }) {
     aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
   };
   return {
-    value: { v: 1, kind: "number_line", axes: [axis], layout },
+    // A printed scale (a ruler's, a meter's) is read, not drawn on.
+    value: { v: 1, kind: "number_line", ...(scale ? { scale: true } : {}), axes: [axis], layout },
     completeness: !marked && sized.every((label) => claimed.has(label)) ? "complete" : "partial",
     links,
     paints: [...new Set([...used].map((i) => segments[i].paint).filter((p) => p !== undefined))],
@@ -915,6 +946,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     bars,
     barBoxes,
     ...(options.curves ? { corner: true } : {}),
+    ...(options.scales ? { scales: true } : {}),
   });
   if (!found) return null;
   const { used, ...chart } = found;

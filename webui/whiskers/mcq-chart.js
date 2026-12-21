@@ -89,9 +89,12 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   // one path) is read by its pieces.
   const local = paths.flatMap((path) => path.bbox && path.paint === "stroke" && !within(path.bbox) && overlaps(path.bbox, block.box)
     ? apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls }))) : [path]);
-  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true });
+  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true });
   if (!found || found.unsnapped) return null;
   const { residue, unsnapped, ...axes } = found;
+  // A printed scale (a ruler, a meter) is kept as its scale; what stands on it
+  // (the measured object) is not read as marks, so it stays partial.
+  if (axes.value.scale) return axes;
   // Paths shared with the axes are read through what the axes left of them.
   const shared = new Map();
   for (const s of residue) shared.set(s.paint, [...(shared.get(s.paint) ?? []), s]);
