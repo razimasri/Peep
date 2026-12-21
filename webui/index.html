@@ -19,10 +19,13 @@
 <body>
   <main id="bank-start" class="bank-start" aria-labelledby="bank-start-title">
     <img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51">
+    <span class="hosted-label">Hosted</span>
     <h1 id="bank-start-title" tabindex="-1">Open your library</h1>
     <p>Select an existing Peep library folder, or set up an empty folder for a new library.</p>
     <p>Peep alpha 0.5 · JavaScript extraction requires manual fidelity review. Standalone question papers, re-extraction with Revert and background updates of out-of-date extractions are available; IB markschemes are imported, Cambridge mark schemes wait in import/ until their pipeline exists, and review-required content is not replaced automatically. Local folder writes require a browser with directory access (desktop Chrome or Edge); other browsers can browse a folder copy.</p>
+    <p class="hosted-guide">You’re browsing the Ubuntu host. Type <strong>/libraries/</strong> in the folder picker to find your files. Use only one Peep session per library.</p>
     <p><a href="./alpha-notices.html">Alpha source and third-party licences</a></p>
+    <p class="affiliation-notice muted">Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press &amp; Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers.</p>
     <div class="actions">
       <button type="button" class="primary" id="load-bank">Open existing library</button>
       <button type="button" id="new-bank">Create a library</button>
@@ -30,12 +33,13 @@
       <button type="button" id="return-to-bank" hidden>Return to open library</button>
     </div>
     <p id="folder-status" role="status" hidden></p>
+    <progress id="folder-progress" aria-label="Reading the library" hidden></progress>
     <noscript><p>Enable JavaScript to use Peep.</p></noscript>
   </main>
   <div class="workspace" id="bank-workspace" hidden>
     <a class="skip-link" href="#view">Skip to workspace</a>
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"></a>
+      <a class="brand" href="#questions"><img src="./assets/Peep-transparent.svg" alt="Peep" width="106" height="51"><span class="hosted-label">Hosted</span></a>
       <button type="button" id="sidebar-toggle" class="icon-button" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar"><svg class="icon" data-icon="chevron-left" aria-hidden="true"></svg></button>
       <nav aria-label="Workspaces">
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
@@ -120,10 +124,14 @@
                     <span id="exam-selection" class="muted" role="status"></span>
                     <div id="question-versions" role="group" aria-label="Whose reading" hidden></div>
                     <div id="question-view" role="group" aria-label="View" hidden></div>
-                    <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy and font"><svg class="icon" data-icon="more" aria-hidden="true"></svg></button>
+                    <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy, check, flag, font and re-extract"><svg class="icon" data-icon="more" aria-hidden="true"></svg></button>
                     <div id="question-more-menu" class="dock-menu" popover role="group" aria-label="More question tools">
                       <button id="question-copy-llm" type="button" title="Copy this question as structured data for an LLM: printed text, notation, figures and evidence" hidden>Copy for LLM</button>
                       <button id="question-copy-html" type="button" title="Copy this question as HTML with its figures and maths embedded" hidden>Copy HTML</button>
+                      <button id="question-reextract" type="button" title="Extract this question's paper again with the current version of Peep" hidden>Re-extract this paper</button>
+                      <button id="question-check" type="button" title="Record that this question's graphs, tables and figures look right in Native beside Paper" hidden>Looks right in Native ✓</button>
+                      <button id="question-flag" type="button" title="Report that this question looks wrong, for the developer to fix" hidden>Flag a problem…</button>
+                      <button id="question-unflag" type="button" title="Mark this question's open problem reports as dealt with" hidden>Clear flag</button>
                       <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
                         <legend>Font</legend>
                         <div class="font-switch">
@@ -203,6 +211,7 @@
             <section class="settings-row"><div><h2>Library storage</h2><p>Use one application at a time to update this library. To back up or move it, finish any imports, close Peep, and copy the entire folder. Open the copy from its new location.</p></div></section>
 <section class="settings-row"><div><h2>Extraction diagnostics</h2><p>Inspect JavaScript extraction component versions. Python is unavailable.</p></div><button type="button" id="check-runtime">Check runtime</button><p id="runtime-status" role="status"></p><pre id="runtime-versions" hidden></pre></section>
             <section class="settings-row" id="llm-settings"><div><h2>AI endpoints</h2><p>Connect a local model such as Ollama or an online provider that offers an OpenAI-compatible API. Details are stored in this browser only, not in the library, and nothing is sent until you start an AI-assisted task.</p><ul id="llm-endpoint-list" class="item-list" aria-label="AI endpoints"></ul><p id="llm-empty" class="muted">No endpoints yet.</p></div><button type="button" id="add-llm-endpoint">Add endpoint</button></section>
+            <section class="settings-row"><div><h2>About Peep</h2><p>Peep is an independent project. It is not affiliated with, endorsed by or sponsored by the International Baccalaureate Organization or Cambridge University Press &amp; Assessment. International Baccalaureate, IB, IB Diploma Programme and Cambridge are trademarks of their respective owners and are used only to identify the source of examination papers. <a href="./alpha-notices.html">Source and licences</a></p></div></section>
             <section class="settings-row"><div><h2>Developer mode</h2><p>Expose the interactive extraction debugger, correction drafts, verbose diagnostic exports and routing overrides. Changing this reloads Peep; finish imports and download correction drafts first.</p></div><label><input type="checkbox" id="developer-mode"> Enable developer mode</label></section>
             <section class="settings-row" id="developer-routing" hidden><div><h2>Developer routing</h2><p>Applies to new import reviews. Automatic routing uses the paper cover.</p></div><label>Router path<select id="router-path"><option value="auto">Automatic</option><option value="cambridge/mcq">Cambridge multiple choice</option><option value="cambridge/written">Cambridge written</option></select></label></section>
           </div>
@@ -217,6 +226,7 @@
       <p id="activity-headline"></p>
       <progress id="activity-bar" aria-label="Progress" hidden></progress>
       <p id="activity-note" class="muted" hidden></p>
+      <p class="hosted-guide">Jobs run on the host. Close your local browser tab to disconnect, not the Peep window inside it.</p>
     </section>
     <section id="activity-now" class="activity-section" aria-labelledby="activity-now-title" hidden><h3 id="activity-now-title">Now</h3><ul id="activity-now-list" class="item-list"></ul></section>
     <section id="activity-next" class="activity-section" aria-labelledby="activity-next-title" hidden><h3 id="activity-next-title">Next</h3><p id="activity-next-summary" class="muted"></p><ul id="activity-next-list" class="item-list"></ul></section>
@@ -250,6 +260,7 @@
     <header class="panel-header"><h2 id="import-title">Import documents</h2><button type="button" data-close-dialog>Close</button></header>
     <div class="dialog-body">
       <p id="import-location"></p>
+      <p class="hosted-guide">Choose files on the host under <strong>/libraries</strong>, or copy PDFs into the library’s <strong>import/</strong> folder on Ubuntu.</p>
       <div class="actions">
         <button type="button" class="primary" id="add-import-pdf">Add a PDF…</button>
         <button type="button" id="add-archive">Add a folder…</button>
@@ -304,6 +315,15 @@
     <div class="question-panel-header debugger-header"><h2 id="debugger-heading"><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span id="debugger-title">Debugger</span></h2><div class="debugger-controls"><button id="debugger-minimise" type="button" class="dock-control" title="Minimise the debugger" aria-label="Minimise the debugger"><svg class="icon" data-icon="minimise" aria-hidden="true"></svg></button><button id="debugger-close" type="button" class="dock-control" title="Close the debugger and save corrections" aria-label="Close the debugger and save corrections"><svg class="icon" data-icon="close" aria-hidden="true"></svg></button></div></div>
     <div class="debugger-body"></div>
   </dialog>
+  <dialog id="flag-dialog" aria-labelledby="flag-title">
+    <header class="panel-header"><h2 id="flag-title">Flag a problem</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="flag-form" class="dialog-body flag-form">
+      <p class="muted">Flag this question for the developer, for example when its Native graph, table or figure is wrong or missing. Peep records the view you are looking at: <strong id="flag-view"></strong>.</p>
+      <label>Note (optional)<textarea id="flag-note" rows="4" maxlength="2000" placeholder="What looks wrong?"></textarea></label>
+      <p id="flag-status" class="muted" role="status"></p>
+      <div class="actions"><button type="submit" class="primary" id="flag-submit">Flag</button></div>
+    </form>
+  </dialog>
   <dialog id="layout-dialog" aria-labelledby="layout-dialog-title">
     <header class="panel-header"><h2 id="layout-dialog-title">Save layout</h2><button type="button" data-close-dialog>Cancel</button></header>
     <form id="layout-form" class="dialog-body">
@@ -311,6 +331,13 @@
       <p id="layout-status" class="muted" role="status"></p>
       <div class="actions"><button type="submit" class="primary" id="layout-save">Save layout</button></div>
     </form>
+  </dialog>
+  <dialog id="print-partial-dialog" aria-labelledby="print-partial-title" aria-describedby="print-partial-text">
+    <header class="panel-header"><h2 id="print-partial-title">Print incomplete graphs?</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <div class="dialog-body">
+      <p id="print-partial-text"></p>
+      <div class="actions"><button type="button" class="primary" id="print-partial-paper">Switch to Paper</button><button type="button" id="print-partial-anyway">Print anyway</button></div>
+    </div>
   </dialog>
 
   <input id="bank-folder" type="file" webkitdirectory multiple hidden>

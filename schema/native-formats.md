@@ -273,7 +273,7 @@ whole, with its symbols.
  "series":[{"key":"s1","kind":"points|line|curve|bars","points":[[0,0],[10,4.2]],
             "marker":"cross|plus|circle|dot","label":"A",
             "read_from":"plotted|printed_table|described"}],
- "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks"]}],
+ "unrepresented":[{"key":"series","reasons":["raster|marker_glyphs|too_many_lines|unread_marks|outside_ink"]}],
  "grid":{"key":"grid","printed":true},"measurable":true,
  "layout":{"page":16,"plot":[x0,y0,x1,y1],
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
@@ -290,7 +290,15 @@ re-extraction or an edit keeps them. `major` is the step between printed labels 
 of the finest gridline; `label` keeps the printed string. Completeness is the
 object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
-shape described (`"shape":"increasing, decreasing gradient"`). Number lines are
+shape described (`"shape":"increasing, decreasing gradient"`). Their axes
+carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
+tick (`tick:x:0`). Series points are fractions of the axes
+(`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
+line's far end, negative below or left of it), never data values. `shape`
+joins pieces with "; then", each a direction and a steepness ("increasing,
+constant gradient", "decreasing, decreasing gradient"; gradient words mean
+steepness) or "constant", with "from the origin", "from zero", "to zero",
+"at zero" or "crossing zero" where the piece meets the x axis. Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -384,10 +392,36 @@ when two or more lines are drawn and it sits at the end of exactly one. An
 empty grid gives no series. A raster image over the plot, marker glyphs (text
 "×", "+"), more than six open lines (pieces of one line, listed in either
 order, join end to end first), or any other ink left over gives an
-`unrepresented` entry instead of a guess, and keeps the chart `partial`. A
+`unrepresented` entry instead of a guess, and keeps the chart `partial`. On
+multiple-choice graphs, ink drawn from outside the figure that reaches into
+the plot (a stroke across several option graphs) is not read and gives
+`outside_ink` (`mcq_chart` 8), as on MCQ flow graphs. A
 chart is `complete` only when every mark is read, both axes are captioned
 (a kept `title` counts; an end symbol alone does not), every label is linked and any printed grid is recorded. AI and human series
 are later.
+
+**Error bars** (`chart_series` 6). Optional additions, so `chart` stays at
+version 1:
+```json
+{"series":[{"key":"s1","kind":"points","marker":"dot","points":[[0.5,12],[1,32]],
+            "errors":[[10,14],null],"read_from":"plotted"}],
+ "layout":{"series":{"s1":{"width":0.5,"marker_pt":3.4,"error_cap_pt":5.1,"error_width":0.5}}}}
+```
+`errors` runs parallel to `points`: `[low, high]` in y data values (rounded
+as points are), `null` for a point with no bar. A half bar printed on one
+side only has `null` on the unprinted side (`[null, 32]`). `layout.series`
+keeps the cap length in page points (`error_cap_pt`) and the bars' stroke
+width when it differs from the series' (`error_width`). Read on point series
+only: an upright stroke at a marker's x (within 0.5 pt) through the marker's
+centre, with one horizontal cap centred on each end (within 0.5 pt), both of
+one length (within 0.5 pt, at most 12 pt); or a half bar, one end inside the
+marker (within its radius of the centre) and uncapped, the other capped. A
+bar is kept only when exactly one plotted marker lies on it and every stroke
+of its paths belongs to a kept bar; strokes printed twice over count once.
+Uncapped bars, horizontal bars and bars on bar charts stay unread
+(`unread_marks`). A dot drawn as a fill and an outline of one paint, two
+paths over each other, is one `dot` marker (it was a `circle` and a `dot`
+series before `chart_series` 6).
 
 **Point labels** (`chart_series` 4) are chart annotations. Optional
 additions, so `chart` stays at version 1:
@@ -930,7 +964,8 @@ native output, so the two must coexist.
     views, as today.
   - **Native** draws each object whose native form is `complete` and whose
     renderer exists, and falls back figure by figure to the picture with a small
-    "picture: no native form yet" note. Partial objects always fall back.
+    "picture: no native form yet" note. Partial objects fall back, except
+    partial charts, drawn with only their read parts and a warning (D10).
   - Default: **Paper** (decided, D3), so a student never sees an unchecked
     native drawing. A
     question with `measurable` content stays Paper in both views until a
@@ -944,17 +979,44 @@ native output, so the two must coexist.
   and widths, axes, ticks, printed tick labels and "quantity / unit" captions
   (unit typeset by MathJax), and the read series: markers in their printed
   style and size, lines and curves at their printed width. **A `partial`
-  chart shows the paper picture only (D7)**, as in Paper: no read series
-  over it and no picture under a native drawing, so students never see
-  duplicated marks. The read-over-picture overlay stays for checking:
+  chart is drawn with only its read parts (D10, reversing D7's paper
+  picture)**: axes, ticks, gridlines, labels and the read series; unread
+  marks are not drawn, nothing is guessed (a series without points draws
+  nothing; a sketch draws only axis-fraction points), and there is never a
+  picture under a native drawing, so students never see duplicated marks.
+  A banner over the top of the drawing warns "Some marks on this graph were
+  not read — compare with Paper view." with a ✕ that hides it for that
+  chart until the next render. Peep has no Print action, so Ctrl+P / ⌘P
+  with a partial chart shown opens a dialog (Switch to Paper, Print
+  anyway, Cancel); printing from the browser's menu cannot be held, so the
+  banner always prints (`@media print`), dismissed or not. Number lines
+  follow the same rule. A partial chart without the geometry to draw at
+  all keeps the picture and "Not read yet" note. Sketch graphs count as
+  fully read, with no warning (`drawableChart` in
+  `webui/native/chart.js`, used by `app.js` `appendNativeChart`): a
+  `kind:"sketch"` chart that has nothing `unrepresented`, no unplaced `label` link and
+  only lines and curves with points in axis fractions (stored `complete`
+  since `mcq_chart` 8; `mcq_chart` 7 stored them `partial`), mapped from 0 at the
+  origin to 1 at each axis line's far end. A sketch draws its axis lines and
+  arrowheads, the printed origin "0" without tick marks, its titles as
+  printed (the x title ends under the arrow, just below the axis), no grid
+  and no scale. On every chart the y title is drawn where the paper printed
+  it (`chartTitles`: the boxes, span lines and text size of the labels linked
+  `axis_caption`, less an end letter), horizontal with its printed line
+  breaks and alignment, turned a quarter only when its spans' text matrices
+  are; with no linked label it runs up the left side as before. The
+  read-over-picture overlay stays for checking:
   `renderChart(object, { picture, region, overlay: true })` lays the
   figure's picture under the plot (clipped to it, placed at the block's
   source region) with the read series over it, so a misplaced mark shows.
   The debugger has no Native panel beside the source page yet, so nothing
-  calls the overlay today; it is for that panel. Blocks without a complete
-  chart stay Paper. Point labels (`annotations`) are drawn at their printed
+  calls the overlay today; it is for that panel. Blocks without a chart
+  object stay Paper. Point labels (`annotations`) are drawn at their printed
   place with their leaders. Gridlines are drawn again across filled bars when
-  `layout.grid.over_bars` says the paper paints them after the bars. A key
+  `layout.grid.over_bars` says the paper paints them after the bars. Error
+  bars (`errors`) are drawn under their markers from low to high at the
+  point's x with caps of `error_cap_pt`; a half bar runs from the point to
+  its one cap. A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -992,7 +1054,7 @@ native output, so the two must coexist.
   renderers emit classes (`native-chart`, `number-line`, `axis`, `tick`,
   `minor-tick`, `tick-label`, `category-label`, `axis-title`, `axis-symbol`,
   `gridline-minor`, `gridline-major`, `bar`, `series series-<kind>`,
-  `marker marker-<style>`, `arrowhead`, `legend-swatch`, `legend-label`,
+  `marker marker-<style>`, `error-bar`, `arrowhead`, `legend-swatch`, `legend-label`,
   `legend-title`, `annotation`, `annotation-label`, `leader`, `dashed`;
   `native-flow-graph`, `node`, `edge`) and put measured values on the element
   (`--printed-width`, `--printed-fill`). Tunables are `:root` custom
@@ -1277,8 +1339,8 @@ this list says what is done and what comes next.
   Q39, 0625_s23_qp_23 Q36, 0654_s23_qp_12 Q39, 0654_w24_qp_11 Q40), points with
   a curve (0654_w23_qp_12 Q8) and bars (0654_s23_qp_12 Q11). Left: a
   line on the plot's edge is not ink (0625_w22_qp_22 Q2 C); the wave
-  0625_s22_qp_21 Q21 has unconfirmed ticks; qualitative sketch graphs with
-  only "0" stay labelled figures. Dash caps and thousands separators are done
+  0625_s22_qp_21 Q21 has unconfirmed ticks. Qualitative sketch graphs are
+  done (2026-12-21, `mcq_chart` 6, below). Dash caps and thousands separators are done
   (2026-12-21, below).
 - **D2, done:** the interpretation switch defaults to LLM, then Peep, then
   Human, and tints the alternatives by age.
@@ -1503,6 +1565,22 @@ this list says what is done and what comes next.
    renderer centres the labels under their ticks). Left: thermometers and
    other scales whose labels are joined or whose edge is a rounded tube,
    vertical scales (measuring cylinders), arcs (meters).
+   Done (2026-12-21): **partial food web and ruler rechecked; no
+   regression.** Both were partial when written up and still are, for the
+   same unread ink, so nothing was changed. 0654_s23_qp_42 Q7(a) (flow_graph
+   3, b050918, and main 5e930e3): 9 nodes, 12/12 edges, partial for
+   `picture` only. The organism drawings (eagle, snake, rat, frog and the
+   rest) are attached to their nodes but not stored. Native does not draw
+   them, so the figure is withheld and Paper shows. "12/12 edges" in the
+   flow_graph 3 entry counts edges and does not mean complete. It would
+   become complete only if Native showed each node's picture (for example
+   as a Paper crop); that is a design choice, not a reading fix.
+   0625_w25_qp_12 Q2 (mcq_chart 4, b0ae419, and main): the 0–7 cm scale
+   is read in full. It is partial because the five ball-bearings and the two
+   dashed lines that bound them stand on the ruler unread, and "cm" is left
+   as a plain `label` link. It has no series, so Native keeps the picture.
+   The scale branch stores no `unrepresented` entry, so the reason does not
+   appear in the object.
    Done (2026-12-21): **MCQ flowcharts** (`mcq_chart` 5). A multiple-choice
    figure that is not a chart is read by the written papers' `flowGraph`
    (`flow-graph.js`) through `mcqFlow` in `mcq-chart.js`, from the figure's
@@ -1536,6 +1614,165 @@ this list says what is done and what comes next.
    MCQ figure goes through the same `readNumberLine` (via `chartOfBlock`) and
    `chartSeries` as on written papers, but a narrow text search of 0625 and
    0654 MCQ papers found none with arrowheads, so the route is unexercised.
+   Done (2026-12-21): **MCQ sketch graphs** (`mcq_chart` 7). When no scaled
+   chart, number line or scale reads, `chartAxes` (`chart-axes.js`, MCQ only
+   through `chartOfBlock`'s `sketch` option) takes the same single pair of
+   meeting axes as unscaled: each axis prints at most a "0" at the origin
+   (claimed as the tick `tick:x:0`, with the short marks across the origin),
+   both axes need a title (a quantity in words, or "quantity / unit"; words
+   need not be centred and may sit level with the origin "0", past the x
+   arrow or over the y arrow) and arrowheads at both far ends or a printed
+   origin. `mcq-chart.js` reads the series with `chartSeries` through unit
+   axes (0 at the origin, 1 at each axis line's far end), so points are
+   axis fractions (`coordinates: "axis_fraction"`); one or two full-span
+   level lines are lines there (three or more are still a grid).
+   `sketchShape` (`chart-series.js`) says the shape (§5) only when the
+   geometry is plain: pieces split at corners (any turn over 3° on straight
+   segments; on curves a turn over 25° that outweighs its neighbours twice,
+   or the ends of a drawn straight segment) and at a curve's one turning
+   point, each straight or bending one way and monotonic; else no `shape`.
+   No shape for lines meeting end to end (waves read in pieces); upright
+   lines (an "Eₐ" arrow) are dropped as unread marks. Precision over recall
+   (manager review): a line keeps its points only when its shape is confirmed;
+   waves, inflected curves and energy profiles are unread marks. No chart when a title
+   line has text it does not own set just above or below (a longer title
+   split by the layout). Sketches are stored `partial` because the renderer
+   could not then draw unscaled series; it now draws a sketch whose lines
+   were all read (§8.3, `drawableChart`, no version bump). The next
+   `mcq_chart` bump made for another reason should store such sketches
+   `complete`. Checked with `tools/whiskers.mjs extract` on 19
+   papers against the branch base: 72 sketch charts in 14 papers, 54 with
+   a shape on every line; overlays of the stored axes, points and shapes on
+   page renders inspected for 0625_w22_qp_12 Q12, 0625_w23_qp_21 Q3,
+   0625_s24_qp_21 Q11 and Q27 (lines crossing zero, along the axis),
+   0654_s25_qp_21 Q14 (three-segment heating curves, no origin "0"),
+   0654_w23_qp_11 Q4 (∩ and U enzyme curves; the two with inflections get
+   no shape), 0654_s22_qp_21 Q5 (A, C; B and D withheld: "rate of" is not
+   owned by their figures), 0625_w22_qp_22 Q40 (decay to background),
+   0625_w22_qp_21 Q30, 0625_w22_qp_22 Q31 and 0654_m23_qp_12 Q35 (waves:
+   points, no shape), 0654_w22_qp_23 Q19 (energy profiles: S-shaped, no
+   shape) and 0625_w24_qp_23 Q10 (gridded, `too_many_lines`). Guards
+   0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
+   written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
+   checked in the app. Left: inflected curves
+   (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
+   nowhere; its lines stay `too_many_lines`); keys of line styles on
+   sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
+   "speed / m/s"); written-paper sketches.
+   Done (2026-12-21): **MCQ sketch titles and completeness** (`mcq_chart` 8).
+   Split titles: the MCQ layout leaves a two-line axis title in pieces when
+   its option slots or caption grouping cut it. In 0654_s22_qp_21 Q5 "rate
+   of" of B and D sits 2 pt left of the midway cut between the option
+   letters, so it went to option A/C and to A's/C's figure (whose box
+   reaches over it), where their charts left it an unplaced `label`; in
+   0625_w23_qp_21 Q2 "speed" over "m / s" (a fraction-bar caption, centred)
+   was not grouped by `unscaledAxisCaption` (`mcq-labels.js`, which groups
+   only left-aligned lines), so each line alone matched and neither was
+   owned. `claimSplitTitles` (`mcq-chart.js`, run by `kernel.js` before the
+   charts) lets a sketch take back one-line text it does not own when the
+   text is set line over line with a title line it owns (or, wholly loose,
+   ends beside the figure's left edge, its middle level with the figure),
+   aligned left, centre or right; loose text must be in the figure's option
+   (or neither in one), text another figure owns only when that figure's
+   chart leaves it unplaced. Two candidates for one place or two loose
+   groups take nothing, and the lines move (owner and option) only when
+   the figure's chart is then a sketch linking every one as an axis title.
+   Completeness: a sketch with nothing `unrepresented`, no unplaced label
+   and only lines and curves in axis fractions is stored `complete`
+   (`drawableChart` keeps reading `mcq_chart` 7 runs). Ink from outside the
+   figure reaching into the plot now records `outside_ink` instead of
+   leaving a partial chart with no reason. Checked with
+   `tools/whiskers.mjs extract` on 10 papers against the branch base:
+   0654_s22_qp_21 Q5 B (hump: axes, `unread_marks`, partial) and D
+   (complete) are new charts, A and C complete (their unplaced "rate of"
+   gone); 0625_w23_qp_21 Q2 is a new sketch, speed in \pu{m/s} over time
+   in \pu{s}, its curve's four pieces shaped, partial for the section
+   letters A–D on the curve; sketches that were fully read became
+   `complete` (0625_w23_qp_21 Q3, Q11; 0625_w22_qp_12 Q12; 0625_s24_qp_21
+   Q11, Q27; 0654_s25_qp_21 Q14), nothing else changed. Guards
+   0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
+   written 0625_s22_qp_43 identical apart from the `mcq_chart` version.
+   The new charts were rendered beside page crops and inspected outside the
+   app; not checked in the app. Not exercised: `outside_ink` on a chart (no
+   case in the 10 papers); IB papers. Left: split titles of scaled charts
+   and x titles left loose under a figure.
+   Done (2026-12-21): **IB multiple choice, first coverage** (`ib_mcq_layout`
+   2; no shared component bumped). `tools/whiskers.mjs extract` on 12 IB
+   Paper 1 / 1A papers (Physics M21 TZ2 HL, M22 TZ1 SL, N23 TZ1 HL, M24 TZ2
+   HL, M25 1A TZ1 HL; Chemistry N21 SL, M23 TZ2 HL, N24 HL, M25 1A TZ3 SL;
+   Biology N22 HL; SEHS M22 HL; Design technology M23 TZ1 HL): all succeeded,
+   labels 1..n, 450 questions, 373 figure and graph blocks, no flow graph or
+   scale. Questions without choices A–D 18 → 11; scaled charts 3 complete + 6
+   partial, unchanged (a wrong one the fix exposed is withheld, below);
+   sketches 3 → 5; one number line. Three IB
+   defects, fixed in the board module with a convention the shared MCQ
+   layout reads; Cambridge paths are unchanged:
+   - Option letters followed by a control glyph ("A.\b", U+0008, May 2021
+     Physics) were not options: 11 of 40 questions had no choices and their
+     letters became figure labels (4 still have none; those and the 7 in
+     other papers were not inspected). `optionLines` ignores control characters;
+     a line of nothing but control glyphs (a lone "\b" stored as text in the
+     last question of 7 papers) is furniture.
+   - IB prints each letter at the left of its option ("A." beside its own
+     graph's y axis), but slots were cut midway between letters and text went
+     to the nearest letter, so in every 2 × 2 grid of graphs the right part of
+     A's graph and its x-axis label joined B's figure (M22 Q8 "s", M24 Q24,
+     Q33, Q35 "t", "2T", M25 Q13, N23 Q2, Q6, Q36, N21 Q29). `optionLines`
+     now marks dotted letters `leads`; when every printed letter leads,
+     `questionLayout` cuts a row's slots just before each next letter
+     (`artworkSlots`) and gives content to the row's last letter on its left
+     (`choiceFor`, `textChoiceFor`, `choiceCaptions`). Bare letters (positions
+     A–D on one drawing, M24 Q30) are not marked and read as before. With whole
+     figures, M25 Q33 A and C read as sketches (increasing with decreasing
+     gradient; constant).
+   - Whole figures exposed a wrong chart: M22 Q16 A stored its y axis as
+     categories "I" and "I₀" (the axis symbol and a symbolic tick). IB labels
+     axes with italic symbols, so with the board's `symbolLabels` `mcqChart`
+     stores no chart whose category is an italic one-letter symbol.
+   Checked: page renders with the stored figure boxes, labels, axes, ticks and
+   sketch lines overlaid for M22 Q8 and Q16, M24 Q30 and Q35, M25 Q33, N21 Q29
+   and Q30, M21 Q3 and Q7, N23 Q8 and Q11, N24 Q27; the other IB questions
+   compared before and after (text and figure ownership, only the changes
+   above). Cambridge guards 0625_s23_qp_22, 0625_s24_qp_21, 0625_w22_qp_22,
+   0654_m24_qp_12, 0654_w22_qp_23 and 0654_w23_qp_11: records identical, only
+   the registry listing in `provenance` (`ib_mcq_layout`) differs. Not checked
+   in the app. Left (IB): axes titled only by italic symbols at their ends (V,
+   t; Eₖ, s; P, V; p, pV; I, θ) and symbolic ticks (T, 2T, I₀, x₀) are not
+   sketches (most IB Physics option graphs, M22 Q8, M24 Q35); letters centred
+   beside their graphs cut rows at the letter's top (N21 Q29 D's upper half
+   in B's figure); choice tables with a double rule are one figure with the
+   letters as labels (M21 Q3, Q14, Q17, Q29, Q33, Q37); y tick columns set
+   as one block without confirmed marks (N22 Q6, Q8, M25 Q31) and an axis
+   crossing mid-height (M22 Q13) give no chart; questions whose letters
+   label one drawing keep it split into choice pieces (M24 Q30, before and
+   after). Shared readers, also Cambridge: "m/z" is read as symbol m with unit
+   "\text{z}" (N21 Q30: a one-letter word unit is accepted); the top axis of
+   two stacked graphs in one figure is a number line with an unprinted dot at
+   0 (N23 Q11). Both stored, partial; fixing them bumps `mcq_chart` (and
+   `written_chart` for the first).
+   Done (2026-12-21): **error bars** (`chart_series` 6, `mcq_chart` 9; §5).
+   IB Biology M25 Paper 1B TZ2 HL Q4 (and the SL paper's same graph) prints
+   a filled dot as a fill and an outline (two paths), and each capped
+   error bar as three strokes (bar, two caps) painted twice over. The
+   dots read as two series (`circle` and `dot`); bars of 10 pt or less were
+   unread marks and the two longer ones were each read twice as `line`
+   series (four lines), so Native drew stray lines and no bars. Now the dots
+   are one series with `errors`, the stray lines are gone and nothing is
+   unread; the chart stays `partial` because its x title "Laccase
+   concentration / mg ml⁻¹" is not read. N23 Paper 3 HL (TZ1 and TZ2) Q18
+   reads half bars (`[null, high]`) on its dot series; its square markers
+   and their bars stay unread. `chart.js` draws the bars (class
+   `error-bar`, width and colour from the series rules of the sheet).
+   Checked with `tools/whiskers.mjs extract` on 11 papers against the
+   branch base: the target, IB Biology M25 1B TZ2 SL, N23 P3 TZ1 and TZ2
+   HL (also dots merged on Q11's scatter), M24 P3 TZ2 SL; guards
+   0625_s22_qp_43, 0625_w22_qp_21, 0580_w24_qp_42, 0654_s23_qp_42, IB
+   Physics P1 M22 TZ1 SL and N23 TZ1 HL identical apart from the version
+   fields (M24 P3 too: its error bars are on bars or have no chart). The
+   target's Q4 and N23 Q18 were rendered beside page crops outside the
+   app; not checked in the app. Left: error bars on bar charts (M24 P3 Q2,
+   Q15: one-sided, from the bar top), horizontal bars, square and triangle
+   markers.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
@@ -1662,7 +1899,8 @@ this list says what is done and what comes next.
     unit are resolved from a named quantities table; the italic letter at an
     axis arrow is the axis symbol.
   - Students never see duplicated marks: in Native, a partial chart shows the
-    paper picture only; the read-over-picture overlay belongs to the debugger.
+    paper picture only (superseded by D10: its read parts, warned); the
+    read-over-picture overlay belongs to the debugger.
   - Record what the paper sheet needs: bar fills and paint order (gridlines over
     or under bars), point labels as chart annotations, keys printed as separate
     figures, axes past the artwork margin.
@@ -1689,6 +1927,16 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   Otherwise it is a `process` node in a flowchart, or a `box` in a diagram such
   as 0654_m22_qp_22 Q27 ("fermentation", "process Y"). Only question diamonds
   and parallelograms make a graph `kind:"flowchart"` (flow_graph 4, mcq_chart 6).
+- **D10. Partial charts are drawn, warned (2026-12-21).** Reversing D7's
+  paper picture, Native draws a partial chart (sketches with unread lines and
+  number lines included) with only the parts that were read; unread marks are
+  simply not drawn and nothing is guessed. The student is warned: a
+  dismissible banner on the drawing in the web UI, and a popup when printing
+  (Ctrl+P / ⌘P), with the warning printed on each partial chart (§8.3).
+  Flow graphs are unchanged. Manager's reading (to confirm with the owner):
+  a partial chart with no plotted mark read keeps its picture with "Not read
+  yet", since bare axes would make every option of a "which graph" question
+  look alike.
 
 ## 13. Risks
 

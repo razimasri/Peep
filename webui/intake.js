@@ -7,6 +7,7 @@ import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, removePriority } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
+import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -83,6 +84,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let restored = 0;
   let lastCheckPaint = 0;
   let batchSize = 0, done = 0, failed = 0, skipped = 0, started = 0;
+  // Documents finished since the page opened, across batches.
+  let finished = 0;
   let warning = "";
   const cacheWarning = () => { warning = "This browser cannot remember checked files, so each visit rechecks the folder."; };
   async function checkpoint(items, removed = []) {
@@ -99,6 +102,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const inspections = new Map();
   const engineStamp = JSON.stringify(versions().components);
   const stamp = (file) => JSON.stringify([file.size, file.lastModified]);
+  // Other boards' identification revisions (IB, later AP, Pearson...) stay outside
+  // the queue's runtime stamp so that they never re-check Cambridge files: a saved
+  // check of a file not verified as Cambridge is reused only while every board's
+  // revision is unchanged (whiskers/board-identification.js).
+  const boardsCurrent = (record) => record.boards === boardIdentificationStamp ||
+    ((record.classification?.board ?? "Cambridge") === "Cambridge" && record.classification?.validation?.state === "verified");
 
   function reportCheck(message) {
     if ($("import-status").textContent !== message) $("import-status").textContent = $("import-status").title = message;
@@ -468,8 +477,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         try {
           const old = inventory?.rows.get(item.path);
           if (inventory && !item.containers) {
-            item.record = old?.key === cacheKey && old.runtime === inventory.sha256
-              ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, state: "pending" };
+            item.record = old?.key === cacheKey && old.runtime === inventory.sha256 && boardsCurrent(old)
+              ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, boards: boardIdentificationStamp, state: "pending" };
             // A failure from another engine version is tried once more.
             if (item.record.failure && item.record.failureEngine !== engineStamp) {
               delete item.record.failure;
@@ -541,7 +550,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         await checkpoint(eligible.slice(start, end).filter(({ record }) => {
           if (!record) return false;
           const prior = inventory.rows.get(record.path);
-          return !prior || prior.key !== record.key || prior.runtime !== record.runtime ||
+          return !prior || prior.key !== record.key || prior.runtime !== record.runtime || prior.boards !== record.boards ||
             prior.error !== record.error || (!prior.classification && record.classification);
         }));
         return end;
@@ -1137,6 +1146,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       skipping = false;
       if (job.state !== "active") {
         done++;
+        finished++;
         if (["failed", "unknown"].includes(job.state)) failed++;
         if (job.state === "held") { skipped++; if (!job.waiting) needsReview++; }
         if (job.state === "partial") needsReview++;
@@ -1335,6 +1345,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     // Any import work, including background checks and ready papers waiting
     // between batches; maintenance yields to it.
     hasWork: () => Boolean(working) || checking || streaming || (!paused && review.some(item => item.include)),
+    documentsFinished: () => finished,
     isForegroundBusy: () => (streaming && batchSize > done) || (Boolean(working) && working !== 'scan' && !(working === 'review' && backgroundReview)),
     watch() {
       scheduleCheck(0);

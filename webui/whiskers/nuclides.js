@@ -68,10 +68,11 @@ export function* nuclides(glyphs) {
       (/^\d+$/.test(upper) ? superscript(upper) : "^{" + upper + "}") +
       subscript(lower) +
       name;
-    // mhchem isotope notation: \ce{^{16}_{8}O}, \ce{^{4}_{2}$\alpha$}.
+    // mhchem isotope notation: \ce{^{16}_{8}O}, \ce{^{4}_{2}$\alpha$}; a
+    // letter standing for the mass number is maths: \ce{^{$x$}_{90}Th}.
     let latex =
       "^{" +
-      upper +
+      (/^\d+$/.test(upper) ? upper : "$" + upper + "$") +
       "}_{" +
       lower +
       "}" +

@@ -171,24 +171,52 @@ STIX2 maths font beside serif text and its Fira maths font beside sans-serif tex
 maths styling follows source font evidence when available; the font button also
 switches maths between serif and sans serif.
 
-When a question has a complete chart or flow graph, **Paper | Native** chooses
-between the paper's picture and a drawing from its native object. In Native, a
+When a question has a table or a figure, **Paper | Native** chooses how they
+look. Paper (the default) is the printed look: figure pictures, and each table as
+its printed region drawn from the original's page by PDF.js (`page-picture.js`;
+the rebuilt table stands in if the page cannot be drawn), drawn again at a higher
+resolution when zoom or a denser screen outgrows it, so it stays sharp. Native rebuilds tables
+and draws complete charts and flow graphs from their native objects; any other
+figure, including a partial chart, keeps its picture with a muted "Not read yet"
+note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
-(`native/sheets.css`). Sheets change presentation only, never values, scale or
+(`native/sheets.css`); rebuilt tables take the sheet's ink, font, text size and
+rule weight too (`native/paper.css`). Sheets change presentation only, never values, scale or
 positions. Both choices are remembered in this browser.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a
 person's debugger corrections shown over the revision they were made against.
 Each alternative is tinted more strongly the newer it is than the reading
-shown. The Paper | Native switch, shown for a question with a native chart, sits beside it. The More (⋯) menu after them holds
-**Copy for LLM**, **Copy HTML** and the font choice. **Copy for LLM** copies the shown reading as structured data:
+shown. The Paper | Native switch, shown for a question with a table or figure, sits beside it. The More (⋯) menu after them holds
+**Copy for LLM**, **Copy HTML**, **Re-extract this paper** and **Flag a problem…**
+(writable libraries) and the font choice. **Flag a problem…** records, in the library's
+`question_flag` table, that the question looks wrong (mostly a Native graph, table or
+figure that is wrong or missing), with an optional note and the Paper | Native view
+shown. A flagged question says **Flagged** after its details and offers **Clear flag**;
+a developer lists open flags with `node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite`.
+Its positive counterpart, **Looks right in Native ✓** (writable libraries, questions with
+the Paper | Native switch), records at once in `question_check` that the question's graphs,
+tables and figures look right in Native beside Paper, against the revision shown. A checked
+question says **Checked** after its details and the item reads **Checked right · undo**,
+which withdraws the check; a check on an older revision reads **Checked on an older
+reading · check again**. These checks build a proof bank of fully read figures:
+`node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]` counts each figure
+kind as Native draws it (fully read, partial, not drawn) and its questions as checked on
+the active revision, checked on an older one, flagged or unchecked. **Re-extract this paper** says so when the paper's latest run is
+already current; otherwise it queues the paper as an explicit request in Activity
+(below), under maintenance's holds. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
 - notation in its native format;
 - tables and answer spaces;
 - figures with their labels;
 - source evidence;
 - a list of figures that exist only as pictures.
+
+**Copy HTML** copies the question's HTML markup as plain text: styles inlined,
+figures and formula SVGs embedded. It opens with the question title, paper,
+syllabus, source file and page, question ID, revision and review state. It does not put rendered rich text or an
+`innerText` fallback on the clipboard.
 
 See [native formats](../schema/native-formats.md).
 
@@ -335,6 +363,25 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+### The stored list
+
+The list a library opens with (`readBank` in `browse-questions.js`) is stored in
+the library, in `library_listing`, by `library-listing.js`. The tables it is
+derived from lie scattered through the whole file, so reading them costs
+thousands of small file reads; the stored list is one record. It is derived
+data: it is used only while its recorded reader version equals `LIST_VERSION`
+and its recorded change counter equals the file's (SQLite advances that counter
+on every committed change, whoever makes it). Otherwise the library is read in
+full, with progress, and the list is stored again in the background.
+
+- A save path ends by telling the list what it changed: `append({ documents })`,
+  or `keep()` when it changed nothing the list shows (`trackListing`). A path
+  that does neither is safe; it only makes the next open a full read.
+- Increment `LIST_VERSION` when `readBank` returns something different for the
+  same library. Every library then rebuilds its list once, on its next open.
+- Each save adds one small row; a long tail of them is folded into the list at
+  the next open.
+
 ## AI endpoints
 
 **Settings → AI endpoints** stores connections to an OpenAI-compatible server, such
@@ -426,7 +473,8 @@ current document before it is saved. The badge counts imports and requests, not
 automatic updates, and shows **!** when only failures remain.
 Saving finishes before the requested document starts. Closing the tab
 stops browser work. Explicit requests can run between import documents.
-Foreground imports take priority over automatic maintenance.
+Foreground imports take priority over automatic maintenance, which still takes
+one turn between import documents after every five imported documents.
 Replacements rejected by an older publisher can retry once after a publisher
 activation fix; other unchanged failures remain stopped.
 

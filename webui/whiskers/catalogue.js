@@ -1,9 +1,6 @@
 import { identifyDocument, resolveRoute } from "./identification.js";
-import {
-  IB_IDENTIFICATION_REVISION,
-  ibSourcePath,
-  isIbLicencePage,
-} from "./ib-identification.js";
+import { ibSourcePath, isIbLicencePage } from "./ib-identification.js";
+import { boardIdentification } from "./board-identification.js";
 
 export function checkBasename(filename) {
   if (
@@ -139,8 +136,7 @@ export async function inspectDocument(
   });
   const board = result.board ?? "Cambridge";
   // These revisions identify the port itself, never pretend Python parity.
-  result.identification_components =
-    board === "IB" ? { ib_metadata: IB_IDENTIFICATION_REVISION } : { metadata: 1 };
+  result.identification_components = { ...(boardIdentification[board] ?? { metadata: 1 }) };
   result.identification_engine = "whiskers-js";
   if (result.validation.state !== "verified") {
     result.issue =

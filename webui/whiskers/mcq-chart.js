@@ -3,7 +3,7 @@
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
 import { chartOfBlock, mixedSegments } from "./chart-axes.js";
-import { chartSeries, subpaths, white } from "./chart-series.js";
+import { chartSeries, sketchShape, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 
 // A label block holding several printed lines (a scale joined by
@@ -63,7 +63,10 @@ function torn(chart) {
 // page's images; blocks: the question's blocks (the figure's labels and siblings).
 // Precision over recall: no chart when a labelled tick has no mark to confirm
 // it, tick labels are rotated, or a two-line label cannot be read whole.
-export function mcqChart(block, number, blocks, text, lines, paths, images = []) {
+// options.symbolLabels: the board labels axes with italic symbols ("I" at the
+// axis end, symbolic ticks "I₀", "2T"; boards/ib/mcq.js), so a category read
+// from an italic symbol is such a label, not a bar's name: no chart.
+export function mcqChart(block, number, blocks, text, lines, paths, images = [], { symbolLabels = false } = {}) {
   const owned = blocks.filter((other) => other.owner === block);
   if (!owned.length) return null;
   let chart = readChart(block, number, blocks, owned, text, lines, paths, images);
@@ -73,9 +76,106 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [])
   const rotated = chart.links.some((link) => link.role === "tick_label" &&
     (link.block.lines ?? []).some((id) => Math.abs(lines[id]?.direction?.[1] ?? 0) > 0.01));
   if (rotated) return null;
+  if (symbolLabels && chart.links.some((link) => link.key.startsWith("category:") && italicSymbol(link.block, lines))) return null;
   // Pieces of a split block link to the block they came from.
   chart.links = chart.links.map((link) => ({ ...link, block: link.block.split_of ?? link.block }));
+  // A sketch's title words need not be centred on their axis, so a title
+  // line with another line of text set just above or below it that the
+  // figure does not own (claimSplitTitles did not take it back) may be part
+  // of a longer title: no chart.
+  if (chart.value.kind === "sketch" && chart.links.some(({ role, block: title }) => role === "axis_caption" &&
+    blocks.some((other) => other.kind === "text" && other !== block && other.owner !== block && other.box && stacked(title.box, other.box))))
+    return null;
   return chart;
+}
+
+// Axis title lines the MCQ layout split from their sketch graph (a longer
+// title set over two lines: "rate of" over "photosynthesis", "speed" over
+// "m / s"). A candidate is a one-line text block the figure does not own,
+// either loose (in the figure's option, or neither in one) or owned by
+// another figure whose chart leaves it unplaced; it is set line over line
+// with a title line the figure owns, or, for a title wholly left loose, ends
+// beside the figure's left edge with its middle level with the figure; it is
+// aligned (left, centre or right) with the line it continues. The figure takes
+// the lines, with their option, only when its chart is then a sketch linking
+// every one as an axis title. Precision over recall: two candidates for one
+// place, two loose groups, or any line not read as a title leave all as they were.
+export function claimSplitTitles(number, blocks, text, lines, paths, images = [], options = {}) {
+  const figures = blocks.filter((block) => ["graph", "figure"].includes(block.kind) && block.box);
+  const height = (b) => b.box[3] - b.box[1];
+  const printed = (b) => String(text.get(b) ?? "").trim();
+  const aligned = (a, b) => {
+    const h = Math.min(height(a), height(b));
+    return stacked(a.box, b.box) && [Math.abs(a.box[0] - b.box[0]), Math.abs(a.box[2] - b.box[2]),
+      Math.abs(a.box[0] + a.box[2] - b.box[0] - b.box[2]) / 2].some((d) => d <= 0.3 * h);
+  };
+  const unplaced = (owner, label) => figures.includes(owner) &&
+    Boolean(mcqChart(owner, number, blocks, text, lines, paths, images, options)?.links
+      .some((link) => link.block === label && link.role === "label"));
+  for (const figure of figures) {
+    const free = (b) => b.kind === "text" && b.owner !== figure && b.box && b.lines?.length === 1 && height(b) > 0 &&
+      printed(b) && !/[.?:]$/.test(printed(b));
+    const loose = blocks.filter((b) => free(b) && !b.owner && (b.choice ?? null) === (figure.choice ?? null));
+    const owned = blocks.filter((b) => b.kind === "text" && b.owner === figure && b.box && height(b) > 0);
+    const beside = loose.filter((b) => figure.box[0] - 2 * height(b) <= b.box[2] && b.box[2] <= figure.box[0] + 0.5 * height(b) &&
+      figure.box[1] <= (b.box[1] + b.box[3]) / 2 && (b.box[1] + b.box[3]) / 2 <= figure.box[3]);
+    const lent = blocks.filter((b) => free(b) && b.owner && b.owner !== figure &&
+      owned.some((line) => aligned(line, b)) && unplaced(b.owner, b));
+    const pool = [...loose, ...lent];
+    // Grow from the owned title lines, then each taken line in turn.
+    const taken = [], queue = [...owned];
+    let doubtful = false;
+    while (queue.length && !doubtful) {
+      const line = queue.shift();
+      for (const side of [-1, 1]) {
+        const next = pool.filter((b) => !taken.includes(b) && aligned(line, b) && Math.sign(b.box[1] - line.box[1]) === side);
+        if (next.length > 1) doubtful = true;
+        else if (next.length) taken.push(next[0]), queue.push(next[0]);
+      }
+    }
+    // A title left wholly loose: one stacked group beside the figure.
+    if (!taken.length && beside.length) {
+      const group = [beside[0]];
+      for (let grown = true; grown;) {
+        grown = false;
+        for (const b of beside) if (!group.includes(b) && group.some((line) => aligned(line, b))) group.push(b), grown = true;
+      }
+      if (group.length === beside.length) taken.push(...group);
+    }
+    if (doubtful || !taken.length) continue;
+    const before = taken.map((b) => [b, b.owner]);
+    for (const b of taken) b.owner = figure;
+    const chart = mcqChart(figure, number, blocks, text, lines, paths, images, options);
+    if (chart?.value.kind === "sketch" && taken.every((b) => chart.links.some((link) => link.block === b && link.role === "axis_caption")))
+      for (const b of taken) {
+        if (figure.choice) b.choice = figure.choice;
+        else delete b.choice;
+      }
+    else for (const [b, owner] of before) {
+      if (owner) b.owner = owner;
+      else delete b.owner;
+    }
+  }
+}
+
+// A label printed as a quantity symbol: one letter, set in italic (flagged or
+// named so), with nothing after it but sub- or superscript characters or a
+// smaller script span ("I₀").
+function italicSymbol(label, lines) {
+  const spans = (label.lines ?? []).flatMap((id) => lines[id]?.spans ?? [])
+    .filter((span) => String(span.decoded_text ?? span.text ?? "").trim());
+  if (!spans.length) return false;
+  const [lead, ...rest] = spans, letter = String(lead.decoded_text ?? lead.text).trim();
+  const italic = (lead.flags & 2) || /italic|oblique/i.test(lead.font ?? "");
+  return Boolean(italic) && /^\p{L}[₀-₉ₐ-ₜ⁰-⁹]*$/u.test(letter) &&
+    rest.every((span) => span.size < 0.85 * lead.size && /^[\p{L}\p{N}]{1,2}$/u.test(String(span.decoded_text ?? span.text).trim()));
+}
+
+// Two text boxes set line over line: overlapping across, the gap between
+// them under half the first's height.
+function stacked([x0, y0, x1, y1], [a0, b0, a1, b1]) {
+  const gap = Math.max(b0 - y1, y0 - b1);
+  return Math.min(x1, a1) > Math.max(x0, a0) && gap >= -0.5 * (y1 - y0) && gap <= 0.5 * (y1 - y0);
 }
 
 function readChart(block, number, blocks, owned, text, lines, paths, images, whole) {
@@ -90,7 +190,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   // one path) is read by its pieces.
   const local = paths.flatMap((path) => path.bbox && path.paint === "stroke" && !within(path.bbox) && overlaps(path.bbox, block.box)
     ? apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls }))) : [path]);
-  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true });
+  const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true, sketch: true });
   if (!found || found.unsnapped) return null;
   const { residue, unsnapped, ...axes } = found;
   // A printed scale (a ruler, a meter) is kept as its scale; what stands on it
@@ -101,17 +201,71 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   for (const s of residue) shared.set(s.paint, [...(shared.get(s.paint) ?? []), s]);
   const ink = local.flatMap((path) => !shared.has(path.seqno) ? [path]
     : local.find((other) => other.seqno === path.seqno) === path ? apart(path, shared.get(path.seqno)) : []);
-  const read = chartSeries({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
+  const sketch = axes.value.kind === "sketch";
+  const read = (sketch ? sketchSeries : chartSeries)({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
     new Set(), images, blocks.filter((other) => other !== block));
   // Pieces of one shared path list its seqno once.
   const chart = read ? { ...read, paints: axes.paints, series_paints: Object.fromEntries(Object.entries(read.series_paints)
     .map(([key, seqnos]) => [key, [...new Set(seqnos)]])) } : axes;
   // Never complete while ink reaching into the plot from outside the figure
-  // was not read.
+  // was not read: recorded as `outside_ink`, as on MCQ flow graphs.
   const stray = local.some((path) => path.bbox && path.paint !== "endPath" && !within(path.bbox) &&
     overlaps(path.bbox, chart.value.layout.plot) && !(path.paint !== "stroke" && white(path)));
-  if (stray) chart.completeness = "partial";
-  return chart;
+  if (!stray) return chart;
+  const reasons = [...new Set([...(chart.value.unrepresented?.[0]?.reasons ?? []), "outside_ink"])];
+  return { ...chart, completeness: "partial", value: { ...chart.value, unrepresented: [{ key: "series", reasons }] } };
+}
+
+// The series of a sketch graph (kind "sketch": unscaled axes), read by
+// chartSeries through axes running from 0 at the origin to 1 at each drawn
+// axis line's far end, so its points are fractions of the axes
+// (`coordinates: "axis_fraction"`). A line or curve whose geometry says its
+// shape plainly, and that meets no other end to end, also gets `shape` in
+// words (sketchShape). Complete when every plotted line was read: nothing
+// unrepresented, no label left unplaced, and only lines and curves in axis
+// fractions (what Native's drawableChart draws without a warning).
+function sketchSeries(chart, ...rest) {
+  const { layout } = chart.value, [xLine, yLine] = [layout.axes["axis:x"].line, layout.axes["axis:y"].line];
+  const origin = [yLine[0][0], xLine[0][1]], far = [Math.max(xLine[0][0], xLine[1][0]), Math.min(yLine[0][1], yLine[1][1])];
+  const lengths = [far[0] - origin[0], origin[1] - far[1]];
+  if (!(lengths[0] > 0 && lengths[1] > 0)) return null;
+  const unit = (orientation) => ({ key: "axis:" + orientation, orientation, scale: "linear", minor: 0.01,
+    ticks: [{ key: "tick:" + orientation + ":0", label: "0", value: 0 }, { key: "tick:" + orientation + ":1", label: "1", value: 1 }] });
+  const read = chartSeries({ ...chart, value: { ...chart.value, axes: [unit("x"), unit("y")], layout: { ...layout, axes: {
+    "axis:x": { ...layout.axes["axis:x"], ticks: [origin[0], far[0]] },
+    "axis:y": { ...layout.axes["axis:y"], ticks: [origin[1], far[1]] },
+  } } } }, ...rest);
+  if (!read) return null;
+  // An upright line (an arrow marking a height, "Ea") is not a plotted
+  // function. Lines that meet end to end are one drawing read in pieces (a
+  // wave). Precision over recall: only a line whose shape is confirmed keeps
+  // its points; the rest are left unread, so no doubtful value is stored.
+  const drawn = (read.value.series ?? []).filter((entry) => ["line", "curve"].includes(entry.kind));
+  const upright = (entry) => Math.max(...entry.points.map(([x]) => x)) - Math.min(...entry.points.map(([x]) => x)) < 1.5 / lengths[0];
+  const ends = (entry) => [entry.points[0], entry.points.at(-1)].map(([x, y]) => [x * lengths[0], y * lengths[1]]);
+  const joined = (entry) => drawn.some((other) => other !== entry &&
+    ends(entry).some((p) => ends(other).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1.5)));
+  const shapes = new Map(drawn.filter((entry) => !upright(entry) && !joined(entry))
+    .map((entry) => [entry, sketchShape(entry.points, lengths, entry.kind === "line")]).filter(([, shape]) => shape));
+  const unread = new Set((read.value.series ?? []).filter((entry) => !shapes.has(entry)));
+  if (unread.size) {
+    const kept = read.value.series.filter((entry) => !unread.has(entry)), gone = new Set([...unread].map((entry) => entry.key));
+    const reasons = [...new Set([...(read.value.unrepresented?.[0]?.reasons ?? []), "unread_marks"])];
+    read.series_regions = read.series_regions.filter((_, i) => !unread.has(read.value.series[i]));
+    read.series_paints = Object.fromEntries(Object.entries(read.series_paints).filter(([key]) => !gone.has(key)));
+    const { series: _, ...rest } = read.value.layout;
+    const layoutSeries = Object.fromEntries(Object.entries(read.value.layout.series ?? {}).filter(([key]) => !gone.has(key)));
+    read.value = { ...read.value, ...(kept.length ? { series: kept } : {}), unrepresented: [{ key: "series", reasons }],
+      layout: { ...rest, ...(kept.length ? { series: layoutSeries } : {}) } };
+    if (!kept.length) delete read.value.series;
+    read.links = read.links.map((link) => (link.role === "series_label" && gone.has(link.key) ? { ...link, role: "label", key: "" } : link));
+  }
+  const series = read.value.series?.map((entry) => ({ ...entry, coordinates: "axis_fraction", shape: shapes.get(entry) }));
+  const complete = !read.value.unrepresented?.length && Boolean(series?.length) &&
+    !read.links.some((link) => link.role === "label") &&
+    series.every((entry) => ["line", "curve"].includes(entry.kind) && entry.points.length > 1);
+  return { ...read, completeness: complete ? "complete" : "partial",
+    value: { ...read.value, axes: chart.value.axes, ...(series ? { series } : {}), layout: { ...read.value.layout, axes: layout.axes } } };
 }
 
 // The flow graph (flowchart, food chain or web, cycle) of an MCQ figure that

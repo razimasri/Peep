@@ -14,6 +14,9 @@ export const partMargin = 112;
 // bracketed number ending short of it is figure text, such as array indices
 // "[23] [24]" (Computer science P1 HL M25).
 export const markEdge = 550;
+// "(a) and (b)." opening a line continues a sentence (Computer science P1 SL
+// M21 13(d)); it does not return to part (a).
+export const joinedReferences = true;
 // Some papers centre the A4 text block on a larger page (Mathematics AA SL P2
 // N21: 637 pt wide, numbers at 63.5 pt); its edges move by half the difference.
 export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
@@ -67,6 +70,30 @@ export function questionMaximum(lines, shift = 0) {
   });
 }
 
+// Essay papers print one mark for every question instead of a mark per part:
+// "Each question is worth [15 marks]." on the cover (History P2 M25), or "Each
+// question in this section is worth [25 marks]." under a section heading
+// (Philosophy P1 M25, wrapped over two lines), or "Each question is allocated
+// [1 mark] unless otherwise stated." (Language B listening M25). Returns [{ y, marks }].
+export function markStatements(lines) {
+  const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  const statements = [];
+  all.forEach((line, index) => {
+    const text = [all[index - 1], line].filter(Boolean).map((item) => clean(item.text)).join(" ");
+    const match = /\bEach\s+question\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text);
+    if (match && /\[\d+\s*marks?\]/i.test(clean(line.text))) statements.push({ y: line.bbox[1], marks: Number(match[1]) });
+  });
+  // A paper of which the candidate answers one question gives each question the
+  // paper's maximum: "Answer one question." (English A P2), "Complete one task."
+  // (English B P1), "Write a guided analysis of text 1 or text 2." (English A SL P1).
+  // Only a line that opens so: "Section B: answer one question." (sciences) is not one.
+  const choice = all.some((line) => /^(?:Answer\s+one\s+question\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.)/.test(clean(line.text)));
+  const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text))])
+    .find(([, match]) => match);
+  if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) });
+  return statements.sort((a, b) => a.y - b.y);
+}
+
 const rewrite = (line, text) => ({
   ...line,
   text,
@@ -95,6 +122,9 @@ export function pageLines(lines, shift = 0) {
     if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
     if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
+    // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
+    const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
+    if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];
     return [[key, trimControls(line)]];
   });
   const body = kept.filter(([, line]) => line.bbox[1] >= 48 && line.bbox[1] < 788 && clean(line.text));

@@ -1,7 +1,8 @@
 ﻿import { bankFiles } from "./bank-files.js";
+import { mergeBank } from "./browse-questions.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { LibraryClient } from "./library-client.js";
-import { checkSidecars, removeStaleSwaps } from "./library-storage.js";
+import { checkSidecars, publishListing, removeStaleSwaps } from "./library-storage.js";
 import { digest } from "./ui.js";
 import { newestFirst, readPriority, underPath } from "./intake-order.js";
 
@@ -64,7 +65,8 @@ function chooseDatabase(entries) {
     : "This folder does not contain a Peep library. Choose an existing library, or create a library in an empty folder.");
 }
 
-async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries) }) {
+// progress: told { label, value, max } while the library is read in full.
+async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress }) {
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -106,7 +108,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   });
   try {
     let first;
-    const contents = await settled(async () => library.ask("open", { file: first = dbHandle ? await dbHandle.getFile() : file }));
+    const contents = await settled(async () => library.ask("open", { file: first = dbHandle ? await dbHandle.getFile() : file }, progress));
     await library.ask("accept");
     await follow(first);
     let id;
@@ -123,33 +125,27 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // published: the file a publisher has just saved and checked.
       // scope: { documents } when only those documents changed; their papers'
       // rows are read again and merged into the current view.
-      async reload(visibleQuestion, published, scope) {
+      // progress: as for prepareBank, for a reload that reads the library in full.
+      async reload(visibleQuestion, published, scope, progress) {
         if (!dbHandle) return;
         const requested = ++generation;
         await checkSidecars(dbDirectory, filename);
         let opened;
-        let contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile(), scope }));
+        let contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile(), scope }, progress));
         if (requested !== generation || closed) return;
         // Sample after the slow read so intervening navigation wins.
         const pin = visibleQuestion?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
         await library.ask("accept", { pin: pin && { key: pin.key, revision: pin.revision } });
         await follow(opened);
-        if (contents.scope) {
-          const documents = new Set(contents.scope.documents), papers = new Set(contents.scope.papers);
-          const order = key => Number(key.slice(6));
-          contents = {
-            documents: this.documents.filter(({ id }) => !documents.has(id)).concat(contents.documents),
-            questions: this.questions.filter(({ paper }) => !papers.has(paper)).concat(contents.questions)
-              .sort((a, b) => order(a.key) - order(b.key)),
-            identities: new Set([...this.identities, ...contents.identities]),
-          };
-        }
+        if (contents.scope) contents = mergeBank(this, contents);
         Object.assign(this, contents);
         return true;
       },
       // A save that changed nothing on view.
       rebase: async file => { await library.ask("rebase", { file }); await follow(file); },
+      // The pages that store this library's list (library-listing.js), or null.
+      prepareListing: (file, schema) => library.ask("saveListing", { file, schema }),
       ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
       assessVersions: async () => (await settled(() => library.ask("plan", {}))).candidates,
       plan(file, options) {
@@ -167,7 +163,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareSource: (file, schema, source) => library.ask("catalogueSource", { file, schema, source }),
       prepareSchemeExtraction: (file, schema, request) => library.ask("extractScheme", { file, schema, ...request }),
       prepareSyllabus: (file, schema, request) => library.ask("importSyllabus", { file, schema, ...request }),
+      prepareQuestionFlag: (file, schema, flag) => library.ask("flagQuestion", { file, schema, flag }),
+      prepareQuestionCheck: (file, schema, check) => library.ask("checkQuestion", { file, schema, check }),
       glyphAssignments: () => view("glyphAssignments", {}),
+      questionFlags: (question) => view("questionFlags", { question }),
+      questionChecks: (question) => view("questionChecks", { question }),
       interpretations: (revision) => view("interpretations", { revision }),
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
@@ -360,7 +360,14 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     } finally {
       busy = false;
       controls.forEach((control) => { control.disabled = false; });
+      $("folder-progress").hidden = true;
     }
+  }
+
+  // A library without a current stored list is read in full, and says how far it is.
+  function reading({ label, value, max }) {
+    report(`Reading the library: ${label} (step ${value + 1} of ${max})…`);
+    Object.assign($("folder-progress"), { max, value, hidden: false });
   }
 
   function resume() {
@@ -376,6 +383,11 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       recent = bank.handle;
       void settings("last-bank", recent).catch(() => {});
     }
+    // A library opened without a current stored list, or with a long tail of
+    // additions to it, has the list stored now: requested before maintenance and
+    // imports queue for the library, so that they build on the file this saves.
+    if (!bank.listing?.stored || bank.listing.deltas > 30)
+      void publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message));
     changed(bank, false);
     previous?.close();
     resume();
@@ -394,7 +406,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       for await (const entry of folderFiles(handle)) entries.push(entry);
       file = chooseDatabase(entries);
     }
-    show(await prepareBank({ name: handle.name, handle, entries, file }));
+    show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading }));
   }
 
   function showOpenOptions() {
@@ -459,7 +471,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     const name = files[0].webkitRelativePath.split("/")[0];
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
     void run("Reading library folder…", async () => {
-      show(await prepareBank({ name, entries }));
+      show(await prepareBank({ name, entries, progress: reading }));
       notify("This folder is open for browsing. To import, open it with direct folder access in a supported browser.");
     });
   };

@@ -83,7 +83,7 @@ function definitions(db) {
 
 // Only tables that hold none of an older bank's data: they are created empty.
 const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "native_object_source", "native_link", "content_intent",
-  "document_import_batch", "document_import_source", "syllabus_node_projection"];
+  "document_import_batch", "document_import_source", "syllabus_node_projection", "library_listing", "question_flag", "question_check"];
 export function addMissingTables(db, reference) {
   for (const name of ADDED_TABLES) {
     if (rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length) continue;
@@ -524,6 +524,9 @@ async function prepareCandidate(
   const mark = (step) => { const now = performance.now(); steps.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
   try {
     db.run("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF");
+    // The host's stored list of the library, told at the end what this save
+    // changed; taken before the first write, while the list can still be checked.
+    const listing = adapters.listing?.(db);
     requireSchema(db, SQL, schema);
     mark("schema check");
     const existingSource = rows(db, "SELECT relative_path FROM local_file WHERE sha256=?", [hash])[0];
@@ -566,6 +569,8 @@ async function prepareCandidate(
     }
     if (activation) checkRevision(db, before, run, snapshot.status, source, true, activation.reviewed);
     mark("check after activation");
+    if (Number.isSafeInteger(appended.documentId)) listing?.append({ documents: [appended.documentId] });
+    mark("library list");
     const saved = image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() };
     mark("changed pages");
     console.log(`Peep re-extract ${filename}: ${steps.join(", ")}`);

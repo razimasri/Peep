@@ -3,6 +3,7 @@
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
 import { componentSnapshot, verifiedPipeline, versions } from "./versions.js";
+import { shippedReading } from "./glyph-identity.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 
 // Publisher behaviour, separate from component provenance. Changing this
@@ -30,10 +31,13 @@ export function glyphAssignments(db) {
     : {};
 }
 
-// Assignment keys a run looked up whose assignment has since changed.
-function changedGlyphInputs(config, assignments) {
+// The reading identify would apply now: library assignment, else shipped entry.
+export const effectiveReading = (key, assignments) => assignments[key] ?? shippedReading(key) ?? null;
+
+// Keys a run looked up whose effective reading has since changed.
+export function changedGlyphInputs(config, assignments) {
   return Object.entries(config.glyph_inputs ?? {})
-    .filter(([key, text]) => (assignments[key] ?? null) !== text).map(([key]) => key);
+    .filter(([key, text]) => effectiveReading(key, assignments) !== text).map(([key]) => key);
 }
 
 // A reverted update means the current engine got something wrong, so automatic
@@ -63,15 +67,13 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
     const manual = requested.includes(doc.id);
     if (!run && !manual) continue;
     const config = run ? JSON.parse(run.configuration_json || "{}") : {};
-    // IB runs are not maintained yet (schema/ib-groundwork.md, stage 7).
-    if (config.resolved_path?.startsWith("ib/") && !manual) continue;
     const glyphChanges = changedGlyphInputs(config, assignments);
     const current = run?.state === "succeeded" && verifiedPipeline(run, evidence) && !glyphChanges.length;
     if (current && !manual) continue;
     const options = Object.fromEntries(["router_path", "edition", "component"].filter(k => k in config).map(k => [k, config[k]]));
     const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run?.id ?? null,
       engine.engine, engine.engine_revision, engine.components, evidence, options,
-      ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
+      ...(glyphChanges.length ? [glyphChanges.map(key => [key, effectiveReading(key, assignments)])] : [])]);
     const job = jobs.get(doc.id);
     let failure = "";
     if (job?.signature === signature && job.state === "failed") failure = job.message || "Failed.";
@@ -107,26 +109,37 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
   return [...candidates.sort(order), ...staleSchemes(db, { jobs, attempts, requested, evidence, assignments }).sort(order)];
 }
 
+// An IB scheme is read by one of several readers (answer key, tables,
+// Mathematics, text), each its own pipeline; a run is matched to its reader by
+// the components it records. null: no current reader uses that set.
+const IB_SCHEME_PIPELINES = ["ib_scheme", "ib_markscheme", "ib_maths_markscheme", "ib_text_markscheme"];
+function ibSchemeSnapshot(stored) {
+  const names = JSON.stringify(Object.keys(stored).sort());
+  const pipeline = IB_SCHEME_PIPELINES.find(name => JSON.stringify(Object.keys(componentSnapshot(name)).sort()) === names);
+  return pipeline ? componentSnapshot(pipeline) : null;
+}
+
 // Mark schemes whose latest Whiskers reading predates the current scheme
 // pipeline, evidence provider or glyph assignments. Only this importer's own
 // readings are renewed, and never once a person has reviewed one of its links
 // or aligned it (saveSchemeEntries would refuse).
 function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) {
-  const engine = versions(), snapshot = JSON.stringify(componentSnapshot("scheme"));
+  const engine = versions();
   const schemes = [];
   for (const doc of rows(db, `SELECT d.id,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
       WHERE d.kind='mark_scheme' AND f.media_type='application/pdf' ORDER BY d.id`)) {
     const [run] = rows(db, "SELECT * FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [doc.id]);
     if (!run || run.importer_name !== SCHEME_IMPORTER) continue;
-    // Only Cambridge scheme readings; other boards' are not maintained yet.
-    const route = JSON.parse(run.configuration_json || "{}").resolved_path ?? "cambridge/scheme";
-    if (route !== "cambridge/scheme") continue;
-    const manual = requested.includes(doc.id);
     const config = JSON.parse(run.configuration_json || "{}");
+    const route = config.resolved_path ?? "cambridge/scheme";
+    if (route !== "cambridge/scheme" && route !== "ib/scheme") continue;
+    const manual = requested.includes(doc.id);
     const glyphChanges = changedGlyphInputs(config, assignments);
     const stored = JSON.parse(run.components_json || "{}");
-    if (!manual && run.components_json === snapshot && config.evidence_provider === evidence && !glyphChanges.length) continue;
+    const reader = route === "cambridge/scheme" ? componentSnapshot("scheme") : ibSchemeSnapshot(stored);
+    const current = reader ? JSON.stringify(reader) : null;
+    if (!manual && run.components_json === current && config.evidence_provider === evidence && !glyphChanges.length) continue;
     // Newer engine code than this planner (see scan) is not out of date.
     if (!manual && Object.entries(stored).some(([name, value]) => value?.version > (engine.components[name] ?? 0))) continue;
     const reviewed = rows(db, `SELECT 1 FROM mark_scheme ms WHERE ms.extraction_run_id=? AND (
@@ -135,7 +148,7 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
           WHERE m.scheme_id=ms.id AND pm.review_state<>'proposed')) LIMIT 1`, [run.id]).length;
     if (reviewed) continue;
     const signature = JSON.stringify([ACTIVATION_REVISION, doc.sha256, run.id, engine.engine,
-      componentSnapshot("scheme"), evidence,
+      reader ?? Object.keys(stored), evidence,
       ...(glyphChanges.length ? [glyphChanges.map(key => [key, assignments[key] ?? null])] : [])]);
     const job = jobs.get(doc.id), begun = attempts[doc.id];
     let failure = job?.signature === signature && job.state === "failed" ? job.message || "Failed." : "";
@@ -143,7 +156,7 @@ function staleSchemes(db, { jobs, attempts, requested, evidence, assignments }) 
         (begun?.signature === signature && begun.count >= 2))
       failure = "Interrupted twice; automatic retries stopped.";
     if (manual) failure = "";
-    const components = Object.keys(componentSnapshot("scheme"))
+    const components = Object.keys(reader ?? stored)
       .filter(name => stored[name]?.version !== engine.components[name]);
     if (glyphChanges.length && !components.includes("glyphs")) components.push("glyphs");
     const year = rows(db, `SELECT max(exam_year) AS y FROM paper WHERE id IN

@@ -2,7 +2,7 @@
 import { createFilterBar } from "./question-filter-bar.js";
 import { filterById, filterDomains, matcher, validFilters } from "./question-filters.js";
 import { busy } from "./busy.js";
-import { button, element, paperLabel, typeSlot } from "./ui.js";
+import { boardBadge, button, element, paperLabel, typeSlot } from "./ui.js";
 import { virtualList } from "./virtual-list.js";
 
 const $ = (id) => document.getElementById(id);
@@ -231,9 +231,11 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     const source = element("span", reference, "result-reference");
     source.title = reference;
     const snippet = question.snippet || "Preview text unavailable";
+    const board = question.entries[0]?.paper?.[0];
+    const badge = board ? [boardBadge(board)] : [];
     if (compact) {
       // One line: the excerpt gives way first, then the paper reference.
-      row.append(typeSlot(question.assessment), element("strong", "Q" + question.label), source);
+      row.append(typeSlot(question.assessment), element("strong", "Q" + question.label), ...badge, source);
       if (question.marks != null) {
         const marks = element("span", String(question.marks), "result-marks");
         marks.append(element("span", marksLabel(question.marks), "visually-hidden"));
@@ -242,7 +244,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       row.append(element("span", snippet, "result-snippet"));
     } else {
       const heading = element("div", "", "result-heading");
-      heading.append(typeSlot(question.assessment), element("strong", "Question " + question.label), source);
+      heading.append(typeSlot(question.assessment), element("strong", "Question " + question.label), ...badge, source);
       if (question.marks != null) heading.append(element("span", question.marks + marksLabel(question.marks), "result-marks"));
       row.append(heading, element("p", snippet, "result-snippet"));
     }

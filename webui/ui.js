@@ -42,6 +42,16 @@ export function element(tag, text = "", className = "") {
   return node;
 }
 
+// An exam board as a plain text badge in Peep's own style. Board logos are
+// trademarks and are never used; the name alone identifies the source.
+const boardBadgeText = { IB: "IB", Cambridge: "Cambridge" };
+export function boardBadge(board) {
+  const badge = element("span", boardBadgeText[board] ?? board, "board-badge");
+  badge.dataset.board = board;
+  badge.title = board === "IB" ? "International Baccalaureate" : board === "Cambridge" ? "Cambridge International" : board;
+  return badge;
+}
+
 export function button(label, action) {
   const node = element("button", label);
   node.type = "button";

@@ -14,13 +14,33 @@ export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16,
 // Drawn content read on first use (readContentFacts), as bits per revision.
 export const CONTENT = { table: 1, response: 2 };
 
+// Increment when readBank returns something different for the same library:
+// libraries store its result (library-listing.js) and reuse it only at this number.
+export const LIST_VERSION = 1;
+
+// A scoped read (readBank with a scope) laid over a full view.
+export function mergeBank(view, scoped) {
+  const documents = new Set(scoped.scope.documents), papers = new Set(scoped.scope.papers);
+  const order = key => Number(key.slice(6));
+  return {
+    documents: view.documents.filter(({ id }) => !documents.has(id)).concat(scoped.documents),
+    questions: view.questions.filter(({ paper }) => !papers.has(paper)).concat(scoped.questions)
+      .sort((a, b) => order(a.key) - order(b.key)),
+    identities: new Set([...view.identities, ...scoped.identities]),
+  };
+}
+
 // scope: { documents: [id…] } reads only those documents, the papers they
 // belong to, those papers' other documents and questions. The page merges the
 // result into its full view after a publish that changed only these.
-export function readBank(database, scope) {
+// report: told { label, value, max } as each step of a full read starts.
+export function readBank(database, scope, report) {
   const timings = [];
   let last = performance.now();
   const mark = step => { const now = performance.now(); timings.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
+  let reported = 0;
+  const starting = label => { if (!scope) report?.({ label, value: reported++, max: 5 }); };
+  starting("documents");
   let docs, papers, labelled;
   if (scope) {
     const linked = (column, other, list) => rows(database,
@@ -106,6 +126,7 @@ export function readBank(database, scope) {
         identification: JSON.parse(identification) });
     }
   }
+  starting("extraction records");
   const runColumns = new Set(rows(database, 'PRAGMA table_info(extraction_run)').map(row => row[1]));
   // Only the latest run per document is shown in full; skipping older runs'
   // diagnostics avoids reading every run's JSON when the library opens.
@@ -130,6 +151,7 @@ export function readBank(database, scope) {
   }
 
   mark("documents and runs");
+  starting("questions");
   // An LLM reading: a current revision from an AI derivation run, as the
   // Peep / LLM / Human switch offers it (library-worker.js interpretations).
   const llm = tables.has("derivation_run") ? `EXISTS (SELECT 1 FROM question_revision c
@@ -156,6 +178,7 @@ export function readBank(database, scope) {
     }];
   }));
   mark("questions and readings");
+  starting("question text");
   const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
   // Read only the shown revisions, not every revision ever saved.
   const shown = JSON.stringify([...activeRevisions].filter(id => id != null));
@@ -182,6 +205,7 @@ export function readBank(database, scope) {
       (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) });
   }
   mark("text and content");
+  starting("parts and marks");
   const parts = new Map();
   const roots = new Map();
   // Lettered options are recorded only for multiple-choice questions.

@@ -4,31 +4,35 @@ export const components = Object.freeze({
   metadata: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
+  // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
+  // (the filled "→" of 0654_m25_qp_22) needs no bump.
   glyphs: { version: 13, dependencies: [] },
-  page_text: { version: 8, dependencies: ["glyphs"] },
-  mcq_layout: { version: 20, dependencies: ["page_text", "classification"] },
+  page_text: { version: 9, dependencies: ["glyphs"] },
+  mcq_layout: { version: 23, dependencies: ["page_text", "classification"] },
   written_layout: { version: 16, dependencies: ["page_text", "classification"] },
-  mcq_notation: { version: 20, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 15, dependencies: ["written_layout", "glyphs"] },
+  mcq_notation: { version: 22, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 16, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
-  // furniture around the shared MCQ choice and block layout.
-  ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
+  // furniture around the shared MCQ choice and block layout. 2: options
+  // followed by a control glyph, letters that lead their options, italic
+  // axis symbols that are never chart categories.
+  ib_mcq_layout: { version: 2, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
   ib_markscheme_layout: { version: 4, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 5, dependencies: ["page_text"] },
+  ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Computer science and ESS markschemes: the same reader, marks printed per part.
-  ib_text_markscheme_layout: { version: 1, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  ib_text_markscheme_layout: { version: 4, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 6, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 11, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -45,7 +49,14 @@ export const components = Object.freeze({
   // v5: flow graphs (flowcharts, food chains and webs, cycles) of MCQ figures
   // that are not charts, read by flow-graph.js, so changes there bump mcq_chart
   // too; partial when ink reaches into the figure from outside it.
-  mcq_chart: { version: 6, dependencies: ["mcq_layout"] },
+  // v6: a diamond is a decision only when its text is a question (D9).
+  // v7: sketch graphs (kind "sketch"): unscaled axes with titles and at most
+  // "0" at the origin; series in axis fractions, kept only where the shape is confirmed.
+  // v8: sketches take back axis title lines the layout split from them; a
+  // sketch whose lines were all read is complete; ink from outside the figure
+  // is recorded (`outside_ink`).
+  // v9: chart_series 6 (error bars, filled-and-outlined dots) through chartSeries.
+  mcq_chart: { version: 9, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -57,7 +68,9 @@ export const components = Object.freeze({
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
-  chart_series: { version: 5, dependencies: ["written_chart"] },
+  // v6: capped vertical error bars on plotted points (`errors`); a dot filled
+  // and outlined as two paths is one dot.
+  chart_series: { version: 6, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

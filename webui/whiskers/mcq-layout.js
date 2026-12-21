@@ -20,6 +20,7 @@ import {
   choiceConnectors,
   intersection,
   lettersBeneath,
+  optionStrokeBoxes,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
 const normalize = (line) =>
@@ -27,6 +28,12 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// A line's inked extent. MuPDF can end a raised letter's line with a blank
+// span on the row baseline, stretching its box down past a fraction bar.
+function inked(line) {
+  const ink = line.spans.filter((span) => span.text.trim());
+  return line.content_box ?? (ink.length ? union(ink.map((span) => span.bbox)) : line.bbox);
+}
 // Small raised or lowered spans of a line. MuPDF ends a line after a
 // superscript; subscripted (chemical) rows are left to the reaction rules.
 function scripts(line) {
@@ -125,6 +132,11 @@ export function questionLayout(
   const lines = uniqueChoiceLines(source),
     printed = choiceMarkers(lines),
     regular = regularChoices(printed);
+  // Letters a board marks as leading their options (`leads`, set by its
+  // optionLines: boards/ib/mcq.js) stand at the left of what they name, so
+  // slots and choice ownership follow the letter on the left.
+  const lettersLead = Object.keys(printed).length > 0 &&
+    Object.values(printed).every(([number]) => lines[number]?.leads === true);
   // Letters printed beneath what they name: geometry reads them as if each
   // stood above its content (R3), unless they label one drawing (R2). The
   // stored marker blocks and the question's choices keep the printed boxes.
@@ -175,7 +187,7 @@ export function questionLayout(
       for (const id of block.lines) assigned.add(id);
     available = available.filter((drawing) => !tableDrawing(box, drawing));
   }
-  const legend = swatchKeys(lines, available, assigned);
+  const legend = swatchKeys(lines, available, assigned, markerLines);
   available = available.filter(
     (drawing) => !legend.some((key) => key.paths.includes(drawing)),
   );
@@ -192,20 +204,30 @@ export function questionLayout(
   const fractionBars = available.filter((drawing) => {
     const [x0, y0, x1, y1] = drawing.bbox;
     if (y1 - y0 > 1.2 || x1 - x0 < 2) return false;
-    const over = (line) => {
-      const box = line.content_box ?? line.bbox, middle = (box[0] + box[2]) / 2;
+    const over = (box) => {
+      const middle = (box[0] + box[2]) / 2;
       return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
     };
-    const gap = (line) => (line.bbox[3] - line.bbox[1]) * 0.6;
-    return Object.values(lines).some((line) => over(line) && line.bbox[3] <= y0 + 1 && y0 - line.bbox[3] <= gap(line)) &&
-      Object.values(lines).some((line) => over(line) && line.bbox[1] >= y1 - 1 && line.bbox[1] - y1 <= gap(line));
+    const gap = (box) => (box[3] - box[1]) * 0.6;
+    const boxes = Object.values(lines).map(inked);
+    return boxes.some((box) => over(box) && box[3] <= y0 + 1 && y0 - box[3] <= gap(box)) &&
+      boxes.some((box) => over(box) && box[1] >= y1 - 1 && box[1] - y1 <= gap(box));
   });
   available = available.filter((drawing) => !fractionBars.includes(drawing));
-  const figures = graphicBlocks(bounds, available, images, markers, regular);
+  // The bar a part (by inked extent) sits on or hangs from, within 0.6 of
+  // its height (the gap a printed fraction leaves either side of its bar).
+  const fractionBar = (box) => {
+    const height = box[3] - box[1], middle = (box[0] + box[2]) / 2;
+    return fractionBars.find((bar) =>
+      bar.bbox[0] - 1 <= middle && middle <= bar.bbox[2] + 1 &&
+      ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
+        (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
+  };
+  const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
   const diagramPieces = new Map();
   for (const diagram of diagrams) {
-    if (regular) diagram.choice = choiceFor(diagram.box, markers);
+    if (regular) diagram.choice = choiceFor(diagram.box, markers, lettersLead);
     for (const number of diagram.pieces) diagramPieces.set(number, diagram);
     delete diagram.paths;
     delete diagram.pieces;
@@ -218,7 +240,7 @@ export function questionLayout(
   for (const key of legend) delete key.paths;
   for (const symbol of symbols) {
     delete symbol.paths;
-    if (regular) symbol.choice = choiceFor(symbol.box, markers);
+    if (regular) symbol.choice = choiceFor(symbol.box, markers, lettersLead);
   }
   const tableRules = drawings
     .filter(
@@ -234,8 +256,8 @@ export function questionLayout(
   layout.push(...figures, ...symbols, ...legend, ...legend.flatMap((key) => key.labels));
   for (const key of legend) delete key.labels;
   if (regular)
-    layout.push(...choiceCaptions(figures, lines, markers, assigned));
-  layout.push(...keyLegends(lines, assigned, layout));
+    layout.push(...choiceCaptions(figures, lines, markers, assigned, lettersLead));
+  layout.push(...keyLegends(lines, assigned, layout, markerLines));
   let previousStem = null;
   const rowPieces = [];
   const contentBottom = Math.max(
@@ -254,15 +276,22 @@ export function questionLayout(
     if (assigned.has(number) || charges.has(number)) continue;
     let box = line.content_box ?? line.bbox,
       key = markerLines.get(number) ?? null;
+    // A fraction's part is placed by its ink.
+    if (fractionBar(inked(line))) box = inked(line);
     const text = normalize(line),
       height = box[3] - box[1];
     // A line in the question-number margin below every figure and choice
-    // ("Space for working") belongs to no choice and labels no figure.
+    // ("Space for working") belongs to no choice and labels no figure. A line
+    // under a figure's span (give or take a line height) and within two line
+    // heights of its bottom is that figure's label, however far left it starts.
     const margin =
       key === null &&
       stemLeft !== null &&
       box[0] < stemLeft - height &&
-      box[1] >= contentBottom;
+      box[1] >= contentBottom &&
+      !figures.some((figure) =>
+        figure.box[0] - height <= box[0] && box[2] <= figure.box[2] + height &&
+        box[1] - figure.box[3] <= 2 * height);
     if (margin) {
       layout.push({ kind: "text", box, lines: [number], choice: null, owner: null });
       continue;
@@ -271,15 +300,18 @@ export function questionLayout(
       const bar = fractionBars.find((drawing) =>
         box[3] <= drawing.bbox[1] + 1 && drawing.bbox[1] - box[3] <= height * 0.6 &&
         drawing.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= drawing.bbox[2] + 1);
-      const below = bar && Object.values(lines).find((other) =>
-        other.bbox[1] >= bar.bbox[3] - 1 && other.bbox[1] - bar.bbox[3] <= height * 0.6 &&
-        bar.bbox[0] - 1 <= (other.bbox[0] + other.bbox[2]) / 2 && (other.bbox[0] + other.bbox[2]) / 2 <= bar.bbox[2] + 1);
-      key = below ? textChoiceFor(below.content_box ?? below.bbox, markers) : null;
-      if (key === null) key = textChoiceFor(box, markers);
+      const below = bar && Object.values(lines).map(inked).find((other) =>
+        other[1] >= bar.bbox[3] - 1 && other[1] - bar.bbox[3] <= height * 0.6 &&
+        bar.bbox[0] - 1 <= (other[0] + other[2]) / 2 && (other[0] + other[2]) / 2 <= bar.bbox[2] + 1);
+      key = below ? textChoiceFor(below, markers, lettersLead) : null;
+      // Small raised print (a nuclide's prescript or charge) rises above its
+      // row, so its centre can fall in the row above: it belongs to the row
+      // whose letter line its bottom edge sits on.
+      if (key === null && !bar && !fractionBar(box) &&
+        line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
+        key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
+      if (key === null) key = textChoiceFor(box, markers, lettersLead);
     }
-    // A small prescript (the mass number of "¹⁵₇X") rises above its choice row.
-    if (key === null && regular && line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
-      key = choiceFor([box[0], box[3], box[2], box[3]], markers);
     const stemSentence =
       key === null &&
       stemLeft !== null &&
@@ -297,10 +329,7 @@ export function questionLayout(
       box[1] <= previousStem.box[3] + height * 0.5 &&
       !/[.?!:]$/.test(normalize(lines[previousStem.lines[0]]));
     // Either side of a fraction bar is part of the fraction, never a label.
-    const inFraction = fractionBars.some((bar) =>
-      bar.bbox[0] - 1 <= (box[0] + box[2]) / 2 && (box[0] + box[2]) / 2 <= bar.bbox[2] + 1 &&
-      ((box[3] <= bar.bbox[1] + 1 && bar.bbox[1] - box[3] <= height * 0.6) ||
-        (box[1] >= bar.bbox[3] - 1 && box[1] - bar.bbox[3] <= height * 0.6)));
+    const inFraction = Boolean(fractionBar(box));
     const candidates = figures.filter(
       (figure) =>
         !inFraction &&
@@ -471,7 +500,7 @@ export function questionLayout(
   for (const figure of figures)
     linkFigureLabels(figure, layout, lines, available);
   mergeBridgedFigures(layout);
-  joinStackedLabels(layout, lines);
+  joinStackedLabels(layout, lines, legend);
   joinLabelRows(layout, lines);
   joinAroundSymbols(layout, symbols, lines);
   joinAxisScales(layout, lines);
@@ -542,15 +571,17 @@ function mergeBridgedFigures(layout) {
 }
 // A figure label set over two lines ("energy" above "release") is one label:
 // same owner, centred on each other, with no more than half a line between.
-function joinStackedLabels(layout, lines) {
+function joinStackedLabels(layout, lines, keys) {
   const text = (block) =>
     block.lines.map((number) => normalize(lines[number])).join(" ");
-  // Figure labels only: table cells in adjacent rows are separate answers.
+  // Figure labels only: table cells in adjacent rows are separate answers, and
+  // so are the entries of a key (already read with their second lines).
   const labels = layout
     .filter(
       (block) =>
         block.kind === "text" &&
-        ["figure", "graph"].includes(block.owner?.kind),
+        ["figure", "graph"].includes(block.owner?.kind) &&
+        !keys.includes(block.owner),
     )
     .sort((a, b) => a.box[1] - b.box[1]);
   const loose = layout.filter(
@@ -721,37 +752,64 @@ function joinAroundSymbols(layout, symbols, lines) {
     layout.splice(layout.indexOf(after), 1);
   }
 }
-// A key ("key", then "✓ = yes", "✗ = no" stacked under it) is one block that
-// explains the table or figure beside it; it belongs to no answer choice.
-function keyLegends(lines, assigned, layout) {
-  const entries = Object.entries(lines).filter(([number]) => !assigned.has(number));
+// Words that may head a key (legend). Board wording, kept as data: the key
+// rules below recognise a key by its entries and read a heading only as a cue.
+export const keyHeadings = ["key", "legend"];
+const headingPattern = new RegExp(`^(?:${keyHeadings.join("|")})\\s*:?$`, "i");
+const keyHeading = (line) => headingPattern.test(normalize(line));
+// Key lines are never choice-marker lines or text already placed (table cells).
+const keyCandidates = (lines, assigned, markerLines) =>
+  Object.entries(lines)
+    .filter(([number]) => !assigned.has(number) && !markerLines.has(number))
+    .sort((a, b) => a[1].bbox[1] - b[1].bbox[1]);
+// A key is a column of two or more left-aligned entries, each a marker and its
+// label. Here the marker is a symbol: "✓ = needed", "✗ = not needed" stacked,
+// optionally under a heading. Without a heading only a lone non-alphanumeric
+// glyph before "=" counts, so choice rows and equations ("x = 2") never do.
+// The key is one block explaining the table or stem figure beside it, or the
+// whole question; it belongs to no answer choice.
+function keyLegends(lines, assigned, layout, markerLines) {
+  const entries = keyCandidates(lines, assigned, markerLines);
+  const entry = (line, headed) =>
+    (headed ? /\S\s*=\s*\S/u : /^[^\p{L}\p{N}\s]\s*=\s*\p{L}/u).test(normalize(line));
   const legends = [];
   for (const [number, line] of entries) {
-    if (!/^key\s*:?$/i.test(normalize(line))) continue;
-    const ids = [number];
+    if (assigned.has(number)) continue;
+    const headed = keyHeading(line);
+    if (!headed && !entry(line, false)) continue;
+    const ids = [number],
+      lineHeight = line.bbox[3] - line.bbox[1];
     let last = line.bbox;
     for (;;) {
       const height = last[3] - last[1];
+      // The first entry may stand up to two line heights under its heading (a
+      // blank half-line before it is common: 1.1 lines in Cambridge 0654_y17_qp_2
+      // Q31); later entries are stacked within one line height.
+      const reach = headed && ids.length === 1 ? 2 * lineHeight : height;
       const next = entries.find(
         ([id, other]) =>
           !ids.includes(id) &&
+          !assigned.has(id) &&
           other.bbox[1] >= last[3] - height * 0.3 &&
-          other.bbox[1] - last[3] <= height &&
-          Math.abs(other.bbox[0] - line.bbox[0]) <= height &&
-          /\S\s*=\s*\S/u.test(normalize(other)),
+          other.bbox[1] - last[3] <= reach &&
+          Math.abs(other.bbox[0] - line.bbox[0]) <= lineHeight &&
+          entry(other, headed),
       );
       if (!next) break;
       ids.push(next[0]);
       last = next[1].bbox;
     }
-    if (ids.length < 2) continue;
+    if (ids.length - (headed ? 1 : 0) < 2) continue;
     const box = union(ids.map((id) => lines[id].bbox)),
-      height = line.bbox[3] - line.bbox[1];
+      height = lineHeight;
+    // Owned by an adjacent table or stem figure (overlapping rows, within two
+    // line heights across), never by one choice's drawing.
     const owner =
       layout
         .filter(
           (other) =>
             ["table", "figure", "graph"].includes(other.kind) &&
+            (other.choice ?? null) === null &&
             Math.min(box[3], other.box[3]) > Math.max(box[1], other.box[1]) &&
             Math.max(other.box[0] - box[2], box[0] - other.box[2]) <= 2 * height,
         )
@@ -765,63 +823,153 @@ function keyLegends(lines, assigned, layout) {
   }
   return legends;
 }
-// A key whose entries are drawn swatches ("key", then a shaded square beside
-// each name) explains every chart near it: it is its own figure, and its
-// swatches are not part of the chart beside it.
-function swatchKeys(lines, drawings, assigned) {
-  const entries = Object.entries(lines).filter(([number]) => !assigned.has(number));
+// A key whose entry markers are drawn swatches (a shaded, hatched or empty
+// square beside each name, optionally under a heading) explains every chart or
+// drawing near it: it is its own figure, owned by the question, and its
+// swatches are not part of the drawing beside it. A compound stroked path is
+// read one subpath at a time (two empty boxes drawn as one path), and paints
+// clipped inside a swatch (a hatch) belong to it.
+function swatchKeys(lines, drawings, assigned, markerLines) {
+  const entries = keyCandidates(lines, assigned, markerLines);
+  // A clipped path (a hatch) is one piece: its visible box.
+  const pieces = drawings.flatMap((drawing) => {
+    const boxes = optionStrokeBoxes(drawing),
+      [x0, y0, x1, y1] = drawing.bbox,
+      pad = (drawing.width ?? 0) / 2 + 0.5;
+    return (boxes.every((box) => box[0] >= x0 - pad && box[1] >= y0 - pad &&
+      box[2] <= x1 + pad && box[3] <= y1 + pad) ? boxes : [drawing.bbox])
+      .map((box) => ({ drawing, box }));
+  });
+  // Swatch pieces just left of a label, centred on it; then every piece lying
+  // inside them (the clipped paints of a hatch).
+  const swatchOf = (box, height) => {
+    const near = pieces.filter(
+      ({ box: piece }) =>
+        piece[2] <= box[0] + 1 &&
+        box[0] - piece[2] <= height &&
+        piece[3] - piece[1] <= 2.5 * height &&
+        piece[2] - piece[0] <= 2.5 * height &&
+        Math.abs(centre(piece)[1] - centre(box)[1]) <= height * 0.6,
+    );
+    if (!near.length) return [];
+    const area = union(near.map((piece) => piece.box));
+    return pieces.filter(
+      (piece) =>
+        near.includes(piece) ||
+        (piece.box[0] >= area[0] - 1 && piece.box[1] >= area[1] - 1 &&
+          piece.box[2] <= area[2] + 1 && piece.box[3] <= area[3] + 1),
+    );
+  };
+  // An entry's label may run to a second line stacked under it (left-aligned,
+  // within half a line); the swatch is then centred on the pair. The lower line
+  // is a separate entry when it has a swatch of its own.
+  const entryAt = (id, line, height, taken) => {
+    const below = entries.find(
+      ([other, next]) =>
+        other !== id &&
+        !taken.has(other) &&
+        !assigned.has(other) &&
+        Math.abs(next.bbox[0] - line.bbox[0]) <= height * 0.5 &&
+        next.bbox[1] >= line.bbox[3] - height * 0.3 &&
+        next.bbox[1] - line.bbox[3] <= height * 0.5,
+    );
+    if (below) {
+      const box = union([line.bbox, below[1].bbox]),
+        swatch = swatchOf(box, height),
+        own = swatchOf(below[1].bbox, height),
+        top = swatchOf(line.bbox, height);
+      if (
+        swatch.length &&
+        own.every((piece) => swatch.includes(piece)) &&
+        !(top.length && own.some((piece) => !top.includes(piece)))
+      )
+        return { ids: [id, below[0]], box, swatch };
+    }
+    const swatch = swatchOf(line.bbox, height);
+    return swatch.length ? { ids: [id], box: line.bbox, swatch } : null;
+  };
   const keys = [];
   for (const [number, line] of entries) {
-    if (!/^key\s*:?$/i.test(normalize(line))) continue;
-    const height = line.bbox[3] - line.bbox[1];
-    const swatchOf = (box) =>
-      drawings.filter(
-        (drawing) =>
-          drawing.bbox[2] <= box[0] + 1 &&
-          box[0] - drawing.bbox[2] <= height &&
-          drawing.bbox[3] - drawing.bbox[1] <= 2.5 * height &&
-          drawing.bbox[2] - drawing.bbox[0] <= 2.5 * height &&
-          Math.abs(centre(drawing.bbox)[1] - centre(box)[1]) <= height * 0.6,
-      );
-    const found = [];
+    if (assigned.has(number)) continue;
+    const headed = keyHeading(line),
+      height = line.bbox[3] - line.bbox[1],
+      taken = new Set([number]),
+      found = [];
     let last = line.bbox,
       left = null;
+    if (!headed) {
+      const first = entryAt(number, line, height, taken);
+      if (!first) continue;
+      found.push(first);
+      for (const id of first.ids) taken.add(id);
+      last = first.box;
+      left = line.bbox[0];
+    }
+    // Under a heading entries may be spread out (up to 2.5 line heights, as
+    // chart keys are); without one they are stacked within one line height.
+    const reach = headed ? 2.5 * height : height;
     for (;;) {
       const next = entries
         .filter(
           ([id, other]) =>
-            id !== number &&
-            !found.some(([taken]) => taken === id) &&
+            !taken.has(id) &&
+            !assigned.has(id) &&
             other.bbox[1] >= last[3] - height * 0.3 &&
-            other.bbox[1] - last[3] <= 2.5 * height &&
-            (left === null || Math.abs(other.bbox[0] - left) <= height * 0.5) &&
-            swatchOf(other.bbox).length,
+            other.bbox[1] - last[3] <= reach &&
+            (left === null || Math.abs(other.bbox[0] - left) <= height * 0.5),
         )
-        .sort((a, b) => a[1].bbox[1] - b[1].bbox[1])[0];
+        .map(([id, other]) => entryAt(id, other, height, taken))
+        .find(Boolean);
       if (!next) break;
       found.push(next);
-      left ??= next[1].bbox[0];
-      last = next[1].bbox;
+      for (const id of next.ids) taken.add(id);
+      left ??= lines[next.ids[0]].bbox[0];
+      last = next.box;
     }
     if (found.length < 2) continue;
-    const paths = found.flatMap(([, other]) => swatchOf(other.bbox));
+    // Without a heading the markers must look like key swatches: boxes of one
+    // size (within a fifth), at least half a line high and wide.
+    if (!headed) {
+      const sizes = found.map(({ swatch }) => {
+        const box = union(swatch.map((piece) => piece.box));
+        return [box[2] - box[0], box[3] - box[1]];
+      });
+      if (
+        sizes.some(
+          ([width, tall]) =>
+            Math.min(width, tall) < height * 0.5 ||
+            Math.abs(width - sizes[0][0]) > sizes[0][0] * 0.2 ||
+            Math.abs(tall - sizes[0][1]) > sizes[0][1] * 0.2,
+        )
+      )
+        continue;
+    }
+    const swatches = found.flatMap(({ swatch }) => swatch);
+    // A path leaves the artwork only when all its subpaths are this key's.
+    const paths = [...new Set(swatches.map((piece) => piece.drawing))].filter(
+      (drawing) =>
+        pieces
+          .filter((piece) => piece.drawing === drawing)
+          .every((piece) => swatches.includes(piece)),
+    );
     const figure = {
       kind: "figure",
-      box: union(paths.map((d) => d.bbox)),
+      box: union(swatches.map((piece) => piece.box)),
       choice: null,
       rasters: [],
       lines: [],
       owner: null,
       paths,
     };
-    figure.labels = [[number, line], ...found].map(([id, other]) => ({
+    const label = (ids) => ({
       kind: "text",
-      box: other.content_box ?? other.bbox,
-      lines: [id],
+      box: union(ids.map((id) => lines[id].content_box ?? lines[id].bbox)),
+      lines: ids,
       choice: null,
       owner: figure,
-    }));
-    for (const [id] of [[number], ...found]) assigned.add(id);
+    });
+    figure.labels = [...(headed ? [label([number])] : []), ...found.map(({ ids }) => label(ids))];
+    for (const id of taken) assigned.add(id);
     keys.push(figure);
   }
   return keys;

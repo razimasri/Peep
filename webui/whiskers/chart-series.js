@@ -116,6 +116,75 @@ function snap(value, { resolution, log }) {
   return Number((Math.round(value / resolution) * resolution).toFixed(places));
 }
 
+// Vertical error bars on plotted markers (chart_series 6): an upright stroke
+// at a marker's x (within 0.5 pt) whose span holds the marker's centre,
+// capped at each end by one horizontal stroke centred on it (within 0.5 pt of
+// the end), both caps of one length (within 0.5 pt, at most 12 pt); or a half
+// bar, one end inside the marker (within its radius of the centre) and
+// uncapped, the other capped. A bar is kept only when exactly one marker lies
+// on it and every stroke of its paths belongs to a kept bar; strokes printed
+// twice over count once. Uncapped and horizontal bars stay unread. Returns
+// the bar of each marker (`ends`: the capped ends' page y, `cap`: the cap
+// length, `width`) and the paths used.
+function errorBars(markers, candidates) {
+  const segments = [];
+  for (const path of candidates) {
+    const parts = subpaths(path);
+    if (path.paint !== "stroke" || path.dash?.length || !parts.length || !parts.every((points) => points.length === 2)) continue;
+    for (const [a, b] of parts) {
+      const upright = Math.abs(a[0] - b[0]) <= 0.3, level = Math.abs(a[1] - b[1]) <= 0.3, length = distance(a, b);
+      if (length >= 1 && (upright || level)) segments.push({ path, upright, length, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2,
+        lo: upright ? Math.min(a[1], b[1]) : Math.min(a[0], b[0]), hi: upright ? Math.max(a[1], b[1]) : Math.max(a[0], b[0]) });
+      else segments.push({ path, other: true });
+    }
+  }
+  const same = (s, t) => s.upright === t.upright && Math.abs(s.x - t.x) <= 0.1 && Math.abs(s.y - t.y) <= 0.1 &&
+    Math.abs(s.lo - t.lo) <= 0.1 && Math.abs(s.hi - t.hi) <= 0.1 && s.path.lineWidth === t.path.lineWidth;
+  // Strokes printed twice over are one stroke.
+  const groups = [];
+  for (const s of segments.filter((s) => !s.other)) {
+    const group = groups.find((g) => same(g[0], s));
+    if (group) group.push(s);
+    else groups.push([s]);
+  }
+  let bars = [];
+  for (const bar of groups.filter((g) => g[0].upright)) {
+    const { x, lo, hi } = bar[0];
+    // Through the marker's centre, or a half bar from inside the marker (one end within its radius).
+    const inner = (m) => [lo, hi].findIndex((end) => Math.abs(end - m.centre[1]) <= m.size / 2);
+    const on = markers.filter((m) => Math.abs(m.centre[0] - x) <= 0.5 && ((lo < m.centre[1] && m.centre[1] < hi) || inner(m) >= 0));
+    if (on.length !== 1) continue;
+    const tolerance = Math.max(0.5, bar[0].path.lineWidth);
+    const caps = [lo, hi].map((end) => groups.filter((g) => !g[0].upright && g[0].length <= 12 &&
+      Math.abs(g[0].x - x) <= 0.5 && Math.abs(g[0].y - end) <= tolerance));
+    const half = inner(on[0]), capped = caps.filter((found, i) => i !== half);
+    if (capped.some((found) => found.length !== 1) || (half >= 0 && caps[half].length) ||
+      Math.abs(capped[0][0][0].length - capped.at(-1)[0][0].length) > 0.5) continue;
+    bars.push({ marker: on[0], groups: [bar, ...capped.map((found) => found[0])], ends: capped.map((found) => found[0][0].y),
+      cap: Math.max(...capped.map((found) => found[0][0].length)), width: bar[0].path.lineWidth });
+  }
+  // One bar per marker, one owner per stroke, and no path left half read.
+  for (let changed = true; changed;) {
+    const owners = new Map();
+    for (const bar of bars) for (const group of bar.groups) owners.set(group, (owners.get(group) ?? 0) + 1);
+    const used = new Set(bars.flatMap((bar) => bar.groups.flat()));
+    const kept = bars.filter((bar) => bars.filter((other) => other.marker === bar.marker).length === 1 &&
+      bar.groups.every((group) => owners.get(group) === 1) &&
+      bar.groups.flat().every((s) => segments.every((t) => t.path !== s.path || used.has(t))));
+    changed = kept.length !== bars.length;
+    bars = kept;
+  }
+  const byMarker = new Map(bars.map((bar) => [bar.marker, { ends: bar.ends, cap: bar.cap, width: bar.width,
+    paths: [...new Set(bar.groups.flat().map((s) => s.path))] }]));
+  return { byMarker, paths: new Set([...byMarker.values()].flatMap((bar) => bar.paths)) };
+}
+
+// [low, high] of an error bar in data values; a half bar has null on the unprinted side.
+function errorRange(values, at) {
+  if (values.length === 2) return [...values].sort((p, q) => p - q);
+  return values[0] >= at ? [null, values[0]] : [values[0], null];
+}
+
 // chart: chart-axes.js's result for the block (value, links, paints);
 // owned: the figure's labels; text: label text overrides; paths: page paths;
 // excluded: paint seqnos owned elsewhere; images: page images; siblings: the
@@ -214,7 +283,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const parts = subpaths(path), centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (!inside(centre)) continue;
     if (roundPath(path, parts)) {
-      markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
+      // A dot filled and outlined in one paint is drawn as two paths over each other: one dot.
+      const twin = markers.find((m) => ["circle", "dot"].includes(m.style) && m.paths.length === 1 &&
+        (m.style === "circle") === (path.paint !== "stroke") && paintColour(m.paths[0]) === paintColour(path) &&
+        m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1));
+      if (twin) {
+        twin.style = "dot";
+        twin.paths.push(path);
+        if (path.paint === "stroke") twin.width = path.lineWidth;
+      } else markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
       continue;
     }
     if (path.paint === "stroke" && parts.every((points) => points.length === 2))
@@ -240,6 +317,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const markerPaths = new Set(markers.flatMap((m) => m.paths));
   for (const path of markerPaths)
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
+  const plottedStyle = (style) => markers.filter((m) => m.style === style && m.paths.every((p) => markerPaths.has(p)));
+  const errors = errorBars(["cross", "plus", "circle", "dot"].filter((style) => plottedStyle(style).length >= MIN_MARKERS)
+    .flatMap(plottedStyle), [...unread].filter((path) => !markerPaths.has(path)));
+  for (const path of errors.paths) unread.delete(path);
 
   // 3. Lines and curves: open strokes of some length inside the plot.
   // Dashed construction lines (reading-off lines) are not lines: strokes with
@@ -267,7 +348,8 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     }
     if (parts.some((points) => points.closed) || !parts.every((points) => points.every((p) => inside(p)))) continue;
     // Long straight axis-parallel strokes across the plot are gridlines the
-    // axes reading did not recognise; one alone stays unread.
+    // axes reading did not recognise; one alone stays unread (on a sketch,
+    // whose axes record no grid, one or two are lines).
     if (parts.length === 1 && parts[0].length === 2) {
       const [a, b] = parts[0];
       if ((Math.abs(a[0] - b[0]) <= 0.3 && Math.abs(a[1] - b[1]) >= 0.9 * (y1 - y0)) ||
@@ -280,6 +362,7 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     if (!categorical) lines.push({ path, parts, curved: path.segments.some(([op]) => op === "C") });
   }
   if (gridlike.length >= 3) gridlike.forEach((path) => unread.delete(path));
+  else if (value.kind === "sketch" && !categorical) lines.push(...gridlike.map((path) => ({ path, parts: subpaths(path), curved: false })));
   // Pieces of one line drawn as separate paths or subpaths join end to end,
   // listed in either order.
   const chains = [];
@@ -326,8 +409,19 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     plotted.push(...found);
     found.sort((a, b) => a.centre[0] - b.centre[0]);
     const size = Math.max(...found.map((m) => m.size));
-    add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)) },
-      boxOf(found.map((m) => m.centre), size / 2), found[0].width, size, found.flatMap((m) => m.paths));
+    // Error bars: [low, high] on the y axis, parallel to the points (null where none).
+    const bars = found.map((m) => errors.byMarker.get(m));
+    const ends = bars.flatMap((bar, i) => (bar?.ends ?? []).map((y) => [found[i].centre[0], y]));
+    const key = add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)),
+      ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => toData([found[i].centre[0], y])[1]), toData(found[i].centre)[1])) } : {}) },
+    boxOf([...found.map((m) => m.centre), ...ends], size / 2), found[0].width, size,
+    [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
+    if (ends.length) {
+      const drawn = bars.filter(Boolean);
+      seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
+      const width = Math.max(...drawn.map((bar) => bar.width));
+      if (round(width) !== seriesLayout[key].width) seriesLayout[key].error_width = round(width);
+    }
   }
   const lineKeys = [];
   if (readable)
@@ -722,4 +816,87 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
     series_paints: seriesPaints,
     series_regions: regions,
   };
+}
+
+// The shape of a sketch graph's line or curve (schema/native-formats.md §5)
+// in words, from its points as fractions of the axes (origin 0, each drawn
+// axis line's far end 1) and the axes' lengths in pt, so that tolerances are
+// on the page. The drawing splits into pieces at corners and at a curved
+// run's one turning point; each piece is straight or bends one way and is
+// said as direction then steepness ("increasing, decreasing gradient";
+// gradient words describe steepness, so a decay curve is "decreasing,
+// decreasing gradient"; a level piece is "constant"), with "from the origin",
+// "from zero", "to zero" or "at zero" where it starts, ends or lies on the
+// x axis, or ", crossing zero"; pieces are joined by "; then". A corner is,
+// on a line of straight segments (straight: true), a turn of over 3°; on a
+// curve (sampled), a turn of over 25° that outweighs the turns beside it
+// twice (a curve sampled coarsely turns about as much at each sample), or
+// either end of a drawn straight segment (a step over 8 pt and over 2.5
+// times the median step: curves are sampled finer). Precision over recall: null
+// when the line turns back or runs upright, a piece bends both ways or is
+// under 2 pt, or there are more than five pieces.
+export function sketchShape(fractions, [lx, ly], straight = false) {
+  const points = fractions.map(([x, y]) => [x * lx, y * ly])
+    .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
+  if (points.length < 2 || points.some((p, i) => i && p[0] < points[i - 1][0] - 0.5)) return null;
+  // The signed turn at each inner point (+ to the left), and step lengths.
+  const turns = points.map((p, i) => {
+    if (!i || i === points.length - 1) return 0;
+    const [a, c] = [points[i - 1], points[i + 1]], u = [p[0] - a[0], p[1] - a[1]], v = [c[0] - p[0], c[1] - p[1]];
+    return Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * (180 / Math.PI);
+  });
+  const steps = points.slice(1).map((p, i) => distance(p, points[i])),
+    median = [...steps].sort((p, q) => p - q)[Math.floor(steps.length / 2)],
+    drawn = (k) => k >= 0 && k < steps.length && steps[k] > Math.max(8, 2.5 * median);
+  const corner = (i) => straight ? Math.abs(turns[i]) > 3
+    : Math.abs(turns[i]) > 25 && Math.abs(turns[i]) > 2 * Math.max(Math.abs(turns[i - 1] ?? 0), Math.abs(turns[i + 1] ?? 0)) ||
+      drawn(i - 1) || drawn(i);
+  // Each run keeps the turn at its start.
+  const runs = [[points[0]]];
+  points.slice(1).forEach((p, k) => {
+    runs.at(-1).push(p);
+    if (k + 2 < points.length && corner(k + 1)) runs.push(Object.assign([p], { turn: turns[k + 1] }));
+  });
+  // One piece: its chord, and how far its points stand off it (+ above).
+  const measure = (run, turn = 0) => {
+    const [a, b] = [run[0], run.at(-1)], length = distance(a, b);
+    const off = run.slice(1, -1).map((p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / length);
+    return { run, a, b, length, turn, above: Math.max(0, ...off), below: Math.max(0, ...off.map((d) => -d)) };
+  };
+  const pieces = [];
+  for (const run of runs) {
+    const piece = measure(run, run.turn), straight = Math.max(piece.above, piece.below) <= Math.max(0.6, 0.015 * piece.length);
+    // A curved run with a turning point (a hump) is two pieces.
+    const ys = run.map((p) => p[1]), top = ys.indexOf(Math.max(...ys)), bottom = ys.indexOf(Math.min(...ys));
+    const turning = [top, bottom].filter((k) => k > 0 && k < run.length - 1 &&
+      Math.min(Math.abs(ys[k] - ys[0]), Math.abs(ys[k] - ys.at(-1))) > 0.5);
+    if (!straight && turning.length === 1) pieces.push(measure(run.slice(0, turning[0] + 1), run.turn), measure(run.slice(turning[0])));
+    else if (!straight && turning.length) return null;
+    else pieces.push(piece);
+  }
+  // Each piece as a direction and steepness; pieces said alike with nothing
+  // between them (a curve split at a sharp sample, turning the way it bends;
+  // straight pieces with no corner) are one.
+  const said = [];
+  for (const { run, a, b, length, above, below, turn } of pieces) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], tolerance = Math.max(0.6, 0.015 * length);
+    if (length < 2 || dx <= 0.5) return null;
+    const level = Math.abs(dy) <= Math.max(0.6, 0.03 * dx), straight = Math.max(above, below) <= tolerance;
+    // Each point of a piece lies no further back than the last (within 0.3 pt).
+    if (!level && run.some((p, i) => i && (dy > 0 ? p[1] < run[i - 1][1] - 0.3 : p[1] > run[i - 1][1] + 0.3))) return null;
+    if (!straight && (level || Math.min(above, below) > 0.3)) return null;
+    const words = straight ? (level ? "constant" : (dy > 0 ? "increasing" : "decreasing") + ", constant gradient")
+      : (dy > 0 ? "increasing" : "decreasing") + ", " + ((above > below) === (dy > 0) ? "decreasing" : "increasing") + " gradient";
+    const last = said.at(-1);
+    if (last?.words === words && (straight ? !last.curved && Math.abs(turn) <= 3 : last.curved && (turn > 0) === (below > above))) last.b = b;
+    else said.push({ words, a, b, curved: !straight, level: straight && level });
+  }
+  // Where each piece starts and ends on the x axis.
+  const zero = (p) => Math.abs(p[1]) <= 1.5;
+  const words = said.map(({ words, a, b, level }) => {
+    if (level) return words + (zero(a) && zero(b) ? " at zero" : "");
+    const start = Math.hypot(a[0], a[1]) <= 2 ? ", from the origin" : zero(a) ? ", from zero" : "";
+    return words + start + (zero(b) ? ", to zero" : a[1] * b[1] < 0 && !zero(a) ? ", crossing zero" : "");
+  });
+  return words.length && words.length <= 5 ? words.join("; then ") : null;
 }

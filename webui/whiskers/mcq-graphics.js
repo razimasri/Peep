@@ -66,7 +66,7 @@ export function pathBounds(path) {
     ];
   return [bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad];
 }
-function optionStrokeBoxes(path) {
+export function optionStrokeBoxes(path) {
   if (
     path.type !== "s" ||
     !path.items.length ||
@@ -83,12 +83,27 @@ function optionStrokeBoxes(path) {
     subpaths.at(-1).push(end);
   }
   const pad = (path.width ?? 0) / 2;
-  return subpaths.map((points) => {
-    const box = union(points.map(([x, y]) => [x, y, x, y]));
-    return [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
-  });
+  // Each piece is only what its clips leave visible (a hatch clipped to a leaf
+  // outline); a piece whose stroked ink misses the clip is not artwork. A line
+  // centred on the clip's edge still shows half its width, so the clip is
+  // widened by that half-width.
+  const clip = path.visibleBox && [
+    path.visibleBox[0] - pad,
+    path.visibleBox[1] - pad,
+    path.visibleBox[2] + pad,
+    path.visibleBox[3] + pad,
+  ];
+  return subpaths
+    .map((points) => {
+      const box = union(points.map(([x, y]) => [x, y, x, y])),
+        padded = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+      return clip ? intersection(padded, clip) : padded;
+    })
+    .filter(Boolean);
 }
-function artworkSlots(bounds, markers) {
+// With `lead` (letters printed at the left of their options), a row's slots
+// are cut just before each next letter instead of midway between letters.
+function artworkSlots(bounds, markers, lead = false) {
   const bands = [],
     result = [];
   const sorted = Object.entries(markers).sort(
@@ -97,7 +112,7 @@ function artworkSlots(bounds, markers) {
   for (const [key, [, box]] of sorted) {
     const [x, y] = centre(box);
     if (!bands.length || Math.abs(y - bands.at(-1)[0][2]) >= 4) bands.push([]);
-    bands.at(-1).push([key, x, y, box[1]]);
+    bands.at(-1).push([key, x, y, box[1], box[0]]);
   }
   for (let index = 0; index < bands.length; index++) {
     const band = bands[index].sort((a, b) => a[1] - b[1]);
@@ -108,7 +123,7 @@ function artworkSlots(bounds, markers) {
         : bounds[3];
     const cuts = [
       bounds[0],
-      ...band.slice(1).map((anchor, i) => (band[i][1] + anchor[1]) / 2),
+      ...band.slice(1).map((anchor, i) => (lead ? anchor[4] - 1 : (band[i][1] + anchor[1]) / 2)),
       bounds[2],
     ];
     for (let i = 0; i < band.length; i++)
@@ -116,8 +131,8 @@ function artworkSlots(bounds, markers) {
   }
   return result;
 }
-export function graphicBlocks(bounds, paths, images, markers, regular) {
-  let slots = regular ? artworkSlots(bounds, markers) : [];
+export function graphicBlocks(bounds, paths, images, markers, regular, lead = false) {
+  let slots = regular ? artworkSlots(bounds, markers, lead) : [];
   if (regular && slots.length === 4) {
     const anchors = Object.entries(markers)
       .map(([key, [, box]]) => [centre(box)[0], key, box])
@@ -357,7 +372,7 @@ export function lettersBeneath(lines, paths, images, markers, regular) {
   }
   return { markers: moved, drawing };
 }
-export function choiceCaptions(figures, lines, markers, assigned) {
+export function choiceCaptions(figures, lines, markers, assigned, lead = false) {
   const result = [];
   for (const figure of figures) {
     if (!figure.choice) continue;
@@ -365,7 +380,7 @@ export function choiceCaptions(figures, lines, markers, assigned) {
       .filter(
         ([number, line]) =>
           !assigned.has(number) &&
-          choiceFor(line.bbox, markers) === figure.choice &&
+          choiceFor(line.bbox, markers, lead) === figure.choice &&
           line.bbox[1] >= figure.box[3],
       )
       .sort(([, a], [, b]) => a.bbox[1] - b.bbox[1]);

@@ -33,7 +33,7 @@
   font-family: var(--paper-font, var(--preview-font, var(--font)));
   color: var(--paper-ink);
 }
-.native-chart :is(.axis, .tick, .series, .leader) {
+.native-chart :is(.axis, .tick, .series, .error-bar, .leader) {
   fill: none;
   stroke: var(--paper-ink);
   stroke-width: calc(var(--printed-width, var(--paper-line-width)) * var(--paper-stroke-scale));
@@ -77,3 +77,29 @@
 .native-flow-graph .arrowhead { fill: var(--paper-ink); }
 :is(.native-chart, .native-flow-graph) .dashed { stroke-dasharray: var(--paper-dash); }
 .native-chart :is(.gridline-minor, .gridline-major).dashed { stroke-dasharray: var(--paper-grid-dash); }
+
+/* Tables are rebuilt as HTML (question-layout.js nativeTable) and styled by the
+   sheet as charts are: ink, font, rule weight and spacing, never the cells,
+   their order or their spans. Text follows the sheet's text size relative to
+   the default 9, and rules its line width and stroke scale. This sheet rules
+   every cell, as tables are printed. The selectors outrank desk.css tables. */
+.question-table {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  border: 0;
+}
+.question-table .question-semantic-table {
+  width: auto;
+  color: var(--paper-ink);
+  background: none;
+  font-family: var(--paper-font, var(--preview-font, var(--font)));
+  font-size: calc(var(--paper-font-size) * 1em / 9);
+  line-height: 1.35;
+}
+.question-table .question-semantic-table :is(th, td) {
+  padding: .3em .9em;
+  border: calc(var(--paper-line-width) * var(--paper-stroke-scale)) solid var(--paper-ink);
+  background: none;
+}
+.question-table .question-semantic-table th { text-align: center; }

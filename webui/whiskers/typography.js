@@ -117,18 +117,25 @@ export function splitOffsetDigits(line, chars) {
       return digitLines(line, groups, spans);
     }
   }
+  // One inked span whose glyphs step 0.4 em or more off their baseline, left
+  // to right, is separate printed lines: "1 2" stacked corner to corner, or a
+  // repeat-unit "n" set at full size below a bracket's "H" ("H n").
+  // Superscript rise (about a third of an em) stays on its line.
+  const inked = spans.filter((s) => !space(s.text));
+  if (inked.length !== 1 || text !== spans.map((s) => s.text).join("")) return [line];
+  const groups = [];
+  for (const c of chars) {
+    const group = groups.at(-1);
+    const last = group?.findLast((g) => !space(g.c));
+    if (space(c.c)) group?.push(c);
+    else if (last && Math.abs(c.origin[1] - last.origin[1]) < 0.4 * inked[0].size) group.push(c);
+    else groups.push([c]);
+  }
+  for (const group of groups) while (space(group.at(-1).c)) group.pop();
   if (
-    spans.length !== 1 ||
-    chars.length !== 2 ||
-    !/^\d{2}$/.test(spans[0].text) ||
-    text !== spans[0].text
+    groups.length < 2 ||
+    groups.some((group, index) => index && group[0].bbox[0] < groups[index - 1].at(-1).bbox[2] - 0.1)
   )
     return [line];
-  const [first, second] = chars;
-  if (
-    Math.abs(first.origin[1] - second.origin[1]) < 0.55 * spans[0].size ||
-    second.bbox[0] < first.bbox[2] - 0.1
-  )
-    return [line];
-  return digitLines(line, [[first], [second]], [spans[0], spans[0]]);
+  return digitLines(line, groups, groups.map(() => inked[0]));
 }

@@ -451,6 +451,8 @@ the case was recorded; the Python tests it names exist only at the
 | Swatch key inside a chart; axis scales as loose numbers | Cambridge 8024_s17_qp_1 Q2, PDF page 2 (network archive) | The key's three shaded swatches joined graph B, stretching it 49 pt, so "key", "hills", "mountains" became B's labels and "Tarai (plains)" was left loose; each 100…0 scale was eleven labels. A "key" line with entries that each have a small drawing just left of them is its own figure owning its words, and its swatches are removed from the drawings charts are built from. Four or more right-aligned, evenly spaced numbers of one figure stepping by a constant value join into one scale label (columns only: a row cannot sit on ticks as one line). MCQ layout 3. | Focused MuPDF comparison of all blocks on five papers: only the 0625_s23_qp_21 Q29 y-axes joined (0654_s16_qp_11 Q8 data columns stay apart). Not handled: 8024 Q7 frames a quotation as a figure; the human's A/C/D boxes that take in the axis labels (owned labels are already composited). |
 | Graph axis caption and two-line key entries loose | Cambridge 8024_s17_qp_1 Q3, PDF page 3 (network archive) | "temperature" / "°C" left of the y-scale and the second lines of "maximum / temperature", "minimum / temperature" were unattached. Any figure with a numeric scale looks for a left axis caption (not only figures already typed as graphs); the caption's unit may be bare ("°C", "(cm)") as well as "quantity / unit"; tick labels count when their centre is left of the axis. Two-line figure labels join when left-aligned as well as centred, and the second line may be unattached. Same-baseline pieces of one figure's label row ("Jan … Jun" + "Jul … Dec"), each of two or more words and under a line height apart, are one label. MCQ layout 3. | Focused MuPDF comparison of all blocks on five papers: only left-aligned two-line labels joined (measuring cylinder, electron movement ×4, p.d. between X and Y, uniform magnetic field). The "0" tick stays with the y-scale, the months form one row label. Written graphs: numeric axes (ticks, captions, grid) are read natively by `webui/whiskers/chart-axes.js`, and their plotted points, lines and curves by `webui/whiskers/chart-series.js`. `written_chart` 2 reads stacked and fraction captions, `%` and word units, runs of tick labels in one label and heavy gridlines off the ticks: 0625_s22_qp_43 Q10, 0654_s23_qp_42 Q3(b), 0654_s23_qp_43 Q4(a) and 0654_m24_qp_42 Q6(b)(ii) became complete; "speed m / s" (0654_w23_qp_42 Q9(c)) is ambiguous and stays uncaptioned. Number lines (`written_chart` 3, `chart_series` 2, `written_artwork` 7): one arrowed horizontal line with a tick at each of three or more progression labels is a one-axis chart; intervals and rays end in open or closed circles on printed ticks. Drawn: 0580_m22_qp_22 Q7 (n > −1, ray), 0580_m25_qp_12 Q19(b), 0580_m25_qp_22 Q7, 0580_s25_qp_12 Q19(b), 0580_s25_qp_41 Q7 (−1.5 on a minor tick), 0580_w25_qp_13 Q13; blank with a `number_line` response: 0580_w22_qp_43 Q6(b)(ii), 0580_w25_qp_22 Q7. Nothing for the two-tick lines 0580_s21_qp_43 Q7(a) and 0580_w22_qp_41 Q3(a), the 0–1 scale 0580_w25_qp_31 Q7, the box-plot grid 0580_s23_qp_41 Q5(a)(ii) (whose 0–80 labels are now owned) and the ruler 0625_s23_qp_32 Q1. Bar charts and histograms (`written_chart` 4, `chart_series` 3, `written_artwork` 8): category labels under the x axis or left of the y axis make a categorical axis; four-corner shapes standing on the axis are bars (stacked parts cut by rules, one series per paint), a key inside the figure names them. Read: 0580_w23_qp_31 Q3(a), 0580_w23_qp_32 Q1(a), 0580_w25_qp_11 Q10, 0580_s25_qp_33 Q12, 0580_w23_qp_33 Q4(d), 0580_m25_qp_22 Q11; histograms 0580_w24_qp_42 Q5(c), 0580_s25_qp_43 Q24, 0580_w23_qp_41 Q7(b), 0580_w25_qp_42 Q16. Nothing for 0580_s23_qp_41 Q6(b) (x axis past the 554 pt artwork margin) and 0580_m24_qp_32 Q4 (two category labels in one text block). Newly owned label rows and captions also complete the Paper composite of other graphs (0580_s23_qp_41 Q5(a), 0580_s25_qp_43 Q19(a), 0580_w24_qp_42 Q5(a), 0580_w23_qp_33 Q1(d), 0580_m24_qp_32 Q2(c)(i)), which now get partial charts. A single letter or lone symbol is never a caption: the point labels "C" (0580_m23_qp_32 Q5), "L" (0580_m24_qp_32 Q5(d)) and "A" (0580_w25_qp_42 Q8) are no longer units. Axis titles (`written_chart` 5): a quantity table (`webui/whiskers/quantity-names.js`: quantity words, usual symbols, units) splits "quantity [symbol] / unit": "speed m / s" (0654_w23_qp_42 Q9(c), under "toy boat's journey") is now \pu{m/s} and the chart complete; "time t / s" (0625_s25_qp_42 Q1) and "t / s" (0625_w19_qp_41 Q1) give symbol t instead of quantity "time t" / "t"; an undecided split keeps the printed `title`. Unitless titles centred on an axis are read on every chart ("Frequency density" and "Percentage", 0580_m24_qp_42 Q3(c); "Cumulative frequency", 0580_s23_qp_41 Q5(a), now complete, and 0580_s25_qp_43 Q19(a); "Litres"/"Gallons", 0580_m24_qp_32 Q2(c)(i)), and a letter past an axis end is its `symbol` (p, h, histogram d; x and y on 0580 coordinate grids). Unchanged: 0654_s23_qp_41 Q3(b), Q9(b)(ii), 0625_s22_qp_43 Q10, 0654_s23_qp_43 Q4(a), 0654_m24_qp_42 Q6(b)(ii), bars 0580_m25_qp_22 Q11; "C" and "L" stay labels. No local chart prints "mass m / kg"-style titles beyond "time t / s". D7 (`written_artwork` 10, `written_chart` 6, `chart_series` 4): an arrowed axis may run to 562 pt past the 554 pt artwork margin, so the histogram 0580_s23_qp_41 Q5(b) (called Q6(b) before) gets axes (symbol n; partial, its one drawn block is not a histogram); schematic number lines labelled only at the inequality's ends are read with `schematic: true` (0580_s21_qp_43 Q7(a) −2 < x ≤ 1, 0580_w22_qp_41 Q3(a) −2 < x ≤ 4, both complete) and their end values are owned in Paper; "X" on a leader is an annotation at (5.0, 12.0) (0654_m24_qp_42 Q3(a), now complete); the key printed as separate figures names 0580_s25_qp_33 Q12's series ("Week 1", "Week 2"); gridlines painted after filled bars record `layout.grid.over_bars` (0580_w23_qp_31 Q3(a), 0580_s25_qp_33 Q12, 0580_m25_qp_22 Q11). Unchanged: 0654_s23_qp_41 Q3(b), Q9(b)(ii), 0625_s22_qp_43 Q10, 0580_m25_qp_22 Q7, 0580_w25_qp_22 Q7, 0625_s25_qp_42 Q1. Chart fields (`written_chart` 8, `chart_series` 5, `mcq_chart` 3): dashed or dotted gridlines record `layout.grid.dashed` (0580_s21_qp_43 Q3(b), Q3(d); 0580_s23_qp_41 Q5, Q6(a), Q8(b); 0580_w23_qp_31 Q3(a); 0580_m25_qp_22 Q11) and printed 2D axis arrowheads `layout.axes[key].arrows` (same charts bar Q11); tick labels grouped by narrow spaces ("10 000") give charts on 0625_s24_qp_22 Q37 and 0625_m25_qp_22 Q40; dashed reading-off lines and their caps no longer block 0625_s24_qp_23 Q4 (`too_many_lines` → line read, partial); a curve drawn in pieces listed right to left is read on 0625_s22_qp_23 Q40; a dot at an axis end is no arrowhead (0625_s24_qp_22 Q37 point (0, 10 000)). All other charts in 17 papers unchanged apart from the new fields. |
 | Sketch-graph choices split from their captions; working space in a choice | Cambridge 8780_w11_qp_1 Q2, PDF page 3 (network archive) | Choices A and C left "displacement" unattached beside their unscaled axes, each origin's corner-to-corner "0" / "0" were two labels, and "Space for working" below the last row was taken into choice C. A bare quantity name (one to four words) beside an unscaled axis is its caption, as a stacked or "quantity / unit" caption already was. The same number printed corner to corner on one figure is one label. Unattached text more than two line heights below everything else of its choice leaves the choice. The debugger groups a choice's marker, picture and labels together; unchosen labels take their picture's group. MCQ layout 4. | Focused MuPDF comparison of all blocks against HEAD on the five papers and 8024_s17_qp_1: no changes; 8780 changes only in Q2 and the Q24 origin label. Not handled: the A/C choices are typed graph and B/D figure (B/D's captions were already attached by overlap). |
+| Sketch title lines split from their graph | Cambridge 0654_s22_qp_21 Q5 B, D; 0625_w23_qp_21 Q2 (network archive) | No sketch chart: "rate of" over B's and D's "photosynthesis" fell 2 pt left of the midway cut between option letters, so option A/C and A's/C's figure took it (their charts left it unplaced); "speed" centred over "m / s" was not one stacked caption (`unscaledAxisCaption` groups left-aligned lines only), so each line alone matched and neither was owned. The MCQ layout is unchanged; `claimSplitTitles` (`mcq-chart.js`) lets a sketch take back one-line text set line over line and aligned with a title line it owns (or, wholly loose, beside its left edge), loose in its option or unplaced by another figure's chart, only when the chart then links every taken line as an axis title; ambiguous candidates take nothing. `mcq_chart` 8 (with complete sketches and `outside_ink`). | `tools/whiskers.mjs extract` on 10 papers against the branch base: only the four new charts, A/C losing the unplaced label and fully read sketches becoming complete; guards identical apart from the version ([native formats](../schema/native-formats.md), MCQ sketch titles). Not handled: scaled charts, x titles left loose. |
+| Error bars unread, filled dots read twice | IB Biology M25 Paper 1B TZ2 HL Q4, PDF page 9 (Peep Proof) | Each dot is a fill and an outline (two paths), each bar three strokes painted twice; dots became `circle` and `dot` series, bars of 10 pt or less unread and the two longer ones four `line` series. `chart_series` 6 (`mcq_chart` 9): a fill and outline of one paint over each other are one dot; a capped upright stroke through exactly one plotted marker (or a half bar from inside it) is that point's error bar, stored as `errors` `[low, high]` (§5); doubled strokes count once. | `tools/whiskers.mjs extract` on 11 papers against the branch base: Q4 (also in the SL paper) one dot series with nine bars, nothing unread (partial: x title unread); N23 P3 HL Q18 half bars; guards identical apart from versions ([native formats](../schema/native-formats.md), error bars). Not handled: bars on bar charts, horizontal bars, square markers. |
 | Printed sections and EITHER/OR | Cambridge 9274_w17_qp_11 (original not on this machine) | Section headings and EITHER/OR between optional questions were dropped or added to the previous question's text. A centred "Section X" line (not "… starts on page n" or a continuation) closes the open question and starts a section; centred lines after it are its title, other lines its instruction. Stored as `paper_resource` kind `section`, linked from each question's root part. A margin EITHER, and OR once an EITHER has been seen, is dropped; lines after it go to the next question unless a part marker shows they belong to the open one. Re-extraction adds new section rows instead of holding. Written layout 10. | Not checked on the original: no 9274 PDF available. Code inspection only; no extraction, browser or regression checks. |
 
 ### Inline font lost inside a merged span — 0478_s25_qp_21 Q3
@@ -900,7 +902,8 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   figure grouping used their unclipped path bounds.
 - **General rule:** artwork is sized by the part its clips leave visible; fully
   hidden paint is ignored.
-- **Must not change:** multiple-choice graphics and tables, which still use unclipped bounds.
+- **Must not change:** multiple-choice tables, which still use unclipped bounds.
+  Multiple-choice graphics follow since "Hidden hatching widened choice figures".
 - **Scope checked:** CLI on both papers, 0654_s24_qp_53, 0654_w20_qp_31,
   0580_s12_qp_42 and 0607_s20_qp_41 (only these figures changed; one 1 pt).
 - **Change:** `visibleBox` in `mupdf-evidence.js`, used by `written-artwork.js`
@@ -1382,6 +1385,195 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** ionic diagrams with drawn brackets or charges; dot-and-cross
   layouts in written papers (not routed through this code); the web view.
 
+### Wingdings tick and cross read as unknown glyphs
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** Symbol handling; glyph identity
+- **Source:** Cambridge 0654_y17_qp_2 Q31 (p13), SHA-256
+  `5264fcf66706f656410be8ed8166a73101e528582ca81b8eaef768ef70900843`
+- **Symptom:** the ✓/✗ cells of the table were stored as U+FFFD and listed as unresolved glyphs.
+- **Expected:** "✓" and "✗", matching the printed key "✓ = needed" / "✗ = not needed".
+- **Cause:** Wingdings-Regular TrueType subset: Identity-H, no cmap, post or name
+  table, ToUnicode maps only a space. Such anonymous subsets can only be matched
+  by exact outline, one entry per font program, so the fault recurs with each new
+  subset of the font.
+- **General rule:** an anonymous glyph is read only from a reviewed outline entry.
+- **Must not change:** the Monotype Sorts tick and cross entries; unknown outlines stay unresolved.
+- **Scope checked:** this paper only.
+- **Change:** two entries in `glyph-outlines.js`; no component bump (shipped
+  entries are recorded in `glyph_inputs` and re-extract only the papers that looked them up).
+- **Not verified:** other Wingdings subsets; the web view.
+
+### Hidden hatching widened choice figures
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; artwork slots
+- **Source:** Cambridge 0654_w02_qp_1 Q4 (p3), debugger report: choice B's figure
+  should start at x 240, not 209.
+- **Symptom:** each shaded leaf is hatched with strokes clipped to its outline;
+  the strokes' unclipped ends (A 135–219, B 207–291; visible 141–183, 252–285)
+  overlapped, so the two drawings looked joined and were cut at x 209.
+- **Cause:** `optionStrokeBoxes` (choice artwork pieces) ignored clips, unlike
+  `pathBounds` (stem artwork) and the written route.
+- **General rule:** a choice artwork piece is only what its clips leave visible,
+  the clip widened by half the stroke width (a line centred on the clip edge
+  still shows); a piece whose ink misses the clip is dropped.
+- **Must not change:** lines lying on a clip edge (0653_m23_qp_12 Q37 number
+  lines, 0654_m23_qp_22 Q35 axes broke when the clip was applied before the
+  stroke width); swatch keys.
+- **Scope checked:** nine Cambridge papers (0654 y17, w02, m23; 0625 m23; 0653
+  m23; 0970 s24 ×2; 8780 w11, w13) against a fresh baseline: only w02 Q4
+  changed (A 51–185, B 251–385, D tightened); its key figure unchanged.
+- **Change:** `optionStrokeBoxes` in `mcq-graphics.js`; mcq_layout 21 → 22.
+- **Not verified:** other boards; the web view.
+
+### Keys beside choices taken by the choices
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; key recognition and ownership
+- **Source:** Cambridge 0654_y17_qp_2 Q31 (p13), SHA-256 as above; 0654_w02_qp_1 Q4 (p3)
+- **Symptom:** Q31: "key", "✓ = needed", "✗ = not needed" right of the choice
+  table went to choices A and B (the first entry is 13.7 pt, 1.1 line heights,
+  under "key", past the one-line reach). w02 Q4: the hatched and empty swatches
+  and their two-line labels joined choice B's figure (209–509 instead of the leaf).
+- **Expected:** one key owned by the adjacent table (Q31); a question-level
+  swatch key figure owning "key" and both labels, B's figure the leaf alone (w02).
+- **Cause:** both key rules started from the literal word "key" inline; the
+  swatch rule took one path as one swatch, so two empty boxes drawn as one
+  stroked path (52 pt tall) were too big, and labels had to be one line.
+- **General rule:** a key is a column of two or more left-aligned entries, each a
+  marker and a label. Heading words (`keyHeadings` in `mcq-layout.js`: key,
+  legend) are an optional cue: the first entry may stand two line heights under
+  one, later entries one line (swatch keys keep 2.5 under a heading, as before).
+  Without a heading only lone-glyph "✓ = meaning" entries, or same-sized swatches
+  at least half a line square, count; choice-marker lines never do. A compound
+  stroked path is split into subpaths; paints clipped inside a swatch join it; a
+  path leaves the artwork only when all its subpaths are the key's. A swatch
+  label may be two stacked lines, matched on the pair's centre, unless the lower
+  line has a swatch of its own; key entries are not joined as stacked labels. A
+  symbol key is owned by an adjacent table or stem figure (rows overlap, within
+  two line heights), never a choice's figure; a swatch key stays question-level.
+- **Must not change:** choice rows and equations with "="; labels beside one
+  choice's drawing. Nothing else changed in the nine papers below.
+- **Scope checked:** `several syllabuses`, all Cambridge: CLI on 0654_y17_qp_2,
+  0654_m23_qp_22, 0654_w02_qp_1, 0625_m23_qp_22, 0653_m23_qp_12, 0970_s24_qp_11,
+  0970_s24_qp_22, 8780_w11_qp_1, 8780_w13_qp_1 against a fresh baseline: blocks
+  changed only in Q31 and w02 Q4. The headless rules fired nowhere.
+- **Change:** `keyLegends`, `swatchKeys`, `joinStackedLabels` in `mcq-layout.js`;
+  `optionStrokeBoxes` exported from `mcq-graphics.js`; mcq_layout 20 → 21.
+- **Not verified:** 0654_s16_qp_12 Q4, 0654_s16_qp_11 Q40, 0654_m24_qp_12 Q21
+  and the 8024_s17_qp_1 Q2 chart key (originals not available locally); w02
+  B's left edge stays at the 209 slot cut (owner: 240); the web view.
+
+### Fraction choices left as loose letters
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; fraction bars
+- **Source:** Cambridge 0654_m25_qp_12 Q37 (p13)
+- **Symptom:** in B "R = I/V" and C "R = V/I" the numerators were stem
+  equations, the denominators choice equations, "R =" plain text; no \frac.
+- **Expected:** B `R = \frac{I}{V}`, C `R = \frac{V}{I}`, each one equation in its choice.
+- **Cause:** each numerator's line ends with a blank span on the row baseline,
+  so its box reached below the bar and no bar was recognised.
+- **General rule:** fraction detection and the boxes of fraction parts use a
+  line's inked extent (`inked` in `mcq-layout.js`). Two lone halves are a
+  stacked fraction, not an inline one; single letters, numbers and operators
+  beside it ("R =") make the row one equation.
+- **Must not change:** Q37 A and D; 8780_w11, 8780_w13 fractions.
+- **Scope checked:** the eleven papers below: also 0654_m25_qp_22 Q40 A, C, D
+  became whole equations (`v = \frac{2πT}{r}`), and 0653_m23_qp_12 Q30's "cm"
+  box lost a leading blank (text unchanged).
+- **Change:** `questionLayout` in `mcq-layout.js`; `inlineFractions`,
+  `stackedFractions` in `mcq-math.js`; mcq_layout 22 → 23, mcq_notation 21 → 22.
+- **Not verified:** the web view.
+
+### Nuclide prescripts given to the choice above
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; choice assignment
+- **Source:** Cambridge 0654_m25_qp_22 Q15 (p6)
+- **Symptom:** rows 27 pt apart: the raised mass numbers and charges of rows
+  B–D went to the row above, leaving "₁Q and" pieces.
+- **Expected:** each nuclide (²₁Q⁻, ³₁S⁺, ²₁R, ¹₁P) one equation in its own choice.
+- **Cause:** raised parts were placed by their centre, ~3.5 pt above their row;
+  the bottom-edge prescript rule ran only when no choice was found.
+- **General rule:** a line whose ink is all under 0.85 of the choice-letter size,
+  and not a fraction part, belongs to the row its bottom edge sits on, before the
+  centre test.
+- **Must not change:** the Q15 stem; dot-and-cross marks (0654_y17_qp_2 Q14);
+  fraction parts with small spans.
+- **Scope checked:** the eleven papers below; only Q15 changed.
+- **Change:** `questionLayout` in `mcq-layout.js`; mcq_layout 22 → 23.
+- **Not verified:** the web view.
+
+### Nuclear equation with a drawn filled arrow
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** Symbol handling; drawn glyphs; MCQ notation
+- **Source:** Cambridge 0654_m25_qp_22 Q39 (p14)
+- **Symptom:** the arrow, one filled outline (shaft and curved head), was a
+  figure owning "238", "₉₂U" and "x"; the rest was a jumbled text row.
+- **Expected:** one stem equation
+  `\ce{^{238}_{92}U -> ^{$x$}_{90}Th + ^{$y$}_{2}$\alpha$}`.
+- **Cause:** the shape is neither text nor a stroked arrow, so arrow rules miss it.
+- **General rule:** the shape is a reviewed `path:` entry ("→"); a letter mass
+  number is maths inside \ce (`nuclides.js`); a stem row of nuclides joined by
+  "+" and one arrow, with no other glyph, is one \ce equation built from the
+  nuclide groups in x order (`joinNuclideEquations`, MCQ stems only).
+- **Must not change:** 8780_w11 nuclides and reactions (Q10, Q13, Q25, Q26);
+  unknown drawn shapes stay drawings.
+- **Scope checked:** the eleven papers below; only Q39 changed. Runs now record
+  `path:` lookups in `glyph_inputs` (0–11 keys per paper).
+- **Change:** `glyph-outlines.js` entry; `readDrawnGlyphs`, `shippedReading` in
+  `glyph-identity.js`; `nuclides.js`; `joinNuclideEquations` in
+  `inline-math.js`, called from `kernel.js`; mcq_notation 21 → 22,
+  written_notation 15 → 16 (letter mass numbers); no glyphs bump.
+- **Not verified:** written papers with letter mass numbers (0625_s16_qp_41 not
+  available locally); the web view.
+
+### Figure label taken for margin text
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; label ownership
+- **Source:** Cambridge 0654_m25_qp_22 Q29 (p11)
+- **Symptom:** choice C's label "6.0 N" [60,308,85,318], left of the stem and
+  level with the lowest figure's bottom, was unowned.
+- **Expected:** owned by C's figure, choice C.
+- **Cause:** the margin rule ("Space for working") took it before label linking.
+- **General rule:** a line under a figure's span (give or take a line height) and
+  within two line heights of its bottom is not margin text.
+- **Must not change:** "Space for working" lines (8780_w11 Q2, Q24).
+- **Scope checked:** the eleven papers below; only Q29 changed. Papers: 0654
+  y17, w02, m23, m25 ×2; 0625 m23; 0653 m23; 0970 s24 ×2; 8780 w11, w13.
+- **Change:** `questionLayout` in `mcq-layout.js`; mcq_layout 22 → 23.
+- **Not verified:** the web view.
+
+### Choice-table cells raw, out of order and without a header
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout and notation; choice tables; reader
+- **Source:** Cambridge 0654_y17_qp_2 Q15 (p8), SHA-256 as above
+- **Symptom:** the table's `cells` held "H+", "H2" while its cell blocks read
+  "H⁺", "H₂"; `header_rows` was null; a subscript's lower box put row B's cells
+  as H, H⁺, H₂ (printed H, H₂, H⁺), and the table block sat among row B. The
+  reader compared exact strings, so the rows were listed again under the table.
+- **Expected:** cells as the cell blocks read, the header row recorded, cells in
+  table order; the reader lists no choice whose row the table shows.
+- **General rule:** a choice table's cells take the final text of the cell
+  blocks it owns (raw text kept for a cell typeset with formulas); the rows above
+  the choice rows are its header, even one plain row; the table and then its
+  rows, each left to right, are read in order. The reader compares choice and
+  cell text notation-neutrally (Unicode scripts, TeX source, whitespace).
+- **Must not change:** the table group's place among other blocks; illustrated
+  choice tables, stem data tables. Unchanged in the nine papers.
+- **Scope checked:** the nine papers above: cell text changed only in Q15; every
+  choice table (59 questions) gains `header_rows` and its cells' table order.
+- **Change:** `choiceTable` in `mcq-tables.js` (transient `cellBlocks`), cell
+  text in `kernel.js`, `readingPosition` in `mcq-math.js`; `choiceInTable` in
+  `webui/question-layout.js`; mcq_layout 20 → 21, mcq_notation 20 → 21.
+- **Not verified:** the web view (reader checked by code reading and a scratch
+  call of `choiceInTable` with Q15's shapes).
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
@@ -1399,7 +1591,12 @@ changes.
 - AllAndNone fonts can encode letters and symbols as the same character in one
   font; require outline evidence. Preserve unknowns and check genuine letters,
   digits, private-use collisions and renumbered glyphs.
-- Promote a verified rule into the tracked defaults with a `glyphs` revision
+- A reviewed outline entry in `glyph-outlines.js` needs no `glyphs` bump:
+  runs record the outline keys they looked up, and maintenance re-extracts the
+  papers whose recorded reading differs from the shipped one. Drawn-shape
+  (`path:`) entries are tracked the same way: runs record every path key
+  `readDrawnGlyphs` looked up, read or not. Promote other
+  verified rules (such as `unicode-defaults.js`) with a `glyphs` revision
   bump. Never promote an AI suggestion to a global character substitution.
 
 ## Adding or reopening a case
@@ -1603,3 +1800,24 @@ Only explicit human review approves a snapshot.
   words read correctly and word precision against the reference rose from 98.7% to
   99.5%; the trial entry was not kept.
 - **Not verified:** other Arabic papers; Hebrew.
+
+### A full-size glyph set below its line joined the line
+
+- **Status:** fixed (page_text 8 → 9)
+- **Category and first failing stage:** figure labels; page_text
+- **Source:** Cambridge 0654_m25_qp_22 Q26, rows A and B: the repeat-unit "n" below
+  the bracket's "H" read as one label "H n", drawn at the H with the n over the
+  bracket. Rows C and D, where MuPDF already split the lines, were right.
+- **Cause:** MuPDF gave the H and the n, which sits 0.46 em lower at the same size,
+  one span on one line, with a trailing space span in another font.
+  `splitOffsetDigits` split such a step only for two adjacent digits stepping
+  0.55 em or more.
+- **General rule:** one inked span (whitespace-only spans aside) whose glyphs step
+  0.4 em or more off their baseline, left to right without overlap, is separate
+  printed lines. Superscript rise (about a third of an em) stays on its line.
+- **Change:** `splitOffsetDigits` in `typography.js`.
+- **Scope checked:** 0654_m25_qp_22: only "H n" ×2 became "H" + "n".
+  0654_m25_qp_42: a graph origin "0 0" printed corner to corner became two "0"
+  labels at their own positions; nothing else changed.
+- **Not verified:** other syllabi, and same-size scripts raised or lowered by 0.4 em
+  or more.

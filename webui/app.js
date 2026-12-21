@@ -11,7 +11,8 @@ import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
-import { chartObject, renderChart } from "./native/chart.js";
+import { singleRegion } from "./spatial.js";
+import { chartObject, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, mergeCorrections } from "./human-hints.js";
@@ -21,7 +22,7 @@ import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
 import { installImport } from "./intake.js";
-import { installWhiskers } from "./whiskers.js";
+import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
 import { createSuko } from "./suko-tutor.js";
@@ -32,6 +33,8 @@ import { trayAdd, trayRemove } from "./tray.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
+const hosted = document.documentElement.classList.contains("hosted");
+if (hosted) $("bank-start").querySelector("a").target = "_blank";
 const suko = createSuko({ bank: () => saved });
 installMathCopy($("question-detail"));
 const databaseClient = new ExtractionClient();
@@ -78,7 +81,7 @@ function showView(view, focus = false) {
     else link.removeAttribute("aria-current");
   }
   const heading = active.querySelector("h1");
-  document.title = `Peep · ${heading.textContent}`;
+  document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
   if (focus) heading.focus({ preventScroll: true });
 }
@@ -135,20 +138,21 @@ function rebuildBank() {
 }
 
 async function refreshLibrary() {
-  // The questions already shown stay, dimmed, under an indeterminate line: a reload reports no progress.
+  // The questions already shown stay, dimmed, under a line that is indeterminate
+  // unless the library is read in full (no current stored list), which reports its steps.
   const work = busy($("question-results"), { label: "Reloading the library…", dim: true });
   try {
-    return await reloadLibrary();
+    return await reloadLibrary(({ label, value, max }) => work.update({ label: `Reloading the library: ${label}…`, value, max }));
   } finally {
     work.done();
   }
 }
 
-async function reloadLibrary() {
+async function reloadLibrary(progress) {
   const sequence = ++refreshSequence;
   const bank = saved;
   try {
-    await bank.reload();
+    await bank.reload(undefined, undefined, undefined, progress);
     if (sequence !== refreshSequence || bank !== saved) return;
     storageError = bank.storageIssue ?? "";
   } catch (error) {
@@ -764,9 +768,15 @@ function humanSummary(chosen, hints) {
   box.append(raw);
   return box;
 }
-// Paper | Native: native draws complete charts and flow graphs from their
-// native objects (schema/native-formats.md §8.3). A partial chart shows the
-// paper picture only, so students never see read marks doubled over it.
+// Paper | Native (schema/native-formats.md §8.3), offered on every question
+// with a table or figure. Paper is the printed look: figure pictures, and
+// tables as their printed region. Native draws charts and complete flow graphs
+// from their native objects and rebuilds tables; any other figure keeps its
+// picture with a "Not read yet" note. A partial chart (D10) is drawn with only
+// its read parts, never over the picture, under a dismissible warning that
+// also prints; a sketch graph whose lines were all read counts as fully read
+// although stored partial (drawableChart in native/chart.js). A partial chart
+// too incomplete to draw keeps its picture and note.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
@@ -777,7 +787,8 @@ const stale = (sequence) => sequence != null && sequence !== renderSequence;
 // accommodations in native/sheets.css that change presentation only. A view
 // preference kept in the browser and set on the root element.
 const SHEET_KEY = "peep.nativeSheet";
-const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"]];
+const NATIVE_SHEETS = [["paper", "Paper style"], ["large-print", "Large print"], ["high-contrast", "High contrast"],
+  ["blueprint", "Blueprint (test)"], ["dark", "Dark (test)"], ["whiteboard", "Whiteboard (test)"], ["minimal", "No grid (test)"]];
 let nativeSheet = "paper";
 try {
   const stored = localStorage.getItem(SHEET_KEY);
@@ -791,19 +802,31 @@ applyNativeSheet();
 // Native objects read the sheet when drawn. These redraw the preview's in
 // place when it changes, so selection, filters and scroll stay.
 let nativeRedraws = [];
-const completeChart = block => {
+// The warning over a partial chart's drawing (D10). Dismissing hides it on
+// screen for this chart only; it still prints (desk.css).
+function partialChartWarning() {
+  const note = element("div", "", "native-partial-note");
+  note.append(element("span", "Some marks on this graph were not read — compare with Paper view."));
+  const dismiss = button("✕", () => note.classList.add("dismissed"));
+  dismiss.setAttribute("aria-label", "Dismiss this warning");
+  note.append(dismiss);
+  return note;
+}
+function appendNativeChart(block, parent, blocks) {
   const object = chartObject(block);
-  return object?.completeness === "complete" ? object : null;
-};
-function appendNativeChart(block, parent) {
-  const object = completeChart(block);
-  let svg = object && renderChart(object);
+  if (object && !drawableChart(object) && !readSomething(object)) return false;
+  const titles = object ? chartTitles(block, blocks) : {};
+  let svg = object && renderChart(object, { titles });
   if (!svg) return false;
   const figure = element("figure");
   figure.append(svg);
+  if (!drawableChart(object)) {
+    figure.classList.add("native-partial");
+    figure.prepend(partialChartWarning());
+  }
   parent.append(figure);
   nativeRedraws.push(() => {
-    const next = renderChart(object);
+    const next = renderChart(object, { titles });
     if (next) { svg.replaceWith(next); svg = next; }
   });
   applyPreviewFont();
@@ -833,25 +856,78 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
   if (drawing) {
     drawing.style.maxWidth = `calc(${drawing.viewBox.baseVal.width}px * var(--paper-px-per-pt))`;
     drawing.style.color = "var(--paper-ink)";
+    drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
   return true;
 }
-const nativeFigure = block => completeChart(block) || flowGraphObject(block);
-function hasNativeChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(nativeFigure) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(nativeFigure)) ||
-    hasNativeChart(part.parts));
+const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) ||
+  ["figure", "graph", "table"].includes(block.kind));
+function hasPaperAndNative(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(hasViews) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(hasViews)) ||
+    hasPaperAndNative(part.parts));
 }
+function appendTable(block, parent) {
+  const wrap = element("div", "", "table-scroll question-table");
+  wrap.append(nativeTable(block.table));
+  parent.append(wrap);
+  return wrap;
+}
+// A table in Paper: its printed region, drawn from the page of the original
+// (page-picture.js), sharp at any zoom. The rebuilt table stands in when that
+// cannot be drawn.
+function appendPaperTable(block, parent, sequence) {
+  const region = singleRegion(block), bank = saved;
+  const source = region && documents.find(doc => doc.id === region.document);
+  if (!source?.path || !bank?.files) return false;
+  const figure = element("figure", "", "paper-table");
+  figure.append(element("figcaption", "Loading table…", "muted"));
+  parent.append(figure);
+  const width = (region.box[2] - region.box[0]) * 4 / 3;
+  import("./page-picture.js")
+    .then(({ regionPicture }) => regionPicture(source.sha256, () => bank.files.repositoryFile(source.path), region.page, region.box, width))
+    .then(picture => {
+      if (stale(sequence) || !figure.isConnected) return;
+      picture.setAttribute("role", "img");
+      picture.setAttribute("aria-label", "Table as printed. Choose Native to read it as text.");
+      picture.style.cssText = `display:block;width:100%;max-width:${width}px;height:auto`;
+      figure.replaceChildren(picture);
+    })
+    .catch(() => { if (!stale(sequence) && figure.isConnected) figure.replaceWith(appendTable(block, element("div"))); });
+  return true;
+}
+function notReadYet() {
+  const note = element("p", "Not read yet", "native-pending");
+  note.title = "Peep has not read this figure into a native drawing yet, so the printed picture is shown.";
+  return note;
+}
+function setNativeView(value) {
+  nativeView = value;
+  try { localStorage.setItem(VIEW_KEY, value); } catch {}
+  if (questionDetail?.question) void preview(questionDetail.question);
+}
+// Printing partial charts (D10). Peep has no Print action of its own, so
+// Ctrl+P / ⌘P asks first when any shown chart is partial. The browser's own
+// Print menu cannot be held from beforeprint, so each chart's warning also
+// prints, dismissed or not (desk.css, @media print).
+document.addEventListener("keydown", event => {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key?.toLowerCase() !== "p") return;
+  const dialog = $("print-partial-dialog");
+  const partial = [...document.querySelectorAll("figure.native-partial")].filter(figure => figure.getClientRects().length).length;
+  if (!partial || dialog.open) return;
+  event.preventDefault();
+  $("print-partial-text").textContent = (partial === 1 ? "1 graph on this page is" : `${partial} graphs on this page are`) +
+    " incomplete in Native view: some marks were not read. Each prints with a warning. Paper view prints the graphs as on the paper.";
+  dialog.showModal();
+});
+$("print-partial-anyway").onclick = () => { $("print-partial-dialog").close(); window.print(); };
+$("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); setNativeView("paper"); };
 function renderViewSwitch(detail) {
   const bar = $("question-view");
-  bar.hidden = !hasNativeChart(detail.parts);
+  bar.hidden = !hasPaperAndNative(detail.parts);
   bar.replaceChildren(...[["paper", "Paper"], ["native", "Native"]].map(([value, name]) => {
-    const choice = button(name, () => {
-      nativeView = value;
-      try { localStorage.setItem(VIEW_KEY, value); } catch {}
-      if (questionDetail?.question) void preview(questionDetail.question);
-    });
+    const choice = button(name, () => setNativeView(value));
     choice.setAttribute("aria-pressed", String(nativeView === value));
     return choice;
   }));
@@ -898,9 +974,13 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent) ||
+    if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
-    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) continue;
+    const pending = !context.exam && nativeView === "native" && !block.table;
+    if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
+      if (pending) parent.append(notReadYet());
+      continue;
+    }
     if (["text", "equation"].includes(block.kind) && !block.asset && !block.table && block.runs.length) {
       const text = [block];
       while (index + 1 < blocks.length) {
@@ -916,12 +996,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
       appendBlockRuns(paragraph, block, {inline:block.kind !== 'equation'});
       parent.append(paragraph);
     }
-    if (block.table) {
-      const table = nativeTable(block.table);
-      const wrap = element("div", "", "table-scroll question-table");
-      wrap.append(table);
-      parent.append(wrap);
-    }
+    if (block.table && (nativeView === "native" || !appendPaperTable(block, parent, sequence))) appendTable(block, parent);
     if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
       const figure = element("figure");
       const fallback = element("figcaption", "Loading figure…");
@@ -936,6 +1011,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
         img.src = url;
         figure.replaceChildren(img);
       }).catch(() => { fallback.textContent = "Figure unavailable. See the original PDF."; });
+      if (pending) parent.append(notReadYet());
     } else if (!block.runs.length && !block.table && ["figure", "graph", "table", "matching", "equation"].includes(block.kind)) {
       parent.append(element("p", "See the original PDF for this item.", "muted"));
     }
@@ -1133,6 +1209,130 @@ $("question-copy-llm").addEventListener("click", async () => {
   }
   setTimeout(() => { control.textContent = "Copy for LLM"; }, 1500);
 });
+// Re-extract this paper: queued as the next document in the shared
+// one-at-a-time slot (between import documents, never interrupting one),
+// through maintenance's guarded activation, so its holds for review and the
+// pinned visible revision apply. Activity shows its progress and result.
+$("question-reextract").addEventListener("click", () => {
+  const control = $("question-reextract");
+  const source = documents.find(doc => doc.kind === "question_paper" && doc.sha256 === questionDetail?.question.original);
+  if (!source) return;
+  let label = "Queued: see Activity", message = "";
+  if (currentRun(source)) {
+    label = "Already up to date";
+    message = "This paper was last extracted by the current version of Peep.";
+  } else if ((message = whiskers.request(source))) label = "Not queued";
+  control.textContent = label;
+  control.title = message || "Re-extraction is queued. Activity shows its progress.";
+  if (!message) {
+    $("question-more-menu").hidePopover();
+    setActivity(true);
+  }
+  setTimeout(() => { control.textContent = "Re-extract this paper"; }, 2500);
+});
+// Problem reports (question_flag) for the developer: the menu and the meta
+// line say when the shown question already has open reports.
+const savedQuestionId = (question) => Number(/^saved:(\d+)$/.exec(question?.key ?? "")?.[1] ?? NaN);
+function showFlags(flags) {
+  const control = $("question-flag"), meta = $("question-meta");
+  const summary = flags.map(({ created, view, note }) => `${created} · ${view}${note ? `: ${note}` : ""}`).join("\n");
+  control.textContent = flags.length ? `Flagged (${flags.length}) · add another…` : "Flag a problem…";
+  control.title = flags.length ? summary : "Report that this question looks wrong, for the developer to fix";
+  $("question-unflag").hidden = control.hidden || !flags.length;
+  meta.querySelector(".question-flagged")?.remove();
+  if (!flags.length) return;
+  const mark = element("span", `${meta.textContent ? " · " : ""}Flagged`, "question-flagged");
+  mark.title = summary;
+  meta.append(mark);
+}
+async function refreshFlags(bank, question, sequence = renderSequence) {
+  const flags = await bank.questionFlags(savedQuestionId(question)).catch(() => []);
+  if (sequence === renderSequence && bank === saved && selected === question.key) showFlags(flags);
+}
+let flagTarget;
+$("question-flag").addEventListener("click", () => {
+  const question = questionDetail?.question;
+  if (!saved?.dbHandle || question?.key !== selected) return;
+  const view = $("question-view").hidden ? "paper" : nativeView;
+  flagTarget = { bank: saved, question, view, revision: questionDetail.chosen?.revision ?? question.revision };
+  $("question-more-menu").hidePopover();
+  $("flag-view").textContent = view === "native" ? "Native" : "Paper";
+  $("flag-note").value = "";
+  $("flag-status").textContent = "";
+  $("flag-submit").disabled = false;
+  $("flag-dialog").showModal();
+});
+$("flag-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const { bank, question, view, revision } = flagTarget ?? {};
+  if (!bank) return;
+  $("flag-submit").disabled = true;
+  $("flag-status").textContent = "Saving…";
+  try {
+    const { publishQuestionFlag } = await import("./library-storage.js");
+    await publishQuestionFlag(bank, { question: savedQuestionId(question), revision, view, note: $("flag-note").value.trim() });
+    $("flag-dialog").close();
+    await refreshFlags(bank, question);
+  } catch (error) {
+    $("flag-status").textContent = `Could not save the flag. ${error.message}`;
+    $("flag-submit").disabled = false;
+  }
+});
+$("flag-dialog").addEventListener("close", () => { flagTarget = undefined; $("question-more").focus(); });
+$("question-unflag").addEventListener("click", async () => {
+  const control = $("question-unflag"), bank = saved, question = questionDetail?.question;
+  if (!bank?.dbHandle || question?.key !== selected) return;
+  control.disabled = true;
+  try {
+    const { publishQuestionFlag } = await import("./library-storage.js");
+    await publishQuestionFlag(bank, { question: savedQuestionId(question), clear: true });
+    await refreshFlags(bank, question);
+    $("question-more-menu").hidePopover();
+  } catch (error) {
+    control.textContent = "Could not clear";
+    control.title = error.message;
+    setTimeout(() => { control.textContent = "Clear flag"; control.title = "Mark this question's open problem reports as dealt with"; }, 2500);
+  } finally { control.disabled = false; }
+});
+// Checks that a question looks right in Native (question_check), for a proof
+// bank: offered with the Paper | Native switch and recorded against the
+// revision shown. The meta line says when that revision is checked.
+let checkState;
+function showChecks(checks, revision) {
+  const control = $("question-check"), meta = $("question-meta");
+  const current = checks.find(check => check.revision === revision);
+  checkState = { revision, current: Boolean(current) };
+  control.textContent = current ? "Checked right · undo" : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
+  control.title = current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
+    : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
+    : "Record that this question's graphs, tables and figures look right in Native beside Paper";
+  meta.querySelector(".question-checked")?.remove();
+  if (!current) return;
+  const mark = element("span", `${meta.textContent ? " · " : ""}Checked`, "question-checked");
+  mark.title = `Looks right in Native: checked ${current.created}`;
+  meta.append(mark);
+}
+async function refreshChecks(bank, question, revision, sequence = renderSequence) {
+  const checks = await bank.questionChecks(savedQuestionId(question)).catch(() => []);
+  if (sequence === renderSequence && bank === saved && selected === question.key) showChecks(checks, revision);
+}
+$("question-check").addEventListener("click", async () => {
+  const control = $("question-check"), bank = saved, question = questionDetail?.question;
+  const revision = questionDetail?.chosen?.revision ?? question?.revision;
+  if (!bank?.dbHandle || question?.key !== selected || checkState?.revision !== revision) return;
+  const withdraw = checkState.current;
+  control.disabled = true;
+  control.textContent = "Saving…";
+  try {
+    const { publishQuestionCheck } = await import("./library-storage.js");
+    await publishQuestionCheck(bank, { question: savedQuestionId(question), revision, withdraw });
+    await refreshChecks(bank, question, revision);
+    $("question-more-menu").hidePopover();
+  } catch (error) {
+    control.textContent = `${withdraw ? "Could not undo the check" : "Could not save the check"}. ${error.message}`;
+    setTimeout(() => void refreshChecks(bank, question, revision), 4000);
+  } finally { control.disabled = false; }
+});
 // The question as shown, as portable HTML: blob-backed figures become data
 // URLs so the paste does not depend on this tab; MathML keeps its TeX.
 // A paste has no Peep stylesheet: carry each element's rendered layout and
@@ -1198,15 +1398,6 @@ $("question-copy-html").addEventListener("click", async () => {
     // Formulas paste as their self-contained SVG. MathJax's hidden MathML copy
     // is hidden only by its stylesheet, which a paste does not carry.
     copy.querySelectorAll("mjx-assistive-mml").forEach(mathml => mathml.remove());
-    // Plain text writes formulas as their LaTeX, as text selection copy does.
-    const plain = source.cloneNode(true);
-    plain.querySelectorAll(".math[data-latex]").forEach(formula => formula.replaceWith(
-      formula.hasAttribute("data-display") ? `\n$$${formula.dataset.latex}$$\n` : `$${formula.dataset.latex}$`));
-    plain.setAttribute("aria-hidden", "true");
-    plain.style.cssText = "position:fixed;left:-10000px;top:0;white-space:pre-wrap";
-    document.body.append(plain);
-    const text = plain.innerText.trim();
-    plain.remove();
     const wrapper = element("article");
     // The printed section heading and its response key belong to the question, so they travel with it.
     const section = $("question-section");
@@ -1216,12 +1407,21 @@ $("question-copy-html").addEventListener("click", async () => {
       details.open = true;
       sectionCopy.push(details);
     }
-    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...sectionCopy, ...copy.childNodes);
+    // Where the question comes from, so a pasted copy can be traced to its paper and reading.
+    const { question, detail, chosen } = questionDetail;
+    const original = documents.find(source => source.sha256 === question.original);
+    const provenance = [
+      question.entries[0]?.title,
+      original && `Source: ${original.name}${detail.page ? `, page ${detail.page}` : ""}`,
+      `Question ID: ${question.key.replace(/^saved:/, "")}`,
+      question.revision != null && `Revision: ${chosen?.revision ?? question.revision}${chosen?.kind ? ` (${chosen.kind})` : ""}`,
+      question.reviewState && `Review: ${question.reviewState}`,
+    ].filter(Boolean).map(line => element("p", line));
+    wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...provenance, ...sectionCopy, ...copy.childNodes);
     const html = wrapper.outerHTML;
-    await navigator.clipboard.write([new ClipboardItem({
-      "text/html": new Blob([html], { type: "text/html" }),
-      "text/plain": new Blob([text], { type: "text/plain" }),
-    })]);
+    // Copy HTML copies the markup itself, never a rendered rich-text copy or an
+    // innerText fallback: every paste target receives the HTML source.
+    await navigator.clipboard.writeText(html);
     control.textContent = "Copied";
     tick(control);
   } catch (error) {
@@ -1383,6 +1583,13 @@ async function renderPreview(question) {
   $("question-versions").hidden = true;
   $("question-view").hidden = true;
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
+  $("question-reextract").hidden = !(saved?.dbHandle &&
+    documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
+  $("question-flag").hidden = !(saved?.dbHandle && Number.isInteger(savedQuestionId(question)));
+  showFlags([]);
+  if (!$("question-flag").hidden) void refreshFlags(saved, question, sequence);
+  $("question-check").hidden = true;
+  showChecks([], null);
   try {
     const bank = saved;
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
@@ -1397,6 +1604,10 @@ async function renderPreview(question) {
     if (hints) content.append(humanSummary(chosen, hints));
     questionDetail = { question, detail, chosen, versions, hints };
     renderViewSwitch(detail);
+    const shown = chosen?.revision ?? question.revision;
+    $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
+      Number.isInteger(shown) && !$("question-view").hidden);
+    if (!$("question-check").hidden) void refreshChecks(bank, question, shown, sequence);
     $("question-copy-llm").hidden = $("question-copy-html").hidden = !detail.parts.length;
     if (detail.parts.length) {
       renderParts(detail.parts, content, async ({ path, media_type }) => {
@@ -1765,8 +1976,13 @@ window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
 installSyllabusDialog(() => saved);
+// Maintenance yields to imports, but takes one turn after every few imported documents.
+const MAINTENANCE_TURN = 5;
+let maintenanceTurnAt = 0;
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange,
+  turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
+    take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
   visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
     revision: questionDetail.question.revision } : null,
 });

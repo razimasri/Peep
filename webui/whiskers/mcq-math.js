@@ -224,14 +224,18 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
       after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + words(right) : "",
       text = before + fraction + after,
       start = Array.from(before).length,
-      glyphs = parts.flatMap(glyphsOf).filter((g) => g.c.trim()),
-      members = [left, ...parts, right].filter(Boolean);
+      members = [left, ...parts, right].filter(Boolean),
+      // Single letters, numbers and operators either side ("R =") make the
+      // whole row one equation: R = \frac{I}{V}.
+      symbolic = [left, right].every((block) => !block || /^(?:[A-Za-z](?![A-Za-z])|[\d.\s=+\-−–×])+$/.test(words(block))),
+      glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
+      latex = "\\frac{" + top.latex + "}{" + bottom.latex + "}";
     for (const block of members) used.add(block);
     yield [
       members,
       {
         block: {
-          kind: left || right ? "text" : "equation",
+          kind: (left || right) && !symbolic ? "text" : "equation",
           box: union(members.map((block) => block.box)),
           lines: members.flatMap((block) => block.lines),
           choice,
@@ -239,9 +243,9 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
         },
         text,
         formulas: [{
-          start,
-          end: start + Array.from(fraction).length,
-          latex: "\\frac{" + top.latex + "}{" + bottom.latex + "}",
+          start: symbolic ? 0 : start,
+          end: symbolic ? Array.from(text).length : start + Array.from(fraction).length,
+          latex: symbolic ? operatorLatex(before) + latex + operatorLatex(after) : latex,
           box: mathBounds(glyphs, [rule]),
           font_family: glyphs[0].font.split(",")[0].replace(/MT$/, ""),
           font_size: Math.max(...glyphs.map((g) => g.size)),
@@ -288,7 +292,8 @@ function* inlineFractions(layout, sources, rules) {
         .get(block)
         .filter((g) => g !== digit && g.c.trim())
         .every((g) => ".,;:!?".includes(g.c) && g.origin[0] > digit.origin[0]);
-    const lead = bare(top, a) ? "a" : bare(bottom, b) ? "b" : null;
+    // Both halves alone are a stacked fraction (stackedFractions).
+    const lead = bare(top, a) ? (bare(bottom, b) ? null : "a") : bare(bottom, b) ? "b" : null;
     if (!lead) continue;
     const [host, digit, loose, looseDigit] =
       lead === "a" ? [bottom, b, top, a] : [top, a, bottom, b];
@@ -1015,6 +1020,13 @@ export function mcqExpressions(layout, lines, raw, paths) {
   }
   const readingPosition = (block) => {
     const group = block.owner ?? block;
+    // A choice table reads row by row, each row's cells left to right: a
+    // subscript's lower box must not move a cell after its neighbour.
+    const row = group.cellBlocks?.length && block !== group
+      ? group.cells.findIndex((cells, index) => index && cells[0] === block.choice)
+      : -1;
+    if (group.cellBlocks?.length && (block === group || row > 0))
+      return [Math.round(group.box[1] / 12) * 4, group.box[0], Number(block !== group), row, block.box[0]];
     return ["figure", "graph"].includes(group.kind)
       ? [
           Math.round(group.box[1] / 12) * 4,

@@ -3,7 +3,7 @@ import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
-import { mcqChart, mcqFlow } from "./mcq-chart.js";
+import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -27,7 +27,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts } from "./scripts.js";
-import { inlineNotation, joinNuclides } from "./inline-math.js";
+import { inlineNotation, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -72,7 +72,7 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -84,7 +84,9 @@ export async function reconstructDocument(
     assets = new Map(),
     pages = [],
     // Printed question totals the board reads (IB "[Maximum mark: N]").
-    maxima = new Map();
+    maxima = new Map(),
+    // "Each question is worth [N marks]" statements, in reading order (IB essays).
+    markStatements = [];
   let assetMs = 0;
   // Margins are measured from the board's text edge (no Cambridge imprint).
   if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
@@ -153,6 +155,7 @@ export async function reconstructDocument(
       glyphs.unresolved.push(...(page.evidence.glyphs?.unresolved ?? []));
       // Written papers: the cover (Cambridge page 1; IB licence and cover pages).
       if (route.path === "cambridge/written" && number === 1) continue;
+      if (writtenBoard) markStatements.push(...writtenBoard.markStatements(data.lines).map((item) => ({ ...item, page: number })));
       if (writtenBoard?.frontPage(data.lines)) continue;
       const reference = referencePage(data);
       if (reference) {
@@ -364,6 +367,7 @@ export async function reconstructDocument(
             formulas: new Map(),
           };
           joinNuclides(number, data.raw, [inline]);
+          joinNuclideEquations(number, data.raw, [inline]);
           joinInlineRow(result.blocks, inline.text_overrides, inline.formulas);
           const math = mcqExpressions(
             result.blocks,
@@ -414,11 +418,21 @@ export async function reconstructDocument(
               formulas,
             }]);
           joinStatementNumbers(math.blocks, text, formulas);
+          // A choice table's cells read as its cell blocks do ("H⁺", "H₂"), not
+          // as raw characters; a cell typeset with formulas keeps its raw text.
+          for (const table of math.blocks)
+            for (const [row, column, cell] of table.cellBlocks ?? [])
+              if (text.has(cell) && !formulas.get(cell)?.length)
+                table.cells[row][column] = text.get(cell);
           const blocks = math.blocks.filter((block) => text.has(block));
-          // Numeric axes and plotted series of multiple-choice graphs (native chart).
+          // Numeric axes and plotted series of multiple-choice graphs (native chart),
+          // after sketch graphs take back title lines the layout split from them.
+          claimSplitTitles(number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+            { symbolLabels: Boolean(board?.symbolLabels) });
           for (const block of blocks)
             if (["graph", "figure"].includes(block.kind)) {
-              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images);
+              const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
+                { symbolLabels: Boolean(board?.symbolLabels) });
               if (chart) block.chart = chart;
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {
@@ -545,6 +559,15 @@ export async function reconstructDocument(
     const own = parts.filter((part) => String(part.question) === question);
     const root = own.find((part) => !part.path);
     if (root && own.every((part) => part.marks == null)) root.marks = marks;
+  }
+  // A question that prints no mark at all takes the last "Each question is
+  // worth" statement before it.
+  for (const root of markStatements.length ? parts.filter((part) => !part.path) : []) {
+    const own = parts.filter((part) => part.question === root.question);
+    const [page, box] = root.printed_at?.[0] ?? [];
+    if (page == null || own.some((part) => part.marks != null)) continue;
+    const statement = markStatements.filter((item) => item.page < page || (item.page === page && item.y < box[1])).at(-1);
+    if (statement) root.marks = statement.marks;
   }
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {

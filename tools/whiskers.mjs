@@ -3,6 +3,7 @@
 // Reconstruct emits a partial model; extract emits a validated API v1 snapshot.
 // Neither command merges a bank or claims the migration is complete.
 import { readFile } from "node:fs/promises";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openSqlite } from "../webui/sqlite.js";
@@ -96,21 +97,139 @@ export async function runDocument(
     await document.close();
   }
 }
+// A library opened read-only and in pieces, for fn(db); never changed.
+async function readLibrary(bankPath, fn) {
+  const { Database } = await sqliteModule();
+  const handle = openSync(bankPath, "r");
+  const read = (offset, length) => {
+    const bytes = new Uint8Array(length);
+    readSync(handle, bytes, 0, length, offset);
+    return bytes;
+  };
+  const db = new Database({ size: fstatSync(handle).size, read });
+  try {
+    return fn(db);
+  } finally {
+    db.close();
+    closeSync(handle);
+  }
+}
+const records = (result) => (result?.values ?? []).map((row) => Object.fromEntries(result.columns.map((name, i) => [name, row[i]])));
+const hasTable = (db, name) => db.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
+const PAPER_NAME = `(SELECT d.original_filename FROM paper_document pd JOIN document d ON d.id = pd.document_id
+  WHERE pd.paper_id = q.paper_id AND d.kind = 'question_paper' ORDER BY d.id LIMIT 1)`;
+// Open problem reports flagged from the question preview (question_flag),
+// oldest first.
+export function openFlags(bankPath) {
+  return readLibrary(bankPath, (db) => {
+    if (!hasTable(db, "question_flag")) return [];
+    return records(db.exec(`SELECT f.id, f.created_at AS date, ${PAPER_NAME} AS paper, q.printed_label AS question,
+        f.view, f.note, f.question_id, f.revision_id
+      FROM question_flag f JOIN question q ON q.id = f.question_id
+      WHERE f.resolved_at IS NULL ORDER BY f.id`)[0]);
+  });
+}
+// Proof coverage, for a proof bank of fully read figures: every figure of each
+// question's active revision, by kind, as Native draws it (native/chart.js,
+// native/flow-graph.js, tables rebuilt from their cells; a figure with no
+// native object is "not read"), and its question's proof: flagged (open
+// question_flag), checked on the active revision or an older one
+// (question_check), or unchecked. One entry per question with a figure.
+export async function proofCoverage(bankPath) {
+  const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }] = await Promise.all([
+    import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js")]);
+  const reading = (block) => {
+    const native = block.native ?? [], chart = native.find((item) => item.format === "chart");
+    if (chart) {
+      const object = chartObject(block);
+      const drawn = !object ? "not_drawn" : drawableChart(object) ? "fully_read" : readSomething(object) ? "partial" : "not_drawn";
+      return { kind: chart.value?.kind ?? "chart", drawn };
+    }
+    if (native.some((item) => item.format === "flow_graph")) return { kind: "flow_graph", drawn: flowGraphObject(block) ? "fully_read" : "not_drawn" };
+    if (block.kind === "table" || block.table) return { kind: "table", drawn: block.table ? "fully_read" : "not_drawn" };
+    if (["figure", "graph"].includes(block.kind) || block.asset) return { kind: "not read", drawn: "not_drawn" };
+    return null;
+  };
+  const figures = (parts) => parts.flatMap((part) => [...part.blocks, ...part.choices.flatMap((choice) => choice.blocks)]
+    .map(reading).filter(Boolean).concat(figures(part.parts)));
+  return readLibrary(bankPath, (db) => {
+    const checks = new Map(), flagged = new Set();
+    if (hasTable(db, "question_check"))
+      for (const { question_id, revision_id } of records(db.exec("SELECT question_id, revision_id FROM question_check WHERE withdrawn_at IS NULL")[0]))
+        checks.set(question_id, [...(checks.get(question_id) ?? []), revision_id]);
+    if (hasTable(db, "question_flag"))
+      for (const { question_id } of records(db.exec("SELECT DISTINCT question_id FROM question_flag WHERE resolved_at IS NULL")[0])) flagged.add(question_id);
+    const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, q.printed_label AS question,
+        q.active_revision_id AS revision FROM question q WHERE q.active_revision_id IN (SELECT p.revision_id
+        FROM question_part p JOIN content_block b ON b.part_id = p.id
+        WHERE b.kind IN ('figure', 'graph', 'table') OR b.asset_file_id IS NOT NULL) ORDER BY q.id`)[0]);
+    return questions.map((entry) => {
+      const found = figures(readQuestion(db, entry.revision).parts), checked = checks.get(entry.question_id) ?? [];
+      const proof = flagged.has(entry.question_id) ? "flagged" : checked.includes(entry.revision) ? "checked"
+        : checked.length ? "checked_older" : "unchecked";
+      return { ...entry, proof, figures: found };
+    }).filter((entry) => entry.figures.length);
+  });
+}
+// The coverage as a plain-text table: figures by kind and how Native draws
+// them, then the questions containing each kind by proof (a question with two
+// kinds counts in both rows; the total counts it once).
+function coverageTable(questions) {
+  const DRAWN = ["fully_read", "partial", "not_drawn"], PROOF = ["checked", "checked_older", "flagged", "unchecked"];
+  const rows = new Map(), total = { figures: 0, questions: new Set() };
+  const row = (kind) => rows.get(kind) ?? rows.set(kind, { figures: 0, questions: new Set(),
+    ...Object.fromEntries([...DRAWN, ...PROOF].map((key) => [key, 0])) }).get(kind);
+  const totals = row(" total");
+  for (const entry of questions) {
+    totals[entry.proof]++;
+    totals.questions.add(entry.question_id);
+    for (const { kind, drawn } of entry.figures) {
+      const counts = row(kind);
+      counts.figures++, counts[drawn]++, totals.figures++, totals[drawn]++;
+      if (!counts.questions.has(entry.question_id)) counts.questions.add(entry.question_id), counts[entry.proof]++;
+    }
+  }
+  const header = ["kind", "figures", "fully read", "partial", "not drawn", "questions", "checked", "older check", "flagged", "unchecked"];
+  const kinds = [...rows.keys()].filter((kind) => kind !== " total")
+    .sort((a, b) => (a === "not read") - (b === "not read") || rows.get(b).figures - rows.get(a).figures);
+  const lines = [header, ...[...kinds, " total"].map((kind) => {
+    const counts = rows.get(kind);
+    return [kind.trim(), counts.figures, ...DRAWN.map((key) => counts[key]), counts.questions.size, ...PROOF.map((key) => counts[key])];
+  })];
+  const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
+  return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
+}
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
     const [command, source, ...extra] = process.argv.slice(2);
-    if (!source || extra.length)
+    const json = command === "coverage" && extra.length === 1 && extra[0] === "--json";
+    if (!source || (extra.length && !json))
       throw new Error(
-        "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf",
+        "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf\n" +
+          "       node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite\n" +
+          "       node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]",
       );
-    const result = await runDocument(await readFile(source), basename(source), {
-      command,
-    });
-    process.stdout.write(JSON.stringify(result) + "\n");
-    if (result.status === "failed") process.exitCode = 1;
+    if (command === "flags") {
+      for (const flag of await openFlags(source)) process.stdout.write(JSON.stringify(flag) + "\n");
+    } else if (command === "coverage") {
+      const questions = await proofCoverage(source);
+      if (json) for (const entry of questions) process.stdout.write(JSON.stringify(entry) + "\n");
+      else process.stdout.write(coverageTable(questions));
+    } else {
+      const result = await runDocument(await readFile(source), basename(source), {
+        command,
+      });
+      // Blocks reference one another (owner, chart and flow links); summarise them.
+      const brief = (key, value) =>
+        (key === "owner" || key === "block") && value && typeof value === "object"
+          ? { kind: value.kind, box: value.box }
+          : value;
+      process.stdout.write(JSON.stringify(result, brief) + "\n");
+      if (result.status === "failed") process.exitCode = 1;
+    }
   } catch (error) {
     process.stderr.write(error.message + "\n");
     process.exitCode = 1;

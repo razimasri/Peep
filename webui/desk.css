@@ -30,6 +30,43 @@
   background: var(--canvas);
   font: 15px/1.5 var(--font);
 }
+:root.hosted {
+  --canvas: #edf5f6;
+  --paper: #fbfeff;
+  --warm: #e7f3f5;
+  --sidebar: #dbecef;
+  --ink: #132f3b;
+  --muted: #496473;
+  --line: #bfd5db;
+  --orange: #46cfbf;
+  --orange-dark: #005b60;
+  --accent-wash: #c5efea;
+}
+.hosted-label, .hosted-guide { display: none; }
+.hosted .hosted-label {
+  display: block;
+  width: 5.35rem;
+  text-align: center;
+  color: var(--orange-dark);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+}
+.hosted .brand { text-decoration: none; }
+.hosted .bank-start img { margin-bottom: 0; }
+.hosted .bank-start .hosted-label { margin-bottom: 1rem; }
+.hosted .hosted-guide {
+  display: block;
+  padding: .5rem .7rem;
+  border-left: 3px solid var(--orange-dark);
+  background: var(--accent-wash);
+  color: var(--orange-dark);
+  font-size: .9rem;
+}
+.hosted .primary { color: var(--ink); border-color: #1aa396; }
+.hosted .primary:hover:not(:disabled) { background: #71ded0; border-color: var(--orange-dark); }
+.hosted .sidebar nav a[aria-current] { border-color: #8acec8; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 [hidden] { display: none !important; }
@@ -90,6 +127,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .bank-start img { display: block; width: 5.35rem; height: auto; margin-bottom: 1rem; }
 .bank-start p { margin-block: .5rem 1rem; color: var(--muted); }
 .bank-start #folder-status { margin-bottom: 0; }
+.bank-start #folder-progress { margin-top: .5rem; }
 #bank-name { overflow-wrap: anywhere; }
 #intake-status:empty { display: none; }
 
@@ -412,9 +450,25 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-part p { white-space: normal; margin: 0 0 .55em; }
 .question-part .part-marks { font-size: .9em; text-align: right; margin: .2em 0; }
 .question-content figure { margin: .75rem 0; }
-.question-content figure > :is(img, svg) { margin-inline: auto; }
+.question-content figure > :is(img, svg, canvas) { margin-inline: auto; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
+/* Native view: a figure shown as its printed picture because it is not read yet. */
+.question-content .native-pending { margin: -.5rem 0 .75rem; font-size: .75rem; color: var(--muted); text-align: center; }
+/* Native view: a partial chart drawn with only its read parts (D10), warned
+   by a banner across the top of its figure, in room kept clear so it hides
+   no tick label or arrowhead. Dismissed, it leaves the screen but still
+   prints, without its button. */
+.question-content figure.native-partial { position: relative; }
+.question-content figure.native-partial:has(> .native-partial-note:not(.dismissed)) { padding-top: 1.9rem; }
+.native-partial-note { position: absolute; inset: 0 0 auto; width: fit-content; max-width: 100%; margin-inline: auto; display: flex; align-items: center; gap: .4rem;
+  padding: .15rem .2rem .15rem .6rem; border: 1px solid #edd1b4; border-radius: var(--radius); background: var(--accent-wash); color: var(--orange-dark); font-size: .75rem; }
+.native-partial-note button { min-height: 0; padding: .1rem .4rem; border: 0; background: none; color: inherit; line-height: 1; }
+.native-partial-note.dismissed { display: none; }
+@media print {
+  .native-partial-note, .native-partial-note.dismissed { position: static; display: flex; }
+  .native-partial-note button { display: none; }
+}
 .math { font-size: 1em; }
 /* Formulas are MathJax SVG (math.js), drawn the same in every browser. */
 .math mjx-container[jax="SVG"][display="true"] { margin: .5em 0; }
@@ -745,6 +799,13 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
+.flag-form label { display: grid; gap: .2rem; }
+.flag-form textarea {
+  font: inherit; line-height: 1.35; color: var(--ink); resize: vertical;
+  padding: var(--control-padding-y) var(--control-padding-x);
+  border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--paper);
+}
+#flag-status:empty { display: none; }
 .syllabus-form label { display: grid; gap: .2rem; }
 #syllabus-status:empty { display: none; }
 #syllabus-review h3 { margin: 0; font-size: 1rem; }
@@ -965,6 +1026,15 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .debug-explode-footer small { flex: 1 1 0; min-width: 0; max-height: 3.2em; overflow: auto; color: var(--muted); }
 .debug-explode.dragging .debug-islands { overflow: visible; z-index: 2; }
 .debug-explode > .debug-islands { flex: 1 1 0; position: relative; min-height: 0; overflow: hidden; touch-action: none; }
+/* The part as printed (debug-explode.js): a movable, resizable panel over the board. */
+.debug-snapshot { position: absolute; top: 3rem; right: 1rem; z-index: 3; margin: 0; display: flex; flex-direction: column;
+  width: min(28rem, 40%); height: min(20rem, 45%); min-width: 8rem; min-height: 5rem; resize: both; overflow: hidden;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 28px #2d211c33; }
+.debug-snapshot[hidden] { display: none; }
+.debug-snapshot figcaption { flex: none; padding: .3rem .6rem; font-size: .8rem; color: var(--muted); cursor: move;
+  border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; touch-action: none; }
+.debug-snapshot canvas { flex: 1 1 0; min-height: 0; width: 100%; object-fit: contain; background: #fff; }
+.debug-snapshot p { padding: .6rem; }
 .debug-island { position: absolute; left: 0; top: 0; border: 1.5px dashed transparent;
   cursor: grab; transition: border-color var(--motion-fast); }
 .debug-island:active { cursor: grabbing; }
@@ -1099,6 +1169,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
   .sidebar-rail #sidebar-toggle svg { transform: scaleX(-1); }
   .sidebar-rail .brand { padding-inline: 0; }
   .sidebar-rail .brand img { width: 2.6rem; }
+  .hosted .sidebar-rail .hosted-label { width: 2.6rem; font-size: .57rem; letter-spacing: .04em; }
   .sidebar-rail .nav-label, .sidebar-rail #save-status, .sidebar-rail #bank-name {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
@@ -1316,3 +1387,8 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .tray-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tray-tab:hover { background: var(--accent-wash); color: var(--orange-dark); }
 .tray-tab .icon { flex: none; width: 1rem; height: 1rem; }
+
+/* Exam boards as plain text badges (ui.js boardBadge); never the boards' logos. */
+.board-badge { flex: none; display: inline-block; padding: 0 .4em; border: 1px solid var(--line); border-radius: .35em;
+  color: var(--muted); font-size: .72rem; font-weight: 600; line-height: 1.5; letter-spacing: .02em; white-space: nowrap; }
+.affiliation-notice { max-width: 34rem; font-size: .76rem; }

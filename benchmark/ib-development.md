@@ -511,3 +511,104 @@ Sample state after session 8: every failure but these is fixed. AI HL P1 M21 16 
 own parts and total disagree), Physics P2 N24 5(b)(i) (no printed total), Design technology P1
 N23 1 (answer drawn as outlines), SEHS P3 N24 13(a) (paper has no parts), and Computer science
 composite awards.
+
+## Session 9: 21 December 2026, Computer science awards
+
+Every Computer science part in the 8 sampled schemes and the 3 of session 7 was listed where
+its text holds more than one award or its mark differs from the paper's. The first award is
+the part's total in all but two parts. The later awards break it down ("Award [5 max]" then
+"[2 max] for concerns", "[2 max] for benefits", "[1 max] for conclusion") or cap it ("Award
+[2 max] if there is no reference to …"). Summing them would be wrong far more often than right,
+so the first award stays the rule. The two real composites remain differences: P2 SL M25 TZ2
+5(c) ([4 max] + [2 max] for an evaluative statement) and 9(d) ([2 max] for each cluster).
+Three differences are misprints in the schemes: P2 SL M23 7(e), P2 SL M25 3(a) and P2 SL N23
+8(c) print an award above the paper's mark.
+
+**Fix: "Award [2 max.]"** (`ib_text_markscheme_layout` 1 → 2): a full stop inside the bracket
+is read (P2 SL M23 12(d)(ii)).
+
+**Fix: "(a) and (b)." opening a line** (`ib_written_layout` 6 → 7). In P1 SL M21, 13(d)'s
+question runs onto a line beginning "(a) and (b).", which was read as part (a) again, so (a)
+took (d)'s [2] (6 against the scheme's 4). A new board option of the shared layout,
+`joinedReferences`, reads such a line as text; it is off for Cambridge. The paper now matches
+its scheme. The sampled Maths, CS, ESS and science table papers are otherwise unchanged.
+
+## Session 10: 21 December 2026, markscheme numbers without M
+
+Eight May 2025 Biology markschemes (P1B and P2, TZ2 and TZ3, HL and SL) were unverified with
+"No Cambridge publisher evidence". Their covers print the document number without the `M`
+(`2225 – 6014`, against TZ1's `2225 – 6008M`), so no IB evidence was found. **Fix**
+(`ib_metadata` 5 → 6): the `M` is optional when the cover also has its `Markscheme` line, and
+only an `M` claims the document type. All eight now verify and read their scheme entries.
+
+## Session 11: 21 December 2026, subjects without a list
+
+The owner asked that a subject list no longer gate import. A subject outside the list is now
+identified by the name printed on the line above the level (`ib_metadata` 6 → 7). Its code is
+the name in capitals with spaces and punctuation removed ("Digital society" and "Digital
+Society" → `DIGITALSOCIETY`). The printed name is kept in the metadata as `subject_name` and
+becomes the syllabus title. The nine Individuals and societies subjects joined the list with
+the codes of their 2021–2022 references (from the `ib-essay-schemes` branch), so they never
+get a name code that a later list entry would contradict. A code, once used, should stay.
+
+Sampled (M25): Digital society P1 HL paper and P1 SL, P1 HL, P2 TZ2 markschemes, Business
+management P1 TZ1 paper and P2 TZ1 HL markscheme and Economics P1 TZ1 HL paper and
+markscheme verify. The papers route to `ib/written` and read their parts (Digital society P1
+HL: 29). Their markschemes have no reader yet. Biology and Maths samples are unchanged.
+Three-language covers (Studies in language and literature, Language acquisition: "English A:
+literature – Higher level – Paper 1", "Arabic / Arabe / Árabe B") are not read yet.
+
+## Session 12: 21 December 2026, essay marks
+
+Pure-essay papers print one mark for every question instead of a mark per part, on the
+question paper, not the markscheme (which gives markbands only): "Each question is worth
+[15 marks]." on the cover (History P2 M25, with a non-breaking space) or "Each question in
+this section is worth [25 marks]." under each section heading (Philosophy P1 M25, wrapped
+over two lines). **Fix** (`ib_written_layout` 7 → 8): a question that prints no mark at all
+takes the last such statement before it. History P2 TZ1 now gives 15 to each of its 24
+questions; Philosophy P1 TZ2 HL, SL and TZ3 HL give 25 to each of 16. Biology P2 TZ1 HL and
+Maths AA P1 TZ1 HL are unchanged. The markschemes themselves still have no marks.
+
+**Fix: "[2+2]"** (`ib_written_layout` 8 → 9, `ib_text_markscheme_layout` 3 → 4). Geography
+prints a part of two points of two marks as "[2+2]", on the paper and in the scheme. Both now
+read the sum. Geography P2 TZ1 M25: paper and scheme agree on every part (1(b), 1(c), 2(b),
+2(c), 3(b), 3(c) gave no mark, and the scheme read 2(b) as 1). This was the unchecked
+Geography pairing: the booklet and scheme share their paper key and labels.
+
+## Session 13: 21 December 2026, language subjects
+
+Studies in language and literature and Language acquisition print their covers in English,
+French and Spanish (`ib_metadata` 7 → 8). The English heading is read as the usual name,
+level and paper lines:
+- Question papers: one line, "English B – Higher level – Paper 1" (or "… – Paper 2 –
+  Listening comprehension", a question paper).
+- Markschemes: "Marking notes" (French B: "Marking notes Zone 1") or "Markscheme", a date
+  "May / Mai / Mayo de 2025", the name ("English A: literature" above its two translations,
+  or "English / Anglais / Inglés B", read as "English B"), then the level, alone with
+  "Paper / Épreuve / Prueba 1" below, or with the paper on one line (Spanish ab initio).
+- Chinese B listening prints the variety: "Chinese B (Cantonese)" on the paper,
+  "Cantonese / Cantonais / Cantonés" below the scheme's name. It is part of the subject, so
+  the Cantonese and Mandarin papers stay apart (`CHINESEBCANTONESE`, `CHINESEBMANDARIN`).
+- A language subject's own papers carry its language as a filename suffix
+  ("Spanish_ab_initio_…_Spanish", all French B and Spanish B files); they are not
+  translations. Latin's "_Spanish" files still are, and stay out.
+- The English A Language and literature P1 TZ2 scheme prints "Eng A"; a shortened first
+  word is spelt out from the filename, so it pairs with its paper.
+
+Sampled (M25): one paper and one scheme of every Language acquisition subject (70 files) and
+all 16 English-language-named Language A schemes verify; Latin, Classical Greek, Akan A,
+Literature and performance verify. Papers route to `ib/written` and read their questions.
+**Fix** (`ib_written_layout` 9 → 10): "Each question is allocated [1 mark] unless otherwise
+stated." is read like "is worth"; English B listening HL now totals its printed 25. The
+essay papers of these subjects print only the paper's maximum and have no marks yet. Their
+markschemes have no reader yet. Biology, Maths, Physics, Economics and Digital society
+samples are unchanged.
+
+**Fix: one-question papers** (`ib_written_layout` 10 → 11). Essay papers of the language
+subjects print only the paper's maximum. Where the cover has a line opening "Answer one
+question.", "Complete one task." or "Write a guided analysis of text 1 or text 2." (or "…
+of one of the following texts."), a question that prints no mark takes the paper's maximum:
+English A Literature P2 (30), English B P1 HL and SL (30), English A Literature SL P1 (20).
+HL P1, where both texts are answered, stays without marks. "Section B: answer one question."
+(sciences) does not open a line so; Biology P2 TZ1 HL M23 and M25 and Maths AA P1 TZ1 HL M25
+are unchanged, as are History P2 and Philosophy P1.
