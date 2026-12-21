@@ -432,8 +432,10 @@ one length (within 0.5 pt, at most 12 pt); or a half bar, one end inside the
 marker (within its radius of the centre) and uncapped, the other capped. A
 bar is kept only when exactly one plotted marker lies on it and every stroke
 of its paths belongs to a kept bar; strokes printed twice over count once.
-Uncapped bars and horizontal bars stay unread
-(`unread_marks`). A dot drawn as a fill and an outline of one paint, two
+Uncapped bars and level whiskers on points stay unread
+(`unread_marks`). A cap may be printed as a filled rectangle at most 1.5 pt
+thick and at least 3 pt long, read as a stroke along its middle
+(`chart_series` 10). A dot drawn as a fill and an outline of one paint, two
 paths over each other, is one `dot` marker (it was a `circle` and a `dot`
 series before `chart_series` 6). A round fill and an outline of different
 paints over each other (same box within 0.3 pt, paired one to one) are one
@@ -456,8 +458,19 @@ unstacked bars) a capped upright stroke centred on a bar's top (within
 0.5 pt) through that top, or a half bar from it, is that bar's error bar:
 `errors` then runs parallel to `bars` in the value axis's units, with the
 same `error_cap_pt` / `error_width` layout fields; the same ownership rules
-apply. Horizontal bars, histograms and stacked bars keep their whiskers
-unread. A key's sample printed inside the plot (a marker with a one-line
+apply. On horizontal unstacked bars (categories on y) the same whisker
+turned a quarter, a level stroke through the middle of the bar's end with an
+upright cap on each end, gives `errors` on the x axis (`chart_series` 10,
+`mcq_chart` 15); native charts draw it level over the bars. Histograms and
+stacked bars keep their whiskers unread (no printed example found). A fill
+or stroke in a one-ink Black separation (`DeviceN`/`Separation` … `Black`)
+has its tint as an amount of ink: tint 1 is black (read as white, and grey
+tints inverted, before `chart_series` 10). Error-bar ends mark statistics
+(SD, SE), not values set on the grid, so they are read at a tenth of the
+axis resolution, a hundredth of the step (`chart_series` 10; points and bars
+keep a tenth of the step). As a safety net, an error bar whose end would move
+by more than a quarter of the point resolution, or has no value, stays
+unread (`unread_marks`) and is not read as a line. A key's sample printed inside the plot (a marker with a one-line
 label of three or more letters starting within three line heights right of
 it on its line, and no marker of its kind that near) is not a point and
 stays unread.
@@ -1910,6 +1923,33 @@ this list says what is done and what comes next.
    Q12: the frame's bottom edge forms a lower-left pair), "+2"-style labels
    (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14);
    Native draws gridlines to the axis ends, past a grid the arrows overrun.
+   Done (2026-12-21): **horizontal bar error bars** (`chart_series` 10,
+   `mcq_chart` 15, `written_artwork` 14, `flow_graph` 5; §5). Searched the
+   page text of 233 English IB Biology/ESS papers for error-bar wording and
+   scanned the drawings of 390 IB Biology/ESS and 2497 Cambridge
+   0610/0970/9700/0653/0654/0680/9693/0438 papers for whiskers across a bar's
+   end: the one printed case is IB Biology M18 P3 TZ1 SL Q5 (two horizontal
+   bar charts); no histogram with error bars was found, so none is read. Q5
+   left (turning angle) is now a chart: IGF 24 (raw 24.03), error bar
+   [19, 29] (printed 18.93–29.09, read at 0.2), its caps thin filled
+   rectangles in a Black separation; Control's whisker (no bar) stays
+   unread.
+   It needed its end tick labels owned: "−20" and "40" centre on the axis
+   ends, 0.04 pt outside the figure, so a tick row may now centre within 1 pt
+   of the figure's edges (`written_artwork` 14). Q5 right (neuron extension)
+   prints no category names of its own and stays a figure. Also read: M18 P3
+   TZ1 SL Q1 six point error bars (40–90, caps as fills; the line is now
+   read), M23 P3 TZ2 HL Q2 seven triangle bars (x = 100 on; the first three
+   overlap the crosses' and stay unread) and its "300" tick. Error values
+   read before now carry the finer resolution: M24 P3 TZ2 SL Q15 bars
+   [19, 22.8], [25.8, 31.9], [30.8, 36.9], [40.9, 57.1]; N21 P2 HL p7 half
+   bars 846, 904, 1070, 1056 (840, 900, 1060, 1060 before; measured caps
+   845.6, 903.0, 1069.7, 1055.4); N23 P3 TZ1 HL p35 and N22 P1 HL p7 alike.
+   Checked with
+   `tools/whiskers.mjs extract` on 19 papers (17 extracted; N19 P3 HL and N20
+   P2 SL fail on their covers before and after) against the branch base:
+   only these charts changed, and figures on M24 P3 TZ2 HL p25, N21 P2 HL p5,
+   M23 P3 TZ2 HL p36 and 0580_s25_qp_33 p5 now own their end tick labels.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

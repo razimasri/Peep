@@ -146,7 +146,8 @@ function numberLineLabels(box, blocks, text, owner) {
 }
 // The text of a chart drawn around its axes (bar charts, histograms): a row of
 // three or more short labels (numbers or category words) on one baseline at
-// the figure's bottom edge or just under it, evenly spaced across it, and one caption line under that
+// the figure's bottom edge or just under it, evenly spaced across it (centres
+// within 1 pt of its edges), and one caption line under that
 // row. When the figure owns a column of three or more numbers at its left edge
 // (a scale), the short text just left of them is its caption (up to three
 // lines). With either, short text that starts inside the figure or within a
@@ -173,10 +174,12 @@ function chartLabels(box, blocks, text, owner) {
   const near = blocks
     .filter((block) => {
       const x = centre(block.box)[0];
+      // Within the 1 pt the figure is padded by: end labels centred on the
+      // axis ends fall on its edges (written_artwork 14).
       return (
         short(block, 3) &&
-        left <= x &&
-        x <= right &&
+        left - 1 <= x &&
+        x <= right + 1 &&
         -0.6 * height(block) <= block.box[1] - bottom &&
         block.box[1] - bottom <= height(block)
       );
