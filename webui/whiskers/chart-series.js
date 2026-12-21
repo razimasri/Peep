@@ -116,6 +116,75 @@ function snap(value, { resolution, log }) {
   return Number((Math.round(value / resolution) * resolution).toFixed(places));
 }
 
+// Vertical error bars on plotted markers (chart_series 6): an upright stroke
+// at a marker's x (within 0.5 pt) whose span holds the marker's centre,
+// capped at each end by one horizontal stroke centred on it (within 0.5 pt of
+// the end), both caps of one length (within 0.5 pt, at most 12 pt); or a half
+// bar, one end inside the marker (within its radius of the centre) and
+// uncapped, the other capped. A bar is kept only when exactly one marker lies
+// on it and every stroke of its paths belongs to a kept bar; strokes printed
+// twice over count once. Uncapped and horizontal bars stay unread. Returns
+// the bar of each marker (`ends`: the capped ends' page y, `cap`: the cap
+// length, `width`) and the paths used.
+function errorBars(markers, candidates) {
+  const segments = [];
+  for (const path of candidates) {
+    const parts = subpaths(path);
+    if (path.paint !== "stroke" || path.dash?.length || !parts.length || !parts.every((points) => points.length === 2)) continue;
+    for (const [a, b] of parts) {
+      const upright = Math.abs(a[0] - b[0]) <= 0.3, level = Math.abs(a[1] - b[1]) <= 0.3, length = distance(a, b);
+      if (length >= 1 && (upright || level)) segments.push({ path, upright, length, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2,
+        lo: upright ? Math.min(a[1], b[1]) : Math.min(a[0], b[0]), hi: upright ? Math.max(a[1], b[1]) : Math.max(a[0], b[0]) });
+      else segments.push({ path, other: true });
+    }
+  }
+  const same = (s, t) => s.upright === t.upright && Math.abs(s.x - t.x) <= 0.1 && Math.abs(s.y - t.y) <= 0.1 &&
+    Math.abs(s.lo - t.lo) <= 0.1 && Math.abs(s.hi - t.hi) <= 0.1 && s.path.lineWidth === t.path.lineWidth;
+  // Strokes printed twice over are one stroke.
+  const groups = [];
+  for (const s of segments.filter((s) => !s.other)) {
+    const group = groups.find((g) => same(g[0], s));
+    if (group) group.push(s);
+    else groups.push([s]);
+  }
+  let bars = [];
+  for (const bar of groups.filter((g) => g[0].upright)) {
+    const { x, lo, hi } = bar[0];
+    // Through the marker's centre, or a half bar from inside the marker (one end within its radius).
+    const inner = (m) => [lo, hi].findIndex((end) => Math.abs(end - m.centre[1]) <= m.size / 2);
+    const on = markers.filter((m) => Math.abs(m.centre[0] - x) <= 0.5 && ((lo < m.centre[1] && m.centre[1] < hi) || inner(m) >= 0));
+    if (on.length !== 1) continue;
+    const tolerance = Math.max(0.5, bar[0].path.lineWidth);
+    const caps = [lo, hi].map((end) => groups.filter((g) => !g[0].upright && g[0].length <= 12 &&
+      Math.abs(g[0].x - x) <= 0.5 && Math.abs(g[0].y - end) <= tolerance));
+    const half = inner(on[0]), capped = caps.filter((found, i) => i !== half);
+    if (capped.some((found) => found.length !== 1) || (half >= 0 && caps[half].length) ||
+      Math.abs(capped[0][0][0].length - capped.at(-1)[0][0].length) > 0.5) continue;
+    bars.push({ marker: on[0], groups: [bar, ...capped.map((found) => found[0])], ends: capped.map((found) => found[0][0].y),
+      cap: Math.max(...capped.map((found) => found[0][0].length)), width: bar[0].path.lineWidth });
+  }
+  // One bar per marker, one owner per stroke, and no path left half read.
+  for (let changed = true; changed;) {
+    const owners = new Map();
+    for (const bar of bars) for (const group of bar.groups) owners.set(group, (owners.get(group) ?? 0) + 1);
+    const used = new Set(bars.flatMap((bar) => bar.groups.flat()));
+    const kept = bars.filter((bar) => bars.filter((other) => other.marker === bar.marker).length === 1 &&
+      bar.groups.every((group) => owners.get(group) === 1) &&
+      bar.groups.flat().every((s) => segments.every((t) => t.path !== s.path || used.has(t))));
+    changed = kept.length !== bars.length;
+    bars = kept;
+  }
+  const byMarker = new Map(bars.map((bar) => [bar.marker, { ends: bar.ends, cap: bar.cap, width: bar.width,
+    paths: [...new Set(bar.groups.flat().map((s) => s.path))] }]));
+  return { byMarker, paths: new Set([...byMarker.values()].flatMap((bar) => bar.paths)) };
+}
+
+// [low, high] of an error bar in data values; a half bar has null on the unprinted side.
+function errorRange(values, at) {
+  if (values.length === 2) return [...values].sort((p, q) => p - q);
+  return values[0] >= at ? [null, values[0]] : [values[0], null];
+}
+
 // chart: chart-axes.js's result for the block (value, links, paints);
 // owned: the figure's labels; text: label text overrides; paths: page paths;
 // excluded: paint seqnos owned elsewhere; images: page images; siblings: the
@@ -214,7 +283,15 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const parts = subpaths(path), centre = [(bx0 + bx1) / 2, (by0 + by1) / 2];
     if (!inside(centre)) continue;
     if (roundPath(path, parts)) {
-      markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
+      // A dot filled and outlined in one paint is drawn as two paths over each other: one dot.
+      const twin = markers.find((m) => ["circle", "dot"].includes(m.style) && m.paths.length === 1 &&
+        (m.style === "circle") === (path.paint !== "stroke") && paintColour(m.paths[0]) === paintColour(path) &&
+        m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.1));
+      if (twin) {
+        twin.style = "dot";
+        twin.paths.push(path);
+        if (path.paint === "stroke") twin.width = path.lineWidth;
+      } else markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
       continue;
     }
     if (path.paint === "stroke" && parts.every((points) => points.length === 2))
@@ -240,6 +317,10 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
   const markerPaths = new Set(markers.flatMap((m) => m.paths));
   for (const path of markerPaths)
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
+  const plottedStyle = (style) => markers.filter((m) => m.style === style && m.paths.every((p) => markerPaths.has(p)));
+  const errors = errorBars(["cross", "plus", "circle", "dot"].filter((style) => plottedStyle(style).length >= MIN_MARKERS)
+    .flatMap(plottedStyle), [...unread].filter((path) => !markerPaths.has(path)));
+  for (const path of errors.paths) unread.delete(path);
 
   // 3. Lines and curves: open strokes of some length inside the plot.
   // Dashed construction lines (reading-off lines) are not lines: strokes with
@@ -328,8 +409,19 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     plotted.push(...found);
     found.sort((a, b) => a.centre[0] - b.centre[0]);
     const size = Math.max(...found.map((m) => m.size));
-    add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)) },
-      boxOf(found.map((m) => m.centre), size / 2), found[0].width, size, found.flatMap((m) => m.paths));
+    // Error bars: [low, high] on the y axis, parallel to the points (null where none).
+    const bars = found.map((m) => errors.byMarker.get(m));
+    const ends = bars.flatMap((bar, i) => (bar?.ends ?? []).map((y) => [found[i].centre[0], y]));
+    const key = add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)),
+      ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => toData([found[i].centre[0], y])[1]), toData(found[i].centre)[1])) } : {}) },
+    boxOf([...found.map((m) => m.centre), ...ends], size / 2), found[0].width, size,
+    [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
+    if (ends.length) {
+      const drawn = bars.filter(Boolean);
+      seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
+      const width = Math.max(...drawn.map((bar) => bar.width));
+      if (round(width) !== seriesLayout[key].width) seriesLayout[key].error_width = round(width);
+    }
   }
   const lineKeys = [];
   if (readable)
