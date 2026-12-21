@@ -5,7 +5,7 @@ import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
+import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishMaterialIntake, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
@@ -59,6 +59,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function supportedScheme(item) {
     const c = item.classification;
     return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && ["cambridge/scheme", "ib/scheme"].includes(c.route) &&
+      c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
+  }
+  // Verified IB source material (case studies, pre-released statements) is kept
+  // unextracted, linked by identity to its paper whether or not that is imported.
+  function supportedMaterial(item) {
+    const c = item.classification;
+    return c?.identification_engine === "whiskers-js" && c.board === "IB" && c.kind === "pre_release_material" &&
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
   const dialog = $("import-dialog");
@@ -460,12 +467,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
     for (const item of eligible) {
-      if (!item.classification || supportedPaper(item) || (supportedScheme(item) && !item.blocked)) continue;
+      if (!item.classification || supportedPaper(item) || ((supportedScheme(item) || supportedMaterial(item)) && !item.blocked)) continue;
       item.blocked = true;
       item.include = false;
       if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
         item.unsupported = true;
-        item.message = "Not importable yet: only verified standalone question papers and mark schemes are supported.";
+        item.message = "Not importable yet: only verified standalone question papers, mark schemes and IB source material are supported.";
       }
     }
     const groups = new Map();
@@ -1077,9 +1084,32 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  async function runMaterialJob(job) {
+    const { document } = job;
+    if (alreadyHasSource(document, existing())) {
+      job.state = "held";
+      job.message = "This source is already in the library.";
+      return;
+    }
+    job.began = true;
+    job.message = "Keeping source material";
+    renderActivity();
+    const saved = await publishMaterialIntake(getBank(), document.file, document.path, document.classification,
+      globalThis.PEEP_WORKER ? job.slot : undefined);
+    job.state = saved.warning ? "partial" : "saved";
+    job.message = "Source material saved for its paper." + (saved.warning ? " " + saved.warning : "");
+    try { stage("refresh"); await refresh(); }
+    catch (error) {
+      job.state = "partial";
+      job.message += " Reopen the library to refresh the view. " + error.message;
+      stopForReopen();
+    }
+  }
+
   async function runJob(job) {
     const { document, scheme } = job;
     if (supportedScheme(document) && !scheme) return runSchemeJob(job);
+    if (supportedMaterial(document)) return runMaterialJob(job);
     if (!supportedPaper(document) || scheme) {
       job.state = "held";
       job.message = "Only standalone initial question papers are supported.";

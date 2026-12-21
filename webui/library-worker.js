@@ -278,15 +278,20 @@ const operations = {
       });
     } finally { reference.close(); }
   },
-  // A verified source document kept without extraction (mark schemes, and the
-  // other original of a paper whose cover two syllabi share), attached to its
-  // paper already in the library. One transaction; it refuses an original
-  // already in the library and a paper the library does not hold.
+  // A verified source document kept without extraction: a mark scheme or the
+  // other original of a paper whose cover two syllabi share, attached to its
+  // paper already in the library, or source material (IB case studies,
+  // pre-released statements) linked only by its identities, so its paper may be
+  // imported before or after. One transaction; it refuses an original already
+  // in the library and a mark scheme or original whose paper the library does not hold.
   async catalogueSource({ file, schema, source }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
     let summary = null, documentId, foreignKeyMs;
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
-    if (kind !== "mark_scheme" && !shared) throw new Error("Only mark schemes can be kept as sources here.");
+    const material = kind === "pre_release_material";
+    if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals and source material can be kept as sources here.");
+    if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && identity.length === 6)))
+      throw new Error("Source material needs the identity of its paper.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
     const reference = new Database();
@@ -300,11 +305,11 @@ const operations = {
         if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
           throw new Error("Another original is already stored at " + path + ".");
         const [board, code, year, series, component, variant] = paper;
-        const papers = rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
+        const papers = material ? [] : rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
           [board, code, year, series, component, variant ?? ""]);
-        if (papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+        if (!material && papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
         // Only the same paper: entered under exactly the codes this cover prints.
         if (shared) {
           const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id
@@ -321,9 +326,10 @@ const operations = {
         documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
-        for (const each of shared ? metadata.syllabus : [code])
-          db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, each, year, series, component, variant ?? ""]);
-        db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
+        const identities = material ? source.identities : (shared ? metadata.syllabus : [code]).map((each) => [board, each, year, series, component, variant]);
+        for (const [board, code, year, series, component, variant] of identities)
+          db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
+        if (!material) db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
         if (source.scheme?.entries?.length || levelsOnly(source.scheme)) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
@@ -351,7 +357,7 @@ const operations = {
             WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
           throw new Error("This mark scheme is no longer in the library as it was.");
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
-        if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
+        if (!material && papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read

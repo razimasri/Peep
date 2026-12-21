@@ -1,6 +1,6 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 9;
+export const IB_IDENTIFICATION_REVISION = 10;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -116,6 +116,8 @@ export function parseIbFileName(filename) {
       : [],
     type: ms
       ? "ms"
+      : /^(?:case study|pre-released statement)$/.test(booklet ?? "")
+        ? "pm"
       : /resource booklet|text booklet/.test(booklet ?? "")
         ? "resource"
         : !booklet || /(?:^| )question booklet$|^history of /.test(booklet)
@@ -219,6 +221,35 @@ export function parseIbCover(text) {
     result.session = months[date[1].toLowerCase()];
     result.year = date[2].slice(-2);
   }
+  // Case studies and pre-released statements: the subject, then "Case study: The
+  // perfect chatbot" or "Pre-released statement: Myt PLC (Myt)", "For use in May
+  // and November 2025", and the papers served: "required for higher level paper
+  // 1 and standard level paper 1" (Business management M25). Source material only.
+  const material = lines.findIndex((line) => /^(?:Case study|Pre-released statement): \S/.test(line));
+  if (at < 0 && material > 0) {
+    const [which, title] = lines[material].split(/: (.*)/);
+    result.type = "pm";
+    result.material = which === "Case study" ? "case_study" : "pre_released_statement";
+    result.title = title;
+    const name = lines[material - 1].toLowerCase().replace(/\s+([:,])/g, "$1");
+    if (subjects[name]) result.syllabus = [subjects[name]];
+    else if (subjectName(lines[material - 1])) {
+      result.syllabus = [subjectCode(lines[material - 1])];
+      result.subject_name = lines[material - 1];
+    }
+    const served = [...(flat.match(/\brequired for (.+?)(?:\.|$)/i)?.[1] ?? "")
+      .matchAll(/\b(higher|standard) level paper (\d[AB]?)\b/gi)];
+    const papers = new Set(served.map((m) => m[2].toUpperCase()));
+    const both = new Set(served.map((m) => m[1].toLowerCase())).size === 2;
+    if (papers.size === 1)
+      result.paper = component(both ? "B" : levels[served[0][1].toLowerCase() + " level"], [...papers][0]);
+    const use = digits.match(/\bFor use in ((?:May|November)(?: and (?:May|November))?) (20\d{2})\b/);
+    if (use) {
+      result.sessions = use[1].split(" and ").map((month) => months[month.toLowerCase()]);
+      result.session = result.sessions[0];
+      result.year = use[2].slice(-2);
+    }
+  }
   // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
   const reference = flat.match(
     /\b([MN])(\d{2})\/\d\/([A-Z]{5})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/XX(?:\/M)?\b/,
@@ -311,7 +342,7 @@ export function identifyIbDocument(filename, text) {
     issues.push("Unrecognised IB filename structure; review its claims.");
   return {
     board: "IB",
-    kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource" }[printed.type] ?? "other",
+    kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource", pm: "pre_release_material" }[printed.type] ?? "other",
     metadata: { ...printed, variant_evidence: variantEvidence },
     filename_metadata: claims,
     validation: { state: issues.length ? "unverified" : "verified", issues: [...new Set(issues)] },
