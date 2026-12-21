@@ -119,6 +119,9 @@ export const components = Object.freeze({
   // v12: an x axis crossing the plot at mid-height, among gridlines as heavy
   // as the axes: the level line through the "0" beside the y axis; the axis
   // stands in for the gridline it replaces when reading grid spacing.
+  // Also v12: a horizontal bar chart printing no category names takes the
+  // rows of the bar chart beside it on the page when its bars stand exactly
+  // on them (chart-axes.js chartRows, onRows; kernel.js).
   written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one

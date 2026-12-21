@@ -407,7 +407,7 @@ function barBetween([r0, y, r1], upper, lower) {
 // With input.unscaled (a sketch graph, schema/native-formats.md §5): neither
 // axis prints a scale, at most "0" at the origin. Both axes need a title, and
 // arrowheads at both far ends or a printed origin; the chart is never complete.
-function readChart({ box, page, labels, segments, foreign = [], heads = [], bars = [], barBoxes = [], skipBars = false, corner = false, unscaled = false }, axisWidth) {
+function readChart({ box, page, labels, segments, foreign = [], heads = [], bars = [], barBoxes = [], skipBars = false, corner = false, unscaled = false, shared = null }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   // A caption's fraction bar ("count rate" over "counts/min") is never an
   // axis: a rule within a line of a label above and one below, no longer
@@ -570,7 +570,15 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const categorical = !unscaled && ["x", "y"].find((name) =>
     candidates[name].every((c) => origins.has(c.label)) && candidates[name === "x" ? "y" : "x"].length >= 3);
   if (categorical) {
-    const groups = categories(sized.filter((label) => !claimed.has(label)), categorical, hx, vy);
+    const own = sized.filter((label) => !claimed.has(label));
+    // A y axis printing no names of its own (nothing left of it above the x
+    // axis) may take the rows of the chart beside it (shared, from
+    // chartOfBlock options.rows) when the two y axes span the same height;
+    // kernel.js keeps the chart only when its bars stand on those rows.
+    const groups = categories(own, categorical, hx, vy) ?? (shared && categorical === "y" &&
+      Math.abs(shared.lo - vy.lo) <= 1.5 && Math.abs(shared.hi - vy.hi) <= 1.5 &&
+      !own.some((label) => label.lineBox[2] <= vy.at + 1.5 && (label.lineBox[1] + label.lineBox[3]) / 2 < hx.at)
+      ? shared.groups.map((group) => ({ ...group, labels: [] })) : null);
     if (!groups) return null;
     for (const group of groups) group.labels.forEach((label) => claimed.add(label));
     candidates[categorical] = [];
@@ -981,7 +989,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // centres sit from the axis, for drawing them as printed.
   const slanted = (n) => {
     const all = axes[n].groups.flatMap((g) => g.labels);
-    if (!all.every((l) => l.direction)) return {};
+    if (!all.length || !all.every((l) => l.direction)) return {};
     const angles = all.map((l) => (Math.atan2(l.direction[1], l.direction[0]) * 180) / Math.PI);
     if (Math.max(...angles) - Math.min(...angles) > 1) return {};
     const offsets = axes[n].groups.map((g) => {
@@ -1105,11 +1113,43 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     ...(options.curves ? { corner: true } : {}),
     ...(options.scales ? { scales: true } : {}),
     ...(options.sketch ? { sketch: true } : {}),
+    ...(options.rows ? { shared: options.rows } : {}),
   });
   if (!found) return null;
   const { used, ...chart } = found;
   if (options.curves) chart.residue = segments.filter((s, i) => !used.has(i) && !s.whole && chart.paints.includes(s.paint));
   return chart;
+}
+
+// The rows of a horizontal bar chart (its y categories: their labels'
+// centres, and the centre of the one bar it read on a row, if any), for a
+// chart beside it on the page that prints no names of its own (chartOfBlock
+// options.rows). Null for other charts.
+const barsOf = (value) => (value?.series ?? []).flatMap((s) => s.kind === "bars"
+  ? s.bars.map((bar, i) => ({ category: bar.category, span: value.layout.series?.[s.key]?.bars?.[i] })) : []);
+export function chartRows(chart) {
+  const value = chart?.value, axis = value?.axes.find((a) => a.orientation === "y" && a.scale === "categorical"),
+    layout = value?.layout?.axes?.["axis:y"];
+  if (!axis || !layout?.categories) return null;
+  const [[, lo], [, hi]] = layout.line, bars = barsOf(value);
+  return { lo, hi, groups: axis.categories.map((c, i) => {
+    const on = bars.filter((bar) => bar.category === c.label);
+    return { text: c.label, pos: layout.categories[i], ...(on.length === 1 && on[0].span ? { bar: (on[0].span[0] + on[0].span[1]) / 2 } : {}) };
+  }) };
+}
+
+// A chart read on shared rows is kept only when it is bars alone, one bar on
+// each row, each centred within 2 pt of its row's label and within 0.5 pt of
+// the bar beside it on that row, with at least one such bar beside it.
+export function onRows(chart, rows) {
+  const value = chart?.value;
+  if (value?.kind !== "bar" || !value.series?.length || value.series.some((s) => s.kind !== "bars")) return false;
+  const bars = barsOf(value);
+  return bars.length === rows.groups.length && rows.groups.some((group) => group.bar !== undefined) && rows.groups.every((group) => {
+    const on = bars.filter((bar) => bar.category === group.text), centre = on[0]?.span && (on[0].span[0] + on[0].span[1]) / 2;
+    return on.length === 1 && centre !== undefined && Math.abs(centre - group.pos) <= 2 &&
+      (group.bar === undefined || Math.abs(centre - group.bar) <= 0.5);
+  });
 }
 
 // Digit groups set apart by narrow spaces ("10 000", "25 000 000"): each
