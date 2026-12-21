@@ -22,12 +22,29 @@ export function tableContainsLabel(table, component, label) {
   return Boolean(text) && table.table.cells.some(row => row.some(cell => normalize(cell) === text));
 }
 
-// Avoid repeating semantic choice rows already displayed in a table.
+// Unicode scripts and their plain characters, for notation-neutral matching.
+const SCRIPTS = ["⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎", "0123456789+-=()n0123456789+-=()"];
+// One key for "H⁺", "H+" and \ce{H+}: scripts made plain, TeX commands, braces
+// and script marks dropped, minus signs unified, whitespace folded.
+function notationKey(value) {
+  return Array.from(String(value ?? ""), c => {
+    const index = SCRIPTS[0].indexOf(c);
+    return index < 0 ? c : SCRIPTS[1][index];
+  }).join("")
+    .replace(/\\(?:ce|pu|mathrm|text|mathit|mathbf)\s*\{/g, "{")
+    .replace(/\\[a-zA-Z]+\s*/g, " ")
+    .replace(/[{}^_]/g, "")
+    .replace(/[−–]/g, "-")
+    .replace(/\s+/g, " ").trim();
+}
+
+// Avoid repeating semantic choice rows already displayed in a table. Cell text
+// and choice text are compared notation-neutrally: formulas by their source.
 export function choiceInTable(choice, blocks) {
-  const normalize = value => String(value ?? "").replace(/\s+/g, " ").trim();
+  const normalize = notationKey;
   if (!choice.blocks.length || choice.blocks.some(block => block.asset || block.table ||
-      block.kind !== "text" || block.runs.some(run => run.latex != null))) return false;
-  const texts = choice.blocks.map(block => normalize(block.runs.map(run => run.text ?? "").join("")))
+      block.kind !== "text")) return false;
+  const texts = choice.blocks.map(block => normalize(block.runs.map(run => run.text ?? run.latex ?? "").join("")))
     .filter(text => text !== normalize(choice.label));
   const text = normalize(texts.join(" "));
   if (!text) return false;

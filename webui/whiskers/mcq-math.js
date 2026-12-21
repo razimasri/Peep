@@ -1015,6 +1015,13 @@ export function mcqExpressions(layout, lines, raw, paths) {
   }
   const readingPosition = (block) => {
     const group = block.owner ?? block;
+    // A choice table reads row by row, each row's cells left to right: a
+    // subscript's lower box must not move a cell after its neighbour.
+    const row = group.cellBlocks?.length && block !== group
+      ? group.cells.findIndex((cells, index) => index && cells[0] === block.choice)
+      : -1;
+    if (group.cellBlocks?.length && (block === group || row > 0))
+      return [Math.round(group.box[1] / 12) * 4, group.box[0], Number(block !== group), row, block.box[0]];
     return ["figure", "graph"].includes(group.kind)
       ? [
           Math.round(group.box[1] / 12) * 4,

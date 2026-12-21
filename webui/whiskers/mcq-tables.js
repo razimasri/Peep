@@ -126,10 +126,19 @@ export function choiceTable(table, markers, lines) {
   const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
     matrix = [header.leaf],
     owned = [],
+    // The rows above the choice rows are the table's header, even one plain row.
+    headerRows =
+      header.headers ??
+      (header.leaf.some(Boolean)
+        ? [header.leaf.map((text, column) => ({ column, colspan: 1, rowspan: 1, text }))]
+        : null),
     tableBlock = block("table", box, header.anchors, null, null, {
       cells: matrix,
-      header_rows: header.headers,
+      header_rows: headerRows,
     });
+  // Each cell block's place in the matrix, so the cells can take the block's
+  // final text and notation once it is read (kernel); not stored.
+  Object.defineProperty(tableBlock, "cellBlocks", { value: [], configurable: true });
   for (const [key] of anchors) {
     matrix.push([
       key,
@@ -143,18 +152,18 @@ export function choiceTable(table, markers, lines) {
     ]);
     for (let index = 1; index < columns.length; index++) {
       const ids = cells.get(keyFor(key, index)) ?? [];
-      if (ids.length)
-        owned.push(
-          block(
-            "text",
-            union(ids.map((number) => lines[number].bbox)),
-            ids,
-            key,
-            // The table shows the row; its cells are the table's, not loose
-            // choice text beside it.
-            tableBlock,
-          ),
-        );
+      if (!ids.length) continue;
+      const cell = block(
+        "text",
+        union(ids.map((number) => lines[number].bbox)),
+        ids,
+        key,
+        // The table shows the row; its cells are the table's, not loose
+        // choice text beside it.
+        tableBlock,
+      );
+      owned.push(cell);
+      tableBlock.cellBlocks.push([matrix.length - 1, index, cell]);
     }
   }
   return [tableBlock, owned];

@@ -414,6 +414,12 @@ export async function reconstructDocument(
               formulas,
             }]);
           joinStatementNumbers(math.blocks, text, formulas);
+          // A choice table's cells read as its cell blocks do ("H⁺", "H₂"), not
+          // as raw characters; a cell typeset with formulas keeps its raw text.
+          for (const table of math.blocks)
+            for (const [row, column, cell] of table.cellBlocks ?? [])
+              if (text.has(cell) && !formulas.get(cell)?.length)
+                table.cells[row][column] = text.get(cell);
           const blocks = math.blocks.filter((block) => text.has(block));
           // Numeric axes and plotted series of multiple-choice graphs (native chart).
           for (const block of blocks)
