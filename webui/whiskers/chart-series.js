@@ -1,5 +1,5 @@
 // Plotted series of a written chart (schema/native-formats.md §5 chart): point
-// markers (crosses, plus signs, circles, dots) and drawn lines or curves inside
+// markers (crosses, plus signs, circles, dots, squares, triangles) and drawn lines or curves inside
 // the plot area, read into data coordinates through the axes that
 // chart-axes.js found. Pure: geometry in, series out. Precision over recall:
 // an empty grid stays empty, and marks that cannot be read safely become an
@@ -93,6 +93,20 @@ function roundPath(path, parts) {
     (parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5);
 }
 
+// An upright triangle marker: one closed straight-sided subpath of three
+// corners, two level at the bottom of its box, the apex at the top over the
+// middle (within 0.5 pt), about as wide as high.
+function upTriangle(path, parts) {
+  if (parts.length !== 1 || path.segments.some(([op]) => !["M", "L", "Z"].includes(op))) return false;
+  const points = [...parts[0]];
+  while (points.length > 1 && distance(points[0], points.at(-1)) <= 0.5) points.pop();
+  if (points.length !== 3 || !(parts[0].closed || distance(parts[0][0], parts[0].at(-1)) <= 0.5)) return false;
+  const [bx0, by0, bx1, by1] = path.bbox, w = bx1 - bx0, h = by1 - by0;
+  if (Math.abs(w - h) > 0.25 * Math.max(w, h)) return false;
+  const base = points.filter((p) => Math.abs(p[1] - by1) <= 0.5), apex = points.filter((p) => Math.abs(p[1] - by0) <= 0.5);
+  return base.length === 2 && apex.length === 1 && Math.abs(apex[0][0] - (bx0 + bx1) / 2) <= 0.5;
+}
+
 // Data value at a page position along one axis, from its printed ticks.
 function scale(axis, positions) {
   const ticks = (axis.ticks ?? []).map((tick, i) => [positions?.[i], tick.value])
@@ -128,7 +142,8 @@ function snap(value, { resolution, log }) {
 // bar, one end inside the marker (within its radius of the centre) and
 // uncapped, the other capped. A bar is kept only when exactly one marker lies
 // on it and every stroke of its paths belongs to a kept bar; strokes printed
-// twice over count once. Uncapped and horizontal bars stay unread. Returns
+// twice over count once. A bar's top is a marker 1.5 pt high at the middle of
+// the top (chart_series 7). Uncapped and horizontal bars stay unread. Returns
 // the bar of each marker (`ends`: the capped ends' page y, `cap`: the cap
 // length, `width`) and the paths used.
 function errorBars(markers, candidates) {
@@ -299,6 +314,24 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       } else markers.push({ style: path.paint === "stroke" ? "circle" : "dot", centre, size, paths: [path], width: path.lineWidth });
       continue;
     }
+    // Squares (chart_series 7): a closed four-corner outline, as wide as it
+    // is high; a fill and an outline over each other (of any paints) are one
+    // square, keeping the fill's paint. Squares of different fills are
+    // different series.
+    // Triangles (chart_series 7) likewise: a closed outline of three corners,
+    // apex up over a level base, apex over the middle; centred on its box.
+    const shape = barOutline(path) ? (Math.abs(w - h) <= 0.15 * size ? "square" : null) : upTriangle(path, parts) ? "triangle" : null;
+    if (shape) {
+      const fill = path.paint === "stroke" ? null : paintColour(path);
+      const twin = markers.find((m) => m.style === shape && m.paths.length === 1 &&
+        (m.paths[0].paint === "stroke") !== (path.paint === "stroke") && m.paths[0].bbox.every((v, i) => Math.abs(v - path.bbox[i]) <= 0.3));
+      if (twin) {
+        twin.paths.push(path);
+        if (fill) twin.fill = fill;
+        else twin.width = path.lineWidth;
+      } else markers.push({ style: shape, fill, centre, size, paths: [path], width: path.paint === "stroke" ? path.lineWidth : 0 });
+      continue;
+    }
     if (path.paint === "stroke" && parts.every((points) => points.length === 2))
       for (const [a, b] of parts) strokes.push({ a, b, path, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], length: distance(a, b) });
   }
@@ -319,12 +352,28 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
       paths: [...new Set([s.path, t.path])], width: s.path.lineWidth });
   }
   // A path is explained only when every one of its strokes is in a marker.
+  // A key's sample inside the plot is no point (chart_series 7): a marker
+  // with a one-line label of words (three letters or more; the figure's, or
+  // text beside it on the page) beginning just right of it (within three
+  // line heights) on its line, and no marker of its kind within that reach,
+  // stays unread.
+  const sample = (m) => [...loose, ...siblings.filter((other) => other.kind === "text")].some((label) => {
+    const [a, b, , d] = label.box, printed = String(text.get(label) ?? "").trim(), reach = 3 * (d - b);
+    return /\p{L}{3}/u.test(printed) && d - b <= 20 && b <= m.centre[1] && m.centre[1] <= d &&
+      a >= m.centre[0] && a - m.centre[0] <= reach &&
+      !markers.some((o) => o !== m && o.style === m.style && o.fill === m.fill && distance(o.centre, m.centre) <= reach);
+  });
+  for (let i = markers.length - 1; i >= 0; i--) if (sample(markers[i])) markers.splice(i, 1);
   const markerPaths = new Set(markers.flatMap((m) => m.paths));
   for (const path of markerPaths)
     if (strokes.some((s) => s.path === path && !paired.has(s))) markerPaths.delete(path);
-  const plottedStyle = (style) => markers.filter((m) => m.style === style && m.paths.every((p) => markerPaths.has(p)));
-  const errors = errorBars(["cross", "plus", "circle", "dot"].filter((style) => plottedStyle(style).length >= MIN_MARKERS)
-    .flatMap(plottedStyle), [...unread].filter((path) => !markerPaths.has(path)));
+  // Squares or triangles of different fills are different series.
+  const styleOf = (m) => (["square", "triangle"].includes(m.style) ? m.style + ":" + (m.fill ?? "") : m.style);
+  const styles = ["cross", "plus", "circle", "dot", ...new Set(markers.filter((m) => ["square", "triangle"].includes(m.style)).map(styleOf))];
+  const plottedStyle = (style) => markers.filter((m) => styleOf(m) === style && m.paths.every((p) => markerPaths.has(p)));
+  // Error bars stand on plotted markers and on the tops of upright bars.
+  const errors = errorBars([...styles.filter((style) => plottedStyle(style).length >= MIN_MARKERS).flatMap(plottedStyle),
+    ...(barred?.series ?? []).flatMap((bars) => bars.tops ?? []).filter(Boolean)], [...unread].filter((path) => !markerPaths.has(path)));
   for (const path of errors.paths) unread.delete(path);
 
   // 3. Lines and curves: open strokes of some length inside the plot.
@@ -401,15 +450,28 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     Math.max(...points.map((p) => p[0])) + pad, Math.max(...points.map((p) => p[1])) + pad,
   ];
   for (const bars of barred?.series ?? []) {
-    const key = add({ kind: "bars", bars: bars.entries }, bars.box, bars.width, null, bars.paths);
+    // Error bars on bar tops: [low, high] on the value axis, parallel to the bars.
+    const found = (bars.tops ?? []).map((top) => top && errors.byMarker.get(top));
+    const value = (y) => snap(sy.at(y), sy);
+    const errorList = found.some(Boolean) ? found.map((bar, i) => bar ? errorRange(bar.ends.map(value), value(bars.tops[i].centre[1])) : null) : null;
+    const ends = found.flatMap((bar) => bar?.ends ?? []);
+    const box = ends.length ? [bars.box[0], Math.min(bars.box[1], ...ends), bars.box[2], bars.box[3]] : bars.box;
+    const key = add({ kind: "bars", bars: bars.entries, ...(errorList ? { errors: errorList } : {}) }, box, bars.width, null,
+      [...bars.paths, ...found.flatMap((bar) => bar?.paths ?? [])]);
     if (bars.fill) seriesLayout[key].fill = bars.fill;
+    if (errorList) {
+      const drawn = found.filter(Boolean);
+      seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
+      const width = Math.max(...drawn.map((bar) => bar.width));
+      if (round(width) !== seriesLayout[key].width) seriesLayout[key].error_width = round(width);
+    }
     // Where each bar stands across the category axis (page points), as printed.
     if (bars.spans) seriesLayout[key].bars = bars.spans.map((span) => span.map((v) => round(v)));
     bars.key = key;
   }
   const plotted = [];
-  for (const style of ["cross", "plus", "circle", "dot"]) {
-    const found = markers.filter((m) => m.style === style && m.paths.every((p) => markerPaths.has(p)));
+  for (const style of styles) {
+    const found = plottedStyle(style);
     if (found.length < MIN_MARKERS) continue;
     plotted.push(...found);
     found.sort((a, b) => a.centre[0] - b.centre[0]);
@@ -417,10 +479,11 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     // Error bars: [low, high] on the y axis, parallel to the points (null where none).
     const bars = found.map((m) => errors.byMarker.get(m));
     const ends = bars.flatMap((bar, i) => (bar?.ends ?? []).map((y) => [found[i].centre[0], y]));
-    const key = add({ kind: "points", marker: style, points: found.map((m) => toData(m.centre)),
+    const key = add({ kind: "points", marker: found[0].style, points: found.map((m) => toData(m.centre)),
       ...(ends.length ? { errors: bars.map((bar, i) => !bar ? null : errorRange(bar.ends.map((y) => toData([found[i].centre[0], y])[1]), toData(found[i].centre)[1])) } : {}) },
-    boxOf([...found.map((m) => m.centre), ...ends], size / 2), found[0].width, size,
+    boxOf([...found.map((m) => m.centre), ...ends], size / 2), found[0].width || Math.max(...found.map((m) => m.width)), size,
     [...found.flatMap((m) => m.paths), ...bars.flatMap((bar) => bar?.paths ?? [])]);
+    if (found[0].fill) seriesLayout[key].fill = found[0].fill;
     if (ends.length) {
       const drawn = bars.filter(Boolean);
       seriesLayout[key].error_cap_pt = round(Math.max(...drawn.map((bar) => bar.cap)));
@@ -630,6 +693,10 @@ function readBars(value, unread, { sx, sy, categorical }) {
     if (categorical && entry.entries.some((e) => e.category === part.category)) return null;
     entry.columns.add(part.column);
     if (categorical) (entry.spans ??= []).push([part.column.c0, part.column.c1]);
+    // Where an upright bar's error bar would stand: the middle of its top
+    // (unstacked bars of a bar chart only; null for others).
+    if (categorical) (entry.tops ??= []).push(!flat && !part.stacked && !parts.some((p) => p.column === part.column && p.stacked)
+      ? { bar: true, centre: [(part.column.c0 + part.column.c1) / 2, part.to], size: 1.5 } : null);
     entry.entries.push(categorical
       ? { category: part.category, value: read(numeric, part.to), ...(part.stacked ? { from: read(numeric, part.from) } : {}) }
       : { from: read(sx, part.column.c0), to: read(sx, part.column.c1), height: read(sy, part.to) });
