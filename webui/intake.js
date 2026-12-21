@@ -702,11 +702,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
 
   // The import/ folder tree in Activity, rebuilt only when discovery, progress,
-  // problems or priority change.
+  // problems or priority change, at most a few times a second (discovery adds
+  // files one by one), and only while Activity is open.
   const treeExpanded = new Set(["import"]);
-  let treeKey = "", treeActive;
-  function fileState(path, reviewed) {
-    if (active?.document.path === path || [...preparing].some((job) => job.document.path === path)) return "importing";
+  let treeKey = "", treeActive, treeBuilt = 0, treeTimer;
+  new MutationObserver(() => { if (!$("activity").hidden) renderImportFolder(); })
+    .observe($("activity"), { attributes: true, attributeFilter: ["hidden"] });
+  function fileState(path, reviewed, extracting) {
+    if (extracting.has(path)) return "importing";
     if (problems.has(path)) return "attention";
     const row = inventory?.rows.get(path);
     const item = reviewed.get(path);
@@ -722,8 +725,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     section.hidden = !entries.length;
     if (!entries.length) return;
     const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, active?.message, preparing.size, priorityChanges(), working, checking, paused, reopenRequired, batchAt, upcoming.length, skipping, Boolean(appendController)].join(":");
-    if (key === treeKey) return;
+    if (key === treeKey || $("activity").hidden) return;
+    const wait = treeBuilt + 400 - performance.now();
+    if (wait > 0 && active?.document.path === treeActive) {
+      treeTimer ??= setTimeout(() => { treeTimer = undefined; renderImportFolder(); }, wait);
+      return;
+    }
     treeKey = key;
+    treeBuilt = performance.now();
+    const extracting = new Set([active, ...preparing].filter(Boolean).map((job) => job.document.path));
     const reviewed = new Map(review.map((item) => [item.path, item]));
     // Open the folders down to the current document once, when it changes.
     const current = active?.document.path;
@@ -735,7 +745,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const order = new Map();
     for (const job of upcoming.slice(batchAt + 1)) if (job.state === "queued") order.set(job.document.path, order.size + 1);
     const files = entries.filter(({ path }) => !path.includes("!/"))
-      .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed), order: order.get(entry.path),
+      .map((entry) => ({ path: entry.path, entry, state: fileState(entry.path, reviewed, extracting), order: order.get(entry.path),
         note: (entry.path === current ? active.message : undefined) ?? problems.get(entry.path)?.message ?? inventory?.rows.get(entry.path)?.failure }));
     renderImportTree($("activity-import-tree-list"), buildImportTree(files), {
       expanded: treeExpanded,
