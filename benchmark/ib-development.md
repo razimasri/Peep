@@ -921,3 +921,11 @@ metadata 3. All 41 such papers in the Cambridge census now identify. On a random
 the 87,690 PDFs in the Cambridge import folder, 124 change, all named qp, all from
 unverified to verified question papers (s20–w25); nothing else changes. About 4% of
 that folder should therefore publish on the next intake with this engine.
+
+Cambridge essay shares. The newly identified 2020 literature and essay papers (8665,
+8673, 8695 P9, 9093 P4, 9715–9719 P4) print no marks beside their questions; the cover
+says "Answer three questions in total" / "Answer two questions" and "The total mark for
+this paper is 75/50". Each question now takes total ÷ N (25), as "Answer one question"
+already took the whole total; nothing changes when any question prints a mark or the
+share is not whole. written_layout 28. Cambridge census: only the formerly failing w20
+papers change. Not fixed: 8686 (Urdu) P2/P3 read no questions (Urdu text order).

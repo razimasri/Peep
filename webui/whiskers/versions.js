@@ -60,7 +60,9 @@ export const components = Object.freeze({
   // written_layout 26: a marked heading's words after its dash are the section title.
   // written_layout 27: a mark on a section's instruction is the next question's
   // when that question offers at least as many options.
-  written_layout: { version: 27, dependencies: ["page_text", "classification"] },
+  // written_layout 28: a Cambridge essay paper answering N questions ("Answer
+  // three questions in total", 75) gives each question an equal share.
+  written_layout: { version: 28, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
