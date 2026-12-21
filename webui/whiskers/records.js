@@ -33,6 +33,18 @@ function tableReading(cells, headerRows) {
   return column_quantities.length ? { cell_roles, column_quantities } : { cell_roles };
 }
 
+// A table is complete only when its layout confirmed that the cells are the
+// whole printed table (table_reasons, written-tables.js and mcq-tables.js) and
+// no text in it carries maths that the plain cells would read flat. A table
+// no layout checked stays partial without a reason.
+function tableCompleteness(block, blocks) {
+  if (!Array.isArray(block.table_reasons)) return { completeness: "partial", reasons: [] };
+  const reasons = [...block.table_reasons];
+  if (block.formulas?.length || blocks.some((other) => other.owner === block && other.formulas?.length))
+    reasons.push("maths");
+  return { completeness: reasons.length ? "partial" : "complete", reasons };
+}
+
 const RESPONSE_FORMS = { dotted: "line", box: "box" };
 // The nearest text block on the space's printed line, before it (side -1) or
 // after it (side 1).
@@ -49,7 +61,8 @@ function beside(blocks, space, side) {
 // Native objects (schema/native-formats.md §5, §6.2) for the blocks just
 // stored: each answer space with its prompt and unit, each table's cell roles
 // and quantities, and each labelled figure with its labels and the points
-// where their leader lines touch it. All are partial readings.
+// where their leader lines touch it. Charts, flow graphs and tables say
+// whether they are complete; the others are partial readings.
 function addNativeObjects(database, document, page, blocks, stored) {
   const positions = new Map();
   const object = (block, format, value, links = [], more = {}) => {
@@ -99,8 +112,13 @@ function addNativeObjects(database, document, page, blocks, stored) {
         { role: "prompt", block: block.prompt && beside(blocks, block, -1) },
         { role: "unit", block: block.unit && beside(blocks, block, 1) },
       ]);
-    if (Array.isArray(block.cells))
-      object(block, "table", tableReading(block.cells, block.header_rows));
+    if (Array.isArray(block.cells)) {
+      const { completeness, reasons } = tableCompleteness(block, blocks);
+      object(block, "table", {
+        ...tableReading(block.cells, block.header_rows),
+        ...(reasons.length ? { unrepresented: [{ key: "table", reasons }] } : {}),
+      }, [], { completeness });
+    }
     if (block.chart)
       object(block, "chart", block.chart.value, block.chart.links, {
         completeness: block.chart.completeness,

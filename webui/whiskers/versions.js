@@ -8,8 +8,9 @@ export const components = Object.freeze({
   // (the filled "→" of 0654_m25_qp_22) needs no bump.
   glyphs: { version: 13, dependencies: [] },
   page_text: { version: 9, dependencies: ["glyphs"] },
-  // mcq_layout v24 / written_layout v17: tables record the cells printed bold
-  // (`cell_bold`, text-styles.js boldCells).
+  // mcq_layout 24 / written_layout 17: tables record the cells printed bold
+  // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
+  // whole printed table (table_reasons), so a native table can be complete.
   mcq_layout: { version: 24, dependencies: ["page_text", "classification"] },
   written_layout: { version: 17, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 22, dependencies: ["mcq_layout", "glyphs"] },

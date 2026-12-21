@@ -628,6 +628,17 @@ Special tables are `role`s on the same format: `punnett` (gametes on the
 headers), `truth_table`, `results`, `frequency`. Rendering is the existing
 `nativeTable`.
 
+*Completeness (written_layout 17, mcq_layout 24, 2026-12-21).* A `table`
+object is `complete` only when the layout confirmed its cells are the whole
+printed table; otherwise it is `partial` with
+`"unrepresented":[{"key":"table","reasons":[…]}]`: `merged_cell` (a spanning
+or unruled cell), `picture` (ink that is not ruling, or a raster),
+`unclaimed_text` (a printed line in no cell), `unread_text` (a cell's
+detector text differs from its decoded lines, e.g. a glyph read only through
+glyph identity), `scripts` (a cell or header set in more than one size) and
+`maths` (formulas in the table or its cell blocks, which plain cells read
+flat). A table no layout checked stays partial without reasons.
+
 **Answer spaces and response formats.** Format `response`, one per answer space:
 `{"v":1,"form":"line|lines|box|checkbox|table_cell|grid|drawing|number_line|circle_one|tick_one",
 "lines":2,"expects":"number|word|expression|sentences|drawing|plot|choice",

@@ -228,6 +228,8 @@ export async function reconstructDocument(
           tables,
           page.evidence.paths,
           excluded,
+          null,
+          page.evidence.images,
         );
         tablePlacements[number] = placedTables.map((item) => ({
           question: item.part.question,

@@ -253,3 +253,31 @@ export function tableInputs(evidence) {
   }
   return { edges: evidence.paths.flatMap(pathEdges), chars, width: evidence.width, height: evidence.height };
 }
+
+// Ink inside a ruled table that is not its ruling: a raster, a curve, or a
+// segment off every cell edge (a drawing, a structure, an answer box). Rules,
+// borders and cell shading lie on cell edges. Only paints within the table count.
+export function tableInk(cellBoxes, paths, images = []) {
+  const cells = cellBoxes.flat().filter(Boolean);
+  if (!cells.length) return false;
+  const [left, top, right, bottom] = cellBounds(cells),
+    xs = cells.flatMap(cell => [cell[0], cell[2]]),
+    ys = cells.flatMap(cell => [cell[1], cell[3]]);
+  const inTable = box => left - 1.5 <= box[0] && box[2] <= right + 1.5 && top - 1.5 <= box[1] && box[3] <= bottom + 1.5;
+  const onEdge = (values, value) => values.some(edge => Math.abs(edge - value) <= 1.5);
+  if (images.some(image => image.bbox && inTable(image.bbox))) return true;
+  return paths.some(path => {
+    if (!path.bbox || !path.segments || path.paint === "endPath" || !inTable(path.bbox)) return false;
+    if (path.segments.some(segment => segment[0] === "C" || segment[0] === "Q")) return true;
+    return subpaths(path.segments).some(points => {
+      const placed = points.map(p => point(p, path.matrix));
+      return placed.slice(1).some(([x, y], index) => {
+        const [x0, y0] = placed[index];
+        if (Math.abs(x - x0) <= 0.5 && Math.abs(y - y0) <= 0.5) return false;
+        if (Math.abs(y - y0) <= 0.5) return !onEdge(ys, y);
+        if (Math.abs(x - x0) <= 0.5) return !onEdge(xs, x);
+        return true;
+      });
+    });
+  });
+}
