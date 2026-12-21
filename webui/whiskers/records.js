@@ -301,7 +301,9 @@ function addPartSources(database, document, partId, part, descendants) {
 // linked to the figure or table it names: the nearest one above or below it on
 // the same page, overlapping it across. Figures prefer their caption below,
 // tables above. Ambiguous or distant captions stay unlinked.
-const CAPTION = /^(Fig(?:ure)?|Table)\.?\s*\d+(?:\.\d+)*$/i;
+// "Fig. 1.1", "Table 2", or titled after a colon or dash: "Figure 3: Mean
+// daily maximum temperature" ("Table 2 shows…" is prose, not a caption).
+const CAPTION = /^(Fig(?:ure)?|Table)\.?\s*\d+(?:\.\d+)*(?:(?:\s*[:–—]|\s+-)\s+\S.*)?$/i;
 function captionTargets(blocks) {
   const targets = new Map();
   const artwork = blocks.filter((b) => ["figure", "graph", "matching", "table"].includes(b.kind) || b.cells);

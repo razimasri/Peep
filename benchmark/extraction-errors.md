@@ -1884,8 +1884,14 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   over boxes ("nutrient", "good source", "effect on the body") and IB Computer
   Science "Figure N: …" captions (their charts gain a `label` link). No other change.
 - **Change:** `storeGroup` in `written-artwork.js`; written_artwork 11 → 12.
-- **Not verified:** stored rows; the web view. "Figure N: title" captions are
-  still not caption-linked by `records.js` (`CAPTION` takes bare numbers only).
+- **Follow-up (written_artwork 13):** a titled caption ("Figure 3: …",
+  "Table 2 – …"; a colon or dash after the number, so "Table 2 shows…" stays
+  prose) is no figure label, like a bare "Fig. 1.1", and `records.js` `CAPTION`
+  links it as the figure's caption. CLI on the same 67 papers: only the three
+  IB Computer Science SP2 TZ3 captions (Q4, Q5, Q8(a)) moved from label to
+  caption of the same figures; their charts lose the `label` link.
+- **Not verified:** stored rows (caption links checked by replaying
+  `captionTargets` on CLI output); the web view.
 
 ## Checking a change
 

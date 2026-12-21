@@ -15,7 +15,9 @@ const gaps = (a, b) => [
   Math.max(a[1] - b[3], b[1] - a[3], 0),
 ];
 const matchRequest = /\b(?:draw (?:one )?lines? from each|match each)\b/i;
-const caption = /^Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$/i;
+// A caption is the figure's caption, not one of its labels (records.js links
+// it): "Fig. 1.1", or titled after a colon or dash ("Figure 3: Mean sea level").
+const caption = /^(?:Fig(?:ure)?\.?\s+\d+(?:\.\d+)+$|(?:Fig(?:ure)?|Table)\.?\s*\d+(?:\.\d+)*(?:\s*[:–—]|\s+-)\s+\S)/i;
 const newBlock = (kind, box, extra = {}) => ({
   kind,
   box,
