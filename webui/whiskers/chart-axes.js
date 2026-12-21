@@ -472,6 +472,32 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       }
     }
   }
+  // An x axis crossing the plot at mid-height (negative values below it):
+  // with no pair meeting at the lower left, the y axis is the one upright
+  // candidate every level candidate starts from, and the x axis the one level
+  // candidate through a "0" printed beside it, between its ends. Every other
+  // candidate must be a gridline: level ones from the y axis as long as the x
+  // axis (within a tenth), upright ones across the x axis within the y axis,
+  // each set of one span. Anything else is ambiguous: no axes.
+  if ((vertical.length > 1 || horizontal.length > 1) && !pairs().length) {
+    const from = vertical.filter((v) => horizontal.every((h) => Math.abs(h.lo - v.at) <= 2));
+    const v = from.length === 1 ? from[0] : null;
+    const level = v ? [...new Set(labels.flatMap((label) => {
+      const [, y0, x1, y1] = union(label.lines), height = y1 - y0, value = number(String(label.text ?? ""));
+      if (!(height > 0) || value?.int !== 0 || x1 > v.at + 1.5 || v.at - x1 > 3 * height) return [];
+      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= height / 2);
+    }))] : [];
+    const h = level.length === 1 && v.lo + 2 < level[0].at && level[0].at < v.hi - 2 ? level[0] : null;
+    const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
+    const oneSpan = (list) => list.every((s) => Math.abs(s.lo - list[0].lo) <= 2 && Math.abs(s.hi - list[0].hi) <= 2);
+    const gridline = (s) => s.vertical
+      ? h.lo + 2 < s.at && s.at <= h.hi + 2 && s.lo < h.at - 2 && h.at + 2 < s.hi && v.lo - 2 <= s.lo && s.hi <= v.hi + 2
+      : Math.abs(s.lo - v.at) <= 2 && Math.abs((s.hi - s.lo) - (h.hi - h.lo)) <= 0.1 * (h.hi - h.lo) && v.lo - 2 <= s.at && s.at <= v.hi + 2;
+    if (h && rest.every(gridline) && oneSpan(rest.filter((s) => s.vertical)) && oneSpan(rest.filter((s) => !s.vertical))) {
+      heavyGrid = new Set(rest.flatMap((s) => s.indices));
+      [vertical, horizontal] = [[v], [h]];
+    }
+  }
   if (vertical.length !== 1 || horizontal.length !== 1) return null;
   const [vy, hx] = [vertical[0], horizontal[0]];
   if (!(hx.lo - 2 <= vy.at && vy.at <= hx.hi + 2 && vy.lo - 2 <= hx.at && hx.at <= vy.hi + 2)) return null;
@@ -630,6 +656,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const near = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 1 && s.hi - s.lo <= 10 &&
       s.lo - 1 <= along.at && along.at <= s.hi + 1 && !used.has(s.index));
     const predicted = (c) => axis.first.pos + axis.slope * (axis.u(c) - axis.u(axis.first));
+    // With input.corner, a gridline of a full grid crossing or meeting the
+    // axis (one of three or more of one span) confirms a label with no mark.
+    const spanning = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 30 &&
+      s.lo - 1 <= along.at && along.at <= s.hi + 1 && Math.abs(s.at - across.at) > 1);
+    const gridMarks = corner ? spanning.filter((s) =>
+      spanning.filter((t) => Math.abs(t.lo - s.lo) <= 2 && Math.abs(t.hi - s.hi) <= 2).length >= 3) : [];
     // With input.corner, a mark within the label's own extent along the axis
     // also confirms it (MCQ label boxes sit a little off their ticks).
     const own = (c, s) => {
@@ -641,7 +673,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const mark = (close.length ? close : near.filter((s) => own(c, s)))
         .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0];
       if (mark) used.add(mark.index);
-      else if (Math.abs(predicted(c) - across.at) > 0.3) {
+      const gridline = !mark && gridMarks.find((s) => Math.abs(s.at - predicted(c)) <= 1);
+      if (gridline) return { c, pos: gridline.at };
+      if (!mark && Math.abs(predicted(c) - across.at) > 0.3) {
         // With input.corner, the other axis confirms the label printed at its
         // foot (the first x label under the y axis), as a mark would (1 pt).
         if (corner && Math.abs(predicted(c) - across.at) <= 1) return { c, pos: across.at };
@@ -756,7 +790,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index));
   const lines = (vertical_, span) => {
     const found = [];
-    for (const s of lighter.filter((l) => l.vertical === vertical_ && l.hi - l.lo >= 0.9 * span &&
+    for (const s of lighter.filter((l) => l.vertical === vertical_ && (l.hi - l.lo >= 0.9 * span || heavyGrid.has(l.index)) &&
       (vertical_ ? hx.lo - 1 <= l.at && l.at <= hx.hi + 1 : vy.lo - 1 <= l.at && l.at <= vy.hi + 1))
       .sort((a, b) => a.at - b.at)) {
       const last = found.at(-1);
@@ -773,8 +807,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   let grid = null;
   // Uniform spacing; along a categorical axis bars may hide some lines, so
   // there every gap is a whole number of the smallest.
+  // An axis crossing the plot between gridlines stands in for the gridline
+  // there (an x axis at mid-height).
   const spacing = (n) => {
-    const list = gridLines[n];
+    const axisAt = n === "x" ? vy.at : hx.at, gridded = gridLines[n];
+    const list = n !== categorical && gridded.length && gridded[0].at < axisAt - 0.3 && axisAt + 0.3 < gridded.at(-1).at &&
+      !gridded.some((l) => Math.abs(l.at - axisAt) <= 0.3) ? [...gridded, { at: axisAt }].sort((a, b) => a.at - b.at) : gridded;
     if (list.length < 4) return null;
     const step = n === categorical ? Math.min(...gaps(list)) : (list.at(-1).at - list[0].at) / (list.length - 1);
     return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
