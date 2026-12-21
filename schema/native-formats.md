@@ -379,6 +379,7 @@ closed round paths `circle` (stroked) or `dot` (filled); three or more of one
 style make a `points` series. Open strokes inside the plot make `line` series,
 or `curve` when drawn with Béziers or as a dense polyline (sampled, at most
 about 120 points). Values are rounded to a tenth of the finest gridline step
+when that is 1, 2 or 5 times a power of ten, otherwise to that power of ten
 (three significant figures on log axes). Not data: axes, ticks, recognised and
 unrecognised gridlines (three or more full-span strokes), arrowheads at axis
 ends (never a round mark drawn with curves alone, which is a plotted dot or
@@ -1579,8 +1580,8 @@ this list says what is done and what comes next.
    is read in full. It is partial because the five ball-bearings and the two
    dashed lines that bound them stand on the ruler unread, and "cm" is left
    as a plain `label` link. It has no series, so Native keeps the picture.
-   The scale branch stores no `unrepresented` entry, so the reason does not
-   appear in the object.
+   The scale branch stored no `unrepresented` entry (`unread_marks` since
+   `mcq_chart` 10).
    Done (2026-12-21): **MCQ flowcharts** (`mcq_chart` 5). A multiple-choice
    figure that is not a chart is read by the written papers' `flowGraph`
    (`flow-graph.js`) through `mcqFlow` in `mcq-chart.js`, from the figure's
@@ -1773,6 +1774,24 @@ this list says what is done and what comes next.
    app; not checked in the app. Left: error bars on bar charts (M24 P3 Q2,
    Q15: one-sided, from the bar top), horizontal bars, square and triangle
    markers.
+   Done (2026-12-21): **scale reasons, axis-foot labels, nested keys, value
+   resolution** (`mcq_chart` 10, `chart_series` 7). A printed scale with ink
+   standing on it now records `unread_marks` (0625_w25_qp_12 Q2 had none).
+   On MCQ graphs the other axis confirms a tick label printed at its foot
+   when no mark does (within 1 pt, as marks are): IB Biology P1 N22 HL Q6
+   and Q8 (SL Q9, Q12 right graph, Q28) had no chart only because the first
+   x label ("4", "400") or the y "0" sat 0.3–0.8 pt off the other axis. Ink
+   inside a figure set within the graph (N22 Q6's key markers, its own
+   figure block) is not read as the chart's: the key dot was a point at
+   (7.5, 4.7). Values snap to a tenth of the step only when that is 1, 2 or
+   5 times a power of ten, otherwise to that power (a step of 4 snapped to
+   0.4 could not hold 15 or 150: 0625_w25_qp_12 Q14 bar D 148 → 150, SL Q28
+   14.8 → 15). Checked with `tools/whiskers.mjs extract` on 19 papers against
+   the branch base: only those charts changed; page renders compared. Left:
+   N22 Q6's error bar on a triangle marker is a two-point `line` series; an
+   x axis crossing mid-height (IB Physics P1 M22 TZ1 SL Q13: every grid line
+   has the axes' weight, so no single axis pair is chosen, and its x ticks
+   are confirmed only by gridlines).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in

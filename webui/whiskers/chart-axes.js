@@ -374,8 +374,10 @@ function readNumberLine({ box, page, labels, segments, foreign = [], scales = fa
     aspect: round((plot[2] - plot[0]) / (plot[3] - plot[1])),
   };
   return {
-    // A printed scale (a ruler's, a meter's) is read, not drawn on.
-    value: { v: 1, kind: "number_line", ...(scale ? { scale: true } : {}), axes: [axis], layout },
+    // A printed scale (a ruler's, a meter's) is read, not drawn on: what
+    // stands on it gets no series, so its ink is recorded as unread here.
+    value: { v: 1, kind: "number_line", ...(scale ? { scale: true } : {}), axes: [axis],
+      ...(scale && marked ? { unrepresented: [{ key: "series", reasons: ["unread_marks"] }] } : {}), layout },
     completeness: !marked && sized.every((label) => claimed.has(label)) ? "complete" : "partial",
     links,
     paints: [...new Set([...used].map((i) => segments[i].paint).filter((p) => p !== undefined))],
@@ -608,7 +610,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const mark = (close.length ? close : near.filter((s) => own(c, s)))
         .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0];
       if (mark) used.add(mark.index);
-      else if (Math.abs(predicted(c) - across.at) > 0.3) unsnapped = true;
+      else if (Math.abs(predicted(c) - across.at) > 0.3) {
+        // With input.corner, the other axis confirms the label printed at its
+        // foot (the first x label under the y axis), as a mark would (1 pt).
+        if (corner && Math.abs(predicted(c) - across.at) <= 1) return { c, pos: across.at };
+        unsnapped = true;
+      }
       return { c, pos: mark ? mark.at : predicted(c) };
     });
     const [a, b] = [axis.ticks[0], axis.ticks.at(-1)];

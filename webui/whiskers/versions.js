@@ -56,7 +56,11 @@ export const components = Object.freeze({
   // sketch whose lines were all read is complete; ink from outside the figure
   // is recorded (`outside_ink`).
   // v9: chart_series 6 (error bars, filled-and-outlined dots) through chartSeries.
-  mcq_chart: { version: 9, dependencies: ["mcq_layout"] },
+  // v10: a printed scale with ink standing on it records `unread_marks`; the
+  // other axis confirms the tick label at its foot (within 1 pt); ink inside a
+  // figure set within the graph (a key's sample markers) is not the chart's;
+  // chart_series 7 (value resolution) through chartSeries.
+  mcq_chart: { version: 10, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -70,7 +74,9 @@ export const components = Object.freeze({
   // line join listed in either order; a round mark at an axis end is no arrowhead.
   // v6: capped vertical error bars on plotted points (`errors`); a dot filled
   // and outlined as two paths is one dot.
-  chart_series: { version: 6, dependencies: ["written_chart"] },
+  // v7: values snap to a tenth of the step only when that is 1, 2 or 5 times
+  // a power of ten (a step of 4 snaps to 0.1, not 0.4).
+  chart_series: { version: 7, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

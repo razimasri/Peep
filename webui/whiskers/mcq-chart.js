@@ -188,7 +188,12 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   const overlaps = (b, [x0, y0, x1, y1]) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0;
   // A stroke drawn across several figures (the four option graphs' lines as
   // one path) is read by its pieces.
-  const local = paths.flatMap((path) => path.bbox && path.paint === "stroke" && !within(path.bbox) && overlaps(path.bbox, block.box)
+  // Ink inside another figure set within this one (a key's sample markers
+  // drawn as a figure of its own) belongs to that figure, not to the chart.
+  const nested = blocks.filter((other) => other !== block && ["graph", "figure"].includes(other.kind) && other.box &&
+    within(other.box)).map((other) => [other.box[0] - 1, other.box[1] - 1, other.box[2] + 1, other.box[3] + 1]);
+  const local = paths.filter((path) => !(path.bbox && nested.some((b) => b[0] <= path.bbox[0] && path.bbox[2] <= b[2] &&
+    b[1] <= path.bbox[1] && path.bbox[3] <= b[3]))).flatMap((path) => path.bbox && path.paint === "stroke" && !within(path.bbox) && overlaps(path.bbox, block.box)
     ? apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls }))) : [path]);
   const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true, sketch: true });
   if (!found || found.unsnapped) return null;
