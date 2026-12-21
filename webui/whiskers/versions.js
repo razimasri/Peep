@@ -99,7 +99,8 @@ export const components = Object.freeze({
   // v17: chart_series 11 (dashed series, peak labels, inflections confirmed
   // by control points); sketchShape is given the curve's own Béziers.
   // v18: written_chart 13 (a sketch's scaled axis keeps its unlabelled tick marks).
-  mcq_chart: { version: 18, dependencies: ["mcq_layout"] },
+  // v19: written_chart 14 (unlabelled tick marks on scaled charts with no grid).
+  mcq_chart: { version: 19, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -119,7 +120,9 @@ export const components = Object.freeze({
   // marks when the other prints at most its origin "0".
   // v13: a sketch's scaled axis records its unlabelled tick marks on one lattice
   // of the labelled step (axis minor, layout.axes[key].minor_ticks).
-  written_chart: { version: 13, dependencies: ["written_artwork"] },
+  // v14: unlabelled tick marks on any scaled axis of a chart with no printed
+  // grid, including a consistently shorter set (layout tick_pt, minor_tick_pt).
+  written_chart: { version: 14, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

@@ -2168,6 +2168,72 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   a stub DOM: each Q6 option draws three `tick` and four `tick minor-tick`
   lines, 3 pt down from the axis at the stored positions. Stored rows.
 
+### Unlabelled tick marks on scaled charts without a grid dropped
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart axes (`readChart` in
+  `chart-axes.js`, written and MCQ); Native chart rendering
+- **Source:** user request after "Unlabelled tick marks on a sketch's scaled
+  axis dropped"; found in IB Biology 2025 graphs.
+- **Symptom:** on a chart with no gridlines, minor tick marks between the
+  labelled ones were left as unread ink and not drawn; `minor` was absent, so
+  read values snapped to a tenth of the labelled step only.
+- **Expected:** the marks kept as minor ticks and drawn.
+- **General rule:** the sketch rule extends to every scaled linear axis of a
+  chart with no printed gridline (none read as a grid and no light line
+  spanning the plot): strokes across the axis within its extent, of the
+  labelled marks' weight (0.05 pt), either each with both ends within 0.5 pt
+  of a labelled mark's or, all shorter, of one length (within 0.5 pt) and
+  sharing one end with the labelled marks; all on one lattice of 2 to 10 steps
+  per labelled step (a tenth of a step or 0.5 pt), else none. With a shorter
+  set, unlabelled marks of the labelled length are left as before. Stored as
+  `minor` and `layout.axes[key].minor_ticks`; a shorter set adds `tick_pt` and
+  `minor_tick_pt` (number-line fields). Native draws them, shorter in the
+  printed proportion.
+- **Shorter minor ticks:** accepted. In the papers checked, every unlabelled
+  set on a chart without gridlines is shorter (IB Biology 2025: 3.4 of 4.3 pt,
+  2.6 of 4.3 pt, 3.1 of 4.3 pt), sharing the axis end with the labelled
+  marks; strict matching would have read none of them. The guards (one
+  length, shared end, same weight, one lattice) keep other ink out.
+- **Result:** BIOLO_may25_qp_HP1B_TZ2 Q4 (x 0.5, y 10), BIOLO_may25_qp_HP1B_TZ3
+  Q2 (x 0.5, y 0.05), BIOLO_may25_qp_SP1B_TZ2 Q3 and BIOLO_may25_qp_SP1B_TZ3
+  Q2 (the same two graphs). Read values move to the finer resolution (a tenth
+  of `minor`, existing `scale` policy): e.g. HP1B_TZ3 Q2 points 0.1 → 0.15,
+  2.7 → 2.75, 1.22 → 1.225 on x/y, checked against the render (first square at
+  about 0.15, last at about 2.75); axis ends snap (5.498 → 5.5, −0.002 → 0).
+  Minor positions checked against page renders of HP1B_TZ2 p9 and HP1B_TZ3 p7.
+- **Must not change (checked):** charts with a read grid; charts with
+  gridlines Peep does not read as a grid (COMSC_may25_qp_SP2_TZ3 Q4/Q5,
+  BIOLO_may25_qp_HP1B_TZ2 Q3: their real minor ticks were taken by a first
+  trial and are now left as they were); CHEMI_may25_qp_HP1B_TZ2 graph-paper
+  half ticks (grid); plotted marks and error-bar caps near an axis
+  (BIOLO_may25_qp_HP1B_TZ2 p9: caps are parallel to the axis, not across it);
+  BIOLO_may25_qp_SP2_TZ1 p3 strokes crossing the axis that share no end with
+  the labelled marks; the sketch case 0654_m25_qp_12 Q6 (unchanged). By
+  construction only, no case seen: bar outlines (must share a tick end and
+  fall on the lattice), key samples (off the axis line), a second scale's
+  ticks (on another axis line).
+- **Scope checked:** `several syllabuses`, two boards' papers (Cambridge,
+  IB): CLI `extract` before/after against main 7986f04 on 99 papers: the
+  written chart set (0580 m22 22, m24 32/42, m25 22, s21 43, s23 41, s25
+  33/43, w23 31/32/33/41, w24 42, w25 11/42; 0625 s22 43, s25 42, w19 41; 0654
+  s18 41, w18 42, s23 41/42/43, m24 42, w23 42), the 49 MCQ papers of the
+  sketch case and all 25 local IB 2025 question papers (BIOLO, CHEMI, COMSC,
+  DESTE). Only the four questions above changed.
+- **Change:** `readChart` (`chart-axes.js`); minor tick length in
+  `renderChart` (`webui/native/chart.js`); native-formats §5; written_chart
+  13 → 14, mcq_chart 18 → 19.
+- **Related:** "Unlabelled tick marks on a sketch's scaled axis dropped";
+  number-line minor ticks (§5).
+- **Not handled:** charts with gridlines (minor marks on such charts stay
+  unread, by request); mixed full and shorter unlabelled sets (the full ones
+  stay unread ink: HP1B_TZ2 Q4's unlabelled end mark at x 5); log axes.
+- **Not verified:** a browser. Native checked by calculation in Node with a
+  stub DOM: HP1B_TZ3 Q2 draws 10 `minor-tick` lines at the stored positions,
+  2.40 pt (x) and 2.41 pt (y) long against 3 pt labelled ticks; Q6 sketches
+  drawn as before. The read-value shifts were checked on one graph only.
+  Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

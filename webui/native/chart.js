@@ -507,11 +507,17 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
     label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
-  // A sketch axis's unlabelled tick marks, as long as its labelled ones.
+  // Unlabelled tick marks, as long as the labelled ones or shorter in the
+  // printed proportion (tick_pt and minor_tick_pt).
+  const minorTick = (lay) => {
+    const total = (pt) => (finite(pt) && pt.length === 2 ? pt[0] + pt[1] : 0);
+    return total(lay.tick_pt) > 0 && total(lay.minor_tick_pt) > 0 ? TICK * Math.min(1, total(lay.minor_tick_pt) / total(lay.tick_pt)) : TICK;
+  };
+  const xMinor = minorTick(layout.axes[xAxis.key]), yMinor = minorTick(layout.axes[yAxis.key]);
   for (const x of (layout.axes[xAxis.key].minor_ticks ?? []).filter(Number.isFinite))
-    svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + xMinor }, svg);
   for (const y of (layout.axes[yAxis.key].minor_ticks ?? []).filter(Number.isFinite))
-    svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
+    svgElement("line", { class: "tick minor-tick", ...strokes, x1: yBase, y1: y, x2: yBase - yMinor, y2: y }, svg);
   (xAxis.categories ?? []).forEach((category, i) => {
     const x = layout.axes[xAxis.key].categories?.[i];
     if (!Number.isFinite(x)) return;
