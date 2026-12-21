@@ -122,7 +122,7 @@ async function api(req, res, url) {
   const rel = relative(url.searchParams.get('path') ?? '');
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
-      const { action, paused } = JSON.parse((await body(req,4096)).toString());
+      const { action, paused, priority } = JSON.parse((await body(req,256 * 1024)).toString());
       if (action === 'watch') {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
@@ -130,6 +130,11 @@ async function api(req, res, url) {
       } else if (worker.job?.path === rel) {
         if (action === 'pause') worker.job.paused = Boolean(paused);
         if (action === 'scan') worker.job.scan++;
+        // Import priority lives in the importer's browser; the viewer's choice is relayed with each report.
+        if (action === 'priority') {
+          if (!Array.isArray(priority) || priority.length > 100 || priority.some(p => typeof p !== 'string' || p.length > 1024)) throw fail(400, 'Invalid import priority.');
+          worker.job.priority = priority;
+        }
       }
     }
     return json(res,worker.state(rel));

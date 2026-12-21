@@ -190,9 +190,9 @@ export const activity = {
   snapshot() {
     return { sources, finished, totals, paused };
   },
-  remote(state) {
+  remote(state, priority = []) {
     if (state.sources) {
-      sources.imports = { ...state.sources.imports, treeShown:false, priority:[], priorityTools:false };
+      sources.imports = { ...state.sources.imports, treeShown:false, priority, priorityTools:false };
       sources.updates = state.sources.updates;
       finished = state.finished;
       totals = state.totals;

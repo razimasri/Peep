@@ -6,7 +6,7 @@ import { developerMode } from "./development-engine.js";
 import { publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
-import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, removePriority } from "./intake-order.js";
+import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
@@ -121,16 +121,27 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  let poll, generation = 0, revision, refreshing = false;
+  let poll, generation = 0, revision, refreshing = false, remoteState;
+  // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
+  function showRemote() {
+    if (!remoteState) return;
+    const reported = remoteState?.hostedPriority;
+    activity.remote(remoteState, reported && priorityRowsFor(reported.chosen, reported.pending, (list) => {
+      reported.chosen = list;
+      showRemote();
+      void remote("priority", list);
+    }));
+  }
   async function remote(action, value) {
     const bank = getBank(), sequence = generation;
     if (!bank?.handle) return;
     try {
-      const options = action ? { method:"POST", body:JSON.stringify({ action, paused:value }) } : {};
+      const options = action ? { method:"POST", body:JSON.stringify(action === "priority" ? { action, priority:value } : { action, paused:value }) } : {};
       const state = await (await request("jobs",bank.handle.path,options)).json();
       if (sequence !== generation) return;
       if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
-      activity.remote(state);
+      remoteState = state;
+      showRemote();
       $("import-status").textContent = state.error || state.summary || "Connecting to the Ubuntu importer…";
       if (state.revision !== undefined && revision !== state.revision && !refreshing) {
         const previous = revision;
@@ -707,7 +718,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
   let priorityQuery = "";
   const priorityNote = (text) => { $("priority-message").textContent = text; $("priority-message").hidden = !text; };
-  $("priority-find").addEventListener("input", (event) => { priorityQuery = event.target.value.trim().toLowerCase(); renderActivity(); });
+  $("priority-find").addEventListener("input", (event) => {
+    priorityQuery = event.target.value.trim().toLowerCase();
+    if (hostedViewer) showRemote(); else renderActivity();
+  });
+  // A hosted folder is chosen from the importer's list; the server folder dialog cannot resolve into import/.
+  $("priority-choose").hidden = hostedViewer;
   $("priority-choose").addEventListener("click", async () => {
     const bank = getBank();
     if (!bank?.handle || !window.showDirectoryPicker) return priorityNote("This browser cannot choose a folder here. Use Find a folder.");
@@ -726,15 +742,16 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function priorityRows() {
     const id = getBank()?.id;
     if (!id) return [];
-    const chosen = readPriority(id);
-    const changed = () => { renderActivity(); };
-    const pending = pendingFolders().filter(([folder]) => !chosen.includes(folder) && folder.toLowerCase().includes(priorityQuery));
+    return priorityRowsFor(readPriority(id), pendingFolders(), (list) => { setPriority(id, list); renderActivity(); });
+  }
+  function priorityRowsFor(chosen, folders, set) {
+    const pending = folders.filter(([folder]) => !chosen.includes(folder) && folder.toLowerCase().includes(priorityQuery));
     return [
       ...chosen.map(path => ({ key: "priority:" + path, name: path, note: "Prioritised: its files import first.",
-        actions: [{ label: "Clear", title: `Clear priority for ${path}`, run: () => { removePriority(id, path); changed(); } }] })),
+        actions: [{ label: "Clear", title: `Clear priority for ${path}`, run: () => set(chosen.filter(other => other !== path)) }] })),
       ...pending.slice(0, priorityQuery ? 20 : 8).map(([folder, count]) => ({ key: "folder:" + folder, name: folder,
         note: `${count.toLocaleString()} ${count === 1 ? "file" : "files"} waiting`,
-        actions: [{ label: "Prioritise", title: `Prioritise ${folder}`, run: () => { addPriority(id, folder); changed(); } }] })),
+        actions: [{ label: "Prioritise", title: `Prioritise ${folder}`, run: () => set([folder, ...chosen.filter(other => other !== folder)]) }] })),
     ];
   }
 
@@ -1377,11 +1394,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const ready = Boolean(getBank()?.handle);
         const state = { ...activity.snapshot(), busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
-          error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "" };
+          error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
+          hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };
         const body = JSON.stringify(state,(key,value) => ["actions","priority"].includes(key) ? undefined : value);
         const command = await (await request("report","",{method:"POST",body})).json();
         if (ready) {
           activity.setPaused(command.paused);
+          const id = getBank().id;
+          if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
           if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
         }
       } catch (error) { console.warn(error.message); }

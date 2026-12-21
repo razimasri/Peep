@@ -35,6 +35,7 @@ function writePriority(id, list) {
 export const addPriority = (id, path) => writePriority(id, [path, ...readPriority(id).filter(other => other !== path)]);
 export const removePriority = (id, path) => writePriority(id, readPriority(id).filter(other => other !== path));
 export const clearPriority = (id) => writePriority(id, []);
+export const setPriority = (id, list) => writePriority(id, list);
 
 export const underPath = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
 
