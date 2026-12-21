@@ -494,3 +494,10 @@ question 28 is a "B" painted over an earlier "D" in the same cell; the page show
 answers drawn at one place, the later is read: 30 entries, matching the paper. The other 12
 sampled answer keys are unchanged. Not fixed: in Design technology P1 N23 the answer to question
 1 ("C") is drawn as outlines, not text, so the scheme has no entry for it.
+
+**Fix: a text block centred on a wider page** (`ib_written_layout` 5 → 6). Mathematics AA SL
+P2 N21 has 637 × 884 pt pages, with the A4 text block centred on them: numbers at 63.5 pt,
+marks at 562 pt. The board now moves its edges by half the extra width, through the layout's
+indent and a new per-page `shift` that moves the body's right bound. The paper reads 32 parts
+and 80 marks, all matching its scheme (was "No written questions found"). On A4 pages the shift
+is 0, so other papers and Cambridge are unchanged.

@@ -14,6 +14,9 @@ export const partMargin = 112;
 // bracketed number ending short of it is figure text, such as array indices
 // "[23] [24]" (Computer science P1 HL M25).
 export const markEdge = 550;
+// Some papers centre the A4 text block on a larger page (Mathematics AA SL P2
+// N21: 637 pt wide, numbers at 63.5 pt); its edges move by half the difference.
+export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
 
 // Page 1 is the IB licence page and page 2 the cover; neither holds questions.
 export function frontPage(lines) {
@@ -54,11 +57,11 @@ function trimControls(line) {
 
 // Each question's printed total: "[Maximum mark: 5]" on the row of its number
 // "1.". A question without parts has no other mark (mostly Mathematics).
-export function questionMaximum(lines) {
+export function questionMaximum(lines, shift = 0) {
   const all = Object.values(lines);
   return all.flatMap((line) => {
     const total = /^\[Maximum mark: (\d+)\]$/i.exec(clean(line.text));
-    const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge) < 4 &&
+    const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge - shift) < 4 &&
       Math.abs(other.bbox[1] - line.bbox[1]) < 4 && number.test(clean(other.text)));
     return label ? [[clean(label.text).match(number)[1], Number(total[1])]] : [];
   });
@@ -82,14 +85,14 @@ const rewrite = (line, text) => ({
 //  - Stray control characters at a line's edges are removed.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
-export function pageLines(lines) {
+export function pageLines(lines, shift = 0) {
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
     if (line.bbox[1] >= end || furniture.test(text)) return [];
-    if (number.test(text) && Math.abs(line.bbox[0] - textEdge) < 4)
+    if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
     if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
     return [[key, trimControls(line)]];
