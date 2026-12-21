@@ -3,6 +3,7 @@
 // stays virtual; a hint is "applied" only if the clone really changed.
 import { validate } from "./native/validators.js";
 import { textRuns } from "./browse-questions.js";
+import { nativeRejected, nativeVerdictPhrase } from "./native/type-tag.js";
 
 const formatOf = expected => expected?.format ?? (expected?.chemistry ? "mhchem" : null);
 const MARKERS = { mhchem: "\\ce{", quantity: "\\pu{" };
@@ -27,14 +28,38 @@ export function mergeCorrections(rows) {
 const area = ([x0, y0, x1, y1]) => Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
 const overlap = (a, b) => area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
 
-export function applyHumanHints(detail, merged) {
-  const clone = structuredClone(detail);
+// A reading's blocks by id, choices' blocks included.
+function blocksOf(detail) {
   const blocks = new Map();
   const collect = parts => parts.forEach(part => {
     [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)].forEach(block => blocks.set(block.id, block));
     collect(part.parts);
   });
-  collect(clone.parts ?? []);
+  collect(detail.parts ?? []);
+  return blocks;
+}
+const savedBlockId = (ref, original) => original.blockId ?? Number(/^saved:p\d+:b(\d+):/.exec(ref)?.[1] ?? NaN);
+// A correction of a saved block as a whole, not of one of its components.
+const wholeBlock = (object, block) => Boolean(object.source === "saved" && block && !object.original?.component && object.original?.kind === block.kind);
+
+// Only the verdicts on native readings (expected.native), set on the detail's
+// own blocks as native_verdict: Peep's reading honours these too when the
+// corrections were made against the revision shown. Every other hint is left
+// to the Human reading. Returns the number of blocks marked.
+export function applyNativeVerdicts(detail, merged) {
+  const blocks = blocksOf(detail);
+  let marked = 0;
+  for (const [ref, { object, expected }] of merged.objects) {
+    if (!expected.native?.verdict) continue;
+    const block = blocks.get(savedBlockId(ref, object.original ?? {}));
+    if (wholeBlock(object, block)) { block.native_verdict = expected.native; marked++; }
+  }
+  return marked;
+}
+
+export function applyHumanHints(detail, merged) {
+  const clone = structuredClone(detail);
+  const blocks = blocksOf(clone);
   const hints = [];
   const add = (ref, block, kind, status, value, note) => hints.push({ ref, block: block?.id ?? null, kind, status, value, note });
   // The block whose source regions hold most of a PDF.js object's box, on its page.
@@ -52,11 +77,11 @@ export function applyHumanHints(detail, merged) {
 
   for (const [ref, { object, expected }] of merged.objects) {
     const original = object.original ?? {};
-    const blockId = original.blockId ?? Number(/^saved:p\d+:b(\d+):/.exec(ref)?.[1] ?? NaN);
+    const blockId = savedBlockId(ref, original);
     let block = Number.isFinite(blockId) ? blocks.get(blockId) ?? null : null;
     // Saved parts and blocks missing from the base are not guessed at by geometry.
     if (!block && object.source !== "saved") block = byBox(object.pageIndex, object.box ?? original.box);
-    const whole = object.source === "saved" && block && !original.component && original.kind === block.kind;
+    const whole = wholeBlock(object, block);
     const say = (kind, value, note) => add(ref, block, kind, block ? "shown" : "unplaced", value, note);
     for (const key of ["roles", "group", "owner", "pointsAt", "box", "textLeaks"]) {
       const value = expected[key];
@@ -76,6 +101,16 @@ export function applyHumanHints(detail, merged) {
         block.changed_by_human = true;
         add(ref, block, "intent", "applied", expected.intent, note);
       } else say("intent", expected.intent, note);
+    }
+    // A verdict on the native type assigned to a figure, table or graph. The block
+    // carries it; one that rejects the reading has Native show the picture instead.
+    if (expected.native?.verdict) {
+      const note = "native reading (" + expected.native.assigned + ") " + nativeVerdictPhrase(expected.native);
+      if (whole) {
+        block.native_verdict = expected.native;
+        if (nativeRejected(expected.native)) add(ref, block, "native", "applied", expected.native, note + "; Native shows the picture");
+        else say("native", expected.native, note);
+      } else say("native", expected.native, note);
     }
     const latex = String(expected.latex ?? "").replace(/\s+/g, " ").trim();
     if (latex) {

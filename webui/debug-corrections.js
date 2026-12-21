@@ -8,6 +8,7 @@ import { svgPreview } from "./debug-svg.js";
 import { button, digest, element } from "./ui.js";
 import { tick } from "./busy.js";
 import { registrationMarks } from "./whiskers/geometry.js";
+import { nativeVerdictLine } from "./native/type-tag.js";
 
 // Development intent records, never extraction records or publication input.
 // Corrections outlive one question's debugger window: every question of the same
@@ -22,11 +23,11 @@ const roleSets = {
   question_paper: {
     roles: [
       ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
-      ["table","Table"], ["figure","Picture"], ["graph_sketch","Graph: sketch (small axes, no grid)"], ["graph_full","Graph: full (plotted on a grid)"], ["choice_marker","Choice letter (A, B…)"],
+      ["table","Table"], ["figure","Picture"], ["graph_sketch","Graph: sketch (small axes, no grid)"], ["graph_full","Graph: full (plotted on a grid)"], ["flow_diagram","Flow diagram (boxes and arrows)"], ["choice_marker","Choice letter (A, B…)"],
       ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
       ["image","Image"], ["path","Drawn line"], ["other","Something else"],
     ],
-    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table/graph), table, figure, graph_sketch (small sketched axes), graph_full (full graph on a grid: axes, scales, labels, plotted data), choice_marker, response_space, boilerplate, other.",
+    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table/graph), table, figure, graph_sketch (small sketched axes), graph_full (full graph on a grid: axes, scales, labels, plotted data), flow_diagram (boxes joined by arrows), choice_marker, response_space, boilerplate, other.",
   },
   mark_scheme: {
     roles: [
@@ -165,6 +166,9 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const hint = expected.intent;
       if (hint?.intent) lines.push("= intent " + ref(id) + " " + hint.intent + (hint.basis && hint.basis !== "producer_judgement" ? " basis=" + hint.basis : "") +
         (hint.note ? "  note: " + quote(hint.note) : ""));
+      // The person's verdict on the native type assigned to a figure, table or graph: an additive v7 line.
+      const native = expected.native;
+      if (native?.verdict) lines.push("= native " + ref(id) + " " + nativeVerdictLine(native));
       const points = expected.pointsAt;
       if (points?.anchor) lines.push("= points-at " + ref(id) + " → " + ref(points.target) + "@(" + points.anchor.map(v => Number(v).toFixed(1)).join(",") + ")" + (points.element ? " element=" + points.element : ""));
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
@@ -189,7 +193,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       add(c.pageIndex, "", ["- " + c.kind + " candidate @" + c.box.map(n).join(",") + "  (" + c.verdict + ")"]);
     const id = sourceIdentity ?? { filename: file.name, sha256: "pending" };
     const head = [
-      "# peep-extraction-intent v6 · human expectations, not approved extraction; never applies automatically",
+      "# peep-extraction-intent v7 · human expectations, not approved extraction; never applies automatically",
       "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
       "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
       roleSetting.legend,
@@ -198,6 +202,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       "# ⚛ = chemistry: Peep writes it in mhchem, \\ce{H2SO4}, \\ce{SO4^2-}, \\ce{2H2 + O2 -> 2H2O}, \\ce{^{16}_{8}O}. Human LaTeX is a hint: under ⚛,",
       "# \\pu = a quantity, \\pu{25.0 cm^3}. v6 lines: = format #id mhchem \"\\ce{…}\"   = quantity #id \\pu{…}   = intent #id <intent> [basis=question_wording]  note: …",
       "# = points-at #label → #figure@(x,y) [element=name] = the label points at that spot on the figure, in the same PDF points; ownership is recorded separately.",
+      "# v7 line: = native #figure <verdict> assigned=<format[/kind]> [should-be=<type>] [faults=a,b] = the person's verdict on the native type Peep assigned to a",
+      "# figure, table or graph (assigned: chart/sketch, chart = scaled, flow_graph, table, labelled_figure, picture = none). right = the reading is correct: keep it,",
+      "# a later extraction must not lose it. not_native = it is not that kind of object: keep the picture. wrong_type = it should be should-be (sketch_graph,",
+      "# scaled_graph, bar_chart, histogram, number_line, flow_diagram, table, labelled_figure, picture). wrong_reading = the type is right but the listed parts are",
+      "# misread (axis, scale_values, line_or_points, missing_line, labels, arrows, cells). Any note on the object follows as usual.",
       "# \"note: as printed\" = the person confirmed an entry that failed validation is how the paper prints it: keep it, never correct it.",
       "# An intent (deliberate_error, distractor, faulty_working, misprint_suspected, misreading_suspected) is a hint about the paper, not an extraction fault.",
       "# plain maths such as H_2O is shorthand for \\ce{H2O}, so convert it, never copy it. Assume a lazy or incomplete hint, not an",
@@ -216,7 +225,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex),
       ...[...rejected.values()].map(candidate => candidate.pageIndex)]);
     const result = {
-      format: "peep-extraction-intent", version: 4, developmentOnly: true,
+      format: "peep-extraction-intent", version: 5, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
@@ -502,6 +511,8 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
           return typeof file.text === "function" ? file.text() : new TextDecoder().decode(file);
         })) : null,
         formatOf: o => formatOf(state(o)), intentOf: o => state(o).intent ?? null,
+        nativeOf: o => o.original?.nativeTags ? { tags: o.original.nativeTags, assigned: o.original.nativeAssigned } : null,
+        verdictOf: o => state(o).native ?? null,
         latexOf: o => state(o).latex ?? o.original?.latex ?? o.original?.formulas?.[0]?.latex ?? "",
         snapshot: () => pdfSnapshot(view.querySelector("canvas"), region(scope)),
         apply: final => applyIslands(final, region) }); }
@@ -588,7 +599,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     })().catch(error => { pictureCache.delete(o.id); throw error; }));
     return pictureCache.get(o.id);
   }
-  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), pointsAt = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), pointsAt = new Map(), verdicts = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
     for (const { figure, result } of pictures) recordPicture(figure, result);
     // Several pieces read as one expression: one maths object with this LaTeX.
     for (const { objects, latex, format = "latex", printed } of latexes.filter(entry => entry.objects.length > 1)) {
@@ -643,6 +654,9 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       if (JSON.stringify(hint) !== JSON.stringify(state(o).intent ?? null)) changes.push([o.id, { intent: hint }]);
     for (const [o, hint] of pointsAt)
       if (JSON.stringify(hint) !== JSON.stringify(state(o).pointsAt ?? null)) changes.push([o.id, { pointsAt: hint }]);
+    // A verdict on the native reading of a figure, table or graph; null clears one.
+    for (const [o, verdict] of verdicts)
+      if (JSON.stringify(verdict) !== JSON.stringify(state(o).native ?? null)) changes.push([o.id, { native: verdict }]);
     for (const members of joins) {
       const tie = members.every(o => o.source === "word");
       if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.

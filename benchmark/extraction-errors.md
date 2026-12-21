@@ -121,7 +121,7 @@ To act on a `peep-extraction-intent` report:
 
 1. Match `source.sha256` to a local original. If it is missing, say so and stop
    short of claiming a reproduction.
-2. Read the report as expectations. A copied report (v6) is a patch of the question outline:
+2. Read the report as expectations. A copied report (v7) is a patch of the question outline:
    `@@` headers give page and part, `-` lines are what the extractor saved, `+` lines what the
    person expects, `=` lines structural operations (`combine`, whose `→` gives the pieces' text in
    page order; `tie` = words that stay together such as a number and its unit; `one-label`; `maths`;
@@ -129,8 +129,8 @@ To act on a `peep-extraction-intent` report:
    sentence, or a prompt or unit that goes with an answer space such as `w =` or `cm`). Variables
    in an answer prompt are the question's own: capture them as maths linked to the question, so
    a renamed variable stays consistent. `!` lines are artwork faults such as leaked text,
-   and `note:` the person's reason. `= format #N mhchem "…"` and `= quantity #N \pu{…}` give the notation format the person chose; `= points-at #N → #F@(x,y) [element=…]` is a label pointing at a spot on a figure; `= intent #N <intent> [basis=…] note: …` is a hint about the paper (deliberate error, distractor, faulty working, suspected misprint or misreading), not an extraction fault; `note: as printed` means an entry that failed validation was confirmed as printed: keep it. `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
-   PDF.js object box. Look up originals in the PDF or library. Downloads (v4 JSON) carry the same
+   and `note:` the person's reason. `= format #N mhchem "…"` and `= quantity #N \pu{…}` give the notation format the person chose; `= points-at #N → #F@(x,y) [element=…]` is a label pointing at a spot on a figure; `= intent #N <intent> [basis=…] note: …` is a hint about the paper (deliberate error, distractor, faulty working, suspected misprint or misreading), not an extraction fault; `note: as printed` means an entry that failed validation was confirmed as printed: keep it. `= native #N <verdict> assigned=<format[/kind]> [should-be=<type>] [faults=a,b]` is the person's verdict on the native type assigned to a figure, table or graph: `right` (keep this reading), `not_native` (it is not that kind of object: keep the picture), `wrong_type` (it should be `should-be`) or `wrong_reading` (right type, the listed parts misread). `#N` is a library `content_block` id; `source@x0,y0,x1,y1` is a
+   PDF.js object box. Look up originals in the PDF or library. Downloads (v5 JSON) carry the same
    intent with full evidence. Either way these are hints: nobody marking up a page can hold the
    whole schema in mind. Work out which construct the person is pointing at and what complete
    capture of it needs, including ownership, semantics and native rendering. Unlisted fields mean

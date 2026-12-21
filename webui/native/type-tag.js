@@ -31,3 +31,56 @@ export function nativeTypeTags(block) {
   if (native.length) return [[...new Set(native.map(item => item.format))].join(", ")];
   return [block.table ? "Table" : "Picture"];
 }
+
+// A person's verdict on that assigned type, recorded in the debugger's islands
+// view as a correction's `expected.native` (schema/native-formats.md §9.2):
+// { verdict: "right" | "not_native" | "wrong_type" | "wrong_reading",
+//   assigned, type? (wrong_type), faults? (wrong_reading) }.
+const formatKey = item => item.format + (item.value?.kind ? "/" + item.value.kind : "");
+// The assigned type as a key, format[/kind]: "chart/sketch", "chart" (scaled),
+// "flow_graph/flowchart", "table", "labelled_figure", or "picture" for none.
+export function nativeAssigned(block) {
+  const native = block?.native ?? [];
+  const charts = native.filter(item => item.format === "chart");
+  if (charts.length) return [...new Set(charts.map(formatKey))].join("+");
+  for (const format of ["flow_graph", "table", "labelled_figure"]) {
+    const item = native.find(item => item.format === format);
+    if (item) return formatKey(item);
+  }
+  if (native.length) return [...new Set(native.map(item => item.format))].join("+");
+  return block?.table ? "table" : "picture";
+}
+// What a misidentified figure should have been.
+export const NATIVE_TYPES = [["sketch_graph", "Sketch graph"], ["scaled_graph", "Scaled graph"], ["bar_chart", "Bar chart"],
+  ["histogram", "Histogram"], ["number_line", "Number line"], ["flow_diagram", "Flow diagram"], ["table", "Table"],
+  ["labelled_figure", "Labelled figure"], ["picture", "Picture"]];
+// What is wrong in a reading of the right type.
+export const NATIVE_FAULTS = [["axis", "Axis"], ["scale_values", "Scale values"], ["line_or_points", "Line or points"],
+  ["missing_line", "Missing line"], ["labels", "Labels"], ["arrows", "Arrows"], ["cells", "Cells"]];
+const FAMILIES = {
+  chart: { noun: "chart", faults: ["axis", "scale_values", "line_or_points", "missing_line", "labels"] },
+  flow_graph: { noun: "flow diagram", faults: ["arrows", "missing_line", "labels"] },
+  table: { noun: "table", faults: ["cells", "labels"] },
+  labelled_figure: { noun: "labelled figure", faults: ["labels", "arrows"] },
+};
+const family = assigned => FAMILIES[String(assigned ?? "").split(/[/+]/)[0]];
+// "chart", "table", "flow diagram"…; null when nothing native was assigned (a picture).
+export const nativeNoun = assigned => assigned === "picture" ? null : family(assigned)?.noun ?? "native reading";
+// The faults that fit the assigned type; all of them for a type not listed.
+export const nativeFaults = assigned => NATIVE_FAULTS.filter(([key]) => family(assigned)?.faults.includes(key) ?? true);
+const titled = (list, key) => (list.find(([k]) => k === key)?.[1] ?? String(key).replace(/_/g, " ")).toLowerCase();
+// A verdict in a few words, for a tag: "marked not a chart", "marked right".
+export function nativeVerdictPhrase(native) {
+  switch (native?.verdict) {
+    case "right": return "marked right";
+    case "not_native": return "marked not a " + (nativeNoun(native.assigned) ?? "native reading");
+    case "wrong_type": return "marked wrong type" + (native.type ? ": should be " + titled(NATIVE_TYPES, native.type) : "");
+    case "wrong_reading": return "marked wrong reading" + (native.faults?.length ? ": " + native.faults.map(key => titled(NATIVE_FAULTS, key)).join(", ") : "");
+    default: return "";
+  }
+}
+// The verdict as the debugger report writes it after "= native #id ".
+export const nativeVerdictLine = native => native.verdict + " assigned=" + native.assigned +
+  (native.type ? " should-be=" + native.type : "") + (native.faults?.length ? " faults=" + native.faults.join(",") : "");
+// Verdicts that say Native should not draw the native object: the picture is shown instead.
+export const nativeRejected = native => ["not_native", "wrong_type", "wrong_reading"].includes(native?.verdict);
