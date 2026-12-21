@@ -54,9 +54,11 @@ function pageRows(pageText) {
 
 // Leading label tokens of a row: "7." "(a)" "(ii)", possibly in one span with
 // the text that follows; "(c)." with a full stop, "(c)Award" without a space.
+// Sub-parts answered together are joined: "(a) (i)&(ii)" (AI HL P1 M24 15).
 function leadingLabels(text) {
-  const match = /^(?:(\d{1,2})\.(?=\s|\(|$))?((?:\s*\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]))*)\s*/.exec(text);
-  return { number: match[1] ?? null, tokens: [...match[2].matchAll(/\(([a-z]{1,4})\)/g)].map((m) => m[1]),
+  const match = /^(?:(\d{1,2})\.(?=\s|\(|$))?((?:\s*(?:(?:&|and)\s*)?\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]|&))*)\s*/.exec(text);
+  const found = [...match[2].matchAll(/(&|and)?\s*\(([a-z]{1,4})\)/g)];
+  return { number: match[1] ?? null, tokens: found.map((m) => m[2]), joined: found.map((m) => !!m[1]),
     rest: text.slice(match[0].length) };
 }
 
@@ -88,6 +90,16 @@ function readLabelled(pages, marks) {
     entries.push(current);
     group.push(current);
   };
+  const openPart = (page_index) => {
+    // A question's own entry is replaced by its first part when it holds
+    // no text yet (the number and "(a)" usually share a row).
+    if (current && current.question === question && !current.lines.length && current.printed_label === question) {
+      entries.splice(entries.indexOf(current), 1);
+      group.splice(group.indexOf(current), 1);
+    }
+    open(page_index);
+    current.question = question;
+  };
   const closeGroup = (marks, printed) => {
     if (!group.length) return;
     const last = group.at(-1);
@@ -113,6 +125,8 @@ function readLabelled(pages, marks) {
           pending[0].printed_total = row.text;
         }
         group = []; pending = [];
+        // A lone "(a)" is the question itself (AA HL P1 M21 TZ2 2).
+        if (own.length === 1 && own[0].printed_label === question + "(a)") own[0].printed_label = question;
         const sum = marks();
         if (sum !== total) issues.push({ reason: "Part marks do not add up to the question total", label: question, total, sum });
         closed = true;
@@ -124,7 +138,7 @@ function readLabelled(pages, marks) {
         closeGroup(Number(partMatch[1]), row.text);
         continue;
       }
-      const { number, tokens, rest } = leadingLabels(row.text);
+      const { number, tokens, joined, rest } = leadingLabels(row.text);
       let labelled = false;
       // A question number in sequence; "1." restarts the reading until the
       // first question total, which passes over the numbered instructions.
@@ -138,6 +152,9 @@ function readLabelled(pages, marks) {
         const asLetter = token === nextLetter(letter);
         const asRoman = letter && token === nextRoman(roman);
         if (!asLetter && !asRoman) break;
+        // The first of joined sub-parts gets its own entry; the printed total
+        // is then shared.
+        if (joined[index] && labelled) openPart(page_index);
         // "(i)" after "(h)": the letter when printed in the letters' column
         // (AI SL P2 N22), a sub-part when indented; otherwise a sub-part
         // unless the letters already have one.
@@ -148,16 +165,8 @@ function readLabelled(pages, marks) {
         labelled = true;
       }
       if (!question) continue;
-      if (labelled) {
-        // A question's own entry is replaced by its first part when it holds
-        // no text yet (the number and "(a)" usually share a row).
-        if (current && current.question === question && !current.lines.length && current.printed_label === question) {
-          entries.splice(entries.indexOf(current), 1);
-          group.splice(group.indexOf(current), 1);
-        }
-        open(page_index);
-        current.question = question;
-      } else if (!current) continue;
+      if (labelled) openPart(page_index);
+      else if (!current) continue;
       let text = labelled ? rest : row.text;
       const own = marks === "margin" ? row.spans.at(-1).box[0] > row.width * 0.8 && marginMark.exec(text)
         : marks === "award" ? awardMark.exec(text) : null;
