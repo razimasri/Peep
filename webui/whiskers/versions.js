@@ -20,7 +20,7 @@ export const components = Object.freeze({
   ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
-  ib_markscheme_layout: { version: 2, dependencies: ["page_text"] },
+  ib_markscheme_layout: { version: 3, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   ib_maths_markscheme_layout: { version: 2, dependencies: ["page_text"] },
   // Computer science and ESS markschemes: the same reader, marks printed per part.
