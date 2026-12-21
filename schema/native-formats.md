@@ -954,7 +954,15 @@ native output, so the two must coexist.
   style and size, lines and curves at their printed width. **A `partial`
   chart shows the paper picture only (D7)**, as in Paper: no read series
   over it and no picture under a native drawing, so students never see
-  duplicated marks. The read-over-picture overlay stays for checking:
+  duplicated marks. Sketch graphs are the exception (`drawableChart` in
+  `webui/native/chart.js`, used by both the renderer and `app.js`
+  `completeChart`): a `kind:"sketch"` chart is drawn although stored
+  `partial` when it has nothing `unrepresented`, no unplaced `label` link and
+  only lines and curves with points in axis fractions, mapped from 0 at the
+  origin to 1 at each axis line's far end. A sketch draws its axis lines and
+  arrowheads, the printed origin "0" without tick marks, its titles as
+  printed (the x title ends under the arrow, just below the axis), no grid
+  and no scale. The read-over-picture overlay stays for checking:
   `renderChart(object, { picture, region, overlay: true })` lays the
   figure's picture under the plot (clipped to it, placed at the block's
   source region) with the read series over it, so a misplaced mark shows.
@@ -1566,8 +1574,11 @@ this list says what is done and what comes next.
    (manager review): a line keeps its points only when its shape is confirmed;
    waves, inflected curves and energy profiles are unread marks. No chart when a title
    line has text it does not own set just above or below (a longer title
-   split by the layout). Sketches are always `partial`: the renderer cannot
-   yet draw unscaled series. Checked with `tools/whiskers.mjs extract` on 19
+   split by the layout). Sketches are stored `partial` because the renderer
+   could not then draw unscaled series; it now draws a sketch whose lines
+   were all read (§8.3, `drawableChart`, no version bump). The next
+   `mcq_chart` bump made for another reason should store such sketches
+   `complete`. Checked with `tools/whiskers.mjs extract` on 19
    papers against the branch base: 72 sketch charts in 14 papers, 54 with
    a shape on every line; overlays of the stored axes, points and shapes on
    page renders inspected for 0625_w22_qp_12 Q12, 0625_w23_qp_21 Q3,
@@ -1581,7 +1592,7 @@ this list says what is done and what comes next.
    shape) and 0625_w24_qp_23 Q10 (gridded, `too_many_lines`). Guards
    0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
    written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
-   checked in the app. Left: a renderer for unscaled series; inflected curves
+   checked in the app. Left: inflected curves
    (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
