@@ -299,9 +299,9 @@ const operations = {
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
         if (source.scheme?.entries?.length || levelsOnly(source.scheme)) summary = saveSchemeEntries(db, documentId, papers[0][0], source.scheme, timestamp());
-        const started = performance.now();
-        if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The new source failed foreign-key validation.");
-        foreignKeyMs = performance.now() - started;
+        // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
+        // reference as it is written. A whole-database foreign_key_check here read
+        // the entire library on every save (24 s at 771 MiB) and could find nothing new.
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
       }).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
@@ -325,9 +325,9 @@ const operations = {
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
         if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
-        const started = performance.now();
-        if (rows(db, "PRAGMA foreign_key_check").length) throw new Error("The answers failed foreign-key validation.");
-        foreignKeyMs = performance.now() - started;
+        // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
+        // reference as it is written. A whole-database foreign_key_check here read
+        // the entire library on every save (24 s at 771 MiB) and could find nothing new.
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
       }).then((changes) => Object.assign(changes, { summary, foreignKeyMs }));
