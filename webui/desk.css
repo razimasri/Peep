@@ -656,6 +656,13 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .source-inspector > p, .debug-hint { font-size: .84rem; color: var(--muted); overflow-wrap: anywhere; }
 .debug-hint { margin-top: .35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .debug-legend { display: flex; flex-wrap: wrap; gap: .2rem .85rem; margin-top: .4rem; font-weight: 700; }
+/* Question-level controls and the developer queue's answers (debug-corrections.js). */
+.debug-question { margin-top: .35rem; }
+.debug-question > input { flex: 1 1 14rem; min-width: 0; max-width: 34rem; }
+.debug-question small, .debug-queue { color: var(--muted); overflow-wrap: anywhere; }
+.debug-queue { display: block; margin-top: .25rem; max-height: 3.2em; overflow: auto; }
+.debug-queue:empty { display: none; }
+.debug-queue [data-status="addressed"] { color: var(--ink); }
 .debug-tools button[aria-pressed=true] { background: var(--accent-wash); border-color: var(--orange); }
 .source-viewport { overflow: auto; max-height: 62vh; background: var(--sidebar); border: 1px solid var(--line); }
 .source-viewport > div { position: relative; margin: auto; overflow: hidden; }

@@ -47,7 +47,8 @@ function sessionStore(file, revision) {
   const key = documentKey + "|" + (revision?.run?.id ?? "unsaved");
   for (const [other, store] of stores) if (store.documentKey === documentKey && other !== key) stores.delete(other);
   if (!stores.has(key)) stores.set(key, { documentKey, objects: new Map(), corrections: new Map(), history: [], captures: new Map(),
-    merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
+    merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID(),
+    notes: new Map(), filed: new Set() });
   return stores.get(key);
 }
 // The rendered PDF page cropped to a region in points (with a little margin),
@@ -64,7 +65,7 @@ function pdfSnapshot(paper, [l, t, r, b], margin = 6) {
   return copy;
 }
 
-export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", reportToAgent = null } = {}) {
+export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", agentQueue = null, questionControls = null } = {}) {
   const store = sessionStore(file, revision);
   const roleSetting = roleSets[roleSet] ?? roleSets.question_paper;
   const editable = roleSetting.roles.map(([key]) => key).filter(key => !["part","image","path"].includes(key));
@@ -981,28 +982,103 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     } catch (error) {
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }
-    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
+    persist().then(saved => { if (saved) copyStatus.textContent += filed ? " Saved to the library and filed for the developer." : " Saved to the library."; },
       error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
   });
-  // Development aid: also hands the report to an agent (host writes database/agent-reports.json).
-  const agent = reportToAgent && button("Report to agent", async () => {
-    try {
-      const text = brief(), id = sourceIdentity;
-      await reportToAgent({ key: [id.sha256, revision?.revision ?? "", store.session].join(":"),
-        source: { filename: id.filename, sha256: id.sha256 }, revision: revision?.revision ?? null,
-        report: text, corrections: JSON.parse(payload(false)) });
-      copyStatus.textContent = "Report saved to database/agent-reports.json.";
-    } catch (error) {
-      copyStatus.textContent = "Could not report to the agent: " + error.message;
+  // The developer's queue (host: database/agent-reports.json). This session's
+  // entry for the question is filed whenever corrections that changed are
+  // saved and whenever a whole-question note is added or cleared: one entry,
+  // updated in place. The queue's answers for the question are shown back.
+  const queueLine = element("small", "", "debug-queue");
+  queueLine.setAttribute("role", "status");
+  function showQueue(reports) {
+    queueLine.replaceChildren();
+    for (const { status, resolution, reported } of reports ?? []) {
+      const entry = element("span", status + (reported ? " (" + reported.slice(0, 10) + ")" : "") +
+        (status === "addressed" ? ": " + (resolution || "no resolution given") : ""));
+      entry.dataset.status = status;
+      queueLine.append(queueLine.childElementCount ? " · " : "Developer queue: ", entry);
     }
-    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
-      error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
-  });
-  if (agent) agent.disabled = true;
+  }
+  const noteKey = revision?.revision ?? "";
+  let filed = false;
+  // onlyOpen: leave an entry the developer has already answered as it is.
+  async function fileReport(onlyOpen = false) {
+    filed = false;
+    const notes = store.notes.get(noteKey) ?? [];
+    const some = corrections.size + merges.size + structures.size + rejected.size > 0;
+    if (!agentQueue || (!some && !notes.length && !store.filed.has(noteKey))) return;
+    try {
+      const source = sourceIdentity = await identity;
+      showQueue(await agentQueue.file({ source, revision: revision?.revision ?? null, session: store.session,
+        report: some ? brief() : null, corrections: some ? JSON.parse(payload(false)) : null, notes }, { onlyOpen }));
+      if (some || notes.length) store.filed.add(noteKey); else store.filed.delete(noteKey);
+      filed = some || notes.length > 0;
+    } catch (error) { queueLine.textContent = "Could not file the report for the developer: " + error.message; }
+  }
+  agentQueue?.read().then(showQueue, () => {});
+  // Question-level controls, through the host's library channel: the check
+  // that the question page's "Looks right in Native ✓" toggles, and a note on
+  // anything the tools cannot express, kept as a question_flag.
+  const questionRow = element("div", "", "actions debug-question");
+  questionRow.hidden = !questionControls;
+  if (questionControls) {
+    const said = element("span");
+    said.setAttribute("role", "status");
+    let checked = false;
+    const showCheck = () => questionControls.checks().then(({ current, text, title }) => {
+      checked = current; right.textContent = text; right.title = title;
+    }, () => {});
+    const right = button("Everything right ✓", async () => {
+      right.disabled = true; said.textContent = "";
+      try { await questionControls.check(checked); }
+      catch (error) { said.textContent = "Could not " + (checked ? "undo" : "save") + " the check: " + error.message; }
+      await showCheck();
+      right.disabled = false;
+    });
+    const note = element("input");
+    note.type = "text"; note.maxLength = 2000;
+    note.placeholder = "Something else is wrong with this question…";
+    note.setAttribute("aria-label", "Something else is wrong with this question: a note for the developer");
+    const flags = element("span", "", "actions");
+    const showFlags = () => questionControls.flags().then(open => {
+      flags.replaceChildren();
+      if (!open.length) return;
+      const summary = element("small", "Flagged: " + open.map(flag => flag.note || "no note").join(" · "));
+      summary.title = open.map(({ created, view, note }) => created + " · " + view + (note ? ": " + note : "")).join("\n");
+      flags.append(summary, clearFlags);
+    }, () => {});
+    const act = async (control, failure, work) => {
+      control.disabled = true; said.textContent = "";
+      try { await work(); }
+      catch (error) { said.textContent = failure + error.message; }
+      await showFlags();
+      control.disabled = false;
+    };
+    const save = button("Save note", () => {
+      const text = note.value.trim();
+      if (text) void act(save, "Could not save the note: ", async () => {
+        const view = await questionControls.flag(text);
+        note.value = "";
+        store.notes.set(noteKey, [...store.notes.get(noteKey) ?? [], { note: text, view, noted: new Date().toISOString() }]);
+        await fileReport();
+        said.textContent = filed ? "Note saved and filed for the developer." : "Note saved.";
+      });
+    });
+    const clearFlags = button("Clear", () => void act(clearFlags, "Could not clear the flag: ", async () => {
+      await questionControls.clearFlags();
+      if (store.notes.delete(noteKey)) await fileReport(true);
+    }));
+    clearFlags.title = "Mark this question's open problem reports as dealt with";
+    note.onkeydown = event => { if (event.key === "Enter") save.click(); };
+    questionRow.append(right, note, save, flags, said);
+    void showCheck(); void showFlags();
+  }
   // Kept in the library as the human reading of this paper: evidence of
   // extraction pain points for later extraction. Changes no question revision.
   // Saved with every Copy and when the debugger closes; a later save from the
-  // same session replaces the earlier one. Resolves false when nothing changed.
+  // same session replaces the earlier one. Each save that changed is then filed
+  // in the developer's queue. Resolves false when nothing changed.
   async function persist() {
     const mark = history.length;
     if (!saveCorrections || mark === (store.savedAt ?? 0)) return false;
@@ -1010,10 +1086,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     await saveCorrections({ session: store.session, run: revision?.run?.id ?? null,
       revision: revision?.revision ?? null, report: brief(), corrections: payload(false) });
     store.savedAt = Math.max(store.savedAt ?? 0, mark);
+    await fileReport();
     return true;
   }
   copy.disabled = true;
-  identity.then(() => { copy.disabled = false; if (agent) agent.disabled = false; }).catch(() => {
+  identity.then(() => { copy.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
   });
   overlay.tools.append(multi, merge, download);
@@ -1030,11 +1107,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(steps, navigation, undo, copy, ...(agent ? [agent] : []), copyStatus);
+  main.append(steps, navigation, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("div", "", "debug-more dev-only");
   more.append(overlay.tools, legend, mergedList, panel);
-  toolbar.append(main, hint, popup, more);
+  toolbar.append(main, questionRow, queueLine, hint, popup, more);
   toolbar.hidden = true;
   const escape = event => {
     if (event.key !== "Escape") return;
