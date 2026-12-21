@@ -98,9 +98,9 @@ Three design choices sit behind this model.
   and LLM native objects are rows in their revision and have no producer of their
   own. A person's input is stored as a diff, not a copy:
   - the diff is `human_correction.corrections_json`, the debugger's
-    `peep-extraction-intent` JSON v4: per-object `expected` entries (format,
-    points-at, intent, printed, inclusion…), `operations` and
-    `rejectedCandidates`; the report-v6 text is only its readable rendering;
+    `peep-extraction-intent` JSON v5: per-object `expected` entries (format,
+    points-at, intent, printed, inclusion, native…), `operations` and
+    `rejectedCandidates`; the report-v7 text is only its readable rendering;
   - `human_correction.question_revision_id` names the contemporary Peep or LLM
     revision it was made against, and that revision is then kept.
 
@@ -282,6 +282,11 @@ whole, with its symbols.
            "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4,"dashed":true}},
            "aspect":1.6}}
 ```
+A figure printing two graphs apart, each with its own axes, has one `chart`
+object for each (native_object positions 0 and 1 on the figure block, each
+with its own `layout.plot` and links); Native draws them in order, or keeps
+the picture when either cannot be drawn, and the §10 envelope lists them as
+`charts` (`mcq_chart` 21).
 `kind` and `measurable` are optional and absent from Peep's reading of graphs;
 only an AI or a person adds them. Peep sets `kind:"number_line"` on the number
 lines it reads (below). `series` is absent when no plotted marks are read.
@@ -317,7 +322,11 @@ line's far end, negative below or left of it), never data values. `shape`
 joins pieces with "; then", each a direction and a steepness ("increasing,
 constant gradient", "decreasing, decreasing gradient"; gradient words mean
 steepness) or "constant", with "from the origin", "from zero", "to zero",
-"at zero" or "crossing zero" where the piece meets the x axis. On a curve with
+"at zero" or "crossing zero" where the piece meets the x axis; a vertical jump
+(two points at one x) is "rising vertically" or "falling vertically". A wave
+is said whole: "oscillating about zero, from the origin, rising first,
+constant amplitude, 2.5 cycles" (amplitude words only when the crests are
+measured alike or steadily changing). On a curve with
 no corner, a curved piece that bends both ways (an inflection) is said as two
 pieces split where it is
 steepest ("increasing, increasing gradient; then increasing, decreasing
@@ -375,7 +384,15 @@ slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
 ("arbitrary units", "billion years", "counts/min") or a percentage of a named
 whole as `\%\text{ of total}` (`written_chart` 9). Gridlines may be as heavy
 as the axes: the axes are then the pair meeting at the plot's lower left
-corner, every other candidate a gridline across the plot. A unit printed as a word
+corner, every other candidate a gridline across the plot. With no such pair,
+an x axis may cross the plot at mid-height (negative values below it,
+`written_chart` 15): the y axis is the one upright line every level line
+starts from, the x axis the one level line through a "0" printed beside the
+y axis, between its ends; every other candidate must be a gridline of one
+span (level ones as long as the x axis, upright ones across it). Otherwise
+there is no chart. On MCQ graphs a gridline of a full grid (one of three or
+more of one span) meeting or crossing an axis confirms a tick label with no
+mark (`mcq_chart` 21). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
@@ -482,10 +499,16 @@ one length (within 0.5 pt, at most 12 pt); or a half bar, one end inside the
 marker (within its radius of the centre) and uncapped, the other capped. A
 bar is kept only when exactly one plotted marker lies on it and every stroke
 of its paths belongs to a kept bar; strokes printed twice over count once.
-Uncapped bars and horizontal bars stay unread
-(`unread_marks`). A dot drawn as a fill and an outline of one paint, two
+Uncapped bars and level whiskers on points stay unread
+(`unread_marks`). A cap may be printed as a filled rectangle at most 1.5 pt
+thick and at least 3 pt long, read as a stroke along its middle
+(`chart_series` 13). A dot drawn as a fill and an outline of one paint, two
 paths over each other, is one `dot` marker (it was a `circle` and a `dot`
-series before `chart_series` 6).
+series before `chart_series` 6). A round fill and an outline of different
+paints over each other (same box within 0.3 pt, paired one to one) are one
+`dot` keeping the fill's paint as `layout.series[key].fill`, as squares do
+(`chart_series` 13, `mcq_chart` 21); dots of different fills are different
+series, and a fill or outline with more than one partner stays as printed.
 
 **Squares, triangles and bar error bars** (`chart_series` 7, `mcq_chart`
 10). Optional additions, so `chart` stays at version 1. `marker` may be
@@ -502,8 +525,19 @@ unstacked bars) a capped upright stroke centred on a bar's top (within
 0.5 pt) through that top, or a half bar from it, is that bar's error bar:
 `errors` then runs parallel to `bars` in the value axis's units, with the
 same `error_cap_pt` / `error_width` layout fields; the same ownership rules
-apply. Horizontal bars, histograms and stacked bars keep their whiskers
-unread. A key's sample printed inside the plot (a marker with a one-line
+apply. On horizontal unstacked bars (categories on y) the same whisker
+turned a quarter, a level stroke through the middle of the bar's end with an
+upright cap on each end, gives `errors` on the x axis (`chart_series` 13,
+`mcq_chart` 21); native charts draw it level over the bars. Histograms and
+stacked bars keep their whiskers unread (no printed example found). A fill
+or stroke in a one-ink Black separation (`DeviceN`/`Separation` … `Black`)
+has its tint as an amount of ink: tint 1 is black (read as white, and grey
+tints inverted, before `chart_series` 13). Error-bar ends mark statistics
+(SD, SE), not values set on the grid, so they are read at a tenth of the
+axis resolution, a hundredth of the step (`chart_series` 13; points and bars
+keep a tenth of the step). As a safety net, an error bar whose end would move
+by more than a quarter of the point resolution, or has no value, stays
+unread (`unread_marks`) and is not read as a line. A key's sample printed inside the plot (a marker with a one-line
 label of three or more letters starting within three line heights right of
 it on its line, and no marker of its kind that near) is not a point and
 stays unread.
@@ -731,7 +765,20 @@ the meaning. If unknown, the picture keeps its labels.
 printed grid, for older readers. `payload_json.cell_bold`, when present, is a
 matrix of booleans aligned with `cells`: true where every text span of the cell
 is printed bold (mcq_layout 24, written_layout 17). It is omitted when no cell
-is bold; Native draws exactly those cells bold and no others. A `table` native object adds:
+is bold; Native draws exactly those cells bold and no others.
+`payload_json.cell_runs` (mcq_layout 27, written_layout 24), when present, is
+the first form of rich cells: a matrix aligned with `cells`, null where the
+plain cell text is enough, otherwise the cell as runs `[{"text":…},{"latex":…}]`
+(the `textRuns` shape a block's text and `content_math` spans make). A cell set
+in more than one size is read from its glyphs: a smaller glyph raised against
+its row's baseline is a superscript, lowered a subscript. Its `cells` string
+keeps digit and sign scripts as Unicode ("4.87 × 10²⁴", "C₂H₄", "⁷⁹Br",
+"cm³"), as prose does, so older readers see them; the runs hold the notation
+prose would give it: `\ce{C2H4}`, `\ce{SO3(g)}`, `\ce{^{81}Br^{-}}`,
+`\pu{cm3/mol}`, `4.87 \times 10^{24}`, `R_{\text{f}}`. In MCQ choice tables
+only the header row (matrix row 0) has runs; Native typesets a header cell
+from them when its text is that row's. It is omitted when no cell needs a
+formula; older banks render their plain cells as before. A `table` native object adds:
 
 - cell roles: `header`, `given`, `response` and `blank`;
 - column and row quantities parsed from the "quantity / unit" header convention
@@ -752,9 +799,14 @@ printed table; otherwise it is `partial` with
 or unruled cell), `picture` (ink that is not ruling, or a raster),
 `unclaimed_text` (a printed line in no cell), `unread_text` (a cell's
 detector text differs from its decoded lines, e.g. a glyph read only through
-glyph identity), `scripts` (a cell or header set in more than one size) and
+glyph identity), `scripts` (a cell or header set in more than one size whose
+scripts were not all placed with certainty: a smaller glyph on no row or on
+two, at its row's baseline, without a base beside it, sub- and superscripts in
+one run, or a letter script or mass number no formula covers) and
 `maths` (formulas in the table or its cell blocks, which plain cells read
-flat). A table no layout checked stays partial without reasons.
+flat). A table no layout checked stays partial without reasons. Reading cell
+scripts (mcq_layout 27, written_layout 24) cleared `scripts` from all nine
+tables that had it in a 14-paper sample; six became complete.
 
 **Answer spaces and response formats.** Format `response`, one per answer space:
 `{"v":1,"form":"line|lines|box|checkbox|table_cell|grid|drawing|number_line|circle_one|tick_one",
@@ -1148,7 +1200,7 @@ native output, so the two must coexist.
   bars (`errors`) are drawn under their markers from low to high at the
   point's x with caps of `error_cap_pt`; a half bar runs from the point to
   its one cap. A bar's error bar is drawn over the bars, centred on its top.
-  Squares and triangles take their printed `fill`. A key
+  Squares, triangles and outlined dots take their printed `fill`. A key
   printed as separate figures (`layout.legend.separate`) is left to the
   page's own blocks. A number line is drawn from its one axis: the line (dashed when
   printed so), its arrowheads, ticks and minor ticks at their printed lengths,
@@ -1237,10 +1289,59 @@ native output, so the two must coexist.
   working, suspected misprint, suspected misreading, with a note.
 - The lite SVG editor stays a hint tool. Its splits can name elements ("this
   path is R1").
+- **Native reading** (2026-12-21): in the islands view a figure, table or graph
+  shows the native type Peep assigned it (`nativeTypeTags`,
+  `webui/native/type-tag.js`) after its group's icons. Its right-click menu
+  records a verdict on that reading as the correction's `expected.native`:
+  `{verdict, assigned, type?, faults?}`.
+  - `verdict` is `right`, `not_native` (not that kind of object: keep the
+    picture), `wrong_type` (with `type`: `sketch_graph`, `scaled_graph`,
+    `bar_chart`, `histogram`, `number_line`, `flow_diagram`, `table`,
+    `labelled_figure` or `picture`) or `wrong_reading` (the type is right; with
+    optional `faults` from `axis`, `scale_values`, `line_or_points`,
+    `missing_line`, `labels`, `arrows`, `cells`, offered as they fit the type).
+  - `assigned` is the type judged, `format[/kind]`: `chart/sketch`, `chart`
+    (scaled), `flow_graph/flowchart`, `table`, `labelled_figure`, or `picture`
+    when nothing native was assigned.
+  - Clearing a verdict stores `native: null`. The object's note carries any
+    free text. A figure read as a `flow_graph` starts in the `flow_diagram` role,
+    as a chart starts in `graph_sketch` or `graph_full`.
+  - The block carries the verdict as `native_verdict` in the Human reading
+    (`applyHumanHints`) and, alone of a person's hints, in Peep's reading of
+    the same revision the corrections were made against
+    (`applyNativeVerdicts`). Corrections made on an older extraction are not
+    applied to a newer one, and an LLM's reading is never marked. `not_native`, `wrong_type` and `wrong_reading` make Native
+    show the block's picture instead of the chart or flow graph, and a table's
+    printed region instead of the rebuilt table (which stays when that region
+    cannot be drawn). `right` changes no rendering. Developer mode's type tag
+    names the verdict.
+- **Question-level controls and one queue** (2026-12-21): the debugger is the
+  one place to report an extraction problem. Its toolbar row holds **Everything
+  right ✓** (the `question_check` the question page's quick **Looks right in
+  Native ✓** also toggles) and a whole-question note, **Something else is wrong
+  with this question…**, saved as a `question_flag`. In developer mode the
+  question page's **Flag a problem…** and **Clear flag** are hidden; they stay
+  without it. Neither table changed, so older flags and checks read as before.
+  - Every save of changed corrections, and every note, is filed automatically in
+    the library's `database/agent-reports.json`: one entry per source file,
+    question revision and debugger session, replaced in place. A native verdict
+    alone or a note alone files too.
+  - The entry is `{key, source, revision, question, report?, corrections?,
+    notes?, reported, status}`. `report` is the v7 text of §9.2 and
+    `corrections` its JSON without page evidence (`originalEvidence`,
+    `pageCaptures`, the run's `diagnostics_json`); `notes` is
+    `[{note, view, noted}]`. `human_correction` keeps the full payload. The
+    entry is a wrapper of the queue, not part of the report format, so it has
+    no version of its own and changes none in §9.2.
+  - A developer agent answers with `status` `addressed` (and `resolution`) or
+    `deferred`; the debugger shows that answer on the question.
 
-### 9.2 Report format v6 (`peep-extraction-intent`)
+### 9.2 Report format v7 (`peep-extraction-intent`)
 
-Additive `=` operations, keeping v5 readable:
+Additive `=` operations, keeping v5 and v6 readable. A new line type or
+`expected` key takes the next report version and the next JSON version together
+(v6 with JSON v4; v7 with JSON v5); readers ignore keys they do not know, so
+older saved corrections load unchanged.
 
 ```
 = format #812 smiles "[H]C([H])=C([H])[H]" depiction=displayed
@@ -1248,7 +1349,16 @@ Additive `=` operations, keeping v5 readable:
 = intent #812 deliberate_error basis=question_wording  note: "which diagram is wrong"
 = intent #820 misreading_suspected  note: superscript looks like 2 in the PDF
 = quantity #803[4:11] \pu{25.0 cm^3}
+= native #830 right assigned=chart/sketch
+= native #831 not_native assigned=chart/sketch
+= native #832 wrong_type assigned=flow_graph/flowchart should-be=labelled_figure
+= native #833 wrong_reading assigned=chart faults=axis,scale_values
 ```
+
+`= native` (v7) is the person's verdict on the native type assigned to a
+figure, table or graph (§9.1). `right` is an anchor: a later extraction should
+not lose that reading. The others are extraction faults: the figure was
+misidentified, or identified and misread.
 
 Human hints keep their reading rules (`benchmark/extraction-errors.md`). A terse
 or plain hint is probably incomplete, not an unusual convention. Under ⚛, plain
@@ -1444,6 +1554,7 @@ this list says what is done and what comes next.
   validation, "Is this how it is printed?" prompt (`printed: true`, report
   `note: as printed`), intent menu, points-at (right-click a piece, Points at…, click the figure),
   report v6 (corrections JSON v4). Saved `chemistry: true` still reads as `format: mhchem`.
+  Native reading verdicts in the islands view (2026-12-21): report v7 (corrections JSON v5), §9.1.
 - **Stage 4 human hints, done:** the Human view applies exclusions, intent and
   validated notation from merged debugger corrections over their base; other
   hints are shown beside their blocks; stale when the base is not the current
@@ -1766,7 +1877,13 @@ this list says what is done and what comes next.
    No shape for lines meeting end to end (waves read in pieces); upright
    lines (an "Eₐ" arrow) are dropped as unread marks. Precision over recall
    (manager review): a line keeps its points only when its shape is confirmed;
-   waves, inflected curves and energy profiles are unread marks. No chart when a title
+   inflected curves and energy profiles are unread marks. Step lines (a
+   straight upright piece is a vertical jump) and waves (three or more
+   alternate humps, each one crest, from and back to the axis, touching it
+   between humps for at most 1 pt) are read (`mcq_chart` 21, 0654_w18_qp_12
+   Q28 A, C and Q36); a Bézier is sampled at its turning points so crests
+   read at their printed height, and tick marks drawn in a wave's own path
+   are not the wave (`chart_series` 13). No chart when a title
    line has text it does not own set just above or below (a longer title
    split by the layout). Sketches are stored `partial` because the renderer
    could not then draw unscaled series; it now draws a sketch whose lines
@@ -1937,6 +2054,72 @@ this list says what is done and what comes next.
    changed. Left: horizontal bars, histogram bars, grey-filled circles read
    as a `circle` and a `dot` series (M24 P3 Q11, Q9(b)), bar charts drawn
    only when complete or when a point is read (`readSomething`).
+   Done (2026-12-21): **grey-filled outlined circles** (`chart_series` 13,
+   `mcq_chart` 21; §5) are one `dot` with its `fill`, drawn natively as a
+   filled circle with an outline: M24 P3 TZ2 SL Q11 (both graphs, #b2b2b2),
+   TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 (#333333) lose their
+   duplicate `circle` series. Checked with `tools/whiskers.mjs extract` on 16
+   papers against main; nothing else changed.
+   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 15,
+   `mcq_chart` 21; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
+   the axes' 0.5 weight, both axes arrowed past the grid) is read complete:
+   x 0–26.26 (ticks 5.0–25.0, minor 2.5), y −5.63–5.69 (ticks −5.0–5.0),
+   one curve (peaks 4 at 0 and 20, trough −4 at 10). The x axis is the level
+   line through the y axis's "0"; the axis stands in for the gridline it
+   replaces when reading the grid's spacing. A gridline of a full grid now
+   confirms an MCQ tick label with no mark, so Cambridge wave graphs whose x
+   labels sit on gridlines get partial charts (y title above the axis
+   unread): 0625_s22_qp_11 Q20, 0625_s22_qp_23 Q21, 0625_s18_qp_13 Q19,
+   0625_s18_qp_23 Q19 (x 0–28, y −2–2, curve) and 0625_s18_qp_23 Q12 (x
+   0–1.4, y −3–3; its zigzag stays unread, `too_many_lines`). Native draws
+   the x axis, ticks and labels at the axis's height. Checked with
+   `tools/whiskers.mjs extract` on 17 papers against the branch base: nothing
+   else changed; page renders compared. Left: a grid framed by a box (N22 SL
+   Q12: the frame's bottom edge forms a lower-left pair), "+2"-style labels
+   (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14, done below);
+   Native draws gridlines to the axis ends, past a grid the arrows overrun.
+   Done (2026-12-21): **horizontal bar error bars** (`chart_series` 13,
+   `mcq_chart` 21, `written_artwork` 14, `flow_graph` 5; §5). Searched the
+   page text of 233 English IB Biology/ESS papers for error-bar wording and
+   scanned the drawings of 390 IB Biology/ESS and 2497 Cambridge
+   0610/0970/9700/0653/0654/0680/9693/0438 papers for whiskers across a bar's
+   end: the one printed case is IB Biology M18 P3 TZ1 SL Q5 (two horizontal
+   bar charts); no histogram with error bars was found, so none is read. Q5
+   left (turning angle) is now a chart: IGF 24 (raw 24.03), error bar
+   [19, 29] (printed 18.93–29.09, read at 0.2), its caps thin filled
+   rectangles in a Black separation; Control's whisker (no bar) stays
+   unread.
+   It needed its end tick labels owned: "−20" and "40" centre on the axis
+   ends, 0.04 pt outside the figure, so a tick row may now centre within 1 pt
+   of the figure's edges (`written_artwork` 14). Q5 right (neuron extension)
+   prints no category names of its own and stays a figure. Also read: M18 P3
+   TZ1 SL Q1 six point error bars (40–90, caps as fills; the line is now
+   read), M23 P3 TZ2 HL Q2 seven triangle bars (x = 100 on; the first three
+   overlap the crosses' and stay unread) and its "300" tick. Error values
+   read before now carry the finer resolution: M24 P3 TZ2 SL Q15 bars
+   [19, 22.8], [25.8, 31.9], [30.8, 36.9], [40.9, 57.1]; N21 P2 HL p7 half
+   bars 846, 904, 1070, 1056 (840, 900, 1060, 1060 before; measured caps
+   845.6, 903.0, 1069.7, 1055.4); N23 P3 TZ1 HL p35 and N22 P1 HL p7 alike.
+   Checked with
+   `tools/whiskers.mjs extract` on 19 papers (17 extracted; N19 P3 HL and N20
+   P2 SL fail on their covers before and after) against the branch base:
+   only these charts changed, and figures on M24 P3 TZ2 HL p25, N21 P2 HL p5,
+   M23 P3 TZ2 HL p36 and 0580_s25_qp_33 p5 now own their end tick labels.
+   Done (2026-12-21): **two graphs in one figure** (`mcq_chart` 21,
+   `written_chart` 15, `mcq_layout` 27; §5). N23 P1 TZ2 SL Q14 (HL Q11):
+   the figure splits at the one clear gap with a pair of axes either side
+   (chart-axes.js chartRegions); each side is read alone, and both must read
+   (else the figure is read whole, as before). Displacement/cm against
+   distance/cm: x 0–8.574 (ticks 1–5), y −6.2–6.1 (ticks −5, 0, 5), a cosine
+   (5 at 0, −5 at 2, 5 at 4, −5 at 6). Against time/s: x 0–4.09 (ticks
+   0.5–3, from the runs "0.5 1", "1.5", "2 2.5 3" placed at their tick
+   marks), a sine (5 at 0.5, −5 at 1.5, 5 at 2.5, 0 at 3). Both partial: the
+   x titles sit past the arrows and the y titles outside the figure, unread.
+   An axis tick between two tick labels no longer makes them a dot-and-cross
+   diagram. MCQ only; written figures are still read whole. Checked with
+   `tools/whiskers.mjs extract` on 20 papers against the branch base: only
+   this figure's charts changed (M18 P1 TZ2 SL Q7's figures regroup their
+   labels; neither read a chart before or after).
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
@@ -1988,20 +2171,13 @@ this list says what is done and what comes next.
    plan. Like every native object, it is
    complete only when every item and slot is read, and the picture is kept.
 
-8. **Revisit: table cell glyphs without a box (added 2026-12-21).** Not
-   scheduled. An unmerged draft of the IB tables and graphs work (commit
-   `7257a72`, branch `ib-tables-graphs`, deleted after this note) gave
-   `tableInputs` in `webui/whiskers/tables.js` a fallback that `main` lacks.
-   When a drawn glyph cannot be matched to one drawing (another font record,
-   or drawn twice over itself), it has no box and its text drops out of the
-   `table` cell. The fallback takes the box of the page-text character with
-   the same text at the same origin, rounded to 0.01 pt, using each page-text
-   character once. The draft reported recovered cell text on BIOLO HP1B TZ3
-   p4 ("95", "θ /", "observations", "±"), 0625_s23_qp_52 Q2(b)(ii),
-   0654_s23_qp_43 Q2(c) and Q11(c), 0654_m24_qp_42 Q2(a), 0580_w23_qp_32
-   Q4(a), 0580_s23_qp_41 Q5(b) and 0625_s25_qp_42 Q10(a). Port it onto the
-   current `tableInputs` (not the draft branch), with a table component bump
-   and an extraction error register entry.
+8. **Done (2026-12-21): table cell glyphs without a box.** `tableInputs` in
+   `webui/whiskers/tables.js` gives a drawn glyph with no box of its own the
+   box of the page-text character of the same text at the same origin
+   (0.01 pt), each page-text character once (mcq_layout 27, written_layout
+   21; see the extraction error register). Written cells already took this
+   text from the decoded page lines, so it matters only where the detector
+   text is kept: mixed-size or straddling written cells and MCQ table cells.
 
 `column_arithmetic` is deferred until a paper needs it.
 

@@ -123,7 +123,8 @@ Report missing evidence explicitly. Never claim a skipped case passed.
   the current engine, components and evidence provider through the guarded
   revision activation in `webui/revision-preflight.js`. Prioritise newer years,
   then access. Scheme maintenance waits for the JS scheme pipeline.
-- Keep the active revision, one version back and stable question IDs; older
+- Keep the active revision, one version back, versions checked right
+  (`question_check`) and stable question IDs; older
   machine drafts are pruned when a replacement is saved. A reverted update stops
   automatic updates. Validate before atomic publication;
   withhold splits/merges, approved/manual content and annotated questions for

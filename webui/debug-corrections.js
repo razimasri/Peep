@@ -8,6 +8,7 @@ import { svgPreview } from "./debug-svg.js";
 import { button, digest, element } from "./ui.js";
 import { tick } from "./busy.js";
 import { registrationMarks } from "./whiskers/geometry.js";
+import { nativeVerdictLine } from "./native/type-tag.js";
 
 // Development intent records, never extraction records or publication input.
 // Corrections outlive one question's debugger window: every question of the same
@@ -22,11 +23,11 @@ const roleSets = {
   question_paper: {
     roles: [
       ["text","Words"], ["notation","Math & Science (notation)"], ["caption","Caption (Fig. / Table n)"],
-      ["table","Table"], ["figure","Picture"], ["graph_sketch","Graph: sketch (small axes, no grid)"], ["graph_full","Graph: full (plotted on a grid)"], ["choice_marker","Choice letter (A, B…)"],
+      ["table","Table"], ["figure","Picture"], ["graph_sketch","Graph: sketch (small axes, no grid)"], ["graph_full","Graph: full (plotted on a grid)"], ["flow_diagram","Flow diagram (boxes and arrows)"], ["choice_marker","Choice letter (A, B…)"],
       ["response_space","Answer space"], ["boilerplate","Page furniture (headers, “Turn over”)"], ["part","Question part"],
       ["image","Image"], ["path","Drawn line"], ["other","Something else"],
     ],
-    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table/graph), table, figure, graph_sketch (small sketched axes), graph_full (full graph on a grid: axes, scales, labels, plotted data), choice_marker, response_space, boilerplate, other.",
+    legend: "# Roles: text, notation (maths and science notation: formulas, units, symbols; inline or on its own line, judge from layout), caption (→ its figure/table/graph), table, figure, graph_sketch (small sketched axes), graph_full (full graph on a grid: axes, scales, labels, plotted data), flow_diagram (boxes joined by arrows), choice_marker, response_space, boilerplate, other.",
   },
   mark_scheme: {
     roles: [
@@ -46,7 +47,8 @@ function sessionStore(file, revision) {
   const key = documentKey + "|" + (revision?.run?.id ?? "unsaved");
   for (const [other, store] of stores) if (store.documentKey === documentKey && other !== key) stores.delete(other);
   if (!stores.has(key)) stores.set(key, { documentKey, objects: new Map(), corrections: new Map(), history: [], captures: new Map(),
-    merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID() });
+    merges: new Map(), structures: new Map(), rejected: new Map(), undoStack: [], session: crypto.randomUUID(),
+    notes: new Map(), filed: new Set() });
   return stores.get(key);
 }
 // The rendered PDF page cropped to a region in points (with a little margin),
@@ -63,7 +65,7 @@ function pdfSnapshot(paper, [l, t, r, b], margin = 6) {
   return copy;
 }
 
-export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", reportToAgent = null } = {}) {
+export function debugCorrections(file, revision, view, canvas, readAsset, saveCorrections, onChange, onDeveloper, { roleSet = "question_paper", agentQueue = null, questionControls = null } = {}) {
   const store = sessionStore(file, revision);
   const roleSetting = roleSets[roleSet] ?? roleSets.question_paper;
   const editable = roleSetting.roles.map(([key]) => key).filter(key => !["part","image","path"].includes(key));
@@ -165,6 +167,9 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       const hint = expected.intent;
       if (hint?.intent) lines.push("= intent " + ref(id) + " " + hint.intent + (hint.basis && hint.basis !== "producer_judgement" ? " basis=" + hint.basis : "") +
         (hint.note ? "  note: " + quote(hint.note) : ""));
+      // The person's verdict on the native type assigned to a figure, table or graph: an additive v7 line.
+      const native = expected.native;
+      if (native?.verdict) lines.push("= native " + ref(id) + " " + nativeVerdictLine(native));
       const points = expected.pointsAt;
       if (points?.anchor) lines.push("= points-at " + ref(id) + " → " + ref(points.target) + "@(" + points.anchor.map(v => Number(v).toFixed(1)).join(",") + ")" + (points.element ? " element=" + points.element : ""));
       if (expected.rationale) lines.push((lines.length ? "  " : "  " + ref(id) + " ") + "note: " + expected.rationale.replace(/\s+/g, " "));
@@ -189,7 +194,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       add(c.pageIndex, "", ["- " + c.kind + " candidate @" + c.box.map(n).join(",") + "  (" + c.verdict + ")"]);
     const id = sourceIdentity ?? { filename: file.name, sha256: "pending" };
     const head = [
-      "# peep-extraction-intent v6 · human expectations, not approved extraction; never applies automatically",
+      "# peep-extraction-intent v7 · human expectations, not approved extraction; never applies automatically",
       "# - saved by the extractor   + expected   = structural operation   ! artwork fault   note: the human's reason",
       "# #N = library content_block id; source@x0,y0,x1,y1 = PDF.js object box in unrotated PDF points (seqno is PDF.js order, not MuPDF's).",
       roleSetting.legend,
@@ -198,6 +203,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       "# ⚛ = chemistry: Peep writes it in mhchem, \\ce{H2SO4}, \\ce{SO4^2-}, \\ce{2H2 + O2 -> 2H2O}, \\ce{^{16}_{8}O}. Human LaTeX is a hint: under ⚛,",
       "# \\pu = a quantity, \\pu{25.0 cm^3}. v6 lines: = format #id mhchem \"\\ce{…}\"   = quantity #id \\pu{…}   = intent #id <intent> [basis=question_wording]  note: …",
       "# = points-at #label → #figure@(x,y) [element=name] = the label points at that spot on the figure, in the same PDF points; ownership is recorded separately.",
+      "# v7 line: = native #figure <verdict> assigned=<format[/kind]> [should-be=<type>] [faults=a,b] = the person's verdict on the native type Peep assigned to a",
+      "# figure, table or graph (assigned: chart/sketch, chart = scaled, flow_graph, table, labelled_figure, picture = none). right = the reading is correct: keep it,",
+      "# a later extraction must not lose it. not_native = it is not that kind of object: keep the picture. wrong_type = it should be should-be (sketch_graph,",
+      "# scaled_graph, bar_chart, histogram, number_line, flow_diagram, table, labelled_figure, picture). wrong_reading = the type is right but the listed parts are",
+      "# misread (axis, scale_values, line_or_points, missing_line, labels, arrows, cells). Any note on the object follows as usual.",
       "# \"note: as printed\" = the person confirmed an entry that failed validation is how the paper prints it: keep it, never correct it.",
       "# An intent (deliberate_error, distractor, faulty_working, misprint_suspected, misreading_suspected) is a hint about the paper, not an extraction fault.",
       "# plain maths such as H_2O is shorthand for \\ce{H2O}, so convert it, never copy it. Assume a lazy or incomplete hint, not an",
@@ -216,7 +226,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     const pages = new Set([...edits.map(edit => edit.object.pageIndex), ...operations.map(op => op.result.pageIndex),
       ...[...rejected.values()].map(candidate => candidate.pageIndex)]);
     const result = {
-      format: "peep-extraction-intent", version: 4, developmentOnly: true,
+      format: "peep-extraction-intent", version: 5, developmentOnly: true,
       appliesAutomatically: false, source: sourceIdentity ?? { filename: file.name, sha256: "pending" },
       coordinateSystem: "unrotated PDF points; pageIndex is zero-based",
       savedRevision: revision ? { id: revision.revision, run: revision.run } : null,
@@ -502,6 +512,8 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
           return typeof file.text === "function" ? file.text() : new TextDecoder().decode(file);
         })) : null,
         formatOf: o => formatOf(state(o)), intentOf: o => state(o).intent ?? null,
+        nativeOf: o => o.original?.nativeTags ? { tags: o.original.nativeTags, assigned: o.original.nativeAssigned } : null,
+        verdictOf: o => state(o).native ?? null,
         latexOf: o => state(o).latex ?? o.original?.latex ?? o.original?.formulas?.[0]?.latex ?? "",
         snapshot: () => pdfSnapshot(view.querySelector("canvas"), region(scope)),
         apply: final => applyIslands(final, region) }); }
@@ -588,7 +600,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     })().catch(error => { pictureCache.delete(o.id); throw error; }));
     return pictureCache.get(o.id);
   }
-  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), pointsAt = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
+  function applyIslands({ islands, binned, joins, leaked, notes, intents = new Map(), pointsAt = new Map(), verdicts = new Map(), retyped = new Map(), moved = new Map(), pictures = [], latexes = [], svgs = new Map(), involved }, region) {
     for (const { figure, result } of pictures) recordPicture(figure, result);
     // Several pieces read as one expression: one maths object with this LaTeX.
     for (const { objects, latex, format = "latex", printed } of latexes.filter(entry => entry.objects.length > 1)) {
@@ -643,6 +655,9 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
       if (JSON.stringify(hint) !== JSON.stringify(state(o).intent ?? null)) changes.push([o.id, { intent: hint }]);
     for (const [o, hint] of pointsAt)
       if (JSON.stringify(hint) !== JSON.stringify(state(o).pointsAt ?? null)) changes.push([o.id, { pointsAt: hint }]);
+    // A verdict on the native reading of a figure, table or graph; null clears one.
+    for (const [o, verdict] of verdicts)
+      if (JSON.stringify(verdict) !== JSON.stringify(state(o).native ?? null)) changes.push([o.id, { native: verdict }]);
     for (const members of joins) {
       const tie = members.every(o => o.source === "word");
       if (tie) members.sort((a, b) => a.number - b.number); // Painting order, normally reading order.
@@ -967,28 +982,103 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     } catch (error) {
       copyStatus.textContent = "Could not copy corrections: " + error.message;
     }
-    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
+    persist().then(saved => { if (saved) copyStatus.textContent += filed ? " Saved to the library and filed for the developer." : " Saved to the library."; },
       error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
   });
-  // Development aid: also hands the report to an agent (host writes database/agent-reports.json).
-  const agent = reportToAgent && button("Report to agent", async () => {
-    try {
-      const text = brief(), id = sourceIdentity;
-      await reportToAgent({ key: [id.sha256, revision?.revision ?? "", store.session].join(":"),
-        source: { filename: id.filename, sha256: id.sha256 }, revision: revision?.revision ?? null,
-        report: text, corrections: JSON.parse(payload(false)) });
-      copyStatus.textContent = "Report saved to database/agent-reports.json.";
-    } catch (error) {
-      copyStatus.textContent = "Could not report to the agent: " + error.message;
+  // The developer's queue (host: database/agent-reports.json). This session's
+  // entry for the question is filed whenever corrections that changed are
+  // saved and whenever a whole-question note is added or cleared: one entry,
+  // updated in place. The queue's answers for the question are shown back.
+  const queueLine = element("small", "", "debug-queue");
+  queueLine.setAttribute("role", "status");
+  function showQueue(reports) {
+    queueLine.replaceChildren();
+    for (const { status, resolution, reported } of reports ?? []) {
+      const entry = element("span", status + (reported ? " (" + reported.slice(0, 10) + ")" : "") +
+        (status === "addressed" ? ": " + (resolution || "no resolution given") : ""));
+      entry.dataset.status = status;
+      queueLine.append(queueLine.childElementCount ? " · " : "Developer queue: ", entry);
     }
-    persist().then(saved => { if (saved) copyStatus.textContent += " Saved to the library."; },
-      error => { copyStatus.textContent += " Could not save to the library: " + error.message; });
-  });
-  if (agent) agent.disabled = true;
+  }
+  const noteKey = revision?.revision ?? "";
+  let filed = false;
+  // onlyOpen: leave an entry the developer has already answered as it is.
+  async function fileReport(onlyOpen = false) {
+    filed = false;
+    const notes = store.notes.get(noteKey) ?? [];
+    const some = corrections.size + merges.size + structures.size + rejected.size > 0;
+    if (!agentQueue || (!some && !notes.length && !store.filed.has(noteKey))) return;
+    try {
+      const source = sourceIdentity = await identity;
+      showQueue(await agentQueue.file({ source, revision: revision?.revision ?? null, session: store.session,
+        report: some ? brief() : null, corrections: some ? JSON.parse(payload(false)) : null, notes }, { onlyOpen }));
+      if (some || notes.length) store.filed.add(noteKey); else store.filed.delete(noteKey);
+      filed = some || notes.length > 0;
+    } catch (error) { queueLine.textContent = "Could not file the report for the developer: " + error.message; }
+  }
+  agentQueue?.read().then(showQueue, () => {});
+  // Question-level controls, through the host's library channel: the check
+  // that the question page's "Looks right in Native ✓" toggles, and a note on
+  // anything the tools cannot express, kept as a question_flag.
+  const questionRow = element("div", "", "actions debug-question");
+  questionRow.hidden = !questionControls;
+  if (questionControls) {
+    const said = element("span");
+    said.setAttribute("role", "status");
+    let checked = false;
+    const showCheck = () => questionControls.checks().then(({ current, text, title }) => {
+      checked = current; right.textContent = text; right.title = title;
+    }, () => {});
+    const right = button("Everything right ✓", async () => {
+      right.disabled = true; said.textContent = "";
+      try { await questionControls.check(checked); }
+      catch (error) { said.textContent = "Could not " + (checked ? "undo" : "save") + " the check: " + error.message; }
+      await showCheck();
+      right.disabled = false;
+    });
+    const note = element("input");
+    note.type = "text"; note.maxLength = 2000;
+    note.placeholder = "Something else is wrong with this question…";
+    note.setAttribute("aria-label", "Something else is wrong with this question: a note for the developer");
+    const flags = element("span", "", "actions");
+    const showFlags = () => questionControls.flags().then(open => {
+      flags.replaceChildren();
+      if (!open.length) return;
+      const summary = element("small", "Flagged: " + open.map(flag => flag.note || "no note").join(" · "));
+      summary.title = open.map(({ created, view, note }) => created + " · " + view + (note ? ": " + note : "")).join("\n");
+      flags.append(summary, clearFlags);
+    }, () => {});
+    const act = async (control, failure, work) => {
+      control.disabled = true; said.textContent = "";
+      try { await work(); }
+      catch (error) { said.textContent = failure + error.message; }
+      await showFlags();
+      control.disabled = false;
+    };
+    const save = button("Save note", () => {
+      const text = note.value.trim();
+      if (text) void act(save, "Could not save the note: ", async () => {
+        const view = await questionControls.flag(text);
+        note.value = "";
+        store.notes.set(noteKey, [...store.notes.get(noteKey) ?? [], { note: text, view, noted: new Date().toISOString() }]);
+        await fileReport();
+        said.textContent = filed ? "Note saved and filed for the developer." : "Note saved.";
+      });
+    });
+    const clearFlags = button("Clear", () => void act(clearFlags, "Could not clear the flag: ", async () => {
+      await questionControls.clearFlags();
+      if (store.notes.delete(noteKey)) await fileReport(true);
+    }));
+    clearFlags.title = "Mark this question's open problem reports as dealt with";
+    note.onkeydown = event => { if (event.key === "Enter") save.click(); };
+    questionRow.append(right, note, save, flags, said);
+    void showCheck(); void showFlags();
+  }
   // Kept in the library as the human reading of this paper: evidence of
   // extraction pain points for later extraction. Changes no question revision.
   // Saved with every Copy and when the debugger closes; a later save from the
-  // same session replaces the earlier one. Resolves false when nothing changed.
+  // same session replaces the earlier one. Each save that changed is then filed
+  // in the developer's queue. Resolves false when nothing changed.
   async function persist() {
     const mark = history.length;
     if (!saveCorrections || mark === (store.savedAt ?? 0)) return false;
@@ -996,10 +1086,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
     await saveCorrections({ session: store.session, run: revision?.run?.id ?? null,
       revision: revision?.revision ?? null, report: brief(), corrections: payload(false) });
     store.savedAt = Math.max(store.savedAt ?? 0, mark);
+    await fileReport();
     return true;
   }
   copy.disabled = true;
-  identity.then(() => { copy.disabled = false; if (agent) agent.disabled = false; }).catch(() => {
+  identity.then(() => { copy.disabled = false; }).catch(() => {
     copyStatus.textContent = "Cannot copy: document identity unavailable.";
   });
   overlay.tools.append(multi, merge, download);
@@ -1016,11 +1107,11 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   steps.firstChild.classList.add("current");
   const navigation = element("span", "", "actions");
   navigation.append(...overlay.primary);
-  main.append(steps, navigation, undo, copy, ...(agent ? [agent] : []), copyStatus);
+  main.append(steps, navigation, undo, copy, copyStatus);
   panel.append(summary, help, controls, selection, clear, list, edit, apply, " ", reset, includeHistory, status, output);
   const more = element("div", "", "debug-more dev-only");
   more.append(overlay.tools, legend, mergedList, panel);
-  toolbar.append(main, hint, popup, more);
+  toolbar.append(main, questionRow, queueLine, hint, popup, more);
   toolbar.hidden = true;
   const escape = event => {
     if (event.key !== "Escape") return;

@@ -404,16 +404,17 @@ const operations = {
     } finally { reference.close(); }
   },
   // Standing checks that a question looks right in Native, newest first; none
-  // in an older bank.
+  // in an older bank. kept: the checked revision is still in the library.
   questionChecks: ({ question }) =>
     rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_check'").length
-      ? rows(current.db, `SELECT id, revision_id, created_at FROM question_check
-          WHERE question_id=? AND withdrawn_at IS NULL ORDER BY id DESC`, [question])
-        .map(([id, revision, created]) => ({ id, revision, created }))
+      ? rows(current.db, `SELECT id, revision_id, created_at, revision_id IN (SELECT id FROM question_revision)
+          FROM question_check WHERE question_id=? AND withdrawn_at IS NULL ORDER BY id DESC`, [question])
+        .map(([id, revision, created, kept]) => ({ id, revision, created, kept: Boolean(kept) }))
       : [],
   // A person's check that a question looks right in Native on the revision
-  // shown, or (withdraw) the undoing of that revision's checks. Changes
-  // nothing the list or extraction reads.
+  // shown, or (withdraw) the undoing of that revision's checks. A new check
+  // replaces the question's checks on other revisions, which releases them to
+  // pruning. Changes nothing the list reads.
   async checkQuestion({ file, schema, check: { question, revision, withdraw } }) {
     if (!Number.isInteger(question)) throw new Error("This question is not saved in the library.");
     if (!Number.isInteger(revision)) throw new Error("This question has no saved reading to check.");
@@ -426,7 +427,11 @@ const operations = {
         addMissingTables(db, reference);
         if (withdraw) db.run("UPDATE question_check SET withdrawn_at=? WHERE question_id=? AND revision_id=? AND withdrawn_at IS NULL",
           [timestamp(), question, revision]);
-        else db.run("INSERT INTO question_check (question_id, revision_id, created_at) VALUES (?, ?, ?)", [question, revision, timestamp()]);
+        else {
+          db.run("UPDATE question_check SET withdrawn_at=? WHERE question_id=? AND revision_id IS NOT ? AND withdrawn_at IS NULL",
+            [timestamp(), question, revision]);
+          db.run("INSERT INTO question_check (question_id, revision_id, created_at) VALUES (?, ?, ?)", [question, revision, timestamp()]);
+        }
         db.run("COMMIT");
         listing.keep();
       });

@@ -20,7 +20,20 @@ export const components = Object.freeze({
   // Fraction bars: a rule of a ruled grid is never one (geometry.js
   // gridRuleTest), in mcq_notation 24 and written_notation 18 too. MCQ stacked
   // labels stay apart across a drawn rule.
-  mcq_layout: { version: 26, dependencies: ["page_text", "classification"] },
+  // mcq_layout 27 / written_layout 21 (tables.js tableInputs): a drawn glyph
+  // with no box of its own (another font record, or drawn twice over itself)
+  // takes the box of the page-text character of the same text at the same
+  // origin, so its text stays in the detector's cell text. The scheme readers
+  // take only cell boxes from tables.js and need no bump.
+  // mcq_layout 27 / written_layout 21: table cells set in more than one size
+  // are read with their scripts (inline-math.js cellScripts): the cell text
+  // gets Unicode scripts ("4.87 × 10²⁴", "C₂H₄", "⁷⁹Br") and `cell_runs` holds
+  // the formulas (\ce, \pu, powers of ten, R_{\text{f}}); `scripts` stays
+  // only for cells whose scripts could not all be placed with certainty.
+  // mcq_layout 27 also: an axis's tick (a short straight stroke standing on a
+  // straight line at least 30 pt long) is no mark of a dot-and-cross diagram,
+  // so tick labels either side of one stay the graph's.
+  mcq_layout: { version: 27, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -37,7 +50,8 @@ export const components = Object.freeze({
   // opens a section before the first question or after another such section;
   // a paper of one unnumbered question opens question 1 at its first part;
   // pinyin over Chinese is dropped like furigana.
-  written_layout: { version: 23, dependencies: ["page_text", "classification"] },
+  // written_layout 24: table cell glyph boxes and scripts, as mcq_layout 27.
+  written_layout: { version: 24, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -107,7 +121,20 @@ export const components = Object.freeze({
   // v20: chart_series 12 (straight dashed and dotted series); sketch lines
   // that share a start or an end and fan out are separate series (only one's
   // end meeting another's start joins them).
-  mcq_chart: { version: 20, dependencies: ["mcq_layout"] },
+  // v21: chart_series 13 (a fill and an outline of different paints are one dot);
+  //      written_chart 15 (an x axis crossing at mid-height, also inside a
+  // closed box frame); a gridline of a full grid confirms a tick label with no mark.
+  //      also chart_series 13 (a Black separation's tint is ink) and flow_graph 5.
+  //      also two graphs in one figure, apart, each with its own axes
+  //      (chart-axes.js chartRegions): a chart each, both or neither; and
+  //      written_chart 15's runs of tick labels placed at their tick marks;
+  //      and its signed tick labels ("+2") and fine-grid zero line.
+  //      also sketch shapes (chart-series.js sketchShape): a straight upright
+  //      piece of a line is a vertical jump ("rising vertically", "falling
+  //      vertically"), so step lines keep their points; a wave of three or more
+  //      alternate humps from and back to the axis is "oscillating about zero"
+  //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
+  mcq_chart: { version: 21, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -131,7 +158,23 @@ export const components = Object.freeze({
   // of the labelled step (axis minor, layout.axes[key].minor_ticks).
   // v14: unlabelled tick marks on any scaled axis of a chart with no printed
   // grid, including a consistently shorter set (layout tick_pt, minor_tick_pt).
-  written_chart: { version: 14, dependencies: ["written_artwork"] },
+  // v15: an x axis crossing the plot at mid-height, among gridlines as heavy
+  // as the axes: the level line through the "0" beside the y axis; the axis
+  // stands in for the gridline it replaces when reading grid spacing.
+  // Inside a plot framed by a closed box, that line is the x axis (not the
+  // frame's bottom) when numeric labels stand just under it and none under
+  // the frame.
+  // Also v15: a horizontal bar chart printing no category names takes the
+  // rows of the bar chart beside it on the page when its bars stand exactly
+  // on them (chart-axes.js chartRows, onRows; kernel.js).
+  // Also v15: an x scale whose separate labels do not fit alone may take runs
+  // of tick labels set as one label ("0.5 1"), each number placed at the one
+  // tick mark under its share of the run.
+  // Also v15: a tick label may carry a plus sign touching its digits ("+2" is
+  // 2, printed as given; "+ 2" stays unread). The mid-height x axis through
+  // the "0" is matched within half the label's height, or within a quarter
+  // when a fine grid as heavy as the axes leaves several lines within half.
+  written_chart: { version: 15, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -157,15 +200,31 @@ export const components = Object.freeze({
   // a series (`dashed: true | "dotted"`) when it starts at another line's end
   // and runs on to a label naming a line; caps paired with lines nearest
   // first; labels stacked beside as many crowded line ends match in order.
-  chart_series: { version: 12, dependencies: ["written_chart"] },
+  // v13: a round fill and outline of different paints over each other (one to
+  // one, same box within 0.3 pt) are one dot keeping the fill (layout fill).
+  // Also v13: error bars on horizontal unstacked bars (level, centred on the bar's
+  // end); a cap may be a thin filled rectangle; a one-ink Black separation's
+  // tint is ink (tint 1 black; read as white, and its paint inverted, before);
+  // error-bar ends are read at a hundredth of the step (points and bars keep
+  // a tenth); an end off by over a quarter of the point resolution, or with
+  // no value, leaves its error bar unread.
+  // Also v13: a Bézier is sampled at its turning points in y (each takes the
+  // nearest inner sample's place), so a crest is read at its printed height;
+  // short pieces standing across an axis in a line's own path are tick marks.
+  chart_series: { version: 13, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
-  flow_graph: { version: 4, dependencies: ["written_artwork"] },
+  // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
+  // also the shared subpaths() samples a Bézier at its turning points in y.
+  flow_graph: { version: 5, dependencies: ["written_artwork"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
+  // 14: a chart's tick-label row may centre up to 1 pt past the figure's edges
+  // (end labels centred on the axis ends); a "+2" counts towards the scale
+  // down a chart's left edge, as "−2" does.
   written_artwork: {
-    version: 13,
+    version: 14,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

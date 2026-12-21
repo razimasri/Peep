@@ -1,6 +1,7 @@
 import { button, element } from "./ui.js";
 import { mathRendered } from "./math.js";
 import { validate } from "./native/validators.js";
+import { NATIVE_TYPES, nativeFaults, nativeNoun, nativeVerdictPhrase } from "./native/type-tag.js";
 
 // Exploded view: the scope's children float as bare vector ink in one page frame.
 // Groups start pushed outward from the scope's centre. Pieces and groups can be
@@ -14,6 +15,8 @@ import { validate } from "./native/validators.js";
 // Icons beside each group's name show what its members are identified as; a
 // mixed group shows each kind. Right-click the name to retype the whole group,
 // or right-click a piece to retype just that piece (people group messily).
+// A figure, table or graph shows the native type Peep assigned it after its
+// group's icons; its right-click menu records a verdict on that native reading.
 // "PDF snapshot" shows the part as printed, cropped from the rendered page, in a
 // panel that can be dragged by its title and resized from its corner.
 // Notation formats the picker offers; a new format is one more line here.
@@ -27,10 +30,10 @@ const FORMATS = {
 const INTENTS = [["", "No intent"], ["deliberate_error", "Deliberate error"], ["distractor", "Distractor"],
   ["faulty_working", "Faulty working"], ["misprint_suspected", "Suspected misprint"], ["misreading_suspected", "Suspected misreading"]];
 const ICONS = { text:"¶", word:"¶", glyph:"¶", notation:"∑", caption:"ⓒ", table:"▦", figure:"◩",
-  graph_sketch:"⟋", graph_full:"▦", choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
+  graph_sketch:"⟋", graph_full:"▦", flow_diagram:"⇶", choice_marker:"Ⓐ", response_space:"▭", boilerplate:"⊘", part:"§", image:"▣", path:"╱", other:"?" };
 export function explodeView({ scope, children, islands: initial, region, inkOf, contents, leaks, open, ties, rationale,
   roleOf, roleNames, places = {}, apply, pictureParts = null, nameOf = o => o.label || o.id, groupName = g => g.name,
-  latexOf = () => "", formatOf = () => null, intentOf = () => null, mathElement = null, svgOf = () => null, svgPreview = null,
+  latexOf = () => "", formatOf = () => null, intentOf = () => null, nativeOf = () => null, verdictOf = () => null, mathElement = null, svgOf = () => null, svgPreview = null,
   snapshot = null }) {
   const dialog = element("dialog", "", "debug-explode");
   const board = element("div", "", "debug-islands");
@@ -70,6 +73,16 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     zones.push({ key, node, place, count: 0 });
   }
   const typeOf = o => retyped.get(o) ?? roleOf(o);
+  // Verdicts on the native reading of a figure, table or graph (the correction's
+  // expected.native); null clears a recorded one. A figure taken apart answers for its parts.
+  const verdicts = new Map();
+  const figureOf = o => made.get(o)?.burst?.figure ?? o;
+  const verdictNow = o => verdicts.has(o) ? verdicts.get(o) : verdictOf(o);
+  const nativeLabel = o => [nativeOf(o).tags.join("; "), nativeVerdictPhrase(verdictNow(o))].filter(Boolean).join(" · ");
+  const menuOnScreen = () => {
+    menu.style.left = Math.max(8, Math.min(parseFloat(menu.style.left) || 0, dialog.clientWidth - menu.offsetWidth - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(parseFloat(menu.style.top) || 0, dialog.clientHeight - menu.offsetHeight - 8)) + "px";
+  };
   const menu = element("div", "", "debug-type-menu");
   menu.hidden = true;
   function chooseType(objects, at, title) {
@@ -83,8 +96,51 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
       menu.append(button("✎ Write LaTeX…", () => writeLatex(objects)));
     const svg = svgPreview && objects.length === 1 ? svgOf(objects[0]) : null;
     if (svg) menu.append(button("✎ Edit SVG…", () => writeSvg(objects[0], svg)));
+    const read = [...new Set(objects.map(figureOf))].filter(o => nativeOf(o));
+    if (read.length === 1) nativeMenu(read[0]);
     Object.assign(menu.style, { left: at[0] + "px", top: at[1] + "px" });
     menu.hidden = false;
+    menuOnScreen();
+  }
+  // Native reading: is the chart, table or flow graph Peep built from this figure
+  // the right kind of object, and read rightly? The note says the rest.
+  function nativeMenu(o) {
+    const { assigned } = nativeOf(o), now = verdictNow(o), noun = nativeNoun(assigned);
+    const set = (verdict, extra = {}) => {
+      checkpoint();
+      verdicts.set(o, verdict && { verdict, assigned, ...extra });
+      menu.hidden = true; badges();
+      // The note already open for this piece is where to say more.
+      const field = note.subject === o && note.querySelector("label input");
+      if (field) field.focus();
+      else note.textContent = verdict ? "Native reading " + nativeVerdictPhrase(verdicts.get(o)) + ". Right-click the piece to add a note." : "Native reading verdict cleared.";
+    };
+    const item = (label, verdict, action) => button((now?.verdict === verdict ? "● " : "") + label, action);
+    const cancel = () => button("Cancel", () => { menu.hidden = true; });
+    menu.append(element("strong", "Native reading · " + nativeLabel(o)), item("Right ✓", "right", () => set("right")));
+    if (noun) menu.append(item("Not a " + noun + " — keep the picture", "not_native", () => set("not_native")));
+    menu.append(item("Should be…", "wrong_type", () => {
+      menu.replaceChildren(element("strong", "Should be"), ...NATIVE_TYPES.map(([key, label]) =>
+        button((now?.type === key ? "● " : "") + label, () => set("wrong_type", { type: key }))), cancel());
+      menuOnScreen();
+    }));
+    if (noun) menu.append(item("Wrong reading…", "wrong_reading", () => {
+      const ticks = nativeFaults(assigned).map(([key, label]) => {
+        const input = element("input"), row = element("label");
+        input.type = "checkbox"; input.value = key; input.checked = !!now?.faults?.includes(key);
+        row.append(input, " " + label);
+        return row;
+      });
+      const keep = button("Keep", () => {
+        const faults = ticks.map(row => row.firstChild).filter(input => input.checked).map(input => input.value);
+        set("wrong_reading", faults.length ? { faults } : {});
+      });
+      keep.className = "primary";
+      menu.replaceChildren(element("strong", "What is wrong in the reading?"), ...ticks, element("span", "", "actions"));
+      menu.lastChild.append(keep, cancel());
+      menuOnScreen();
+    }));
+    if (now) menu.append(button("Clear verdict", () => set(null)));
   }
   // Edit a picture's SVG text, with a live preview. Starts from the stored file.
   async function writeSvg(o, original) {
@@ -113,8 +169,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     menu.lastChild.append(save, button("Cancel", () => { menu.hidden = true; }));
     refresh(); input.focus();
     // Wider than the type menu: keep it on screen.
-    menu.style.left = Math.max(8, Math.min(parseFloat(menu.style.left) || 0, dialog.clientWidth - menu.offsetWidth - 8)) + "px";
-    menu.style.top = Math.max(8, Math.min(parseFloat(menu.style.top) || 0, dialog.clientHeight - menu.offsetHeight - 8)) + "px";
+    menuOnScreen();
   }
   // Type or correct the LaTeX of maths pieces, with a live preview.
   function writeLatex(objects) {
@@ -178,6 +233,11 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
         return icon;
       }));
       icons.classList.toggle("mixed", counts.size > 1);
+      // The native type assigned to the group's figures, tables and graphs, and any verdict on it.
+      const read = [...new Set(g.members.map(figureOf))].filter(o => nativeOf(o));
+      const tag = g.node.querySelector(".debug-native");
+      tag.textContent = tag.title = read.map(nativeLabel).join(" | ");
+      for (const o of read) { const p = pieces.get(o); if (p) p.node.title = nameOf(o) + " · " + nativeLabel(o); }
     }
   }
   note.setAttribute("role", "status");
@@ -233,7 +293,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     return {
       groups: groups.map(g => ({ g, name: g.name, members: [...g.members], ox: g.ox, oy: g.oy, parent: g.parent, rx: g.rx, ry: g.ry, empty: g.empty })),
       pieces: [...made.values()].map(p => ({ p, on: pieces.has(p.o), nx: p.nx, ny: p.ny, burst: p.burst && { ...p.burst }, link: links.get(p) })),
-      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), intents: new Map(intents), pointsAt: new Map(pointsAt), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
+      binned: [...binned], leaked: [...leaked], opened: [...opened], notes: new Map(notes), intents: new Map(intents), pointsAt: new Map(pointsAt), verdicts: new Map(verdicts), latexes: new Map(latexes), svgs: new Map(svgs), shattered: new Map(shattered),
       moved: new Map(moved), retyped: new Map(retyped), counts: zones.map(z => z.count ?? 0),
     };
   }
@@ -255,7 +315,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     }
     binned.splice(0, binned.length, ...s.binned); leaked.splice(0, leaked.length, ...s.leaked);
     opened.splice(0, opened.length, ...s.opened);
-    for (const [target, source] of [[notes, s.notes], [intents, s.intents], [pointsAt, s.pointsAt], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
+    for (const [target, source] of [[notes, s.notes], [intents, s.intents], [pointsAt, s.pointsAt], [verdicts, s.verdicts], [latexes, s.latexes], [svgs, s.svgs], [shattered, s.shattered], [moved, s.moved], [retyped, s.retyped]]) {
       target.clear(); for (const [k, v] of source) target.set(k, v);
     }
     zones.forEach((z, i) => { if (z.key !== "bin") { z.count = s.counts[i]; z.node.textContent = z.node.label + (z.count ? " · " + z.count : ""); } });
@@ -389,6 +449,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const label = element("label", "Note on " + nameOf(subject) + " ");
     label.append(input);
     // Intent hint: what the paper means by this object, with its own note.
+    note.subject = subject;
     const kind = element("select"), basis = element("select"), why = element("input"), now = intents.get(subject) ?? intentOf(subject) ?? {};
     for (const [key, title] of INTENTS) kind.add(new Option(title, key));
     basis.add(new Option("My judgement", "producer_judgement")); basis.add(new Option("Question wording says so", "question_wording"));
@@ -739,7 +800,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     handle.append("⠿ ", element("span", groupName(g.members, typeOf), "debug-group-name"));
     handle.title = "Drag to move or join · double-click to zoom in · right-click to say what it is";
     handle.oncontextmenu = e => { e.preventDefault(); chooseType([...g.members], menuAt(e), "This group is"); };
-    handle.append(element("span", "", "debug-types"));
+    handle.append(element("span", "", "debug-types"), element("span", "", "debug-native"));
     // Pulls every broken-apart piece in the group back to its place on the page.
     const together = element("button", "⟲ Reassemble", "debug-reassemble");
     together.type = "button";
@@ -884,7 +945,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     const islands = all.filter(i => i.members.length).map(({ group, ...island }) => island);
     const joins = [...new Set([...pieces.values()].map(p => p.link).filter(Boolean))]
       .filter(link => ![...link].some(p => p.leak)).map(link => [...link].map(p => p.o));
-    apply({ islands, binned, joins, leaked, notes, intents, pointsAt, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
+    apply({ islands, binned, joins, leaked, notes, intents, pointsAt, verdicts, retyped, moved, pictures, latexes: [...latexes.values()], svgs, involved: [...children, ...opened, ...[...shattered.values()].flat()] });
     dialog.close();
   });
   save.className = "primary";
@@ -900,6 +961,7 @@ export function explodeView({ scope, children, islands: initial, region, inkOf, 
     "Double-click text to split it into words. Drop a word on another to keep them together, such as 25 and cm³.",
     "Double-click a linked label or tied word to unlink it.",
     "Right-click a piece to add a note for the extractor.",
+    "A figure, table or graph shows the native type Peep gave it after its group's name. Right-click it and use Native reading to say it is right, is not that kind of object, should be another type, or is read wrongly.",
     "Icons by a group's name show what it is identified as. Right-click the name to change the whole group, or a piece to change just that piece.",
     "Drop a piece or group in a corner: bin (bottom left), the enclosing part (top left), the previous or next part (right).",
     "Scroll to zoom, drag empty space to pan, Fit (or 0) to see everything. Undo with ↶ or Ctrl+Z.",

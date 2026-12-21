@@ -8,11 +8,13 @@ import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 
-const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
+// A leading "+" (signed scales: "−2 … 0 … +2") is the number itself; it must
+// touch the digits, so a separate "+" set apart from a number is no sign.
+const NUMBER = /^([−–+-])?(\d+)(?:\.(\d+))?$/;
 // Digit groups of three after the first ("10 000", "25 000 000"): read as one
 // number only for a label whose spaces are narrow (input label.grouped, from
 // groupedDigits), never for a run of tick labels set as one label ("0 1 2 3").
-const GROUPED = /^[−–-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
+const GROUPED = /^[−–+-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
 // A class interval or bound printed in place of a category name ("20.0–20.9",
 // "≥ 30", "40+"): numbers joined by a dash, or one number with a sign of
 // comparison before or a plus after it.
@@ -27,7 +29,7 @@ const number = (text, grouped = false) => {
   const match = NUMBER.exec(grouped && GROUPED.test(value) ? value.replace(/ /g, "") : value);
   if (!match || match[2].length + (match[3]?.length ?? 0) > 12) return null;
   const places = match[3]?.length ?? 0;
-  return { int: Number(match[2] + (match[3] ?? "")) * (match[1] ? -1 : 1), places };
+  return { int: Number(match[2] + (match[3] ?? "")) * (match[1] && match[1] !== "+" ? -1 : 1), places };
 };
 // The canonical decimal string of an integer scaled by 10^places.
 function decimal(int, places) {
@@ -407,7 +409,7 @@ function barBetween([r0, y, r1], upper, lower) {
 // With input.unscaled (a sketch graph, schema/native-formats.md §5): neither
 // axis prints a scale, at most "0" at the origin. Both axes need a title, and
 // arrowheads at both far ends or a printed origin; the chart is never complete.
-function readChart({ box, page, labels, segments, foreign = [], heads = [], bars = [], barBoxes = [], skipBars = false, corner = false, unscaled = false }, axisWidth) {
+function readChart({ box, page, labels, segments, foreign = [], heads = [], bars = [], barBoxes = [], skipBars = false, corner = false, unscaled = false, shared = null }, axisWidth) {
   // 1. Axes: the heaviest long axis-aligned strokes, merged where collinear.
   // A caption's fraction bar ("count rate" over "counts/min") is never an
   // axis: a rule within a line of a label above and one below, no longer
@@ -453,8 +455,60 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // the plot, as long as that axis (within a tenth). Gridlines are never
   // required to be lighter; bars of differing heights are not gridlines.
   const pairs = () => vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
+  // An x axis crossing the plot at mid-height (negative values below it):
+  // the y axis is the one upright candidate every level candidate starts
+  // from, and the x axis the one level candidate through a "0" printed beside
+  // it, between its ends. Every other candidate must be a gridline: level ones
+  // from the y axis as long as the x axis (within a tenth), upright ones
+  // across the x axis within the y axis, each set of one span. Anything else
+  // is ambiguous: null.
+  const midHeight = () => {
+    const from = vertical.filter((v) => horizontal.every((h) => Math.abs(h.lo - v.at) <= 2));
+    const v = from.length === 1 ? from[0] : null;
+    // Through the "0": its middle within half its height, or, when a fine
+    // grid as heavy as the axes leaves several so, within a quarter.
+    const through = (share) => v ? [...new Set(labels.flatMap((label) => {
+      const [, y0, x1, y1] = union(label.lines), height = y1 - y0, value = number(String(label.text ?? ""));
+      if (!(height > 0) || value?.int !== 0 || x1 > v.at + 1.5 || v.at - x1 > 3 * height) return [];
+      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= share * height);
+    }))] : [];
+    let level = through(0.5);
+    if (level.length > 1) level = through(0.25);
+    const h = level.length === 1 && v.lo + 2 < level[0].at && level[0].at < v.hi - 2 ? level[0] : null;
+    if (!h) return null;
+    const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
+    const oneSpan = (list) => list.every((s) => Math.abs(s.lo - list[0].lo) <= 2 && Math.abs(s.hi - list[0].hi) <= 2);
+    const gridline = (s) => s.vertical
+      ? h.lo + 2 < s.at && s.at <= h.hi + 2 && s.lo < h.at - 2 && h.at + 2 < s.hi && v.lo - 2 <= s.lo && s.hi <= v.hi + 2
+      : Math.abs(s.lo - v.at) <= 2 && Math.abs((s.hi - s.lo) - (h.hi - h.lo)) <= 0.1 * (h.hi - h.lo) && v.lo - 2 <= s.at && s.at <= v.hi + 2;
+    return rest.every(gridline) && oneSpan(rest.filter((s) => s.vertical)) && oneSpan(rest.filter((s) => !s.vertical))
+      ? { v, h, rest } : null;
+  };
+  // Numeric labels set just under a level line, within its ends.
+  const under = (s) => labels.filter((label) => {
+    const [x0, y0, x1, y1] = union(label.lines), height = y1 - y0, cx = (x0 + x1) / 2;
+    return height > 0 && number(String(label.text ?? "").trim()) && y0 >= s.at - 1 && y0 - s.at <= 2 * height &&
+      s.lo - 1.5 <= cx && cx <= s.hi + 1.5;
+  }).length;
+  // A plot framed by a closed box (a rule on all four sides) has its frame's
+  // lower left as the one meeting pair. That pair stays the axes unless a
+  // level line through a "0" beside the frame's left side crosses the plot
+  // (an x axis at mid-height), numeric labels stand just under it and none
+  // under the frame's bottom: then that line is the x axis.
+  const pair = pairs().length === 1 ? pairs()[0] : null;
+  // A full grid ruled as heavy as the frame (three or more upright rules
+  // across the plot besides the y axis) stands in for an open right side.
+  const across = (s) => Math.abs(s.lo - pair[0].lo) <= 2 && Math.abs(s.hi - pair[1].at) <= 2;
+  const framed = pair && horizontal.some((s) => Math.abs(s.at - pair[0].lo) <= 2 && Math.abs(s.lo - pair[0].at) <= 2 && Math.abs(s.hi - pair[1].hi) <= 2) &&
+    (vertical.some((s) => Math.abs(s.at - pair[1].hi) <= 2 && across(s)) ||
+      vertical.filter((s) => s !== pair[0] && across(s)).length >= 3);
+  const mid = (vertical.length > 1 || horizontal.length > 1) && (!pairs().length || framed) ? midHeight() : null;
   let heavyGrid = new Set();
-  if (corner && (vertical.length > 1 || horizontal.length > 1)) {
+  if (mid && (!framed || (under(mid.h) && !under(pair[1])))) {
+    heavyGrid = new Set(mid.rest.flatMap((s) => s.indices));
+    [vertical, horizontal] = [[mid.v], [mid.h]];
+  }
+  else if (corner && (vertical.length > 1 || horizontal.length > 1)) {
     const found = pairs();
     if (found.length === 1) [vertical, horizontal] = [[found[0][0]], [found[0][1]]];
   } else if (vertical.length > 1 || horizontal.length > 1) {
@@ -554,19 +608,57 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const categorical = !unscaled && ["x", "y"].find((name) =>
     candidates[name].every((c) => origins.has(c.label)) && candidates[name === "x" ? "y" : "x"].length >= 3);
   if (categorical) {
-    const groups = categories(sized.filter((label) => !claimed.has(label)), categorical, hx, vy);
+    const own = sized.filter((label) => !claimed.has(label));
+    // A y axis printing no names of its own (nothing left of it above the x
+    // axis) may take the rows of the chart beside it (shared, from
+    // chartOfBlock options.rows) when the two y axes span the same height;
+    // kernel.js keeps the chart only when its bars stand on those rows.
+    const groups = categories(own, categorical, hx, vy) ?? (shared && categorical === "y" &&
+      Math.abs(shared.lo - vy.lo) <= 1.5 && Math.abs(shared.hi - vy.hi) <= 1.5 &&
+      !own.some((label) => label.lineBox[2] <= vy.at + 1.5 && (label.lineBox[1] + label.lineBox[3]) / 2 < hx.at)
+      ? shared.groups.map((group) => ({ ...group, labels: [] })) : null);
     if (!groups) return null;
     for (const group of groups) group.labels.forEach((label) => claimed.add(label));
     candidates[categorical] = [];
     axes[categorical] = { categorical: true, groups, name: categorical };
   }
+  // An x scale printed largely in runs of tick labels set as one label each
+  // ("0.5 1", "1.5", "2 2.5 3"): when its separate labels do not fit alone,
+  // each number of a run is placed at the one tick mark standing on the axis
+  // under its share of the run (within half a line). A number with no such
+  // mark, or with two, places none of the runs.
+  const runTicks = () => {
+    const marks = strokes.filter((s) => s.vertical && s.hi - s.lo <= 12 && s.lo - 1 <= hx.at && hx.at <= s.hi + 1 &&
+      hx.lo + 1 < s.at && s.at <= hx.hi + 1);
+    const placed = [];
+    for (const row of rows) {
+      let offset = 0;
+      for (const token of row.text.split(/\s+/)) {
+        const start = row.text.indexOf(token, offset), share = row.lineBox[0] +
+          ((row.lineBox[2] - row.lineBox[0]) * (start + token.length / 2)) / row.text.length;
+        offset = start + token.length;
+        const under = [...new Set(marks.filter((s) => Math.abs(s.at - share) <= row.height / 2).map((s) => Math.round(s.at * 10)))];
+        if (under.length !== 1) return [];
+        placed.push({ ...number(token), printed: token, pos: under[0] / 10, label: row });
+      }
+    }
+    return placed;
+  };
   for (const name of ["x", "y"]) {
     if (name === categorical || (unscaled && name !== scaledSide)) continue;
-    const list = candidates[name], places = Math.max(0, ...list.map((c) => c.places));
-    const scaled = list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) }));
-    const found = fit(scaled, Math.max(0.75, 0.01 * lengths[name]));
+    const tolerance = Math.max(0.75, 0.01 * lengths[name]), read = (list) => {
+      const places = Math.max(0, ...list.map((c) => c.places));
+      const found = fit(list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) })), tolerance);
+      return found && { ...found, places, name };
+    };
+    let found = read(candidates[name]);
+    const runs = !found && name === "x" ? runTicks() : [];
+    if (runs.length) {
+      found = read([...candidates.x, ...runs]);
+      if (found) rows.forEach((row) => claimed.add(row));
+    }
     if (!found) return null;
-    axes[name] = { ...found, places, name };
+    axes[name] = found;
   }
   // A run of tick labels set as one label ("10.0 12.0 14.0") continues the x
   // progression when each value's predicted position lies under its share of
@@ -640,6 +732,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     const near = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 1 && s.hi - s.lo <= 10 &&
       s.lo - 1 <= along.at && along.at <= s.hi + 1 && !used.has(s.index));
     const predicted = (c) => axis.first.pos + axis.slope * (axis.u(c) - axis.u(axis.first));
+    // With input.corner, a gridline of a full grid crossing or meeting the
+    // axis (one of three or more of one span) confirms a label with no mark.
+    const spanning = strokes.filter((s) => s.vertical === (name === "x") && s.hi - s.lo >= 30 &&
+      s.lo - 1 <= along.at && along.at <= s.hi + 1 && Math.abs(s.at - across.at) > 1);
+    const gridMarks = corner ? spanning.filter((s) =>
+      spanning.filter((t) => Math.abs(t.lo - s.lo) <= 2 && Math.abs(t.hi - s.hi) <= 2).length >= 3) : [];
     // With input.corner, a mark within the label's own extent along the axis
     // also confirms it (MCQ label boxes sit a little off their ticks).
     const own = (c, s) => {
@@ -651,7 +749,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       const mark = (close.length ? close : near.filter((s) => own(c, s)))
         .sort((a, b) => Math.abs(a.at - predicted(c)) - Math.abs(b.at - predicted(c)))[0];
       if (mark) used.add(mark.index);
-      else if (Math.abs(predicted(c) - across.at) > 0.3) {
+      const gridline = !mark && gridMarks.find((s) => Math.abs(s.at - predicted(c)) <= 1);
+      if (gridline) return { c, pos: gridline.at };
+      if (!mark && Math.abs(predicted(c) - across.at) > 0.3) {
         // With input.corner, the other axis confirms the label printed at its
         // foot (the first x label under the y axis), as a mark would (1 pt).
         if (corner && Math.abs(predicted(c) - across.at) <= 1) return { c, pos: across.at };
@@ -803,7 +903,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index));
   const lines = (vertical_, span) => {
     const found = [];
-    for (const s of lighter.filter((l) => l.vertical === vertical_ && l.hi - l.lo >= 0.9 * span &&
+    for (const s of lighter.filter((l) => l.vertical === vertical_ && (l.hi - l.lo >= 0.9 * span || heavyGrid.has(l.index)) &&
       (vertical_ ? hx.lo - 1 <= l.at && l.at <= hx.hi + 1 : vy.lo - 1 <= l.at && l.at <= vy.hi + 1))
       .sort((a, b) => a.at - b.at)) {
       const last = found.at(-1);
@@ -820,8 +920,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   let grid = null;
   // Uniform spacing; along a categorical axis bars may hide some lines, so
   // there every gap is a whole number of the smallest.
+  // An axis crossing the plot between gridlines stands in for the gridline
+  // there (an x axis at mid-height).
   const spacing = (n) => {
-    const list = gridLines[n];
+    const axisAt = n === "x" ? vy.at : hx.at, gridded = gridLines[n];
+    const list = n !== categorical && gridded.length && gridded[0].at < axisAt - 0.3 && axisAt + 0.3 < gridded.at(-1).at &&
+      !gridded.some((l) => Math.abs(l.at - axisAt) <= 0.3) ? [...gridded, { at: axisAt }].sort((a, b) => a.at - b.at) : gridded;
     if (list.length < 4) return null;
     const step = n === categorical ? Math.min(...gaps(list)) : (list.at(-1).at - list[0].at) / (list.length - 1);
     return step > 0 && gaps(list).every((g) => Math.abs(g - step * (n === categorical ? Math.round(g / step) : 1)) <= 0.05 * step) ? step : null;
@@ -998,7 +1102,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // centres sit from the axis, for drawing them as printed.
   const slanted = (n) => {
     const all = axes[n].groups.flatMap((g) => g.labels);
-    if (!all.every((l) => l.direction)) return {};
+    if (!all.length || !all.every((l) => l.direction)) return {};
     const angles = all.map((l) => (Math.atan2(l.direction[1], l.direction[0]) * 180) / Math.PI);
     if (Math.max(...angles) - Math.min(...angles) > 1) return {};
     const offsets = axes[n].groups.map((g) => {
@@ -1045,6 +1149,51 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     // With input.corner, a labelled tick placed by the fit alone (no mark).
     ...(corner && unsnapped ? { unsnapped: true } : {}),
   };
+}
+
+// Two graphs printed in one figure, each with its own axes (N23 P1 TZ2 SL
+// Q14: displacement against distance above displacement against time). The
+// figure's ink and owned labels, projected across one direction, leave clear
+// gaps; a gap splits the figure when each side holds a pair of axes: an
+// upright and a level stroke at least 30 pt long that meet or cross. Returns
+// the two sides ([{ box, owned }, …], in reading order) when exactly one gap,
+// across or down, splits the figure so; null otherwise (one graph, three, or
+// a gap that is not the only one between the pairs).
+export function chartRegions(block, owned, paths, excluded = new Set()) {
+  const around = [block.box[0] - 3, block.box[1] - 3, block.box[2] + 3, block.box[3] + 3];
+  const inside = paths.filter((path) => path.bbox && path.paint !== "endPath" && !excluded.has(path.seqno) &&
+    around[0] <= path.bbox[0] && path.bbox[2] <= around[2] && around[1] <= path.bbox[1] && path.bbox[3] <= around[3]);
+  if (owned.some((label) => !label.box)) return null;
+  const strokes = inside.filter((path) => path.paint === "stroke" && path.segments.every(([op]) => ["M", "L", "Z"].includes(op)))
+    .flatMap((path) => lineSegments(path));
+  const upright = strokes.filter(([a, b]) => Math.abs(a[0] - b[0]) <= 0.3 && Math.abs(a[1] - b[1]) >= 30)
+    .map(([a, b]) => [a[0], Math.min(a[1], b[1]), a[0], Math.max(a[1], b[1])]);
+  const level = strokes.filter(([a, b]) => Math.abs(a[1] - b[1]) <= 0.3 && Math.abs(a[0] - b[0]) >= 30)
+    .map(([a, b]) => [Math.min(a[0], b[0]), a[1], Math.max(a[0], b[0]), a[1]]);
+  const pairs = upright.flatMap((v) => level.filter((h) => h[0] - 2 <= v[0] && v[0] <= h[2] + 2 && v[1] - 2 <= h[1] && h[1] <= v[3] + 2)
+    .map((h) => [Math.min(v[0], h[0]), v[1], Math.max(v[0], h[2]), v[3]]));
+  if (pairs.length < 2) return null;
+  const boxes = [...inside.map((path) => path.bbox), ...owned.map((label) => label.box)];
+  const splits = [];
+  for (const k of [0, 1]) {
+    const spans = boxes.map((b) => [b[k], b[k + 2]]).sort((p, q) => p[0] - q[0]);
+    let end = spans[0][1];
+    for (const [lo, hi] of spans.slice(1)) {
+      if (lo > end + 1) {
+        const cut = (end + lo) / 2;
+        if (pairs.some((p) => p[k + 2] < cut) && pairs.some((p) => p[k] > cut)) splits.push({ k, cut });
+      }
+      end = Math.max(end, hi);
+    }
+  }
+  if (splits.length !== 1) return null;
+  const [{ k, cut }] = splits;
+  return [0, 1].map((side) => {
+    const box = [...block.box];
+    box[side ? k : k + 2] = cut;
+    const centre = (b) => (b[k] + b[k + 2]) / 2;
+    return { box, owned: owned.filter((label) => (centre(label.box) > cut) === Boolean(side)) };
+  });
 }
 
 // The adapter: a written graph or figure block, its owned labels and the page's
@@ -1123,11 +1272,43 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
     ...(options.curves ? { corner: true } : {}),
     ...(options.scales ? { scales: true } : {}),
     ...(options.sketch ? { sketch: true } : {}),
+    ...(options.rows ? { shared: options.rows } : {}),
   });
   if (!found) return null;
   const { used, ...chart } = found;
   if (options.curves) chart.residue = segments.filter((s, i) => !used.has(i) && !s.whole && chart.paints.includes(s.paint));
   return chart;
+}
+
+// The rows of a horizontal bar chart (its y categories: their labels'
+// centres, and the centre of the one bar it read on a row, if any), for a
+// chart beside it on the page that prints no names of its own (chartOfBlock
+// options.rows). Null for other charts.
+const barsOf = (value) => (value?.series ?? []).flatMap((s) => s.kind === "bars"
+  ? s.bars.map((bar, i) => ({ category: bar.category, span: value.layout.series?.[s.key]?.bars?.[i] })) : []);
+export function chartRows(chart) {
+  const value = chart?.value, axis = value?.axes.find((a) => a.orientation === "y" && a.scale === "categorical"),
+    layout = value?.layout?.axes?.["axis:y"];
+  if (!axis || !layout?.categories) return null;
+  const [[, lo], [, hi]] = layout.line, bars = barsOf(value);
+  return { lo, hi, groups: axis.categories.map((c, i) => {
+    const on = bars.filter((bar) => bar.category === c.label);
+    return { text: c.label, pos: layout.categories[i], ...(on.length === 1 && on[0].span ? { bar: (on[0].span[0] + on[0].span[1]) / 2 } : {}) };
+  }) };
+}
+
+// A chart read on shared rows is kept only when it is bars alone, one bar on
+// each row, each centred within 2 pt of its row's label and within 0.5 pt of
+// the bar beside it on that row, with at least one such bar beside it.
+export function onRows(chart, rows) {
+  const value = chart?.value;
+  if (value?.kind !== "bar" || !value.series?.length || value.series.some((s) => s.kind !== "bars")) return false;
+  const bars = barsOf(value);
+  return bars.length === rows.groups.length && rows.groups.some((group) => group.bar !== undefined) && rows.groups.every((group) => {
+    const on = bars.filter((bar) => bar.category === group.text), centre = on[0]?.span && (on[0].span[0] + on[0].span[1]) / 2;
+    return on.length === 1 && centre !== undefined && Math.abs(centre - group.pos) <= 2 &&
+      (group.bar === undefined || Math.abs(centre - group.bar) <= 0.5);
+  });
 }
 
 // Digit groups set apart by narrow spaces ("10 000", "25 000 000"): each

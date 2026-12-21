@@ -1,5 +1,6 @@
 // Private QP subset of importers/maintenance.py: validate_replacement and
 // reuse_record. Review candidates alone never authorize activation.
+import { readQuestion } from "../browse-questions.js";
 import { nameSyllabus, rows } from "./records.js";
 import { SCHEME_IMPORTER } from "./scheme-links.js";
 import { verifiedPipeline, versions } from "./versions.js";
@@ -92,8 +93,8 @@ export function revertActivation(db, proof) {
 
 // Keep one version back. Call on a private image holding a validated candidate,
 // before activation: each question retains its candidate, the revision it
-// replaces and any base of saved human corrections. Older content, and regions
-// and figures only it used, are removed;
+// replaces, any base of saved human corrections and any revision a person
+// checked right. Older content, and regions and figures only it used, are removed;
 // extraction_run rows stay as the record of what ran. The caller has already
 // held papers with approved, annotated, derived or scheme-linked revisions.
 // Returns the paths of figure files the library no longer refers to; the host
@@ -104,7 +105,7 @@ export function pruneRevisions(db, proof) {
   db.run("PRAGMA foreign_keys=OFF; PRAGMA trusted_schema=OFF; BEGIN IMMEDIATE");
   db.run("CREATE TEMP TABLE old_revision(id INTEGER PRIMARY KEY)");
   const keep = " AND " + PEEP_REVISION.replaceAll("{r}", "question_revision") + " AND " + KEEP_DERIVATION_BASES +
-    (hasCorrections(db) ? " AND " + KEEP_CORRECTION_BASES : "");
+    (hasCorrections(db) ? " AND " + KEEP_CORRECTION_BASES : "") + (hasChecks(db) ? " AND id NOT IN " + CHECKED : "");
   for (const link of proof.revisions)
     db.run("INSERT INTO old_revision SELECT id FROM question_revision WHERE question_id=? AND id NOT IN (?,?,?)" + keep,
       [link.questionId, link.candidateRevisionId, link.previousRevisionId, link.activeRevisionId ?? link.previousRevisionId]);
@@ -195,11 +196,67 @@ function correctionBases(db, paperId) {
         (SELECT extraction_run_id FROM human_correction WHERE extraction_run_id IS NOT NULL)))`,
     [paperId]).map(row => row.id);
 }
-// Revisions pruning never deletes: everything but Peep drafts, and LLM bases.
+// Revisions pruning never deletes: everything but Peep drafts, LLM bases and
+// revisions checked right.
 function protectedRevisions(db, paperId) {
   return rows(db, `SELECT r.id FROM question_revision r JOIN question q ON q.id=r.question_id
-    WHERE q.paper_id=? AND (NOT ${PEEP_REVISION.replaceAll("{r}", "r")} OR r.id IN (SELECT p.revision_id FROM derivation_input d JOIN question_part p ON p.id=d.part_id))`,
+    WHERE q.paper_id=? AND (NOT ${PEEP_REVISION.replaceAll("{r}", "r")} OR r.id IN (SELECT p.revision_id FROM derivation_input d JOIN question_part p ON p.id=d.part_id)
+      ${hasChecks(db) ? "OR r.id IN " + CHECKED : ""})`,
     [paperId]).map(row => row.id);
+}
+
+// A revision a person checked right in Native (question_check) is an anchor:
+// it is kept while the check stands on it, so a later reading that differs can
+// be compared with it. Older banks have no such table.
+const CHECKED = "(SELECT revision_id FROM question_check WHERE withdrawn_at IS NULL AND revision_id IS NOT NULL)";
+const hasChecks = db => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_check'").length > 0;
+
+// What a revision shows, as text to compare: readQuestion's parts (labels,
+// marks, blocks with their text, notation, tables, answer spaces, source
+// regions, native objects and figures) and choices, with row ids replaced by
+// reading order. A figure file's path stands for its content: local_file holds
+// one row per content hash. The run (provenance) and the mark-scheme answers
+// (linked to one revision at a time) are left out. Everything else counts, so
+// a doubtful difference reads as changed.
+function shownReading(db, revision) {
+  const { parts } = readQuestion(db, revision);
+  const order = new Map();
+  const each = (list, visit) => list.forEach(part => { visit(part, [...part.blocks, ...part.choices.flatMap(choice => choice.blocks)]); each(part.parts, visit); });
+  each(parts, (part, blocks) => blocks.forEach(block => order.set(block.id, order.size)));
+  const place = item => { if (item.block_id != null) item.block_id = order.get(item.block_id) ?? "row " + item.block_id; };
+  each(parts, (part, blocks) => {
+    delete part.id; delete part.parentId;
+    part.intent?.forEach(place);
+    for (const block of blocks) {
+      delete block.id;
+      block.native?.forEach(object => object.links.forEach(place));
+      block.components?.forEach(place);
+    }
+  });
+  return JSON.stringify(parts);
+}
+
+// A standing check follows a reading that did not change. Call inside the
+// activation transaction, after pruning: where a question's new Peep revision
+// shows exactly what an earlier checked one did, the check moves to it and the
+// earlier revision is released to the next prune; otherwise the check stays on
+// the kept earlier revision, which says the reading changed since it was
+// checked. Checks on LLM, human, approved and manual revisions never move. A
+// reading that cannot be read counts as changed: a check never stops an update.
+export function carryChecks(db, proof) {
+  if (!hasChecks(db)) return;
+  const read = revision => { try { return shownReading(db, revision); } catch { return null; } };
+  for (const link of proof.revisions) {
+    const checked = rows(db, `SELECT DISTINCT r.id FROM question_check c JOIN question_revision r ON r.id=c.revision_id
+      WHERE c.question_id=? AND c.withdrawn_at IS NULL AND r.question_id=c.question_id AND r.id<>?
+        AND ${PEEP_REVISION.replaceAll("{r}", "r")}`, [link.questionId, link.candidateRevisionId]);
+    if (!checked.length) continue;
+    const reading = read(link.candidateRevisionId);
+    for (const { id } of checked)
+      if (reading != null && read(id) === reading)
+        db.run("UPDATE question_check SET revision_id=? WHERE question_id=? AND revision_id=? AND withdrawn_at IS NULL",
+          [link.candidateRevisionId, link.questionId, id]);
+  }
 }
 
 // retained: the replaced revisions and correction bases, the only earlier

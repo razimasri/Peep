@@ -13,10 +13,11 @@ import { compositionContext, planContent } from "./question-composition.js";
 import { installMathCopy, setMathFont } from "./math.js";
 import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQuestion } from "./question-layout.js";
 import { singleRegion } from "./spatial.js";
-import { chartObject, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
+import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
+import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
-import { applyHumanHints, mergeCorrections } from "./human-hints.js";
+import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
@@ -354,6 +355,7 @@ function debuggerOverlayControl(source, question, originalPage) {
   const header = debuggerBox.querySelector(".debugger-header");
   const control = button("", () => openDebugger(key, title, control, async (session, status, work) => {
     const body = debuggerBody;
+    const openedView = $("question-view").hidden ? "paper" : nativeView;
     const live = () => session.live;
     const step = (text, value = null, max = null) => {
       if (!live()) return;
@@ -393,12 +395,55 @@ function debuggerOverlayControl(source, question, originalPage) {
     step("Reading the saved extraction…");
     const revision = await bank.readDebugRevision(source.id, question.revision);
     if (!live()) return;
+    // The developer's queue: the debugger files this question's entry and
+    // shows what the queue says about the question.
+    const asked = { sha256: source.sha256, question: question.label ?? null };
+    const agentQueue = bank.dbDirectory ? {
+      async read() {
+        const { readAgentReports, questionReports } = await import("./agent-reports.js");
+        return questionReports(await readAgentReports(bank), asked);
+      },
+      async file(report, options) {
+        const { agentReportEntry, writeAgentReport, questionReports } = await import("./agent-reports.js");
+        try {
+          return questionReports(await writeAgentReport(bank, agentReportEntry({ ...report, question: asked.question }), options), asked);
+        } catch (error) {
+          // A closed debugger has nowhere of its own to say so.
+          if (!live()) notify("Could not file the debugger report for the developer: " + error.message);
+          throw error;
+        }
+      },
+    } : null;
+    // The question's flag and check, saved as the question page saves them and
+    // against the revision and view the debugger was opened on.
+    const id = savedQuestionId(question);
+    const questionControls = bank.dbHandle && Number.isInteger(id) ? {
+      flags: () => bank.questionFlags(id),
+      async flag(note) {
+        const { publishQuestionFlag } = await import("./library-storage.js");
+        await publishQuestionFlag(bank, { question: id, revision: question.revision, view: openedView, note });
+        void refreshFlags(bank, question);
+        return openedView;
+      },
+      async clearFlags() {
+        const { publishQuestionFlag } = await import("./library-storage.js");
+        await publishQuestionFlag(bank, { question: id, clear: true });
+        void refreshFlags(bank, question);
+      },
+      async checks() {
+        const { current, text, title } = checkWording(await bank.questionChecks(id), question.revision, "Everything right ✓");
+        return { current: Boolean(current), text, title };
+      },
+      async check(withdraw) {
+        const { publishQuestionCheck } = await import("./library-storage.js");
+        await publishQuestionCheck(bank, { question: id, revision: question.revision, withdraw });
+        // The page's own check, when it shows this question with one.
+        if (questionDetail?.question.key === question.key && !$("question-check").hidden)
+          void refreshChecks(bank, question, questionDetail.chosen?.revision ?? questionDetail.question.revision);
+      },
+    } : null;
     const inspection = session.inspection = pdfjsInspection(file, originalPage, revision, { readAsset: path => bank.files.repositoryFile(path),
-      startPart: focusedPartId(),
-      reportToAgent: bank.dbDirectory ? async entry => {
-        const { writeAgentReport } = await import("./agent-reports.js");
-        await writeAgentReport(bank, { ...entry, question: question.label ?? null });
-      } : null,
+      startPart: focusedPartId(), agentQueue, questionControls,
       saveCorrections: async record => {
         const { publishHumanCorrection } = await import("./library-storage.js");
         await publishHumanCorrection(bank, { ...record, document: source.id, revision: question.revision });
@@ -815,23 +860,29 @@ function partialWarning(text) {
   note.append(dismiss);
   return note;
 }
+// A figure printing two graphs has a chart for each: each is drawn, in
+// order, or the figure keeps its picture when any one cannot be.
 function appendNativeChart(block, parent, blocks) {
-  const object = chartObject(block);
-  if (object && !drawableChart(object) && !readSomething(object)) return false;
-  const titles = object ? chartTitles(block, blocks) : {};
-  let svg = object && renderChart(object, { titles });
-  if (!svg) return false;
-  const figure = element("figure");
-  figure.append(svg);
-  if (!drawableChart(object)) {
-    figure.classList.add("native-partial");
-    figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
-  }
-  parent.append(figure);
-  nativeRedraws.push(() => {
-    const next = renderChart(object, { titles });
-    if (next) { svg.replaceWith(next); svg = next; }
+  const objects = chartObjects(block);
+  if (!objects.length || objects.some(object => !drawableChart(object) && !readSomething(object))) return false;
+  const drawn = objects.map(object => {
+    const titles = chartTitles(block, blocks, object);
+    return { object, titles, svg: renderChart(object, { titles }) };
   });
+  if (drawn.some(({ svg }) => !svg)) return false;
+  for (const chart of drawn) {
+    const figure = element("figure");
+    figure.append(chart.svg);
+    if (!drawableChart(chart.object)) {
+      figure.classList.add("native-partial");
+      figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
+    }
+    parent.append(figure);
+    nativeRedraws.push(() => {
+      const next = renderChart(chart.object, { titles: chart.titles });
+      if (next) { chart.svg.replaceWith(next); chart.svg = next; }
+    });
+  }
   applyPreviewFont();
   return true;
 }
@@ -991,9 +1042,21 @@ function addBlocks(blocks, parent, image, sequence, context) {
     if (block.kind === "response_row") { appendResponseRow(block, parent, responseReference); continue; }
     if (block.kind === "response_paragraph") { appendResponseParagraph(block, parent); continue; }
     if (context.hidden.has(block.id)) continue;
-    if (!context.exam && nativeView === "native" && !block.table && (appendNativeChart(block, parent, context.blocks) ||
+    // Developer mode names the native type assigned to each figure, table or
+    // graph, so its assignment can be checked at a glance (not printed or copied).
+    // A person's verdict on that type follows it (Peep's reading of the revision
+    // corrected, and the Human reading). One that rejects the native reading
+    // (not that kind of object, another type, read wrongly) has Native show
+    // the block's picture instead, and the tag says so.
+    const verdict = context.exam ? null : block.native_verdict, rejected = nativeRejected(verdict);
+    const tags = developerMode && !context.exam ? nativeTypeTags(block).map(tag =>
+      element("p", tag + (verdict ? " · " + nativeVerdictPhrase(verdict) : ""), "native-type-tag")) : [];
+    parent.append(...tags);
+    const fellBack = outcome => { if (nativeView === "native") for (const tag of tags) tag.textContent += " — " + outcome; };
+    if (rejected && !block.table) fellBack(block.asset ? "showing the picture" : "no picture to show");
+    if (!context.exam && nativeView === "native" && !block.table && !rejected && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
-    const pending = !context.exam && nativeView === "native" && !block.table;
+    const pending = !context.exam && nativeView === "native" && !block.table && !rejected;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
       if (pending) parent.append(notReadYet());
       continue;
@@ -1013,7 +1076,12 @@ function addBlocks(blocks, parent, image, sequence, context) {
       appendBlockRuns(paragraph, block, {inline:block.kind !== 'equation'});
       parent.append(paragraph);
     }
-    if (block.table && (nativeView === "native" || !appendPaperTable(block, parent, sequence))) appendTable(block, parent);
+    if (block.table) {
+      // A rejected table falls back on its printed region, as Paper draws it.
+      const printed = (nativeView !== "native" || rejected) && appendPaperTable(block, parent, sequence);
+      if (!printed) appendTable(block, parent);
+      if (rejected) fellBack(printed ? "showing the printed table" : "no picture to fall back on, so the table is still drawn");
+    }
     if (!block.table && block.asset && safeImages.has(block.asset.media_type)) {
       const figure = element("figure");
       const fallback = element("figcaption", "Loading figure…");
@@ -1040,7 +1108,8 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     context = compositionContext(parts, safeImages);
     // In Native, box text is drawn in its flow graph, not as question text.
     if (nativeView === "native")
-      for (const block of context.blocks.values()) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
+      for (const block of context.blocks.values())
+        if (!nativeRejected(block.native_verdict)) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
   }
   for (const [index, part] of parts.entries()) {
     const section = element("section", "", "question-part");
@@ -1315,14 +1384,27 @@ $("question-unflag").addEventListener("click", async () => {
 // bank: offered with the Paper | Native switch and recorded against the
 // revision shown. The meta line says when that revision is checked.
 let checkState;
+// How a revision's check reads, here and in the debugger (which names the
+// unchecked state its own way).
+function checkWording(checks, revision, unchecked = "Looks right in Native ✓") {
+  const current = checks.find(check => check.revision === revision);
+  // A check on another revision still in the library: that reading was kept
+  // because this one differs from it. One whose revision is gone predates that.
+  const changed = !current && checks.find(check => check.kept);
+  return { current,
+    text: current ? "Checked right · undo" : changed ? "Changed since checked · check again"
+      : checks.length ? "Checked on an older reading · check again" : unchecked,
+    title: current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
+      : changed ? `Checked ${changed.created} on an earlier reading, which this one differs from. Compare Native with Paper again to check this one.`
+      : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
+      : "Record that this question's graphs, tables and figures look right in Native beside Paper" };
+}
 function showChecks(checks, revision) {
   const control = $("question-check"), meta = $("question-meta");
-  const current = checks.find(check => check.revision === revision);
+  const { current, text, title } = checkWording(checks, revision);
   checkState = { revision, current: Boolean(current) };
-  control.textContent = current ? "Checked right · undo" : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
-  control.title = current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
-    : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
-    : "Record that this question's graphs, tables and figures look right in Native beside Paper";
+  control.textContent = text;
+  control.title = title;
   meta.querySelector(".question-checked")?.remove();
   if (!current) return;
   const mark = element("span", `${meta.textContent ? " · " : ""}Checked`, "question-checked");
@@ -1415,6 +1497,7 @@ $("question-copy-html").addEventListener("click", async () => {
     // Formulas paste as their self-contained SVG. MathJax's hidden MathML copy
     // is hidden only by its stylesheet, which a paste does not carry.
     copy.querySelectorAll("mjx-assistive-mml").forEach(mathml => mathml.remove());
+    copy.querySelectorAll(".native-type-tag").forEach(tag => tag.remove());
     const wrapper = element("article");
     // The printed section heading and its response key belong to the question, so they travel with it.
     const section = $("question-section");
@@ -1602,9 +1685,11 @@ async function renderPreview(question) {
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
   $("question-reextract").hidden = !(saved?.dbHandle &&
     documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
-  $("question-flag").hidden = !(saved?.dbHandle && Number.isInteger(savedQuestionId(question)));
+  // In developer mode the debugger holds the flag controls; the Flagged mark stays.
+  const flaggable = saved?.dbHandle && Number.isInteger(savedQuestionId(question));
+  $("question-flag").hidden = developerMode || !flaggable;
   showFlags([]);
-  if (!$("question-flag").hidden) void refreshFlags(saved, question, sequence);
+  if (flaggable) void refreshFlags(saved, question, sequence);
   $("question-check").hidden = true;
   showChecks([], null);
   try {
@@ -1613,7 +1698,7 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
     renderVersions(question, versions, chosen);
-    const { detail, hints } = await readReading(bank, question, chosen);
+    const { detail, hints } = await readReading(bank, question, chosen, versions);
     const placed = new Map();
     for (const hint of hints ?? []) if (hint.block != null) placed.set(hint.block, [...placed.get(hint.block) ?? [], hint]);
     if (sequence !== renderSequence || bank !== saved) return;
@@ -1650,8 +1735,18 @@ async function renderPreview(question) {
   renderMaterials();
 }
 
-async function readReading(bank, question, chosen) {
+// Peep's reading also honours a person's verdicts on native readings (and
+// nothing else of theirs) when the corrections were made against the revision
+// shown; ones made on an older extraction wait for a fresh judgement. An LLM's
+// reading is never marked. `versions` is given by the question view only.
+async function readReading(bank, question, chosen, versions = []) {
   const detail = spatialQuestion(await bank.readQuestion(chosen?.revision ?? question.revision));
+  if (chosen?.kind === "peep") {
+    const human = versions.find(version => version.kind === "human" && version.revision === chosen.revision);
+    // Peep's reading still opens when the corrections cannot be read.
+    const rows = human && await bank.correction(human.ids).catch(() => null);
+    if (rows) applyNativeVerdicts(detail, mergeCorrections(rows));
+  }
   if (chosen?.kind !== "human") return { detail, hints: null };
   return applyHumanHints(detail, mergeCorrections(await bank.correction(chosen.ids)));
 }

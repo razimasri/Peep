@@ -2,7 +2,7 @@
 // and plotted series. The geometry rules are shared with written papers
 // (chart-axes.js, chart-series.js); this only adapts an MCQ figure: its owned
 // labels and the drawn paths inside its box.
-import { chartOfBlock, mixedSegments } from "./chart-axes.js";
+import { chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
 import { bezierSegments, chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 
@@ -66,12 +66,29 @@ function torn(chart) {
 // options.symbolLabels: the board labels axes with italic symbols ("I" at the
 // axis end, symbolic ticks "I₀", "2T"; boards/ib/mcq.js), so a category read
 // from an italic symbol is such a label, not a bar's name: no chart.
+// A figure printing two graphs apart, each with its own axes (chartRegions),
+// gives an array of two charts, one per side, each read from that side's ink
+// and labels alone; when either side reads no pair of axes the figure is read
+// whole, as before.
 export function mcqChart(block, number, blocks, text, lines, paths, images = [], { symbolLabels = false } = {}) {
   const owned = blocks.filter((other) => other.owner === block);
   if (!owned.length) return null;
-  let chart = readChart(block, number, blocks, owned, text, lines, paths, images);
+  const regions = chartRegions(block, owned, paths);
+  if (regions) {
+    const others = blocks.filter((other) => other !== block);
+    const charts = regions.map((region) => region.owned.length
+      ? figureChart(block, { ...block, box: region.box }, region.owned, number, others, text, lines, paths, images, symbolLabels) : null);
+    if (charts.every((chart) => chart && chart.value.kind !== "number_line")) return charts;
+  }
+  return figureChart(block, block, owned, number, blocks, text, lines, paths, images, symbolLabels);
+}
+
+// The chart read from one area of a figure (the whole figure, or one side of
+// it) and the figure's labels in that area.
+function figureChart(block, area, owned, number, blocks, text, lines, paths, images, symbolLabels) {
+  let chart = readChart(area, number, blocks, owned, text, lines, paths, images);
   const whole = chart ? torn(chart) : new Set();
-  if (whole.size) chart = readChart(block, number, blocks, owned, text, lines, paths, images, whole);
+  if (whole.size) chart = readChart(area, number, blocks, owned, text, lines, paths, images, whole);
   if (!chart || torn(chart).size) return null;
   const rotated = chart.links.some((link) => link.role === "tick_label" &&
     (link.block.lines ?? []).some((id) => Math.abs(lines[id]?.direction?.[1] ?? 0) > 0.01));

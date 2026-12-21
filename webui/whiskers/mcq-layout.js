@@ -129,6 +129,7 @@ export function questionLayout(
   drawings,
   initialImages,
   tables,
+  raw = {},
 ) {
   const lines = uniqueChoiceLines(source),
     printed = choiceMarkers(lines),
@@ -153,9 +154,9 @@ export function questionLayout(
   for (const table of tables) {
     const box = table.bbox;
     if (table.cells.length < 2) continue;
-    const tableLayout = choiceTable(table, printed, lines);
+    const tableLayout = choiceTable(table, printed, lines, raw);
     if (!tableLayout) {
-      const data = numberedTable(table, printed, lines);
+      const data = numberedTable(table, printed, lines, raw);
       if (
         data &&
         !illustratedChoiceTable(table, printed, lines, available, images)
@@ -648,7 +649,13 @@ function markedDiagrams(lines, drawings, assigned, markerLines) {
       baseline: line.spans[0]?.origin[1],
       size: line.spans[0]?.size ?? 0,
     }));
-  const small = (drawing, height) =>
+  // An axis's tick (a short straight stroke standing on a straight line at
+  // least 30 pt long, across it) is no dot or cross of a diagram.
+  const thin = ([x0, y0, x1, y1], k) => (k ? y1 - y0 : x1 - x0) <= 0.5;
+  const rules = drawings.filter(({ bbox: b }) => [0, 1].some((k) => thin(b, k) && b[2 + 1 - k] - b[1 - k] >= 30));
+  const tick = ({ bbox: b }) => [0, 1].some((k) => thin(b, k) && rules.some(({ bbox: r }) => thin(r, 1 - k) &&
+    r[k] - 0.5 <= b[k] && b[k + 2] <= r[k + 2] + 0.5 && [b[1 - k], b[3 - k]].some((end) => Math.abs(end - r[1 - k]) <= 0.5)));
+  const small = (drawing, height) => !tick(drawing) &&
     Math.max(drawing.bbox[2] - drawing.bbox[0], drawing.bbox[3] - drawing.bbox[1]) <= height / 3;
   const near = (drawing, box, height) =>
     Math.max(

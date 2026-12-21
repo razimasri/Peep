@@ -43,7 +43,15 @@ const point = p => Array.isArray(p) && p.length === 2 && finite(p);
 // box and both axes (one for a number line), and a single source region on the
 // layout's page.
 export function chartObject(block) {
-  const object = (block?.native ?? []).find(item => item.format === "chart");
+  return renderable(block, (block?.native ?? []).find(item => item.format === "chart"));
+}
+// Every chart of the block, in order (a figure printing two graphs has one
+// for each), or [] when any of them is not renderable.
+export function chartObjects(block) {
+  const objects = (block?.native ?? []).filter(item => item.format === "chart");
+  return objects.every(object => renderable(block, object)) ? objects : [];
+}
+function renderable(block, object) {
   const layout = object?.value?.layout, region = singleRegion(block);
   if (!layout || !region || !block.asset || layout.plot?.length !== 4 || !finite(layout.plot)) return null;
   if (layout.page != null && region.page != null && layout.page - 1 !== region.page) return null; // layout.page is 1-based, region.page 0-based
@@ -65,9 +73,10 @@ export function chartObject(block) {
 // union, each printed line's left and right ends (from the spans' lines, or
 // a label's box), the printed text size, and whether the text runs a quarter
 // turn (as the Paper compositor reads it from the spans' text matrices).
-// blocks: the question's blocks by id.
-export function chartTitles(block, blocks) {
-  const object = chartObject(block), found = {};
+// blocks: the question's blocks by id; object: the chart, when the block
+// has several (else its first).
+export function chartTitles(block, blocks, object = chartObject(block)) {
+  const found = {};
   const regions = new Map((block?.components ?? []).map(c => [c.block_id, c.region?.box]));
   for (const link of object?.links ?? []) {
     const box = regions.get(link.block_id), label = blocks?.get?.(link.block_id);
@@ -186,13 +195,14 @@ function drawBars(svg, value, layout, xAxis, yAxis) {
       svgElement("rect", rect, group);
       if (style.fill) filled.push(rect);
     });
-    // Error bars on upright bars: centred on each bar's top, over the bars.
-    if (!flat) errorBars.push([series, style, (series.bars ?? []).map((bar, i) => {
+    // Error bars centred on each bar's top (or a horizontal bar's end), over the bars.
+    errorBars.push([series, style, (series.bars ?? []).map((bar, i) => {
       const span = style.bars?.[i], top = "value" in bar ? along(bar.value) : NaN;
-      return finite(span) && span.length === 2 && Number.isFinite(top) ? [(span[0] + span[1]) / 2, top] : null;
+      const middle = finite(span) && span.length === 2 ? (span[0] + span[1]) / 2 : NaN;
+      return Number.isFinite(middle) && Number.isFinite(top) ? (flat ? [top, middle] : [middle, top]) : null;
     })]);
   }
-  for (const [series, style, at] of errorBars) drawErrorBars(svg, series, style, at, along, 6);
+  for (const [series, style, at] of errorBars) drawErrorBars(svg, series, style, at, along, 6, flat);
   return filled;
 }
 
@@ -256,7 +266,8 @@ function sketchPlacers(xLine, yLine) {
 // high on the value axis at each mark's page position `at` ([x, y], y its
 // value), capped at the printed length; a half bar (null end) runs from the
 // mark to its cap. Drawn at the printed width (`error_width`, else the series').
-function drawErrorBars(parent, series, style, at, place, defaultCap) {
+// `flat`: on horizontal bars, `at` is [x, y] with x the value, bars level.
+function drawErrorBars(parent, series, style, at, place, defaultCap, flat = false) {
   const errors = Array.isArray(series.errors) ? series.errors : [];
   if (!errors.length) return;
   const bars = svgElement("g", { class: "error-bar", ...printedWidth(style.error_width ?? style.width) }, parent);
@@ -264,11 +275,13 @@ function drawErrorBars(parent, series, style, at, place, defaultCap) {
   at.forEach((mark, i) => {
     const range = errors[i];
     if (!point(mark) || !Array.isArray(range) || range.length !== 2 || range.every(v => v == null)) return;
-    const ends = range.map(v => v == null ? NaN : place(v)), [x, from] = mark;
+    const ends = range.map(v => v == null ? NaN : place(v)), [x, from] = flat ? [mark[1], mark[0]] : mark;
     if (ends.some((y, k) => range[k] != null && !Number.isFinite(y))) return;
     const [a, b] = ends.map(y => Number.isFinite(y) ? y : from);
-    svgElement("line", { x1: x, y1: a, x2: x, y2: b }, bars);
-    for (const y of ends) if (Number.isFinite(y)) svgElement("line", { x1: x - cap, y1: y, x2: x + cap, y2: y }, bars);
+    // Drawn upright, or turned a quarter for horizontal bars.
+    const line = (x1, y1, x2, y2) => svgElement("line", flat ? { x1: y1, y1: x1, x2: y2, y2: x2 } : { x1, y1, x2, y2 }, bars);
+    line(x, a, x, b);
+    for (const y of ends) if (Number.isFinite(y)) line(x - cap, y, x + cap, y);
   });
 }
 
@@ -281,7 +294,7 @@ function drawSeries(svg, value, layout, px, py) {
     if (value.kind === "sketch" && series.coordinates !== "axis_fraction") continue;
     const style = layout.series?.[series.key] ?? {};
     const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
-    // A filled square or triangle keeps its printed fill.
+    // A filled square, triangle or outlined dot keeps its printed fill.
     const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
     // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed; "dotted", dotted.
     const group = svgElement("g", { class: "series series-" + series.kind + (style.dashed === "dotted" ? " dotted" : style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);

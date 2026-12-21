@@ -66,6 +66,12 @@ export function nativeTable(model) {
   const headers = Array.isArray(model.header_rows) ? model.header_rows : [];
   // Cells printed bold, as extraction read them (cell_bold, aligned with cells).
   const bold = (row, column) => Array.isArray(model.cell_bold) && model.cell_bold[row]?.[column] === true;
+  // Cells with scripts as text and formula runs (cell_runs, aligned with cells;
+  // null where the plain cell text is enough). Older banks have none.
+  const runs = (row, column) => {
+    const value = Array.isArray(model.cell_runs) ? model.cell_runs[row]?.[column] : null;
+    return Array.isArray(value) && value.length ? value : null;
+  };
   if (headers.length) {
     const head = element("thead");
     const occupied = [];
@@ -77,7 +83,12 @@ export function nativeTable(model) {
       for (let column = 0; column < columns;) {
         if ((occupied[column] ?? 0) > index) { column++; continue; }
         const cell = byColumn.get(column);
-        const th = element("th", cell?.text ?? "");
+        // A header cell holding the first matrix row's text takes its runs.
+        const headerRuns = cell && cell.text === model.cells[0]?.[column] ? runs(0, column) : null;
+        const th = element("th", headerRuns ? "" : cell?.text ?? "");
+        // Header text wraps as one paragraph, as plain header text does.
+        if (headerRuns) appendBlockRuns(th, {kind: "text"},
+          {runs: headerRuns.map(run => run.text != null ? {text: run.text.replace(/\n/g, " ")} : run)});
         th.colSpan = cell?.colspan ?? 1;
         th.rowSpan = cell?.rowspan ?? 1;
         th.scope = th.colSpan > 1 ? "colgroup" : "col";
@@ -99,6 +110,12 @@ export function nativeTable(model) {
     cells.forEach((value, column) => {
       const cell = element("td");
       if (bold(first + offset, column)) cell.style.fontWeight = "bold";
+      const cellRuns = runs(first + offset, column);
+      if (cellRuns) {
+        appendBlockRuns(cell, {kind: "text"}, {runs: cellRuns});
+        row.append(cell);
+        return;
+      }
       let previousLeader = false;
       String(value ?? "").split("\n").forEach((line, index) => {
         const isLeader = /^\s*(?:[.\u00b7\u2026]\s*){5,}$/.test(line);

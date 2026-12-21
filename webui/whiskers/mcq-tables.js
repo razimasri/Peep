@@ -2,13 +2,15 @@
 import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
+import { tableScripts } from "./inline-math.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
 // Native table completeness evidence: printed lines inside the table that no
-// cell holds, and cell text set in more than one size (scripts read flat).
+// cell holds, and cell text set in more than one size whose scripts could not
+// be read with certainty (tableScripts).
 function unclaimed(box, lines, claimed) {
   return Object.keys(lines).some((number) => !claimed.has(number) && within(box, lines[number].bbox));
 }
@@ -18,12 +20,15 @@ function mixedSizes(ids, lines) {
     .map((span) => span.size);
   return sizes.length > 0 && Math.min(...sizes) < 0.85 * Math.max(...sizes);
 }
-function tableReasons(box, lines, claimed, flat) {
+function tableReasons(box, lines, claimed, scripts) {
   return [
     ...(unclaimed(box, lines, new Set(claimed)) ? ["unclaimed_text"] : []),
-    ...(mixedSizes(flat, lines) ? ["scripts"] : []),
+    ...(scripts ? ["scripts"] : []),
   ];
 }
+// Scripts of the cells set in more than one size, from a matrix of cell line ids.
+const cellScripts = (cellLines, lines, raw) =>
+  tableScripts(cellLines.map((row) => row.map((ids) => (mixedSizes(ids ?? [], lines) ? ids : []))), lines, raw);
 const block = (
   kind,
   box,
@@ -45,7 +50,8 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
   const rows = new Map(tops.map((top) => [top, []])),
     leaf = columns.map(() => ""),
     leafLines = columns.map(() => []),
-    anchors = [];
+    anchors = [],
+    entries = [];
   for (const cell of boxes) {
     const covered = columns.flatMap(([left, right], index) =>
       cell[0] - 0.5 <= (left + right) / 2 && (left + right) / 2 <= cell[2] + 0.5
@@ -57,17 +63,17 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
       within(cell, lines[number].bbox),
     );
     const text = ids.map((number) => normalize(lines[number])).join("\n"),
-      column = covered[0];
-    rows
-      .get(cell[1])
-      .push({
+      column = covered[0],
+      entry = {
         column,
         colspan: covered.length,
         rowspan: tops.filter(
           (top) => cell[1] <= top && top < Math.min(cell[3] - 0.5, bodyTop),
         ).length,
         text,
-      });
+      };
+    rows.get(cell[1]).push(entry);
+    entries.push({ entry, ids });
     anchors.push(...ids);
     if (text) {
       leaf[column] = text;
@@ -83,9 +89,10 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
     leaf,
     leafLines,
     headers: headers.length > 1 || hasSpans ? headers : null,
+    entries,
   };
 }
-export function choiceTable(table, markers, lines) {
+export function choiceTable(table, markers, lines, raw = {}) {
   const box = table.bbox;
   if (
     Object.keys(markers).length !== 4 ||
@@ -147,7 +154,21 @@ export function choiceTable(table, markers, lines) {
   )
     return null;
   const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
-    matrix = [header.leaf],
+    // Header cells read with their scripts; the leaf row is the matrix's
+    // first row, so only its runs have a place (cell_runs).
+    scripts = cellScripts([header.entries.map(({ ids }) => ids)], lines, raw),
+    leafRuns = header.leaf.map(() => null);
+  let headerScripts = scripts.unsure[0].some(Boolean);
+  header.entries.forEach(({ entry, ids }, index) => {
+    const text = scripts.texts[0][index], runs = scripts.runs?.[0][index] ?? null;
+    if (text == null) return;
+    entry.text = text;
+    if (header.leafLines[entry.column] === ids) {
+      header.leaf[entry.column] = text;
+      leafRuns[entry.column] = runs;
+    } else if (runs) headerScripts = true;
+  });
+  const matrix = [header.leaf],
     matrixLines = [header.leafLines],
     owned = [],
     // The rows above the choice rows are the table's header, even one plain row.
@@ -162,7 +183,7 @@ export function choiceTable(table, markers, lines) {
       // Body cells are read through their cell blocks (kernel); the header
       // keeps its raw lines, so only its sizes are checked here.
       table_reasons: tableReasons(box, lines,
-        [...markerIds, ...header.anchors, ...[...cells.values()].flat()], header.anchors),
+        [...markerIds, ...header.anchors, ...[...cells.values()].flat()], headerScripts),
     });
   // Each cell block's place in the matrix, so the cells can take the block's
   // final text and notation once it is read (kernel); not stored.
@@ -200,9 +221,11 @@ export function choiceTable(table, markers, lines) {
   }
   const bold = boldCells(matrixLines, lines);
   if (bold) tableBlock.cell_bold = bold;
+  if (leafRuns.some(Boolean))
+    tableBlock.cell_runs = matrix.map((row, index) => (index ? row.map(() => null) : leafRuns));
   return [tableBlock, owned];
 }
-export function numberedTable(table, markers, lines) {
+export function numberedTable(table, markers, lines, raw = {}) {
   const box = table.bbox,
     rows = table.cell_boxes;
   if (
@@ -260,11 +283,16 @@ export function numberedTable(table, markers, lines) {
     }
   }
   if (new Set(ids).size !== ids.length) return null;
-  const bold = boldCells(matrixLines, lines);
+  const bold = boldCells(matrixLines, lines),
+    scripts = cellScripts(matrixLines, lines, raw);
+  scripts.texts.forEach((row, i) => row.forEach((text, j) => {
+    if (text != null) matrix[i][j] = text;
+  }));
   return block("table", box, ids, null, null, {
     cells: matrix,
     ...(bold ? { cell_bold: bold } : {}),
-    table_reasons: tableReasons(box, lines, ids, ids),
+    ...(scripts.runs ? { cell_runs: scripts.runs } : {}),
+    table_reasons: tableReasons(box, lines, ids, scripts.unsure.flat().some(Boolean)),
     header_rows: [
       matrix[0].map((text, column) => ({
         column,

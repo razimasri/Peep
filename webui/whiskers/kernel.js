@@ -1,6 +1,6 @@
 import { gridRuleTest, registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
-import { chartOfBlock } from "./chart-axes.js";
+import { chartOfBlock, chartRows, onRows } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
 import { claimSplitTitles, mcqChart, mcqFlow } from "./mcq-chart.js";
@@ -252,6 +252,7 @@ export async function reconstructDocument(
           excluded,
           null,
           page.evidence.images,
+          data.raw,
         );
         tablePlacements[number] = placedTables.map((item) => ({
           question: item.part.question,
@@ -284,7 +285,8 @@ export async function reconstructDocument(
         }
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
-        for (const part of parts)
+        for (const part of parts) {
+          const unread = [];
           for (const block of part.blocks.get(number) ?? [])
             if (["graph", "figure"].includes(block.kind)) {
               const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
@@ -301,14 +303,32 @@ export async function reconstructDocument(
               if (chart)
                 block.chart = chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
                   page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block)) ?? chart;
-              // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
-              else if (block.kind === "figure") {
-                const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
-                const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
-                const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
-                if (flow) block.flow = flow;
+              else unread.push(block);
+            }
+          // A bar chart printing no category names beside another's rows
+          // takes those rows when its bars stand exactly on them (chart-axes.js
+          // chartRows, onRows).
+          const rows = (part.blocks.get(number) ?? []).map((other) => chartRows(other.chart)).filter(Boolean);
+          for (const block of unread) {
+            const owned = (part.blocks.get(number) ?? []).filter((other) => other.owner === block);
+            for (const shared of rows) {
+              const chart = chartOfBlock(block, number, owned, part.text_overrides, lines, paths, excluded, { rows: shared });
+              const read = chart && chartSeries(chart, block, owned, part.text_overrides, paths, excluded,
+                page.evidence.images, (part.blocks.get(number) ?? []).filter((other) => other !== block));
+              if (onRows(read, shared)) {
+                block.chart = read;
+                break;
               }
             }
+            // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
+            if (!block.chart && block.kind === "figure") {
+              const others = (part.blocks.get(number) ?? []).filter((other) => other.kind === "text" && other.owner !== block);
+              const spaces = (part.blocks.get(number) ?? []).filter((other) => other.kind === "response_space");
+              const flow = flowGraph(block, number, owned, part.text_overrides, paths, excluded, page.evidence.images, others, spaces);
+              if (flow) block.flow = flow;
+            }
+          }
+        }
         for (const part of parts) {
           layouts.push({
             blocks: part.blocks.get(number) ?? [],
@@ -369,6 +389,7 @@ export async function reconstructDocument(
             drawings.paths.filter((path) => contains(box, path.bbox)),
             drawings.images.filter((image) => contains(box, image.bbox)),
             tables.filter((table) => contains(box, table.bbox)),
+            data.raw,
           );
           // A nuclide printed inside a stem sentence ("An oxygen nucleus, ¹⁶₈O, is")
           // is typeset in place, as in written papers.
@@ -457,7 +478,9 @@ export async function reconstructDocument(
             if (["graph", "figure"].includes(block.kind)) {
               const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images,
                 { symbolLabels: Boolean(board?.symbolLabels) });
-              if (chart) block.chart = chart;
+              // Two graphs in one figure: a chart each (block.charts, in order).
+              if (Array.isArray(chart)) [block.chart] = block.charts = chart;
+              else if (chart) block.chart = chart;
               // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
               else if (block.kind === "figure") {
                 const flow = mcqFlow(block, number, blocks, text, drawings.paths, page.evidence.images);
