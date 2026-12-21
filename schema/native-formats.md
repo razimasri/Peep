@@ -979,10 +979,11 @@ native output, so the two must coexist.
   View group offers a sheet select after Paper | Native; the choice is a
   browser preference (`peep.nativeSheet`), set on the root element, and
   visible charts and flow graphs are redrawn in place. Paper style draws
-  exactly as before; the others keep every data position. Left: colour-
-  vision-safe and wider-spacing sheets, a marker-size property, flow-graph
-  pictures that follow `--paper-px-per-pt`; flow-graph node text and edge
-  labels are still composited from the page.
+  exactly as before; the others keep every data position. Since 2026-12-21 a
+  flow graph's composited figure follows `--paper-px-per-pt` and
+  `--paper-ink` too (§11). Left: colour-vision-safe and wider-spacing
+  sheets, a marker-size property; flow-graph node text and edge labels are
+  still composited from the page.
 - **Checking.** The debugger shows Native beside the source page. A difference
   that changes what is assessed (scale, grid, orientation, symbol identity) is a
   renderer or extraction bug. A purely stylistic difference is tolerated but kept
@@ -1354,6 +1355,35 @@ this list says what is done and what comes next.
    0654_w24_qp_31 Q8(a)(i) and the eight complete graphs listed above are
    byte-identical; no new graphs on the other figures of 22 0478, 0625 and
    0654 papers. Not checked in a browser.
+   Done (2026-12-21): **assignment arrows in flowcharts and pseudocode**
+   (browser check of 0478_s24_qp_21 Q6). The "←" of "Count ← 1" is drawn
+   as a filled outline in the blank run of a Courier line, so it was in no
+   text: Paper showed it in the picture and Native, which draws the graph
+   without that picture, left a gap; the pseudocode's arrows were split off
+   as an empty figure. `glyphs` 13: the two arrow shapes are reviewed
+   "path:" entries in `webui/whiskers/glyph-outlines.js` (read as U+2190,
+   confirmed against the page), `readDrawnGlyphs` splits a span at the
+   blank run a read drawing sits in ("Count", "←", "1"). The drawn glyph
+   is not monospace, so its line is no longer a `code_line` (marking it one
+   kept pseudocode pieces on separate lines in Paper). Node text now
+   reads "Count ← 1", "Numbers[Count] ← Numbers[Count + 1]"; the empty
+   arrow figures are gone, and a false blank read from indentation in
+   0478_s23_qp_22 line 15 is gone. Flow-graph objects and links are
+   unchanged. Pseudocode lines that layout already split at the arrow stay
+   split, the arrow joining the nearer piece ("Total" | "← 0"). Unknown
+   shapes stay drawings; other arrow drawings need their own reviewed
+   entry (none in 0478_m25_qp_22, 0478_s25_qp_21, 0478_w25_qp_21 or
+   0478_s24_qp_11). The style-sheet switch now reaches flow graphs: their
+   composited figure (picture and labels) is sized by
+   `--paper-px-per-pt` and its labels take `--paper-ink`; stroke widths
+   already followed `--paper-stroke-scale` inside the picture, too thin
+   to see. Checked with `tools/whiskers.mjs extract` on 11 papers:
+   0478_s24_qp_21 and 0478_s23_qp_22 changed as described; 0478_m25_qp_22,
+   0478_s25_qp_21, 0478_w25_qp_21, 0478_s24_qp_11, 0654_s24_qp_43,
+   0654_s19_qp_43, 0580_s21_qp_43, 0625_s24_qp_22 and 0654_m24_qp_12 are
+   byte-identical apart from version stamps; and in a headless browser
+   (Paper, Native, Large print) on 0478_s24_qp_21 Q4 and Q6. The
+   reviewed chemistry drawings (8780_w11_qp_1) were not rerun: no local copy.
    Done (2026-12-20): **axis titles** (§5): `written_chart` 5 reads
    `quantity [symbol] / unit`, `(unit)` and `in unit` titles with the
    per-language quantity table `webui/whiskers/quantity-names.js` (quantity

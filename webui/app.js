@@ -782,7 +782,13 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
   const composed = boxed.length ? { ...block, components: [...(block.components ?? []), ...boxed] } : block;
   if (!compositeFigure(composed, parent, context.blocks, () => Promise.resolve(url), () => !stale(sequence))) return false;
   // The compositor's figure is the last appended; its artwork is the picture.
-  const artwork = parent.lastElementChild?.querySelector("svg > image");
+  // As for charts, the sheet sizes the whole drawing, labels included
+  // (--paper-px-per-pt, page points wide), and inks its labels.
+  const drawing = parent.lastElementChild?.querySelector("svg"), artwork = drawing?.querySelector(":scope > image");
+  if (drawing) {
+    drawing.style.maxWidth = `calc(${drawing.viewBox.baseVal.width}px * var(--paper-px-per-pt))`;
+    drawing.style.color = "var(--paper-ink)";
+  }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
   return true;
 }

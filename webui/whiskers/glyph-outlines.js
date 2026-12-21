@@ -34,4 +34,10 @@ export default Object.freeze({
   "path:c7b48f3294a872a6c9e109f73e8ad4e360e4f129fccaee8266bebf415ff96632": "H",
   "path:a3ce531ea6c0ea08ddf050227bfe2e624f877b9930ada9e470e9dc6544cd667a": "\u29b5",
   "path:bd62348c248913fb35240f8c8a1aa2961951190e3cbce459e7ce5b33e2d37a2f": "c",
+  // Pseudocode assignment arrows drawn as filled outlines in the gap of a
+  // Courier line ("Count ← 1"): the flowchart's and the pseudocode's shapes.
+  // Rendered and confirmed in Cambridge 0478_s24_qp_21 Q6 (flowchart) and the
+  // pseudocode on its page 4 ("Total ← 0").
+  "path:8abe95e1e0593695326456efb27617d38e01c10199bb75ebe0c2a6e0a2c5ac9b": "\u2190",
+  "path:f7524f89e470b23e01939e594259bb5f9d494fd6d7944b5ae962e9fba7caff52": "\u2190",
 });
