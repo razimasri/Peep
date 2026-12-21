@@ -257,9 +257,20 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     if (entries.length && !order.includes(table))
       hold("Unsupported populated table: " + table);
   }
+  // One entry per syllabus: a cover shared by two syllabi (0580/0581) enters
+  // its one paper under each printed code.
+  const entryCodes = records.paper_entry.map((entry) => {
+    const edition = records.syllabus_edition.find((row) => row.id === entry.edition_id);
+    return records.syllabus.find((row) => row.id === edition?.syllabus_id)?.code;
+  });
+  const printedCodes = JSON.parse(records.document[0]?.metadata_json ?? "{}")?.syllabus ?? [];
   if (
     records.document.length !== 1 ||
-    records.paper_entry.length !== 1 ||
+    !records.paper_entry.length ||
+    (records.paper_entry.length > 1 &&
+      (records.paper.length !== 1 ||
+        JSON.stringify(entryCodes) !== JSON.stringify(printedCodes) ||
+        new Set(entryCodes).size !== entryCodes.length)) ||
     records.extraction_run.length !== 1 ||
     records.question_revision.some(
       (row) =>
@@ -380,15 +391,16 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
       }),
     ],
   );
-  db.run("INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)", [
-    documentId,
-    "Cambridge",
-    metadata.syllabus[0],
-    2000 + Number(metadata.year),
-    metadata.session,
-    metadata.paper,
-    metadata.timezone ?? "",
-  ]);
+  for (const code of records.paper_entry.length > 1 ? metadata.syllabus : [metadata.syllabus[0]])
+    db.run("INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)", [
+      documentId,
+      "Cambridge",
+      code,
+      2000 + Number(metadata.year),
+      metadata.session,
+      metadata.paper,
+      metadata.timezone ?? "",
+    ]);
   return { documentId, paths, figures };
 }
 

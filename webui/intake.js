@@ -5,7 +5,7 @@ import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
+import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
@@ -31,6 +31,14 @@ function catalogueRecord({ file, classification, sha256, path, origins = [], con
     papers: classification.paper ? [paperKey(classification.paper)] : [],
     series: classification.series ? [seriesKey(classification.series)] : [],
   };
+}
+
+// The other original of a paper already in the library whose cover two syllabi
+// share (0581_s04_qp_4 beside 0580_s04_qp_4): kept as another source of it.
+function sharedOriginal(item, bank) {
+  const c = item.classification;
+  return !item.provenanceOnly && c?.kind === "question_paper" && c.validation?.state === "verified" &&
+    c.metadata?.syllabus?.length > 1 && Boolean(c.paper) && bank.keys.has(paperKey(c.paper)) && !alreadyHasSource(item, bank);
 }
 
 function alreadyHasSource(item, bank) {
@@ -439,13 +447,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
       item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
       const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
-      item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
+      const shared = !duplicate && sharedOriginal(item, bank);
+      item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && !shared && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
       item.excluded = !item.blocked && Boolean(item.record?.excluded);
       item.duplicate = duplicate || (item.blocked && item.classification.readable !== false);
       item.include = !item.blocked && !item.excluded && !item.record?.failure;
       item.message = item.record?.failure ?? (item.excluded ? "You skipped this file." : duplicate ? "Already in the library or this selection"
         : item.classification.readable === false ? issue ?? "Unreadable source"
         : item.blocked ? "This paper identity already exists with a different original"
+        : shared ? "Keep as another original of its paper (shared by two syllabi)"
         : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
@@ -1052,6 +1062,21 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
   }
 
+  async function runSharedJob(job) {
+    job.began = true;
+    job.message = "Keeping as another original of its paper";
+    renderActivity();
+    const saved = await publishSharedOriginal(getBank(), job.document.file, job.document.path, globalThis.PEEP_WORKER ? job.slot : undefined);
+    job.state = saved.warning ? "partial" : "saved";
+    job.message = "Kept as another original of its paper (shared by two syllabi)." + (saved.warning ? " " + saved.warning : "");
+    try { stage("refresh"); await refresh(); }
+    catch (error) {
+      job.state = "partial";
+      job.message += " Reopen the library to refresh the view. " + error.message;
+      stopForReopen();
+    }
+  }
+
   async function runJob(job) {
     const { document, scheme } = job;
     if (supportedScheme(document) && !scheme) return runSchemeJob(job);
@@ -1062,6 +1087,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     const source = catalogueRecord(document);
     const bank = existing();
+    // Its twin may have been saved earlier in this batch.
+    if (sharedOriginal(document, bank)) return runSharedJob(job);
     const key = paperKey(document.classification.paper);
     if (alreadyHasSource(document, bank) || (!document.provenanceOnly && document.classification.kind === "question_paper" && document.classification.route && bank.keys.has(key))) {
       job.state = "held";
@@ -1151,7 +1178,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     function prepareAhead(job) {
       if (!job || interrupted) return;
       const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
-      if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
+      if (!scheme && (!glyphs || !supportedPaper(job.document) || sharedOriginal(job.document, existing()))) return;
       const started = performance.now();
       preparing.add(job);
       job.slot.ready = (scheme ? prepareSchemeAhead(job.document.file, job.slot)

@@ -23,8 +23,10 @@ export function sourcePath(metadata, qualification) {
   // IB sessions are "may" and "nov"; Cambridge's are single letters.
   if (["may", "nov"].includes(metadata.session)) return ibSourcePath(metadata);
   const codes = [...new Set(metadata.syllabus)].sort();
+  // Each original of a paper shared by two syllabi keeps its own name (its
+  // filename's syllabus leads the list) in their shared folder.
   const name =
-    codes[0] +
+    (["qp", "ms"].includes(metadata.type) ? metadata.syllabus[0] : codes[0]) +
     "_" +
     metadata.session +
     metadata.year +
@@ -149,7 +151,8 @@ export async function inspectDocument(
   else if (cover.toUpperCase().includes("IGCSE") && m.year) {
     result.repository_path = sourcePath(m);
   }
-  if (m.syllabus.length === 1 && m.year) {
+  // A paper shared by two syllabi is placed under its filename's (primary) one.
+  if ((m.syllabus.length === 1 || result.filename_metadata?.syllabus?.[0] === m.syllabus[0]) && m.year) {
     result.series = [
       board,
       m.syllabus[0],

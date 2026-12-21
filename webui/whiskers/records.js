@@ -489,7 +489,8 @@ export async function projectRecords(
   if (
     !["mcq", "written"].includes(pipeline) ||
     metadata.type !== "qp" ||
-    metadata.syllabus.length !== 1
+    !metadata.syllabus.length ||
+    (metadata.syllabus.length !== 1 && board)
   )
     throw new Error(
       "Relational JS extraction currently supports single-syllabus question papers only.",
@@ -529,9 +530,9 @@ export async function projectRecords(
     series_code: metadata.session,
     maximum_marks: maximum ? Number(maximum[1]) : null,
   });
-  insert(database, "paper_entry", {
+  const entry = (edition_id) => insert(database, "paper_entry", {
     paper_id: paper,
-    edition_id: editionId,
+    edition_id,
     exam_year: year,
     series_code: metadata.session,
     component_code: metadata.paper,
@@ -539,6 +540,23 @@ export async function projectRecords(
     assessment_format_id: form,
     tier: format.tier,
   });
+  entry(editionId);
+  // A cover shared by two syllabi (0580/0581) is one paper entered under each.
+  for (const code of metadata.syllabus.slice(1)) {
+    const other = syllabusIndex[code], named = coverSyllabus(model.cover, code);
+    const id = insert(database, "syllabus", {
+      awarding_body: "Cambridge",
+      code,
+      qualification: other?.qualification ?? named.qualification ?? "IGCSE",
+      title: other?.subject ?? named.title ?? code,
+    });
+    entry(insert(database, "syllabus_edition", {
+      syllabus_id: id,
+      first_exam_year: edition[0],
+      last_exam_year: edition[1],
+      publication_version: model.route.provisional_edition ? "unverified" : "1",
+    }));
+  }
   const sourceHash = await digest(bytes),
     file = insert(database, "local_file", {
       sha256: sourceHash,

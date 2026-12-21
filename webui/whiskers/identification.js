@@ -200,8 +200,21 @@ export function identifyDocument(filename, text) {
   }
   if (["qp", "pm", "ci", "notice"].includes(printed.type) && !printed.paper)
     issues.push("Missing or ambiguous printed component.");
+  // A cover shared by two syllabi ("0580/04 0581/04") names the filename's
+  // code among its own; that code is the paper's primary syllabus.
+  const shared =
+    claims?.syllabus?.length === 1 &&
+    printed.syllabus.length > 1 &&
+    printed.syllabus.includes(claims.syllabus[0]) &&
+    Boolean(printed.type) && !["er", "gt", "sy"].includes(printed.type);
+  if (shared)
+    printed.syllabus = [
+      claims.syllabus[0],
+      ...printed.syllabus.filter((code) => code !== claims.syllabus[0]).sort(),
+    ];
   if (claims) {
     for (const [field, value] of Object.entries(claims)) {
+      if (field === "syllabus" && shared) continue;
       if (
         value !== null &&
         JSON.stringify(value) !== "[]" &&

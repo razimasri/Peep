@@ -32,8 +32,11 @@ export function revisionTarget(db, hash, filename) {
   if (matches.length !== 1 || matches[0].original_filename !== filename)
     hold("Expected one previously extracted question paper with the same original.");
   const { id: documentId, paper_id: paperId } = matches[0];
+  // A shared paper's other original (0581 beside 0580) is kept unextracted.
   if (rows(db, `SELECT 1 FROM paper_document pd JOIN document d ON d.id=pd.document_id
-    WHERE pd.paper_id=? AND d.kind='question_paper' AND d.id<>? LIMIT 1`, [paperId, documentId]).length)
+    WHERE pd.paper_id=? AND d.kind='question_paper' AND d.id<>? AND NOT (
+      coalesce(json_array_length(d.metadata_json,'$.syllabus'),0)>1 AND
+      NOT EXISTS (SELECT 1 FROM extraction_run er WHERE er.document_id=d.id)) LIMIT 1`, [paperId, documentId]).length)
     hold("Competing question-paper originals require review.");
   // The baseline is the newest Peep machine draft. LLM, human, approved and
   // manual revisions sit beside it and never hold re-extraction (D1); when one
@@ -344,26 +347,31 @@ export function checkRevision(proposed, before, proof, status, source, activated
 
 export function reconcile(db, target, records) {
   const { documentId, paperId, questions } = target;
-  const [paper] = records.paper, [entry] = records.paper_entry;
-  const [edition] = records.syllabus_edition, [syllabus] = records.syllabus;
+  const [paper] = records.paper;
   const [format] = records.assessment_format;
   const placements = rows(db, `SELECT p.maximum_marks,pe.*,se.syllabus_id,se.first_exam_year,
       se.last_exam_year,se.publication_version,s.awarding_body,s.code,a.format_key,a.format_revision
     FROM paper p JOIN paper_entry pe ON pe.paper_id=p.id
     JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
     JOIN assessment_format a ON a.id=pe.assessment_format_id WHERE p.id=?`, [paperId]);
-  const old = placements[0];
   const same = (a, b, keys) => keys.every(key => a[key] === b[key]);
-  if (placements.length !== 1 || records.paper.length !== 1 || records.paper_document.length !== 1 ||
-      !same(old, entry, ["exam_year", "series_code", "component_code", "variant_code", "tier"]) ||
-      !same(old, syllabus, ["awarding_body", "code"]) ||
-      !same(old, format, ["format_key", "format_revision"]) ||
-      !same(old, edition, ["first_exam_year", "last_exam_year"]) ||
-      (old.publication_version !== edition.publication_version &&
-        ![old.publication_version, edition.publication_version].every(v => ["1", "unverified"].includes(v))) ||
-      (old.maximum_marks != null && paper.maximum_marks != null && old.maximum_marks !== paper.maximum_marks))
+  // One placement per syllabus (a paper shared by 0580/0581 has two), matched by code.
+  const incoming = records.paper_entry.map(entry => {
+    const edition = records.syllabus_edition.find(row => row.id === entry.edition_id);
+    return { entry, edition, syllabus: records.syllabus.find(row => row.id === edition?.syllabus_id) };
+  });
+  const matched = placements.map(old => [old, incoming.find(({ syllabus }) => syllabus && same(old, syllabus, ["awarding_body", "code"]))]);
+  if (!placements.length || placements.length !== incoming.length || records.paper.length !== 1 || records.paper_document.length !== 1 ||
+      new Set(matched.map(([, next]) => next)).size !== placements.length ||
+      matched.some(([old, next]) => !next || !next.edition ||
+        !same(old, next.entry, ["exam_year", "series_code", "component_code", "variant_code", "tier"]) ||
+        !same(old, format, ["format_key", "format_revision"]) ||
+        !same(old, next.edition, ["first_exam_year", "last_exam_year"]) ||
+        (old.publication_version !== next.edition.publication_version &&
+          ![old.publication_version, next.edition.publication_version].every(v => ["1", "unverified"].includes(v))) ||
+        (old.maximum_marks != null && paper.maximum_marks != null && old.maximum_marks !== paper.maximum_marks)))
     hold("Paper placement, edition, format or marks changed.");
-  nameSyllabus(db, old.syllabus_id, syllabus);
+  for (const [old, next] of matched) nameSyllabus(db, old.syllabus_id, next.syllabus);
   const pages = rows(db, "SELECT * FROM document_page WHERE document_id=? ORDER BY page_index", [documentId]);
   if (pages.length !== records.document_page.length || pages.some((page, i) =>
     !same(page, records.document_page[i], ["page_index", "printed_label", "width_pt", "height_pt", "rotation"])))

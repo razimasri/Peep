@@ -361,7 +361,7 @@ async function librarySchema() {
 // read from it: identify it, store the original in the repository, record and
 // link it, then reload. Returns { path, summary } or throws with the reason.
 export async function publishSchemeSource(bank, file, { sourcePath = "", paperKeys = null, slot } = {}) {
-  const { dbHandle, dbDirectory, handle } = bank;
+  const { dbHandle, handle } = bank;
   if (!dbHandle || !handle) throw new Error("Open the library folder with write access to import.");
   const prepared = preparedSchemes.get(slot);
   preparedSchemes.delete(slot);
@@ -376,9 +376,17 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
   const path = repositoryPath(identified.metadata, identified.syllabus_reference?.qualification);
   const sha256 = identified.sha256;
-  const schema = await librarySchema();
   const source = { sha256, size: file.size, path, kind: "mark_scheme", filename: file.name, metadata: identified.metadata,
     identification: identified, sourcePath, paper: identified.paper, scheme };
+  return keepSource(bank, file, source, slot, "Reloading mark scheme and paper");
+}
+
+// Record a verified original without extraction, linked to its paper: copy it
+// into the repository, commit, then reload. Returns { path, sha256, summary }.
+async function keepSource(bank, file, source, slot, reloading) {
+  const { dbHandle, dbDirectory, handle } = bank;
+  const { path, sha256 } = source;
+  const schema = await librarySchema();
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     await checkSidecars(dbDirectory, dbHandle.name);
     const baseline = await dbHandle.getFile();
@@ -394,7 +402,7 @@ export async function publishSchemeSource(bank, file, { sourcePath = "", paperKe
       async after() { await inspectOriginal(repository, path, sha256, true); },
     });
     stage("reload");
-    if (slot) publicationStage = "Reloading mark scheme and paper";
+    if (slot) publicationStage = reloading;
     const scope = slot && Number.isSafeInteger(changes.documentId) ? { documents: [changes.documentId] } : undefined;
     if (!await bank.reload(undefined, published, scope)) throw new Error("Saved, but the library view did not refresh. Reopen the library.");
     bank.matches.set(sha256, file);
@@ -411,6 +419,41 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
   if (slot?.prepMs != null) detail({ ahead: slot.prepMs });
   let saved;
   try { saved = await publishSchemeSource(bank, file, { sourcePath: intakePath, slot }); }
+  finally { if (slot) publicationStage = ""; }
+  stage("cleanup");
+  try {
+    await cleanupSelectedIntake({ handle: bank.handle }, (path) => bank.files.read("repository/" + path),
+      [{ sha256: saved.sha256, intake_path: intakePath }], { [saved.sha256]: saved.path }, () => {});
+  } catch (error) {
+    saved.warning = "Library saved. Intake cleanup incomplete: " + (error?.message ?? String(error));
+  }
+  return saved;
+}
+
+// Keep the other original of a paper whose cover two syllabi share (0581 beside
+// 0580: different bytes, same paper) as another source of the paper already in
+// the library, without extracting it, then remove the import copy.
+export async function publishSharedOriginal(bank, file, intakePath, slot) {
+  if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
+  stage("waitPDF");
+  await slot?.ready;
+  stage("pdf");
+  const client = slot?.client ?? new ExtractionClient();
+  let identified;
+  try {
+    const bytes = file instanceof Blob ? file : new File([await file.arrayBuffer()], file.name, { type: file.type });
+    identified = await client.inspect(bytes);
+  } finally { if (!slot?.client) client.cancel(); }
+  if (identified.identification_engine !== "whiskers-js" || identified.kind !== "question_paper" ||
+      identified.validation?.state !== "verified" || !identified.paper || !(identified.metadata?.syllabus?.length > 1))
+    throw new Error(`${file.name} was not verified as a question paper shared by two syllabi.`);
+  const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
+  const path = repositoryPath(identified.metadata, identified.syllabus_reference?.qualification);
+  const source = { sha256: identified.sha256, size: file.size, path, kind: "question_paper", filename: file.name,
+    metadata: identified.metadata, identification: identified, sourcePath: intakePath, paper: identified.paper };
+  stage("link");
+  let saved;
+  try { saved = await keepSource(bank, file, source, slot, "Reloading paper"); }
   finally { if (slot) publicationStage = ""; }
   stage("cleanup");
   try {

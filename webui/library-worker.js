@@ -278,13 +278,15 @@ const operations = {
       });
     } finally { reference.close(); }
   },
-  // A verified source document kept without extraction (v1: mark schemes),
-  // attached to its paper already in the library. One transaction; it refuses
-  // an original already in the library and a paper the library does not hold.
+  // A verified source document kept without extraction (mark schemes, and the
+  // other original of a paper whose cover two syllabi share), attached to its
+  // paper already in the library. One transaction; it refuses an original
+  // already in the library and a paper the library does not hold.
   async catalogueSource({ file, schema, source }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
     let summary = null, documentId, foreignKeyMs;
-    if (kind !== "mark_scheme") throw new Error("Only mark schemes can be kept as sources here.");
+    const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
+    if (kind !== "mark_scheme" && !shared) throw new Error("Only mark schemes can be kept as sources here.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");
     const { Database } = await openSqlite();
     const reference = new Database();
@@ -303,6 +305,15 @@ const operations = {
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
           [board, code, year, series, component, variant ?? ""]);
         if (papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
+        // Only the same paper: entered under exactly the codes this cover prints.
+        if (shared) {
+          const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id
+            JOIN syllabus s ON s.id=se.syllabus_id WHERE pe.paper_id=? AND s.awarding_body=? AND pe.exam_year=?
+            AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
+            [papers[0][0], board, year, series, component, variant ?? ""]).map(([code]) => code).sort();
+          if (JSON.stringify(codes) !== JSON.stringify([...metadata.syllabus].sort()))
+            throw new Error("The paper in the library is not entered under the syllabi this cover prints.");
+        }
         db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, 'application/pdf', ?)", [sha256, path, size]);
         const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
@@ -310,7 +321,8 @@ const operations = {
         documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
-        db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
+        for (const each of shared ? metadata.syllabus : [code])
+          db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, each, year, series, component, variant ?? ""]);
         db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.
