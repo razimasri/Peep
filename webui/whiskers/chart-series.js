@@ -38,7 +38,9 @@ function paintColour(path) {
   return rgb && "#" + rgb.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, "0")).join("");
 }
 
-// Page-point subpaths of a path: each a list of points, Béziers sampled.
+// Page-point subpaths of a path: each a list of points, Béziers sampled
+// evenly, each turning point in y (a crest's true height) taking the place of
+// the nearest inner sample.
 export function subpaths(path) {
   const out = [];
   let current = null;
@@ -49,8 +51,14 @@ export function subpaths(path) {
     else if (op === "C" && current) {
       const p0 = current.at(-1), [p1, p2, p3] = [values.slice(0, 2), values.slice(2, 4), values.slice(4, 6)].map(at);
       const steps = Math.max(2, Math.min(16, Math.ceil(distance(p0, p3) / 4)));
-      for (let k = 1; k <= steps; k++) {
-        const t = k / steps, s = 1 - t;
+      // dy/dt = 0: (a − 2b + c)t² + 2(b − a)t + a, from the control steps in y.
+      const [a, b, c] = [p1[1] - p0[1], p2[1] - p1[1], p3[1] - p2[1]], qa = a - 2 * b + c, qb = 2 * (b - a);
+      const roots = Math.abs(qa) > 1e-9 ? ((d) => d < 0 ? [] : [-1, 1].map((sign) => (-qb + sign * Math.sqrt(d)) / (2 * qa)))(qb * qb - 4 * qa * a)
+        : Math.abs(qb) > 1e-9 ? [-a / qb] : [];
+      const ts = [...Array(steps).keys()].map((k) => (k + 1) / steps);
+      for (const t of roots) if (t > 0 && t < 1) ts[Math.min(Math.max(Math.round(t * steps), 1), steps - 1) - 1] = t;
+      for (const t of ts) {
+        const s = 1 - t;
         current.push([0, 1].map((i) => s ** 3 * p0[i] + 3 * s * s * t * p1[i] + 3 * s * t * t * p2[i] + t ** 3 * p3[i]));
       }
     } else if (op === "Z" && current && current.length > 1) {
@@ -480,6 +488,17 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
         }
         if (end) points.reverse();
       }
+    // Tick marks drawn in the same path as a line (a wave and the marks at
+    // its zero crossings): short straight pieces standing across an axis
+    // from a point on it, as the tick paths dropped above, are not the line.
+    for (let i = parts.length - 1; parts.length > 1 && i >= 0; i--) {
+      const points = parts[i];
+      if (points.length === 2 && distance(...points) <= MARKER.max && axisLines.some(([a, b]) => {
+        const k = Math.abs(a[0] - b[0]) < 0.5 ? 0 : 1;
+        return Math.abs(points[0][1 - k] - points[1][1 - k]) <= 0.5 && points.some((p) => Math.abs(p[k] - a[k]) <= 1) &&
+          points.every((p) => Math.min(a[1 - k], b[1 - k]) <= p[1 - k] && p[1 - k] <= Math.max(a[1 - k], b[1 - k]));
+      })) parts.splice(i, 1);
+    }
     // Leader lines: one straight stroke from beside a label, or one that ends
     // where written_artwork anchored a label. A leader names a point or a
     // line, so its label is left for a person.
@@ -1017,13 +1036,17 @@ function numberLineMarks(chart, unread, { axis, sx, inside, raster, glyphs }) {
 // curve (sampled), a turn of over 25° that outweighs the turns beside it
 // twice (a curve sampled coarsely turns about as much at each sample), or
 // either end of a drawn straight segment (a step over 8 pt and over 2.5
-// times the median step: curves are sampled finer). Precision over recall: null
-// when the line turns back or runs upright, a piece bends both ways or is
-// under 2 pt, or there are more than five pieces.
+// times the median step: curves are sampled finer). A straight upright piece
+// (within 0.5 pt across) is a vertical jump, "rising vertically" or "falling
+// vertically" (a step line). A wave is said whole (sketchWave). Precision
+// over recall: null when the line turns back, a curved piece runs upright, a
+// piece bends both ways or is under 2 pt, or there are more than five pieces.
 export function sketchShape(fractions, [lx, ly], straight = false) {
   const points = fractions.map(([x, y]) => [x * lx, y * ly])
     .filter((p, i, list) => !i || distance(p, list[i - 1]) >= 0.05);
   if (points.length < 2 || points.some((p, i) => i && p[0] < points[i - 1][0] - 0.5)) return null;
+  const wave = !straight && sketchWave(points);
+  if (wave) return wave;
   // The signed turn at each inner point (+ to the left), and step lengths.
   const turns = points.map((p, i) => {
     if (!i || i === points.length - 1) return 0;
@@ -1065,12 +1088,13 @@ export function sketchShape(fractions, [lx, ly], straight = false) {
   const said = [];
   for (const { run, a, b, length, above, below, turn } of pieces) {
     const dx = b[0] - a[0], dy = b[1] - a[1], tolerance = Math.max(0.6, 0.015 * length);
-    if (length < 2 || dx <= 0.5) return null;
     const level = Math.abs(dy) <= Math.max(0.6, 0.03 * dx), straight = Math.max(above, below) <= tolerance;
+    if (length < 2 || (dx <= 0.5 && !(straight && run.every((p) => Math.abs(p[0] - a[0]) <= 0.5)))) return null;
     // Each point of a piece lies no further back than the last (within 0.3 pt).
     if (!level && run.some((p, i) => i && (dy > 0 ? p[1] < run[i - 1][1] - 0.3 : p[1] > run[i - 1][1] + 0.3))) return null;
     if (!straight && (level || Math.min(above, below) > 0.3)) return null;
-    const words = straight ? (level ? "constant" : (dy > 0 ? "increasing" : "decreasing") + ", constant gradient")
+    const words = dx <= 0.5 ? (dy > 0 ? "rising" : "falling") + " vertically"
+      : straight ? (level ? "constant" : (dy > 0 ? "increasing" : "decreasing") + ", constant gradient")
       : (dy > 0 ? "increasing" : "decreasing") + ", " + ((above > below) === (dy > 0) ? "decreasing" : "increasing") + " gradient";
     const last = said.at(-1);
     if (last?.words === words && (straight ? !last.curved && Math.abs(turn) <= 3 : last.curved && (turn > 0) === (below > above))) last.b = b;
@@ -1084,4 +1108,48 @@ export function sketchShape(fractions, [lx, ly], straight = false) {
     return words + start + (zero(b) ? ", to zero" : a[1] * b[1] < 0 && !zero(a) ? ", crossing zero" : "");
   });
   return words.length && words.length <= 5 ? words.join("; then ") : null;
+}
+
+// A wave (points in pt, x along the x axis, y up from it): three or more
+// humps (runs of points on one side of the x axis, more than 0.5 pt off it),
+// alternately above and below, each rising to one crest of over 2 pt and
+// falling back (within 0.3 pt), the curve starting and ending on the axis
+// (within 0.5 pt) and leaving it only between humps for at most 1 pt.
+// Said as "oscillating about zero", from the origin or from zero, which way
+// it goes first, the amplitude when every crest is the same height (within
+// 0.6 pt or 3 %) or each lower or higher than the last, and its cycles (two
+// humps each). Null otherwise.
+function sketchWave(points) {
+  const side = (p) => (Math.abs(p[1]) <= 0.5 ? 0 : Math.sign(p[1]));
+  if (side(points[0]) || side(points.at(-1))) return null;
+  // A hump that meets the axis and turns back to its own side is no wave.
+  const humps = [];
+  let met = false;
+  for (const p of points) {
+    const s = side(p), last = humps.at(-1);
+    if (!s) met = true;
+    else if (last?.sign !== s) humps.push({ sign: s, points: [p] }), met = false;
+    else if (met) return null;
+    else last.points.push(p);
+  }
+  if (humps.length < 3) return null;
+  const crests = [];
+  for (const { sign, points: run } of humps) {
+    const heights = run.map((p) => sign * p[1]), top = heights.indexOf(Math.max(...heights));
+    if (heights[top] <= 2 || heights.some((h, i) => i && (i <= top ? h < heights[i - 1] - 0.3 : h > heights[i - 1] + 0.3))) return null;
+    crests.push(heights[top]);
+  }
+  // Between humps the curve meets the axis once: the points on it span at most 1 pt.
+  let on = [];
+  for (const p of points.slice(1, -1)) {
+    if (side(p)) on = [];
+    else if (on.push(p) && on.at(-1)[0] - on[0][0] > 1) return null;
+  }
+  const near = (p, q) => Math.abs(p - q) <= Math.max(0.6, 0.03 * Math.max(p, q));
+  const amplitude = crests.every((c) => near(c, crests[0])) ? "constant amplitude"
+    : crests.every((c, i) => !i || (c < crests[i - 1] && !near(c, crests[i - 1]))) ? "decreasing amplitude"
+      : crests.every((c, i) => !i || (c > crests[i - 1] && !near(c, crests[i - 1]))) ? "increasing amplitude" : null;
+  return ["oscillating about zero", Math.hypot(...points[0]) <= 2 ? "from the origin" : "from zero",
+    humps[0].sign > 0 ? "rising first" : "falling first", ...(amplitude ? [amplitude] : []),
+    humps.length / 2 + " cycles"].join(", ");
 }
