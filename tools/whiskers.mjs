@@ -133,8 +133,10 @@ export function openFlags(bankPath) {
 // question's active revision, by kind, as Native draws it (native/chart.js,
 // native/flow-graph.js, tables rebuilt from their cells; a figure with no
 // native object is "not read"), and its question's proof: flagged (open
-// question_flag), checked on the active revision or an older one
-// (question_check), or unchecked. One entry per question with a figure.
+// question_flag), checked on the active revision (question_check), changed
+// since checked (the check stands on a kept earlier revision, named in
+// checked_revision, that the active one differs from), checked on an older
+// revision no longer kept, or unchecked. One entry per question with a figure.
 export async function proofCoverage(bankPath) {
   const [{ readQuestion }, { chartObject, drawableChart, readSomething }, { flowGraphObject }] = await Promise.all([
     import("../webui/browse-questions.js"), import("../webui/native/chart.js"), import("../webui/native/flow-graph.js")]);
@@ -161,6 +163,7 @@ export async function proofCoverage(bankPath) {
     if (hasTable(db, "question_check"))
       for (const { question_id, revision_id } of records(db.exec("SELECT question_id, revision_id FROM question_check WHERE withdrawn_at IS NULL")[0]))
         checks.set(question_id, [...(checks.get(question_id) ?? []), revision_id]);
+    const revisions = new Set(!checks.size ? [] : records(db.exec("SELECT id FROM question_revision WHERE id IN (SELECT revision_id FROM question_check WHERE withdrawn_at IS NULL)")[0]).map(({ id }) => id));
     if (hasTable(db, "question_flag"))
       for (const { question_id } of records(db.exec("SELECT DISTINCT question_id FROM question_flag WHERE resolved_at IS NULL")[0])) flagged.add(question_id);
     const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, q.printed_label AS question,
@@ -169,9 +172,10 @@ export async function proofCoverage(bankPath) {
         WHERE b.kind IN ('figure', 'graph', 'table') OR b.asset_file_id IS NOT NULL) ORDER BY q.id`)[0]);
     return questions.map((entry) => {
       const found = figures(readQuestion(db, entry.revision).parts), checked = checks.get(entry.question_id) ?? [];
+      const kept = checked.find((revision) => revision !== entry.revision && revisions.has(revision));
       const proof = flagged.has(entry.question_id) ? "flagged" : checked.includes(entry.revision) ? "checked"
-        : checked.length ? "checked_older" : "unchecked";
-      return { ...entry, proof, figures: found };
+        : kept != null ? "changed_since_checked" : checked.length ? "checked_older" : "unchecked";
+      return { ...entry, proof, ...(proof === "changed_since_checked" && { checked_revision: kept }), figures: found };
     }).filter((entry) => entry.figures.length);
   });
 }
@@ -179,7 +183,7 @@ export async function proofCoverage(bankPath) {
 // them, then the questions containing each kind by proof (a question with two
 // kinds counts in both rows; the total counts it once).
 function coverageTable(questions) {
-  const DRAWN = ["fully_read", "partial", "not_drawn"], PROOF = ["checked", "checked_older", "flagged", "unchecked"];
+  const DRAWN = ["fully_read", "partial", "not_drawn"], PROOF = ["checked", "changed_since_checked", "checked_older", "flagged", "unchecked"];
   const rows = new Map(), total = { figures: 0, questions: new Set() };
   const row = (kind) => rows.get(kind) ?? rows.set(kind, { figures: 0, questions: new Set(),
     ...Object.fromEntries([...DRAWN, ...PROOF].map((key) => [key, 0])) }).get(kind);
@@ -193,7 +197,7 @@ function coverageTable(questions) {
       if (!counts.questions.has(entry.question_id)) counts.questions.add(entry.question_id), counts[entry.proof]++;
     }
   }
-  const header = ["kind", "figures", "fully read", "partial", "not drawn", "questions", "checked", "older check", "flagged", "unchecked"];
+  const header = ["kind", "figures", "fully read", "partial", "not drawn", "questions", "checked", "changed", "older check", "flagged", "unchecked"];
   const kinds = [...rows.keys()].filter((kind) => kind !== " total")
     .sort((a, b) => (a === "not read") - (b === "not read") || rows.get(b).figures - rows.get(a).figures);
   const lines = [header, ...[...kinds, " total"].map((kind) => {

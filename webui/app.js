@@ -1343,9 +1343,14 @@ let checkState;
 function showChecks(checks, revision) {
   const control = $("question-check"), meta = $("question-meta");
   const current = checks.find(check => check.revision === revision);
+  // A check on another revision still in the library: that reading was kept
+  // because this one differs from it. One whose revision is gone predates that.
+  const changed = !current && checks.find(check => check.kept);
   checkState = { revision, current: Boolean(current) };
-  control.textContent = current ? "Checked right · undo" : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
+  control.textContent = current ? "Checked right · undo" : changed ? "Changed since checked · check again"
+    : checks.length ? "Checked on an older reading · check again" : "Looks right in Native ✓";
   control.title = current ? `Checked ${current.created} on this reading. Undo withdraws the check.`
+    : changed ? `Checked ${changed.created} on an earlier reading, which this one differs from. Compare Native with Paper again to check this one.`
     : checks.length ? `Checked ${checks[0].created} on an older reading. Compare Native with Paper again to check this one.`
     : "Record that this question's graphs, tables and figures look right in Native beside Paper";
   meta.querySelector(".question-checked")?.remove();

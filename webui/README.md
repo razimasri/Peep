@@ -211,11 +211,13 @@ Its positive counterpart, **Looks right in Native ✓** (writable libraries, que
 the Paper | Native switch), records at once in `question_check` that the question's graphs,
 tables and figures look right in Native beside Paper, against the revision shown. A checked
 question says **Checked** after its details and the item reads **Checked right · undo**,
-which withdraws the check; a check on an older revision reads **Checked on an older
-reading · check again**. These checks build a proof bank of fully read figures:
+which withdraws the check. The checked revision is kept as an anchor: a re-extraction that
+shows the same moves the check to the new revision, and one that differs leaves it on the
+kept revision, where the item reads **Changed since checked · check again** (**Checked on an
+older reading · check again** when that revision is no longer kept). These checks build a proof bank of fully read figures:
 `node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]` counts each figure
 kind as Native draws it (fully read, partial, not drawn) and its questions as checked on
-the active revision, checked on an older one, flagged or unchecked. **Re-extract this paper** says so when the paper's latest run is
+the active revision, changed since checked, checked on an older one no longer kept, flagged or unchecked. **Re-extract this paper** says so when the paper's latest run is
 already current; otherwise it queues the paper as an explicit request in Activity
 (below), under maintenance's holds. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
