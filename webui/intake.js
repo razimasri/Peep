@@ -733,6 +733,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       fileActions: (file) => {
         const item = reviewed.get(file.path) ?? problems.get(file.path)?.document ?? file.entry;
         const actions = [{ label: "Open PDF", run: () => openPdf(async () => item.file ?? file.entry.file) }];
+        const paper = inventory?.rows.get(file.path)?.classification?.paper ?? item.classification?.paper;
+        if (paper && ["imported", "library"].includes(file.state))
+          actions.unshift({ label: "Browse questions", run() { openActivity(false); showPaper(paperKey(paper)); } });
         if (file.state === "attention") actions.unshift(retryAction(item, item.conflict ? "Import this copy" : "Try again"));
         return actions.map(({ label, disabled, run }) => {
           const control = button(label, () => Promise.resolve(run()).catch((error) => { control.title = error.message; }));
