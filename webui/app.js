@@ -222,7 +222,7 @@ function focusedPartId() {
 const debuggerBox = $("debugger-box");
 const debuggerTitle = $("debugger-title");
 const debuggerBody = debuggerBox.querySelector(".debugger-body");
-let debugSession = null, debugOpening = false, debugEnding = Promise.resolve();
+let debugSession = null, debugOpening = false, debugSaving = false, debugEnding = Promise.resolve();
 
 function showDebugger() {
   trayRemove("debugger");
@@ -258,12 +258,13 @@ function endDebugger() {
   debuggerIdle();
   debuggerBox.close();
   trayRemove("debugger");
+  debugSaving = true;
   debugEnding = Promise.resolve().then(() => session.inspection?.close() ?? false).then(stored => {
     if (stored) notify("Debugger corrections saved to the library.");
     // Saved corrections add a Human version: show its toggle if that question is still shown.
     if ((stored || session.correctionsSaved) && session.bank === saved && session.question
       && questionDetail?.question.key === session.question.key) void preview(questionDetail.question);
-  }, error => notify("Could not save debugger corrections: " + error.message));
+  }, error => notify("Could not save debugger corrections: " + error.message)).finally(() => { debugSaving = false; });
   return debugEnding;
 }
 
@@ -275,12 +276,25 @@ async function openDebugger(key, title, control, load) {
   debugOpening = true;
   control.disabled = true;
   const bank = saved;
+  const ending = endDebugger();
+  // The previous session's corrections may take a while to save: show the
+  // popup now rather than after they are stored.
+  if (debugSaving) {
+    debuggerTitle.textContent = title;
+    debuggerBody.replaceChildren(element("p", "Saving the previous debugger corrections…", "muted"));
+    showDebugger();
+  }
   try {
-    await endDebugger();
+    await ending;
   } finally {
     debugOpening = false;
   }
-  if (bank !== saved) { control.disabled = false; return; }
+  if (bank !== saved) {
+    control.disabled = false;
+    debuggerIdle();
+    debuggerBox.close();
+    return;
+  }
   // A later click may supersede this session while it loads: the load then
   // stops at its next live() check and never writes into the box.
   const session = { key, bank, live: true, urls: [], inspection: null, developerSwitch: null, question: null, correctionsSaved: false };
