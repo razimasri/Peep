@@ -22,7 +22,7 @@ export const components = Object.freeze({
   // Notes | Total table, one entry per row.
   ib_markscheme_layout: { version: 4, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 4, dependencies: ["page_text"] },
+  ib_maths_markscheme_layout: { version: 5, dependencies: ["page_text"] },
   // Computer science and ESS markschemes: the same reader, marks printed per part.
   ib_text_markscheme_layout: { version: 1, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,

@@ -482,3 +482,9 @@ total leaves: AA HL P2 N22 7(a) has no "[3 marks]", so it was folded into 7(b)'s
 That scheme now reads 110 marks with no issues, and the Maths baselines and the other sampled
 Maths, CS and ESS schemes are unchanged. AI HL P1 M21 question 16 stays flagged: the scheme
 itself prints [3] and [2] against "Total [6 marks]".
+
+**Fix: joined sub-parts and a lone (a)** (`ib_maths_markscheme_layout` 4 → 5). Sub-parts
+answered together, "(a) (i)&(ii)" or "(i) and (ii)", each get an entry and share the printed
+total (AI HL P1 M24 15(a): 45 entries, matching the paper). A question whose only part is "(a)"
+is the question itself (AA HL P1 M21 TZ2 2, where the paper has no parts). Maths baselines and
+the other sampled Maths, CS and ESS schemes are unchanged.
