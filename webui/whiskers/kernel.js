@@ -3,7 +3,7 @@ import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
-import { mcqChart } from "./mcq-chart.js";
+import { mcqChart, mcqFlow } from "./mcq-chart.js";
 import { placeArtwork } from "./written-artwork.js";
 import {
   columnArithmetic,
@@ -418,6 +418,11 @@ export async function reconstructDocument(
             if (["graph", "figure"].includes(block.kind)) {
               const chart = mcqChart(block, number, blocks, text, result.lines, drawings.paths, page.evidence.images);
               if (chart) block.chart = chart;
+              // Flowcharts, food webs and cycles (flow_graph) in figures that are not charts.
+              else if (block.kind === "figure") {
+                const flow = mcqFlow(block, number, blocks, text, drawings.paths, page.evidence.images);
+                if (flow) block.flow = flow;
+              }
             }
           layouts.push({
             blocks,

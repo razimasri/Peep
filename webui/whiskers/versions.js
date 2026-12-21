@@ -41,7 +41,10 @@ export const components = Object.freeze({
   // thousands separators, dashed construction lines, pieces in either order).
   // v4: printed scales without arrowheads (rulers, meters: `scale: true`
   // number lines), each label confirmed by a tick at one shared offset.
-  mcq_chart: { version: 4, dependencies: ["mcq_layout"] },
+  // v5: flow graphs (flowcharts, food chains and webs, cycles) of MCQ figures
+  // that are not charts, read by flow-graph.js, so changes there bump mcq_chart
+  // too; partial when ink reaches into the figure from outside it.
+  mcq_chart: { version: 5, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   scheme_layout: { version: 2, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
@@ -55,6 +58,7 @@ export const components = Object.freeze({
   // line join listed in either order; a round mark at an axis end is no arrowhead.
   chart_series: { version: 5, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
+  // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 3, dependencies: ["written_artwork"] },
   written_artwork: {
     version: 10,

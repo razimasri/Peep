@@ -1324,7 +1324,7 @@ this list says what is done and what comes next.
    Graphs left: empty answer boxes as nodes (0625_w18_qp_33 Q4(a)), drawing
    answer spaces inside nodes in Native, curved state-change
    arrows (none found in local written papers), food-web `meaning` and
-   `organism` shapes, MCQ flowcharts (mcq pipeline), AI and human graphs, and
+   `organism` shapes, MCQ flowcharts (done 2026-12-21, `mcq_chart` 5), AI and human graphs, and
    a browser check.
    Done (2026-12-20): `flow_graph` 2 links text that the figure left unowned
    to the node whose box outline alone holds it (D7; role `node_text`, an
@@ -1439,6 +1439,39 @@ this list says what is done and what comes next.
    renderer centres the labels under their ticks). Left: thermometers and
    other scales whose labels are joined or whose edge is a rounded tube,
    vertical scales (measuring cylinders), arcs (meters).
+   Done (2026-12-21): **MCQ flowcharts** (`mcq_chart` 5). A multiple-choice
+   figure that is not a chart is read by the written papers' `flowGraph`
+   (`flow-graph.js`) through `mcqFlow` in `mcq-chart.js`, from the figure's
+   owned labels, the question's other text blocks (D7 box text) and the
+   strokes inside its box; an MCQ passes no answer spaces. Changes to
+   `flow-graph.js` now bump `mcq_chart` as well as `flow_graph`. Two MCQ
+   rules on top: ink reaching into the figure from outside it (a stroke drawn
+   across several figures) leaves the graph partial (`outside_ink`), and no
+   graph is stored when a linked label holds an arrow among words (a drawn
+   arrow read as a glyph and set in one block with a name, "→ green
+   anaconda", 0654_s24_qp_23 Q12: withheld, its labelled figure unchanged).
+   Read, checked by eye against page renders with the stored nodes, wires
+   and arrowheads overlaid: food webs 0654_m24_qp_12 Q12 (9/9 edges) and
+   0654_s23_qp_23 Q12 (12/12), carbon cycles 0654_s24_qp_23 Q13 (10/10, edge
+   labels A–D) and 0654_w24_qp_11 Q13 (8/8, "X"), the chemistry flowchart
+   0654_m22_qp_22 Q27 (6/6) and the four option flowcharts of 0654_s22_qp_21
+   Q13 (5 edges each), all complete; 0654_s23_qp_23 Q5, a diagram the MCQ
+   layout splits into two figures, gives two partial fragments of one edge
+   each (both edges true; the arrow between the fragments and the one-letter
+   node "Y" are unresolved). Food chains printed as text ("plant → insect →
+   …") stay text. Checked with `tools/whiskers.mjs extract` on 16 MCQ papers
+   against main: changes only in native objects (the new `flow_graph`
+   objects take over the figures' labels from `labelled_figure`); the other
+   10 (0654 s20/11, s24/11, w24/23, s25/11, s25/21, s25/23; 0625 w25/12,
+   s24/22, s22/23, s24/23) identical apart from the `mcq_chart` version.
+   Not checked in the app. Left: the decision shape follows the written rule,
+   so the diamonds round "fermentation" and "process Y" (0654_m22_qp_22 Q27,
+   processes, not questions) are stored as `decision`; MCQ layout splitting
+   one diagram into several figures; labels joined with a glyph arrow.
+   **MCQ number lines** need no new code: a number line with arrowheads in an
+   MCQ figure goes through the same `readNumberLine` (via `chartOfBlock`) and
+   `chartSeries` as on written papers, but a narrow text search of 0625 and
+   0654 MCQ papers found none with arrowheads, so the route is unexercised.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
@@ -1616,7 +1649,7 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
 | Axis scales joined into one label string; axis captions as labels | `mcq-labels.js`, written artwork | `chart.axes` (min, max, step, quantity, unit) + links |
 | Keys and legends as text blocks owned by a table or figure | MCQ layout ("key ✓ = yes ✗ = no") | legend map in `table` or `chart` |
 | MCQ choice rows matched to table rows by string comparison | `choiceInTable` | choice-to-row link in `table` |
-| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` — written, done (v1, 2026-12-20); MCQ flowcharts left |
+| Flowchart labels fitted into shapes; arrows only in the picture | written artwork, typography (0478 cases) | `flow_graph` — written, done (v1, 2026-12-20); MCQ, done (`mcq_chart` 5, 2026-12-21) |
 | Quantities as maths layout (`1331\,\mathrm{cm}^{3}`) | `inline-math.js` | `\pu{1331 cm^3}` |
 | Circuits, molecules, ray and force diagrams, geometry, graphs with data | captured SVG only | the formats of §5 |
 | Diagram choices ("which diagram shows…") as pictures | MCQ choices | native object per choice + computed `distractor` intent |
