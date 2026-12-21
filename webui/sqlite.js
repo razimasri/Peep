@@ -260,8 +260,23 @@ async function load(wasm) {
 
 // A File read on demand. Workers only: pages cannot read files synchronously.
 export function fileSource(file) {
-  const reader = new FileReaderSync();
   const nativeCommit = file.name === "bank.sqlite" && new URLSearchParams(globalThis.location?.search).has("nativeCommit");
+  // A Hosted library database (server-files.js RemoteFile, cloned as plain data):
+  // read only the requested range of the version it was taken from.
+  const remote = file.peepRemote;
+  if (remote) return { size: file.size, nativeCommit, read: (offset, length) => {
+    const start = remote.start + offset, end = Math.min(remote.end, start + length);
+    if (end <= start) return new Uint8Array();
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", "/api/file?path=" + encodeURIComponent(remote.path), false);
+    xhr.responseType = "arraybuffer";
+    for (const [name, value] of Object.entries({ "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
+      "X-Peep-Version": remote.version, "X-Peep-Range": `${start}-${end}` })) xhr.setRequestHeader(name, value);
+    xhr.send();
+    if (xhr.status !== 200) throw new DOMException("The library changed while it was being read. Reopen it.", "NotReadableError");
+    return new Uint8Array(xhr.response);
+  } };
+  const reader = new FileReaderSync();
   return { size: file.size, nativeCommit,
     read: (offset, length) => new Uint8Array(reader.readAsArrayBuffer(file.slice(offset, offset + length))) };
 }
