@@ -494,6 +494,22 @@ CREATE TABLE question_flag (
 ) STRICT;
 CREATE INDEX question_flag_question ON question_flag(question_id, resolved_at);
 
+-- A person's check, from the question preview, that a question looks right in
+-- Native beside Paper: its graphs, tables and figures were read correctly. The
+-- positive counterpart of question_flag, for a proof bank of fully read
+-- figures: node tools/whiskers.mjs coverage BANK. revision_id is the revision
+-- shown (no reference: old revisions are pruned); a check on an older revision
+-- than the active one says the question needs checking again. A check stands
+-- until withdrawn_at is set.
+CREATE TABLE question_check (
+    id INTEGER PRIMARY KEY,
+    question_id INTEGER NOT NULL REFERENCES question(id),
+    revision_id INTEGER,
+    created_at TEXT NOT NULL,
+    withdrawn_at TEXT
+) STRICT;
+CREATE INDEX question_check_question ON question_check(question_id, withdrawn_at);
+
 -- Native formats (schema/native-formats.md §6.2). A typed reading of a block,
 -- or of characters in its text when char_start is set. value is the canonical
 -- form of format, validated in JS (webui/native/formats.js), not here. LaTeX,

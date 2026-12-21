@@ -234,6 +234,18 @@ export async function publishQuestionFlag(bank, flag) {
   });
 }
 
+// A person's check that a question looks right in Native, or its withdrawal.
+export async function publishQuestionCheck(bank, check) {
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  const schema = await response.text();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareQuestionCheck(baseline, schema, check);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // What is saved from a scheme capture (whiskers/mark-scheme.js readScheme):
 // one entry per printed marking group with its points, plus a compact
 // structure. Page evidence and regions stay in the original PDF.

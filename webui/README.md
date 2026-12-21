@@ -171,7 +171,16 @@ shown. The Paper | Native switch, shown for a question with a table or figure, s
 `question_flag` table, that the question looks wrong (mostly a Native graph, table or
 figure that is wrong or missing), with an optional note and the Paper | Native view
 shown. A flagged question says **Flagged** after its details and offers **Clear flag**;
-a developer lists open flags with `node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite`. **Re-extract this paper** says so when the paper's latest run is
+a developer lists open flags with `node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite`.
+Its positive counterpart, **Looks right in Native ✓** (writable libraries, questions with
+the Paper | Native switch), records at once in `question_check` that the question's graphs,
+tables and figures look right in Native beside Paper, against the revision shown. A checked
+question says **Checked** after its details and the item reads **Checked right · undo**,
+which withdraws the check; a check on an older revision reads **Checked on an older
+reading · check again**. These checks build a proof bank of fully read figures:
+`node tools/whiskers.mjs coverage LIBRARY/database/bank.sqlite [--json]` counts each figure
+kind as Native draws it (fully read, partial, not drawn) and its questions as checked on
+the active revision, checked on an older one, flagged or unchecked. **Re-extract this paper** says so when the paper's latest run is
 already current; otherwise it queues the paper as an explicit request in Activity
 (below), under maintenance's holds. **Copy for LLM** copies the shown reading as structured data:
 - printed text;
