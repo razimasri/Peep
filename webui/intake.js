@@ -3,7 +3,7 @@ import { hostedViewer, request } from "./server-files.js";
 import { openIntake, SchemeQueue } from "./intake-queue.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
-import { publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
+import { databaseWriting, publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
@@ -1392,7 +1392,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const report = async () => {
       try {
         const ready = Boolean(getBank()?.handle);
-        const state = { ...activity.snapshot(), busy:Boolean(working || checking || streaming || maintenanceActive()),
+        const workers = {
+          total: globalThis.PEEP_WORKER.workers ?? width + checkAhead,
+          checking: checkClients.filter(client => client.pending.size).length,
+          extracting: extractors.filter(client => client.pending.size).length,
+          writing: databaseWriting
+        };
+        const state = { ...activity.snapshot(), workers, busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };

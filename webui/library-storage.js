@@ -151,7 +151,14 @@ async function checkUnchanged(dbHandle, baseline) {
 // Save prepared pages. Call under the library lock. baseline: the File they
 // were prepared from. The browser stages a copy, so a failure before close
 // leaves the previous library; afterwards the saved file decides the outcome.
-export async function commitLibrary({ dbHandle, dbDirectory }, baseline, changes, { before, after } = {}) {
+export let databaseWriting = false;
+export async function commitLibrary(bank, baseline, changes, options) {
+  databaseWriting = true;
+  try { return await writeLibrary(bank, baseline, changes, options); }
+  finally { databaseWriting = false; }
+}
+
+async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { before, after } = {}) {
   for (let attempt = 0; ; attempt++) {
     const writer = await dbHandle.createWritable({ mode: "exclusive", keepExistingData: true });
     try {
