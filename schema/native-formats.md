@@ -166,10 +166,11 @@ AI or a person can often produce a hard format earlier.
 | 10 | Probability trees, Venn diagrams | high (maths remixing) | medium | AI |
 | 11 | Molecular structures (SMILES) and reactions | high (chemistry) | hard from vectors | AI or human |
 | 12 | Force diagrams, ray diagrams | medium | hard | AI or human |
-| 13 | Geometry constructions, pedigrees, dot-and-cross | medium | hard | AI or human; keep picture |
+| 13 | Geometry constructions, pedigrees | medium | hard | AI or human; keep picture |
 | 14 | Sheet music: staves, notes, rhythms, keys, chord symbols | high for music papers (transposition, rhythm and harmony remixing, playback) | hard from vectors; music-font glyphs (SMuFL code points) help where the fonts are embedded | AI or human; keep picture |
 | 15 | Recognised standard diagrams (heart, digestive system, cells, eye, flower, apparatus) with house versions | very high (remixing and sharing without the publisher's drawings; a browsable catalogue) | medium: label vocabulary, question wording and figure shape identify most | Peep from labels, AI or human otherwise |
 | 16 | Native structure for common question task forms (matching, labelling a diagram, gap filling, ordering, sorting, choosing in place, completing a structure) | medium (the task stays the same when the content is remixed) | low to medium: the layouts are regular, the response model is what needs designing | Peep; low priority (owner, 2026-12-21) |
+| 17 | Dot-and-cross (Lewis) and electron-shell diagrams (`electron_diagram`, §5.2) | high for chemistry multiple choice (the wrong options are wrong electron counts, so a remixer can change the species or the error) | medium for the Lewis style (symbols are text, electrons are small repeated marks); hard for shells | Peep for the Lewis style once its marks are kept as one drawing; AI or human for shells. Priority not set (owner asked, 2026-12-21) |
 
 ### 5.2 Formats in detail
 
@@ -228,6 +229,38 @@ Rule: if any species is drawn as a structure, use reaction SMILES. If every
 species is a formula, use `\ce{}`. Conditions printed over the arrow (temperature,
 catalyst) are linked text blocks, because they are prose or quantities.
 **Validator:** atom balance.
+
+**Dot-and-cross and electron-shell diagrams: own description.** *Wanted; priority
+not set (owner asked, 2026-12-21).* No existing format fits. SMILES, Molfile and
+CML describe the molecule, not the drawing: they cannot say which electrons are
+dots and which are crosses, and the wrong options of a multiple-choice question
+(0654_y17_qp_2 Q14: four drawings of "O C O", one of them right) are not
+molecules at all. chemfig's `\charge` and the `lewis` package place electron
+marks around a symbol, but they are LaTeX that MathJax cannot render, and mhchem
+has no electron marks. So the stored form is Peep's own, written as printed.
+Format `electron_diagram`:
+```json
+{"v":1,"style":"lewis|shells",
+ "atoms":[{"key":"atom:1","symbol":"O","lone":[{"mark":"cross","count":2,"side":"left"},{"mark":"cross","count":2,"side":"top"}]},
+          {"key":"atom:2","symbol":"C","lone":[]}],
+ "bonds":[{"key":"bond:1","between":["atom:1","atom:2"],"shared":[{"mark":"cross","count":2},{"mark":"dot","count":2}]}],
+ "layout":{…}}
+```
+`mark` is the printed mark (`dot`, `cross`, `circle`, `triangle`), so the diagram
+keeps which atom each electron is drawn as coming from. Style `shells` adds
+`shells` to an atom (the electron count of each drawn shell; inner shells only
+when drawn), and an ion adds `charge` and `brackets`. A blank or part-drawn
+diagram that the student completes is the same object with a `response` link.
+Counts are stored as drawn and never corrected. The layout hint holds the symbol
+and mark positions read from the page. **Validator:** derives each atom's
+outer-shell total and the bond orders; when they describe a real species it also
+derives the `\ce{}` formula and SMILES for search (a link to `molecule`). A broken
+octet is a fact about that option, not an extraction fault. **Rendering:** own
+SVG, since no library draws dot-and-cross; chemfig is only a print export.
+**Producer:** Whiskers can read the Lewis style, where symbols are text and
+electrons are small repeated marks beside or between them, once those marks are
+kept as one drawing; shells are AI or human first. Until then the picture stays,
+whole, with its symbols.
 
 **Graphs and charts: chart description.** *Wanted; native graphs are the goal*
 (§8.3). Format `chart`, version 1:
@@ -664,8 +697,8 @@ Format `diagram_ref`: `{"v":1,"diagram":"heart","view":"section","variant":
   generations.
 - **Micrographs, photographs and maps:** stay raster. A scale bar is a link with
   role `scale` and a quantity, so magnification questions work.
-- **Dot-and-cross and shell diagrams:** keep the picture; record the species in
-  `\ce{}` and the electron arrangement as text. Low priority.
+- **Dot-and-cross and shell diagrams:** format `electron_diagram`, described
+  after reaction schemes above.
 - **Code and pseudocode:** a later `code` format (language, whitespace kept).
   Monospace typography runs cover it for now.
 
@@ -873,6 +906,7 @@ of interpretation heads. **Decided (D2):**
 | Tables, responses, arithmetic | native HTML (`nativeTable`) and MathJax arrays | n/a | arrays generated from `column_arithmetic` |
 | Molecules, reactions | RDKit.js MinimalLib, lazy-loaded | BSD-3-Clause | alternatives: OpenChemLib JS (BSD-3), SmilesDrawer (MIT, display only) |
 | Molecule drawing in the debugger (later) | Ketcher | Apache-2.0 | large; only if humans draw structures |
+| Dot-and-cross and shell diagrams | own SVG from `electron_diagram` + layout | n/a | no library draws them; chemfig `\charge` for print export only |
 | Charts, number lines | own SVG from `chart` + layout | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily |
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
@@ -1560,7 +1594,8 @@ this list says what is done and what comes next.
    native chart renderer in paper house style; number lines; flowcharts and food
    webs; logic circuits; electrical netlists, inline symbols and the own SVG
    symbol set; probability trees and Venn diagrams; molecules and reactions with
-   RDKit.js; ray, force and geometry diagrams; sheet music (§5.1 rank 14).
+   RDKit.js; dot-and-cross diagrams with their own SVG (§5.1 rank 17); ray, force
+   and geometry diagrams; sheet music (§5.1 rank 14).
 6. **Style-training export** (§10.1), once a few formats have complete objects
    and checked renderers.
 7. **Recognised diagrams and house versions (D8).** Label-vocabulary recognition
