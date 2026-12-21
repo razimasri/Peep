@@ -292,7 +292,13 @@ object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
 carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
-tick (`tick:x:0`). An axis may instead be named only by a letter past its
+tick (`tick:x:0`). One axis may instead print a scale (`written_chart` 12):
+three or more numbers beside it, fitted to a progression and confirmed by its
+tick marks as on any chart, when the other axis prints at most its origin "0"
+and no run of numbers set as one label. That axis keeps `scale`, `min`, `max`,
+`major` and its ticks; the chart stays a sketch, so series points are still
+axis fractions, and Native draws that axis's tick marks with its labels and its
+title below them. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis

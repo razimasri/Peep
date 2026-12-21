@@ -483,7 +483,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   drawSeries(svg, value, layout, px, py);
 
   // Axes, then ticks and printed tick labels (category names on a bar chart;
-  // a sketch's origin "0" without a tick mark).
+  // a sketch's origin "0" without a tick mark, a sketch axis's printed scale with them).
   const strokes = printedWidth(widths.axis);
   for (const line of [xLine, yLine]) svgElement("line", { class: "axis", ...strokes, x1: line[0][0], y1: line[0][1], x2: line[1][0], y2: line[1][1] }, svg);
   // Arrowheads where printed: min is the left or bottom end, max the right or top.
@@ -497,13 +497,13 @@ export function renderChart(object, { picture, region, overlay = false, titles =
   (xAxis.ticks ?? []).forEach((tick, i) => {
     const x = xTicks[i];
     if (!Number.isFinite(x)) return;
-    if (!sketch) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
+    if (!sketch || xAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: x, y1: xBase, x2: x, y2: xBase + TICK }, svg);
     label(tick.label, { class: "tick-label", x, y: xBase + TICK + FONT, "text-anchor": "middle" });
   });
   (yAxis.ticks ?? []).forEach((tick, i) => {
     const y = yTicks[i];
     if (!Number.isFinite(y)) return;
-    if (!sketch) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
+    if (!sketch || yAxis.scale) svgElement("line", { class: "tick", ...strokes, x1: yBase, y1: y, x2: yBase - TICK, y2: y }, svg);
     label(tick.label, { class: "tick-label", x: yBase - TICK - 2, y: y + FONT * 0.35, "text-anchor": "end" });
   });
   (xAxis.categories ?? []).forEach((category, i) => {
@@ -557,8 +557,9 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     holder.append(text);
   };
   // A sketch's x title ends under the arrow, just below the axis, which may
-  // cross at mid-height, clear of lines below it.
-  if (sketch) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
+  // cross at mid-height, clear of lines below it; a sketch x axis with a
+  // printed scale has its title below its tick labels, as on any chart.
+  if (sketch && !xAxis.scale) caption(xAxis, { x: xr - (x1 - x0), y: xBase + TICK + 3, width: x1 - x0, height: FONT + 6 }, null, "right");
   else caption(xAxis, { x: x0, y: xTitleY, width: x1 - x0, height: FONT + 6 });
   if (yTitle && !("cx" in yTitle))
     caption(yAxis, { x: yTitle.x, y: yTitle.y, width: yTitle.width, height: yTitle.height }, null, yTitle.align, yTitle.wrap);

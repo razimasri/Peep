@@ -1943,6 +1943,58 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   the printed curve's box 177.6–502.7, 359.0; peak between the third and fourth
   centres); stored rows; horizontal bar charts with a line; a second value axis.
 
+### Sketch graph with a scale on one axis unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ chart axes (`readChart` in
+  `chart-axes.js` through `mcq_chart`); Native chart rendering
+- **Source:** Cambridge 0654_m25_qp_12 Q6 (p3), reported with no description
+- **Symptom:** the four option graphs (x "temperature / °C" with 0, 30, 60
+  over seven tick marks; y "enzyme activity" with an arrowhead and no numbers)
+  stayed pictures (`labelled_figure`), their tick labels and titles loose labels.
+- **Expected:** a sketch per option: x scaled 0–60 in \pu{°C}, y titled only.
+- **Cause:** neither path took one scaled and one unscaled axis. The scaled
+  path read the number-free y as categories and `categories()` found none; the
+  sketch path allows at most an origin "0" on each axis.
+- **General rule:** on a sketch, one axis may print a scale (three or more
+  numbers beside it, fitted and confirmed by tick marks as on any chart) when
+  the other prints at most its origin "0" and no run of numbers set as one
+  label; that axis keeps scale, min, max, major and ticks, and the series stay
+  axis fractions. Native draws that axis's tick marks and puts the x title
+  below its tick labels (other sketches and charts unchanged).
+- **Result:** Q6 A–D are sketches, `partial`: the skewed humps are inflected,
+  so `sketchShape` gives no shape and they stay `unread_marks` (unchanged
+  policy). Also 0654_m23_qp_12 and 0654_m23_qp_22 Q4 (y mass of starch 0–10 g,
+  x "time") and 0654_m24_qp_12 Q4 (x pH 0–12, y "enzyme activity"), all
+  `partial`; axes checked against page renders.
+- **Must not change:** charts read on the scaled path (tried first); two
+  numbers on an axis (still refused); 0625_s24_qp_22 Q13 (x printed as one run
+  "0 1 2 … 10": refused by the run guard, unchanged); written charts (only
+  `mcq-chart.js` asks for sketches).
+- **Scope checked:** `one syllabus` for changes (0654), with CLI `extract`
+  before/after against main a4c0ddb on 68 papers: 48 MCQ (0654 m23 12/22, m24
+  12, m25 12/22, s22 21, every 0654 and 0653 paper 11/12/13 from s23 to w25,
+  0653 m23–m25 12, 0625 s24 22/23, 8780 w11 1) and 20 of the chart set (0625
+  s22 43, s25 42, w19 41, m25 22, s22 23; 0654 s23 41/42/43, m24 42, w23 42;
+  0580 m22 22, w23 31/32, w25 11, s25 33/43, w24 42, s23 41, m24 42, s21 43).
+  Only the four questions above changed. An earlier trial also left IB CHEMI
+  M25 SP1A and HP1A TZ2 unchanged (not re-run on this base).
+- **Change:** `readChart` in `chart-axes.js` (`scaledSide`, run guard); sketch
+  tick marks and x title in `renderChart` (`webui/native/chart.js`);
+  native-formats §5; written_chart 11 → 12, mcq_chart 14 → 15.
+- **Related:** "Sketch graph with letter-named axes stored as a picture",
+  "Graph with gridlines as heavy as its axes unread", "Bar chart with slanted
+  class-interval categories unread", "Curve over bars on a categorical axis
+  unread" (categories are still sought only off the sketch path).
+- **Not handled:** 0654_s22_qp_21 Q26 (x 9–13, y "mass lost"): its two-line x
+  title lies below the figure box and is not owned, so the sketch has no x
+  title (MCQ ownership). Unlabelled tick marks between labels are not recorded
+  as `minor`, so Native draws marks only at labelled ticks. Inflected curves.
+- **Not verified:** a browser; the Native drawing was checked by calculation in
+  Node with a stub DOM (Q6: marks at 0/30/60, x title at 252 pt below tick
+  labels at 248 pt, where main put it at 242 pt over them; 0654_w23_qp_11 Q4
+  sketches drawn identically to main). Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

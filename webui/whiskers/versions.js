@@ -86,7 +86,8 @@ export const components = Object.freeze({
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (lines over a categorical axis in category positions).
-  mcq_chart: { version: 14, dependencies: ["mcq_layout"] },
+  // v15: written_chart 12 (a sketch may print a scale on one axis).
+  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -102,7 +103,9 @@ export const components = Object.freeze({
   // v11: category labels may be class intervals or bounds ("20.0–20.9", "≥ 30")
   // and set at a slant (measured by font size; layout records label_angle
   // and label_offset).
-  written_chart: { version: 11, dependencies: ["written_artwork"] },
+  // v12: one axis of a sketch (MCQ only) may print a scale confirmed by tick
+  // marks when the other prints at most its origin "0".
+  written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
