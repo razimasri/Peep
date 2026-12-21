@@ -74,7 +74,7 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\]|max\s*\[(\d{1
 // "award" — each part prints its own mark.
 function readLabelled(pages, marks) {
   let entries = [], issues = [], closed = false;
-  let question = null, letter = null, roman = null, current = null, group = [], groupStart = 0;
+  let question = null, letter = null, roman = null, current = null, group = [], groupStart = 0, letterX = null;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
     current = { printed_label: label(), maximum_marks: null, answer_text: "", guidance_text: null,
@@ -128,8 +128,12 @@ function readLabelled(pages, marks) {
         const asLetter = token === nextLetter(letter);
         const asRoman = letter && token === nextRoman(roman);
         if (!asLetter && !asRoman) break;
-        // "(i)" after "(h)": a sub-part unless the letters already have one.
-        if (asLetter && (!asRoman || roman)) { letter = token; roman = null; }
+        // "(i)" after "(h)": the letter when printed in the letters' column
+        // (AI SL P2 N22), a sub-part when indented; otherwise a sub-part
+        // unless the letters already have one.
+        const x = row.spans.find((span) => span.text.includes("(" + token + ")"))?.box[0];
+        const column = asLetter && asRoman && !roman && x != null && letterX != null ? Math.abs(x - letterX) < 6 : null;
+        if (column ?? (asLetter && (!asRoman || roman))) { letter = token; roman = null; letterX = x ?? letterX; }
         else roman = token;
         labelled = true;
       }

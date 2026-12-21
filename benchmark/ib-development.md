@@ -466,3 +466,12 @@ papers' labels; Biology P2 N21 (27 entries, 64 marks), Biology P2 N22 (37, 85), 
 M23 (69, 135) and Chemistry P1B M25 (19, 25) match completely; Physics P2 N24 reads 48 of 50
 because the scheme prints no total for 5(b)(i). The other 18 read as before, as do the
 science, Design technology and SEHS schemes of sessions 5 and 7.
+
+**Fix: repeated rows and the letter (i)** (`ib_markscheme_layout` 3 → 4,
+`ib_maths_markscheme_layout` 2 → 3). In table schemes each span now belongs to the first row
+that takes it, so overlapping tables no longer read rows twice, and guillemets are dropped
+from question cells. Design technology P3 M24 reads 12 entries and 40 marks (was 19 and 66),
+SEHS P2 N23 30 and 90 (was 31 and 95), Chemistry P2 N22 58 and 90 with no issues; the other
+20 sampled tables are unchanged. In Mathematics, "(i)" after "(h)" with no numeral open is
+the letter when it stands in the letters' column: AI SL P2 N22 reads 43 entries and 80 marks
+with no issues. The seven Mathematics baselines are unchanged.
