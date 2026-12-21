@@ -6,6 +6,7 @@ import { promises as fs, constants } from 'node:fs';
 import { dirname, resolve, join, sep, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID, timingSafeEqual, createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch.sh');
@@ -18,6 +19,41 @@ const namespace = createHash('sha256').update(root).digest('hex').slice(0, 24);
 const expected = Buffer.from('Basic ' + Buffer.from(`${username}:${password}`).toString('base64'));
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.wasm':'application/wasm', '.woff2':'font/woff2', '.woff':'font/woff', '.sql':'text/plain' };
 let owner, lastSeen = 0;
+// An in-app update runs as its own user unit so it survives stopping this service.
+const repo = fileURLToPath(new URL('../../', import.meta.url));
+const updateLog = join(config, 'update.log'), updateClient = join(config, 'update-client');
+const started = Date.now();
+let updater, updateWatch;
+const updating = () => new Promise(done => execFile('systemctl', ['--user','is-active','--quiet','peep-update'], error => done(!error)));
+async function startUpdate() {
+  if (updater || await updating()) throw fail(409, 'An update is already running.');
+  const token = randomUUID();
+  const env = { PATH:process.env.PATH, XDG_CONFIG_HOME:dirname(config), PEEP_UPDATE_CLIENT:token,
+    PEEP_PORT:process.env.PEEP_PORT, PEEP_BIND:process.env.PEEP_BIND, PEEP_USER:username, PEEP_LIBRARY_PATH:worker.job?.path ?? '' };
+  await new Promise((done, reject) => execFile('systemd-run', ['--user','--unit=peep-update','--collect',
+    ...Object.entries(env).filter(([,v]) => v !== undefined).map(([k,v]) => `--setenv=${k}=${v}`),
+    'bash','-c','cd "$1" && exec bash tools/hosted/update.sh --restart >"$0" 2>&1', updateLog, repo],
+    error => error ? reject(fail(500, 'Could not start the update. Check systemd-run.')) : done()));
+  await fs.writeFile(updateClient, token, { mode:0o600 });
+  // The update's own session now owns the library; browsers wait until it ends.
+  updater = owner = token; lastSeen = Date.now();
+  watchUpdate();
+}
+function watchUpdate() {
+  clearInterval(updateWatch);
+  updateWatch = setInterval(async () => {
+    if (await updating()) return;
+    clearInterval(updateWatch);
+    if (owner === updater) owner = undefined;
+    updater = undefined;
+    await fs.rm(updateClient, { force:true });
+  }, 5000);
+}
+// A server restarted by the update keeps browsers waiting until it resumes imports.
+if (await updating()) {
+  updater = (await fs.readFile(updateClient, 'utf8').catch(() => '')).trim() || undefined;
+  if (updater) watchUpdate();
+}
 const fail = (status, message, name = 'OperationError') => Object.assign(new Error(message), { status, name });
 function claim(req) {
   if (req.worker) {
@@ -26,6 +62,7 @@ function claim(req) {
   }
   const client = req.headers['x-peep-client'];
   if (!/^[a-f0-9-]{36}$/.test(client || '')) throw fail(400, 'Missing browser session. Reload Peep.');
+  if (updater && client !== updater) throw fail(503, 'Hosted is updating. Peep reloads when the server is back.', 'InvalidStateError');
   if (owner && owner !== client && Date.now() - lastSeen < 120000) throw fail(409, 'This server library is open in another browser. Close it there and wait two minutes before retrying.', 'InvalidStateError');
   owner = client; lastSeen = Date.now();
 }
@@ -74,6 +111,11 @@ async function api(req, res, url) {
     claim(req);
     worker.report(JSON.parse((await body(req, 1024 * 1024)).toString()));
     return json(res, worker.job);
+  }
+  if (!req.worker && url.pathname === '/api/update') {
+    if (req.method === 'POST') { claim(req); await startUpdate(); }
+    const log = await fs.readFile(updateLog, 'utf8').catch(() => '');
+    return json(res, { active:Boolean(updater) || await updating(), started, log:log.slice(-4000) });
   }
   claim(req);
   if (url.pathname === '/api/heartbeat' && req.method === 'POST') return json(res, {});

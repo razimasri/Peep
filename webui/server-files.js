@@ -22,6 +22,34 @@ export async function request(operation, path = '', options = {}) {
   if (operation !== "config" && !heartbeat) heartbeat = setInterval(() => request("heartbeat", "", { method:"POST" }).catch(() => {}), 30000);
   return response;
 }
+// Settings: update the server checkout and restart, then reload once the new server answers.
+export function installHostedUpdate() {
+  if (!hostedViewer) return;
+  const $ = id => document.getElementById(id);
+  const button = $("hosted-update-start"), status = $("hosted-update-status");
+  $("hosted-update").hidden = false;
+  const state = async () => (await request("update")).json();
+  button.onclick = async () => {
+    button.disabled = true;
+    status.textContent = "Starting the update…";
+    try {
+      const { started } = await state();
+      await request("update", "", { method:"POST" });
+      for (;;) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        let current;
+        try { current = await state(); } catch { status.textContent = "Restarting the server…"; continue; }
+        const line = current.log.trim().split("\n").at(-1);
+        if (current.active) { status.textContent = line || "Updating…"; continue; }
+        if (current.started !== started) { location.reload(); return; }
+        throw new Error(line || "The update stopped before the server restarted.");
+      }
+    } catch (error) {
+      status.textContent = error.message;
+      button.disabled = false;
+    }
+  };
+}
 const childPath = (parent, name) => {
   if (!name || name.includes('/') || name.includes('\\') || name === '.' || name === '..') throw new TypeError('Invalid entry name.');
   return [parent, name].filter(Boolean).join('/');

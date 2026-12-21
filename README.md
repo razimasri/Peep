@@ -76,6 +76,12 @@ Do not simultaneously open these libraries in another application or the legacy
 remote desktop. The original desktop launcher remains available as
 `bash tools/hosted/desktop-launch.sh` on forwarded port 4174.
 
+To update, run the live checkout on a `hosted` branch and select **Settings →
+Update and restart**, or run `bash tools/hosted/update.sh --restart`. It merges
+`origin/main`, waits for the importer to pause, restarts the service and resumes
+imports; the page reloads when the server is back. The log is in
+`~/.config/peep-hosted/update.log`.
+
 The launcher uses a detached systemd user service. Enable user lingering if it
 should survive your last Ubuntu login session (`sudo loginctl enable-linger "$USER"`).
 Stop with `bash tools/hosted/launch.sh stop`; stop and start after updating code.

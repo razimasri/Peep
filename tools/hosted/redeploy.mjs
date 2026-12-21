@@ -10,7 +10,9 @@ import { join } from 'node:path';
 const config = join(process.env.XDG_CONFIG_HOME || join(homedir(),'.config'),'peep-hosted');
 const read = name => readFileSync(join(config,name),'utf8').trim();
 const auth = (process.env.PEEP_USER || 'node') + ':' + read('password');
-const headers = { 'X-Peep-Client':randomUUID() };
+// An update started from Hosted settings runs as the session the server reserved for it.
+const inApp = Boolean(process.env.PEEP_UPDATE_CLIENT);
+const headers = { 'X-Peep-Client':process.env.PEEP_UPDATE_CLIENT || randomUUID() };
 const port = Number(process.env.PEEP_PORT || 8000);
 const ca = read('tls.crt');
 const path = encodeURIComponent(process.env.PEEP_LIBRARY_PATH || '');
@@ -54,18 +56,21 @@ try {
   await connect();
   let state = await api('jobs');
   claimed = true;
-  if (state.inactive) throw new Error('No worker at this path. Open the intended library first or set PEEP_LIBRARY_PATH to its relative folder.');
-  if (state.error) throw new Error(state.error);
-  resume = !state.requestedPause;
-  if (resume) await pause(true);
-  console.log('Waiting for a safe pause…');
-  for (let n=0; n<300; n++) {
-    state = await api('jobs');
-    if (state.error || !state.requestedPause) throw new Error(state.error || 'Pause cancelled.');
-    if (state.paused && !state.busy) break;
-    await wait(1000);
+  if (state.inactive && !inApp) throw new Error('No worker at this path. Open the intended library first or set PEEP_LIBRARY_PATH to its relative folder.');
+  if (state.inactive) console.log('No importer running. Restarting.');
+  else {
+    if (state.error) throw new Error(state.error);
+    resume = !state.requestedPause;
+    if (resume) await pause(true);
+    console.log('Waiting for a safe pause…');
+    for (let n=0; n<300; n++) {
+      state = await api('jobs');
+      if (state.error || !state.requestedPause) throw new Error(state.error || 'Pause cancelled.');
+      if (state.paused && !state.busy) break;
+      await wait(1000);
+    }
+    if (!state.paused || state.busy) throw new Error('Importer still busy. No changes deployed.');
   }
-  if (!state.paused || state.busy) throw new Error('Importer still busy. No changes deployed.');
   run('systemctl','--user','stop','peep-web.service');
   stopped = true;
   try {

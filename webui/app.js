@@ -6,7 +6,7 @@ import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
-import { hostedViewer, withHostedWriter } from "./server-files.js";
+import { hostedViewer, withHostedWriter, installHostedUpdate } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
@@ -1992,6 +1992,7 @@ const exam = createExamMaker({
 window.addEventListener("hashchange", currentRoute);
 currentRoute();
 installLlmSettings();
+installHostedUpdate();
 installSyllabusDialog(() => saved);
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;

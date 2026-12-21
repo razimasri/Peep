@@ -13,6 +13,10 @@ git fetch origin main
 target=$(git rev-parse FETCH_HEAD)
 before=$(git rev-parse HEAD)
 if git merge-base --is-ancestor "$target" HEAD; then
+  if [[ ${1:-} == --restart ]]; then
+    echo 'Hosted already includes main. Restarting.'
+    exec node tools/hosted/redeploy.mjs HEAD
+  fi
   echo 'Hosted already includes main. No restart needed.'
   exit 0
 fi
