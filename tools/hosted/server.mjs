@@ -220,7 +220,9 @@ async function api(req, res, url) {
     const file = await pathFor(rel);
     const s = await fs.lstat(file);
     // Deliberately no recursive removal of server folders.
-    if (s.isDirectory()) await fs.rmdir(file); else await fs.unlink(file);
+    // Intake prunes import folders upwards and stops at the first non-empty one: expected, not a server fault.
+    if (s.isDirectory()) await fs.rmdir(file).catch(e => { throw e.code === 'ENOTEMPTY' ? fail(409, 'Folder is not empty.', 'InvalidModificationError') : e; });
+    else await fs.unlink(file);
     return json(res, {});
   }
   throw fail(404, 'Unknown server operation.');
