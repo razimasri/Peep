@@ -147,7 +147,7 @@ function render() {
   renderList("activity-next-list", requested);
 
   const priority = imports.priority ?? [];
-  $("activity-priority").hidden = !priority.length;
+  $("activity-priority").hidden = !priority.length && !imports.priorityTools;
   renderList("activity-priority-list", priority);
 
   $("activity-attention").hidden = !attentionTotal;
