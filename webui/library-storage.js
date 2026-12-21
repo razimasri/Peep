@@ -246,53 +246,47 @@ async function savedChanges(dbHandle, { size, ranges }) {
   return file;
 }
 
-// A person's debugger corrections, kept beside the extraction they correct.
-export async function publishHumanCorrection(bank, record) {
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const schema = await response.text();
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
-    const baseline = await bank.dbHandle.getFile();
-    const changes = await bank.prepareCorrection(baseline, schema, record);
-    await bank.rebase(await commitLibrary(bank, baseline, changes));
-  });
+// A person's small save: debugger corrections, a glyph reading, a flag or a
+// check. The lock covers this browser only; another writer (Hosted's import
+// worker, another browser) can replace the library while the change is
+// prepared, and reads of the old file then fail. Prepare again from the new
+// file. Once committed, the save is never repeated.
+const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
+  || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
+async function personalSave(bank, prepare) {
+  const schema = await librarySchema();
+  for (let attempt = 0; ; attempt++) {
+    let committed = false;
+    try {
+      return await navigator.locks.request("peep-library:" + bank.id, async () => {
+        const baseline = await bank.dbHandle.getFile();
+        const published = await commitLibrary(bank, baseline, await prepare(baseline, schema));
+        committed = true;
+        await bank.rebase(published);
+      });
+    } catch (error) {
+      if (committed || !changedUnderneath(error)) throw error;
+      if (attempt === 3) throw new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
+      await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
 }
+
+// A person's debugger corrections, kept as a human derivation run.
+export const publishHumanCorrection = (bank, record) =>
+  personalSave(bank, (baseline, schema) => bank.prepareCorrection(baseline, schema, record));
 
 // A person's reading of a symbol glyph, an input of later extractions.
-export async function publishGlyphAssignment(bank, assignment) {
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const schema = await response.text();
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
-    const baseline = await bank.dbHandle.getFile();
-    const changes = await bank.prepareGlyphAssignment(baseline, schema, assignment);
-    await bank.rebase(await commitLibrary(bank, baseline, changes));
-  });
-}
+export const publishGlyphAssignment = (bank, assignment) =>
+  personalSave(bank, (baseline, schema) => bank.prepareGlyphAssignment(baseline, schema, assignment));
 
 // A person's report that a question looks wrong, or the clearing of its reports.
-export async function publishQuestionFlag(bank, flag) {
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const schema = await response.text();
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
-    const baseline = await bank.dbHandle.getFile();
-    const changes = await bank.prepareQuestionFlag(baseline, schema, flag);
-    await bank.rebase(await commitLibrary(bank, baseline, changes));
-  });
-}
+export const publishQuestionFlag = (bank, flag) =>
+  personalSave(bank, (baseline, schema) => bank.prepareQuestionFlag(baseline, schema, flag));
 
 // A person's check that a question looks right in Native, or its withdrawal.
-export async function publishQuestionCheck(bank, check) {
-  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
-  if (!response.ok) throw new Error("Could not load the Peep database schema.");
-  const schema = await response.text();
-  return navigator.locks.request("peep-library:" + bank.id, async () => {
-    const baseline = await bank.dbHandle.getFile();
-    const changes = await bank.prepareQuestionCheck(baseline, schema, check);
-    await bank.rebase(await commitLibrary(bank, baseline, changes));
-  });
-}
+export const publishQuestionCheck = (bank, check) =>
+  personalSave(bank, (baseline, schema) => bank.prepareQuestionCheck(baseline, schema, check));
 
 // What is saved from a scheme capture (whiskers/mark-scheme.js readScheme):
 // one entry per printed marking group with its points, plus a compact

@@ -277,14 +277,26 @@ function endDebugger() {
   debuggerIdle();
   debuggerBox.close();
   trayRemove("debugger");
+  return debugEnding = saveDebuggerCorrections(session);
+}
+
+// Saves a closed session's corrections. On failure they stay in this tab and a
+// tray tab tries again, so closing the debugger never loses them.
+function saveDebuggerCorrections(session) {
+  trayRemove("debugger-unsaved");
   debugSaving = true;
-  debugEnding = Promise.resolve().then(() => session.inspection?.close() ?? false).then(stored => {
-    if (stored) notify("Debugger corrections saved to the library.");
+  notify("Saving debugger corrections…");
+  return Promise.resolve().then(() => session.inspection?.close() ?? false).then(stored => {
+    notify(stored ? "Debugger corrections saved to the library." : "");
     // Saved corrections add a Human version: show its toggle if that question is still shown.
     if ((stored || session.correctionsSaved) && session.bank === saved && session.question
       && questionDetail?.question.key === session.question.key) void preview(questionDetail.question);
-  }, error => notify("Could not save debugger corrections: " + error.message)).finally(() => { debugSaving = false; });
-  return debugEnding;
+  }, error => {
+    const reason = /SQLITE_IOERR|NotReadable/i.test(error.message) ? "the library could not be read while saving" : error.message;
+    notify(`Debugger corrections not saved yet: ${reason}. They are kept; use “Save corrections” at the bottom right to try again.`);
+    if (session.bank === saved) trayAdd("debugger-unsaved", { label: "Save corrections", icon: "debugger",
+      title: "Try again to save the debugger corrections to the library", restore: () => { debugEnding = saveDebuggerCorrections(session); } });
+  }).finally(() => { debugSaving = false; });
 }
 
 // Starts a session in the Debugger popup, ending the current one first. The same
@@ -2124,6 +2136,8 @@ manageSavedBank({
       $("save-status").textContent = bank.handle ? "Library open" : "Read-only copy";
       storageError = "";
     }
+    // Unsaved debugger corrections belong to the library they were made in.
+    if (saved?.id !== bank.id) trayRemove("debugger-unsaved");
     saved = bank;
     if (!keepSelection) whiskers.open(bank);
     if (!keepSelection) intake.watch();
