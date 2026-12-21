@@ -193,7 +193,8 @@ export const components = Object.freeze({
   //      vertically"), so step lines keep their points; a wave of three or more
   //      alternate humps from and back to the axis is "oscillating about zero"
   //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
-  mcq_chart: { version: 21, dependencies: ["mcq_layout"] },
+  // v22: flow_graph 6 (a drawing with labelled arrows is no graph).
+  mcq_chart: { version: 22, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -276,7 +277,10 @@ export const components = Object.freeze({
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   // v5: a one-ink Black separation's tint is ink (shared white() of chart-series.js);
   // also the shared subpaths() samples a Bézier at its turning points in y.
-  flow_graph: { version: 5, dependencies: ["written_artwork"] },
+  // v6: no graph where the names with a picture of their own are outnumbered
+  // by the names without one and the pictures that are no node's (apparatus
+  // with "heat" and an arrow under it; a food web of drawn organisms stays).
+  flow_graph: { version: 6, dependencies: ["written_artwork"] },
   // written_artwork 12: a one-line title centred just above a figure is its label.
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.

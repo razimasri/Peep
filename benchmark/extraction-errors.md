@@ -1512,6 +1512,46 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** other boards; the web view; row outer edges still clamp
   to the question bounds.
 
+### Drawing with a labelled arrow read as a flow graph
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** native objects; flow-graph gate
+- **Source:** Cambridge 0654_w18_qp_12 Q15 choice D (p7), SHA-256
+  `19100f945f543bd75b2e0c27d3d37cf114123027d4491187795b28b40e325164`, debugger
+  report; the same drawing in 0654_w18_qp_13 Q15; 0654_s18_qp_11 Q20 (p8) and
+  0654_s18_qp_21 Q22 (p8), found while checking.
+- **Symptom:** a fractionating column over a flask, heated from below, was a
+  partial `flow_graph` of two text nodes and one edge ("heat" → "xxxxxxxxx",
+  the gauze, which is printed with the letter x). A steam tube was a graph of
+  "steam" → "iron filings" ← "heat".
+- **Expected:** `labelled_figure`; the labels stay owned labels.
+- **Cause:** the column and flask stand centred over the gauze text, and the
+  tube under "iron filings", so each was taken for that name's picture, as an
+  organism is drawn over its name in a food web. The arrow from "heat" then
+  ran from one name to another, and both labels were linked.
+- **General rule:** pictures illustrate a graph's names only where that is the
+  rule: no graph when the names with a picture of their own are outnumbered by
+  the names without one plus the pictures that belong to no node.
+- **Must not change:** food webs and state changes whose every name has its
+  drawing (0654_s23_qp_42 Q7(a) 12 edges, 0654_s19_qp_43 Q4(a), 0654_s20_qp_42
+  Q2(a)(i) and Q7(a), 0654_s22_qp_42 Q4(a), 0654_s23_qp_41 Q2(a)(i)); graphs
+  with no pictures (carbon cycle 0654_w18_qp_13 Q13, complete, 4 nodes and 8
+  edges; 0478_m25_qp_22 Q7; 0654_s22_qp_21 Q13; food webs 0654_m24_qp_12 Q12,
+  0970_s25_qp_21). All byte-identical.
+- **Scope checked:** `several syllabuses`, all Cambridge: CLI against the
+  branch head on 14 MCQ papers (0654 w18/12, w18/13, s18/11, s18/21, m25/22,
+  m23/22, s16/11, m24/12, s23/23, s24/23, s22/21; 0625_m23_qp_22;
+  0970_s25_qp_21; 0971_s25_qp_22) and 6 written (0654 s23/42, s20/42, s19/43,
+  s22/42, s23/41; 0478_m25_qp_22): only the four figures above changed, each
+  checked against its page.
+- **Change:** the gate in `flowGraph` (`flow-graph.js`); flow_graph 5 → 6,
+  mcq_chart 21 → 22.
+- **Not verified:** other boards; the web view. A drawing whose arrow runs to
+  a label inside a closed outline stays a one-edge graph (the fish of
+  0654_m25_qp_22 Q2: "low water potential" → "high water potential"). Choice
+  C of Q15 is the same drawing and is no graph only because its arrow's shaft
+  is drawn in a path shared with B.
+
 ### Keys beside choices taken by the choices
 
 - **Status:** fixed, awaiting review

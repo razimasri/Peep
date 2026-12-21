@@ -892,8 +892,11 @@ partial.
   raster under a whole label (a backdrop) do not join pictures together; an
   empty outline inside a name's picture is that picture, not a blank box.
 - **Gate:** at least one edge between two distinct nodes, no more unresolved
-  arrows than resolved ones, and linked labels in the majority; otherwise no
-  object (the figure keeps `labelled_figure`).
+  arrows than resolved ones, and linked labels in the majority; since v6, when
+  a bare name has a picture, such names are not outnumbered by the names
+  without one plus the pictures that are no node's (apparatus with "heat" and
+  an arrow under it is no graph); otherwise no object (the figure keeps
+  `labelled_figure`).
 - **`complete`** only when every arrow resolves and every label is a node or an
   edge label. Partial reasons: `unresolved_arrow`, `unresolved_line`,
   `unlinked_label`, `unowned_text` (unowned text inside a box that is not

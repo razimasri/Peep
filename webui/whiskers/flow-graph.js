@@ -470,10 +470,20 @@ export function flowGraph(block, page, owned, text, paths, excluded, images = []
   }
 
   // 6. Nodes on edges, in reading order; at least two, joined by an arrow, and
-  // no more arrows unread than read.
+  // no more arrows unread than read; pictures mostly the names' own.
   const ends = new Set(found.flatMap((e) => [e.from, e.to]));
   const read = heads.filter((h) => !unresolved.has(h)).length;
   if (!found.length || ends.size < 2 || unresolved.size > read) return null;
+  // Pictures illustrate a graph's names where that is the rule (a food web
+  // of drawn organisms). Where the names with a picture of their own are
+  // outnumbered by the names without one and the pictures that are no
+  // node's, the figure is a drawing with labelled arrows on it (apparatus
+  // with "heat" and an arrow under it), not a graph.
+  const names = bare.filter((n) => ends.has(n)), drawn = names.filter((n) => extent.get(n).length > 1).length;
+  if (drawn) {
+    const taken = new Set([...nodes, ...names].flatMap((n) => extent.get(n)));
+    if (names.length - drawn + groups.filter((g) => !taken.has(g)).length > drawn) return null;
+  }
   const graphNodes = [...nodes, ...bare.filter((n) => ends.has(n))]
     .map((n) => ({ n, box: union([n.box, ...extent.get(n)]) }))
     .sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
