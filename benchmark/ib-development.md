@@ -488,3 +488,9 @@ answered together, "(a) (i)&(ii)" or "(i) and (ii)", each get an entry and share
 total (AI HL P1 M24 15(a): 45 entries, matching the paper). A question whose only part is "(a)"
 is the question itself (AA HL P1 M21 TZ2 2, where the paper has no parts). Maths baselines and
 the other sampled Maths, CS and ESS schemes are unchanged.
+
+**Fix: corrected answers** (`ib_scheme_layout` 1 → 2). In Physics P1 N22 the answer to
+question 28 is a "B" painted over an earlier "D" in the same cell; the page shows B. Of two
+answers drawn at one place, the later is read: 30 entries, matching the paper. The other 12
+sampled answer keys are unchanged. Not fixed: in Design technology P1 N23 the answer to question
+1 ("C") is drawn as outlines, not text, so the scheme has no entry for it.

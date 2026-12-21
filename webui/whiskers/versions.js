@@ -17,7 +17,7 @@ export const components = Object.freeze({
   // furniture around the shared MCQ choice and block layout.
   ib_mcq_layout: { version: 1, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
-  ib_scheme_layout: { version: 1, dependencies: ["page_text"] },
+  ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
   ib_markscheme_layout: { version: 4, dependencies: ["page_text"] },
