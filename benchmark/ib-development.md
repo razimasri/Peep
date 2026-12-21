@@ -801,3 +801,26 @@ change; the 18 that changed are all Chinese, Japanese or Mandarin, and each now 
 printed maximum: every Chinese B, Japanese, Mandarin ab initio reading booklet 40 (was
 13–30), Chinese B listening 25 (was 26–27), Japanese B listening 25 (was 21–24), Mandarin ab
 initio listening 25 (was 23).
+
+## Session 21: 21 December 2026, right-to-left papers
+
+All 13 Arabic, Hebrew, Persian and Urdu papers found no questions.
+- The question number stands at the right margin in pieces: "1", "." and an empty glyph;
+  "1", "0", "." for 10; the "." may open the question's text (".كيف يمثّل…") or the last
+  digit may (from 18: "8ماذا…"). No piece was a number at the mirrored margin, which the
+  layout expects 49.6 pt in (IB's text edge is 42.5 pt).
+- Marks read mirrored: "]5[".
+- Hebrew B listening gap-fill pages hold only labels and the Latin "Notes/Notas:" and
+  "Turn over / Tournez la page / Véase al dorso", so they were read left to right.
+
+**Fix** (`ib_written_layout` 16 → 17, `written_layout` 21 → 22). The IB pre-pass joins
+the digits on the row of a "." at the right text edge into one number placed 49.6 pt in,
+and strips a "." or digit that opened the text. "]N[" reads as [N]. "Notes/Notas:" and the
+three-language "Turn over" are page furniture. A page with no letters keeps the reading
+direction of the page before it.
+
+All 583 May 2025 question papers were extracted with the committed engine and with the
+change; only the 13 right-to-left papers changed, each from failed to its printed total:
+listening 25 (Arabic ab initio 22 questions, Arabic B HL 17, SL 20, Hebrew B 21), paper 1 90,
+literature and language and literature paper 2 four questions, 120. Urdu text is garbled
+(its font has no usable Unicode mapping). Cambridge 8680 papers are unchanged.

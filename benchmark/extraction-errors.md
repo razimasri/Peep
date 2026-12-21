@@ -1995,6 +1995,132 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   labels at 248 pt, where main put it at 242 pt over them; 0654_w23_qp_11 Q4
   sketches drawn identically to main). Stored rows.
 
+### Inflected sketch curves unread; peak not stored
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** sketch series shape (`sketchShape` in
+  `chart-series.js`); MCQ sketch series (`sketchSeries` in `mcq-chart.js`)
+- **Source:** Cambridge 0654_m25_qp_12 Q6 (p3), user request to read the
+  curves after "Sketch graph with a scale on one axis unread"
+- **Symptom:** the four skewed humps (peaks near 35, 20, 30 and 50 °C) were
+  dropped as `unread_marks`: each rise bends one way and then the other, and
+  a piece bending both ways gave no shape. The peak, which tells the options
+  apart, was stored nowhere.
+- **Expected:** each curve read with its shape and its peak in °C.
+- **General rule:** on a curve with no corner, a curved piece bending both ways
+  is split where it is steepest when each side then bends one way, both by at
+  least a fiftieth of the y axis (2 pt on a 100 pt plot, four times a sketch
+  stroke; sampled Béziers stand off their chords by under 0.3 pt where they do
+  not bend); the pieces are said in the existing words. A confirmed curve's
+  one turning point (its highest point at least a twentieth of the y axis
+  above both ends, or its lowest as far below, not both, and not a level
+  stretch) is stored as `extrema` [{kind, at}] in axis fractions, with `x`/`y`
+  in data units along an axis that prints a scale. Points stay axis fractions.
+- **Result:** Q6 A–D complete: "increasing, increasing gradient; then
+  increasing, decreasing gradient; then decreasing, increasing gradient[; then
+  decreasing, decreasing gradient], to zero", maxima at 34, 20, 30 and 49 °C
+  (printed peaks 33.7, 20.0, 30.0, 49.3 °C from the PDF paths).
+- **Must not change:** every existing sketch shape (none changed wording);
+  curves with a corner (8780_w11_qp_1 Q2 A, whose last long sample would have
+  been said as a straight tail, stays unread); plateaus (0625_m25_qp_22 Q3's
+  level stretch at zero gets no minimum); waves and multi-peaked strokes.
+- **Scope checked:** `several syllabuses` (0654, 0653, 0625, 0580, 8780): CLI
+  `extract` before/after against main 1d4a589 on the 68 papers of the
+  scale-on-one-axis case (48 MCQ, 20 written chart papers). Changed:
+  0654_m25_qp_12 Q6 A–D (read, complete); 0654_w23_qp_11 Q4 B and D (read,
+  complete), A and C (`extrema` added); 0654_w23_qp_13 Q4 B and C (read,
+  complete, maxima at 0.667 of the axis); 0654_m24_qp_12 Q4 (enzyme Y read,
+  maximum at pH 7.6; chart still partial, enzyme X unread); 8780_w11_qp_1 Q2
+  stem and D (`extrema` added, shape unchanged). No written paper changed.
+- **Change:** inflection split in `sketchShape`; `extremum` in `mcq-chart.js`
+  (`scale`, `snap` exported from `chart-series.js`); native-formats §5;
+  chart_series 9 → 10, mcq_chart 15 → 16.
+- **Related:** "Sketch graph with letter-named axes stored as a picture" (y17
+  Q3 wording), "Sketch graph with a scale on one axis unread"; the MCQ sketch
+  notes in native-formats §8 (0654_w23_qp_11 Q4: its two inflected curves are
+  now read).
+- **Not handled:** inflected curves with a corner; several inflections in one
+  piece; waves; a stroke's turning point when the curve has two.
+- **Not verified:** a browser. Native was checked by calculation in Node with a
+  stub DOM: Q6's four polylines peak at (221.20, 140.30), (402.05, 140.30),
+  (214.75, 337.92), (452.90, 337.92) pt against the printed (221.21, 140.31),
+  (402.08, 140.31), (214.75, 337.94), (452.92, 337.94). Stored rows.
+
+### Dashed curve in a sketch unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** chart series (`chartSeries` and
+  `sketchShape` in `chart-series.js`, through `mcq_chart`); Native series style
+- **Source:** Cambridge 0654_m24_qp_12 Q4 (p3), user request after "Inflected
+  sketch curves unread; peak not stored"
+- **Symptom:** of the two pH curves, the dashed "enzyme X" stayed unread
+  (`unread_marks`), so the chart stayed partial; neither label named its curve.
+- **Cause:** (1) every stroke with a dash pattern was set aside as a
+  construction line; (2) its solid caps at the ends were drawn apart (one
+  taken for axis furniture at the origin, one as a subpath of the solid
+  curve's path); (3) its rise inflects gently (0.41 pt off its chord), under
+  the fiftieth of the y axis chart_series 10 asked, though the control points
+  show the inflection; (4) "enzyme X"/"enzyme Y" sit over the peaks, and only
+  labels at a line's ends named lines.
+- **General rule:** a curve stroked with a regular dash pattern (one subpath
+  with Béziers that bends over 1 pt off its chord; period at most 12 line
+  widths, past which it is a sparse dash-dot, not a plotting style) is a
+  series, `layout.series[key].dashed`; solid caps no longer than one period,
+  starting within one period beyond its end and running on, complete it.
+  Straight dashed strokes stay unread. An inflection splits a piece at its
+  steepest point when each side bends one way (over 0.3 pt off its chord on
+  one side, no more on the other) on one of two tiers: (a) clear, the piece
+  and each side bending by a fiftieth of the y axis (unchanged from
+  chart_series 10); (b) gentler, confirmed by the curve's own Bézier control
+  polygon over the piece: its turns of 1° or more (at vertices with both arms
+  2 pt or more) change sign once, from the
+  sampled bend before the split to the one after it, each side turning by at
+  least 5° in all (a cubic bends no more often than its control polygon
+  turns; 5° is several times the turn that control points kept to 0.1 pt make
+  on arms of 2 pt or more). Samples alone never split below a fiftieth; a
+  piece without Béziers has only tier (a).
+  With two or more lines, a label in words just over a line's highest point
+  names it (a lone letter there names the point).
+- **Result:** Q4 complete: X "increasing, increasing gradient, from the
+  origin; then increasing, decreasing gradient; then decreasing, increasing
+  gradient; then decreasing, decreasing gradient, to zero", maximum at pH 3
+  (printed peak 3.05: (255.9 − 193.0)/247.1 × 12); Y as before, maximum pH 7.6;
+  labels linked as `series_label`. Native draws X dashed. Tiers: X's rise
+  (lesser bend 0.41 pt, under the fiftieth, 2.31 pt) splits on tier (b), its
+  control polygon turning +18° then −65°; its fall and both of Y's on (a).
+- **Must not change:** dashed reading-off lines (0625_s24_qp_23 Q4, straight:
+  unchanged); dashed gridlines (`layout.grid.dashed`: 0580_s21_qp_43, s23_41,
+  w23_31, m25_22 unchanged); point letters over a crest (0625_m25_qp_22 Q33
+  "P" stays an annotation); existing sketch shape wording.
+- **Scope checked:** CLI `extract` before/after against main 0646d3d on 69
+  papers (the 68 of the previous case and 0580_m25_qp_22). Changed:
+  0654_m24_qp_12 Q4 (above); 0654_m23_qp_12 and 0654_m23_qp_22 Q4 (the dashed
+  "40 °C" curve read, "decreasing, constant gradient; then decreasing,
+  decreasing gradient", labelled; the dashed and dotted straight lines stay
+  unread, chart partial; no inflection split needed); 0654_s22_qp_21 Q5 B
+  (solid hump: rise on tier (b), lesser bend 0.98 pt under the fiftieth
+  1.27 pt, control polygon +40° then −86°; fall on (a); "…from the origin…
+  then decreasing, decreasing gradient", maximum at 0.451; checked on the
+  render). No written paper changed; existing sketch wording unchanged. The
+  same 69 papers were re-run for the two-tier rule with the same result; the
+  last guard (arms of 2 pt) was re-run on the four changed papers only (it
+  can only withhold tier (b) splits, which no unchanged paper used).
+- **Change:** `dashedCurve`, `dashPeriod`, caps and peak labels in
+  `chartSeries`, `confirmed` and `bezierSegments` for `sketchShape`
+  (`chart-series.js`; `mcq-chart.js` passes each curve's Béziers);
+  series class `dashed` in `webui/native/chart.js`; native-formats §5;
+  chart_series 10 → 11, mcq_chart 16 → 17.
+- **Related:** "Inflected sketch curves unread; peak not stored" (its
+  fiftieth-of-the-axis threshold kept as tier (a)), "Sketch graph with a scale on one axis unread",
+  dashed construction lines (chart_series 5) and dashed gridlines.
+- **Not handled:** dashed curves drawn as separate dash pieces (no dash
+  pattern); straight dashed or dotted series (0654_m23_qp_12 Q4 10 °C and
+  25 °C); keys of line styles.
+- **Not verified:** a browser. Native checked by calculation in Node with a
+  stub DOM: the X polyline runs (193.0, 211.1) → peak (256.0, 128.4) →
+  (311.6, 211.1) against the printed (193.0, 211.1), (255.9, 128.4), (311.6,
+  211.1), in a group of class `dashed` (paper.css `--paper-dash`). Stored rows.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

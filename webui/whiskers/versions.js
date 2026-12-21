@@ -31,7 +31,9 @@ export const components = Object.freeze({
   // unmapped glyph beside a little text no longer drops the line. Language
   // essay papers: a topic title opens the question below it, each question
   // takes the cover total, and a manuscript answer grid page is not read.
-  written_layout: { version: 21, dependencies: ["page_text", "classification"] },
+  // written_layout 22: a page with no letters keeps the reading direction of
+  // the page before it (Hebrew B listening gap-fill pages).
+  written_layout: { version: 22, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -56,7 +58,7 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 16, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 17, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -92,7 +94,11 @@ export const components = Object.freeze({
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (lines over a categorical axis in category positions).
   // v15: written_chart 12 (a sketch may print a scale on one axis).
-  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
+  // v16: chart_series 10 (inflected sketch curves); a sketch curve's one clear
+  // turning point is stored (`extrema`), in data units along a scaled axis.
+  // v17: chart_series 11 (dashed series, peak labels, inflections confirmed
+  // by control points); sketchShape is given the curve's own Béziers.
+  mcq_chart: { version: 17, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -126,7 +132,13 @@ export const components = Object.freeze({
   // v9: a line or curve over a categorical axis that reaches across two or
   // more category centres and is not level is read, its points in category
   // positions there (`category_axis`).
-  chart_series: { version: 9, dependencies: ["written_chart"] },
+  // v10: a sketch curve bending both ways is split at its steepest point into
+  // two pieces when each bends one way clearly (sketchShape).
+  // v11: a curve stroked with a regular dash pattern is a series (with its
+  // caps; layout.series[key].dashed); a label just over a line's highest
+  // point names it; a gentler inflection (under a fiftieth of the y axis)
+  // splits when the curve's Bézier control polygon confirms it.
+  chart_series: { version: 11, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

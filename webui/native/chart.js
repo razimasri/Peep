@@ -283,7 +283,8 @@ function drawSeries(svg, value, layout, px, py) {
     const points = (series.points ?? []).filter(point).map(([x, y]) => [px(x), py(y)]).filter(point);
     // A filled square or triangle keeps its printed fill.
     const look = [printedWidth(style.width).style, /^#[0-9a-f]{6}$/i.test(style.fill ?? "") && `--printed-fill:${style.fill}`].filter(Boolean);
-    const group = svgElement("g", { class: "series series-" + series.kind, ...(look.length ? { style: look.join(";") } : {}) }, svg);
+    // A line or curve printed dashed (layout.series[key].dashed) is drawn dashed.
+    const group = svgElement("g", { class: "series series-" + series.kind + (style.dashed ? " dashed" : ""), ...(look.length ? { style: look.join(";") } : {}) }, svg);
     if (["line", "curve"].includes(series.kind) && points.length > 1)
       svgElement("polyline", { points: points.map(p => p.join(",")).join(" ") }, group);
     if (series.kind !== "points") continue;

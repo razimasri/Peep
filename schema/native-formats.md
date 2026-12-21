@@ -279,7 +279,7 @@ whole, with its symbols.
            "axes":{"axis:x":{"line":[[x,y],[x,y]],"ticks":[positions]}},
            "grid":{"minor_pt":[dx,dy],"major_pt":[dx,dy],"major_at":[x,y],
                    "widths":{"minor":0.25,"major":0.7,"axis":1}},
-           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4}},
+           "series":{"s1":{"box":[x0,y0,x1,y1],"width":1,"marker_pt":4,"dashed":true}},
            "aspect":1.6}}
 ```
 `kind` and `measurable` are optional and absent from Peep's reading of graphs;
@@ -306,7 +306,34 @@ line's far end, negative below or left of it), never data values. `shape`
 joins pieces with "; then", each a direction and a steepness ("increasing,
 constant gradient", "decreasing, decreasing gradient"; gradient words mean
 steepness) or "constant", with "from the origin", "from zero", "to zero",
-"at zero" or "crossing zero" where the piece meets the x axis. Number lines are
+"at zero" or "crossing zero" where the piece meets the x axis. On a curve with
+no corner, a curved piece that bends both ways (an inflection) is said as two
+pieces split where it is
+steepest ("increasing, increasing gradient; then increasing, decreasing
+gradient"), only when each side bends one way (over 0.3 pt off its own chord
+on one side, no more on the other), and either the piece and each side bend
+by at least a fiftieth of the y axis (`chart_series` 10), or, for a gentler
+bend, the curve's own Bézier control polygon confirms it: over the piece, its
+turns of 1° or more (at vertices with both arms 2 pt or more) change sign once, from the bend before the split to the
+bend after it, each side turning by at least 5° in all (`chart_series` 11).
+Sampled points alone never split a bend under a fiftieth; a piece with no
+Béziers has only the fiftieth rule. Points stay axis fractions even when one axis prints a
+scale; a curve's one clear turning point is given separately as
+`"extrema":[{"kind":"maximum|minimum","at":[0.559,0.945],"x":34}]`: `at` in
+axis fractions, and `x` or `y` in data units along an axis that prints a scale
+(at that scale's resolution). It is recorded only on a curve whose shape is
+confirmed, when its highest point stands above both ends (or its lowest below
+them) by at least a twentieth of the y axis, and not both (`mcq_chart` 16).
+A curve stroked with a dash pattern is a series told apart by its line style
+(`chart_series` 11): one subpath with Béziers that bends (a point over 1 pt
+off its chord), its pattern regular with a period of at most 12 line widths;
+the solid caps drawn apart at its ends (each at most one period long,
+starting within one period beyond the end and running on) complete it.
+`layout.series[key].dashed: true` records the style, and Native draws it
+dashed. Straight dashed strokes (reading-off and construction lines, dashed
+gridlines) stay unread. Where two or more lines are drawn, a label in words
+just over a line's highest point names it, like a label at a line's end
+(a lone letter there names the point). Number lines are
 a one-axis chart with marked points (open or closed) and arrows (shape below). `measurable`
 is true when a question asks to read off or measure. Points read off a drawn
 curve keep `read_from:"plotted"`, so a reader knows they are estimates.
@@ -577,7 +604,7 @@ step before the first centre), to two decimals. The other coordinate is read
 on the numeric axis as usual. Renderers map positions back to the printed
 centres the same way. A line or curve over the bars (a fitted curve over a
 histogram of class intervals, a temperature line over monthly rainfall) is
-read by the ordinary line rules (an open, undashed stroke inside the plot,
+read by the ordinary line rules (an open stroke inside the plot, undashed or a dashed curve,
 not a leader, a bar outline or a gridline) and counts only when it reaches
 across two or more category centres and is not level (it moves more than
 1 pt along the value axis). Bar outlines, stacked-bar rules, error bars,
@@ -1735,7 +1762,8 @@ this list says what is done and what comes next.
    0625_s23_qp_22, 0625_w25_qp_12, 0654_m24_qp_12, 0654_s23_qp_12 and the
    written 0625_s22_qp_43 identical apart from the `mcq_chart` version. Not
    checked in the app. Left: inflected curves
-   (S shapes, skewed humps); a printed grid on an unscaled sketch (recorded
+   (S shapes, skewed humps; read since `chart_series` 10 when each side of one
+   inflection per piece bends clearly; several inflections in a piece, waves); a printed grid on an unscaled sketch (recorded
    nowhere; its lines stay `too_many_lines`); keys of line styles on
    sketches; axis titles the MCQ layout leaves unowned (0625_w23_qp_21 Q2
    "speed / m/s"); written-paper sketches.

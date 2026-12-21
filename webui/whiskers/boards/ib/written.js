@@ -38,7 +38,7 @@ export function versionPage(lines) {
 // heads each question with its total, "[Maximum mark: 6]", which its parts'
 // marks already give.
 const furniture =
-  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Answers written on this page will not be marked\.?$)/i;
+  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|Turn over \/ Tournez la page \/ Véase al dorso$|Notes\/Notas:?$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Answers written on this page will not be marked\.?$)/i;
 // A question number printed with its full stop: "1.".
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
@@ -147,16 +147,50 @@ const rewrite = (line, text) => ({
 //  - A page that asks not to be written on is dropped.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
-export function pageLines(lines, shift = 0) {
+export function pageLines(lines, shift = 0, width = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
   if (Object.values(lines).some((line) => /^Please do not write on this page\.?$/i.test(clean(line.text)))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
+  // Right-to-left papers (Arabic B listening M25) set a question number at
+  // the right margin as separate glyphs: "1" then "." at the edge. The number
+  // is placed where the mirrored layout opens questions, 49.6 pt in.
+  // Its digits may come apart too: "1", "0", "." for 10.
+  const middle = (line) => (line.bbox[1] + line.bbox[3]) / 2;
+  const mirrored = new Map(), dots = new Set(), leading = new Map(), opened = new Set();
+  // The "." may instead open the question's text: ".كيف يمثّل…".
+  for (const [key, dot] of width ? Object.entries(lines) : []) {
+    const alone = clean(dot.text) === ".";
+    if (!(alone || /^\.(?!\.)\S/.test(clean(dot.text))) || Math.abs(width - textEdge - dot.bbox[2]) > 12) continue;
+    const digits = Object.entries(lines).filter(([, line]) =>
+      /^\d{1,2}$/.test(clean(line.text)) && Math.abs(middle(line) - middle(dot)) < 4 &&
+      line.bbox[2] <= dot.bbox[2] - 3 && line.bbox[0] > dot.bbox[2] - 32)
+      .sort(([, a], [, b]) => a.bbox[0] - b.bbox[0]);
+    if (!digits.length) continue;
+    // From 18 on, the last digit can open the question's text: "8ماذا…".
+    const tail = Object.entries(lines).find(([, line]) =>
+      Math.abs(middle(line) - middle(dot)) < 4 && Math.abs(line.bbox[2] - dot.bbox[0]) < 2 &&
+      /^\d(?=\D)/.test(clean(line.text)));
+    if (tail) leading.set(tail[0], clean(tail[1].text)[0]);
+    mirrored.set(digits[0][0], digits.map(([, line]) => clean(line.text)).join("") + (tail ? leading.get(tail[0]) : ""));
+    for (const [other] of digits.slice(1)) dots.add(other);
+    if (alone) dots.add(key);
+    else opened.add(key);
+  }
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
-    if (line.bbox[1] >= end || furniture.test(text)) return [];
+    if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
+    if (leading.has(key) || opened.has(key)) return [[key, rewrite(line, text.slice(1).trim())]];
+    // A mark there reads mirrored: "]5[" is [5].
+    const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
+    if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
+    if (mirrored.has(key)) {
+      const placed = rewrite(line, mirrored.get(key));
+      placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
+      return [[key, placed]];
+    }
     // In a tick-box table the number stands in the first cell, 7 pt in from
     // the margin (English ab initio listening M25: "1." at 50 pt); it is
     // placed at the margin, where the shared layout opens questions.
