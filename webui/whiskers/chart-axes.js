@@ -38,6 +38,9 @@ function decimal(int, places) {
 const captionUnit = (text, words) => {
   const value = text.trim();
   if (value === "%") return "\\%";
+  // A percentage of a named whole ("% of total"), where words may be the unit.
+  const share = words && /^%\s+of\s+(\p{L}+(?:\s+\p{L}+)?)$/u.exec(value);
+  if (share) return "\\%\\text{ of " + share[1] + "}";
   return unitOnly(value) ?? (words && /^\p{L}+(?:\s*\/\s*\p{L}+|\s+\p{L}+){0,2}$/u.test(value)
     ? "\\text{" + value.replace(/\s*\/\s*/g, "/") + "}" : null);
 };
@@ -437,9 +440,30 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // With input.corner, level or upright runs of a line plotted at the axes'
   // weight leave several candidates: the axes are then the one pair meeting
   // at the plot's lower left corner.
+  // Otherwise further candidates are allowed only as gridlines as heavy as the
+  // axes: the one meeting pair at the lower left corner are the axes when every
+  // other candidate runs parallel to one of them, from the other axis across
+  // the plot, as long as that axis (within a tenth). Gridlines are never
+  // required to be lighter; bars of differing heights are not gridlines.
+  const pairs = () => vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
+  let heavyGrid = new Set();
   if (corner && (vertical.length > 1 || horizontal.length > 1)) {
-    const pairs = vertical.flatMap((v) => horizontal.filter((h) => Math.abs(h.lo - v.at) <= 2 && Math.abs(v.hi - h.at) <= 2).map((h) => [v, h]));
-    if (pairs.length === 1) [vertical, horizontal] = [[pairs[0][0]], [pairs[0][1]]];
+    const found = pairs();
+    if (found.length === 1) [vertical, horizontal] = [[found[0][0]], [found[0][1]]];
+  } else if (vertical.length > 1 || horizontal.length > 1) {
+    const found = pairs();
+    if (found.length === 1) {
+      const [v, h] = found[0];
+      const spans = (s, axis) => Math.abs((s.hi - s.lo) - (axis.hi - axis.lo)) <= 0.1 * (axis.hi - axis.lo);
+      const gridline = (s) => s.vertical
+        ? Math.abs(s.hi - h.at) <= 2 && spans(s, v) && h.lo + 2 < s.at && s.at <= h.hi + 2
+        : Math.abs(s.lo - v.at) <= 2 && spans(s, h) && v.lo - 2 <= s.at && s.at < v.hi - 2;
+      const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
+      if (rest.every(gridline)) {
+        heavyGrid = new Set(rest.flatMap((s) => s.indices));
+        [vertical, horizontal] = [[v], [h]];
+      }
+    }
   }
   if (vertical.length !== 1 || horizontal.length !== 1) return null;
   const [vy, hx] = [vertical[0], horizontal[0]];
@@ -720,8 +744,9 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const captions = { x: caption("x"), y: caption("y") };
   if (captions.x && captions.y && captions.x.labels.some((l) => captions.y.labels.includes(l))) return null;
 
-  // 4. Grid: lighter long strokes spanning the plot, uniformly spaced.
-  const lighter = long.filter((s) => s.width < heaviest - 0.05 && !used.has(s.index));
+  // 4. Grid: lighter long strokes (or gridlines as heavy as the axes, set
+  // aside above) spanning the plot, uniformly spaced.
+  const lighter = long.filter((s) => (s.width < heaviest - 0.05 || heavyGrid.has(s.index)) && !used.has(s.index));
   const lines = (vertical_, span) => {
     const found = [];
     for (const s of lighter.filter((l) => l.vertical === vertical_ && l.hi - l.lo >= 0.9 * span &&

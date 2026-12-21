@@ -13,10 +13,17 @@ export const components = Object.freeze({
   // whole printed table (table_reasons), so a native table can be complete.
   // Written table cells take their text from the decoded page lines inside
   // them (ligatures and symbols fixed by glyph identity), not raw glyphs.
-  mcq_layout: { version: 25, dependencies: ["page_text", "classification"] },
-  written_layout: { version: 17, dependencies: ["page_text", "classification"] },
-  mcq_notation: { version: 23, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 17, dependencies: ["written_layout", "glyphs"] },
+  // mcq_layout 26 / written_layout 18 (tables.js, shared by every layout and
+  // the scheme readers): rules snap only where they overlap, within a span of
+  // the tolerance, and cover only what their clips show, so dense hatching no
+  // longer merges every rule on the page; cell text keeps narrow spaces.
+  // Fraction bars: a rule of a ruled grid is never one (geometry.js
+  // gridRuleTest), in mcq_notation 24 and written_notation 18 too. MCQ stacked
+  // labels stay apart across a drawn rule.
+  mcq_layout: { version: 26, dependencies: ["page_text", "classification"] },
+  written_layout: { version: 18, dependencies: ["page_text", "classification"] },
+  mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
@@ -30,7 +37,8 @@ export const components = Object.freeze({
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
-  ib_markscheme_layout: { version: 4, dependencies: ["page_text"] },
+  // v5: the shared ruled-table reader (see mcq_layout 26).
+  ib_markscheme_layout: { version: 5, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
@@ -66,15 +74,20 @@ export const components = Object.freeze({
   // other axis confirms the tick label at its foot (within 1 pt); ink inside a
   // figure set within the graph (a key's sample markers) is not the chart's;
   // chart_series 7 (value resolution) through chartSeries.
-  mcq_chart: { version: 10, dependencies: ["mcq_layout"] },
+  // v11: written_chart 9 (gridlines as heavy as the axes, "% of total").
+  mcq_chart: { version: 11, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
-  scheme_layout: { version: 2, dependencies: ["page_text"] },
+  // v3: the shared ruled-table reader (see mcq_layout 26).
+  scheme_layout: { version: 3, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
   // v8: dashed gridlines (layout.grid.dashed), 2D axis arrowheads
   // (layout.axes[key].arrows), digit groups with narrow spaces ("10 000").
-  written_chart: { version: 8, dependencies: ["written_artwork"] },
+  // v9: gridlines as heavy as the axes (the axes are the pair meeting at the
+  // lower left corner when every other candidate is a full-length gridline);
+  // a percentage of a named whole ("% of total") as a unit.
+  written_chart: { version: 9, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

@@ -49,11 +49,33 @@ function wordEdges(words, orientation, threshold) {
 function merge(edges, orientation, snap, join) {
   const [axis, other, start, end] = orientation === "h" ?
     ["top", "bottom", "x0", "x1"] : ["x0", "x1", "top", "bottom"];
-  const snapped = cluster(edges, e => e[axis], snap).flatMap(group => {
+  // Edges snap together only when they overlap (or nearly meet, within
+  // `join`) along their length and the group spans at most `snap` across.
+  // Snapping by position alone chains through dense hatching (lines 2 pt
+  // apart), so every rule on the page, however far away, was averaged to one
+  // position; a chain within one region still drags its lines together.
+  const snapped = [];
+  let open = [];
+  for (const e of [...edges].sort((a, b) => a[axis] - b[axis])) {
+    open = open.filter(group => e[axis] - group.first <= snap);
+    // Every open group the edge overlaps becomes one with it.
+    const [group, ...more] = open.filter(group => group.edges.some(other =>
+      e[start] <= other[end] + join && other[start] <= e[end] + join));
+    if (group) {
+      group.edges.push(e, ...more.flatMap(other => other.edges));
+      for (const other of more) other.edges = [];
+      open = open.filter(other => !more.includes(other));
+    } else {
+      const created = { first: e[axis], edges: [e] };
+      open.push(created);
+      snapped.push(created);
+    }
+  }
+  const placed = snapped.filter(({ edges: group }) => group.length).flatMap(({ edges: group }) => {
     const position = group.reduce((sum, e) => sum + e[axis], 0) / group.length;
     return group.map(e => ({ ...e, [axis]: position, [other]: e[other] + position - e[axis] }));
   });
-  return cluster(snapped, e => e[axis], 0).flatMap(group => {
+  return cluster(placed, e => e[axis], 0).flatMap(group => {
     const joined = [];
     for (const e of group.sort((a, b) => a[start] - b[start])) {
       const last = joined.at(-1);
@@ -135,20 +157,28 @@ const inside = (c, [x, y, r, b]) => {
   return x <= midX && midX < r && y <= midY && midY < b;
 };
 
+const NARROW_SPACE = /^[\u2009\u200a\u202f]$/;
+
 function textRows(chars, xTolerance, yTolerance) {
   return cluster(chars, c => c.top, yTolerance).map(line => {
     const words = [];
     let word = [];
     let prior;
+    const end = () => {
+      while (word.length && NARROW_SPACE.test(word.at(-1).text)) word.pop();
+      if (word.length) words.push(word);
+    };
     for (const c of line.sort((a, b) => a.x0 - b.x0)) {
-      if (!c.text.trim() || (prior && (c.x0 < prior.x0 || c.x0 > prior.x1 + xTolerance))) {
-        if (word.length) words.push(word);
+      // A narrow space (digit group "20 000") stays inside its word as printed.
+      const narrow = NARROW_SPACE.test(c.text);
+      if ((!c.text.trim() && !narrow) || (prior && (c.x0 < prior.x0 || c.x0 > prior.x1 + xTolerance))) {
+        end();
         word = [];
       }
-      if (c.text.trim()) word.push(c);
+      if (c.text.trim() || (narrow && word.length)) word.push(c);
       prior = c;
     }
-    if (word.length) words.push(word);
+    end();
     return words;
   });
 }
@@ -223,8 +253,25 @@ function subpaths(segments) {
 
 const point = ([x, y], [a, b, c, d, e, f]) => [a * x + c * y + e, b * x + d * y + f];
 
+// Edges cover only what the clips leave showing (as in layout drawings): a
+// hatch clipped to a small shape or a page-edge strip must not reach across
+// the page, and wholly hidden paint has none. The clip is widened by half the
+// line width, since a line centred on the clip's edge still shows.
 function pathEdges(path) {
-  if (path.paint === "endPath") return [];
+  if (path.paint === "endPath" || path.visibleBox === null) return [];
+  const clip = path.visibleBox, [a, b, c, d] = path.matrix,
+    pad = (path.lineWidth ?? 0) * Math.sqrt(Math.abs(a * d - b * c)) / 2;
+  const visible = e => {
+    if (!clip) return e;
+    const [lo, hi] = e.orientation === "h" ? ["x0", "x1"] : ["top", "bottom"],
+      [from, to] = e.orientation === "h" ? [clip[0], clip[2]] : [clip[1], clip[3]];
+    const start = Math.max(e[lo], from - pad), end = Math.min(e[hi], to + pad);
+    return end < start ? null : { ...e, [lo]: start, [hi]: end };
+  };
+  return subpathEdges(path).map(visible).filter(Boolean);
+}
+
+function subpathEdges(path) {
   const paths = subpaths(path.segments);
   return paths.flatMap(points => {
     const placed = points.map(p => point(p, path.matrix));
@@ -243,13 +290,22 @@ function pathEdges(path) {
 /** @param {import("./evidence.js").PageEvidence} evidence */
 export function tableInputs(evidence) {
   const chars = [];
+  const raw = Object.values(evidence.pageText?.raw ?? {}).flat();
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
-      const { text } = glyph;
-      if (!text || !glyph.bbox) continue;
-      const [x0, top, x1, bottom] = glyph.bbox;
+      const { text } = glyph, box = glyph.bbox;
+      if (!text || !box) continue;
+      const [x0, top, x1, bottom] = box;
       chars.push({ text, x0, top, x1, bottom });
     }
+  }
+  // Narrow spaces the page text found between glyphs (digit groups) but no
+  // glyph drew; a drawn one is already among the glyphs.
+  const drawn = new Set(chars.map(c => c.text + "," + Math.round(c.x0 * 10) + "," + Math.round(c.top)));
+  for (const char of raw) {
+    if (!NARROW_SPACE.test(char.c) || !char.bbox) continue;
+    const [x0, top, x1, bottom] = char.bbox;
+    if (!drawn.has(char.c + "," + Math.round(x0 * 10) + "," + Math.round(top))) chars.push({ text: char.c, x0, top, x1, bottom });
   }
   return { edges: evidence.paths.flatMap(pathEdges), chars, width: evidence.width, height: evidence.height };
 }

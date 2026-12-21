@@ -312,7 +312,10 @@ stacked line under line read as one: words over a fraction bar or over a bare
 unit are quantity over unit, otherwise a "quantity / unit" wrapped with its
 slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
 "quantity /" or under a fraction bar, up to three words as `\text{…}`
-("arbitrary units", "billion years", "counts/min"). A unit printed as a word
+("arbitrary units", "billion years", "counts/min") or a percentage of a named
+whole as `\%\text{ of total}` (`written_chart` 9). Gridlines may be as heavy
+as the axes: the axes are then the pair meeting at the plot's lower left
+corner, every other candidate a gridline across the plot. A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).

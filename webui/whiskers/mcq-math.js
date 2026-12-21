@@ -2,7 +2,7 @@
 // using provider-normalized anchors rather than reopening the PDF.
 import { chemicalSpans, mhchemSource } from "./chemistry.js";
 import { quantitySpans } from "./quantities.js";
-import { centre, union } from "./geometry.js";
+import { centre, gridRuleTest, union } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
 import {
   blockGlyphs,
@@ -631,8 +631,10 @@ export function mcqExpressions(layout, lines, raw, paths) {
       )
       .map((block) => [block, blockGlyphs(block, lines, raw, true)]),
   );
+  // Candidate bars: stroked rules, never those of a ruled grid.
+  const gridRule = gridRuleTest(paths.map((path) => path.bbox));
   const rules = paths
-      .filter((path) => ["s", "fs"].includes(path.type))
+      .filter((path) => ["s", "fs"].includes(path.type) && !gridRule(path.bbox))
       .map((path) => path.bbox),
     consumed = new Set(),
     replacements = [],

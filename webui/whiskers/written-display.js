@@ -1,7 +1,7 @@
 // A MuPDF line is a run of nearby text, not necessarily a mathematical row.
 // Build a display only around a confirmed operator. Keep the source lines
 // intact and fall back to ordinary layout unless the entire row can be read.
-import { centre, union, within } from "./geometry.js";
+import { centre, gridRuleTest, union, within } from "./geometry.js";
 import { rules } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex } from "./scripts.js";
 import { chemicalSpans } from "./chemistry.js";
@@ -188,7 +188,8 @@ export function displayRows(entries, raw = {}, paths = [], tables = []) {
     pieces.push({ ids: [id], base, box: line.bbox, text, glyphs: raw[id] });
   }
   pieces.sort(byX);
-  const bars = rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4);
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const bars = rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && !gridRule(box));
   const available = (piece) => !piece.ids.some((id) => used.has(id));
   const stacks = [];
   for (const piece of pieces) {

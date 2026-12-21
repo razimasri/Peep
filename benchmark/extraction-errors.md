@@ -1640,6 +1640,107 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** the web view (reader checked by code reading and a scratch
   call of `choiceInTable` with Q15's shapes).
 
+### Hatching merged every table rule on the page
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** tables (rule merging in `tables.js`);
+  fraction bars on both routes
+- **Source:** IB Biology M25 Paper 1B TZ1 SL Q4 (p9, SHA-256 5d3ff858…),
+  debugger report on revision 13154 (the report's nested labels are hints: it
+  shows a table read as a figure, not a wish for labels in a figure)
+- **Symptom:** the 6 × 4 ruled table became a figure with loose labels and four
+  fake fractions (`\frac{16}{46}`, `\frac{215}{3080}`…): values of neighbouring
+  rows over the row rule. "20 000" lost its narrow space in cells.
+- **Expected:** one table, each multi-line header one cell, cells as printed.
+- **Cause:** IB pages carry a hatched strip at the right edge (about 450 short
+  horizontal strokes 1.9 pt apart, clipped to 2 pt at the page edge). The
+  table finder snapped rules within 3 pt by position alone, so snapping chained
+  down the strip and every horizontal rule on the page, however far away, was
+  averaged to one y. The same chaining runs through any dense ticks or
+  hatching: 0625_w23_qp_62 Q3(b)(ii) (thermometer ticks) lost its table and got
+  three fake fractions the same way. Once rules no longer collapsed, two hidden
+  inputs showed: edges used unclipped extents (clipped hatch in a chromosome
+  drawing reached 25 pt past it and formed a false grid, BIOLO HP1B TZ3 p4).
+- **General rule:** rules snap together only where they overlap (or nearly
+  meet) along their length and the group spans at most the tolerance across;
+  a rule covers only what its clips show; a horizontal rule whose ends both
+  meet other rules, or that a perpendicular rule meets between its ends, is
+  part of a ruled grid and never a fraction bar; a narrow space between glyphs
+  stays in the cell; MCQ label lines with a drawn rule between them, longer
+  than either line by more than a line height, stay apart.
+- **Must not change:** genuine fractions (8780_w11_qp_1, 8780_w13_qp_1,
+  0654_m25_qp_12 Q37, 0654_m25_qp_22 Q40: no change); fractions and choice
+  tables; 0654_s24_qp_63 Table 3.1 (no change); stacked captions over a bar
+  ("speed" / "m / s", 0625_s24_qp_23 Q4: kept).
+- **Scope checked:** `several boards` (Cambridge, IB), CLI `reconstruct`
+  before/after on 20 table and fraction papers, 9 IB papers, 24 chart papers
+  and 7 mark schemes (structured schemes identical). Changed: IB tables now
+  read in BIOLO SP1B TZ1 Q4, SP1B TZ2 Q1, HP1B TZ3 Q1 and Q4, CHEMI SP1B TZ1
+  Q1(d) and Q2(b), HP2 TZ1 Q8(c)(v); IB MCQ choice tables (CHEMI HP1A TZ2 Q1,
+  9, 10, 18, 23, 27, 30, 39) no longer shift every row by one choice;
+  0625_w23_qp_62 Q3(b)(ii) table; cells split right where rules had been
+  merged (0654_s23_qp_43 Q2(c), 0580_s23_qp_41 Q5(b)); narrow spaces kept in
+  cells (0625_w23_qp_62 Q1(a)(iv)); a stem "2" no longer lost (0580_w23_qp_32
+  Q4(a)); compared against main 0f90cd2;
+  fake fractions on coordinate grids gone (0580 m22 22 Q8, Q16; w23 31 Q6,
+  Q8, Q8(c)(ii); w23 32 Q4(b), Q9; w24 42 Q2(b); m24 42 Q10(b)), their tick
+  labels now owned and five of those grids (0580 m22 22 Q8, Q16; w23 31 Q6, Q8, Q8(c)(ii)) now give partial charts; MCQ table cells
+  owned consistently by their figure (0654_m23_qp_22 Q3, 0653_m23_qp_12 Q30,
+  0625_s24_qp_22 Q28, 0625_s22_qp_23 Q34); "air" / "glass" either side of a
+  boundary kept apart (0625_s24_qp_23 Q20); headers no longer joined across a
+  table rule ("of" + "km", 0625_s24_qp_22 Q40; 0625_s24_qp_23 Q24).
+- **Change:** `merge`, `textRows`, `pathEdges`, `tableInputs` (narrow spaces)
+  in `tables.js` (glyphs without a box rely on written cell text from the
+  decoded page lines, "Written table cells take their text…");
+  `gridRuleTest` in `geometry.js`, used by `kernel.js`, `written-math.js`,
+  `written-display.js`, `mcq-layout.js`, `mcq-math.js`; `joinStackedLabels`
+  in `mcq-layout.js`; mcq_layout 25 → 26, written_layout 17 → 18,
+  mcq_notation 23 → 24, written_notation 17 → 18, scheme_layout 2 → 3,
+  ib_markscheme_layout 4 → 5.
+- **Not verified:** the web view and stored rows; other boards' scheme tables.
+  MCQ and scheme cells still read raw glyphs grouped by top (subscripts on
+  their own row), as before.
+  The SL Q4 report's own one-label groups were not checked against the debugger.
+
+### Graph with gridlines as heavy as its axes unread
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** written chart axes (`chart-axes.js`)
+- **Source:** IB Biology M25 Paper 1B TZ2 HL Q3 (p7, SHA-256 2e18ba03…),
+  debugger report on revision 13157: figure #300077 should be `graph_full`,
+  its tick values and the three-line y title each one label
+- **Symptom:** no chart: the graph stayed a figure with loose tick labels and
+  title lines.
+- **Expected:** a chart with x 0–8 (min), y 0–100, y title "Isotope remaining
+  outside of cells / % of total", both plotted series.
+- **Cause:** the axes were sought as the only long strokes of the heaviest
+  weight; the ten grey gridlines are drawn at the axes' 0.5 pt, so eleven
+  horizontal candidates gave no axes at any weight. "% of total" was no unit.
+- **General rule:** with further candidates of the axes' weight, the axes are
+  the one pair meeting at the plot's lower left corner when every other
+  candidate runs parallel to one of them, from the other axis across the plot,
+  as long as that axis within a tenth (bars of other heights are not
+  gridlines); those gridlines join the grid reading. A percentage of a named
+  whole after "quantity /" is a unit, `\%\text{ of total}`.
+- **Result:** HL Q3 chart (partial: the dashed curve stays unread): axes,
+  ticks, both titles linked (the y title's three lines), circle and dot
+  series. CHEMI M25 HP2 TZ1 Q5(a) (empty pH grid, complete) and SP1B TZ1 Q3(a)
+  (partial) also gain charts.
+- **Must not change:** 0580_s25_qp_33 Q12 bar chart (bars at the axes' weight:
+  unchanged once gridlines must span the axis); every other chart in the 24
+  chart papers below unchanged.
+- **Scope checked:** `several boards`: CLI `reconstruct` before/after on the
+  chart papers of earlier chart cases (0625 s22 43, s25 42, w19 41, s24 22,
+  m25 22, s24 23, s22 23; 0654 s23 41/42/43, m24 42, w23 42; 0580 m22 22,
+  w23 31/32, w25 11, s25 33/43, w24 42, s23 41, m24 42, s21 43; BIOLO SP1B
+  TZ2) and the 9 IB papers above. The original 17-paper list of 05e821b is not
+  recorded, so this set was rebuilt from the register.
+- **Change:** `readChart`, `captionUnit` in `chart-axes.js`; written_chart
+  8 → 9, mcq_chart 10 → 11.
+- **Not verified:** the block keeps kind `figure` (the report asked for
+  `graph_full`); gridlines in one direction only are not recorded as a grid;
+  the web view.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

@@ -21,6 +21,34 @@ export function within(outer, inner, padding = 0) {
     y <= outer[3] + padding
   );
 }
+// A test for horizontal rules that belong to a ruled grid such as a table or
+// a graph's grid: both ends meet another rule (one crossing or ending at that
+// end, or one continuing in line from it), or a perpendicular rule meets it
+// between its ends, within `tolerance` pt. A grid rule is never a fraction
+// bar; a printed bar stands clear of other rules. `boxes` are the page's drawn
+// boxes; only thin straight ones (at most 2 pt across, at least 4 pt long)
+// count as rules.
+export function gridRuleTest(boxes, tolerance = 1) {
+  const thin = boxes.filter(
+    (b) => Math.min(b[2] - b[0], b[3] - b[1]) <= 2 && Math.max(b[2] - b[0], b[3] - b[1]) >= 4,
+  );
+  const vertical = thin.filter((b) => b[3] - b[1] > b[2] - b[0]),
+    horizontal = thin.filter((b) => b[2] - b[0] >= b[3] - b[1]);
+  return (box) => {
+    const y = (box[1] + box[3]) / 2;
+    const upright = vertical.filter((v) => v[1] - tolerance <= y && y <= v[3] + tolerance),
+      x = (v) => (v[0] + v[2]) / 2;
+    const meets = (end, side) =>
+      upright.some((v) => Math.abs(x(v) - end) <= tolerance) ||
+      horizontal.some(
+        (h) =>
+          Math.abs((h[1] + h[3]) / 2 - y) <= tolerance &&
+          Math.abs((side ? h[0] : h[2]) - end) <= tolerance,
+      );
+    return (meets(box[0], 0) && meets(box[2], 1)) ||
+      upright.some((v) => box[0] + tolerance < x(v) && x(v) < box[2] - tolerance);
+  };
+}
 export function transformPoint([x, y], [a, b, c, d, e, f]) {
   return [a * x + c * y + e, b * x + d * y + f];
 }

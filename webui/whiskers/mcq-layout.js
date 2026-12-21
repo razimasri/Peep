@@ -1,5 +1,5 @@
 // Question layout ported from importers/cambridge/mcq_layout.py at 1ba451e.
-import { centre, union, within, linkScaleNotes } from "./geometry.js";
+import { centre, gridRuleTest, union, within, linkScaleNotes } from "./geometry.js";
 import {
   choiceMarkers,
   regularChoices,
@@ -205,10 +205,12 @@ export function questionLayout(
     (drawing) => !symbols.some((symbol) => symbol.paths.includes(drawing)),
   );
   // A short rule with text just above and below it is a fraction bar: notation,
-  // not artwork. It is placed in a choice as a unit (fractionChoice).
+  // not artwork. It is placed in a choice as a unit (fractionChoice). A rule
+  // of a ruled grid is never a bar.
+  const gridRule = gridRuleTest(drawings.map((drawing) => drawing.bbox));
   const fractionBars = available.filter((drawing) => {
     const [x0, y0, x1, y1] = drawing.bbox;
-    if (y1 - y0 > 1.2 || x1 - x0 < 2) return false;
+    if (y1 - y0 > 1.2 || x1 - x0 < 2 || gridRule(drawing.bbox)) return false;
     const over = (box) => {
       const middle = (box[0] + box[2]) / 2;
       return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
@@ -509,7 +511,7 @@ export function questionLayout(
   for (const figure of figures)
     linkFigureLabels(figure, layout, lines, available);
   mergeBridgedFigures(layout);
-  joinStackedLabels(layout, lines, legend);
+  joinStackedLabels(layout, lines, legend, drawings);
   joinLabelRows(layout, lines);
   joinAroundSymbols(layout, symbols, lines);
   joinAxisScales(layout, lines);
@@ -580,9 +582,18 @@ function mergeBridgedFigures(layout) {
 }
 // A figure label set over two lines ("energy" above "release") is one label:
 // same owner, centred on each other, with no more than half a line between.
-function joinStackedLabels(layout, lines, keys) {
+function joinStackedLabels(layout, lines, keys, drawings = []) {
   const text = (block) =>
     block.lines.map((number) => normalize(lines[number])).join(" ");
+  // A rule drawn between two lines (a boundary between "air" and "glass")
+  // separates them: they label either side of it. A bar no wider than the
+  // wider line by more than a line height is a caption's fraction bar
+  // ("speed" over "m / s"), which joins them.
+  const ruled = (upper, lower) => drawings.some(({ bbox: [x0, y0, x1, y1] }) =>
+    y1 - y0 <= 2 &&
+    x1 - x0 > Math.max(upper.box[2] - upper.box[0], lower.box[2] - lower.box[0]) + (upper.box[3] - upper.box[1]) &&
+    y0 >= upper.box[3] - 2 && y1 <= lower.box[1] + 2 &&
+    x0 < Math.min(upper.box[2], lower.box[2]) && x1 > Math.max(upper.box[0], lower.box[0]));
   // Figure labels only: table cells in adjacent rows are separate answers, and
   // so are the entries of a key (already read with their second lines).
   const labels = layout
@@ -611,7 +622,8 @@ function joinStackedLabels(layout, lines, keys) {
         block.box[1] >= upper.box[3] - height * 0.2 &&
         block.box[1] - upper.box[3] <= height * 0.5 &&
         (Math.abs(centre(block.box)[0] - centre(upper.box)[0]) <= height * 0.5 ||
-          Math.abs(block.box[0] - upper.box[0]) <= height * 0.2),
+          Math.abs(block.box[0] - upper.box[0]) <= height * 0.2) &&
+        !ruled(upper, block),
     );
     if (!lower) continue;
     upper.box = union([upper.box, lower.box]);

@@ -1,6 +1,6 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
-import { centre, union, transformPoint } from "./geometry.js";
+import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -439,9 +439,12 @@ function rowValue(part, row, lines) {
 export function stackedNumericFractions(page, lines, parts, paths) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
+  // A rule of a ruled grid (a table's row rule) is never a bar.
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
   for (const path of rules(paths)) {
-    const box = path.box,
-      width = box[2] - box[0],
+    const box = path.box;
+    if (gridRule(box)) continue;
+    const width = box[2] - box[0],
       height = box[3] - box[1];
     if (width < 4 || height > 1.5 || width < 6 * Math.max(height, 0.1))
       continue;

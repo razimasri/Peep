@@ -1,4 +1,4 @@
-import { registrationMarks, union } from "./geometry.js";
+import { gridRuleTest, registrationMarks, union } from "./geometry.js";
 import { placeTables, figureWindows } from "./written-tables.js";
 import { chartOfBlock } from "./chart-axes.js";
 import { chartSeries } from "./chart-series.js";
@@ -171,7 +171,9 @@ export async function reconstructDocument(
         continue;
       }
       if (route.path === "cambridge/written" || writtenBoard) {
-        // Short horizontal rules: candidate bars of stacked fractions.
+        // Short horizontal rules: candidate bars of stacked fractions, never
+        // rules of a ruled grid.
+        const gridRule = gridRuleTest(page.evidence.paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
         const bars = page.evidence.paths
           .filter(
             (path) =>
@@ -179,7 +181,8 @@ export async function reconstructDocument(
               path.bbox &&
               path.bbox[3] - path.bbox[1] <= 2 &&
               path.bbox[2] - path.bbox[0] >= 4 &&
-              path.bbox[2] - path.bbox[0] <= 80,
+              path.bbox[2] - path.bbox[0] <= 80 &&
+              !gridRule(path.bbox),
           )
           .map((path) => path.bbox);
         const tables = page.tables().tables;
