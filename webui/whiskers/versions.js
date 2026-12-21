@@ -97,7 +97,9 @@ export const components = Object.freeze({
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
   // v14: chart_series 9 (a fill and an outline of different paints are one dot).
-  mcq_chart: { version: 14, dependencies: ["mcq_layout"] },
+  // v15: written_chart 12 (an x axis crossing at mid-height); a gridline of a
+  // full grid confirms a tick label with no mark.
+  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -113,7 +115,10 @@ export const components = Object.freeze({
   // v11: category labels may be class intervals or bounds ("20.0–20.9", "≥ 30")
   // and set at a slant (measured by font size; layout records label_angle
   // and label_offset).
-  written_chart: { version: 11, dependencies: ["written_artwork"] },
+  // v12: an x axis crossing the plot at mid-height, among gridlines as heavy
+  // as the axes: the level line through the "0" beside the y axis; the axis
+  // stands in for the gridline it replaces when reading grid spacing.
+  written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.

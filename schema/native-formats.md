@@ -317,7 +317,15 @@ slash on the last line. A unit is `\pu{…}` when SI, `\%`, or, only after
 ("arbitrary units", "billion years", "counts/min") or a percentage of a named
 whole as `\%\text{ of total}` (`written_chart` 9). Gridlines may be as heavy
 as the axes: the axes are then the pair meeting at the plot's lower left
-corner, every other candidate a gridline across the plot. A unit printed as a word
+corner, every other candidate a gridline across the plot. With no such pair,
+an x axis may cross the plot at mid-height (negative values below it,
+`written_chart` 12): the y axis is the one upright line every level line
+starts from, the x axis the one level line through a "0" printed beside the
+y axis, between its ends; every other candidate must be a gridline of one
+span (level ones as long as the x axis, upright ones across it). Otherwise
+there is no chart. On MCQ graphs a gridline of a full grid (one of three or
+more of one span) meeting or crossing an axis confirms a tick label with no
+mark (`mcq_chart` 15). A unit printed as a word
 is stored as printed (`\text{minutes}`), never converted to a symbol
 (`\pu{min}`): papers for younger children may spell units out on purpose
 (owner decision, 2026-12-20).
@@ -1884,6 +1892,24 @@ this list says what is done and what comes next.
    TZ2 HL Q9(b), M23 P3 TZ2 HL Q4 and N23 P3 TZ1 HL Q23 (#333333) lose their
    duplicate `circle` series. Checked with `tools/whiskers.mjs extract` on 16
    papers against main; nothing else changed.
+   Done (2026-12-21): **x axis crossing at mid-height** (`written_chart` 12,
+   `mcq_chart` 15; §5). IB Physics P1 M22 TZ1 SL/HL Q13 (every gridline at
+   the axes' 0.5 weight, both axes arrowed past the grid) is read complete:
+   x 0–26.26 (ticks 5.0–25.0, minor 2.5), y −5.63–5.69 (ticks −5.0–5.0),
+   one curve (peaks 4 at 0 and 20, trough −4 at 10). The x axis is the level
+   line through the y axis's "0"; the axis stands in for the gridline it
+   replaces when reading the grid's spacing. A gridline of a full grid now
+   confirms an MCQ tick label with no mark, so Cambridge wave graphs whose x
+   labels sit on gridlines get partial charts (y title above the axis
+   unread): 0625_s22_qp_11 Q20, 0625_s22_qp_23 Q21, 0625_s18_qp_13 Q19,
+   0625_s18_qp_23 Q19 (x 0–28, y −2–2, curve) and 0625_s18_qp_23 Q12 (x
+   0–1.4, y −3–3; its zigzag stays unread, `too_many_lines`). Native draws
+   the x axis, ticks and labels at the axis's height. Checked with
+   `tools/whiskers.mjs extract` on 17 papers against the branch base: nothing
+   else changed; page renders compared. Left: a grid framed by a box (N22 SL
+   Q12: the frame's bottom edge forms a lower-left pair), "+2"-style labels
+   (M18 TZ1 SL Q14), two graphs in one figure block (N23 TZ2 SL Q14);
+   Native draws gridlines to the axis ends, past a grid the arrows overrun.
 6. **Language support (paper content, added 2026-12-20).**
    **Deprioritised (owner, 2026-12-20)**: the plan below stays, not scheduled.
    IB papers come in
