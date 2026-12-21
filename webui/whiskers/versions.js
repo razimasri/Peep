@@ -54,7 +54,8 @@ export const components = Object.freeze({
   // written_layout 25: an instruction set clear of the text above it, at the
   // number edge directly over the next question (Choose the correct answer.),
   // leads that question while one is open, not the question before.
-  written_layout: { version: 25, dependencies: ["page_text", "classification"] },
+  // written_layout 26: a marked heading's words after its dash are the section title.
+  written_layout: { version: 26, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -81,7 +82,9 @@ export const components = Object.freeze({
   // question numbers and answer lines before the shared written layout.
   // ib_written_layout 19: "Do not write solutions on this page." and
   // "Answers must be written within the answer boxes provided." are furniture.
-  ib_written_layout: { version: 19, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 20: a text heading with its title ("Text B — Es wird
+  // etwas geschehen", "Option A — Databases") is a text heading.
+  ib_written_layout: { version: 20, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

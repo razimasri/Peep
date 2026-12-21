@@ -648,7 +648,7 @@ export class WrittenLayout {
       // The first is the first letter: "Text A", "Текст А", "पाठांश क", "النص «أ»".
       const marked = line.textHeading && (this.section?.marked ||
         (this.lastQuestion === 0 && /(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading)));
-      const section = marked ? [text, null, ""] : centred ? text.match(sectionPattern) : null;
+      const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred ? text.match(sectionPattern) : null;
       if (section && !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2])) {
         const label = marked ? line.textHeading : "Section " + section[1].toUpperCase();
         // A repeated heading on a continuation page is a running header.

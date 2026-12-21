@@ -884,3 +884,11 @@ A/B on the 583 IB papers: no structural change; text changed in 83 papers (liste
 reading booklets, Language A paper 1, Geography P1, Maths papers losing the furniture line).
 Cambridge: no change. Known remaining: a "Text B — …" heading still leaks into the
 question before it in German B P2 TZ2 HL (Q13), and Geography P1's "Option B — …".
+
+Titled text headings. "Text B — Es wird etwas geschehen" and "Option A — Databases" at the
+text edge are now text headings like a bare "Text B": the label is "Text B", the words
+after the dash its title. Reading booklets (37 papers, English, French, German, Spanish,
+Korean) gain Text A–C sections and option papers (Computer science P2, Geography P1,
+SEHS P3) gain their Option sections; parts and marks unchanged, Cambridge unchanged.
+written_layout 26, ib_written_layout 20. This also ends the German B and Geography
+heading leaks noted above.

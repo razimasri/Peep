@@ -160,6 +160,9 @@ function textHeading(line, text, shift, width, lines) {
   // "Текст Б", "文本A", "पाठांश क".
   if (Math.abs(line.bbox[0] - textEdge - shift) < 2 &&
     /^(?:\S{2,12}\s+|[\p{Script=Han}\p{Script=Hangul}]{1,4})(?:\p{Lu}|[\u0915-\u0939])$/u.test(text)) return text;
+  // With its title: "Text B — Es wird etwas geschehen".
+  const titled = Math.abs(line.bbox[0] - textEdge - shift) < 2 && /^(\S{2,12}\s+\p{Lu})\s+—\s+\S/u.exec(text);
+  if (titled) return titled[1];
   if (width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^(?:«\S»|['’]\S)\s+\S{2,8}$/u.test(text))
     return [...text].reverse().join("").replace(/[«»]/g, (mark) => (mark === "«" ? "»" : "«"));
   return null;
@@ -252,7 +255,7 @@ export function pageLines(lines, shift = 0, width = null) {
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
     const heading = textHeading(line, text, shift, width, lines);
-    if (heading) return [[key, { ...rewrite(line, heading), textHeading: heading }]];
+    if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading }]];
     if (mirrored.has(key)) {
       const placed = rewrite(line, mirrored.get(key));
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
