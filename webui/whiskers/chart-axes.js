@@ -8,11 +8,13 @@ import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
 
-const NUMBER = /^([−–-])?(\d+)(?:\.(\d+))?$/;
+// A leading "+" (signed scales: "−2 … 0 … +2") is the number itself; it must
+// touch the digits, so a separate "+" set apart from a number is no sign.
+const NUMBER = /^([−–+-])?(\d+)(?:\.(\d+))?$/;
 // Digit groups of three after the first ("10 000", "25 000 000"): read as one
 // number only for a label whose spaces are narrow (input label.grouped, from
 // groupedDigits), never for a run of tick labels set as one label ("0 1 2 3").
-const GROUPED = /^[−–-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
+const GROUPED = /^[−–+-]?\d{1,3}(?: \d{3})+(?:\.\d+)?$/;
 // A class interval or bound printed in place of a category name ("20.0–20.9",
 // "≥ 30", "40+"): numbers joined by a dash, or one number with a sign of
 // comparison before or a plus after it.
@@ -27,7 +29,7 @@ const number = (text, grouped = false) => {
   const match = NUMBER.exec(grouped && GROUPED.test(value) ? value.replace(/ /g, "") : value);
   if (!match || match[2].length + (match[3]?.length ?? 0) > 12) return null;
   const places = match[3]?.length ?? 0;
-  return { int: Number(match[2] + (match[3] ?? "")) * (match[1] ? -1 : 1), places };
+  return { int: Number(match[2] + (match[3] ?? "")) * (match[1] && match[1] !== "+" ? -1 : 1), places };
 };
 // The canonical decimal string of an integer scaled by 10^places.
 function decimal(int, places) {
@@ -463,11 +465,15 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const midHeight = () => {
     const from = vertical.filter((v) => horizontal.every((h) => Math.abs(h.lo - v.at) <= 2));
     const v = from.length === 1 ? from[0] : null;
-    const level = v ? [...new Set(labels.flatMap((label) => {
+    // Through the "0": its middle within half its height, or, when a fine
+    // grid as heavy as the axes leaves several so, within a quarter.
+    const through = (share) => v ? [...new Set(labels.flatMap((label) => {
       const [, y0, x1, y1] = union(label.lines), height = y1 - y0, value = number(String(label.text ?? ""));
       if (!(height > 0) || value?.int !== 0 || x1 > v.at + 1.5 || v.at - x1 > 3 * height) return [];
-      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= height / 2);
+      return horizontal.filter((h) => Math.abs(h.at - (y0 + y1) / 2) <= share * height);
     }))] : [];
+    let level = through(0.5);
+    if (level.length > 1) level = through(0.25);
     const h = level.length === 1 && v.lo + 2 < level[0].at && level[0].at < v.hi - 2 ? level[0] : null;
     if (!h) return null;
     const rest = [...vertical, ...horizontal].filter((s) => s !== v && s !== h);
@@ -490,8 +496,12 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   // (an x axis at mid-height), numeric labels stand just under it and none
   // under the frame's bottom: then that line is the x axis.
   const pair = pairs().length === 1 ? pairs()[0] : null;
+  // A full grid ruled as heavy as the frame (three or more upright rules
+  // across the plot besides the y axis) stands in for an open right side.
+  const across = (s) => Math.abs(s.lo - pair[0].lo) <= 2 && Math.abs(s.hi - pair[1].at) <= 2;
   const framed = pair && horizontal.some((s) => Math.abs(s.at - pair[0].lo) <= 2 && Math.abs(s.lo - pair[0].at) <= 2 && Math.abs(s.hi - pair[1].hi) <= 2) &&
-    vertical.some((s) => Math.abs(s.at - pair[1].hi) <= 2 && Math.abs(s.lo - pair[0].lo) <= 2 && Math.abs(s.hi - pair[1].at) <= 2);
+    (vertical.some((s) => Math.abs(s.at - pair[1].hi) <= 2 && across(s)) ||
+      vertical.filter((s) => s !== pair[0] && across(s)).length >= 3);
   const mid = (vertical.length > 1 || horizontal.length > 1) && (!pairs().length || framed) ? midHeight() : null;
   let heavyGrid = new Set();
   if (mid && (!framed || (under(mid.h) && !under(pair[1])))) {

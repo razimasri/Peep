@@ -105,7 +105,8 @@ export const components = Object.freeze({
   //      also chart_series 10 (a Black separation's tint is ink) and flow_graph 5.
   //      also two graphs in one figure, apart, each with its own axes
   //      (chart-axes.js chartRegions): a chart each, both or neither; and
-  //      written_chart 12's runs of tick labels placed at their tick marks.
+  //      written_chart 12's runs of tick labels placed at their tick marks;
+  //      and its signed tick labels ("+2") and fine-grid zero line.
   mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
@@ -134,6 +135,10 @@ export const components = Object.freeze({
   // Also v12: an x scale whose separate labels do not fit alone may take runs
   // of tick labels set as one label ("0.5 1"), each number placed at the one
   // tick mark under its share of the run.
+  // Also v12: a tick label may carry a plus sign touching its digits ("+2" is
+  // 2, printed as given; "+ 2" stays unread). The mid-height x axis through
+  // the "0" is matched within half the label's height, or within a quarter
+  // when a fine grid as heavy as the axes leaves several lines within half.
   written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
@@ -164,7 +169,8 @@ export const components = Object.freeze({
   // 13: a titled caption ("Figure 3: …") is no label; records.js links it as
   // the figure's caption.
   // 14: a chart's tick-label row may centre up to 1 pt past the figure's edges
-  // (end labels centred on the axis ends).
+  // (end labels centred on the axis ends); a "+2" counts towards the scale
+  // down a chart's left edge, as "−2" does.
   written_artwork: {
     version: 14,
     dependencies: ["written_notation", "figure_capture"],
