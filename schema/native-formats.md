@@ -1572,7 +1572,8 @@ this list says what is done and what comes next.
     and column quantities from "quantity / unit" headers;
   - a `labelled_figure` object for each figure with labels: one `label` link
     per label, anchored where its leader line meets the figure when the
-    written layout found one.
+    written layout found one. A table's own cells and row letters are in its
+    grid and make no `labelled_figure` (mcq_artwork 3).
 
   `readQuestion` returns them as `block.native`; the serialiser emits them.
   Labels are anchored from MCQ leader lines and arrowheads (`leaderOwner`,

@@ -1162,6 +1162,25 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** real underlines on written papers; the real-underline case
   was only exercised on 8780_w13 Q27.
 - **Change:** `underlines.js`; page_text 9 → 10.
+
+### Choice table also stored as a labelled figure
+
+- **Status:** fixed, awaiting review (mcq_artwork 2 → 3)
+- **Category and first failing stage:** native objects; `addNativeObjects` in
+  `records.js`
+- **Source:** Cambridge 0654_w18_qp_13 Q34, found with the entry above; every
+  MCQ choice table.
+- **Symptom:** a choice table carried a `labelled_figure` object beside its
+  `table` object, listing the table's own cells and row letters as labels.
+- **General rule:** a table's cells and row letters are read in its grid, so a
+  table block makes no `labelled_figure`.
+- **Scope checked:** 19 MCQ papers (0654 w18 12/13/21/22, s18 11/23, m25 12,
+  s25 22; 0625 w18 11, s18 22, m23 22, s24 22, s15 11; 0970 s18 11, s24 22,
+  w21 12; 0971 s19 11, s24 12; 0653 s18 11): all 151 choice tables lose the
+  object; ownership (`figure_component`) and every block unchanged.
+- **Not verified:** written papers (their tables own no label blocks in the
+  sample); the web view; other boards.
+
 ### Reaction scheme with drawn arrows and conditions
 
 - **Status:** fixed, awaiting review

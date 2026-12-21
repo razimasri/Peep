@@ -142,7 +142,9 @@ function addNativeObjects(database, document, page, blocks, stored) {
     // scale is read, not drawn on).
     if (block.chart?.value.kind === "number_line" && !block.chart.value.scale && !block.chart.value.series && !block.chart.value.unrepresented)
       object(block, "response", { form: "number_line", expects: "drawing" });
-    if (block.owner && !charted.has(block)) {
+    // A table's cells and row letters are read in its grid (`cells`): a table
+    // is not also a labelled figure.
+    if (block.owner && !charted.has(block) && !Array.isArray(block.owner.cells)) {
       if (!labels.has(block.owner)) labels.set(block.owner, []);
       labels.get(block.owner).push({ role: "label", block, anchor: block.leader_anchor });
     }

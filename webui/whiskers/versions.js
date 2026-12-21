@@ -107,7 +107,9 @@ export const components = Object.freeze({
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
-  mcq_artwork: { version: 2, dependencies: ["mcq_layout", "figure_capture"] },
+  // mcq_artwork 3 (records.js): a table's cells and row letters are not
+  // labels, so a choice table has no `labelled_figure` object beside its table.
+  mcq_artwork: { version: 3, dependencies: ["mcq_layout", "figure_capture"] },
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
   // furniture around the shared MCQ choice and block layout. 2: options
   // followed by a control glyph, letters that lead their options, italic
