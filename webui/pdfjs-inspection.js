@@ -33,7 +33,7 @@ function savedRegions(revision) {
       // A picture read as a native chart has a graph role in the debugger: a
       // sketch (unscaled axes) or a full graph. A number line keeps its kind.
       const chart = ["figure", "graph"].includes(block.kind) && block.native?.find(object => object.format === "chart");
-      const graphRole = chart && chart.value?.kind !== "number_line" ? (chart.value?.kind === "sketch" ? "graph_sketch" : "graph_full") : null;
+      const graphRole = chart ? (chart.value?.kind === "sketch" ? "graph_sketch" : "graph_full") : null;
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {

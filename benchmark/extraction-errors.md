@@ -1768,8 +1768,8 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   labelled force arrows at a corner are not a graph). A line starting or ending
   beyond an axis by more than half and at most two of its own widths is cut
   where it crosses the axis. In the debugger a figure or graph with a native
-  chart shows as `graph_sketch` (kind sketch) or `graph_full` (number lines keep
-  their kind).
+  chart shows as `graph_sketch` (kind sketch) or `graph_full` (any other chart,
+  number lines included).
 - **Result:** Q3 is a complete sketch (axes X, Y; curve "increasing, decreasing
   gradient, from the origin; then constant"). CHEMI M25 HP2 TZ1 Q5(a)'s empty pH
   grid now records its open arrowheads (`arrows: ["max"]` on both axes).
