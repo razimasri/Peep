@@ -60,7 +60,7 @@ export function importWorker(serve) {
     changed() { revision++; },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };
-      return { ...status, revision, requestedPause:job.paused,
+      return { ...status, revision, age:Date.now()-lastReport, requestedPause:job.paused,
         ...(Date.now()-lastReport > 90000 ? { error:'Hosted worker is not responding. Check the server.' } : {}) };
     }
   };

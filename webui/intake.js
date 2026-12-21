@@ -981,7 +981,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
+  const savedCounts = { papers: 0, schemes: 0 };
+  const recentSaves = [];
+  let lastSave;
   function finishJob(job) {
+    if (globalThis.PEEP_WORKER && ["saved", "partial"].includes(job.state)) {
+      savedCounts[supportedScheme(job.document) ? "schemes" : "papers"]++;
+      lastSave = performance.now();
+      recentSaves.push(lastSave);
+    }
     const path = job.document.path;
     problems.delete(path);
     // A scheme waiting for its paper is not a problem; it is tried again later.
@@ -1404,7 +1412,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const client of clients) client.onIdle = () => {
       lastBusy.set(clients.filter(item => item.pending.size).length, performance.now());
     };
-    let scan = 0;
+    let scan = 0, stageKey, stageStart;
     const report = async () => {
       try {
         const ready = Boolean(getBank()?.handle);
@@ -1421,7 +1429,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         workers.peak = workers.checking + workers.extracting;
         const cutoff = performance.now() - 30000;
         for (const [count, time] of lastBusy) if (time >= cutoff) workers.peak = Math.max(workers.peak, count);
-        const state = { ...activity.snapshot(), workers, busy:Boolean(working || checking || streaming || maintenanceActive()),
+        const now = performance.now();
+        const key = JSON.stringify([active?.document.path, workers.stage]);
+        if (key !== stageKey) { stageKey = key; stageStart = now; }
+        workers.seconds = Math.floor((now - stageStart) / 1000);
+        while (recentSaves.length && recentSaves[0] < now - 300000) recentSaves.shift();
+        const output = { ...savedCounts, recent: recentSaves.length,
+          last: lastSave == null ? null : Math.floor((now - lastSave) / 1000) };
+        const queue = interrupted ? [] : upcoming.slice(batchAt + 1, batchAt + 9).map(job => ({
+          key: job.document.path, name: job.document.path,
+          note: job.slot.prepared ? "Ready to save" : preparing.has(job) ? "Preparing" : "Waiting"
+        }));
+        const state = { ...activity.snapshot(), workers, output, queue, busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };
@@ -1455,6 +1474,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     },
     reset() {
       clearInterval(poll); generation++; revision = undefined;
+      savedCounts.papers = savedCounts.schemes = recentSaves.length = 0;
+      lastSave = undefined;
       reopenRequired = false;
       clearTimeout(timer);
       cancelWorkers();
