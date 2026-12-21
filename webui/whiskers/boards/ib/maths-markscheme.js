@@ -13,7 +13,7 @@ export const isMathsMarkscheme = (metadata) =>
 // Computer science and Environmental systems and societies lay out their
 // markschemes the same way but print each part's mark differently (see
 // readTextMarkscheme); registered as ib_text_markscheme_layout.
-const textMarks = { COMSC: "award", ENVSO: "margin" };
+const textMarks = { COMSC: "award", ENVSO: "margin", BUSMT: "margin", ECONO: "margin", GEOGR: "margin", GLPOL: "margin", HISTX: "margin", PHILO: "margin", PSYCH: "margin", SOCAN: "margin", WLDRE: "margin" };
 export const isTextMarkscheme = (metadata) => metadata.type === "ms" && metadata.syllabus?.[0] in textMarks;
 
 const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
@@ -31,7 +31,8 @@ const questionTotal = /^(?:Total\s*\[\s*(\d{1,3})\s*marks?\s*\]|\[\s*Total:?\s*(
 function pageRows(pageText) {
   const rows = [];
   const spans = Object.values(pageText.lines).flatMap((line) => line.spans)
-    .map((span) => ({ text: span.text.replace(controls, ""), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2 }))
+    .map((span) => ({ text: span.text.replace(controls, ""), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2,
+      font: span.font?.replace(/^[A-Z]{6}\+/, "") ?? null }))
     .filter((span) => span.text.trim() && span.y > 60);
   for (const span of spans.sort((a, b) => a.y - b.y || a.box[0] - b.box[0])) {
     const row = rows.find((item) => Math.abs(item.y - span.y) < 3);
@@ -66,7 +67,18 @@ function leadingLabels(text) {
 // at the right margin of the reprinted question; as Computer science prints it: the first
 // "Award [2 max]", "Award max [4].", "Award [5] max" or "Award up to [2 max]"
 // after the label.
-const marginMark = /\s*\[(\d{1,2})(?:\s*max)?\]$/i;
+// The mark is the row's last span, at the right margin or, after a restated
+// question set in a narrower column, clear of its text (Economics P2 N24 2(c):
+// "[4]" at 411 pt, 41 pt after the text). A point credited inside an answer,
+// "… water [1]", follows its text directly.
+const marginSpan = (row) => {
+  const last = row.spans.at(-1), previous = row.spans.at(-2);
+  return last.box[0] > row.width * 0.8 ||
+    (last.box[0] > row.width * 0.5 && previous && last.box[0] - previous.box[2] >= 12);
+};
+// Geography prints a two-point part as "[2+2]" (P2 M25): the mark is the sum.
+const marginMark = /\s*\[(\d{1,2}(?:\s*\+\s*\d{1,2})*)(?:\s*max)?\]$/i;
+const sum = (value) => value.split("+").reduce((total, item) => total + Number(item), 0);
 const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\d{1,2})\]|\[(\d{1,2})\]\s*max\b)/i;
 
 // pages: [{ pageText }]. Returns scheme entries for the smallest labelled
@@ -78,7 +90,7 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\
 // "award" — each part prints its own mark.
 function readLabelled(pages, marks) {
   let entries = [], issues = [], closed = false;
-  let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null;
+  let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
     current = { printed_label: label(), maximum_marks: null, answer_text: "", guidance_text: null,
@@ -142,8 +154,14 @@ function readLabelled(pages, marks) {
       let labelled = false;
       // A question number in sequence; "1." restarts the reading until the
       // first question total, which passes over the numbered instructions.
-      if (number && (Number(number) === Number(question ?? 0) + 1 || (number === "1" && !closed))) {
-        if (number === "1" && !closed) { entries = []; issues = []; }
+      // Question numbers share question 1's font or left edge: a numbered list
+      // in the answer ("2. Zero Hunger", Economics P2 N24) has neither. Either
+      // alone varies (History P1 M24 edges; AI SL P2 TZ2 4 not bold).
+      const { font, box } = row.spans[0];
+      const restart = number === "1" && !closed;
+      const aligned = !first || font === first.font || Math.abs(box[0] - first.x) < 2;
+      if (number && (restart || (Number(number) === Number(question ?? 0) + 1 && aligned))) {
+        if (restart) { entries = []; issues = []; first = { font, x: box[0] }; }
         question = number; letter = null; roman = null; group = []; pending = []; labelled = true;
       }
       for (const [index, token] of (question ? tokens : []).entries()) {
@@ -168,10 +186,18 @@ function readLabelled(pages, marks) {
       if (labelled) openPart(page_index);
       else if (!current) continue;
       let text = labelled ? rest : row.text;
-      const own = marks === "margin" ? row.spans.at(-1).box[0] > row.width * 0.8 && marginMark.exec(text)
+      // The restated question is the paragraph the label opens; a mark ending
+      // one of its rows is the part's (Business management P1 M25 6: "…
+      // (line 21). [6]"). The answer starts after a paragraph gap.
+      if (labelled) question_rows = { y: row.y, open: true };
+      else if (question_rows) question_rows = { y: row.y, open: question_rows.open && row.y - question_rows.y < 18 };
+      // Not after a heading: "(b) Keystone species: [1 max]" starts an answer
+      // that awards its points (ESS P1 M22).
+      const margin = marks === "margin" && marginMark.exec(text);
+      const own = marks === "margin" ? margin && (marginSpan(row) || (question_rows?.open && !/:$/.test(text.slice(0, margin.index).trim()))) && margin
         : marks === "award" ? awardMark.exec(text) : null;
       if (own && current.maximum_marks == null) {
-        current.maximum_marks = Number(own[1] ?? own[2] ?? own[3]);
+        current.maximum_marks = sum(own[1] ?? own[2] ?? own[3]);
         current.printed_total = own[0].trim();
         closed = true;
         if (marks === "margin") text = text.slice(0, own.index);
