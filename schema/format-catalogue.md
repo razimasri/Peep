@@ -200,14 +200,38 @@ Examples:
   table is the AND gate) (MCQ) *(agent)*
 - 0625_s19_qp_42 (c) (truth table for a NAND gate), 0625_s19_qp_43 (b) (NOR
   gate) (written) *(agent)*
+- 0478: logic gates are in almost every theory paper (72 of the 0478 question
+  papers match "logic gate", "logic circuit", "truth table" or "logic
+  expression"). A selection, by task:
+  - draw a circuit from a logic statement or expression: 0478_m19_qp_12 Q5(a),
+    0478_s19_qp_12 Q8(a) (gates limited to two inputs) *(agent)*
+  - draw a circuit from a described system: 0478_w19_qp_13 (an alarm system in
+    a factory, with a truth table for the problem) *(agent)*
+  - redraw with fewer gates: 0478_s19_qp_13 (a) (only 4 gates) *(agent)*
+  - complete the truth table for a circuit, statement or single gate:
+    0478_s19_qp_13 (b), 0478_w19_qp_12 (b), 0478_s20_qp_12 (b),
+    0478_w19_qp_11 *(agent)*
+  - write the logic statement or expression for a circuit: 0478_w19_qp_12 (a),
+    0478_w23_qp_21 (a) *(agent)*
+  - work from a given expression (draw it, complete its table):
+    0478_m23_qp_22 Q7, 0478_s23_qp_21 Q9, 0478_s23_qp_23 Q8, 0478_m24_qp_22 Q7,
+    0478_s24_qp_21 Q8, 0478_w24_qp_22 Q9 *(agent)*
+  - name gates: 0478_s20_qp_12 Q4(a) (the single gate that replaces a
+    circuit), 0478_s21_qp_13 (three other gates in a circuit), 0478_w23_qp_23
+    (identify each gate) *(agent)*
+  - match functions to symbols: 0478_s24_qp_22 Q2, 0478_s24_qp_23 Q2(a),
+    0478_w24_qp_23 Q3 (four functions or gates against five symbols) *(agent)*
 Variants: gate symbols joined by wires with labelled inputs and outputs; truth
-tables, complete or with blanks to fill.
+tables, complete or with blanks to fill; logic expressions in words (A AND
+NOT B) or symbols; a described real system (alarm, sensors) with its
+conditions; a matching grid of gate names, functions and symbols.
 Tasks on it: complete the truth table; name the gate; choose the equivalent
-gate; draw the circuit from a statement.
+gate; draw the circuit from a statement, expression or described system;
+write the expression for a circuit; simplify (redraw with fewer gates);
+match gate names or functions to symbols.
 Meaning to keep: gates (type, inputs, output) and their connections; the truth
 table as a table linked to the circuit's inputs and outputs.
-Status: format named (native-formats.md §5.1 rank 8). No reader. Computer
-Science examples still to collect.
+Status: format named (native-formats.md §5.1 rank 8). No reader.
 
 ### Charts, graphs and number lines
 Kind: format
