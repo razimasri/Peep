@@ -612,3 +612,58 @@ English A Literature P2 (30), English B P1 HL and SL (30), English A Literature 
 HL P1, where both texts are answered, stays without marks. "Section B: answer one question."
 (sciences) does not open a line so; Biology P2 TZ1 HL M23 and M25 and Maths AA P1 TZ1 HL M25
 are unchanged, as are History P2 and Philosophy P1.
+
+## Session 14: 21 December 2026, markschemes of every subject
+
+**Route.** Every IB markscheme the table, mathematics and answer-key readers do not take now
+goes to the text reader (`ib/scheme`, `scheme: "text"`); a subject outside its list reads
+margin marks. Digital society, the language subjects and name-coded subjects therefore get
+a reading instead of no answers.
+
+**Fix: mark columns** (`ib_text_markscheme_layout` 4 → 5). Reading and listening
+markschemes of Language acquisition are ruled tables (Question, Target answer, Accept, Do
+not accept, Marks) whose last column holds each answer's mark as a bare number. The header
+is printed in the scheme's language ("Points", "Punkte", "Puntos", "分数"), so it is told by
+its shape: four or more cells 30 pt apart, no digits, the last a single word at the right
+edge; a bare number under that cell is the entry's mark. In such a table a lone "(a)" opens
+the answer (an optional article: English B P2 TZ1 HL "2. (a) unique perspective") and is
+kept in its text, not read as a part.
+
+Sampled (M25, reader on MuPDF text):
+
+| Markscheme | Entries | Marked | Marks |
+| --- | ---: | ---: | ---: |
+| English B P2 TZ1 HL | 37 | 37 | 40 |
+| English B listening HL | 21 | 21 | 25 |
+| English ab initio P2 SL | 36 | 36 | 40 |
+| French B P2 TZ1 HL | 38 | 38 | 40 |
+| German B listening HL | 21 | 21 | 25 |
+| Chinese B P2 TZ1 HL | 38 | 38 | 40 |
+| Spanish B P2 TZ1 HL | 38 | 38 | 40 |
+| Digital society P1 HL | 22 | 19 | 82 |
+| Digital society P2 TZ2 | 6 | 5 | 24 |
+| Digital society P3 TZ2 HL | 6 | 6 | 30 |
+
+Multi-select questions take their column total (English B P2 27: "B, D, E, H", 4). Business
+management P1 and P2, Economics P1 and P2, Geography P1 and P2, Global politics P2, History
+P2, Philosophy P3, Psychology P1 and four Computer science P1 schemes read exactly as
+before.
+
+**Known limits.**
+- Digital society P1 HL prints "(ii)" twice in 3(b) where the paper has (iii); the scheme
+  joins them under 3(b)(ii), so the reading has 19 marked parts to the paper's 20.
+- A text's "Total 14" row and the next text's heading stay at the end of the answer before
+  them.
+- Essay and writing schemes have no labelled answers: Language A P1 gives its two texts
+  without marks, English B P1 and English ab initio P1 give no entries ("No IB markscheme
+  questions found"), as History P2 and Philosophy P3 already did.
+- No browser intake was run.
+
+## Session 15: 21 December 2026, units after unmapped answer lines
+
+Biology P1B TZ1 SL M25 2(a)(i) and (ii) showed their answer lines as rows of "�": the
+dotted leaders have no Unicode mapping and end with the unit, "�…�µm", so they were not
+recognised as leaders and read as text. **Fix** (`ib_written_layout` 11 → 12): an unmapped
+leader may end with up to 12 characters (not "[" or "�"), kept after the dots; the shared
+layout reads the line as answer space and the unit. The paper now has no "�" in its
+extraction; lines of leaders alone read as before.

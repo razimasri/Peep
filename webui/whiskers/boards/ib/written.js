@@ -35,8 +35,10 @@ const furniture =
   /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Answers written on this page will not be marked\.?$)/i;
 // A question number printed with its full stop: "1.".
 const number = /^([1-9]\d?)\.$/;
-// Dotted answer lines whose glyphs carry no Unicode mapping read as "�…".
-const unmappedLeader = /^(?:\ufffd\s*){5,}$/;
+// Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
+// possibly with the unit printed after them: "�…�µm" (Biology P1B TZ1 SL M25
+// 2(a)).
+const unmappedLeader = /^(?:\ufffd\s*){5,}([^\ufffd\[]{0,12})$/;
 
 // Some lines open with a control character (a backspace before leaders).
 const clean = (text) => text.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").trim();
@@ -108,7 +110,8 @@ const rewrite = (line, text) => ({
 //  - Furniture and everything from the closing "Disclaimer:"/"References:"
 //    block on are dropped.
 //  - "1." in the margin reads as the question number "1".
-//  - Unmapped dotted leaders read as dots, so they become answer space.
+//  - Unmapped dotted leaders read as dots, so they become answer space; a
+//    unit printed after them is kept.
 //  - Stray control characters at a line's edges are removed.
 //  - A page of nothing but answer lines is a shared answer page (Section B):
 //    its lines belong to no single question and are dropped.
@@ -121,7 +124,8 @@ export function pageLines(lines, shift = 0) {
     if (line.bbox[1] >= end || furniture.test(text)) return [];
     if (number.test(text) && Math.abs(line.bbox[0] - textEdge - shift) < 4)
       return [[key, rewrite(line, text.match(number)[1])]];
-    if (unmappedLeader.test(text)) return [[key, rewrite(line, ".".repeat(20))]];
+    const leader = unmappedLeader.exec(text);
+    if (leader) return [[key, rewrite(line, ".".repeat(20) + (leader[1].trim() ? " " + leader[1].trim() : ""))]];
     // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
     const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
     if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];
