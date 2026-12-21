@@ -780,3 +780,24 @@ marks; Portuguese B listening HL and SL: 22 questions, 25 marks (the printed max
 
 All 583 May 2025 question papers of the five subject groups were extracted with the
 committed engine and with the change: only these three changed.
+
+## Session 20: 21 December 2026, Chinese and Japanese booklets
+
+Chinese, Japanese and Mandarin papers read too few questions (Chinese B P2 TZ1 HL: 9
+questions, 13 of 40 marks).
+- From question 10, the number and its text come as one line, tabbed: "10.\t 左边水槽里的水…"
+  (questions 1–9 put "1." on its own line). Only a lone "1." was read as a number.
+- Chinese B prints the booklet twice, after title pages "Simplified version" and
+  "Traditional version"; the repeat ran into the last question (38: 324 blocks).
+- The blank page before each version ("Please do not write on this page." in three
+  languages, wrapped) stayed in the question before it.
+
+**Fix** (`ib_written_layout` 15 → 16). A margin line "N.\t text" reads as "N text". The
+kernel skips an IB version title page and, from the second, the rest of the booklet
+(`versionPage` in `boards/ib/written.js`). A page asking not to be written on is dropped.
+
+All 583 May 2025 question papers were extracted with the committed engine and with the
+change; the 18 that changed are all Chinese, Japanese or Mandarin, and each now totals its
+printed maximum: every Chinese B, Japanese, Mandarin ab initio reading booklet 40 (was
+13–30), Chinese B listening 25 (was 26–27), Japanese B listening 25 (was 21–24), Mandarin ab
+initio listening 25 (was 23).

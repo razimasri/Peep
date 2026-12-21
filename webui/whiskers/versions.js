@@ -26,7 +26,12 @@ export const components = Object.freeze({
   // answer space no longer covers its unit (records.js links the unit).
   // written_layout 20 / written_artwork 11: a bare "%" after an answer space is
   // its unit, \% (quantities.js answerUnit).
-  written_layout: { version: 20, dependencies: ["page_text", "classification"] },
+  // written_layout 21: furigana are not lines; a page whose next question sits
+  // left of the standard edge (8281 essays) reads from that edge; one stray
+  // unmapped glyph beside a little text no longer drops the line. Language
+  // essay papers: a topic title opens the question below it, each question
+  // takes the cover total, and a manuscript answer grid page is not read.
+  written_layout: { version: 21, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -51,7 +56,7 @@ export const components = Object.freeze({
   ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
-  ib_written_layout: { version: 15, dependencies: ["page_text", "written_layout"] },
+  ib_written_layout: { version: 16, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
@@ -85,7 +90,9 @@ export const components = Object.freeze({
   // cut at an axis they start just beyond); a sketch's axes may be named by
   // letters past their arrowed ends, kept only when a line or curve is read.
   // v13: written_chart 11 (class-interval and slanted category labels).
-  mcq_chart: { version: 13, dependencies: ["mcq_layout"] },
+  // v14: chart_series 9 (lines over a categorical axis in category positions).
+  // v15: written_chart 12 (a sketch may print a scale on one axis).
+  mcq_chart: { version: 15, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -101,7 +108,9 @@ export const components = Object.freeze({
   // v11: category labels may be class intervals or bounds ("20.0–20.9", "≥ 30")
   // and set at a slant (measured by font size; layout records label_angle
   // and label_offset).
-  written_chart: { version: 11, dependencies: ["written_artwork"] },
+  // v12: one axis of a sketch (MCQ only) may print a scale confirmed by tick
+  // marks when the other prints at most its origin "0".
+  written_chart: { version: 12, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -114,7 +123,10 @@ export const components = Object.freeze({
   // tops of upright unstacked bars.
   // v8: a line starting or ending just beyond an axis (up to two of its widths)
   // is cut where it crosses the axis.
-  chart_series: { version: 8, dependencies: ["written_chart"] },
+  // v9: a line or curve over a categorical axis that reaches across two or
+  // more category centres and is not level is read, its points in category
+  // positions there (`category_axis`).
+  chart_series: { version: 9, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },

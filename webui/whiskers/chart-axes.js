@@ -531,12 +531,22 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
   const axes = {};
   // Unscaled: each axis has at most one number, a zero at the origin (the
   // corner "0", or a "0" beside the origin on that axis), placed there.
+  // One axis of a sketch may print a scale instead: three or more numbers
+  // beside it, fitted and confirmed by tick marks below like any scale, when
+  // the other axis prints at most its origin "0" (never a run of numbers set
+  // as one label under the x axis, an unread scale).
+  let scaledSide = null;
   if (unscaled) {
     for (const name of ["x", "y"]) {
       const list = candidates[name], at = name === "x" ? vy.at : hx.at;
+      if (list.length >= 3 && !scaledSide) {
+        scaledSide = name;
+        continue;
+      }
       if (list.length > 1 || list.some((c) => c.int !== 0 || Math.abs(c.pos - at) > Math.max(1.5, c.label.height))) return null;
       axes[name] = { unscaled: true, name, sorted: list };
     }
+    if (scaledSide && rows.length) return null;
   }
   // One axis may name categories instead (a bar chart): no numbers of its own
   // beyond the origin's, and two or more evenly spaced words.
@@ -551,7 +561,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     axes[categorical] = { categorical: true, groups, name: categorical };
   }
   for (const name of ["x", "y"]) {
-    if (name === categorical || unscaled) continue;
+    if (name === categorical || (unscaled && name !== scaledSide)) continue;
     const list = candidates[name], places = Math.max(0, ...list.map((c) => c.places));
     const scaled = list.map((c) => ({ ...c, int: c.int * 10 ** (places - c.places) }));
     const found = fit(scaled, Math.max(0.75, 0.01 * lengths[name]));
@@ -717,13 +727,13 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       : Math.abs((y0 + y1) / 2 - (vy.lo + vy.hi) / 2) <= 0.25 * lengths.y;
   };
   const caption = (name) => {
-    const ticks = !unscaled && tickBox(name);
+    const ticks = (!unscaled || name === scaledSide) && tickBox(name);
     // The y caption may sit between two tick labels, beside the ticks' column.
     // An unscaled axis's title may also sit level with its origin "0", past
     // the x axis's end level with it, or over the y axis's top.
     const area = rest.filter((label) => {
       const [x0, y0, x1, y1] = label.lineBox, h = label.height;
-      if (unscaled) return name === "x"
+      if (unscaled && name !== scaledSide) return name === "x"
         ? centreY(label) >= hx.at - 0.5 * h && y0 - hx.at <= 3 * h && hx.lo - 20 <= x0 && x0 <= hx.hi + 2 * h
         : (x1 <= vy.at - 1 && vy.lo - 20 <= y0 && y1 <= hx.at - 0.5 * h) ||
           (y1 <= vy.lo + 2 && vy.lo - y1 <= 2 * h && x0 <= vy.at + h && x1 >= vy.at - h);
@@ -983,7 +993,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     links: linksOut,
     paints,
     grid_paints: gridPaints,
-    fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical && !unscaled).map((n) => ["axis:" + n, round(axes[n].error)])),
+    fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical && (!unscaled || n === scaledSide)).map((n) => ["axis:" + n, round(axes[n].error)])),
     used,
     ...(lettered ? { lettered: true } : {}),
     // With input.corner, a labelled tick placed by the fit alone (no mark).

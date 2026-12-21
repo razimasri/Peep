@@ -292,7 +292,13 @@ object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
 carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
-tick (`tick:x:0`). An axis may instead be named only by a letter past its
+tick (`tick:x:0`). One axis may instead print a scale (`written_chart` 12):
+three or more numbers beside it, fitted to a progression and confirmed by its
+tick marks as on any chart, when the other axis prints at most its origin "0"
+and no run of numbers set as one label. That axis keeps `scale`, `min`, `max`,
+`major` and its ticks; the chart stays a sketch, so series points are still
+axis fractions, and Native draws that axis's tick marks with its labels and its
+title below them. An axis may instead be named only by a letter past its
 arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
 these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
@@ -556,6 +562,28 @@ about its centre there (`categories` positions are those centres) and set the
 x title below them. Interval categories are still categories: a class
 interval chart with no numeric x scale is `kind:"bar"` (IB Biology M25 P1B
 TZ1 SL Q2).
+**Lines over a categorical axis** (`chart_series` 9). Optional additions, so
+`chart` stays at version 1:
+```json
+{"key":"s2","kind":"curve","category_axis":"axis:x","points":[[-0.75,0.8],[2.35,5.2],[7.24,0]],"read_from":"plotted"}
+```
+A `line` or `curve` series on a chart with a categorical axis names that axis
+in `category_axis`; its points keep axis order (`[x, y]`), and their
+coordinate on that axis is a **category position**: 0 is the first
+category's printed centre (`layout.axes[key].categories[0]`), 1 the next, and
+so on, straight between neighbouring centres and extrapolated by the end step
+before the first and after the last (−0.75 is three quarters of the first
+step before the first centre), to two decimals. The other coordinate is read
+on the numeric axis as usual. Renderers map positions back to the printed
+centres the same way. A line or curve over the bars (a fitted curve over a
+histogram of class intervals, a temperature line over monthly rainfall) is
+read by the ordinary line rules (an open, undashed stroke inside the plot,
+not a leader, a bar outline or a gridline) and counts only when it reaches
+across two or more category centres and is not level (it moves more than
+1 pt along the value axis). Bar outlines, stacked-bar rules, error bars,
+key samples, hatching and gridlines painted over bars (`grid.over_bars`)
+stay unread, as do markers on such a chart, so the chart stays partial. The
+value axis is the chart's other axis; a second value axis is not read yet.
 The key (`legend`) is read when it lies in the chart's own figure
 block: each swatch (a small bar shape outside the plot, white counting as
 unfilled) matches exactly one series by paint and has exactly one free
