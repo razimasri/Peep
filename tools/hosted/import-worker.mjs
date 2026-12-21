@@ -3,9 +3,17 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { availableParallelism, totalmem } from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 export function importWorker(serve) {
+  // A restart cannot stop the previous importer reliably (systemd ends the
+  // server, and its docker stop with it). Any importer container that exists as
+  // this server starts belongs to an earlier server and can no longer reach it.
+  // Listed now, before this server can start its own.
+  try {
+    const stale = execFileSync('docker', ['ps', '-aq', '--filter', 'name=^peep-import-'], { encoding:'utf8' }).split('\n').filter(Boolean);
+    if (stale.length) spawn('docker', ['rm', '-f', ...stale], { stdio:'ignore' }).unref();
+  } catch { /* Docker unavailable: starting the importer reports it */ }
   let job, child, listener, lastReport, status, revision = 0;
   const token = randomUUID();
   const cookie = 'peepWorker=' + randomUUID();
