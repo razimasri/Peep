@@ -126,6 +126,11 @@ export function questionLayout(
   const lines = uniqueChoiceLines(source),
     printed = choiceMarkers(lines),
     regular = regularChoices(printed);
+  // Letters a board marks as leading their options (`leads`, set by its
+  // optionLines: boards/ib/mcq.js) stand at the left of what they name, so
+  // slots and choice ownership follow the letter on the left.
+  const lettersLead = Object.keys(printed).length > 0 &&
+    Object.values(printed).every(([number]) => lines[number]?.leads === true);
   // Letters printed beneath what they name: geometry reads them as if each
   // stood above its content (R3), unless they label one drawing (R2). The
   // stored marker blocks and the question's choices keep the printed boxes.
@@ -202,11 +207,11 @@ export function questionLayout(
       Object.values(lines).some((line) => over(line) && line.bbox[1] >= y1 - 1 && line.bbox[1] - y1 <= gap(line));
   });
   available = available.filter((drawing) => !fractionBars.includes(drawing));
-  const figures = graphicBlocks(bounds, available, images, markers, regular);
+  const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
   const diagramPieces = new Map();
   for (const diagram of diagrams) {
-    if (regular) diagram.choice = choiceFor(diagram.box, markers);
+    if (regular) diagram.choice = choiceFor(diagram.box, markers, lettersLead);
     for (const number of diagram.pieces) diagramPieces.set(number, diagram);
     delete diagram.paths;
     delete diagram.pieces;
@@ -219,7 +224,7 @@ export function questionLayout(
   for (const key of legend) delete key.paths;
   for (const symbol of symbols) {
     delete symbol.paths;
-    if (regular) symbol.choice = choiceFor(symbol.box, markers);
+    if (regular) symbol.choice = choiceFor(symbol.box, markers, lettersLead);
   }
   const tableRules = drawings
     .filter(
@@ -235,7 +240,7 @@ export function questionLayout(
   layout.push(...figures, ...symbols, ...legend, ...legend.flatMap((key) => key.labels));
   for (const key of legend) delete key.labels;
   if (regular)
-    layout.push(...choiceCaptions(figures, lines, markers, assigned));
+    layout.push(...choiceCaptions(figures, lines, markers, assigned, lettersLead));
   layout.push(...keyLegends(lines, assigned, layout, markerLines));
   let previousStem = null;
   const rowPieces = [];
@@ -275,12 +280,12 @@ export function questionLayout(
       const below = bar && Object.values(lines).find((other) =>
         other.bbox[1] >= bar.bbox[3] - 1 && other.bbox[1] - bar.bbox[3] <= height * 0.6 &&
         bar.bbox[0] - 1 <= (other.bbox[0] + other.bbox[2]) / 2 && (other.bbox[0] + other.bbox[2]) / 2 <= bar.bbox[2] + 1);
-      key = below ? textChoiceFor(below.content_box ?? below.bbox, markers) : null;
-      if (key === null) key = textChoiceFor(box, markers);
+      key = below ? textChoiceFor(below.content_box ?? below.bbox, markers, lettersLead) : null;
+      if (key === null) key = textChoiceFor(box, markers, lettersLead);
     }
     // A small prescript (the mass number of "¹⁵₇X") rises above its choice row.
     if (key === null && regular && line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85))
-      key = choiceFor([box[0], box[3], box[2], box[3]], markers);
+      key = choiceFor([box[0], box[3], box[2], box[3]], markers, lettersLead);
     const stemSentence =
       key === null &&
       stemLeft !== null &&

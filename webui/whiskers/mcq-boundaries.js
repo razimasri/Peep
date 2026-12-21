@@ -106,24 +106,28 @@ export function choiceMarkers(source) {
   }
   return markers;
 }
-export function choiceFor(box, markers) {
+// With `lead` (a board printing each letter at the left of its option, the
+// option to its right: IB), content belongs to the row's last letter whose
+// left edge it lies right of; content left of every letter keeps the nearest.
+export function choiceFor(box, markers, lead = false) {
   const [x, y] = centre(box);
   const eligible = Object.entries(markers)
-    .map(([key, [, anchor]]) => [key, centre(anchor)])
+    .map(([key, [, anchor]]) => [key, centre(anchor), anchor[0]])
     .filter(([, point]) => y >= point[1] - 3);
   if (!eligible.length) return null;
   const band = Math.max(...eligible.map(([, point]) => point[1]));
-  return eligible
-    .filter(([, point]) => band - point[1] < 4)
-    .sort(([, a], [, b]) => Math.abs(a[0] - x) - Math.abs(b[0] - x))[0][0];
+  const row = eligible.filter(([, point]) => band - point[1] < 4);
+  const before = lead ? row.filter(([, , left]) => left - 1 <= x).sort((a, b) => b[2] - a[2]) : [];
+  if (before.length) return before[0][0];
+  return row.sort(([, a], [, b]) => Math.abs(a[0] - x) - Math.abs(b[0] - x))[0][0];
 }
 
 // Text on the line of a row of choice letters reads after its letter: a
 // piece lying wholly between one letter and the next belongs to the letter on
 // its left, even when it ends nearer the next ("7.2 × 10⁻⁸" | "C" before "B").
 // Letters centred over their pictures keep the nearest letter.
-export function textChoiceFor(box, markers) {
-  const nearest = choiceFor(box, markers);
+export function textChoiceFor(box, markers, lead = false) {
+  const nearest = choiceFor(box, markers, lead);
   if (nearest === null) return null;
   const row = markers[nearest][1];
   if (Math.min(box[3], row[3]) - Math.max(box[1], row[1]) <= (row[3] - row[1]) / 2)

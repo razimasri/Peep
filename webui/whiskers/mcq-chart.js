@@ -63,7 +63,10 @@ function torn(chart) {
 // page's images; blocks: the question's blocks (the figure's labels and siblings).
 // Precision over recall: no chart when a labelled tick has no mark to confirm
 // it, tick labels are rotated, or a two-line label cannot be read whole.
-export function mcqChart(block, number, blocks, text, lines, paths, images = []) {
+// options.symbolLabels: the board labels axes with italic symbols ("I" at the
+// axis end, symbolic ticks "I₀", "2T"; boards/ib/mcq.js), so a category read
+// from an italic symbol is such a label, not a bar's name: no chart.
+export function mcqChart(block, number, blocks, text, lines, paths, images = [], { symbolLabels = false } = {}) {
   const owned = blocks.filter((other) => other.owner === block);
   if (!owned.length) return null;
   let chart = readChart(block, number, blocks, owned, text, lines, paths, images);
@@ -73,6 +76,7 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [])
   const rotated = chart.links.some((link) => link.role === "tick_label" &&
     (link.block.lines ?? []).some((id) => Math.abs(lines[id]?.direction?.[1] ?? 0) > 0.01));
   if (rotated) return null;
+  if (symbolLabels && chart.links.some((link) => link.key.startsWith("category:") && italicSymbol(link.block, lines))) return null;
   // Pieces of a split block link to the block they came from.
   chart.links = chart.links.map((link) => ({ ...link, block: link.block.split_of ?? link.block }));
   // A sketch's title words need not be centred on their axis, so a title
@@ -82,6 +86,19 @@ export function mcqChart(block, number, blocks, text, lines, paths, images = [])
     blocks.some((other) => other.kind === "text" && other !== block && other.owner !== block && other.box && stacked(title.box, other.box))))
     return null;
   return chart;
+}
+
+// A label printed as a quantity symbol: one letter, set in italic (flagged or
+// named so), with nothing after it but sub- or superscript characters or a
+// smaller script span ("I₀").
+function italicSymbol(label, lines) {
+  const spans = (label.lines ?? []).flatMap((id) => lines[id]?.spans ?? [])
+    .filter((span) => String(span.decoded_text ?? span.text ?? "").trim());
+  if (!spans.length) return false;
+  const [lead, ...rest] = spans, letter = String(lead.decoded_text ?? lead.text).trim();
+  const italic = (lead.flags & 2) || /italic|oblique/i.test(lead.font ?? "");
+  return Boolean(italic) && /^\p{L}[₀-₉ₐ-ₜ⁰-⁹]*$/u.test(letter) &&
+    rest.every((span) => span.size < 0.85 * lead.size && /^[\p{L}\p{N}]{1,2}$/u.test(String(span.decoded_text ?? span.text).trim()));
 }
 
 // Two text boxes set line over line: overlapping across, the gap between
