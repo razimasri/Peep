@@ -139,7 +139,7 @@ Each stage starts only on request, after Cambridge work allows.
 7. **Maintenance** for IB runs: done 21 December 2026. Question papers as for Cambridge;
    a scheme by the reader whose components its run records (`maintenance.js`).
 
-## Defaults taken in stage 2 (reversible; revisit before importing)
+## Defaults taken in stage 2 (confirmed by the owner, 21 December 2026)
 
 - Identity: `IB` / subject code (`PHYSI`, `MATHX`…) / year / `may`|`nov` /
   component `HP1`, `SP1A`, `BP2` / variant `TZ1`–`TZ3` (`TZ0` or none → `''`).

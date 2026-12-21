@@ -25,9 +25,9 @@ export const components = Object.freeze({
   // Notes | Total table, one entry per row.
   ib_markscheme_layout: { version: 4, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 5, dependencies: ["page_text"] },
+  ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Computer science and ESS markschemes: the same reader, marks printed per part.
-  ib_text_markscheme_layout: { version: 2, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  ib_text_markscheme_layout: { version: 3, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   ib_written_layout: { version: 7, dependencies: ["page_text", "written_layout"] },
