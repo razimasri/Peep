@@ -394,6 +394,28 @@ export function chartSeries(chart, block, owned, text, paths, excluded, images =
     const parts = subpaths(path);
     const [bx0, by0, bx1, by1] = path.bbox;
     if (Math.max(bx1 - bx0, by1 - by0) <= MARKER.max) continue;
+    // A line starting or ending just beyond an axis, by up to two of its own
+    // widths (a curve drawn from the axis's outer edge), starts or ends on it:
+    // the piece beyond is cut off where the line crosses the axis. A point
+    // within half its width of the axis touches it already and stays as drawn.
+    const [ma, mb, mc, md] = path.matrix ?? [1, 0, 0, 1], reach = 2 * (path.lineWidth ?? 0) * (Math.sqrt(Math.abs(ma * md - mb * mc)) || 1);
+    for (const points of parts)
+      for (const end of [0, 1]) {
+        if (end) points.reverse();
+        for (const [a, b] of axisLines) {
+          const k = Math.abs(a[0] - b[0]) < 0.5 ? 0 : 1, centre = k ? (y0 + y1) / 2 : (x0 + x1) / 2,
+            lo = Math.min(a[1 - k], b[1 - k]) - reach, hi = Math.max(a[1 - k], b[1 - k]) + reach;
+          const beyond = (p) => (p[k] - a[k]) * (centre - a[k]) < 0 && Math.abs(p[k] - a[k]) > reach / 4 && Math.abs(p[k] - a[k]) <= reach && lo <= p[1 - k] && p[1 - k] <= hi;
+          if (!beyond(points[0])) continue;
+          let n = 0;
+          while (n + 1 < points.length && beyond(points[n + 1])) n++;
+          if (n + 1 >= points.length || (points[n + 1][k] - a[k]) * (centre - a[k]) < 0) continue;
+          const [p, q] = [points[n], points[n + 1]], t = (a[k] - p[k]) / (q[k] - p[k]);
+          const cut = [0, 1].map((j) => (j === k ? a[k] : p[j] + t * (q[j] - p[j])));
+          points.splice(0, n + 1, cut);
+        }
+        if (end) points.reverse();
+      }
     // Leader lines: one straight stroke from beside a label, or one that ends
     // where written_artwork anchored a label. A leader names a point or a
     // line, so its label is left for a person.

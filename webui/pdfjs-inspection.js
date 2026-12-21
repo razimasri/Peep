@@ -30,12 +30,16 @@ function savedRegions(revision) {
       const color = choice ? "#7135ac" : block.kind === "response_space" ? "#a64b00" : "#007469";
       const membership = { partId: part.id, partPath: name, blockId: block.id, choice: choice ?? null, asset: block.asset ?? null,
         choiceMarker: !!block.choice_marker, text, latex };
+      // A picture read as a native chart has a graph role in the debugger: a
+      // sketch (unscaled axes) or a full graph. A number line keeps its kind.
+      const chart = ["figure", "graph"].includes(block.kind) && block.native?.find(object => object.format === "chart");
+      const graphRole = chart && chart.value?.kind !== "number_line" ? (chart.value?.kind === "sketch" ? "graph_sketch" : "graph_full") : null;
       const caption = text ? title + ": " + text : title;
       if (!block.regions?.length) missing.push(title);
       for (const region of block.regions ?? []) {
         const owners = region.figureOwners;
         add([region], owners ? caption + " · label for #" + owners.join(", #") : caption, color,
-          { ...membership, kind: block.kind, figureOwners: owners ?? [] });
+          { ...membership, kind: block.kind, ...(graphRole ? { graphRole } : {}), figureOwners: owners ?? [] });
       }
       for (const component of block.components ?? []) {
         if (component.kind === "label" && component.sharedRegion) continue;

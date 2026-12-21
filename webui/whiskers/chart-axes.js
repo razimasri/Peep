@@ -913,13 +913,24 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
       pos = name === "x" ? (end === "min" ? hx.lo : hx.hi) : (end === "min" ? vy.hi : vy.lo);
     return heads.some(({ points, sharp }) => {
       const tip = points.reduce((a, b) => ((b[k] - a[k]) * out > 0 ? b : a)), reach = (tip[k] - pos) * out;
-      return sharp.includes(tip) && Math.abs(tip[1 - k] - at) <= 1 && reach >= -1 && reach <= 12 && points.every((p) => (p[k] - pos) * out >= -12) &&
+      // An open head drawn as an outlined V (a stroke turned into a fill) has
+      // a rounded tip, with the V's inner sharp corner just behind it on the line.
+      const pointed = sharp.includes(tip) || sharp.some((p) => Math.abs(p[1 - k] - at) <= 1 &&
+        (tip[k] - p[k]) * out >= 0 && (tip[k] - p[k]) * out <= 2.5);
+      return pointed && Math.abs(tip[1 - k] - at) <= 1 && reach >= -1 && reach <= 12 && points.every((p) => (p[k] - pos) * out >= -12) &&
         points.some((p) => p[1 - k] < at - 0.5) && points.some((p) => p[1 - k] > at + 0.5);
     });
   });
   const arrows = { x: arrowsOf("x"), y: arrowsOf("y") };
-  if (unscaled && !(captions.x && captions.y && ((arrows.x.includes("max") && arrows.y.includes("max")) ||
-    axes.x.ticks.length || axes.y.ticks.length))) return null;
+  // A sketch's axis may instead be named by a letter just past its arrowed
+  // end (its symbol, never a caption), when both axes end in heads, these are
+  // the only arrowheads in the figure and ink is plotted. Such a sketch is
+  // `lettered`: the caller keeps it only when a line or curve is read.
+  const arrowed = arrows.x.includes("max") && arrows.y.includes("max");
+  const letters = arrowed && plotted && heads.length === arrows.x.length + arrows.y.length;
+  const named = (n) => captions[n] || (letters && endLabels[n]);
+  if (unscaled && !(named("x") && named("y") && (arrowed || axes.x.ticks.length || axes.y.ticks.length))) return null;
+  const lettered = unscaled && !(captions.x && captions.y);
   const layout = {
     page,
     plot: plot.map((v) => round(v)),
@@ -952,6 +963,7 @@ function readChart({ box, page, labels, segments, foreign = [], heads = [], bars
     grid_paints: gridPaints,
     fit_pt: Object.fromEntries(["x", "y"].filter((n) => n !== categorical && !unscaled).map((n) => ["axis:" + n, round(axes[n].error)])),
     used,
+    ...(lettered ? { lettered: true } : {}),
     // With input.corner, a labelled tick placed by the fit alone (no mark).
     ...(corner && unsnapped ? { unsnapped: true } : {}),
   };
@@ -1050,7 +1062,8 @@ function groupedDigits(spans) {
 }
 
 // A small filled arrowhead: one closed path of three to five corners (a
-// triangle or a dart, its back straight or curved), 2 to 12 pt across. Its
+// triangle or a dart, its back straight or curved), or up to twelve for an
+// open V outlined as a fill (its caps rounded), 2 to 12 pt across. Its
 // sharp corners (both sides straight), where a tip may be, or null.
 function arrowShape(path) {
   if (!["fill", "eoFill"].includes(path.paint) || !path.bbox ||
@@ -1062,7 +1075,8 @@ function arrowShape(path) {
   const last = corners.at(-1);
   if (corners.length > 3 && Math.hypot(corners[0].at[0] - last.at[0], corners[0].at[1] - last.at[1]) <= 0.1) corners[0].op = corners.pop().op;
   else corners[0].op = "L";
-  if (corners.length < 3 || corners.length > 5) return null;
+  // Three to five corners; up to twelve for an outlined open V (round caps).
+  if (corners.length < 3 || corners.length > 12) return null;
   const sharp = corners.filter((c, i) => c.op === "L" && corners[(i + 1) % corners.length].op === "L").map((c) => c.at);
   return { points: corners.map((c) => c.at), sharp };
 }

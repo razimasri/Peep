@@ -1742,6 +1742,56 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
   `graph_full`); gridlines in one direction only are not recorded as a grid;
   the web view.
 
+### Sketch graph with letter-named axes stored as a picture
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ chart axes (`chart-axes.js` through
+  `mcq_chart`); series (`chart-series.js`); debugger roles
+- **Source:** Cambridge 0654_y17_qp_2 Q3 (p3, SHA-256 5264fcf6…), debugger
+  report on revision 13698: figure #308935 should be `graph_sketch`
+- **Symptom:** no chart. "Y" above the y arrow and "X" past the x arrow stayed
+  plain figure labels; the debugger showed the block as a picture.
+- **Expected:** a sketch: axes named by their symbols Y and X, arrowheads at
+  both far ends, one curve rising from the origin and levelling off.
+- **Cause:** (1) the open arrowheads are V strokes outlined as fills (12
+  corners, rounded tip), but `arrowShape` took 3–5 corners and `arrowsOf`
+  wanted the furthest-out point to be a sharp corner; (2) the sketch gate
+  wanted a title on both axes, and a lone letter is never a title; (3) the
+  curve starts 1.6 pt beyond the x axis (drawn from its outer edge), outside
+  the plot's 1.5 pt margin, and read so it gave "crossing zero"; (4) the
+  debugger took a saved region's role from the block kind alone.
+- **General rule:** an open V outlined as a fill is an arrowhead when the V's
+  inner sharp corner lies on the axis line within 2.5 pt behind the tip. A
+  letter past an arrowed axis end names that axis of a sketch (its `symbol`,
+  never a caption) when both axes end in heads, those are the only arrowheads
+  in the figure, and a line or curve is read with a confirmed shape (two
+  labelled force arrows at a corner are not a graph). A line starting or ending
+  beyond an axis by more than half and at most two of its own widths is cut
+  where it crosses the axis. In the debugger a figure or graph with a native
+  chart shows as `graph_sketch` (kind sketch) or `graph_full` (number lines keep
+  their kind).
+- **Result:** Q3 is a complete sketch (axes X, Y; curve "increasing, decreasing
+  gradient, from the origin; then constant"). CHEMI M25 HP2 TZ1 Q5(a)'s empty pH
+  grid now records its open arrowheads (`arrows: ["max"]` on both axes).
+- **Must not change:** charts whose lines touch an axis within half their width
+  (0625_s22_qp_23 Q40 kept its start value 330); histograms and bar charts
+  (the letter rule applies only to unscaled sketches; BIOLO SP1B TZ1 unchanged);
+  "a single letter is never a caption".
+- **Scope checked:** CLI `reconstruct` against main on 50 papers: 18 MCQ
+  (8780 w11 1; 0654 y17 2, s22 21, m23 22, s16 11, w02 1, s18 11/21/22, w18
+  12/21/22; 0625 w23 21, s24 22/23, m25 22, s22 23, s23 21), the 24-paper chart
+  set of the axis-weight case with BIOLO SP1B TZ1/TZ2, HP1B TZ2 and CHEMI HP2
+  TZ1, SP1B TZ1, written 0654 s18 41, w18 42, and 0625 MCQ papers s23 22, w22 21,
+  s21 21, w24 22, m23 22, s19 21, w18 22. Only y17 Q3 and the CHEMI arrows
+  changed.
+- **Change:** `arrowShape`, `arrowsOf` and the sketch gate in `chart-axes.js`;
+  `readChart` in `mcq-chart.js`; line ends in `chartSeries`; `savedRegions` in
+  `pdfjs-inspection.js`, `initial` in `debug-corrections.js`. written_chart
+  9 → 10, chart_series 7 → 8, mcq_chart 11 → 12.
+- **Not verified:** that the 0625 papers checked contain perpendicular
+  labelled force arrows (none of their charts changed); stroked "MLL" open
+  heads (not handled); the debugger in a browser; other boards' sketches.
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,

@@ -292,7 +292,9 @@ object's `completeness` column: plotted marks that are not read make a chart
 `partial`. Sketch graphs (unscaled axes) use `kind:"sketch"`, with only the
 shape described (`"shape":"increasing, decreasing gradient"`). Their axes
 carry titles and no `scale`, `min` or `max`; a printed origin "0" is the only
-tick (`tick:x:0`). Series points are fractions of the axes
+tick (`tick:x:0`). An axis may instead be named only by a letter past its
+arrowed end (`symbol`, `symbol_at:"end"`), when both axes end in arrowheads,
+these are the figure's only arrowheads and a plotted line or curve is read. Series points are fractions of the axes
 (`"coordinates":"axis_fraction"`: 0 at the origin, 1 at each drawn axis
 line's far end, negative below or left of it), never data values. `shape`
 joins pieces with "; then", each a direction and a steepness ("increasing,

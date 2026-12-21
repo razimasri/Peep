@@ -197,7 +197,7 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
     ? apart(path, mixedSegments(path).map(([a, b, controls]) => ({ a, b, controls }))) : [path]);
   const found = chartOfBlock(block, number, out, labels, lines, local, new Set(), { curves: true, scales: true, sketch: true });
   if (!found || found.unsnapped) return null;
-  const { residue, unsnapped, ...axes } = found;
+  const { residue, unsnapped, lettered, ...axes } = found;
   // A printed scale (a ruler, a meter) is kept as its scale; what stands on it
   // (the measured object) is not read as marks, so it stays partial.
   if (axes.value.scale) return axes;
@@ -209,6 +209,9 @@ function readChart(block, number, blocks, owned, text, lines, paths, images, who
   const sketch = axes.value.kind === "sketch";
   const read = (sketch ? sketchSeries : chartSeries)({ ...axes, paints: axes.paints.filter((seqno) => !shared.has(seqno)) }, block, out, labels, ink,
     new Set(), images, blocks.filter((other) => other !== block));
+  // A sketch whose axes only letters name is a graph only when a plotted line
+  // or curve is read (two labelled arrows meeting at a corner may be forces).
+  if (lettered && !read?.value.series?.some((entry) => ["line", "curve"].includes(entry.kind))) return null;
   // Pieces of one shared path list its seqno once.
   const chart = read ? { ...read, paints: axes.paints, series_paints: Object.fromEntries(Object.entries(read.series_paints)
     .map(([key, seqnos]) => [key, [...new Set(seqnos)]])) } : axes;

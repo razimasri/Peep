@@ -271,7 +271,7 @@ export function debugCorrections(file, revision, view, canvas, readAsset, saveCo
   const canon = list => [...new Set(list.map(r => legacy[r] ?? r))];
   function initial(o) {
     const r = o.original;
-    const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" :
+    const kind = r.choiceMarker ? "choice_marker" : r.figureOwners?.length ? "text" : r.graphRole ??
       ({ label:"text", artwork:"figure", equation:"notation" })[r.kind] ?? r.kind ?? (o.source === "glyph" ? "text" : o.source);
     // An answer choice is one group: its marker, picture and labels. Outside
     // a choice a picture and its labels form one group (labels without a

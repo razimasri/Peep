@@ -76,7 +76,10 @@ export const components = Object.freeze({
   // chart_series 7 (value resolution) through chartSeries.
   // v10: chart_series 7 (square and triangle markers, error bars on bars and squares).
   // v11: written_chart 9 (gridlines as heavy as the axes, "% of total").
-  mcq_chart: { version: 11, dependencies: ["mcq_layout"] },
+  // v12: written_chart 10 and chart_series 8 (outlined open arrowheads, lines
+  // cut at an axis they start just beyond); a sketch's axes may be named by
+  // letters past their arrowed ends, kept only when a line or curve is read.
+  mcq_chart: { version: 12, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   scheme_layout: { version: 3, dependencies: ["page_text"] },
@@ -88,7 +91,8 @@ export const components = Object.freeze({
   // v9: gridlines as heavy as the axes (the axes are the pair meeting at the
   // lower left corner when every other candidate is a full-length gridline);
   // a percentage of a named whole ("% of total") as a unit.
-  written_chart: { version: 9, dependencies: ["written_artwork"] },
+  // v10: an open V arrowhead outlined as a fill (rounded tip) is an axis arrowhead.
+  written_chart: { version: 10, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -99,7 +103,9 @@ export const components = Object.freeze({
   // v7: square and upright triangle markers (a fill and an outline over each
   // other are one, keeping the fill); error bars on them and centred on the
   // tops of upright unstacked bars.
-  chart_series: { version: 7, dependencies: ["written_chart"] },
+  // v8: a line starting or ending just beyond an axis (up to two of its widths)
+  // is cut where it crosses the axis.
+  chart_series: { version: 8, dependencies: ["written_chart"] },
   // Directed graphs in written figures: flowcharts, food chains and webs, cycles; long gaps, text arrows.
   // MCQ figures share flow-graph.js through mcq_chart, so changes there bump mcq_chart too.
   flow_graph: { version: 4, dependencies: ["written_artwork"] },
