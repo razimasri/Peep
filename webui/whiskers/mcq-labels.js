@@ -5,6 +5,8 @@ const normalize = (line) =>
     .map((span) => span.decoded_text ?? span.text)
     .join("")
     .trim();
+// A leader ends beside a label's left or right edge, or above or below it (a
+// letter printed beneath the part it names), within half the label's height.
 export function leaderOwner(box, figures, paths) {
   const height = box[3] - box[1],
     owners = new Map();
@@ -20,18 +22,23 @@ export function leaderOwner(box, figures, paths) {
         [a, b],
         [b, a],
       ]) {
-        if (
-          !(
-            box[1] <= outside[1] &&
-            outside[1] <= box[3] &&
-            Math.min(
-              Math.abs(outside[0] - box[0]),
-              Math.abs(outside[0] - box[2]),
-            ) <=
-              height / 2
-          )
-        )
-          continue;
+        const beside =
+          box[1] <= outside[1] &&
+          outside[1] <= box[3] &&
+          Math.min(
+            Math.abs(outside[0] - box[0]),
+            Math.abs(outside[0] - box[2]),
+          ) <=
+            height / 2;
+        const aboveOrBelow =
+          box[0] <= outside[0] &&
+          outside[0] <= box[2] &&
+          Math.min(
+            Math.abs(outside[1] - box[1]),
+            Math.abs(outside[1] - box[3]),
+          ) <=
+            height / 2;
+        if (!beside && !aboveOrBelow) continue;
         for (const figure of figures)
           if (
             figure.box[0] <= inside[0] &&

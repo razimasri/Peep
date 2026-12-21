@@ -1,6 +1,7 @@
 // Artwork slots and option geometry ported from mcq_layout.py at 1ba451e.
 import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
+import { leaderOwner } from "./mcq-labels.js";
 const block = (box, choice = null, rasters = []) => ({
   kind: "figure",
   box,
@@ -266,6 +267,95 @@ export function graphicBlocks(bounds, paths, images, markers, regular) {
     }
   }
   return figures;
+}
+// Choice letters printed beneath what they name (R1): the letters stand alone
+// on their rows, nothing but margin lines is printed below the last row, and
+// every row has content between it and the previous row (or the end of the
+// stem text). Returns `markers`, the letters moved to just above their row's
+// content so that slots, text and captions read them as letters printed
+// above (R3), and `drawing`, the box of the one drawing they label (R2), or
+// null when the letters do not caption what is above them.
+export function lettersBeneath(lines, paths, images, markers, regular) {
+  if (!regular) return null;
+  const letters = Object.entries(markers);
+  if (letters.some(([key, [number]]) => lines[number].text.trim() !== key)) return null;
+  const numbers = new Set(letters.map(([, [number]]) => number));
+  const firstLine = Object.values(lines)[0],
+    stemLeft = (firstLine.content_box ?? firstLine.bbox)[0];
+  // Rows of letters, top to bottom (centres within 4 pt, as artworkSlots).
+  const rows = [];
+  for (const [key, [number, box]] of letters.sort(([, [, a]], [, [, b]]) => centre(a)[1] - centre(b)[1])) {
+    const row = rows.at(-1);
+    if (row && Math.abs(centre(box)[1] - row.y) < 4) row.letters.push([key, number, box]);
+    else rows.push({ y: centre(box)[1], letters: [[key, number, box]] });
+  }
+  for (const row of rows) {
+    row.top = Math.min(...row.letters.map(([, , box]) => box[1]));
+    row.bottom = Math.max(...row.letters.map(([, , box]) => box[3]));
+    row.height = row.bottom - row.top;
+  }
+  const items = [
+    ...Object.entries(lines)
+      .filter(([number]) => !numbers.has(number))
+      .map(([, line]) => ({ box: line.content_box ?? line.bbox, line })),
+    ...paths.map((path) => ({ box: pathBounds(path) })),
+    ...images.map((image) => ({ box: image.bbox })),
+  ];
+  // "Space for working" in the question-number margin is not content.
+  const margin = (item) => item.line && item.box[0] < stemLeft - (item.box[3] - item.box[1]);
+  const content = items.filter((item) => !margin(item));
+  const last = rows.at(-1);
+  for (const { box } of content) {
+    // Ink reaching a quarter of a letter's height into a row of letters
+    // shares their row: the letters do not stand alone.
+    if (rows.some((row) => Math.min(box[3], row.bottom) - Math.max(box[1], row.top) > row.height * 0.25))
+      return null;
+    if (centre(box)[1] > last.bottom) return null;
+  }
+  // The stem ends with its last sentence at the stem's left edge.
+  const stemEnd = Math.max(
+    (firstLine.content_box ?? firstLine.bbox)[3],
+    ...content
+      .filter(
+        ({ box, line }) =>
+          line &&
+          box[3] <= rows[0].top &&
+          Math.abs(box[0] - stemLeft) <= (box[3] - box[1]) * 0.5 &&
+          (line.text.match(/\p{L}+/gu) ?? []).length >= 3,
+      )
+      .map(({ box }) => box[3]),
+  );
+  const moved = {};
+  let above = stemEnd;
+  for (const row of rows) {
+    row.above = above;
+    row.content = content.filter(({ box }) => above < centre(box)[1] && centre(box)[1] < row.top);
+    if (!row.content.length) return null;
+    const top = Math.max(above, Math.min(...row.content.map(({ box }) => box[1])));
+    for (const [key, number, box] of row.letters)
+      moved[key] = [number, [box[0], Math.max(above, top - row.height), box[2], top]];
+    above = row.bottom;
+  }
+  // R2: one row of letters labels a single drawing when every letter ends a
+  // leader into what is above it, or when one connected drawing runs over
+  // three or more of the letters' columns (the column rule in graphicBlocks,
+  // turned to a row).
+  let drawing = null;
+  if (rows.length === 1) {
+    const [row] = rows,
+      region = union(row.content.map(({ box }) => box));
+    const xs = row.letters.map(([, , box]) => centre(box)[0]).sort((a, b) => a - b),
+      column = (x) => xs.slice(1).filter((value, index) => x >= (xs[index] + value) / 2).length;
+    const connected = nearbyGroups(paths.flatMap(optionStrokeBoxes), 3).find(
+      (group) =>
+        row.above < centre(group.box)[1] &&
+        group.box[3] <= row.top &&
+        new Set(group.members.map((box) => column(centre(box)[0]))).size >= 3,
+    );
+    if (row.letters.every(([, , box]) => leaderOwner(box, [{ box: region }], paths))) drawing = region;
+    else if (connected) drawing = connected.box;
+  }
+  return { markers: moved, drawing };
 }
 export function choiceCaptions(figures, lines, markers, assigned) {
   const result = [];
