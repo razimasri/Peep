@@ -301,6 +301,13 @@
       <div class="actions"><button type="submit" class="primary" id="layout-save">Save layout</button></div>
     </form>
   </dialog>
+  <dialog id="print-partial-dialog" aria-labelledby="print-partial-title" aria-describedby="print-partial-text">
+    <header class="panel-header"><h2 id="print-partial-title">Print incomplete graphs?</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <div class="dialog-body">
+      <p id="print-partial-text"></p>
+      <div class="actions"><button type="button" class="primary" id="print-partial-paper">Switch to Paper</button><button type="button" id="print-partial-anyway">Print anyway</button></div>
+    </div>
+  </dialog>
 
   <input id="bank-folder" type="file" webkitdirectory multiple hidden>
   <input id="pdf-files" type="file" accept=".pdf,application/pdf" multiple hidden>

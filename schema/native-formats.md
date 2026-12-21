@@ -938,7 +938,8 @@ native output, so the two must coexist.
     views, as today.
   - **Native** draws each object whose native form is `complete` and whose
     renderer exists, and falls back figure by figure to the picture with a small
-    "picture: no native form yet" note. Partial objects always fall back.
+    "picture: no native form yet" note. Partial objects fall back, except
+    partial charts, drawn with only their read parts and a warning (D10).
   - Default: **Paper** (decided, D3), so a student never sees an unchecked
     native drawing. A
     question with `measurable` content stays Paper in both views until a
@@ -952,12 +953,22 @@ native output, so the two must coexist.
   and widths, axes, ticks, printed tick labels and "quantity / unit" captions
   (unit typeset by MathJax), and the read series: markers in their printed
   style and size, lines and curves at their printed width. **A `partial`
-  chart shows the paper picture only (D7)**, as in Paper: no read series
-  over it and no picture under a native drawing, so students never see
-  duplicated marks. Sketch graphs are the exception (`drawableChart` in
-  `webui/native/chart.js`, used by both the renderer and `app.js`
-  `completeChart`): a `kind:"sketch"` chart is drawn although stored
-  `partial` when it has nothing `unrepresented`, no unplaced `label` link and
+  chart is drawn with only its read parts (D10, reversing D7's paper
+  picture)**: axes, ticks, gridlines, labels and the read series; unread
+  marks are not drawn, nothing is guessed (a series without points draws
+  nothing; a sketch draws only axis-fraction points), and there is never a
+  picture under a native drawing, so students never see duplicated marks.
+  A banner over the top of the drawing warns "Some marks on this graph were
+  not read — compare with Paper view." with a ✕ that hides it for that
+  chart until the next render. Peep has no Print action, so Ctrl+P / ⌘P
+  with a partial chart shown opens a dialog (Switch to Paper, Print
+  anyway, Cancel); printing from the browser's menu cannot be held, so the
+  banner always prints (`@media print`), dismissed or not. Number lines
+  follow the same rule. A partial chart without the geometry to draw at
+  all keeps the picture and "Not read yet" note. Sketch graphs count as
+  fully read, with no warning (`drawableChart` in
+  `webui/native/chart.js`, used by `app.js` `appendNativeChart`): a
+  `kind:"sketch"` chart, stored `partial`, that has nothing `unrepresented`, no unplaced `label` link and
   only lines and curves with points in axis fractions, mapped from 0 at the
   origin to 1 at each axis line's far end. A sketch draws its axis lines and
   arrowheads, the printed origin "0" without tick marks, its titles as
@@ -967,8 +978,8 @@ native output, so the two must coexist.
   figure's picture under the plot (clipped to it, placed at the block's
   source region) with the read series over it, so a misplaced mark shows.
   The debugger has no Native panel beside the source page yet, so nothing
-  calls the overlay today; it is for that panel. Blocks without a complete
-  chart stay Paper. Point labels (`annotations`) are drawn at their printed
+  calls the overlay today; it is for that panel. Blocks without a chart
+  object stay Paper. Point labels (`annotations`) are drawn at their printed
   place with their leaders. Gridlines are drawn again across filled bars when
   `layout.grid.over_bars` says the paper paints them after the bars. A key
   printed as separate figures (`layout.legend.separate`) is left to the
@@ -1777,7 +1788,8 @@ this list says what is done and what comes next.
     unit are resolved from a named quantities table; the italic letter at an
     axis arrow is the axis symbol.
   - Students never see duplicated marks: in Native, a partial chart shows the
-    paper picture only; the read-over-picture overlay belongs to the debugger.
+    paper picture only (superseded by D10: its read parts, warned); the
+    read-over-picture overlay belongs to the debugger.
   - Record what the paper sheet needs: bar fills and paint order (gridlines over
     or under bars), point labels as chart annotations, keys printed as separate
     figures, axes past the artwork margin.
@@ -1804,6 +1816,16 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   Otherwise it is a `process` node in a flowchart, or a `box` in a diagram such
   as 0654_m22_qp_22 Q27 ("fermentation", "process Y"). Only question diamonds
   and parallelograms make a graph `kind:"flowchart"` (flow_graph 4, mcq_chart 6).
+- **D10. Partial charts are drawn, warned (2026-12-21).** Reversing D7's
+  paper picture, Native draws a partial chart (sketches with unread lines and
+  number lines included) with only the parts that were read; unread marks are
+  simply not drawn and nothing is guessed. The student is warned: a
+  dismissible banner on the drawing in the web UI, and a popup when printing
+  (Ctrl+P / ⌘P), with the warning printed on each partial chart (§8.3).
+  Flow graphs are unchanged. Manager's reading (to confirm with the owner):
+  a partial chart with no plotted mark read keeps its picture with "Not read
+  yet", since bare axes would make every option of a "which graph" question
+  look alike.
 
 ## 13. Risks
 
