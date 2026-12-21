@@ -3,6 +3,7 @@
 // Reconstruct emits a partial model; extract emits a validated API v1 snapshot.
 // Neither command merges a bank or claims the migration is complete.
 import { readFile } from "node:fs/promises";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openSqlite } from "../webui/sqlite.js";
@@ -96,6 +97,31 @@ export async function runDocument(
     await document.close();
   }
 }
+// Open problem reports flagged from the question preview (question_flag),
+// oldest first. The library is read in pieces and never changed.
+export async function openFlags(bankPath) {
+  const { Database } = await sqliteModule();
+  const handle = openSync(bankPath, "r");
+  const read = (offset, length) => {
+    const bytes = new Uint8Array(length);
+    readSync(handle, bytes, 0, length, offset);
+    return bytes;
+  };
+  const db = new Database({ size: fstatSync(handle).size, read });
+  try {
+    if (!db.exec("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='question_flag'").length) return [];
+    const [result] = db.exec(`SELECT f.id, f.created_at AS date, (SELECT d.original_filename FROM paper_document pd
+        JOIN document d ON d.id = pd.document_id WHERE pd.paper_id = q.paper_id AND d.kind = 'question_paper'
+        ORDER BY d.id LIMIT 1) AS paper, q.printed_label AS question, f.view, f.note,
+        f.question_id, f.revision_id
+      FROM question_flag f JOIN question q ON q.id = f.question_id
+      WHERE f.resolved_at IS NULL ORDER BY f.id`);
+    return (result?.values ?? []).map((row) => Object.fromEntries(result.columns.map((name, i) => [name, row[i]])));
+  } finally {
+    db.close();
+    closeSync(handle);
+  }
+}
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -104,18 +130,23 @@ if (
     const [command, source, ...extra] = process.argv.slice(2);
     if (!source || extra.length)
       throw new Error(
-        "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf",
+        "Usage: node tools/whiskers.mjs inspect|reconstruct|extract SOURCE.pdf\n" +
+          "       node tools/whiskers.mjs flags LIBRARY/database/bank.sqlite",
       );
-    const result = await runDocument(await readFile(source), basename(source), {
-      command,
-    });
-    // Blocks reference one another (owner, chart and flow links); summarise them.
-    const brief = (key, value) =>
-      (key === "owner" || key === "block") && value && typeof value === "object"
-        ? { kind: value.kind, box: value.box }
-        : value;
-    process.stdout.write(JSON.stringify(result, brief) + "\n");
-    if (result.status === "failed") process.exitCode = 1;
+    if (command === "flags") {
+      for (const flag of await openFlags(source)) process.stdout.write(JSON.stringify(flag) + "\n");
+    } else {
+      const result = await runDocument(await readFile(source), basename(source), {
+        command,
+      });
+      // Blocks reference one another (owner, chart and flow links); summarise them.
+      const brief = (key, value) =>
+        (key === "owner" || key === "block") && value && typeof value === "object"
+          ? { kind: value.kind, box: value.box }
+          : value;
+      process.stdout.write(JSON.stringify(result, brief) + "\n");
+      if (result.status === "failed") process.exitCode = 1;
+    }
   } catch (error) {
     process.stderr.write(error.message + "\n");
     process.exitCode = 1;

@@ -222,6 +222,18 @@ export async function publishGlyphAssignment(bank, assignment) {
   });
 }
 
+// A person's report that a question looks wrong, or the clearing of its reports.
+export async function publishQuestionFlag(bank, flag) {
+  const response = await fetch(new URL("./question_bank.sql", import.meta.url));
+  if (!response.ok) throw new Error("Could not load the Peep database schema.");
+  const schema = await response.text();
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareQuestionFlag(baseline, schema, flag);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+  });
+}
+
 // What is saved from a scheme capture (whiskers/mark-scheme.js readScheme):
 // one entry per printed marking group with its points, plus a compact
 // structure. Page evidence and regions stay in the original PDF.

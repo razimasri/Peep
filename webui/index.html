@@ -114,11 +114,13 @@
                   <div class="question-tools">
                     <div id="question-versions" role="group" aria-label="Whose reading" hidden></div>
                     <div id="question-view" role="group" aria-label="View" hidden></div>
-                    <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy, font and re-extract"><svg class="icon" data-icon="more" aria-hidden="true"></svg></button>
+                    <button id="question-more" type="button" popovertarget="question-more-menu" aria-label="More question tools" title="Copy, flag, font and re-extract"><svg class="icon" data-icon="more" aria-hidden="true"></svg></button>
                     <div id="question-more-menu" class="dock-menu" popover role="group" aria-label="More question tools">
                       <button id="question-copy-llm" type="button" title="Copy this question as structured data for an LLM: printed text, notation, figures and evidence" hidden>Copy for LLM</button>
                       <button id="question-copy-html" type="button" title="Copy this question as HTML with its figures and maths embedded" hidden>Copy HTML</button>
                       <button id="question-reextract" type="button" title="Extract this question's paper again with the current version of Peep" hidden>Re-extract this paper</button>
+                      <button id="question-flag" type="button" title="Report that this question looks wrong, for the developer to fix" hidden>Flag a problem…</button>
+                      <button id="question-unflag" type="button" title="Mark this question's open problem reports as dealt with" hidden>Clear flag</button>
                       <fieldset id="question-font" class="preview-font-toggle" data-selection="auto" data-auto-font="sans-serif">
                         <legend>Font</legend>
                         <div class="font-switch">
@@ -292,6 +294,15 @@
   <dialog id="debugger-box" class="debugger-box debugger-popup" aria-labelledby="debugger-heading">
     <div class="question-panel-header debugger-header"><h2 id="debugger-heading"><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span id="debugger-title">Debugger</span></h2><div class="debugger-controls"><button id="debugger-minimise" type="button" class="dock-control" title="Minimise the debugger" aria-label="Minimise the debugger"><svg class="icon" data-icon="minimise" aria-hidden="true"></svg></button><button id="debugger-close" type="button" class="dock-control" title="Close the debugger and save corrections" aria-label="Close the debugger and save corrections"><svg class="icon" data-icon="close" aria-hidden="true"></svg></button></div></div>
     <div class="debugger-body"></div>
+  </dialog>
+  <dialog id="flag-dialog" aria-labelledby="flag-title">
+    <header class="panel-header"><h2 id="flag-title">Flag a problem</h2><button type="button" data-close-dialog>Cancel</button></header>
+    <form id="flag-form" class="dialog-body flag-form">
+      <p class="muted">Flag this question for the developer, for example when its Native graph, table or figure is wrong or missing. Peep records the view you are looking at: <strong id="flag-view"></strong>.</p>
+      <label>Note (optional)<textarea id="flag-note" rows="4" maxlength="2000" placeholder="What looks wrong?"></textarea></label>
+      <p id="flag-status" class="muted" role="status"></p>
+      <div class="actions"><button type="submit" class="primary" id="flag-submit">Flag</button></div>
+    </form>
   </dialog>
   <dialog id="layout-dialog" aria-labelledby="layout-dialog-title">
     <header class="panel-header"><h2 id="layout-dialog-title">Save layout</h2><button type="button" data-close-dialog>Cancel</button></header>

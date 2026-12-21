@@ -743,6 +743,13 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 .import-group > summary { cursor: pointer; font-weight: 600; }
 .component-form label { display: grid; gap: .2rem; }
 #component-status:empty { display: none; }
+.flag-form label { display: grid; gap: .2rem; }
+.flag-form textarea {
+  font: inherit; line-height: 1.35; color: var(--ink); resize: vertical;
+  padding: var(--control-padding-y) var(--control-padding-x);
+  border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--paper);
+}
+#flag-status:empty { display: none; }
 .syllabus-form label { display: grid; gap: .2rem; }
 #syllabus-status:empty { display: none; }
 #syllabus-review h3 { margin: 0; font-size: 1rem; }
