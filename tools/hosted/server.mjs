@@ -22,6 +22,9 @@ let owner, lastSeen = 0;
 // An in-app update runs as its own user unit so it survives stopping this service.
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const updateLog = join(config, 'update.log'), updateClient = join(config, 'update-client');
+// Import priority per library path, kept across importer and server restarts.
+const priorityFile = join(config, 'priority.json');
+const savedPriority = async () => JSON.parse(await fs.readFile(priorityFile, 'utf8').catch(() => '{}'));
 const started = Date.now();
 let updater, updateWatch;
 const updating = () => new Promise(done => execFile('systemctl', ['--user','is-active','--quiet','peep-update'], error => done(!error)));
@@ -127,6 +130,10 @@ async function api(req, res, url) {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
         await worker.start(rel);
+        if (worker.job?.path === rel && worker.job.priority === undefined) {
+          const saved = (await savedPriority())[rel];
+          if (Array.isArray(saved)) worker.job.priority = saved;
+        }
       } else if (worker.job?.path === rel) {
         if (action === 'pause') worker.job.paused = Boolean(paused);
         if (action === 'scan') worker.job.scan++;
@@ -134,6 +141,7 @@ async function api(req, res, url) {
         if (action === 'priority') {
           if (!Array.isArray(priority) || priority.length > 100 || priority.some(p => typeof p !== 'string' || p.length > 1024)) throw fail(400, 'Invalid import priority.');
           worker.job.priority = priority;
+          await fs.writeFile(priorityFile, JSON.stringify({ ...await savedPriority(), [rel]:priority }), { mode:0o600 });
         }
       }
     }
@@ -142,7 +150,12 @@ async function api(req, res, url) {
   if (url.pathname === '/api/entries' && req.method === 'GET') {
     const dir = await pathFor(rel);
     const entries = await fs.readdir(dir, { withFileTypes:true });
-    return json(res, entries.filter(e => !e.isSymbolicLink() && !e.name.startsWith('.peep-write-') && (e.isDirectory() || e.isFile())).map(e => ({ name:e.name, kind:e.isDirectory() ? 'directory':'file' })));
+    // Files carry size and modification time (as X-Peep-Modified gives it), so discovery need not download them.
+    return json(res, await Promise.all(entries.filter(e => !e.isSymbolicLink() && !e.name.startsWith('.peep-write-') && (e.isDirectory() || e.isFile())).map(async e => {
+      if (e.isDirectory()) return { name:e.name, kind:'directory' };
+      const s = await fs.stat(join(dir, e.name), { bigint:true }).catch(() => null);
+      return s ? { name:e.name, kind:'file', size:Number(s.size), modified:Number(s.mtimeNs / 1000000n) } : { name:e.name, kind:'file' };
+    })));
   }
   if (url.pathname === '/api/handle' && req.method === 'POST') {
     const options = JSON.parse((await body(req, 4096)).toString());

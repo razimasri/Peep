@@ -241,7 +241,8 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
         if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
         if (known(path)) continue;
         let file;
-        try { file = await entry.getFile(); }
+        // Hosted lists files without downloading them; their bytes are read when checked.
+        try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
         catch (error) { if (gone(error)) { onSkip(); continue; } throw error; }
         yield { path, file };
       }

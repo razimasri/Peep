@@ -106,8 +106,25 @@ export function workerFolder() {
   const path = globalThis.PEEP_WORKER.path;
   return new ServerHandle(path, 'directory', namespace, path.split('/').pop() || 'Hosted');
 }
+// A found file whose bytes are fetched only when read. Import discovery keeps
+// every file it finds; downloading each would hold the whole import folder in
+// memory (one shared-memory handle per file). Like a browser File, it stops
+// being readable once the file changes.
+class LazyServerFile {
+  #handle;
+  constructor(handle, size, modified) {
+    this.#handle = handle; this.name = handle.name; this.size = size; this.lastModified = modified;
+    this.type = /\.pdf$/i.test(handle.name) ? 'application/pdf' : '';
+  }
+  async arrayBuffer() {
+    const file = await this.#handle.getFile();
+    if (file.size !== this.size || file.lastModified !== this.lastModified) throw new DOMException('The file changed after it was found.', 'NotReadableError');
+    return file.arrayBuffer();
+  }
+  async text() { return new TextDecoder().decode(await this.arrayBuffer()); }
+}
 class ServerHandle {
-  constructor(path, kind, namespace, name) { this.path=path; this.kind=kind; this.namespace=namespace; this.name=name ?? path.split('/').pop(); }
+  constructor(path, kind, namespace, name, meta) { this.path=path; this.kind=kind; this.namespace=namespace; this.name=name ?? path.split('/').pop(); this.meta=meta; }
   async queryPermission() { return this.namespace === namespace ? 'granted' : 'denied'; }
   check() { if (this.namespace !== namespace) throw new DOMException('The server library root changed. Choose a folder again.', 'NotFoundError'); }
   async requestPermission() { this.check(); return 'granted'; }
@@ -129,7 +146,8 @@ class ServerHandle {
   async *entries() {
     this.check();
     const entries=await (await request('entries',this.path)).json();
-    for (const entry of entries) yield [entry.name,new ServerHandle(childPath(this.path,entry.name),entry.kind,this.namespace)];
+    for (const entry of entries) yield [entry.name,new ServerHandle(childPath(this.path,entry.name),entry.kind,this.namespace,entry.name,
+      entry.size === undefined ? undefined : { size:entry.size, modified:entry.modified })];
   }
   async *values() { for await (const [,handle] of this.entries()) yield handle; }
   [Symbol.asyncIterator]() { return this.entries(); }
@@ -143,6 +161,8 @@ class ServerHandle {
     return result;
   }
   async getFile() { return (await this.snapshot()).file; }
+  // Discovery only: a listed file without its bytes (falls back to reading it).
+  async lazyFile() { this.check(); return this.meta ? new LazyServerFile(this, this.meta.size, this.meta.modified) : this.getFile(); }
   async createWritable({ keepExistingData=false }={}) {
     const handle=this;
     const snapshot=await this.snapshot();
@@ -177,7 +197,7 @@ class ServerHandle {
         if (value?.type==='seek') { position=value.position; return; }
         if (value?.type==='truncate') { await this.truncate(value.size); return; }
         if (value?.type==='write') { position=value.position ?? position; value=value.data; }
-        const bytes=new Uint8Array(await new Blob([value]).arrayBuffer());
+        const bytes=new Uint8Array(value instanceof LazyServerFile ? await value.arrayBuffer() : await new Blob([value]).arrayBuffer());
         if (position+bytes.length>data.length) { const expanded=new Uint8Array(position+bytes.length); expanded.set(data); data=expanded; }
         data.set(bytes,position); position+=bytes.length;
       },

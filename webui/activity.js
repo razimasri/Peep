@@ -235,7 +235,9 @@ export const activity = {
 export async function openPdf(read) {
   const file = await read();
   if (!file) throw new Error("The PDF could not be found.");
-  const url = URL.createObjectURL(file.slice(0, file.size, "application/pdf"));
+  // A hosted import file is not a Blob until read.
+  const blob = file instanceof Blob ? file.slice(0, file.size, "application/pdf") : new Blob([await file.arrayBuffer()], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
