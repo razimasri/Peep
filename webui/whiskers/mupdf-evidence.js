@@ -935,6 +935,24 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
                     outsideCrop(transformBox([0, 0, 1, 1], args[1]), width, height)
                   )
                     return;
+                  // The SVG writer embeds a JPEG's own bytes, and a CMYK JPEG
+                  // from a PDF is stored inverted (Adobe), which browsers show
+                  // as a negative (Design technology P1 TZ1 HL M25 Figure 1).
+                  // Such an image goes in as the RGB pixels MuPDF draws.
+                  if (name === "fillImage" && args[0].getColorSpace()?.isCMYK()) {
+                    const pixels = args[0].toPixmap(),
+                      rgb = pixels.convertToColorSpace(mupdf.ColorSpace.DeviceRGB),
+                      mask = args[0].getMask(),
+                      image = new mupdf.Image(rgb, mask);
+                    try {
+                      return target.fillImage(image, ...args.slice(1));
+                    } finally {
+                      image.destroy();
+                      mask?.destroy();
+                      rgb.destroy();
+                      pixels.destroy();
+                    }
+                  }
                   if (name === "fillText" || name === "strokeText") {
                     const matrix = name === "strokeText" ? args[2] : args[1],
                       filtered = new mupdf.Text();

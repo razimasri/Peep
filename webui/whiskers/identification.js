@@ -234,7 +234,7 @@ function ibRoute(identity, cover) {
   if (isMathsMarkscheme(m))
     return { path: "ib/scheme", scheme: "maths", profile_key: "ib-alpha-maths-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (isTextMarkscheme(m))
-    return { path: "ib/scheme", scheme: "text", subject: m.syllabus[0], profile_key: "ib-alpha-text-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
+    return { path: "ib/scheme", scheme: "text", subject: m.syllabus[0], timezone: m.timezone ?? null, profile_key: "ib-alpha-text-markscheme", edition: [2000 + Number(m.year), 2000 + Number(m.year)], provisional_edition: true };
   if (m.type !== "qp")
     throw new Error("Only IB question papers and markschemes can be extracted yet.");
   const year = 2000 + Number(m.year);

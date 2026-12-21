@@ -55,11 +55,12 @@ function pageRows(pageText) {
   return rows;
 }
 
-// Leading label tokens of a row: "7." "(a)" "(ii)", possibly in one span with
+// Leading label tokens of a row: "7." ("7)", History P3 Europe M25) "(a)"
+// "(ii)", possibly in one span with
 // the text that follows; "(c)." with a full stop, "(c)Award" without a space.
 // Sub-parts answered together are joined: "(a) (i)&(ii)" (AI HL P1 M24 15).
 function leadingLabels(text) {
-  const match = /^(?:(\d{1,2})\.(?=\s|\(|$))?((?:\s*(?:(?:&|and)\s*)?\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]|&))*)\s*/.exec(text);
+  const match = /^(?:(\d{1,2})[.)](?=\s|\(|$))?((?:\s*(?:(?:&|and)\s*)?\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]|&))*)\s*/.exec(text);
   const found = [...match[2].matchAll(/(&|and)?\s*\(([a-z]{1,4})\)/g)];
   return { number: match[1] ?? null, tokens: found.map((m) => m[2]), joined: found.map((m) => !!m[1]),
     rest: text.slice(match[0].length) };
@@ -108,8 +109,8 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\
 // closes only parts of its own letter: a letter printed without one (AA HL P2
 // N22 7(a)) takes what the question total leaves. "margin" or
 // "award" — each part prints its own mark.
-function readLabelled(pages, marks) {
-  let entries = [], issues = [], closed = false, markColumn = null;
+function readLabelled(pages, marks, zone = null) {
+  let entries = [], issues = [], closed = false, markColumn = null, skipping = false, styles = [];
   let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
@@ -172,7 +173,13 @@ function readLabelled(pages, marks) {
         closeGroup(Number(partMatch[1]), row.text);
         continue;
       }
-      const { number, tokens, joined, rest } = leadingLabels(row.text);
+      // History P3 M25 prints one scheme for all three zones; a question set in
+      // some zones only is tagged after its number: "11 TZ1.", "11 TZ2 & 3.",
+      // "27 TZ1 & 2.", "33 TZ1 & TZ2.", "19. TZ2 & 3.". Another zone's question is
+      // passed over up to the next question; this zone's reads as "11.".
+      const tag = /^(\d{1,2})\.?\s*TZ\s*(\d(?:\s*&\s*(?:TZ\s*)?\d)*)\.\s*/.exec(row.text);
+      if (tag && zone && !tag[2].match(/\d/g).includes(zone)) { skipping = true; continue; }
+      const { number, tokens, joined, rest } = leadingLabels(tag ? tag[1] + ". " + row.text.slice(tag[0].length) : row.text);
       let labelled = false;
       // A question number in sequence; "1." restarts the reading until the
       // first question total, which passes over the numbered instructions.
@@ -181,11 +188,22 @@ function readLabelled(pages, marks) {
       // alone varies (History P1 M24 edges; AI SL P2 TZ2 4 not bold).
       const { font, box } = row.spans[0];
       const restart = number === "1" && !closed;
-      const aligned = !first || font === first.font || Math.abs(box[0] - first.x) < 2;
-      if (number && (restart || (Number(number) === Number(question ?? 0) + 1 && aligned))) {
-        if (restart) { entries = []; issues = []; first = { font, x: box[0] }; }
+      // A zone-tagged number is a question wherever it stands; it is set in
+      // the body font at the margin (History P3 M25 from 11), which then also
+      // marks the untagged numbers among them ("13.").
+      const aligned = !first || !!tag || [first, ...styles].some((style) => font === style.font || Math.abs(box[0] - style.x) < 2);
+      // A tagged number may follow a gap: History P3 the Americas M25 has no
+      // question 32 for TZ3 ("32 TZ1.", "32 TZ2.", then "33 TZ3.").
+      const ahead = tag && question && Number(number) > Number(question) + 1;
+      if (number && (restart || ahead || (Number(number) === Number(question ?? 0) + 1 && aligned))) {
+        if (restart) { entries = []; issues = []; first = { font, x: box[0] }; styles = []; }
+        if (ahead) for (let missing = Number(question) + 1; missing < Number(number); missing++)
+          issues.push({ reason: "Question missing from the scheme", label: String(missing) });
+        if (tag) styles.push({ font, x: box[0] });
         question = number; letter = null; roman = null; group = []; pending = []; labelled = true;
       }
+      if (labelled) skipping = false;
+      else if (skipping) continue;
       for (const [index, token] of (question ? tokens : []).entries()) {
         // The letter restated before its next sub-part: "(b) (ii)".
         if (token === letter && roman && tokens[index + 1] === nextRoman(roman)) continue;
@@ -268,8 +286,8 @@ function markbandTop(pages) {
 
 // Computer science, Environmental systems and societies and every other
 // subject without its own reader.
-export function readTextMarkscheme(pages, subject) {
-  const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin");
+export function readTextMarkscheme(pages, subject, timezone = null) {
+  const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin", timezone?.match(/\d/)?.[0] ?? null);
   const top = entries.length && entries.every((entry) => entry.maximum_marks == null && !entry.printed_label.includes("(")) && markbandTop(pages);
   if (top) for (const entry of entries) {
     entry.maximum_marks = Number(top[2]);

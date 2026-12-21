@@ -128,7 +128,7 @@ export async function reconstructDocument(
       references: [],
       mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readMarkscheme(evidence)
         : route.scheme === "maths" ? readMathsMarkscheme(evidence)
-        : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject) : readAnswerKey(evidence))
+        : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject, route.timezone) : readAnswerKey(evidence))
         : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],
       not_extracted: ["scheme notation", "persistent scheme alignment", "database publication"],

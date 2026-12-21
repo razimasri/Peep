@@ -742,3 +742,25 @@ Philosophy P1 already read 25 per question from its margin marks.
 11 in the body font at the margin, with zone-specific questions in one scheme ("11 TZ1.
 Compare …", "19. TZ2 & 3. Evaluate …"). The reader stops where the style changes; the
 Europe schemes read no questions. Reading them needs zone selection within a scheme.
+
+## Session 18: 21 December 2026, History Paper 3 markschemes
+
+The three zone files of each History P3 markscheme carry one scheme for all zones. Questions
+1–10 (or 1–20) are shared; later ones are set per zone and tagged after the number: "11
+TZ1.", "11 TZ2 & 3.", "27 TZ1 & 2.", "33 TZ1 & TZ2.", once "19. TZ2 & 3.". The tagged
+numbers are in the body font at the margin, unlike the bold, indented "1." before them, so
+the reader stopped there. Europe numbers "1)" … "20)", so it read nothing.
+
+**Fix** (`ib_text_markscheme_layout` 6 → 7). The scheme route carries the document's zone
+(`timezone`). A question tagged for another zone is passed over to the next question; one
+tagged for this zone reads as its number, and its font and edge then also mark untagged
+numbers ("13."). A tagged number may follow a gap, which is reported ("Question missing from
+the scheme"). Question numbers may end with ")" as well as ".".
+
+All 12 May 2025 History P3 schemes now read 36 questions of 15 marks, each zone its own
+variant (the Americas 11: TZ1 "Compare and contrast the independence processes …", TZ2 and
+TZ3 "… the factors that led to the independence …"; 15 differs in all three), except the
+Americas TZ3: 35, because the scheme has no TZ3 question 32 ("To what extent were domestic
+policies affected by the Cold War?" on the paper); the gap is reported. Every other
+markscheme of Individuals and societies, Studies in language and literature, Language
+acquisition, Mathematics (30), Computer science and ESS (18) reads as before (345 of 357).
