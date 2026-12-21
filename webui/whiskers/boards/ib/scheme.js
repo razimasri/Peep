@@ -18,7 +18,11 @@ export function readAnswerKey(pages) {
   pages.forEach(({ pageText }, page_index) => {
     const spans = Object.values(pageText.lines).flatMap((line) => line.spans)
       .filter((span) => span.text.trim())
-      .map((span) => ({ text: span.text.trim(), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2 }));
+      .map((span) => ({ text: span.text.trim(), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2 }))
+      // A corrected answer is painted over the old one (Physics P1 N22 28:
+      // "B" over "D"); the later span, in drawing order, is the one shown.
+      .filter((span, index, all) => !all.slice(index + 1).some((later) =>
+        Math.abs(later.box[0] - span.box[0]) < 2 && Math.abs(later.y - span.y) < 3));
     const numbers = spans.filter((span) => /^[1-9]\d*\.$/.test(span.text));
     for (const number of numbers) {
       const row = spans.filter((span) => Math.abs(span.y - number.y) < 3 && span.box[0] > number.box[2]);
