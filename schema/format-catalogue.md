@@ -43,10 +43,30 @@ pointed at with **(owner)**, and examples an agent supplied with *(agent)*.
 ### Dichotomous key
 Kind: both
 Subjects: 0610, 0654, 0970, 5090 biology; 9700 (rare); lower secondary science
-Examples: none recorded yet (owner raised the structure, 2026-12-21)
+Examples: from 0970, the 9–1 version of 0610 with the same question papers.
+0610 is not in the import archive. Found by searching the text of 124 0970
+question papers (2018–2025) for "dichotomous", "go to <n>" and "use the key";
+12 papers hold a key. Papers 1 and 2 are multiple choice, 3 and 4 written.
+- 0970_s19_qp_11 Q3: paired statements, "go to"; identify one insect (MCQ) *(agent)*
+- 0970_w19_qp_12 Q5: paired statements, "go to"; identify one animal (MCQ) *(agent)*
+- 0970_w21_qp_12 Q3: paired statements, outcomes are names and letters A–D;
+  pictures A–D with a symbol key (= present, = absent) (MCQ) *(agent)*
+- 0970_s24_qp_12 Q2: paired statements, "go to"; identify one animal (MCQ) *(agent)*
+- 0970_w22_qp_42 Q1: paired statements for seven algae A–G; the student writes
+  each letter in a box beside the key (written) *(agent)*
+- 0970_s18_qp_11 Q4 (also 0970_s18_qp_21 Q4): branching tree with a feature on
+  each branch ("flower has four petals"), outcomes A–D (MCQ) *(agent)*
+- 0970_s21_qp_31 Q1: branching tree of yes/no questions; identify six trees
+  from leaf pictures (written) *(agent)*
+- 0970_w22_qp_32 Q1(a): "branching key" for six crustaceans (written) *(agent)*
+- 0970_s20_qp_41 Q5: complete the key by writing the statements (written) *(agent)*
+- 0970_w19_qp_42 Q1(a)(ii): a dichotomous key for four arthropods (written) *(agent)*
+- 0970_w24_qp_22 Q3: identify a tree species from one leaf (MCQ; form not yet
+  checked) *(agent)*
 Variants:
-- paired statements, numbered couplets (1a/1b … "go to 3"), as a table or as
-  indented text;
+- paired statements, numbered couplets (1 … "go to 3"), as a table or as
+  indented text with dot leaders; outcomes are names, letters or "go to";
+- branching tree with a feature on each branch;
 - branching tree with a yes/no question at each split;
 - a key with blank couplets for the student to write.
 Tasks on it: identify the organisms (pictures, letters A–E) with the key, often
