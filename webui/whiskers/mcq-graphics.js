@@ -66,7 +66,7 @@ export function pathBounds(path) {
     ];
   return [bounds[0] - pad, bounds[1] - pad, bounds[2] + pad, bounds[3] + pad];
 }
-function optionStrokeBoxes(path) {
+export function optionStrokeBoxes(path) {
   if (
     path.type !== "s" ||
     !path.items.length ||

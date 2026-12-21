@@ -1382,6 +1382,70 @@ remains pending. No general MathText support for arbitrary LaTeX arrays is claim
 - **Not verified:** ionic diagrams with drawn brackets or charges; dot-and-cross
   layouts in written papers (not routed through this code); the web view.
 
+### Keys beside choices taken by the choices
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout; key recognition and ownership
+- **Source:** Cambridge 0654_y17_qp_2 Q31 (p13), SHA-256 as above; 0654_w02_qp_1 Q4 (p3)
+- **Symptom:** Q31: "key", "✓ = needed", "✗ = not needed" right of the choice
+  table went to choices A and B (the first entry is 13.7 pt, 1.1 line heights,
+  under "key", past the one-line reach). w02 Q4: the hatched and empty swatches
+  and their two-line labels joined choice B's figure (209–509 instead of the leaf).
+- **Expected:** one key owned by the adjacent table (Q31); a question-level
+  swatch key figure owning "key" and both labels, B's figure the leaf alone (w02).
+- **Cause:** both key rules started from the literal word "key" inline; the
+  swatch rule took one path as one swatch, so two empty boxes drawn as one
+  stroked path (52 pt tall) were too big, and labels had to be one line.
+- **General rule:** a key is a column of two or more left-aligned entries, each a
+  marker and a label. Heading words (`keyHeadings` in `mcq-layout.js`: key,
+  legend) are an optional cue: the first entry may stand two line heights under
+  one, later entries one line (swatch keys keep 2.5 under a heading, as before).
+  Without a heading only lone-glyph "✓ = meaning" entries, or same-sized swatches
+  at least half a line square, count; choice-marker lines never do. A compound
+  stroked path is split into subpaths; paints clipped inside a swatch join it; a
+  path leaves the artwork only when all its subpaths are the key's. A swatch
+  label may be two stacked lines, matched on the pair's centre, unless the lower
+  line has a swatch of its own; key entries are not joined as stacked labels. A
+  symbol key is owned by an adjacent table or stem figure (rows overlap, within
+  two line heights), never a choice's figure; a swatch key stays question-level.
+- **Must not change:** choice rows and equations with "="; labels beside one
+  choice's drawing. Nothing else changed in the nine papers below.
+- **Scope checked:** `several syllabuses`, all Cambridge: CLI on 0654_y17_qp_2,
+  0654_m23_qp_22, 0654_w02_qp_1, 0625_m23_qp_22, 0653_m23_qp_12, 0970_s24_qp_11,
+  0970_s24_qp_22, 8780_w11_qp_1, 8780_w13_qp_1 against a fresh baseline: blocks
+  changed only in Q31 and w02 Q4. The headless rules fired nowhere.
+- **Change:** `keyLegends`, `swatchKeys`, `joinStackedLabels` in `mcq-layout.js`;
+  `optionStrokeBoxes` exported from `mcq-graphics.js`; mcq_layout 20 → 21.
+- **Not verified:** 0654_s16_qp_12 Q4, 0654_s16_qp_11 Q40, 0654_m24_qp_12 Q21
+  and the 8024_s17_qp_1 Q2 chart key (originals not available locally); w02
+  B's left edge stays at the 209 slot cut (owner: 240); the web view.
+
+### Choice-table cells raw, out of order and without a header
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** MCQ layout and notation; choice tables; reader
+- **Source:** Cambridge 0654_y17_qp_2 Q15 (p8), SHA-256 as above
+- **Symptom:** the table's `cells` held "H+", "H2" while its cell blocks read
+  "H⁺", "H₂"; `header_rows` was null; a subscript's lower box put row B's cells
+  as H, H⁺, H₂ (printed H, H₂, H⁺), and the table block sat among row B. The
+  reader compared exact strings, so the rows were listed again under the table.
+- **Expected:** cells as the cell blocks read, the header row recorded, cells in
+  table order; the reader lists no choice whose row the table shows.
+- **General rule:** a choice table's cells take the final text of the cell
+  blocks it owns (raw text kept for a cell typeset with formulas); the rows above
+  the choice rows are its header, even one plain row; the table and then its
+  rows, each left to right, are read in order. The reader compares choice and
+  cell text notation-neutrally (Unicode scripts, TeX source, whitespace).
+- **Must not change:** the table group's place among other blocks; illustrated
+  choice tables, stem data tables. Unchanged in the nine papers.
+- **Scope checked:** the nine papers above: cell text changed only in Q15; every
+  choice table (59 questions) gains `header_rows` and its cells' table order.
+- **Change:** `choiceTable` in `mcq-tables.js` (transient `cellBlocks`), cell
+  text in `kernel.js`, `readingPosition` in `mcq-math.js`; `choiceInTable` in
+  `webui/question-layout.js`; mcq_layout 20 → 21, mcq_notation 20 → 21.
+- **Not verified:** the web view (reader checked by code reading and a scratch
+  call of `choiceInTable` with Q15's shapes).
+
 ## Checking a change
 
 There is no automated regression suite for the JS engine. For each change,
