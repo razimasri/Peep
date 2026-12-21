@@ -764,3 +764,19 @@ Americas TZ3: 35, because the scheme has no TZ3 question 32 ("To what extent wer
 policies affected by the Cold War?" on the paper); the gap is reported. Every other
 markscheme of Individuals and societies, Studies in language and literature, Language
 acquisition, Mathematics (30), Computer science and ESS (18) reads as before (345 of 357).
+
+## Session 19: 21 December 2026, listening papers without questions
+
+English ab initio and Portuguese B listening (HL, SL) found no questions.
+- English ab initio prints its numbers in the first cell of a tick-box table ("With whom does
+  the speaker… Family / Friends / Both"; "1." at 50 pt, 7.5 pt in from the margin).
+- Portuguese B is a gap fill: the summary text carries gaps "[ – 1 – ]", and the answers are
+  labelled with the same "[ – 1 – ]" at the margin before a dotted line.
+
+**Fix** (`ib_written_layout` 14 → 15). A number up to 10 pt in from the margin is a question
+number and is placed at the margin, where the shared layout opens questions; a gap label
+alone at the margin reads as its number. English ab initio listening: 22 questions, 25
+marks; Portuguese B listening HL and SL: 22 questions, 25 marks (the printed maximum).
+
+All 583 May 2025 question papers of the five subject groups were extracted with the
+committed engine and with the change: only these three changed.
