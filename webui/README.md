@@ -169,6 +169,10 @@ shown. The Paper | Native switch, shown for a question with a native chart, sits
 - source evidence;
 - a list of figures that exist only as pictures.
 
+**Copy HTML** copies the question's HTML markup as plain text: styles inlined,
+figures and formula SVGs embedded. It does not put rendered rich text or an
+`innerText` fallback on the clipboard.
+
 See [native formats](../schema/native-formats.md).
 
 The open library's grouping, expanded branches, scope, search, filters, sort, row density,

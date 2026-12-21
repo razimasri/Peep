@@ -1154,15 +1154,6 @@ $("question-copy-html").addEventListener("click", async () => {
     // Formulas paste as their self-contained SVG. MathJax's hidden MathML copy
     // is hidden only by its stylesheet, which a paste does not carry.
     copy.querySelectorAll("mjx-assistive-mml").forEach(mathml => mathml.remove());
-    // Plain text writes formulas as their LaTeX, as text selection copy does.
-    const plain = source.cloneNode(true);
-    plain.querySelectorAll(".math[data-latex]").forEach(formula => formula.replaceWith(
-      formula.hasAttribute("data-display") ? `\n$$${formula.dataset.latex}$$\n` : `$${formula.dataset.latex}$`));
-    plain.setAttribute("aria-hidden", "true");
-    plain.style.cssText = "position:fixed;left:-10000px;top:0;white-space:pre-wrap";
-    document.body.append(plain);
-    const text = plain.innerText.trim();
-    plain.remove();
     const wrapper = element("article");
     // The printed section heading and its response key belong to the question, so they travel with it.
     const section = $("question-section");
@@ -1174,10 +1165,9 @@ $("question-copy-html").addEventListener("click", async () => {
     }
     wrapper.append(element("h2", $("question-title").textContent), element("p", $("question-paper").textContent), ...sectionCopy, ...copy.childNodes);
     const html = wrapper.outerHTML;
-    await navigator.clipboard.write([new ClipboardItem({
-      "text/html": new Blob([html], { type: "text/html" }),
-      "text/plain": new Blob([text], { type: "text/plain" }),
-    })]);
+    // Copy HTML copies the markup itself, never a rendered rich-text copy or an
+    // innerText fallback: every paste target receives the HTML source.
+    await navigator.clipboard.writeText(html);
     control.textContent = "Copied";
     tick(control);
   } catch (error) {
