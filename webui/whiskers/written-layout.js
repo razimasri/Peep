@@ -12,6 +12,7 @@ const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
 // One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part,
 // nor is the start of a range of parts: "(a)～(e)のことばは…", "(a)–(e) refer to…".
 const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)(?!\s*[~～〜\u2013\u2014-]\s*\()\s*/;
+const joinedReference = /^\s*\([a-z]\)\s*(?:,|and|or)\s*\([a-z]\)/;
 const roman = new Set([
   "i",
   "ii",
@@ -420,9 +421,12 @@ export class WrittenLayout {
   // module may nest its labels deeper than Cambridge's 105 pt).
   // markEdge: where a mark's right edge must reach; by default 86% of the page
   // width. A board whose marks end on its text edge sets it nearer.
-  constructor({ partMargin = 105, markEdge = null } = {}) {
+  // joinedReferences: a line opening "(a) and (b)" or "(a), (b)" refers to
+  // parts rather than labelling one (a board option; Cambridge is unchanged).
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false } = {}) {
     this.partMargin = partMargin;
     this.markEdge = markEdge;
+    this.joinedReferences = joinedReferences;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -631,7 +635,7 @@ export class WrittenLayout {
       }
       if (left < this.partMargin) {
         let marker;
-        while ((marker = text.match(partPattern))) {
+        while ((marker = text.match(partPattern)) && !(this.joinedReferences && joinedReference.test(text))) {
           const label = marker[1],
             parent = this.path.split("/")[0];
           // "(i)" is the letter only when it follows "(h)" at the part margin.

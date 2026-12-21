@@ -511,3 +511,24 @@ Sample state after session 8: every failure but these is fixed. AI HL P1 M21 16 
 own parts and total disagree), Physics P2 N24 5(b)(i) (no printed total), Design technology P1
 N23 1 (answer drawn as outlines), SEHS P3 N24 13(a) (paper has no parts), and Computer science
 composite awards.
+
+## Session 9: 21 December 2026, Computer science awards
+
+Every Computer science part in the 8 sampled schemes and the 3 of session 7 was listed where
+its text holds more than one award or its mark differs from the paper's. The first award is
+the part's total in all but two parts. The later awards break it down ("Award [5 max]" then
+"[2 max] for concerns", "[2 max] for benefits", "[1 max] for conclusion") or cap it ("Award
+[2 max] if there is no reference to …"). Summing them would be wrong far more often than right,
+so the first award stays the rule. The two real composites remain differences: P2 SL M25 TZ2
+5(c) ([4 max] + [2 max] for an evaluative statement) and 9(d) ([2 max] for each cluster).
+Three differences are misprints in the schemes: P2 SL M23 7(e), P2 SL M25 3(a) and P2 SL N23
+8(c) print an award above the paper's mark.
+
+**Fix: "Award [2 max.]"** (`ib_text_markscheme_layout` 1 → 2): a full stop inside the bracket
+is read (P2 SL M23 12(d)(ii)).
+
+**Fix: "(a) and (b)." opening a line** (`ib_written_layout` 6 → 7). In P1 SL M21, 13(d)'s
+question runs onto a line beginning "(a) and (b).", which was read as part (a) again, so (a)
+took (d)'s [2] (6 against the scheme's 4). A new board option of the shared layout,
+`joinedReferences`, reads such a line as text; it is off for Cambridge. The paper now matches
+its scheme. The sampled Maths, CS, ESS and science table papers are otherwise unchanged.
