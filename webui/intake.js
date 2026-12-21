@@ -3,6 +3,7 @@ import { ExtractionClient } from "./extraction-client.js";
 import { developerMode } from "./development-engine.js";
 import { publishInitialJsAppend, publishSchemeIntake } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
+import { buildImportTree, renderImportTree } from "./import-tree.js";
 import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, removePriority } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
@@ -698,7 +699,41 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     ];
   }
 
+  // The import/ folder tree in Activity, rebuilt only when discovery, progress,
+  // problems or priority change.
+  const treeExpanded = new Set(["import"]);
+  let treeKey = "";
+  function fileState(path, reviewed) {
+    if (active?.document.path === path || [...preparing].some((job) => job.document.path === path)) return "importing";
+    if (problems.has(path)) return "attention";
+    const row = inventory?.rows.get(path);
+    const item = reviewed.get(path);
+    if (["saved", "partial"].includes(row?.state)) return "imported";
+    if (row?.state === "skipped" || item?.duplicate) return "library";
+    if (row?.failure || row?.error || (item && !item.include && category(item) === "attention")) return "attention";
+    if (row?.excluded || item?.unsupported || row?.state === "held") return "waiting";
+    return "queued";
+  }
+  function renderImportFolder() {
+    const bank = getBank();
+    const section = $("activity-import-tree");
+    section.hidden = !entries.length;
+    if (!entries.length) return;
+    const key = [bank?.id, entries.length, done, problems.size, review.length, active?.document.path, preparing.size, priorityChanges()].join(":");
+    if (key === treeKey) return;
+    treeKey = key;
+    const reviewed = new Map(review.map((item) => [item.path, item]));
+    const files = entries.filter(({ path }) => !path.includes("!/"))
+      .map(({ path }) => ({ path, state: fileState(path, reviewed), note: problems.get(path)?.message ?? inventory?.rows.get(path)?.failure }));
+    renderImportTree($("activity-import-tree-list"), buildImportTree(files), {
+      expanded: treeExpanded,
+      prioritised: bank?.id ? readPriority(bank.id) : [],
+      prioritise: bank?.id && ((path) => { addPriority(bank.id, path); renderActivity(); }),
+    });
+  }
+
   function reportActivity() {
+    renderImportFolder();
     const running = working === "import" || streaming;
     const left = running ? Math.max(0, batchSize - done) : 0;
     const elapsed = (performance.now() - started) / 60000;
