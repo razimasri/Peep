@@ -73,7 +73,7 @@
 /* The test sheets paint their own background behind native drawings (the paper
    sheet leaves the page showing through). */
 :root:is([data-native-sheet="blueprint"], [data-native-sheet="dark"], [data-native-sheet="whiteboard"], [data-native-sheet="minimal"])
-  :is(.native-chart, .native-flow-drawing) {
+  :is(.native-chart, .native-flow-drawing, .question-semantic-table) {
   background: var(--paper-background);
   border-radius: 6px;
 }

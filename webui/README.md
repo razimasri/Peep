@@ -153,12 +153,14 @@ switches maths between serif and sans serif.
 When a question has a table or a figure, **Paper | Native** chooses how they
 look. Paper (the default) is the printed look: figure pictures, and each table as
 its printed region drawn from the original's page by PDF.js (`page-picture.js`;
-the rebuilt table stands in if the page cannot be drawn). Native rebuilds tables
+the rebuilt table stands in if the page cannot be drawn), drawn again at a higher
+resolution when zoom or a denser screen outgrows it, so it stays sharp. Native rebuilds tables
 and draws complete charts and flow graphs from their native objects; any other
 figure, including a partial chart, keeps its picture with a muted "Not read yet"
 note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
-(`native/sheets.css`). Sheets change presentation only, never values, scale or
+(`native/sheets.css`); rebuilt tables take the sheet's ink, font, text size and
+rule weight too (`native/paper.css`). Sheets change presentation only, never values, scale or
 positions. Both choices are remembered in this browser.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch

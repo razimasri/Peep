@@ -408,7 +408,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-part p { white-space: normal; margin: 0 0 .55em; }
 .question-part .part-marks { font-size: .9em; text-align: right; margin: .2em 0; }
 .question-content figure { margin: .75rem 0; }
-.question-content figure > :is(img, svg) { margin-inline: auto; }
+.question-content figure > :is(img, svg, canvas) { margin-inline: auto; }
 .question-content img { display: block; max-width: 100%; height: auto; }
 .question-content figcaption { font-size: .87rem; color: var(--muted); }
 /* Native view: a figure shown as its printed picture because it is not read yet. */
