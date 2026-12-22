@@ -449,10 +449,19 @@ export class WrittenLayout {
   // width. A board whose marks end on its text edge sets it nearer.
   // joinedReferences: a line opening "(a) and (b)" or "(a), (b)" refers to
   // parts rather than labelling one (a board option; Cambridge is unchanged).
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false } = {}) {
+  // unnumbered: the paper prints no question number or part label (a first
+  // reading found none, see `numbered`); its body is one question, opened at
+  // the first line read.
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, unnumbered = false } = {}) {
     this.partMargin = partMargin;
     this.markEdge = markEdge;
     this.joinedReferences = joinedReferences;
+    this.unnumbered = unnumbered;
+    // A question opened or a part label stood at the part margin. Passage
+    // line numbers at the question margin (5, 10, 15) open nothing.
+    this.numbered = false;
+    // The open question was opened by a heading a board numbered (textNumber).
+    this.headed = false;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -726,19 +735,26 @@ export class WrittenLayout {
           ? wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
-      const opens = root && Number(root[1]) === this.lastQuestion + 1;
+      // A board may number a question by its heading (IB Language A: "Teks 1"
+      // over the text, no "1."). It opens the next question when every
+      // question before it opened so; the heading stays the question's text.
+      const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? String(line.textNumber) : null;
+      const opens = headed || (root && Number(root[1]) === this.lastQuestion + 1);
+      if (opens || (left < this.partMargin && partPattern.test(text))) this.numbered = true;
       if (opens) {
+        const label = headed ?? root[1];
         this.lastQuestion++;
-        this.question = root[1];
+        this.question = label;
+        this.headed = Boolean(headed);
         this.path = "";
         this.romanParts = false;
         this.heading = null;
         this.preface = false;
-        this.section?.questions.push(root[1]);
-        text = text.trimStart().slice(root[0].length).trimStart();
+        this.section?.questions.push(label);
+        if (!headed) text = text.trimStart().slice(root[0].length).trimStart();
         this.part("").printed_at.push([
           number,
-          glyphFragment(line, characters, root[0] === root[1] ? root[1] : root[0]),
+          glyphFragment(line, characters, headed ? text : root[0] === root[1] ? root[1] : root[0]),
         ]);
         if (this.heldMark) {
           this.part("").held = this.heldMark;
@@ -752,9 +768,10 @@ export class WrittenLayout {
       if (!opens && !root && titles.has(key) && (this.question !== null || !leads.has(key))) this.preface = true;
       // A paper of one unnumbered question (IB Philosophy P3: a passage, then
       // (a) and (b)) opens question 1 at its first part; the page's lines
-      // before it are the question's text.
+      // before it are the question's text. A paper with neither numbers nor
+      // parts (unnumbered) opens it at its first line.
       if (this.question === null && this.lastQuestion === 0 && !this.heading &&
-          left < this.partMargin && /^\s*\(a\)/.test(text)) {
+          (this.unnumbered || (left < this.partMargin && /^\s*\(a\)/.test(text)))) {
         this.lastQuestion = 1;
         this.question = "1";
         this.path = "";

@@ -103,27 +103,42 @@ export function questionMaximum(lines, shift = 0) {
 // notée sur [20 points]", "Cada pregunta vale [15 puntos]", "… para cada pregunta
 // de esta sección es de [15 puntos]", "Für jede Frage sind [15 Punkte] möglich".
 const translatedStatement = new RegExp("\\b(?:Chaque\\s+question\\s+(?:vaut|est\\s+notée\\s+sur)|Chacune\\s+des\\s+questions\\s+de\\s+cette\\s+section\\s+est\\s+notée\\s+sur)\\s+\\[(\\d+)\\s*points?\\]|" +
-  "\\b(?:Cada\\s+pregunta\\s+vale|para\\s+cada\\s+pregunta\\s+de\\s+esta\\s+sección\\s+es\\s+de)\\s+\\[(\\d+)\\s*puntos?\\]|\\bFür\\s+jede\\s+Frage\\s+sind\\s+\\[(\\d+)\\s*Punkte\\]", "i");
+  "\\b(?:Cada\\s+(?:pregunta|texto)\\s+vale|para\\s+cada\\s+pregunta\\s+de\\s+esta\\s+sección\\s+es\\s+de)\\s+\\[(\\d+)\\s*puntos?\\]|\\bFür\\s+jede\\s+Frage\\s+sind\\s+\\[(\\d+)\\s*Punkte\\]", "i");
+// A cover instruction without its bullet: M15 covers set a symbol-font bullet
+// (U+F09F) and a tab before the text, "\uf09f\tThe maximum mark for …".
+const instruction = (text) => clean(text).replace(/^[\p{Co}•▪]\s*/u, "");
+// The paper's maximum, "The maximum mark for this examination paper is [30
+// marks]." and its translations: [line, match] or undefined.
+function paperMaximum(all) {
+  return all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(instruction(line.text)) ??
+    translatedMaximum.exec(instruction(line.text))])
+    .find(([, match]) => match);
+}
 const translatedMaximum = /^(?:Die\s+Höchstpunktzahl\s+für\s+diese\s+Prüfungsklausur|Die\s+maximal\s+erreichbare\s+Punktzahl\s+für\s+diese\s+Klausur)\s+ist\s+\[(\d+)\s*Punkte\]|^Le\s+nombre\s+maximum\s+de\s+points\s+pour\s+cette\s+épreuve\s+d’examen\s+est(?:\s+de)?\s+\[(\d+)\s*points?\]|^La\s+puntuación\s+máxima\s+para\s+esta\s+prueba(?:\s+de\s+examen)?\s+es\s+\[(\d+)\s*puntos?\]/i;
+// A paper of which the candidate answers one question; each question takes the
+// paper's maximum (markStatements). "Answer one question." (English A P2),
+// "Complete one task." (English B P1), "Write a guided analysis of text 1 or
+// text 2." (English A SL P1); M15 Language A: "Answer one essay question
+// only.", "Write a literary commentary on one passage only.", "Write an
+// analysis on one text only.". Only a line that opens so: "Section B: answer
+// one question." (sciences) is not one.
+export function offersChoice(lines) {
+  return Object.values(lines).some((line) => /^(?:Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
+    /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(instruction(line.text)));
+}
 export function markStatements(lines) {
   const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
   const statements = [];
   all.forEach((line, index) => {
     const text = [all[index - 1], line].filter(Boolean).map((item) => clean(item.text)).join(" ");
-    const match = /\bEach\s+(?:question|task)\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text) ??
+    const match = /\bEach\s+(?:question|task|text)\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text) ??
       translatedStatement.exec(text);
     if (match && /\[\d+\s*(?:marks?|Punkte|points?|puntos?)\]/i.test(clean(line.text)))
       statements.push({ y: line.bbox[1], marks: Number(match.slice(1).find(Boolean)) });
   });
-  // A paper of which the candidate answers one question gives each question the
-  // paper's maximum: "Answer one question." (English A P2), "Complete one task."
-  // (English B P1), "Write a guided analysis of text 1 or text 2." (English A SL P1).
-  // Only a line that opens so: "Section B: answer one question." (sciences) is not one.
-  const choice = all.some((line) => /^(?:Answer\s+one\s+question\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.)/.test(clean(line.text)) ||
-    /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(clean(line.text)));
-  const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text)) ??
-    translatedMaximum.exec(clean(line.text))])
-    .find(([, match]) => match);
+  // A choice of questions gives each the paper's maximum (offersChoice).
+  const choice = offersChoice(all);
+  const maximum = paperMaximum(all);
   const most = maximum && Number(maximum[1].slice(1).find(Boolean));
   if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: most });
   // A paper whose cover sets every text, "Write a guided analysis of text 1." and
@@ -134,6 +149,29 @@ export function markStatements(lines) {
     statements.push({ y: maximum[0].bbox[1], marks: most / texts });
   return statements.sort((a, b) => a.y - b.y);
 }
+
+// The mark of a paper that is one task (read unnumbered): the paper's maximum
+// on the cover, else the task's own, "Your response is worth [30 marks]."
+// (Philosophy P3 N10, wrapped), "Su respuesta vale [30 puntos]", "Votre réponse
+// sera notée sur [30 points]". Null when the page states neither.
+export function taskMarks(lines) {
+  const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
+  const maximum = paperMaximum(all);
+  if (maximum) return Number(maximum[1].slice(1).find(Boolean));
+  const text = all.map((line) => clean(line.text)).join(" ");
+  const own = /\b(?:Your\s+response\s+is\s+worth|Su\s+respuesta\s+vale|Votre\s+réponse\s+(?:vaut|sera\s+notée\s+sur))\s+\[(\d+)\s*(?:marks?|puntos?|points?)\]/i.exec(text);
+  return own ? Number(own[1]) : null;
+}
+// The cover of an older paper (M15, N10) has no licence page and prints its
+// imprint at the foot; its instructions name it. A paper is read unnumbered
+// only after its cover.
+export const coverPage = (lines) => frontPage(lines) ||
+  Object.values(lines).some((line) => /^(?:Instructions\s+to\s+candidates|Instructions\s+destinées\s+aux\s+candidats|Instrucciones\s+para\s+los\s+alumnos)$/i.test(clean(line.text)));
+// A source withheld from the published paper: its questions may be missing too
+// (Psychology P3 M12 prints only this under the stimulus heading), so such a
+// paper is never read as one unnumbered question.
+export const removedContent = (lines) =>
+  Object.values(lines).some((line) => /^Content\s+removed\s+for\s+copyright\s+reasons\.?$/i.test(clean(line.text)));
 
 // Sources print footnotes under a text, numbered by a raised figure at the
 // margin: "¹ the United Nations Security Council: …" (Global politics P1 M25,
@@ -192,11 +230,32 @@ function textHeading(line, text, shift, width, lines) {
     return [...text].reverse().join("").replace(/[«»]/g, (mark) => (mark === "«" ? "»" : "«"));
   return null;
 }
+// Language A: language and literature Paper 1 (M15) heads each text with a
+// word and its number, bold and alone on its row at the text edge, where
+// Literature Paper 1 prints "1.": "Teks 1", "Текст 1", "Tekst 1", "テキスト 1",
+// "第1 篇" (Chinese, in a Heiti face); Arabic sets an ordinal at the right
+// edge, "النص األول" (the first text, its lam-alef split). Returns the number.
+// The shared layout opens the question only while every question so far
+// opened by such a heading, so "Figure 1" after numbered questions (Economics
+// P2 2010) stays text.
+const ordinals = { "الأول": 1, "األول": 1, "الثاني": 2, "الثالث": 3 };
+function textNumber(line, text, shift, width, lines) {
+  const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2;
+  if (!line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold|gothic|heiti/i.test(span.font ?? ""))) ||
+    Object.values(lines).some((other) => other !== line && clean(other.text) && Math.abs(middle(other) - middle(line)) < 4)) return null;
+  const latin = Math.abs(line.bbox[0] - textEdge - shift) < 2 && /^(?:\p{L}[\p{L}\p{M}]{1,13}\s*([1-9])|第\s*([1-9])\s*篇)$/u.exec(text);
+  if (latin) return Number(latin[1] ?? latin[2]);
+  const arabic = width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^النص\s+(\S+)$/u.exec(text);
+  return arabic ? ordinals[arabic[1]] ?? null : null;
+}
 // Chinese set with pinyin over each character comes one character a line
 // (Mandarin ab initio M25: "选", "出", "五"…). Characters touching on one row
 // are one line again.
-// The first may carry the question number: "13 公" + "寓的居民…".
-const hanEnd = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef…]$/u, hanStart = /^[\p{Script=Han}\u3000-\u303f\uff00-\uffef…]/u;
+// The first may carry the question number: "13 公" + "寓的居民…". Japanese
+// set so comes apart at every kana as well (Japanese A Literature P1 M15:
+// "知性" | "か" | "つ" | "て").
+const hanEnd = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\u30fc\uff00-\uffef…]$/u,
+  hanStart = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\u30fc\uff00-\uffef…]/u;
 function joinCharacters(kept) {
   const pieces = kept.filter(([, line]) => hanEnd.test(clean(line.text)) || hanStart.test(clean(line.text)))
     .sort(([, a], [, b]) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
@@ -253,6 +312,12 @@ export function pageLines(lines, shift = 0, width = null) {
     if (alone) dots.add(key);
     else opened.add(key);
   }
+  // Older papers (M15 Language A, Arabic ab initio) set the number as one run,
+  // the full stop first: ".1" alone at the right edge (Kurdish A P2: 4 pt in).
+  for (const [key, line] of width ? Object.entries(lines) : []) {
+    const joined = /^\.([1-9]\d?)$/.exec(clean(line.text));
+    if (joined && !mirrored.has(key) && Math.abs(width - textEdge - line.bbox[2]) <= 12) mirrored.set(key, joined[1]);
+  }
   // An option's letter lies inside its text's box, which opens with the
   // letter's full stop: "أ" over ".عشرة أشهر.". Read as "أ. عشرة أشهر.".
   const options = new Map();
@@ -283,6 +348,8 @@ export function pageLines(lines, shift = 0, width = null) {
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
     const heading = textHeading(line, text, shift, width, lines);
     if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading }]];
+    const numbered = textNumber(line, text, shift, width, lines);
+    if (numbered) return [[key, { ...line, textNumber: numbered }]];
     if (mirrored.has(key)) {
       const placed = rewrite(line, mirrored.get(key));
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
@@ -302,7 +369,9 @@ export function pageLines(lines, shift = 0, width = null) {
     if (joined && Math.abs(offset) < 4) return [[key, rewrite(line, joined[1] + " " + joined[2])]];
     if (number.test(text) && offset > -4 && offset < 10) {
       const placed = rewrite(line, text.match(number)[1]);
-      if (offset >= 4) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
+      // Japanese A Literature P1 M15 sets "1." and "2." 1.5–3.4 pt left of the
+      // edge, outside the shared layout's question margin.
+      if (offset >= 4 || offset < -1) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
       return [[key, placed]];
     }
     const marker = footnoteMarker(line);

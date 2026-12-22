@@ -3038,3 +3038,106 @@ Only explicit human review approves a snapshot.
   s25_qp_24; Pₙ(x), w24_qp_13); `y = te^t.` (s25_qp_24) is blocked by its
   mixed neighbour line; modulus fractions drawn with bars (s22_qp_13 Q1(b))
   wait for step 3.
+
+### IB right-to-left question number set as one run
+
+- **Status:** fixed (ib_written_layout 21 → 22)
+- **Category and first failing stage:** segmentation; IB pre-pass (question roots)
+- **Source:** IB May 2015 Hebrew, Persian, Urdu A Literature P1 and P2 (HL, SL),
+  Kurdish A Literature P1 and P2 SL, Arabic ab initio P1 question booklet and
+  P2 SL; Arabic A Language and literature P2 HL and SL (same cause, not yet in
+  the register). Attention register snapshot 7dc6d5f28da7: "No written questions
+  found."
+- **Symptom:** no question opened. The number is one run with its full stop first,
+  ".1", alone at the right text edge (544–553 pt; Kurdish P2 540–549 pt). The
+  right-to-left pre-pass of Session 21 (benchmark/ib-development.md) joins only a
+  "." and separate digit runs. The covers' choice instructions ("Answer one essay
+  question only.", "Write a literary commentary on one passage only.") and their
+  maximum, set after a symbol-font bullet (U+F09F) and a tab, were not read, so the
+  questions had no marks.
+- **General rule:** ".N" alone within 12 pt of the right text edge is question N,
+  placed at the mirrored margin. A cover instruction is read without its bullet.
+  "Answer one essay question (only)" and "Write a(n) (guided) (literary)
+  analysis/commentary on one passage/text only" offer a choice, so each question
+  takes the paper's maximum.
+- **Change:** `pageLines` (mirrored numbers), `instruction`, `paperMaximum` and
+  `offersChoice` in `boards/ib/written.js`.
+- **Scope checked:** CLI on all 16 register papers: Literature P1 2 questions of
+  20, P2 12–15 questions of 25, Arabic ab initio P1 40 questions of 1, P2 5 tasks.
+  Control set of 40 papers (IB May 2015 and May 2025, Cambridge right-to-left and
+  essay papers) against attention-night 6f47180: question/part labels unchanged;
+  5 May 2015 Language A papers gained their marks (20 per text, 25 per essay).
+- **Not verified:** PDF.js adapter; browser intake. Part labels in Hebrew or
+  Arabic letters ("(א)", "(ب)", "(۱)") stay text; Urdu text is still unmapped
+  Nastaliq (see Right-to-left papers above); Arabic ab initio P2's section marks
+  (7 and 18) are not given to its tasks.
+
+### IB text headings that number the questions
+
+- **Status:** fixed (ib_written_layout 21 → 22)
+- **Category and first failing stage:** segmentation; IB pre-pass and written
+  layout (question roots)
+- **Source:** IB May 2015 Language A: language and literature P1 SL in Indonesian,
+  Russian, Norwegian, Japanese and Arabic; Japanese A Literature P1 HL. Also,
+  not yet in the register: Italian and Chinese SL, Latin P1 HL and SL (with
+  Spanish). Attention register snapshot 7dc6d5f28da7: "No written questions
+  found."
+- **Symptom:** no question opened. Each text is headed by a word and its number,
+  bold and alone at the text edge ("Teks 1", "Текст 1", "Tekst 1", "テキスト 1",
+  "Testo 1", "第1 篇", Latin "Text 1"; Arabic "النص األول", "the first text", at the
+  right edge), where Literature P1 prints "1.". Japanese A Literature P1 HL
+  prints "1." and "2." 1.5–3.4 pt left of the text edge, outside the question
+  margin, and its kana came one per line.
+- **General rule:** a bold word and a number (or 第N篇; النص with an ordinal at the
+  right edge) alone on its row at the text edge numbers a question. The shared
+  layout opens it as question N while every question so far opened by such a
+  heading; the heading stays the question's text, so "Figure 1" after numbered
+  questions is unchanged. "Each text is worth [N marks]" ("Cada texto vale") is a
+  mark statement. A "1." up to 4 pt left of the edge is placed at the margin.
+  Kana touching on one row join like Han.
+- **Change:** `textNumber`, `hanEnd`/`hanStart` and number placement in
+  `boards/ib/written.js`; `textNumber`/`headed` in `written-layout.js`.
+- **Scope checked:** CLI: the 6 register papers give 2 questions of 20 each;
+  Latin P1 2 texts of 175 (HL) and 105 (SL). A scan of IB 2010, 2015 and 2025
+  question papers for such headings found them only in Language A (and A2 2010)
+  Paper 1 and Latin; "Figure 1" in Economics P2 2010 follows numbered questions.
+  Control set as above: Japanese B 2015 and 2025 booklets keep their questions
+  and marks, their kana now joined into lines.
+- **Not verified:** PDF.js adapter; browser intake; A2 2010 papers (they fail
+  identification). Text set vertically (Japanese L&L P1 SL text 2) is still read
+  row by row, one character a line.
+
+### IB paper that is one unnumbered task
+
+- **Status:** fixed (ib_written_layout 21 → 22)
+- **Category and first failing stage:** segmentation; written layout (no question
+  root anywhere)
+- **Source:** IB Philosophy P3 HL 2010–2015 (English, Spanish, French: 10 papers),
+  Classical Greek P1 HL and SL May 2015. Attention register snapshot
+  7dc6d5f28da7: "No written questions found."
+- **Symptom:** no question opened. Philosophy P3 before 2016 is an unseen text and
+  one response ("Your response is worth [30 marks]."); Classical Greek P1 is one
+  translation in a box ([140 marks] HL, [70] SL). Neither prints a question
+  number or part label. The cover is not a front page (no licence page; imprint
+  at the foot).
+- **General rule:** an IB paper in which no question opened, no part label stood
+  at the part margin, the cover offers no choice, no source is withheld ("Content
+  removed for copyright reasons") and the pages after the cover hold at least 200
+  letters is read again as one question, opened at the first line after the
+  cover (the page with "Instructions to candidates"). It takes the paper's
+  maximum, else "Your response is worth [N marks]" (and translations); the run
+  records "The paper prints no question number; its body was read as one
+  question". Passage line numbers at the question margin (5, 10, 15) open nothing
+  and do not count.
+- **Change:** `unnumbered`/`numbered` in `written-layout.js`; second reading,
+  `taskMark`, `bodyLetters`, `removedContent` and `choice` in `kernel.js`;
+  `taskMarks`, `coverPage`, `removedContent` in `boards/ib/written.js`.
+- **Scope checked:** CLI: all 12 register papers give one question (30; 140 and
+  70). Pashto A1 2010 (text as images) and Psychology P3 M12 (questions removed
+  for copyright) still find no questions; Philosophy P3 TZ3 HL M25 ("(a)", "(b)")
+  unchanged. Control set as above.
+- **Not verified:** PDF.js adapter; browser intake. A paper whose numbers the
+  layout misses entirely and that meets every condition would also be read as
+  one question. Of the 37 register papers, the 33 May 2015 Group 1–2 papers that
+  found no questions (Latin, Italian, Chinese and Arabic included) and the 40
+  control papers, only the 12 above are read so.
