@@ -3273,6 +3273,16 @@
         "qualification": "GCSE",
         "subject": "Business (Made for Wales)"
       },
+      "3170": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-social-studies-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Social Studies (Made for Wales)"
+      },
       "3300": {
         "category": "Mathematics",
         "identity_source": {
@@ -3363,6 +3373,26 @@
         "qualification": "GCSE",
         "subject": "Applied Science (Double Award)"
       },
+      "3450": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-integrated-science-single-award-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Integrated Science (Single Award) (Made for Wales)"
+      },
+      "3455": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-the-sciences-double-award-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "The Sciences (Double Award) (Made for Wales)"
+      },
       "3460": {
         "category": "Creative and professional",
         "identity_source": {
@@ -3372,6 +3402,46 @@
         },
         "qualification": "GCSE",
         "subject": "Computer Science (Made for Wales)"
+      },
+      "3481": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-design-and-technology-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Engineering Design) (Made for Wales)"
+      },
+      "3482": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-design-and-technology-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Fashion and Textiles) (Made for Wales)"
+      },
+      "3483": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-design-and-technology-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Product Design) (Made for Wales)"
+      },
+      "3490": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-digital-technology-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Digital Technology (Made for Wales)"
       },
       "3500": {
         "category": "Creative and professional",
@@ -3463,6 +3533,16 @@
         "qualification": "GCSE",
         "subject": "Food and Nutrition (Made for Wales)"
       },
+      "3590": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-physical-education-and-health-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education and Health (Made for Wales)"
+      },
       "3601": {
         "category": "Creative and professional",
         "identity_source": {
@@ -3522,6 +3602,16 @@
         },
         "qualification": "GCSE",
         "subject": "Music"
+      },
+      "3670": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-digital-media-and-film-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Digital Media and Film (Made for Wales)"
       },
       "3680": {
         "category": "Creative and professional",
@@ -3632,6 +3722,26 @@
         },
         "qualification": "GCSE",
         "subject": "German (Made for Wales)"
+      },
+      "3900": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-health-and-social-care-and-childcare-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Health and Social Care, and Childcare (Made for Wales)"
+      },
+      "3910": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_qualification_page",
+          "url": "https://www.wjec.co.uk/qualifications/gcse-dance-teaching-from-2026/"
+        },
+        "qualification": "GCSE",
+        "subject": "Dance (Made for Wales)"
       }
     }
   }
