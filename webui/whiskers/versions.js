@@ -463,7 +463,13 @@ export const components = Object.freeze({
   // question below it, and a mark on such a heading's row is that question's.
   // ib_written_layout 30: A1 and A2 papers in Arabic script are read (languageFault
   // failed them); "١. ناقشوا …" and "٨ ." at the right edge number questions.
-  ib_written_layout: { version: 30, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 31 (Latin P2 from 2024): a page holding a centred "Option B" and
+  // its passage belongs to the question on the next page, and "Answer either part
+  // (a) or part (b)." to the question below it. The shared layout gained the hook
+  // (`holdsPage`), which changes nothing without a board (Cambridge unchanged).
+  // ib_written_layout 32: Language A Literature P2 to 2015: a genre heading goes to
+  // the question below it (genreHeading); Persian "10. \t…" opens question 10.
+  ib_written_layout: { version: 32, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

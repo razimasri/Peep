@@ -70,6 +70,10 @@ export function languagePaper({ subject_name: name, paper } = {}) {
   return { checked: checkedScripts.has(script), commentary: /P1$/.test(paper ?? ""), compares: group.toUpperCase() === "A2" && /P1$/.test(paper ?? ""),
     letters: new RegExp(letters, "gu"), body: "", lines: 0, upright: 0 };
 }
+// Language A Literature Paper 2 to 2015 sets its questions by genre as A1 Paper 2
+// does (genreHeading). Later years print the same headings and are not covered yet.
+export const genrePaper = ({ subject_name: name, paper, edition } = {}) =>
+  / A: literature$/i.test(name ?? "") && /P2$/.test(paper ?? "") && edition?.[1] <= 2015;
 // Its text after the cover, for languageFault.
 export function readLanguageText(paper, lines) {
   if (Object.values(lines).some((line) => /^Blank page$/i.test(clean(line.text)))) return;
@@ -434,9 +438,9 @@ function comparedSection(line, text, width) {
   const arabic = /^القسم\s+(\S+)$/u.exec(text);
   return arabic ? ordinals[arabic[1]] ?? null : null;
 }
-// A genre heading of A1 and A2 Paper 2 ("Prose: The Novel and Short Story"),
-// bold and alone at the text edge, directly over a question number: it heads
-// that question, not the one before.
+// A genre heading of A1, A2 and Literature Paper 2 ("Prose: The Novel and Short
+// Story"), bold and alone at the text edge, directly over a question number: it
+// heads that question, not the one before. It may take two lines.
 function genreHeading(line, text, shift, width, lines, numbered) {
   // Korean papers print it in the text's own face.
   // The instruction above question 1 may hold one bold word ("Svör sem eru ekki
@@ -448,7 +452,9 @@ function genreHeading(line, text, shift, width, lines, numbered) {
   if (!right && Math.abs(line.bbox[0] - textEdge - shift) > 2) return false;
   if (rest.some((other) => Math.abs(middle(other) - middle(line)) < 4)) return false;
   const next = Math.min(...rest.filter((other) => middle(other) > middle(line) + 4).map(middle));
-  return next - middle(line) < 60 && rest.some((other) => Math.abs(middle(other) - next) < 4 && numbered(other));
+  const row = rest.filter((other) => Math.abs(middle(other) - next) < 4);
+  return next - middle(line) < 60 && (row.some(numbered) ||
+    (next - middle(line) < 18 && row.length === 1 && genreHeading(row[0], clean(row[0].text), shift, width, lines, numbered)));
 }
 // Chinese set with pinyin over each character comes one character a line
 // (Mandarin ab initio M25: "选", "出", "五"…). Characters touching on one row
@@ -482,7 +488,7 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
-export function pageLines(lines, shift = 0, width = null, paper = null) {
+export function pageLines(lines, shift = 0, width = null, paper = null, genres = false) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
   if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
@@ -535,10 +541,12 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
   // The line opens with a question number, at the left or (mirrored) right.
   const keys = new Map(Object.entries(lines).map(([key, line]) => [line, key]));
   // Arabic A2 Paper 2 numbers with its own digits, on the question's
-  // line ("١. \t ناقشوا …") or beside it ("٨\t.").
+  // line ("١. \t ناقشوا …") or beside it ("٨\t."); Persian Literature Paper 2 sets
+  // "10. \t نظریات …" so from question 10.
   const easternNumber = (line) => {
-    const [, digits, rest] = (paper && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 && /^([١-٩][٠-٩]?)\s*\.(?:\s+(\S.*))?$/.exec(clean(line.text))) || [];
-    return digits ? { number: [...digits].map((digit) => easternDigits.indexOf(digit)).join(""), rest: rest ?? "" } : null;
+    const [, digits, rest] = ((paper || genres) && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
+      /^([١-٩][٠-٩]?|[1-9]\d?(?=\.\s+[\p{Script=Arabic}\p{Script=Hebrew}«“"]))\s*\.(?:\s+(\S.*))?$/u.exec(clean(line.text))) || [];
+    return digits ? { number: digits.replace(/[٠-٩]/g, (digit) => easternDigits.indexOf(digit)), rest: rest ?? "" } : null;
   };
   const numbers = (line) => mirrored.has(keys.get(line)) || easternNumber(line) !== null ||
     (Math.abs(line.bbox[0] - textEdge - shift) < 4 && /^(?:[1-9]\d?\.(?:\s|$)|[一二三四五六七八九十]{1,2}、)/.test(clean(line.text)));
@@ -560,7 +568,7 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
     // A mark there reads mirrored: "]5[" is [5].
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
-    const introducing = introduces(line, text, shift, lines) || (paper && !paper.commentary && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true }
+    const introducing = introduces(line, text, shift, lines) || ((genres || (paper && !paper.commentary)) && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true }
       : holdsPage(line, text, shift, width, lines) ? { introduces: true, holdsPage: true } : null;
     // A criterion's heading is its question's, never a section of its own.
     const heading = paper || (introducing && criterion.test(text)) ? null : textHeading(line, text, shift, width, lines);

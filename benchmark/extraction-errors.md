@@ -3311,7 +3311,7 @@ Only explicit human review approves a snapshot.
   - Small "© …" credit lines are sometimes absent (shared layout).
   - Arabic script was held for its reversed ligatures; since ib_written_layout 30 its 16
     papers are read (see "Ligatures in right-to-left text read backwards").
-  - Genre headings of Literature P2 2013–2015 have the same fault; left unchanged here.
+  - Genre headings of Literature P2: see "IB Literature P2: genre headings".
   - Furigana is not kept. Passages with line numbers are two-column tables, as in
     Language A.
 
@@ -3396,12 +3396,68 @@ Only explicit human review approves a snapshot.
   printed "[N marks]".
 - **Not verified:** the PDF.js adapter and the browser intake; publication.
 - **Open:**
-  - Latin P2 M25 prints the passage on the page before its question, under a
-    centred "Option B"; it is still read with the previous question.
+  - Latin P2 from 2024 prints the passage on the page before its question; fixed in
+    "IB Latin P2: the passage on the page before its question".
   - Section B of HL P2 from 2016 (questions 11–15): the cover's "[12 marks]" is not
     given to them.
   - Classical Greek M10 sets its Greek as images: kept as figures, not text.
   - Classical Greek P1 M10 and M11 print no maximum, so have no mark.
+
+### IB Latin P2: the passage on the page before its question
+
+- **Status:** fixed, awaiting review (branch `attention-text`, ib_written_layout 30 → 31)
+- **Category and first failing stage:** content ownership; IB pre-pass and written layout
+- **Source:** IB Latin P2 of 2024 and 2025, HL and SL, English and Spanish: all 10 papers.
+  The papers of 2019–2023 print passage and question on one page and read right.
+- **Symptom:** each passage was the end of the question before it (status succeeded,
+  wrong content); the first was "Source material" of all eight questions. "Answer either part
+  (a) or part (b)." and its two lines ended the question before the essay question.
+- **General rule:** a bold centred "Option X" ("Opción X") on a page that has no
+  question number, part label or mark below it, and that says the option continues on
+  the following page, holds that page for the question that opens next. "Answer
+  either part (a) or part (b)." introduces the question below it.
+- **Must not change:** option headings above questions (science P3); Cambridge.
+- **Change:** `holdsPage`, `introduction` in `boards/ib/written.js`; `heldPage` in
+  `written-layout.js`.
+- **Scope checked:** CLI: in all 10 papers the four passages are in questions 1, 3, 5 and
+  7, with 8 questions and the same parts and marks. The 26 Latin P2 of 2019–2023 are
+  identical, as are the controls named under the next entry.
+- **Not verified:** the PDF.js adapter, the browser view of a question whose text starts
+  a page earlier, publication.
+- **Open:**
+  - "Or" and the repeated number ("2") end part (a) of an essay question.
+  - Latin P2 SL Spanish M21 gives 5 of 10 questions, before and after (status succeeded).
+
+### IB Literature P2: genre headings
+
+- **Status:** fixed to 2015, awaiting review (branch `attention-text`, ib_written_layout
+  31 → 32); 2016–2020 open
+- **Category and first failing stage:** content ownership; IB pre-pass
+- **Source:** IB Language A Literature P2, 2013–2015. Reported as "the last instruction line
+  sits inside question 1" (as in A1 and A2, see above): **not confirmed**. In the 307 papers
+  that are read (of 381) no instruction line is in question 1.
+- **Symptom:** in 81 of the 307 a genre heading was the last line of the question before it:
+  "Prose: novel and short story" (English), "Sachliteratur: …", "Нефикционална проза:
+  …", and every heading in Arabic, Hebrew, Persian, Kurdish, Hindi, Marathi and Thai, where
+  the first heading was lost as well. Persian 2013–2014 gave 9 of 12 questions.
+- **General rule:** the genre-heading rule of A1 and A2 Paper 2 applies: bold throughout,
+  alone at the text edge, directly over a question number; also over two lines. In a
+  right-to-left paper "10. \t…" on one line at the right edge opens question 10.
+- **Change:** `genrePaper`, `genreHeading`, `easternNumber` in `boards/ib/written.js`;
+  the argument in `kernel.js`.
+- **Scope checked:** CLI, all 381 papers before and after: 91 change, and a listing of what
+  moved shows headings only (with their outline figures in Korean and Sinhalese);
+  4 Persian papers also gain questions 10–12. Controls identical
+  with both entries applied: 155 Literature P2 of 2016–2025, 29 other IB papers (3 Japanese
+  fail both ways), 10 Cambridge papers (9084, 9231).
+- **Not verified:** the PDF.js adapter, browser intake, publication; rendered pages (the
+  check compared stored text with line positions).
+- **Open:**
+  - 2016–2020 papers have the same fault (15 of 133 sampled). They were to stay
+    unchanged here; dropping the year in `genrePaper` extends the rule to them.
+  - Tamil M14: a heading set in several fragments ("…கற்பனை" + "யில்லாத கதை").
+  - Sinhalese M15: the end of a question over the next number is not separated.
+  - Korean: outlines drawn over a heading are kept as a figure of its question.
 
 ### IB covers of 2019 and 2020 behind a new licence page
 
