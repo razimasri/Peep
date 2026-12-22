@@ -5,7 +5,10 @@ export const components = Object.freeze({
   // N" (2020 onwards, answered in a booklet) is a question paper.
   // metadata 4: a cover printing two syllabus codes (0580/0581) verifies when
   // the filename names one of them, which leads the syllabus list.
-  metadata: { version: 5, dependencies: [] },
+  // metadata 5: a two-variant file opening with a "Location Entry Codes" notice
+  // is identified from the cover after it and kept, not extracted.
+  // metadata 6: a translated IB paper's identity adds its language (catalogue.js).
+  metadata: { version: 6, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
@@ -74,8 +77,9 @@ export const components = Object.freeze({
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
   // furniture around the shared MCQ choice and block layout. 2: options
   // followed by a control glyph, letters that lead their options, italic
-  // axis symbols that are never chart categories.
-  ib_mcq_layout: { version: 2, dependencies: ["page_text", "mcq_layout"] },
+  // axis symbols that are never chart categories. 3: translated papers'
+  // furniture and closing references (German, French, Spanish, M25).
+  ib_mcq_layout: { version: 3, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
@@ -93,7 +97,10 @@ export const components = Object.freeze({
   // "Answers must be written within the answer boxes provided." are furniture.
   // ib_written_layout 20: a text heading with its title ("Text B — Es wird
   // etwas geschehen", "Option A — Databases") is a text heading.
-  ib_written_layout: { version: 20, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 21: translated papers (German, French, Spanish, M25):
+  // furniture, blank pages, closing references, question totals, "Teil A" and
+  // "Sección A" headings, and mark statements ("Cada pregunta vale [15 puntos]").
+  ib_written_layout: { version: 21, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

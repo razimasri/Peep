@@ -6,8 +6,9 @@
 
 // Page furniture: page number "– 3 –", document number "2224 – 6201",
 // "Turn over", the copyright line, and a line of nothing but control glyphs
-// (a lone U+0008 in the question margin below the last question).
-export const furniture = /^(?:©|Turn over$|[–-]\s*\d+\s*[–-]$|\d{4}\s*[–-]\s*\d{4}M?$|[\u0000-\u001f]+$)/i;
+// (a lone U+0008 in the question margin below the last question). Translated
+// papers (M25) print "Bitte umblättern", "Tournez la page", "Véase al dorso".
+export const furniture = /^(?:©|(?:Turn over|Bitte umblättern|Tournez la page|Véase al dorso)$|[–-]\s*\d+\s*[–-]$|\d{4}\s*[–-]\s*\d{4}M?$|[\u0000-\u001f]+$)/i;
 
 // Question numbers print as "12." in the margin, 40–46 pt from the page edge.
 export function questionMarkers(lines) {
@@ -40,10 +41,11 @@ export function optionLines(lines) {
 export const symbolLabels = true;
 
 // The last page ends with a disclaimer and numbered source references; nothing
-// from there on belongs to a question. Returns the top of that block.
+// from there on belongs to a question. Returns the top of that block. Translated:
+// "Quellenangaben:", "Avertissement :", "Références :", "Advertencia:", "Referencias:".
 export function contentEnd(lines) {
   return Math.min(Infinity, ...Object.values(lines)
-    .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
+    .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
 }
 

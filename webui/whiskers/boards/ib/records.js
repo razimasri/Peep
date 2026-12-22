@@ -20,8 +20,12 @@ export const format = (pipeline) => pipeline === "written"
 
 // "The maximum mark for this examination paper is [40 marks]." From 2025:
 // "The maximum mark for paper 1A is [40 marks]." (and a combined 1A and 1B total).
+// Translations (M25): "Die Höchstpunktzahl für diese Prüfungsklausur ist [110 Punkte]",
+// "Die maximal erreichbare Punktzahl für Klausur 1A ist [40 Punkte]", "Le nombre
+// maximum de points pour cette épreuve d’examen est de [80 points]", "La puntuación
+// máxima para la prueba 1A es [40 puntos]".
 export function maximumMarks(cover) {
   const match = cover.replace(/\s+/g, " ")
-    .match(/maximum mark for (?:this examination paper|paper \w+) is \[?(\d+)/i);
-  return match ? Number(match[1]) : null;
+    .match(/maximum mark for (?:this examination paper|paper \w+) is \[?(\d+)|(?:Höchstpunktzahl|maximal erreichbare Punktzahl) für (?:diese (?:Prüfungs)?klausur|Klausur \w+) ist \[?(\d+)|nombre maximum de points pour (?:cette épreuve(?: d’examen)?|l’épreuve \w+) est(?: de)? \[?(\d+)|puntuación máxima para (?:esta prueba(?: de examen)?|la prueba \w+) es \[?(\d+)/i);
+  return match ? Number(match.slice(1).find(Boolean)) : null;
 }

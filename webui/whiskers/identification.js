@@ -257,7 +257,10 @@ function ibRoute(identity, cover) {
   if (m.type !== "qp")
     throw new Error("Only IB question papers and markschemes can be extracted yet.");
   const year = 2000 + Number(m.year);
-  if (/choose the answer you consider to be the best/i.test(cover.replace(/\s+/g, " ")))
+  // Translations (ib-identification.js): "… die Antwort aus, die Sie für die beste halten",
+  // "… la réponse que vous estimez (qui vous semble) la meilleure", "… la respuesta
+  // que considere más apropiada (adecuada)".
+  if (/choose the answer you consider to be the best|die Antwort aus, die Sie für die beste halten|la réponse (?:que vous estimez|qui vous semble) la meilleure|la respuesta que considere más (?:apropiada|adecuada)/i.test(cover.replace(/\s+/g, " ")))
     return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
   return { path: "ib/written", profile_key: "ib-alpha-written", edition: [year, year], provisional_edition: true };
 }

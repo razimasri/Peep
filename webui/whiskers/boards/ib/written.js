@@ -36,9 +36,23 @@ export function versionPage(lines) {
 
 // Continuation notes and page furniture inside the text block. Mathematics
 // heads each question with its total, "[Maximum mark: 6]", which its parts'
-// marks already give.
-const furniture =
-  /^(?:\[Maximum mark: \d+\]$|\(Question \d+ continued\)$|\(This question continues on (?:the following page|page \d+)\)$|Turn over$|Turn over \/ Tournez la page \/ Véase al dorso$|Notes\/Notas:?$|All other texts, graphics and illustrations ©|Please do not write on this page\.?$|Do not write solutions on this page\.?$|Answers must be written within the answer boxes provided\.?$|Answers written on this page will not be marked\.?$)/i;
+// marks already give. Translated papers (M25) print them in German, French or
+// Spanish: "[Maximale Punktzahl: 5]", "(Suite de la question 3)", "Véase al dorso".
+// French sets a no-break space before the colon: "[Note maximale : 5]".
+const maximumMark = "(?:Maximum mark|Maximale Punktzahl|Note maximale|Puntuación máxima)\\s?:";
+const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s\\d+\\]$|" +
+  "\\((?:Question \\d+ continued|Fortsetzung Frage \\d+|Suite de la question \\d+|Pregunta \\d+: continuación)\\)$|" +
+  "\\((?:This question continues on (?:the following page|page \\d+)|Auf die vorliegende Frage wird auf (?:der nächsten Seite|Seite \\d+) weiter eingegangen|" +
+  "Suite de la question à la page (?:suivante|\\d+)|Esta pregunta continúa en la página (?:siguiente|\\d+))\\)$|" +
+  "(?:Turn over|Bitte umblättern|Tournez la page|Véase al dorso)$|Turn over \\/ Tournez la page \\/ Véase al dorso$|Notes\\/Notas:?$|" +
+  "(?:All other texts, graphics and illustrations|Alle anderen Texte, Grafiken und Illustrationen|Tous les autres textes, graphiques et illustrations\\s:|Los demás textos, gráficos e ilustraciones:) ©|" +
+  "Please do not write on this page\\.?$|(?:Do not write solutions on this page|Schreiben Sie keine Lösungen auf diese Seite|N’écrivez pas vos solutions sur cette page|No escriba soluciones en esta página)\\.?$|" +
+  "Answers must be written within the answer boxes provided\\.?$|Answers written on this page will not be marked\\.?$)", "i");
+// A page left blank: "Please do not write on this page." and its translations.
+const blankPage = /^(?:Please do not write on this page|Bitte schreiben Sie nicht auf dieser Seite|Veuillez ne pas écrire sur cette page|No escriba en esta página)\.?$/i;
+// A centred section heading in German or Spanish ("Teil A", "Sección A") reads
+// as the English heading; French prints "Section A".
+const translatedSection = /^(?:Teil|Sección) ([A-Z])$/;
 // A question number printed with its full stop: "1.".
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
@@ -72,7 +86,7 @@ function trimControls(line) {
 export function questionMaximum(lines, shift = 0) {
   const all = Object.values(lines);
   return all.flatMap((line) => {
-    const total = /^\[Maximum mark: (\d+)\]$/i.exec(clean(line.text));
+    const total = new RegExp("^\\[" + maximumMark + "\\s(\\d+)\\]$", "i").exec(clean(line.text));
     const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge - shift) < 4 &&
       Math.abs(other.bbox[1] - line.bbox[1]) < 4 && number.test(clean(other.text)));
     return label ? [[clean(label.text).match(number)[1], Number(total[1])]] : [];
@@ -85,28 +99,39 @@ export function questionMaximum(lines, shift = 0) {
 // (Philosophy P1 M25, wrapped over two lines), or "Each question is allocated
 // [1 mark] unless otherwise stated." (Language B listening M25), or "Each task
 // is worth [15 marks]." (Spanish ab initio P1 M25). Returns [{ y, marks }].
+// Translations (M25): "Chaque question vaut [15 points]", "Chaque question est
+// notée sur [20 points]", "Cada pregunta vale [15 puntos]", "… para cada pregunta
+// de esta sección es de [15 puntos]", "Für jede Frage sind [15 Punkte] möglich".
+const translatedStatement = new RegExp("\\b(?:Chaque\\s+question\\s+(?:vaut|est\\s+notée\\s+sur)|Chacune\\s+des\\s+questions\\s+de\\s+cette\\s+section\\s+est\\s+notée\\s+sur)\\s+\\[(\\d+)\\s*points?\\]|" +
+  "\\b(?:Cada\\s+pregunta\\s+vale|para\\s+cada\\s+pregunta\\s+de\\s+esta\\s+sección\\s+es\\s+de)\\s+\\[(\\d+)\\s*puntos?\\]|\\bFür\\s+jede\\s+Frage\\s+sind\\s+\\[(\\d+)\\s*Punkte\\]", "i");
+const translatedMaximum = /^(?:Die\s+Höchstpunktzahl\s+für\s+diese\s+Prüfungsklausur|Die\s+maximal\s+erreichbare\s+Punktzahl\s+für\s+diese\s+Klausur)\s+ist\s+\[(\d+)\s*Punkte\]|^Le\s+nombre\s+maximum\s+de\s+points\s+pour\s+cette\s+épreuve\s+d’examen\s+est(?:\s+de)?\s+\[(\d+)\s*points?\]|^La\s+puntuación\s+máxima\s+para\s+esta\s+prueba(?:\s+de\s+examen)?\s+es\s+\[(\d+)\s*puntos?\]/i;
 export function markStatements(lines) {
   const all = Object.values(lines).sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
   const statements = [];
   all.forEach((line, index) => {
     const text = [all[index - 1], line].filter(Boolean).map((item) => clean(item.text)).join(" ");
-    const match = /\bEach\s+(?:question|task)\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text);
-    if (match && /\[\d+\s*marks?\]/i.test(clean(line.text))) statements.push({ y: line.bbox[1], marks: Number(match[1]) });
+    const match = /\bEach\s+(?:question|task)\s+(?:in\s+this\s+section\s+)?is\s+(?:worth|allocated)\s+\[(\d+)\s*marks?\]/i.exec(text) ??
+      translatedStatement.exec(text);
+    if (match && /\[\d+\s*(?:marks?|Punkte|points?|puntos?)\]/i.test(clean(line.text)))
+      statements.push({ y: line.bbox[1], marks: Number(match.slice(1).find(Boolean)) });
   });
   // A paper of which the candidate answers one question gives each question the
   // paper's maximum: "Answer one question." (English A P2), "Complete one task."
   // (English B P1), "Write a guided analysis of text 1 or text 2." (English A SL P1).
   // Only a line that opens so: "Section B: answer one question." (sciences) is not one.
-  const choice = all.some((line) => /^(?:Answer\s+one\s+question\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.)/.test(clean(line.text)));
-  const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text))])
+  const choice = all.some((line) => /^(?:Answer\s+one\s+question\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.)/.test(clean(line.text)) ||
+    /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(clean(line.text)));
+  const maximum = all.map((line) => [line, /^The\s+maximum\s+mark\s+for\s+this\s+examination\s+paper\s+is\s+\[(\d+)\s*marks?\]/i.exec(clean(line.text)) ??
+    translatedMaximum.exec(clean(line.text))])
     .find(([, match]) => match);
-  if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) });
+  const most = maximum && Number(maximum[1].slice(1).find(Boolean));
+  if (choice && maximum) statements.push({ y: maximum[0].bbox[1], marks: most });
   // A paper whose cover sets every text, "Write a guided analysis of text 1." and
   // "… of text 2." (English A HL P1 M25, [40 marks]), shares the maximum
   // equally between them.
   const texts = all.filter((line) => /^Write\s+a\s+guided\s+analysis\s+of\s+text\s+\d\.$/.test(clean(line.text))).length;
-  if (!choice && texts > 1 && maximum && Number(maximum[1][1]) % texts === 0)
-    statements.push({ y: maximum[0].bbox[1], marks: Number(maximum[1][1]) / texts });
+  if (!choice && texts > 1 && maximum && most % texts === 0)
+    statements.push({ y: maximum[0].bbox[1], marks: most / texts });
   return statements.sort((a, b) => a.y - b.y);
 }
 
@@ -199,9 +224,9 @@ function joinCharacters(kept) {
 export function pageLines(lines, shift = 0, width = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
-  if (Object.values(lines).some((line) => /^Please do not write on this page\.?$/i.test(clean(line.text)))) return {};
+  if (Object.values(lines).some((line) => blankPage.test(clean(line.text)))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
-    .filter((line) => /^(?:Disclaimer|References):?$/i.test(line.text.trim()))
+    .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
   // Right-to-left papers (Arabic B listening M25) set a question number at
   // the right margin as separate glyphs: "1" then "." at the edge. The number
@@ -244,6 +269,8 @@ export function pageLines(lines, shift = 0, width = null) {
     const text = clean(line.text);
     if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
     if (options.has(key)) return [[key, rewrite(line, options.get(key))]];
+    const section = translatedSection.exec(text);
+    if (section) return [[key, rewrite(line, "Section " + section[1])]];
     // هـ is tabbed to its text, reversed: ".ـه\tيتمنى…".
     const tabbed = width && /^\.([\p{Script=Arabic}\p{Script=Hebrew}\u0640]{1,2})\t\s*(\S.*)$/u.exec(text);
     if (tabbed) return [[key, rewrite(line, [...tabbed[1]].reverse().join("") + ". " + tabbed[2])]];

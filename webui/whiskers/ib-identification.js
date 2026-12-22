@@ -1,6 +1,9 @@
 // IB Diploma filename and printed-cover identification. Evidence and decisions:
 // benchmark/ib-development.md. Identification only: IB documents get no route.
-export const IB_IDENTIFICATION_REVISION = 10;
+// 10: case studies and pre-released statements (pre_release_material).
+// 11: translated papers (German, Spanish, French); Spanish markschemes are
+// identified but left unverified.
+export const IB_IDENTIFICATION_REVISION = 11;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -70,6 +73,85 @@ const component = (level, paper) =>
 const readLevel = (text) =>
   /^\s*(?:Higher|Standard)(?: level)?(?: and standard level| ?\/ ?standard level)?\s*$/im.test(text);
 const zone = (tz) => (tz && tz !== "TZ0" ? tz : null);
+// Translated papers (May 2025: German, Spanish, French; ib-development.md) print
+// the cover in their own language after the licence notice: "Mathematik: Analyse
+// und Ansätze / Leistungsstufe / 1. Klausur / 15. Mai 2025", "Biología / Nivel
+// Superior / Prueba 1A / 12 de mayo de 2025", "Histoire / Niveau supérieur /
+// Épreuve 3 – histoire de l’Europe / 6 mai 2025". Translated subject names are
+// listed in English (subjects above, or the English cover's printed name).
+// Spanish markschemes: "Esquema de calificación / Mayo de 2025 / Biología / Nivel medio".
+const translations = {
+  de: {
+    file: "German", reference: "GER",
+    levels: { "leistungsstufe": "H", "grundstufe": "S", "leistungs- und grundstufe": "B" },
+    paper: /^(?:(\d[AB]?)\. Klausur|Klausur (\d[AB]?))(?:\s*[–-]\s*(.+))?$/i,
+    resource: null, source: /^quellenhandbuch$/, region: /^geschichte /,
+    months: { april: "may", mai: "may", oktober: "nov", november: "nov" },
+    subjects: { "biologie": "biology", "chemie": "chemistry", "geschichte": "history",
+      "mathematik: analyse und ansätze": "mathematics: analysis and approaches" },
+  },
+  es: {
+    file: "Spanish", reference: "SPA", markscheme: /^Esquema de calificación$/,
+    levels: { "nivel superior": "H", "nivel medio": "S", "nivel superior y nivel medio": "B" },
+    paper: /^Prueba (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
+    resource: /^cuadernillo de consulta$/, source: /^cuadernillo de fuentes$/, region: /^historia /,
+    months: { abril: "may", mayo: "may", octubre: "nov", noviembre: "nov" },
+    subjects: { "biología": "biology", "química": "chemistry", "física": "physics", "informática": "computer science",
+      "tecnología del diseño": "design technology", "sistemas ambientales y sociedades": "environmental systems and societies",
+      "ciencias del deporte, el ejercicio y la salud": "sports, exercise and health science",
+      "matemáticas: análisis y enfoques": "mathematics: analysis and approaches",
+      "matemáticas: aplicaciones e interpretación": "mathematics: applications and interpretation",
+      "gestión empresarial": "business management", "economía": "economics", "geografía": "geography",
+      "política global": "global politics", "historia": "history", "filosofía": "philosophy", "psicología": "psychology",
+      "antropología social y cultural": "social and cultural anthropology", "religiones del mundo": "world religions",
+      "sociedad digital": "Digital society", "latín": "Latin", "literatura y representación teatral": "Literature and performance" },
+  },
+  fr: {
+    file: "French", reference: "FRE",
+    levels: { "niveau supérieur": "H", "niveau moyen": "S", "niveau supérieur et niveau moyen": "B", "niveau moyen et niveau supérieur": "B" },
+    paper: /^Épreuve (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
+    resource: /^livret de documentation$/, source: /^recueil de sources$/, region: /^histoire /,
+    months: { avril: "may", mai: "may", octobre: "nov", novembre: "nov" },
+    subjects: { "biologie": "biology", "chimie": "chemistry", "physique": "physics", "informatique": "computer science",
+      "technologie du design": "design technology", "systèmes de l’environnement et sociétés": "environmental systems and societies",
+      "science du sport, de l’exercice et de la santé": "sports, exercise and health science",
+      "mathématiques: analyse et approches": "mathematics: analysis and approaches",
+      "mathématiques: applications et interprétation": "mathematics: applications and interpretation",
+      "gestion des entreprises": "business management", "économie": "economics", "géographie": "geography",
+      "politique mondiale": "global politics", "histoire": "history", "philosophie": "philosophy", "psychologie": "psychology",
+      "religions du monde": "world religions" },
+  },
+};
+// The filename's language word ("[German]", "_Spanish") for each translation.
+const translationFiles = Object.fromEntries(Object.entries(translations).map(([code, { file }]) => [file, code]));
+// A translated cover's level line, the subject above it and the paper below it.
+function parseTranslatedCover(lines, result) {
+  for (const [language, words] of Object.entries(translations)) {
+    const at = lines.findIndex((line) => words.levels[line.toLowerCase()]);
+    if (at < 0) continue;
+    result.language = language;
+    for (const span of [1, 2, 3]) {
+      if (at - span < 0) break;
+      const name = words.subjects[lines.slice(at - span, at).join(" ").toLowerCase().replace(/\s+([:,])/g, "$1")];
+      if (!name) continue;
+      result.syllabus = [subjects[name] ?? subjectCode(name)];
+      if (!subjects[name]) result.subject_name = name;
+      break;
+    }
+    const paper = lines[at + 1]?.match(words.paper);
+    if (paper) {
+      result.paper = component(words.levels[lines[at].toLowerCase()], (paper[1] || paper[2]).toUpperCase());
+      result.booklet = paper[3]?.toLowerCase() ?? null;
+    }
+    // The type rules read English booklet words: "resource booklet", "source
+    // booklet" (History P1; no type, as in English) and a History Paper 3 region.
+    const booklet = !result.booklet ? null : words.resource?.test(result.booklet) ? "resource booklet"
+      : words.source.test(result.booklet) ? "source booklet"
+      : words.region.test(result.booklet) ? "history of " + result.booklet : result.booklet;
+    return { ...words, booklet };
+  }
+  return null;
+}
 
 // Question papers are distributed with a licence notice before the cover.
 export function isIbLicencePage(text) {
@@ -92,7 +174,7 @@ export function hasIbEvidence(text) {
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
     /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*(?:Markscheme|Marking notes(?: Zone \d)?)\s*$/m.test(text) &&
+    (/^\s*(?:Markscheme|Marking notes(?: Zone \d)?|Esquema de calificación)\s*$/m.test(text) &&
       new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
   );
 }
@@ -167,6 +249,7 @@ export function parseIbCover(text) {
   const heading = trilingualHeading(lines);
   if (heading) lines.unshift(...heading);
   const at = lines.findIndex((line) => levels[line.toLowerCase()]);
+  const translated = at < 0 ? parseTranslatedCover(lines, result) : null;
   if (at >= 0) {
     const level = levels[lines[at].toLowerCase()];
     for (const span of [1, 2, 3]) {
@@ -198,17 +281,18 @@ export function parseIbCover(text) {
     }
   }
   // French B M25: "Marking notes Zone 1".
-  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/.test(line));
+  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/.test(line) || translated?.markscheme?.test(line));
   // Language B and ab initio "Paper 2 – Reading comprehension" prints the same
   // heading on both booklets; the instructions name them: "Question and answer
   // booklet – Instructions to candidates" or "Text booklet – …" (English B M25).
   const instructions = lines.map((line) => /^(Question and answer|Text) booklet – Instructions to candidates$/i.exec(line)?.[1].toLowerCase()).find(Boolean);
+  const booklet = translated ? translated.booklet : result.booklet;
   result.type = markscheme
     ? "ms"
-    : (result.booklet && /resource booklet|text booklet/.test(result.booklet)) || instructions === "text"
+    : (booklet && /resource booklet|text booklet/.test(booklet)) || instructions === "text"
       ? "resource"
-      : result.paper && (!result.booklet || result.booklet === "listening comprehension" || instructions === "question and answer" ||
-          /^history of /.test(result.booklet)) // History P3 regions: "Paper 3 – history of Europe".
+      : result.paper && (!booklet || booklet === "listening comprehension" || instructions === "question and answer" ||
+          /^history of /.test(booklet)) // History P3 regions: "Paper 3 – history of Europe".
         ? "qp"
         : null;
   // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");
@@ -249,6 +333,13 @@ export function parseIbCover(text) {
       result.session = result.sessions[0];
       result.year = use[2].slice(-2);
     }
+  }
+  // "15. Mai 2025", "12 mai 2025", "12 de mayo de 2025", "Mayo de 2025".
+  const translatedDate = translated && !date &&
+    digits.match(new RegExp("\\b(" + Object.keys(translated.months).join("|") + ")(?: de)? (20\\d{2})\\b", "i"));
+  if (translatedDate) {
+    result.session = translated.months[translatedDate[1].toLowerCase()];
+    result.year = translatedDate[2].slice(-2);
   }
   // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
   const reference = flat.match(
@@ -304,8 +395,8 @@ export function identifyIbDocument(filename, text) {
   // Only the M is a claim: some markschemes print the number without it.
   if (printed.number_claims?.markscheme && printed.type !== "ms")
     issues.push("Printed document number disagrees with the document type.");
-  if (printed.reference_claims && printed.reference_claims.language !== "ENG")
-    issues.push("Only English IB documents are supported yet.");
+  if (printed.reference_claims && printed.reference_claims.language !== (translations[printed.language]?.reference ?? "ENG"))
+    issues.push(printed.language ? "Printed reference language disagrees with the cover." : "Only English IB documents are supported yet.");
   // A cover may shorten the language, "Eng A: language and literature" (English
   // A P1 TZ2 M25 markscheme); the filename spells it out.
   const [short] = printed.subject_name?.split(" ") ?? [], [full] = claims?.subject_name.split(" ") ?? [];
@@ -317,8 +408,14 @@ export function identifyIbDocument(filename, text) {
   let variantEvidence = printed.timezone ? "printed" : null;
   if (claims) {
     // A language subject's own papers carry its language ("Spanish_ab_initio_…_Spanish").
-    if (claims.language !== "English" && !printed.subject_name?.startsWith(claims.language + " "))
+    // A translation's cover is printed in the filename's language.
+    const translation = translationFiles[claims.language];
+    if (printed.language && printed.language !== translation)
+      issues.push("Filename language disagrees with the printed cover.");
+    else if (claims.language !== "English" && !translation && !printed.subject_name?.startsWith(claims.language + " "))
       issues.push("Only English IB documents are supported yet.");
+    else if (translation && !printed.language && !printed.subject_name?.startsWith(claims.language + " "))
+      issues.push("Filename language disagrees with the printed cover.");
     // A 2025 Paper 1B markscheme cover prints only "Paper 1": the filename's
     // 1A or 1B is the more specific claim.
     if (printed.type === "ms" && claims.paper && printed.paper && claims.paper === printed.paper + claims.paper.slice(-1) &&
@@ -340,6 +437,11 @@ export function identifyIbDocument(filename, text) {
     }
   } else if (/_paper_/i.test(filename))
     issues.push("Unrecognised IB filename structure; review its claims.");
+  if (printed.language && !claims) issues.push("A translated cover needs a filename naming its language.");
+  // The markscheme readers know English table headings and notes only (a
+  // Spanish Biology P2 markscheme reads no entries).
+  if (printed.language && printed.type === "ms")
+    issues.push("Translated IB markschemes are not supported yet.");
   return {
     board: "IB",
     kind: { qp: "question_paper", ms: "mark_scheme", resource: "resource", pm: "pre_release_material" }[printed.type] ?? "other",
@@ -350,8 +452,9 @@ export function identifyIbDocument(filename, text) {
   };
 }
 
+// A translation is stored beside its original: BIOLO_may25_qp_HP2_TZ2_de.pdf.
 export function ibSourcePath(m) {
-  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.timezone]
+  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.timezone, m.language]
     .filter(Boolean)
     .join("_") + ".pdf";
   return ["IBO", m.syllabus[0], String(2000 + Number(m.year)), name].join("/");
