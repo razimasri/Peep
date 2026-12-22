@@ -855,8 +855,6 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     priorityQuery = event.target.value.trim().toLowerCase();
     if (hostedViewer) showRemote(); else renderActivity();
   });
-  // A hosted folder is chosen from the importer's list; the server folder dialog cannot resolve into import/.
-  $("priority-choose").hidden = hostedViewer;
   $("priority-choose").addEventListener("click", async () => {
     const bank = getBank();
     if (!bank?.handle || !window.showDirectoryPicker) return priorityNote("This browser cannot choose a folder here. Use Find a folder.");
@@ -866,7 +864,15 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const picked = await window.showDirectoryPicker({ startIn: importHandle, id: "peep-priority" });
       const segments = await bank.handle.resolve(picked);
       if (!segments?.length) return priorityNote("Choose a folder inside this library.");
-      addPriority(bank.id, segments.join("/"));
+      const folder = segments.join("/");
+      // Hosted: the importer keeps the priority; send it the new choice.
+      if (hostedViewer) {
+        const reported = remoteState?.hostedPriority;
+        const list = [folder, ...(reported?.chosen ?? []).filter(other => other !== folder)];
+        if (reported) { reported.chosen = list; showRemote(); }
+        return void remote("priority", list);
+      }
+      addPriority(bank.id, folder);
       renderActivity();
     } catch (error) {
       if (error?.name !== "AbortError") priorityNote("Could not use that folder.");
