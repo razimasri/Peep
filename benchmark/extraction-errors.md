@@ -4142,3 +4142,86 @@ Only explicit human review approves a snapshot.
   set tight against it on its row. Quantities and chemistry are placed with
   the block's existing formula spans and their glyphs left out.
 - **Change:** `inline-math.js`; written_notation 26.
+
+### Formula-editor runs interleaved on one baseline; spaces set twice
+
+- **Status:** fixed, awaiting review (branch `night-pagetext`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (page-text.js, MuPDF
+  evidence)
+- **Source:** IB Chemistry May 2011 HL Paper 1 TZ2 Q1, Q2, Q17, Q20–Q22,
+  Q27, Q31, Q32 and Q40 (PDF pages 3, 8–10, 12, 14, 17); IB Chemistry November 2024 HL
+  Paper 1 (PDF pages 4 and 10); IB Physics May 2012 HL Paper 1 TZ2 Q13, Q20
+  and Q25 (PDF pages 8, 12, 15); Cambridge 9231 w23 Paper 12 (1/f(x) > f(x),
+  PDF page 15), 9231 s24 Paper 23 (Π₁, (1,6,0), PDF page 16), 9231 w24
+  Paper 13 ((5r + k)(5r + 5 + k), PDF page 8), 0580 s25 Paper 22 (nπ cm,
+  (5 − √2)(1 + 3√2), PDF pages 8 and 15), 0580 w24 Paper 42 ((3a²c³)⁴,
+  PDF page 6), 9709 s25 Paper 12 (sin θ cos θ + 7 cos²θ, PDF page 9),
+  9709 w24 Paper 32 (tan³x, `y = \cos 2t`, PDF pages 8–10); spaces: 0625 s19
+  Paper 42 Q3(c) (PDF page 5), 0625 s14 Paper 31 Q3(a) (PDF page 4), 8780
+  w12 Paper 1 Q5 (PDF page 3).
+- **Symptoms and causes:**
+  - MathType papers (2010–2014 IB, and Cambridge maths to 2025) draw each
+    font run as its own text object. MuPDF returns several lines on one
+    baseline whose glyphs interleave in x: "6.0 10" with "×" and "23" as
+    other lines, "( )" with the x inside it, "0 12" with its decimal point,
+    scripts before their base ("xP" for Pₓ). The layouts then read the pieces
+    out of order, lose scripts, or place a bracket pair before its letter.
+  - A space glyph drawn twice over itself, or as two half-width glyphs,
+    gave a double space ("2.5  A", "30  000 kg", "+87  cm³") that broke
+    quantities.
+- **Rules:**
+  - Two horizontal lines of one size (within 0.85) on one baseline (within
+    0.15 em) join when their extents overlap, no full-size glyphs collide, and
+    a glyph of one fills at least half of a gap in the other (room taken by
+    small glyphs in the gap discounted). Proximity alone never joins.
+  - A line on the row's baseline within half an em of a joined row continues
+    it, unless either holds prose (a word of three or more lower-case letters
+    other than a function name). A line that begins with the script of the
+    row's last glyph (within 0.15 em after it) continues the row even in
+    prose: MuPDF ends "from 8 ms" before the "⁻¹ to" of 8 m s⁻¹ (9709 s24
+    Paper 42 Q1 and Q6(b), PDF pages 2 and 8), and without it the quantity
+    reader wrote `\pu{8 ms}`. A row that would reach an equals sign keeps
+    only its interleaved lines and their scripts: the written layout reads an
+    equation from its pieces (E5 step 3), and a merged formula beside prose is
+    not split from it.
+  - A smaller line (at most 0.8 of the row's size) raised or lowered 0.12–0.65
+    em, each cluster starting in the right part of a base glyph or within
+    0.15 em after it (or continuing a script the row holds), is that glyph's
+    script and joins the nearest joined row.
+  - A joined line reads left to right by glyph position; pieces stacked over
+    each other keep their drawn order, and a smaller piece starting in the
+    right part of the glyph it overlaps follows it. A run of one span is cut
+    where it steps back or another glyph sits in its gap. A line alone is
+    reordered only when its full-size glyphs keep MuPDF's order (a script drawn
+    before its base moves; "( )x" alone is left to the layouts). Covered spaces
+    are dropped and spaces are added only where 0.125 em (0.2 em after a
+    script) stays open between glyphs of different lines.
+  - Lines printed twice over themselves, vertical lines and lines with Hebrew
+    or Arabic text are never joined.
+  - Consecutive space glyphs that overlap, or together are no wider than 0.3
+    em of the text beside them, are one space. Spaces set apart keep their
+    count ("stage 2  A", 9701 s25 Paper 22, PDF page 12; "power =  ...").
+- **Checked:** full-corpus CLI extraction (77 papers) against 5bdc3f1
+  (glyphs2 on main d79b628, `out/glyphs2-6b`; earlier against 753bf65 and
+  d79b628): 30 papers changed, every changed line compared with the render
+  or the line dump. Radicals, integrals and fractions on the base are all
+  kept (√ 41, ∫ 9; fractions 462 → 465). All golden lines kept except four whose new form is
+  equivalent: 0607 s24 Paper 42 Q1(b)(i) (PDF page 3) now reads
+  `\pu{1 cm3}` and `\pu{7.86 g}` as the other quantities on the paper do;
+  0625 s25 Paper 22 Q14 D, PDF page 7 (`m\Delta` for `m \Delta`) and IB Physics May 2025
+  HL Paper 1A TZ1 options A and D (`2(E - \Phi)` for `2 (E-\Phi)`) differ only
+  in spaces inside maths. Counterexamples checked: answer-line dots, MCQ
+  option columns, two-column text and "( )x" in prose (0606 s25 Paper 12,
+  PDF page 7) unchanged or improved; the 9231 w24 Paper 13 Q2 display
+  (PDF page 4) and `y = f(x)`, `\sin \alpha = 0.12`, `j(x) = \log(2x)` rows
+  keep their formulas. A blank that a stepped line's cut leaves out of the
+  text (splitSteppedSpans) is set aside when matching characters to text.
+- **Remaining:** "8 m s⁻¹" reads `\pu{8 ms-1}` (and "a m s⁻²" in 0606 w23
+  Paper 22, PDF page 9, `\pu{ms-2}`): MuPDF gives no space between m and s
+  (a 0.11 em kern), so the quantity reader keeps "ms". The "v" of "v m s⁻¹" there (Q6(b)) fills
+  under half of its gap and stays a line of its own, as before. Charges set in two fonts give `Ni^{2}^{+}` in chemistry.js (already on
+  main in IB Chemistry May 2025 HL Paper 1A TZ1, PDF page 19); IB Chemistry
+  May 2011 Q32 B and D now show it. Column vectors, moduli drawn as rules and
+  "Var(X)" with a kerned V (gap below −0.03 em) stay in pieces. The PDF.js
+  provider is unchanged.

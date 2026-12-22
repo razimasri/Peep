@@ -70,7 +70,19 @@ export const components = Object.freeze({
   // line (the ² of √(x² − 2x + 5)) no longer stops the radical being read.
   // page_text 15: blanks at a stepped line's cut join neither line's text or
   // width (typography.js splitSteppedSpans), so a lone sign keeps its own.
-  page_text: { version: 15, dependencies: ["glyphs"] },
+  // page_text 16 (page-text.js joinInterleavedLines): lines MuPDF returns
+  // per text object of a formula editor are joined when they share a
+  // baseline and size and one's glyphs fill the other's gaps; a line within
+  // half an em of such a row continues it (never prose, unless the line
+  // begins with the script of the row's last glyph, "⁻¹ to" after "8 ms";
+  // a row reaching an equals sign keeps only its interleaved lines, which
+  // the written layout reads as pieces), and a smaller line raised or
+  // lowered just after a row's glyph is its script; a line reads left to
+  // right by glyph position, stacked glyphs keeping their order, and alone
+  // only a script drawn before its base moves. Space glyphs drawn over one
+  // another, or together no wider than a normal space (0.3 em), are one
+  // space (singleSpaces).
+  page_text: { version: 16, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
