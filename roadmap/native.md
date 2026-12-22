@@ -63,6 +63,17 @@ in IGCSE 0654 2025 and 13 in IB DP 2025; none yet in 0410, 0262 or 0654 2018
   11651/22141; Computer science 2 TZ3 SL Q1 11397/22909;
 - flagged, to confirm still current: 11396, 11528.
 A revision id that no longer matches the shown one means re-list, not check.
+**Chart round 1 (owner, 2026-12-22): 5 proven, 3 flagged.** Checked on the
+active revision: 0654_m25_qp_12 Q6 sketch (11078/23377), 0654_m25_qp_32 Q9
+(11161/23460), 0654_m25_qp_42 Q9 (11173/23472), IB Biology 1B TZ1 SL Q3
+(11391/28376), IB Chemistry 2 TZ1 HL Q5 (11665/29671). Flagged: IB Biology
+1B TZ1 SL Q2 (11390; slanted x tick labels drawn flat, curve slightly
+jagged), IB Biology 1B TZ2 HL Q1 (11393; smooth curve jagged in Native and
+Live), IB Chemistry 1B TZ2 HL Q1 (11656; y-axis title cut off, "Abso").
+All three 0654 charts passed; three of five IB charts failed. Recurring
+faults for N2: smooth curves kept as too few points (2), axis text
+(slanted ticks, clipped title; 2). N5 can start from a proven 0654 chart.
+Tables are a separate round.
 Catch-up risk (2026-12-22): every extraction pipeline depends on
 `metadata`, and it was bumped three times today (7 at 10:52, 8 at 11:17, 9
 uncommitted at noon) for inserts and transcripts. Each bump makes every
