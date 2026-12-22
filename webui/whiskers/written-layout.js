@@ -34,8 +34,10 @@ const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z])\b\s*[:.\u
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
-// "[Total: 8]", or Japanese "[合計点: 5]".
-const markPattern = /\[\s*(?:(Total|合計点)\s*[:：]\s*)?(\d{1,2})\s*\]\s*$/i;
+// "[Total: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
+// unmapped: "[总分:�20]"), "[总 5 分]" or with the content and language marks
+// that make it up: "[总分：15 + 5 = 20]".
+const markPattern = /\[\s*(?:((?:Total|合計点|[总總]分)\s*[:：]|[总總](?=\s*\d{1,2}\s*分))[\s\ufffd]*(?:\d{1,2}(?:\s*\+\s*\d{1,2})+\s*=\s*)?)?(\d{1,2})\s*(?:(?<=[总總]\s*\d{1,2}\s*)分)?\s*\]\s*$/i;
 // The same at the start of a line on a right-to-left page: "[1] ......", "[المجموع: 5]".
 const leadingMarkPattern = /^\s*\[\s*(?:(Total|المجموع)\s*[:：]\s*)?(\d{1,2})\s*\]/i;
 const drawnTotalPattern = /^\s*\[\s*(\d{1,2})\s*[:：][^\]\d]*\]/;
