@@ -235,8 +235,10 @@ function indexSources({ documents, identities }) {
     originals: new Map(documents.map(source => [source.sha256, source])),
     hashes: new Set(documents.map((source) => source.sha256)),
     origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
-    reusable: new Set(documents.filter((source) => (!source.state || source.state === "failed") && !source.papers.some((key) =>
-      source.kind === "question_paper" && identities.has(key))).map((source) => source.sha256)),
+    // A catalogued question paper intake may still extract. Kept mark schemes
+    // and reports have no run either, but their bytes are only ever duplicates.
+    reusable: new Set(documents.filter((source) => source.kind === "question_paper" && (!source.state || source.state === "failed")
+      && !source.papers.some((key) => identities.has(key))).map((source) => source.sha256)),
     keys: identities,
   };
 }
