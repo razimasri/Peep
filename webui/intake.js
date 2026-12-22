@@ -994,6 +994,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         detail: failure, actions: [...componentAction(item, failure), retryAction(item, item.conflict ? "Import this copy" : "Try again"),
           { label: "Open PDF", run: () => openPdf(async () => item.file) }] });
     }
+    // Recordings waiting for confirmation. The Hosted importer leaves them out:
+    // its viewer lists them with confirmations relayed through the server.
+    if (!globalThis.PEEP_WORKER) {
+      const idle = !working && !checking;
+      for (const item of review) {
+        if (!item.awaiting) continue;
+        attentionTotal++;
+        if (attention.length >= 20) continue;
+        attention.push({ key: "confirm:" + item.path, name: item.path, note: item.message,
+          actions: [{ label: "Confirm", disabled: !idle, run: () => confirmRecordings([item]) },
+            { label: "Review", run: () => { openActivity(false); openImport(); } }] });
+      }
+    }
     const ahead = preparing.size - Number(preparing.has(active));
     activity.report("imports", {
       now: active && { key: "import:" + active.document.path, name: active.document.path,
