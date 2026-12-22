@@ -64,6 +64,15 @@ export function importWorker(serve) {
     child.on('error', () => { if (current === job) failed('Cannot launch the Hosted worker. Check Docker.'); });
     child.on('exit', code => { if (current === job) failed('Hosted worker stopped (' + code + '). Refresh the import folder to restart.'); });
   }
+  // A hung importer page stops reporting without exiting; without an open tab
+  // nothing would replace it. Restart it after five silent minutes.
+  setInterval(() => {
+    if (!job || status?.error || Date.now() - lastReport < 300000) return;
+    const { path, priority, paused } = job;
+    console.error('Hosted importer stopped reporting; restarting it.');
+    start(path).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; },
+      () => failed('Hosted worker is not responding and could not be restarted.'));
+  }, 60000).unref();
   process.once('SIGTERM', () => { stop(); process.exit(); });
   return {
     start,
