@@ -23,7 +23,7 @@ import {
   optionStrokeBoxes,
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
-import { tableInk } from "./tables.js";
+import { ruleImage, tableInk } from "./tables.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -166,6 +166,7 @@ export function questionLayout(
         layout.push(data);
         for (const id of data.lines) assigned.add(id);
         available = available.filter((drawing) => !tableDrawing(box, drawing));
+        images = images.filter((image) => !(ruleImage(image, false) && within(box, image.bbox, 1)));
       }
       continue;
     }
@@ -192,6 +193,8 @@ export function questionLayout(
     for (const block of [header, ...cells])
       for (const id of block.lines) assigned.add(id);
     available = available.filter((drawing) => !tableDrawing(box, drawing));
+    // Rules painted as images are the table's ruling.
+    images = images.filter((image) => !(ruleImage(image, false) && within(box, image.bbox, 1)));
   }
   const legend = swatchKeys(lines, available, assigned, markerLines);
   available = available.filter(

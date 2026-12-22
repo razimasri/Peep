@@ -287,6 +287,30 @@ function subpathEdges(path) {
   });
 }
 
+// A rule painted as an image: a raster (a one-pixel mask in the typesetter
+// that prints them, 9231 2018-19) stretched to a strip at most 2 pt thick and
+// at least five times as long as that. Its box, or null. Dotted answer-line
+// tiles (rasterAnswerLines) are shorter than 5 pt; pictures are thicker.
+// The same typesetter paints the joins of its rules as squares of that
+// thickness, which are thin but not long (`long: false`).
+export function ruleImage(image, long = true) {
+  const box = image.visibleBox === undefined ? image.bbox : image.visibleBox;
+  if (!box || image.kind === "clipImageMask") return null;
+  const thin = Math.min(box[2] - box[0], box[3] - box[1]),
+    length = Math.max(box[2] - box[0], box[3] - box[1]);
+  return thin > 0 && thin <= 2 && (!long || length >= 5 * Math.max(thin, 1)) ? box : null;
+}
+
+// A painted rule image is a line along its middle.
+function imageEdge(image) {
+  const box = ruleImage(image);
+  if (!box) return null;
+  const [x0, top, x1, bottom] = box;
+  return x1 - x0 >= bottom - top
+    ? edge("h", x0, (top + bottom) / 2, x1, (top + bottom) / 2, "line")
+    : edge("v", (x0 + x1) / 2, top, (x0 + x1) / 2, bottom, "line");
+}
+
 /** @param {import("./evidence.js").PageEvidence} evidence */
 export function tableInputs(evidence) {
   const chars = [];
@@ -316,12 +340,14 @@ export function tableInputs(evidence) {
     const [x0, top, x1, bottom] = char.bbox;
     if (!drawn.has(char.c + "," + Math.round(x0 * 10) + "," + Math.round(top))) chars.push({ text: char.c, x0, top, x1, bottom });
   }
-  return { edges: evidence.paths.flatMap(pathEdges), chars, width: evidence.width, height: evidence.height };
+  const edges = [...evidence.paths.flatMap(pathEdges), ...(evidence.images ?? []).map(imageEdge).filter(Boolean)];
+  return { edges, chars, width: evidence.width, height: evidence.height };
 }
 
 // Ink inside a ruled table that is not its ruling: a raster, a curve, or a
 // segment off every cell edge (a drawing, a structure, an answer box). Rules,
-// borders and cell shading lie on cell edges. Only paints within the table count.
+// borders and cell shading lie on cell edges, as do rules painted as images
+// (ruleImage). Only paints within the table count.
 export function tableInk(cellBoxes, paths, images = []) {
   const cells = cellBoxes.flat().filter(Boolean);
   if (!cells.length) return false;
@@ -330,7 +356,14 @@ export function tableInk(cellBoxes, paths, images = []) {
     ys = cells.flatMap(cell => [cell[1], cell[3]]);
   const inTable = box => left - 1.5 <= box[0] && box[2] <= right + 1.5 && top - 1.5 <= box[1] && box[3] <= bottom + 1.5;
   const onEdge = (values, value) => values.some(edge => Math.abs(edge - value) <= 1.5);
-  if (images.some(image => image.bbox && inTable(image.bbox))) return true;
+  // A thin image along a cell edge is ruling (ruleImage, joins included).
+  const ruling = image => {
+    const box = ruleImage(image, false);
+    if (!box) return false;
+    const wide = box[2] - box[0] >= box[3] - box[1], tall = box[3] - box[1] >= box[2] - box[0];
+    return (wide && onEdge(ys, (box[1] + box[3]) / 2)) || (tall && onEdge(xs, (box[0] + box[2]) / 2));
+  };
+  if (images.some(image => image.bbox && inTable(image.bbox) && !ruling(image))) return true;
   return paths.some(path => {
     if (!path.bbox || !path.segments || path.paint === "endPath" || !inTable(path.bbox)) return false;
     if (path.segments.some(segment => segment[0] === "C" || segment[0] === "Q")) return true;

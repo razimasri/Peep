@@ -42,7 +42,11 @@ export const components = Object.freeze({
   // mcq_layout 27 also: an axis's tick (a short straight stroke standing on a
   // straight line at least 30 pt long) is no mark of a dot-and-cross diagram,
   // so tick labels either side of one stay the graph's.
-  mcq_layout: { version: 28, dependencies: ["page_text", "classification"] },
+  // mcq_layout 29 / written_layout 36 / scheme_layout 5 / ib_markscheme_layout 6
+  // (tables.js): a rule painted as an image (a one-pixel mask stretched to a
+  // strip at most 2 pt thick, 9231 2018-19) is a table rule; thin images along
+  // cell edges (the strips and their square joins) are ruling, not a picture.
+  mcq_layout: { version: 29, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -81,7 +85,8 @@ export const components = Object.freeze({
   // written_layout 34: a section heading with its marks ("SECTION A [16 marks]").
   // written_layout 35: "Each question is marked out of 50" / "Every essay is
   // marked out of 25" on a cover marks each unmarked question (cover-marks.js).
-  written_layout: { version: 35, dependencies: ["page_text", "classification"] },
+  // written_layout 36: rules painted as images (see mcq_layout 29).
+  written_layout: { version: 36, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
@@ -99,7 +104,8 @@ export const components = Object.freeze({
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
   // Notes | Total table, one entry per row.
   // v5: the shared ruled-table reader (see mcq_layout 26).
-  ib_markscheme_layout: { version: 5, dependencies: ["page_text"] },
+  // v6: rules painted as images (see mcq_layout 29).
+  ib_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
@@ -177,7 +183,8 @@ export const components = Object.freeze({
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
   // levels-only scheme; the cover's paper total is kept.
-  scheme_layout: { version: 4, dependencies: ["page_text"] },
+  // scheme_layout 5: rules painted as images (see mcq_layout 29).
+  scheme_layout: { version: 5, dependencies: ["page_text"] },
   // Wording cues for part-level intent (written pipeline only).
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   // Chart axes of written graphs (numeric or categorical) and number lines (native chart).
@@ -263,8 +270,10 @@ export const components = Object.freeze({
   // down a chart's left edge, as "−2" does.
   // 15: printed tick boxes (empty ruled squares in a row or column, each beside
   // a line of text) are box answer spaces, not figures.
+  // 16: rules painted as images inside a placed table are its ruling, not
+  // figures (see mcq_layout 29).
   written_artwork: {
-    version: 15,
+    version: 16,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

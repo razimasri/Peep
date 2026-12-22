@@ -2696,3 +2696,64 @@ Only explicit human review approves a snapshot.
   the PDF.js provider. Boxes are not linked to their option text (no
   `prompt`/choice link); a ticked example box stays a figure rather than a
   filled-in example.
+
+### Table ruled with painted images stored as a figure
+
+- **Status:** fixed (mcq_layout 28 → 29, written_layout
+  35 → 36, written_artwork 15 → 16, scheme_layout 4 → 5,
+  ib_markscheme_layout 5 → 6)
+- **Category and first failing stage:** tables; table inputs (`tableInputs` in
+  `tables.js`)
+- **Source:** a sampled classification of figures in a full Cambridge bank:
+  9231_s18_qp_21 Q11(ii) p20 (x/y data table with an unknown p).
+- **Symptom:** every ruled table of 9231 Paper 2, 2018–19, was a figure with
+  its cell text as loose labels.
+- **Cause:** the typesetter paints each rule as a one-pixel image mask
+  (`fillImageMask`) stretched to a 0.6 pt strip, and each join as a 0.6 pt
+  square. The table finder read edges from paths only, so it saw no table.
+- **General rule:** an image at most 2 pt thick and at least five times as long
+  is a rule along its middle; inside a ruled table, a thin image (strip or
+  join) along a cell edge is ruling, not a picture (`tableInk`), and belongs to
+  the table rather than a figure (`placeArtwork`; MCQ `questionLayout`).
+- **Must not change:** fraction bars and cover boxes painted the same way in
+  9231 Paper 1 (s18_qp_11, w18_qp_12, s19_qp_13, w19_qp_11: identical);
+  dotted answer-line tiles (under 5 pt long).
+- **Scope checked:** one syllabus (9231). CLI `extract` against main 4f80409
+  on 33 papers: changed only 9231 s18_qp_21, s18_qp_22, s19_qp_23, w18_qp_21,
+  w18_qp_22, s19_qp_21, w19_qp_21 (17 figures → 19 tables, 15 complete, the
+  two contingency tables partial for merged cells). Identical: 0654 s18
+  11/12/13/31/41/42/43/61, w18 12/22, m25 12/22/32/42/62, y17 2; 0410_w18_qp_11;
+  8291 s23_qp_22, w23_qp_21, w24_qp_13; 9231 s20_qp_21, s24_qp_11 and the
+  Paper 1s above.
+- **Not verified:** mark schemes and MCQ papers with image rules (none in the
+  sample); the PDF.js provider. Cell maths stays flat ("147 ≤x < 148", italic
+  x not kept).
+
+### Unnumbered stem data table in a multiple-choice question stored as a figure
+
+- **Status:** open
+- **Source:** 0654_s18_qp_11 Q3 p2 (test / colour obtained; also s18_qp_12 Q5,
+  s18_qp_13 Q3), 0654_s18_qp_12 Q19 p7 (test-tube 1–4 / size of calcium
+  carbonate).
+- **Cause:** the MCQ layout keeps a ruled table only as a choice table
+  (`choiceTable`) or a numbered statement table (`numberedTable`, which needs
+  "1", "2", … in the first column, `mcq-tables.js`); any other stem table is
+  left to the artwork. The first example also has no rules between data rows,
+  so its body is one cell per column holding three lines.
+- **Missing evidence:** a rule for stem tables whose body rows are unruled
+  (split by aligned lines, as `numberedTable` does) and a check against
+  illustrated and choice tables.
+
+### Ruled grid captioned "Fig." stored as a figure
+
+- **Status:** open
+- **Source:** electromagnetic-spectrum rows with blank boxes to fill:
+  0654_s18_qp_43 Q3(b)(iii) p7, 0654_s18_qp_31 Q12(c)(ii) p24,
+  0654_s18_qp_41 Q12(c)(i) p27, 0654_m25_qp_32 Q10(b)(ii) p20.
+- **Cause:** `placeTables` (`written-tables.js`) skips every detected table
+  whose centre lies in a figure window (`figureWindows`: between the prose
+  above and a "Fig. N.N" caption), so a one-row ruled grid of text and blank
+  cells becomes a figure.
+- **Missing evidence:** when a captioned grid is a table: its only ink is its
+  ruling (`tableInk`), its cells hold text or nothing, and nothing else in the
+  window is drawn; counterexamples among captioned diagrams with grid parts.

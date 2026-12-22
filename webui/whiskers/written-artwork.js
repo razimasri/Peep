@@ -8,6 +8,7 @@ import {
   linkScaleNotes,
 } from "./geometry.js";
 import { ownedAt, figureWindows } from "./written-tables.js";
+import { ruleImage } from "./tables.js";
 import { isPromptText } from "./written-layout.js";
 import { answerUnit } from "./quantities.js";
 const gaps = (a, b) => [
@@ -670,6 +671,9 @@ export function placeArtwork(
     const image = images[index],
       box = image.bbox;
     if (answerTiles.has(index) || box[2] <= box[0] || box[3] <= box[1])
+      continue;
+    // A rule painted as an image is the ruling of the table it lies in.
+    if (ruleImage(image, false) && tables.some((table) => within(table.box, box, 1)))
       continue;
     const part = ownedAt(boundaries, centre(box)[1]);
     if (
