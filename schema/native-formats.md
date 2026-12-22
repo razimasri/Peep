@@ -2202,8 +2202,20 @@ this list says what is done and what comes next.
       8291 1176, 0654 645, 9231 556, 0262 350, 0410 338, 8780 320, the
       868x languages ~800. All are stored as SVG with empty paint
       manifests, so the bank cannot say what they are; 1699 carry a
-      `labelled_figure`. Next: classify a sample by native type before
-      choosing a reader.
+      `labelled_figure`. A sample of 80 (8291 18, 0654 18, 9231 16, 0262
+      14, 0410 14; cropped from the PDF by source region and viewed) found
+      **39 are not figures**: 24 answer tick boxes (0262 one per MCQ
+      option, 0410 the four-box answer column), 9 inline maths fragments in
+      9231 (often cut off top or bottom), 3 tables, 1 boxed article, 2
+      decorative frames; and 3 more are empty answer grids or staves. Of the
+      41 real figures: 9 charts or sketch graphs (vector, clean axes), 11
+      apparatus or biological diagrams, 5 maths diagrams, 5 schematics, 4
+      maps, 2 score/stave, 1 photo, 1 flow diagram, 1 circuit, a ray and a
+      force diagram; 78 of 80 are vector. About 12 diagrams' regions stop
+      short of their outer labels. The sample is per subject, not
+      proportional, so shares do not scale to all 5150. Next: keep tick
+      boxes (as `response`), maths fragments and tables out of figures,
+      then re-rank.
    2. *Undecoded notation glyphs* (run diagnostics): 57,634 glyphs in 167
       papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651.
    3. *Partial tables:* 481 of 616 tables. `table_reasons` are not
