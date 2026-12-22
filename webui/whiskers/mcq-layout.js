@@ -30,10 +30,18 @@ const normalize = (line) =>
     .join("")
     .trim();
 // A line's inked extent. MuPDF can end a raised letter's line with a blank
-// span on the row baseline, stretching its box down past a fraction bar.
-function inked(line) {
+// span on the row baseline, stretching its box down past a fraction bar, or
+// put that blank inside the numerator's own span ("1 " over a bar, the space
+// on the row baseline): the extent is that of its inked glyphs, when known.
+// A raw glyph lying past the line's right edge is the next line's.
+function inked(line, glyphs = []) {
+  if (line.content_box) return line.content_box;
+  const marks = glyphs.filter((glyph) => glyph.c.trim() &&
+    glyph.origin[0] >= line.bbox[0] - 0.1 &&
+    !(glyph.bbox[0] >= line.bbox[2] - 0.05 && glyph.bbox[2] > line.bbox[2] + 0.05));
+  if (marks.length) return union(marks.map((glyph) => glyph.bbox));
   const ink = line.spans.filter((span) => span.text.trim());
-  return line.content_box ?? (ink.length ? union(ink.map((span) => span.bbox)) : line.bbox);
+  return ink.length ? union(ink.map((span) => span.bbox)) : line.bbox;
 }
 // Small raised or lowered spans of a line. MuPDF ends a line after a
 // superscript; subscripted (chemical) rows are left to the reaction rules.
@@ -134,6 +142,16 @@ export function questionLayout(
   const lines = uniqueChoiceLines(source),
     printed = choiceMarkers(lines),
     regular = regularChoices(printed);
+  // A line with a filled shape over its glyphs (an operator drawn, not
+  // typed) keeps its span box: its glyphs do not cover all its ink.
+  const rawOf = new Map(Object.entries(lines).map(([number, line]) => [line, raw[number]])),
+    shapes = drawings.filter((drawing) => drawing.type === "f").map((drawing) => drawing.bbox),
+    ink = (line) => {
+      const box = inked(line, rawOf.get(line));
+      return shapes.some((shape) => shape[0] < box[2] && shape[2] > box[0] && shape[1] < box[3] && shape[3] > box[1])
+        ? inked(line)
+        : box;
+    };
   // Letters a board marks as leading their options (`leads`, set by its
   // optionLines: boards/ib/mcq.js) stand at the left of what they name, so
   // slots and choice ownership follow the letter on the left.
@@ -220,7 +238,7 @@ export function questionLayout(
       return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
     };
     const gap = (box) => (box[3] - box[1]) * 0.6;
-    const boxes = Object.values(lines).map(inked);
+    const boxes = Object.values(lines).map(ink);
     return boxes.some((box) => over(box) && box[3] <= y0 + 1 && y0 - box[3] <= gap(box)) &&
       boxes.some((box) => over(box) && box[1] >= y1 - 1 && box[1] - y1 <= gap(box));
   });
@@ -239,11 +257,36 @@ export function questionLayout(
   const fractionChoices = new Map();
   const fractionChoice = (bar) => {
     if (!fractionChoices.has(bar)) {
-      const parts = Object.values(lines).map(inked).filter((box) => fractionBar(box) === bar);
+      const parts = Object.values(lines).map(ink).filter((box) => fractionBar(box) === bar);
       fractionChoices.set(bar, textChoiceFor(union([bar.bbox, ...parts]), markers, lettersLead));
     }
     return fractionChoices.get(bar);
   };
+  // Scripts printed as lines of their own against a fraction part (the "–"
+  // and "6" of 10⁻⁶ over a bar) are placed with their fraction: a line in a
+  // smaller size starting within half its height of a part's right edge, or
+  // of a script already placed so, on the part's row.
+  const largest = (line) => Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size));
+  const scriptBars = new Map(), hosts = [];
+  for (const [number, line] of Object.entries(lines)) {
+    const bar = fractionBar(ink(line));
+    if (bar) hosts.push({ box: ink(line), size: largest(line), bar });
+  }
+  for (let added = hosts.length > 0; added; ) {
+    added = false;
+    for (const [number, line] of Object.entries(lines)) {
+      if (scriptBars.has(number) || markerLines.has(number) || fractionBar(ink(line))) continue;
+      const box = ink(line), height = box[3] - box[1], size = largest(line);
+      const host = hosts.find((part) =>
+        size > 0 && size < part.size * 0.85 &&
+        box[0] >= part.box[0] && box[0] - part.box[2] <= height * 0.5 &&
+        Math.min(box[3], part.box[3]) - Math.max(box[1], part.box[1]) > 0);
+      if (!host) continue;
+      scriptBars.set(number, host.bar);
+      hosts.push({ box, size: host.size, bar: host.bar });
+      added = true;
+    }
+  }
   const figures = graphicBlocks(bounds, available, images, markers, regular, lettersLead);
   // Each marked diagram is one figure of its own; its text pieces are its labels.
   const diagramPieces = new Map();
@@ -280,7 +323,7 @@ export function questionLayout(
     layout.push(...choiceCaptions(figures, lines, markers, assigned, lettersLead));
   layout.push(...keyLegends(lines, assigned, layout, markerLines));
   let previousStem = null;
-  const rowPieces = [];
+  const rowPieces = [], pieceBars = new Map();
   const contentBottom = Math.max(
     -Infinity,
     ...figures.map((figure) => figure.box[3]),
@@ -299,8 +342,8 @@ export function questionLayout(
   // 4π(ΔR/R)³. A radical sign over a fraction (radicals.js) opens like one.
   const fenceBars = new Map(), fences = [];
   const pieceLine = (line) => /^(?:[\u239b-\u23ad\uf8eb-\uf8ed\uf8f6-\uf8f8]+|√)$/u.test(normalize(line).replace(/\s+/g, ""));
-  for (const [number, line] of Object.entries(lines).filter(([, line]) => pieceLine(line)).sort(([, a], [, b]) => inked(a)[1] - inked(b)[1])) {
-    const box = inked(line), fence = fences.find((other) => Math.abs(other.box[0] - box[0]) <= 1 && box[1] - other.box[3] <= 2);
+  for (const [number, line] of Object.entries(lines).filter(([, line]) => pieceLine(line)).sort(([, a], [, b]) => ink(a)[1] - ink(b)[1])) {
+    const box = ink(line), fence = fences.find((other) => Math.abs(other.box[0] - box[0]) <= 1 && box[1] - other.box[3] <= 2);
     if (fence) {
       fence.numbers.push(number);
       fence.box = union([fence.box, box]);
@@ -317,7 +360,7 @@ export function questionLayout(
     for (const number of fence.numbers) fenceBars.set(number, bar);
     const y = (bar.bbox[1] + bar.bbox[3]) / 2, closing = fence.box[0] >= bar.bbox[2] - 1;
     for (const [number, line] of Object.entries(lines)) {
-      const box = inked(line);
+      const box = ink(line);
       if (fenceBars.has(number) || markerLines.has(number)) continue;
       const script = line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85) &&
         box[0] >= fence.box[2] - 1 && box[0] - fence.box[2] <= 3 &&
@@ -331,7 +374,7 @@ export function questionLayout(
     let box = line.content_box ?? line.bbox,
       key = markerLines.get(number) ?? null;
     // A fraction's part is placed by its ink.
-    if (fractionBar(inked(line))) box = inked(line);
+    if (fractionBar(ink(line))) box = ink(line);
     const text = normalize(line),
       height = box[3] - box[1];
     // A line in the question-number margin below every figure and choice
@@ -351,7 +394,7 @@ export function questionLayout(
       continue;
     }
     if (key === null && regular) {
-      const bar = fractionBar(box) ?? fenceBars.get(number);
+      const bar = fractionBar(box) ?? fenceBars.get(number) ?? scriptBars.get(number);
       if (bar) key = fractionChoice(bar);
       // Small raised print (a nuclide's prescript or charge) rises above its
       // row, so its centre can fall in the row above: it belongs to the row
@@ -383,16 +426,39 @@ export function questionLayout(
     const size = Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size));
     const partScript = fractionBars.length > 0 && Object.values(lines).some((other) => {
       if (other === line) return false;
-      const part = inked(other), otherSize = Math.max(0, ...other.spans.map((span) => span.size));
+      const part = ink(other), otherSize = Math.max(0, ...other.spans.map((span) => span.size));
       return size < otherSize * 0.85 && fractionBar(part) &&
         box[0] >= part[0] && box[0] - part[2] <= height * 0.5 &&
         Math.min(box[3], part[3]) - Math.max(box[1], part[1]) > 0;
     });
-    const inFraction = Boolean(fractionBar(box)) || partScript || fenceBars.has(number) || fractionBars.some((bar) => {
+    const inFraction = Boolean(fractionBar(box)) || partScript || scriptBars.has(number) || fenceBars.has(number) || fractionBars.some((bar) => {
       const y = (bar.bbox[1] + bar.bbox[3]) / 2;
       return box[1] < y && y < box[3] && !figures.some((figure) => within(figure.box, box, 0)) &&
         (Math.abs(box[2] - bar.bbox[0]) <= height * 1.5 || Math.abs(box[0] - bar.bbox[2]) <= height * 1.5);
     });
+    // A fraction part and a line of another row never join as row pieces
+    // ("5.0² ×" over a bar beside "h =" on the bar's row).
+    const lineBar = fractionBar(ink(line)) ?? null;
+    const edge = (piece, side) =>
+      piece.lines.map((id) => lines[id]).reduce((a, b) =>
+        side === "right" ? (b.bbox[2] > a.bbox[2] ? b : a) : (b.bbox[0] < a.bbox[0] ? b : a));
+    const rowMate = (piece) =>
+      piece.choice === key && piece.lines.length && (pieceBars.get(piece) ?? null) === lineBar &&
+      Math.min(box[3], piece.box[3]) - Math.max(box[1], piece.box[1]) > height * 0.5;
+    // A piece touching the end of a line that ends in a superscript on its
+    // row continues it, even beside a figure ("… for 1.0 × 10⁻³" | "s.").
+    const continued = markerLines.has(number) || diagramPieces.has(number)
+      ? null
+      : rowPieces.find((piece) => {
+          if (!rowMate(piece) || box[0] < piece.box[2] - height * 0.3 || box[0] - piece.box[2] > height * 0.3) return false;
+          const a = scripts(edge(piece, "right")), b = scripts(line);
+          return a.endsRaised && !a.lowered && !b.lowered;
+        });
+    if (continued) {
+      continued.box = union([continued.box, box]);
+      continued.lines.push(number);
+      continue;
+    }
     const candidates = figures.filter(
       (figure) =>
         !inFraction &&
@@ -517,16 +583,11 @@ export function questionLayout(
       gap <= height * 0.3
         ? joins(left, right)
         : gap <= height * 0.8 && (/[→⇌⇋←]$/.test(normalize(left)) || /^[→⇌⇋←]/.test(normalize(right)));
-    const edge = (piece, side) =>
-      piece.lines.map((id) => lines[id]).reduce((a, b) =>
-        side === "right" ? (b.bbox[2] > a.bbox[2] ? b : a) : (b.bbox[0] < a.bbox[0] ? b : a));
     const before =
       owner === null && !markerLines.has(number)
         ? rowPieces.find(
             (piece) =>
-              piece.choice === key &&
-              piece.lines.length &&
-              Math.min(box[3], piece.box[3]) - Math.max(box[1], piece.box[1]) > height * 0.5 &&
+              rowMate(piece) &&
               ((box[0] >= piece.box[2] - height * 0.3 && meets(box[0] - piece.box[2], edge(piece, "right"), line)) ||
                 (piece.box[0] >= box[2] - height * 0.3 && meets(piece.box[0] - box[2], line, edge(piece, "left")))),
           )
@@ -540,7 +601,10 @@ export function questionLayout(
     // Only a leader that still decides the owner gives the label an anchor.
     if (anchor && anchor[0] === owner) block.leader_anchor = anchor[1];
     layout.push(block);
-    if (owner === null && !markerLines.has(number)) rowPieces.push(block);
+    if (owner === null && !markerLines.has(number)) {
+      rowPieces.push(block);
+      pieceBars.set(block, lineBar);
+    }
     if (key === null && owner === null) previousStem = block;
   }
   for (const [charge, host] of charges) {

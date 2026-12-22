@@ -98,7 +98,14 @@ export const components = Object.freeze({
   // a bracket drawn in pieces beside a bar, the script on its closing piece
   // and a factor at its opening piece take the fraction's choice; so does a
   // radical sign over a fraction.
-  mcq_layout: { version: 31, dependencies: ["page_text", "classification"] },
+  // mcq_layout 32: a line's inked extent is that of its inked glyphs (a
+  // numerator "1 " whose blank sits on the row baseline), unless a filled
+  // shape lies over it (an operator drawn, not typed); a fraction part never
+  // joins a row piece of another row ("5.0² ×" over a bar beside "h =");
+  // scripts set as lines of their own against a part (the ⁻⁶ of 10⁻⁶) take
+  // the fraction's choice; a piece continuing a line that ends in a
+  // superscript joins it before any figure-label test ("… 10⁻³" | "s.").
+  mcq_layout: { version: 32, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -185,7 +192,18 @@ export const components = Object.freeze({
   // MCQ: a choice of nuclides, "+" and one arrow is one \ce equation; a
   // smaller number before a unit is not its value (3 over 2 before kT); a
   // formula inside a quantity's unit is the unit (3.0 GeV).
-  mcq_notation: { version: 26, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 27 (mcq-math.js, math-glyphs.js): stacked-fraction parts
+  // may hold decimals (9.8, 3.3 × 10⁻⁶) but never two numbers with nothing
+  // read between them; pieces of a part on one baseline are words apart
+  // across a gap and one run without (\text{total}\ \text{energy}, ^{-6});
+  // a wide bar's narrower part need only be centred; symbols beside a
+  // fraction keep their scripts (V₁ =, = N_p × N_s) and symbols set as
+  // pieces of their own join the row (g = 4π²l/t²); a raw glyph past its
+  // line's right edge is the next line's; upright words never make a
+  // fractionChoices product (½ × force × extension); a fraction coefficient
+  // fused into a choice line with the variable after it is one formula (¼I₀);
+  // a raised degree is ^{\circ}.
+  mcq_notation: { version: 27, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 20, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

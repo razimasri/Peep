@@ -88,9 +88,15 @@ function* fractionChoices(layout, sources, rules) {
             : g.c,
       )
       .join("");
+    // Upright words ("½ × force × extension") are prose around a fraction
+    // (stackedFractions), not a product of variables.
+    const ordered = anchors.filter((g) => g !== bottom).sort((a, b) => a.origin[0] - b.origin[0]),
+      word = ordered.some((g, i) => /[A-Za-z]/.test(g.c) && /[A-Za-z]/.test(ordered[i + 1]?.c ?? "") &&
+        !(slanted(g) && slanted(ordered[i + 1])));
     if (
       !/^[a-zA-Z\d⁄×()+\-²³]+$/.test(expression) ||
-      !/[A-Za-z]/.test(expression)
+      !/[A-Za-z]/.test(expression) ||
+      word
     )
       continue;
     const text = expression.replaceAll("×", " × "),
@@ -246,8 +252,29 @@ const rejoin = (spans) => spans.reduce((out, span) => {
   else out.push(span);
   return out;
 }, []);
+// Pieces of a part printed as separate lines on one baseline, at one size:
+// upright letters (or digits) with a gap of at least 0.15 em between them,
+// neither bringing its own space, are words (numbers) apart ("total" |
+// "energy " | "input"); pieces in one style with no such gap are one run (the "–" and
+// "6" of a raised ⁻⁶).
+const spaced = (spans) => spans.reduce((out, span) => {
+  const previous = out.at(-1);
+  if (!previous || previous.line === span.line) return [...out, span];
+  const size = Math.min(previous.size, span.size),
+    before = previous.decoded_text ?? previous.text, after = span.decoded_text ?? span.text,
+    level = Math.max(previous.size, span.size) * 0.85 <= size && Math.abs(previous.origin[1] - span.origin[1]) <= size * 0.3,
+    gap = span.bbox[0] - previous.bbox[2];
+  if (level && gap < size * 0.15 && previous.font === span.font && previous.size === span.size && previous.flags === span.flags &&
+      Boolean(previous.radical) === Boolean(span.radical) && before.trim() && after.trim())
+    out[out.length - 1] = { ...previous, text: before + after, decoded_text: undefined, bbox: union([previous.bbox, span.bbox]) };
+  else if (level && gap >= size * 0.15 && ((/\p{L}$/u.test(before) && /^\p{L}/u.test(after) && ![previous, span].some((piece) => slanted(piece) || piece.flags & 2)) ||
+      (/\d$/.test(before) && /^\d/.test(after))))
+    out.splice(-1, 1, { ...previous, text: before + " ", decoded_text: undefined }, span);
+  else out.push(span);
+  return out;
+}, []);
 function partReading(blocks, lines, raw) {
-  const spans = rejoin(blocks.flatMap((block) => block.lines.flatMap((id) => piecesOf(lines, raw, id))).sort((a, b) => a.bbox[0] - b.bbox[0])),
+  const spans = spaced(rejoin(blocks.flatMap((block) => block.lines.flatMap((id) => piecesOf(lines, raw, id).map((span) => ({ ...span, line: id })))).sort((a, b) => a.bbox[0] - b.bbox[0]))),
     text = spans.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim(),
     marked = roots(spans),
     plain = marked.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim(),
@@ -292,15 +319,21 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
       lower = grow(layout.filter((block) => free(block) && near(block, "down") && !upper.includes(block)));
     if (upper.some((block) => lower.includes(block))) continue;
     if (!upper.length || !lower.length) continue;
-    const centred = (found) => {
-      const box = union(found.map((block) => block.box));
-      return Math.abs(middle(box) - middle(rule)) <= width(rule) * 0.1 && width(box) >= width(rule) * 0.6;
-    };
-    if (width(rule) > 80 && !(centred(upper) && centred(lower))) continue;
+    // The wider part spans most of a wide bar; the other may be narrower,
+    // centred under it ("useful energy output + wasted energy output" over
+    // "total energy input").
+    const centred = (found) => Math.abs(middle(union(found.map((block) => block.box))) - middle(rule)) <= width(rule) * 0.1,
+      spanned = Math.max(...[upper, lower].map((found) => width(union(found.map((block) => block.box)))));
+    if (width(rule) > 80 && !(centred(upper) && centred(lower) && spanned >= width(rule) * 0.6)) continue;
     const choice = upper[0].choice ?? null;
     if ([...upper, ...lower].some((block) => (block.choice ?? null) !== choice)) continue;
     const top = part(upper), bottom = part(lower);
-    if (!top.text || !bottom.text || !/^[\p{L}\d()+\-−–×√∆ ]+$/u.test(top.text + bottom.text)) continue;
+    // A decimal point between digits belongs to its number (9.8, 3.3 × 10⁻⁶).
+    // Numbers apart with nothing read between them ("6400  1000", an operator
+    // drawn as a shape) are not one part; digit groups ("10 044") are.
+    if (!top.text || !bottom.text || !/^[\p{L}\d()+\-−–×√∆ ]+$/u.test((top.text + bottom.text).replace(/(?<=\d)\.(?=\d)/g, "")) ||
+        [top.text, bottom.text].some((value) => /\d\s+\d/.test(value.replace(/(?<![\d.])\d{1,3}(?: \d{3})+(?!\d)/g, "N"))))
+      continue;
     // A bracket drawn in pieces around the fraction (⎛ ⎜ ⎝ … ⎞ ⎟ ⎠) wraps it,
     // with the script on its closing piece: \left(\frac{\Delta R}{R}\right)^{3}.
     const core = union([...upper, ...lower].map((block) => block.box).concat([rule])),
@@ -348,22 +381,41 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
         free(block) && !parts.includes(block) && (block.choice ?? null) === choice &&
         !choiceLetter(block, lines) &&
         block.box[1] < rule[1] && rule[1] < block.box[3],
-      left = layout.find((block) => row(block) && inkRight(block) <= box[0] + 1 && box[0] - inkRight(block) <= height(block.box) * 1.5),
+      words = (block) => glyphsOf(block).filter((g) => !own.has(key(g))).map((g) => g.c).join("").trim(),
+      // Single letters, numbers and operators either side ("R =") make the
+      // whole row one equation: R = \frac{I}{V}. A letter's scripts (the p
+      // of Np, the 1 of V₁) are read with it, as in the parts.
+      scripted = (block) => glyphsOf(block).some((g) => g.c.trim() && g.size < size * 0.85) &&
+        !glyphsOf(block).some((g) => own.has(key(g))),
+      symbol = (block) => glyphsOf(block).filter((g) => !own.has(key(g)) && !(scripted(block) && g.size < size * 0.85)).map((g) => g.c).join("").trim(),
+      symbolTest = (block) => !block || /^(?:[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(symbol(block)),
+      // The nearest piece on the left; symbols and operators set as pieces
+      // of their own ("g" | "=" before 4π²l over t²) join it while all are symbolic.
+      // Bracket pieces (fences, read elsewhere) are passed over.
+      nearest = (edge) => layout.filter((block) => row(block) && inkRight(block) <= edge + 1 && edge - inkRight(block) <= height(block.box) * 1.5 &&
+          !/^[\u239b-\u23ad\uf0e5-\uf0fe\uf8e5-\uf8fe\s]*$/u.test(words(block)))
+        .reduce((a, b) => (!a || inkRight(b) > inkRight(a) ? b : a), null),
+      chain = [];
+    for (let next = nearest(box[0]); next && !chain.includes(next); next = nearest(next.box[0])) {
+      if (chain.length && !(symbolTest(next) && chain.every(symbolTest))) break;
+      chain.unshift(next);
+    }
+    const left = chain.length > 1
+        ? { kind: "text", box: union(chain.map((block) => block.box)), lines: chain.flatMap((block) => block.lines), choice, owner: null }
+        : chain[0],
       right = layout.find((block) => row(block) && block.box[0] >= box[2] - 1 && block.box[0] - box[2] <= height(block.box) * 1.5);
-    const words = (block) => glyphsOf(block).filter((g) => !own.has(key(g))).map((g) => g.c).join("").trim();
     const wrap = open && close,
       bracketed = wrap
         ? open[0] + top.text + "/" + bottom.text + close[0] + (script ? superscript(plain(script)) : "")
         : top.text + "/" + bottom.text,
       fraction = sign ? "√(" + bracketed + ")" : bracketed,
-      before = left ? words(left) + " " : "",
+      before = left ? chain.map(words).join(" ") + " " : "",
       after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + words(right) : "",
       text = before + fraction + after,
       start = Array.from(before).length,
-      members = [left, ...parts, right].filter(Boolean),
-      // Single letters, numbers and operators either side ("R =") make the
-      // whole row one equation: R = \frac{I}{V}.
-      symbolic = [left, right].every((block) => !block || /^(?:[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(words(block))),
+      members = [...chain, ...parts, right].filter(Boolean),
+      symbolic = [left, right].every(symbolTest),
+      side = (block, value) => (block && scripted(block) ? value.replace(/\S.*\S|\S/u, () => part([block]).latex.replace(/ {2,}/g, " ")) : operatorLatex(value)),
       glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
       body = wrap
         ? "\\left" + open[1] + "\\frac{" + top.latex + "}{" + bottom.latex + "}\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
@@ -423,7 +475,7 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
         formulas: [{
           start: symbolic ? 0 : start,
           end: symbolic ? Array.from(text).length : start + Array.from(fraction).length,
-          latex: symbolic ? operatorLatex(before) + latex + operatorLatex(after) : latex,
+          latex: symbolic ? side(left, before) + latex + side(right, after) : latex,
           box: mathBounds(glyphs, [rule]),
           font_family: glyphs[0].font.split(",")[0].replace(/MT$/, ""),
           font_size: Math.max(...glyphs.map((g) => g.size)),
@@ -435,7 +487,7 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
 }
 // Halves owned by different figures are not one fraction.
 const owned = (a, b) => a.owner && b.owner && a.owner !== b.owner;
-function* inlineFractions(layout, sources, rules) {
+function* inlineFractions(layout, sources, rules, lines, raw) {
   const used = new Set();
   for (const rule of rules) {
     if (width(rule) < 2 || width(rule) > 30 || height(rule) >= 0.8) continue;
@@ -546,6 +598,16 @@ function* inlineFractions(layout, sources, rules) {
       owner: top.owner === bottom.owner ? host.owner : null,
     };
     const start = Array.from(lead_text + prefix).length;
+    // A fraction coefficient and the variable after it, alone in their
+    // choice, are one formula: ¼I₀ (an italic letter, or Greek in a symbol
+    // font, with smaller scripts only).
+    const after = base.slice(at + 1).filter((g) => g.c.trim()),
+      variable = !lead_text && !prefix && !remainder.length && host.choice && after.length > 0 &&
+        /\p{L}/u.test(after[0].c) && (slanted(after[0]) || (/[\u0370-\u03ff]/u.test(after[0].c) && /symbol/i.test(after[0].font))) &&
+        after.slice(1).every((g) => g.size < after[0].size * 0.85),
+      reading = variable && scriptLineLatex({ spans: piecesOf(lines, raw, host.lines[0]).filter((span) => span.origin[0] > digit.origin[0] + 0.1) }, { numbers: true }),
+      whole = reading ? [...after, a, b] : [a, b];
+    if (reading) block.kind = "equation";
     used.add(top);
     used.add(bottom);
     if (above) used.add(above);
@@ -557,9 +619,9 @@ function* inlineFractions(layout, sources, rules) {
         formulas: [
           {
             start,
-            end: start + 3,
-            latex: "\\frac{" + a.c + "}{" + b.c + "}",
-            box: mathBounds([a, b], [rule]),
+            end: reading ? Array.from(text).length : start + 3,
+            latex: "\\frac{" + a.c + "}{" + b.c + "}" + (reading ? " " + reading : ""),
+            box: mathBounds(whole, [rule]),
             font_family: a.font.split(",")[0].replace(/MT$/, ""),
             font_size: Math.max(a.size, b.size),
             bounds_evidence: boundsEvidence([a, b]),
@@ -1383,6 +1445,11 @@ export function mcqExpressions(layout, lines, raw, paths) {
         ]
       : [Math.round(centre(block.box)[1] / 3), block.box[0], 0, 0, 0];
   };
+  // A raised degree sign is \circ (60°, °C after a solidus), never a bare
+  // ° in a superscript.
+  for (const value of rendered.values())
+    for (const formula of value.formulas ?? [])
+      formula.latex = formula.latex.replace(/\^\{°\}(?:([CF])(?![A-Za-z]))?/g, (_, unit) => "^{\\circ}" + (unit ? "\\mathrm{" + unit + "}" : ""));
   layout.sort((a, b) => {
     const left = readingPosition(a),
       right = readingPosition(b);

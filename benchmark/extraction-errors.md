@@ -3224,3 +3224,94 @@ Only explicit human review approves a snapshot.
   equation becomes `60^{°}` (should be `^{\circ}`). Greek inside a written
   formula span stays raw (`$θ= 1$`, 9231 s16). Not verified: the PDF.js
   provider; MathematicalPi, Helvetica-Fraction and CASymbol radical extenders.
+
+### MCQ stacked fractions with decimals, signs, words and scripts; standard form split after a superscript
+
+- **Status:** fixed, awaiting review (branch `night-mcq`)
+- **Category and first failing stage:** MCQ layout (inked extents, row joins,
+  script placement, label ownership); MCQ notation (`stackedFractions`,
+  `inlineFractions`, `fractionChoices`, `blockGlyphs`)
+- **Source:** night run diagnosis (findings camphys classes 2, 7, 8, 9):
+  Cambridge 0625 s25 Paper 22 Q7 and Q8, PDF page 4; 9702 s25 Paper 12 Q4 B
+  (PDF page 3), Q17 A (PDF page 8), Q20 (PDF page 9), Q24 (PDF page 11),
+  Q29 C (PDF page 13); 9702 s23 Paper 12 Q18 B and Q24 B/C; 0625 w23 Paper 12
+  Q33 D.
+- **Symptoms and causes:**
+  - Choices of 0625 s25 P22 Q8 (h = 9.8 / (2 × 5.0²) and three more) were 5–8
+    blocks each: the part test refused the decimal point, and the row join
+    glued a numerator ("5.0² ×") to "h =" on the bar's row because "h ="
+    ends in "=".
+  - 9702 s25 P12 Q4 B (−½) and Q17 A (½ × …): the numerator "1 " carries a
+    blank on the row baseline, so its span box reached below the bar and it
+    was no fraction part. In Q17 the raw glyphs of "1 " also listed the "×"
+    that opens the next line, so the × was emitted twice
+    (`× perpendicular … × …` and `\frac{1}{2} ×`).
+  - 9702 s25 P12 Q29 C (3.3 × 10⁻⁶ / G): "–" and "6" are lines of their own;
+    as small raised print they went to the stem, leaving the fraction refused.
+  - 9702 s25 P12 Q20 B: a wide bar with a narrower centred denominator was
+    refused; A, C, D lost the first word space (`\text{total}\text{energy}`).
+  - Stem standard form: "… is 3.0 × 10⁸" | "m s⁻¹." (9702 s25 P12 Q24) and
+    "… for 1.0 × 10⁻³" | "s." (0625 s25 P22 Q7): the unit piece sat within
+    32 pt of a figure and became its label before the superscript row join
+    was tried, then was detached out of order.
+  - Letters beside a fraction lost their scripts (`V1 =`, `= Np × Ns`,
+    `Mr =`): the row's sides were read as plain glyph text.
+  - "½ × force × extension" became one maths product (`force` in italic):
+    the old `fractionChoices` rule took any letters.
+  - "¼I₀" (a 7 pt fraction fused into the I₀ line) left I0 as text.
+- **Rules:**
+  - `mcq-layout.js`: a line's inked extent is the union of its inked glyphs
+    (raw glyphs past the line's right edge excluded), unless a filled shape
+    lies over the line (an operator drawn, not typed; IB Chemistry M25 1A TZ1
+    Q31 A), which keeps the span box. A fraction part and a line of another
+    row never join as row pieces. A smaller line starting within half its
+    height of a part's right edge (or of a script so placed), on the part's
+    row, takes the fraction's choice. A piece touching the end of a row piece
+    that ends in a superscript joins it before the figure-label test.
+  - `math-glyphs.js` `blockGlyphs`: a raw glyph starting at or past its line's
+    right edge and reaching beyond it is the next line's.
+  - `mcq-math.js` `stackedFractions`: a decimal point between digits is part
+    of a number; two numbers with only a space between them (other than digit
+    groups such as "10 044") refuse the fraction, so a drawn operator that
+    page text lacks never joins 6400 and 1000. Separate pieces of a part on one
+    baseline and size are words apart across a gap of 0.15 em or more and one
+    run (same font, size, flags) without it, so ⁻ and ⁶ read `^{-6}`. A wide
+    bar needs both parts centred and the wider one spanning 60 % of it. Sides
+    with scripts are read like parts (`V_{1} =`, `M_{\text{r}} =`,
+    `= N_{\text{p}} \times N_{\text{s}}`); the nearest left piece is taken,
+    and symbol pieces of their own ("g" | "=") join it while all are symbolic;
+    bracket pieces are passed over.
+  - `fractionChoices`: two adjacent letters not both italic are a word; the
+    choice is left to `stackedFractions`, which keeps the words as prose
+    around the fraction (`$\frac{1}{2}$ × force × extension`), as in 9702 s25
+    P12 Q17 A.
+  - `inlineFractions`: in a choice, a fused fraction with nothing before it
+    and only an italic (or symbol-font Greek) letter with smaller scripts
+    after it is one formula (`\frac{1}{4} I_{0}`).
+  - A raised degree in an MCQ formula is `^{\circ}` (`60^{\circ}`,
+    `T\ /^{\circ}\mathrm{C}`), not `^{°}`; seen once MT Extra ° decodes
+    (branch `night-glyphs`, IB Physics HL P1 TZ2 May 2012 Q20 and IB
+    Chemistry HL P1 May 2024).
+- **Checked:** whole night corpus (77 papers) before/after against main
+  0515ae4; 12 papers changed, every changed line compared with a render:
+  0625 s25 P22 Q7, Q8, Q29; 0625 w23 P12 Q27 A, Q33 D; 9701 s13 P11 Q10
+  (`M_{\text{r}} =`); 9701 s25 P12 Q11 C/D (`\frac{23.9(R-S)}{18(S-Q)}`);
+  9702 s23 P12 Q18 B, Q24 B/C; 9702 s25 P12 Q4 B, Q17 A, Q20, Q24, Q29 C;
+  IB Chemistry HL P1 Nov 2024 Q4 A (`\frac{2\times 8.31\times 25}{3.0}`);
+  IB Physics HL P1 TZ2 May 2012 Q14 (`\frac{1}{2} E`), Q39 C/D (word
+  ratios); IB Physics HL P1 Nov 2012 Q2 (g = 4π²l/t², the 4 was lost), Q9,
+  Q21 D; IB Chemistry HL P1 May 2024 Q22 (ln A − Eₐ/RT in order, no false
+  A·Eₐ/RT); IB Chemistry HL P1 TZ2 May 2011 Q40 (numerator no longer glued
+  before "Density (g cm⁻³) ="); IB Chemistry 1A TZ1 May 2025 Q31 ("1000" now
+  in D). All 628 vision-confirmed golden lines unchanged. Several boards
+  (Cambridge, IB), several syllabuses.
+- **Remaining:** two fractions on one row stay two formulas
+  (0625 w23 P12 Q33 B/C, `\frac{V_p}{V_s} =` | `\frac{N_p}{N_s}`); "3 × 10⁵ G"
+  choices stay text (9702 s25 P12 Q29 A/B); "g =" before a fraction followed
+  by prose stays plain text (IB Physics HL P1 Nov 2012 Q2); italic products
+  read upright inside parts (`\text{mpV}`, 9701 s13 P11 Q10; 9702 s15 P12
+  Q30) are not addressed; IGCSE choice-table headers "quantity over a rule
+  over unit" (0625 s25 P22 Q7, Q17) and the exponent of a bracketed fraction
+  without readable brackets (IB Physics May 2012 Q39 B/D) stay open; IB
+  Chemistry 1A TZ1 May 2025 Q31 A/D keep their pieces until drawn operators
+  are read (branch `night-glyphs`). Not verified: the PDF.js provider.
