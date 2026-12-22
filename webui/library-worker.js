@@ -6,7 +6,7 @@ import { readListing, saveListing, trackListing } from "./library-listing.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
-import { cambridgeMaterialTypes } from "./whiskers/identification.js";
+import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
 import { projectSyllabus } from "./syllabus-projection.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
@@ -289,7 +289,11 @@ const operations = {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
     let summary = null, documentId, foreignKeyMs;
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
-    const material = kind === "pre_release_material" || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
+    // A recording is material only once a person confirmed its filename's claim.
+    const recording = kind === "resource" && cambridgeRecordingTypes.includes(metadata?.type) && Boolean(metadata?.confirmation?.at);
+    const material = kind === "pre_release_material" || recording || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
+    const mediaType = recording ? "audio/mpeg" : "application/pdf";
+    if ((source.mediaType ?? "application/pdf") !== mediaType) throw new Error("Unexpected media type for this source.");
     if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals, inserts and source material can be kept as sources here.");
     if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && identity.length === 6)))
       throw new Error("Source material needs the identity of its paper.");
@@ -320,7 +324,7 @@ const operations = {
           if (JSON.stringify(codes) !== JSON.stringify([...metadata.syllabus].sort()))
             throw new Error("The paper in the library is not entered under the syllabi this cover prints.");
         }
-        db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, 'application/pdf', ?)", [sha256, path, size]);
+        db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, ?, ?)", [sha256, path, mediaType, size]);
         const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
           [fileId, kind, filename, JSON.stringify(metadata ?? {})]);

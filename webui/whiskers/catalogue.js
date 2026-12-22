@@ -21,7 +21,7 @@ const QUALIFICATION_FOLDERS = { IGCSE: "IGCSE", AS_A_LEVEL: "A-Level", O_LEVEL: 
 export function isSourcePath(path, metadata) {
   return Object.keys(QUALIFICATION_FOLDERS).some((name) => path === sourcePath(metadata, name));
 }
-export function sourcePath(metadata, qualification) {
+export function sourcePath(metadata, qualification, extension = ".pdf") {
   // IB sessions are "may" and "nov"; Cambridge's are single letters.
   if (["may", "nov"].includes(metadata.session)) return ibSourcePath(metadata);
   const codes = [...new Set(metadata.syllabus)].sort();
@@ -35,7 +35,7 @@ export function sourcePath(metadata, qualification) {
     "_" +
     metadata.type +
     (metadata.paper ? "_" + metadata.paper + (metadata.timezone ?? "") : "") +
-    ".pdf";
+    extension;
   const parts = [
     "Cambridge",
     QUALIFICATION_FOLDERS[qualification] ?? "IGCSE",
@@ -155,7 +155,7 @@ function identifyRecording(result, filename, media, syllabusIndex) {
     recording.paper = [...recording.series, claims.paper, claims.timezone ?? ""];
     const reference = syllabusReference(recording.paper, syllabusIndex);
     if (Object.keys(reference).length) recording.syllabus_reference = reference;
-    recording.capability.reason = "Recording for its paper, named by its filename only; confirming recordings is not available yet.";
+    recording.capability.reason = "Recording for its paper, named by its filename only; it is kept once you confirm it.";
   }
   return recording;
 }

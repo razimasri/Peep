@@ -493,13 +493,19 @@ The set is `0510_m24_qp_22.pdf` (verified question paper),
   verified paper's key. Its duration is 3,230,929 ms, mono, 44.1 kHz.
 
 **Remaining steps:**
-1. **Confirm recordings.** A review action keeps a recording whose
-   filename-claimed paper key has no rival. The paper does not need to be in
-   the library. A rival is another recording or role for the same key with
-   different bytes. The action stores the person and time in `metadata_json`,
-   then publishes through the material path. That path needs the media type
-   and the `.mp3` extension in `sourcePath`. Unmatched and rival recordings
-   stay held.
+1. **Confirm recordings (done).** The import review has a "Recordings to
+   confirm" group showing each recording's claimed paper and duration, with
+   **Confirm** and **Confirm all**.
+   - The confirmation is saved with the file's intake check, and the
+     recording is then kept through the material path. It is stored as
+     `audio/mpeg` at `…/0510_m24_sf_22.mp3`, linked to that exact paper key,
+     with `metadata_json.media` (probe facts and revision) and
+     `metadata_json.confirmation` (`evidence: "filename"`,
+     `by: "library user"`, `at`).
+   - Two recordings in the import folder claiming one paper key with
+     different bytes are rivals. Neither is offered; both need attention.
+   - A second recording for a paper already in the library is refused at the
+     repository path.
 2. **Play.** In Web, play through a File-backed object URL. In Hosted, add
    `GET /api/media` with `Range` support (agree with the L3 owner). Show an
    `<audio>` player in the materials panel for the exact paper key, and offer

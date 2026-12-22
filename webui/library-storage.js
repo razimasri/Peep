@@ -4,7 +4,7 @@ import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
 import { levelsOnly } from "./whiskers/scheme-links.js";
-import { cambridgeMaterialTypes } from "./whiskers/identification.js";
+import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 
 // The browser stages writes to a teacher-selected file; close is the commit
 // point. SQLite's own recovery files mean another application is using it.
@@ -430,14 +430,21 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
 export async function publishMaterialIntake(bank, file, intakePath, identified, slot) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
   const m = identified.metadata, insert = identified.kind === "resource" && cambridgeMaterialTypes.includes(m?.type);
-  if ((identified.kind !== "pre_release_material" && !insert) || identified.validation?.state !== "verified" || !identified.paper)
-    throw new Error("Only verified source material can be kept here.");
+  // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
+  const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
+    identified.evidence === "filename" && Boolean(identified.confirmation?.at);
+  if ((identified.kind !== "pre_release_material" && !insert && !recording) || (!recording && identified.validation?.state !== "verified") || !identified.paper)
+    throw new Error("Only verified source material or a confirmed recording can be kept here.");
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
   const [board, code, year, series, component, variant] = identified.paper;
-  const source = { sha256: identified.sha256, size: file.size, path: repositoryPath(m, identified.syllabus_reference?.qualification),
-    kind: identified.kind, filename: file.name, metadata: m, identification: identified, sourcePath: intakePath, paper: identified.paper,
-    identities: insert
-      // An insert or transcript serves exactly the paper its cover prints, under each printed syllabus.
+  const source = { sha256: identified.sha256, size: file.size,
+    path: repositoryPath(m, identified.syllabus_reference?.qualification, recording ? ".mp3" : undefined),
+    kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: identified.paper, identification: identified,
+    metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : m,
+    ...(recording && { mediaType: "audio/mpeg" }),
+    identities: insert || recording
+      // An insert or transcript serves exactly the paper its cover prints, under each
+      // printed syllabus; a recording, the paper its confirmed filename names.
       ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? ""])
       // One IB material serves every time zone, and a case study both sessions of its year.
       : (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };

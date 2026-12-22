@@ -69,9 +69,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const c = item.classification;
     const material = (c?.board === "IB" && c.kind === "pre_release_material") ||
       ((c?.board ?? "Cambridge") === "Cambridge" && c?.kind === "resource" && cambridgeMaterialTypes.includes(c.metadata?.type));
-    return c?.identification_engine === "whiskers-js" && material &&
-      c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
+    return c?.identification_engine === "whiskers-js" && ((material && c.validation?.state === "verified") || confirmedRecording(item)) &&
+      c.paper && !item.containers?.length && !item.provenanceOnly;
   }
+  // A recording prints no identity; its strict filename names the paper it
+  // claims (whiskers/catalogue.js). It is kept only once a person confirms that
+  // claim for this file, and never while another recording claims the paper.
+  function recordingClaim(item) {
+    const c = item.classification;
+    return c?.identification_engine === "whiskers-js" && c.kind === "resource" && c.media_type === "audio/mpeg" &&
+      c.evidence === "filename" && c.paper && !item.containers?.length && !item.provenanceOnly;
+  }
+  const confirmedRecording = (item) => recordingClaim(item) && !item.rival &&
+    (item.confirmed ?? item.record?.confirmed)?.paper === paperKey(item.classification.paper);
   const dialog = $("import-dialog");
   const problems = new Map();
   let entries = [];
@@ -276,6 +286,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   function category(item) {
     if (item.include) return "ready";
+    if (item.awaiting) return "confirm";
     if (!item.classification || item.record?.failure || item.conflict || item.excluded || item.classification.readable === false) return "attention";
     if (item.duplicate) return "duplicate";
     if (item.unsupported) return "unsupported";
@@ -333,6 +344,29 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     await scanImport(true);
   }
 
+  // "0510 · m24 · paper 22 · 53:51": what the filename claims, for a person to confirm.
+  function recordingSummary(c) {
+    const [, code, year, series, component, variant] = c.paper;
+    const ms = c.media?.duration_ms;
+    const length = ms == null ? "length unknown" : `${Math.floor(ms / 60000)}:${String(Math.round(ms / 1000) % 60).padStart(2, "0")}`;
+    return `Filename claims ${code} · ${series}${String(year).slice(-2)} · paper ${component}${variant} · ${length}. Confirm only if this recording belongs to that paper.`;
+  }
+
+  // Remember the confirmation with this file's check, then import it.
+  async function confirmRecordings(items) {
+    const at = new Date().toISOString();
+    for (const item of items) {
+      if (!recordingClaim(item) || item.rival) continue;
+      const confirmed = { paper: paperKey(item.classification.paper), at };
+      item.confirmed = confirmed;
+      for (const record of [inventory?.rows.get(item.path), item.record]) if (record) record.confirmed = confirmed;
+    }
+    await checkpoint(items);
+    fingerprint = undefined;
+    importRequested = true;
+    await scanImport(true);
+  }
+
   function nameLink(item) {
     const name = element("strong");
     const label = item.path ?? item.file?.name ?? "Unnamed file";
@@ -370,8 +404,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   const listLimit = 100;
   function renderSummary() {
-    const counts = { ready: 0, attention: 0, duplicate: 0, unsupported: 0 };
-    const lists = { attention: [], duplicate: [] };
+    const counts = { ready: 0, confirm: 0, attention: 0, duplicate: 0, unsupported: 0 };
+    const lists = { confirm: [], attention: [], duplicate: [] };
     const types = new Map();
     // Failures from this batch are listed until the next scan picks them up.
     const reviewed = new Set(review.map(item => item.path));
@@ -394,7 +428,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     summary.replaceChildren();
     for (const [label, value] of [
       ["Imported", Math.max(0, done - failed - skipped)], ["Importing", importing],
-      [paused ? "Ready, paused" : "Ready", counts.ready], ["Needs attention", counts.attention],
+      [paused ? "Ready, paused" : "Ready", counts.ready], ["To confirm", counts.confirm], ["Needs attention", counts.attention],
       ["Already in library", counts.duplicate], ["Not importable yet", counts.unsupported],
     ]) {
       if (!value) continue;
@@ -402,6 +436,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       cell.append(element("dt", label), element("dd", value.toLocaleString()));
       summary.append(cell);
     }
+    const idle = !working && !checking;
+    renderRows("import-confirm", "Recordings to confirm", lists.confirm, counts.confirm, (item) => {
+      const row = element("li", "", "import-row");
+      row.append(nameLink(item), element("p", item.message, "muted"));
+      if (idle) row.append(button("Confirm", () => void confirmRecordings([item])));
+      return row;
+    });
+    const all = $("import-confirm-all");
+    all.hidden = !idle || counts.confirm < 2;
+    all.textContent = `Confirm all ${counts.confirm.toLocaleString()}`;
+    all.onclick = () => void confirmRecordings(review.filter((item) => item.awaiting));
     renderRows("import-attention", "Needs attention", lists.attention, counts.attention, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message ?? "Could not identify this file.", "muted"));
@@ -470,7 +515,26 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         : issue ?? (item.provenanceOnly ? "Record additional source location (same file content)"
           : route ? (kind === "mark_scheme" ? "Extract marking information" : bank.reusable.has(item.sha256) ? "Extract questions from catalogued source" : "Extract questions") : "Keep as source"));
     }
+    // Recordings claiming the same paper with different bytes are rivals: none is offered for confirmation.
+    const claims = new Map();
     for (const item of eligible) {
+      if (!recordingClaim(item) || item.blocked) continue;
+      const key = paperKey(item.classification.paper);
+      claims.set(key, (claims.get(key) ?? new Set()).add(item.sha256));
+    }
+    for (const item of eligible) {
+      item.awaiting = false;
+      item.rival = recordingClaim(item) && !item.blocked && claims.get(paperKey(item.classification.paper)).size > 1;
+      if (recordingClaim(item) && !item.blocked && !confirmedRecording(item)) {
+        item.include = false;
+        if (item.rival) {
+          item.message = "Another recording in the import folder claims the same paper. Keep only the right one in the import folder.";
+        } else {
+          item.awaiting = true;
+          item.message = recordingSummary(item.classification);
+        }
+        continue;
+      }
       if (!item.classification || supportedPaper(item) || ((supportedScheme(item) || supportedMaterial(item)) && !item.blocked)) continue;
       item.blocked = true;
       item.include = false;
@@ -1098,7 +1162,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.began = true;
     job.message = "Keeping source material";
     renderActivity();
-    const saved = await publishMaterialIntake(getBank(), document.file, document.path, document.classification,
+    const confirmed = document.confirmed ?? document.record?.confirmed;
+    const identified = recordingClaim(document) && confirmed
+      ? { ...document.classification, confirmation: { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
+    const saved = await publishMaterialIntake(getBank(), document.file, document.path, identified,
       globalThis.PEEP_WORKER ? job.slot : undefined);
     job.state = saved.warning ? "partial" : "saved";
     job.message = "Source material saved for its paper." + (saved.warning ? " " + saved.warning : "");
