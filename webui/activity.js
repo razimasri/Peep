@@ -263,7 +263,8 @@ export const activity = {
   snapshot() {
     return { sources, finished, totals, paused };
   },
-  remote(state, priority = []) {
+  // waiting: rows the viewer adds to "Needs attention" (Hosted recordings to confirm).
+  remote(state, priority = [], waiting = [], waitingTotal = waiting.length) {
     if (!remoteState) {
       $("activity").classList.add("server-activity");
       $("activity-views").hidden = false;
@@ -276,6 +277,10 @@ export const activity = {
       sources.updates = state.sources.updates;
       finished = state.finished;
       totals = state.totals;
+      if (waiting.length) {
+        sources.imports.attention = [...waiting, ...sources.imports.attention ?? []];
+        sources.imports.attentionTotal = (sources.imports.attentionTotal ?? 0) + waitingTotal;
+      }
     }
     paused = Boolean(state.requestedPause);
     if (state.starting || state.error) {

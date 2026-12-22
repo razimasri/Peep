@@ -161,7 +161,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const reported = remoteState?.hostedPriority;
     const waiting = recordings.slice(0, 20).map((item) => ({ key: "confirm:" + item.path, name: item.path, note: item.message,
       actions: [{ label: "Confirm", run: () => remote("confirm", [{ path: item.path, sha256: item.sha256 }]) },
-        { label: "Review", title: `Review recordings to confirm: ${item.path}`, run: () => { openActivity(false); openImport(); } }] }));
+        { label: "Review", run: () => { openActivity(false); openImport(); } }] }));
     activity.remote(remoteState, reported && priorityRowsFor(reported.chosen, reported.pending, (list) => {
       reported.chosen = list;
       showRemote();

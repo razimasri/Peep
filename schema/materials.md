@@ -573,8 +573,9 @@ the live library was only read.
   Checked on `0510_m24_sf_22.mp3`: saved as `audio/mpeg`, 3,230,929 ms,
   `confirmation.at` from the server.
 - **Open:**
-  - Hosted shows waiting recordings only inside the import dialog. Activity
-    does not mention them.
+  - (Done) Hosted Activity lists waiting recordings under Issues, with
+    **Confirm** and **Review**. Web Activity does not list them yet; Web
+    shows them in the import dialog only.
   - A confirmation was lost once after switching libraries within one page
     session. Not reproduced. One cause was found and fixed: a rescan rebuilt
     the review, so a confirmation survived only in browser storage. It now
