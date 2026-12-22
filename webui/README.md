@@ -579,11 +579,25 @@ is re-extracted.
 
 ## Catalogue coverage
 
-Catalogue defaults to compact matrices grouped by syllabus and document role.
+Catalogue opens on the archive and drills down by breadcrumb: exam series
+(awarding body and qualification from the syllabus reference, shown once the
+library has ten or more syllabuses), then syllabuses, then one syllabus. The
+**View** select offers per level kind, remembered in browser storage
+(`peep-catalogue-view:overview` and `:syllabus`): for the archive and series levels
+**Calendar strips** (a row per entry, a block per year and session: a syllabus
+shows its worst cell, a series the share complete), **Progress** (originals and
+extraction bars with Collected, Extracted and Complete set tiers and the next
+step) and **Table** (status counts; each opens that scope with the status filter);
+for one syllabus **Completion map** (the matrix below) and **Year boxes** (a box
+per year of question papers, marking those without a recorded mark scheme); and
+**Document list** at every level. Percentages are of recorded papers. Search,
+filters and the inspector apply at every level, and counts follow the level shown.
+
+The completion map shows compact matrices grouped by document role.
 Paper components and variants run down; years run across with narrow session
 subcolumns derived from recorded metadata. Symbols and tooltips show processing
 status; the inspector holds the full detail. A search box and the **View** select
-(by syllabus, by year, document list) sit above filter chips like the question list's:
+sit above filter chips like the question list's:
 **+ Filter** adds Syllabus or Type (several options each) or Year or Status (one
 option each), with document counts beside each option. Type covers question
 papers, mark schemes, reports, thresholds, syllabuses and other supported resources.

@@ -93,6 +93,11 @@ const statusOptions = new Map([
   ['missing', 'Missing originals for recorded papers'], ['duplicated', 'Conflicting resources'], ['pending', 'Pending extraction'],
   ['review', 'Review required'], ['provenance', 'Unknown version'], ['unknown', 'Unknown coverage'],
 ]);
+// The views each level offers: the first is the default until one is chosen.
+const VIEWS = {
+  overview: [['strips', 'Calendar strips'], ['progress', 'Progress'], ['table', 'Table'], ['list', 'Document list']],
+  syllabus: [['matrix', 'Completion map'], ['boxes', 'Year boxes'], ['list', 'Document list']],
+};
 const primaryRoles = ['question_paper', 'mark_scheme', 'examiner_report', 'grade_threshold', 'syllabus'];
 
 const $ = id => document.getElementById(id);
@@ -124,49 +129,39 @@ compactStates.find(([state]) => state === 'unknown')[1] = '?';
 // components which may never have existed in that year. Shared documents stay
 // outside this Cartesian presentation at their actual scope.
 function renderMatrix(options) {
-  const body = $('coverage-body');
-  if ($('catalogue-view').value !== 'year') {
-    body.replaceChildren(...matrixSections(options));
-    return;
-  }
-  const years = [...new Set(options.visible.map(({row}) => row.placement[2]))].sort((a, b) => b - a);
-  body.replaceChildren(...years.map(year => {
-    const block = element('section', '', 'coverage-year');
-    const rows = options.rows.filter(r => r.placement[2] === year);
-    const visible = options.visible.filter(({row}) => row.placement[2] === year);
-    block.append(element('h2', year ?? 'Shared editions and undated resources'), ...matrixSections({...options, rows, visible}));
-    return block;
-  }));
+  $('coverage-body').replaceChildren(...matrixSections(options));
+}
+
+// One coverage cell: a button opening the inspector for a role at a scope.
+function cellControl(row, kind, { kinds, inspect, selection }) {
+  const states = row.states.get(kind) ?? ['unknown'];
+  const [state, symbol] = compactStates.find(([s]) => states.includes(s));
+  const node = button('', () => inspect(row, kind));
+  node.className = `coverage-cell coverage-${state}`;
+  node.dataset.scope = row.key; node.dataset.kind = kind;
+  const label = `${scopeLabels(row.placement).join(' / ')} · ${kinds.get(kind)}: ${states.map(s => statusLabels[s]).join(', ')}`;
+  node.setAttribute('aria-label', label); node.title = label + '. ' + statusDescriptions[state];
+  node.setAttribute('aria-pressed', String(selection?.key === row.key && selection?.kind === kind));
+  const glyph = element('span', symbol); glyph.setAttribute('aria-hidden', 'true');
+  node.append(glyph, element('span', states.map(s => statusLabels[s]).join(', '), 'visually-hidden'));
+  return node;
 }
 
 function matrixSections({ rows, visible, roles, kinds, selectedRole, status, selectedYear, inspect, selection, references, timetables }) {
   const sections = [];
   const syllabuses = [...new Set(visible.map(({row}) => scopeLabels(row.placement)[0]))];
-  function control(row, kind) {
-    const states = row.states.get(kind) ?? ['unknown'];
-    const [state, symbol] = compactStates.find(([s]) => states.includes(s));
-    const node = button('', () => inspect(row, kind));
-    node.className = `coverage-cell coverage-${state}`;
-    node.dataset.scope = row.key; node.dataset.kind = kind;
-    const label = `${scopeLabels(row.placement).join(' / ')} · ${kinds.get(kind)}: ${states.map(s => statusLabels[s]).join(', ')}`;
-    node.setAttribute('aria-label', label); node.title = label + '. ' + statusDescriptions[state];
-    node.setAttribute('aria-pressed', String(selection?.key === row.key && selection?.kind === kind));
-    const glyph = element('span', symbol); glyph.setAttribute('aria-hidden', 'true');
-    node.append(glyph, element('span', states.map(s => statusLabels[s]).join(', '), 'visually-hidden'));
-    return node;
-  }
+  const control = (row, kind) => cellControl(row, kind, { kinds, inspect, selection });
   for (const syllabus of syllabuses) {
     const corpus = rows.filter(r => scopeLabels(r.placement)[0] === syllabus);
     const matching = visible.filter(({row}) => scopeLabels(row.placement)[0] === syllabus);
     const section = element('section', '', 'coverage-syllabus');
     const subject = references.get(corpus[0].key)?.subject;
     section.append(element('h2', [syllabus, subject].filter(Boolean).join(' · ')));
-    const [board, code, year] = corpus[0].placement;
-    const focusYear = $('catalogue-view').value === 'year' ? year : selectedYear;
+    const [board, code] = corpus[0].placement;
+    const focusYear = selectedYear;
     const groups = new Map();
     for (const obs of board === 'Cambridge' ? timetables[code] ?? [] : []) {
       if (focusYear && obs.exam_year !== focusYear) continue;
-      if ($('catalogue-view').value === 'year' && !year) continue;
       const key = `${obs.exam_year} ${obs.series} · zone ${obs.zone}${obs.region ? ' ' + obs.region : ''}`;
       if (!groups.has(key)) groups.set(key, new Set());
       groups.get(key).add(obs.component_code);
@@ -253,6 +248,294 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
   return sections;
 }
 
+// Catalogue levels: the archive, its exam series once there are many syllabuses,
+// then one syllabus. Summaries describe recorded coverage only: percentages are
+// of recorded papers, and unknown coverage or gaps never count as incomplete.
+export const SERIES_THRESHOLD = 10;
+const qualificationLabels = { IGCSE: 'IGCSE', O_LEVEL: 'O Level', AS_A_LEVEL: 'International AS & A Level', IPQ: 'International Project Qualification' };
+const syllabusOf = row => scopeLabels(row.placement)[0];
+function seriesName(row, references) {
+  const [board, code] = row.placement;
+  if (!code) return 'Unclassified';
+  const qualification = references.get(row.key)?.qualification;
+  return qualification ? `${board} ${qualificationLabels[qualification] ?? qualification}` : `${board ?? 'Unknown board'} · other syllabuses`;
+}
+const countOf = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+const share = (part, whole) => whole ? `${Math.floor(part / whole * 100)}%` : '–';
+const BAD = ['failed', 'missing'], WARN = ['review', 'duplicated', 'pending', 'outdated', 'provenance'];
+// A question paper is complete once extracted without outstanding states; other
+// resources once present. Unknown coverage and gaps have no completion.
+function completion(kind, states = []) {
+  if (states.some(s => BAD.includes(s))) return 'bad';
+  if (states.some(s => WARN.includes(s))) return 'warn';
+  if (!states.includes('available')) return null;
+  return kind !== 'question_paper' || states.includes('extracted') ? 'done' : 'avail';
+}
+const completionLabels = { done: 'complete', part: 'mostly complete', avail: 'present, not extracted',
+  warn: 'outdated, pending or needs review', bad: 'failed or missing original', gap: 'nothing recorded' };
+const attentionStates = ['missing', 'failed', 'review', 'duplicated', 'pending', 'outdated', 'provenance'];
+
+function summarise(name, items) {
+  const s = { name, syllabuses: new Set(), docs: new Set(), papers: 0, originals: 0, extracted: 0, schemes: 0,
+    counts: Object.fromEntries(attentionStates.map(state => [state, 0])), sessions: new Map(), board: items[0]?.row.placement[0] };
+  for (const { row, cells } of items) {
+    s.syllabuses.add(syllabusOf(row));
+    const [, , year, session, component] = row.placement;
+    for (const kind of cells) {
+      const states = row.states.get(kind) ?? ['unknown'];
+      for (const doc of row.cells.get(kind) ?? []) s.docs.add(doc);
+      for (const state of attentionStates) if (states.includes(state)) s.counts[state]++;
+      const done = completion(kind, states);
+      if (!done || year == null || !session) continue;
+      const key = `${year}|${session}`;
+      if (!s.sessions.has(key)) s.sessions.set(key, { done: 0, avail: 0, warn: 0, bad: 0 });
+      s.sessions.get(key)[done]++;
+    }
+    // A recorded paper: a question-paper original or a canonical entry expecting one.
+    if (component && cells.includes('question_paper') && (row.cells.get('question_paper')?.length || row.expected.has('question_paper'))) {
+      s.papers++;
+      if (row.cells.get('question_paper')?.length) {
+        s.originals++;
+        if (completion('question_paper', row.states.get('question_paper')) === 'done') s.extracted++;
+        if (row.cells.get('mark_scheme')?.length) s.schemes++;
+      }
+    }
+  }
+  s.attention = s.counts.missing + s.counts.failed + s.counts.review + s.counts.duplicated;
+  return s;
+}
+// A syllabus session shows its worst cell; a series session, which spans many
+// syllabuses, shows the share complete.
+function sessionState(tally, worst) {
+  if (!tally) return 'gap';
+  if (worst) return tally.bad ? 'bad' : tally.warn ? 'warn' : tally.avail ? 'avail' : 'done';
+  const n = tally.done + tally.avail + tally.warn + tally.bad;
+  if (tally.bad / n > .1) return 'bad';
+  if (tally.done / n >= .95) return 'done';
+  if (tally.done / n >= .6) return 'part';
+  return tally.warn > tally.avail ? 'warn' : 'avail';
+}
+function tier(s) {
+  if (!s.papers || s.originals < s.papers) return null;
+  if (s.extracted < s.papers) return 'Collected';
+  return s.schemes === s.papers ? 'Complete set' : 'Extracted';
+}
+function nextStep(s) {
+  const c = s.counts;
+  if (c.missing) return `Find ${countOf(c.missing, 'missing original')}`;
+  if (c.failed) return `Fix ${countOf(c.failed, 'failed extraction')}`;
+  if (c.duplicated) return `Resolve ${countOf(c.duplicated, 'conflict')}`;
+  if (c.review) return `Review ${countOf(c.review, 'extraction')}`;
+  if (s.originals > s.extracted) return `${countOf(s.originals - s.extracted, 'paper')} to extract or update`;
+  if (s.originals > s.schemes) return `${countOf(s.originals - s.schemes, 'mark scheme')} to add`;
+  return 'Nothing outstanding';
+}
+
+// Years and sessions across a level: one column per year and observed session.
+function stripAxis(summaries) {
+  const years = [], sessions = new Set();
+  for (const s of summaries) for (const key of s.sessions.keys()) {
+    const [year, session] = key.split('|'); years.push(Number(year)); sessions.add(session);
+  }
+  if (!years.length) return { columns: [] };
+  const board = summaries.find(s => s.board)?.board;
+  const order = [...sessions].sort((a, b) => sessionLabel(board, a).localeCompare(sessionLabel(board, b)));
+  const first = Math.min(...years), last = Math.max(...years), columns = [];
+  for (let year = first; year <= last; year++) order.forEach((session, i) => columns.push([year, session, !i]));
+  return { columns, first, last, board };
+}
+function strip(summary, axis, worst) {
+  const node = element('span', '', 'completion-strip');
+  node.style.gridTemplateColumns = `repeat(${axis.columns.length}, minmax(3px, 1fr))`;
+  node.setAttribute('aria-hidden', 'true');
+  for (const [year, session, first] of axis.columns) {
+    const state = sessionState(summary.sessions.get(`${year}|${session}`), worst);
+    const block = element('i', '', `completion-${state}${first ? ' year-start' : ''}`);
+    block.title = `${year} ${sessionLabel(axis.board, session)}: ${completionLabels[state]}`;
+    node.append(block);
+  }
+  return node;
+}
+function completionKey() {
+  const key = element('p', '', 'completion-key muted');
+  for (const state of ['done', 'part', 'avail', 'warn', 'bad', 'gap']) {
+    const item = element('span', completionLabels[state]);
+    item.prepend(element('i', '', `completion-${state}`));
+    key.append(item);
+  }
+  return key;
+}
+function nameCell(entry, open) {
+  const th = element('th'); th.scope = 'row';
+  th.append(button(entry.name, () => open(entry.name)));
+  if (entry.detail) th.append(element('span', entry.detail, 'muted'));
+  return th;
+}
+function stripsView(entries, open, worst) {
+  const axis = stripAxis(entries);
+  const table = element('table', '', 'catalogue-overview');
+  const head = element('tr');
+  const span = element('th', axis.columns.length ? '' : 'Sessions'); span.scope = 'col';
+  if (axis.columns.length) {
+    const range = element('span', '', 'completion-span');
+    range.append(element('span', String(axis.first)), element('span', String(axis.last)));
+    span.append(range);
+  }
+  for (const label of ['Name', null, 'Papers', 'Originals', 'Extracted', 'Attention']) {
+    if (label === null) { head.append(span); continue; }
+    const th = element('th', label); th.scope = 'col'; head.append(th);
+  }
+  const thead = element('thead'); thead.append(head);
+  const tbody = element('tbody');
+  for (const entry of entries) {
+    const tr = element('tr'), cell = element('td');
+    cell.append(strip(entry, axis, worst));
+    tr.append(nameCell(entry, open), cell, element('td', String(entry.papers), 'num'),
+      element('td', share(entry.originals, entry.papers), 'num'), element('td', share(entry.extracted, entry.papers), 'num'),
+      element('td', entry.attention ? String(entry.attention) : '', 'num completion-attention'));
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  const scroll = element('div', '', 'table-scroll'); scroll.append(table);
+  return [completionKey(), scroll];
+}
+function meter(label, part, whole) {
+  const node = element('span', '', 'completion-meter');
+  const bar = element('span', '', 'completion-bar'), fill = element('span');
+  fill.style.width = whole ? `${part / whole * 100}%` : '0';
+  bar.append(fill);
+  node.append(element('span', `${label} ${share(part, whole)}`), bar);
+  return node;
+}
+function progressView(entries, open) {
+  const ratio = s => s.papers ? s.extracted / s.papers : -1;
+  const groups = [
+    ['Complete', s => tier(s) === 'Complete set'],
+    ['Almost complete', s => tier(s) !== 'Complete set' && ratio(s) >= .9],
+    ['In progress', s => ratio(s) >= .6 && ratio(s) < .9],
+    ['Barely started', s => ratio(s) >= 0 && ratio(s) < .6],
+    ['No recorded papers', s => !s.papers],
+  ];
+  const nodes = [];
+  for (const [label, test] of groups) {
+    const members = entries.filter(test).sort((a, b) => ratio(b) - ratio(a) || a.name.localeCompare(b.name, undefined, {numeric: true}));
+    if (!members.length) continue;
+    const list = element('div', '', 'completion-cards');
+    for (const entry of members) {
+      const card = button('', () => open(entry.name));
+      card.className = 'completion-card';
+      const title = element('span', '', 'completion-card-title');
+      const badge = tier(entry);
+      title.append(element('strong', entry.name), element('span', badge ?? '', badge ? 'completion-tier' : ''));
+      card.append(title);
+      if (entry.detail) card.append(element('span', entry.detail, 'muted'));
+      card.append(meter('Originals', entry.originals, entry.papers), meter('Extracted', entry.extracted, entry.papers),
+        element('span', `${nextStep(entry)} · ${countOf(entry.docs.size, 'document')}`, 'muted'));
+      list.append(card);
+    }
+    nodes.push(element('h3', `${label} · ${members.length}`, 'completion-group'), list);
+  }
+  nodes.push(element('p', 'Collected: every recorded question paper has its original. Extracted: all are extracted at the current version. Complete set: each also has a mark scheme.', 'muted completion-note'));
+  return nodes;
+}
+const crossColumns = [['missing', 'Missing'], ['failed', 'Failed'], ['review', 'Review'], ['duplicated', 'Conflicts'],
+  ['pending', 'Pending'], ['outdated', 'Outdated'], ['provenance', 'Version unknown']];
+function crosstabView(entries, open, filterStatus) {
+  const table = element('table', '', 'catalogue-overview catalogue-crosstab');
+  const head = element('tr');
+  for (const label of ['Name', 'Documents', 'Papers', 'Originals', 'Extracted', ...crossColumns.map(([, l]) => l)]) {
+    const th = element('th', label); th.scope = 'col'; head.append(th);
+  }
+  const count = (n, action, bad) => {
+    const td = element('td', '', 'num');
+    if (!n) td.append(element('span', '–', 'muted'));
+    else { const control = button(String(n), action); if (bad) control.className = 'completion-attention'; td.append(control); }
+    return td;
+  };
+  const tbody = element('tbody');
+  for (const entry of entries) {
+    const tr = element('tr');
+    tr.append(nameCell(entry, open), element('td', String(entry.docs.size), 'num'), element('td', String(entry.papers), 'num'),
+      element('td', String(entry.originals), 'num'), element('td', String(entry.extracted), 'num'),
+      ...crossColumns.map(([state]) => count(entry.counts[state], () => open(entry.name, state), BAD.includes(state))));
+    tbody.append(tr);
+  }
+  const sum = key => entries.reduce((total, e) => total + e[key], 0);
+  const total = element('tr'), label = element('th', 'Total'); label.scope = 'row';
+  total.append(label, element('td', String(new Set(entries.flatMap(e => [...e.docs])).size), 'num'),
+    element('td', String(sum('papers')), 'num'), element('td', String(sum('originals')), 'num'), element('td', String(sum('extracted')), 'num'),
+    ...crossColumns.map(([state]) => count(entries.reduce((n, e) => n + e.counts[state], 0), () => filterStatus(state), BAD.includes(state))));
+  const thead = element('thead'), tfoot = element('tfoot');
+  thead.append(head); tfoot.append(total);
+  table.append(thead, tbody, tfoot);
+  const scroll = element('div', '', 'table-scroll'); scroll.append(table);
+  return [scroll, element('p', 'Counts are scopes. Choose a count to open its scope with that status filter.', 'muted completion-note')];
+}
+
+// One syllabus as a box per year, newest first: papers down, sessions across.
+// Question papers by default; a marked cell has no recorded mark scheme.
+function yearBoxes({ rows, visible, roles, kinds, status, term, inspect, selection }) {
+  const kind = roles.includes('question_paper') ? 'question_paper' : roles[0];
+  const board = rows[0]?.placement[0];
+  const matched = new Set(visible.filter(({cells}) => cells.includes(kind)).map(({row}) => row.key));
+  const dated = rows.filter(r => r.placement[4] && r.placement[2] != null && r.placement[3]);
+  const years = [...new Set(dated.map(r => r.placement[2]))].sort((a, b) => b - a);
+  const boxes = element('div', '', 'coverage-boxes');
+  for (const year of years) {
+    const inYear = dated.filter(r => r.placement[2] === year);
+    const sessions = [...new Set(inYear.map(r => r.placement[3]))].sort((a, b) => sessionLabel(board, a).localeCompare(sessionLabel(board, b)));
+    const papers = [...new Map(inYear.map(r => [JSON.stringify(r.placement.slice(4, 6)), r.placement.slice(4, 6)])).values()]
+      .sort((a, b) => a.join('/').localeCompare(b.join('/'), undefined, {numeric: true}));
+    const byPlacement = new Map(inYear.map(r => [JSON.stringify(r.placement.slice(3, 6)), r]));
+    const done = inYear.filter(r => completion(kind, r.states.get(kind)) === 'done').length;
+    const box = element('section', '', 'coverage-box');
+    const heading = element('h3', String(year)); heading.append(element('span', `${done}/${inYear.length} complete`, 'muted'));
+    const table = element('table', '', 'coverage-grid');
+    table.setAttribute('aria-label', `${year} · ${kinds.get(kind)}`);
+    const head = element('tr'), paperHead = element('th', 'Paper'); paperHead.scope = 'col'; head.append(paperHead);
+    for (const session of sessions) {
+      const label = sessionLabel(board, session);
+      const th = element('th', label.split('/').at(-1).trim().slice(0, 3)); th.scope = 'col'; th.title = label; head.append(th);
+    }
+    const thead = element('thead'), tbody = element('tbody');
+    thead.append(head);
+    for (const [component, variant] of papers) {
+      const tr = element('tr'), th = element('th', `${component}${variant ?? ''}`); th.scope = 'row'; tr.append(th);
+      for (const session of sessions) {
+        const td = element('td');
+        const known = byPlacement.get(JSON.stringify([session, component, variant]));
+        const placement = [board, rows[0].placement[1], year, session, component, variant, null, null, null];
+        const row = known ?? {placement, key: JSON.stringify(placement), cells: new Map(), expected: new Set(), states: new Map([[kind, ['gap']]])};
+        if ((known && matched.has(known.key)) || (!known && ['', 'unknown'].includes(status) && !term)) {
+          const control = cellControl(row, kind, { kinds, inspect, selection });
+          if (kind === 'question_paper' && known?.cells.get('question_paper')?.length && !known.cells.get('mark_scheme')?.length) {
+            control.classList.add('coverage-no-scheme');
+            control.setAttribute('aria-label', `${control.getAttribute('aria-label')}. No mark scheme recorded`);
+          }
+          td.append(control);
+        } else { const filtered = element('span', '·', 'coverage-filtered'); filtered.title = 'Excluded by filters'; td.append(filtered); }
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    box.append(heading, table);
+    boxes.append(box);
+  }
+  const nodes = [element('p', `${kinds.get(kind)} by year, newest first.${kind === 'question_paper' ? ' A corner mark means no mark scheme is recorded.' : ''} Choose Completion map for every resource type.`, 'muted completion-note'), boxes];
+  const extras = visible.filter(({row}) => !row.placement[4] || row.placement[2] == null || !row.placement[3]);
+  if (extras.length) {
+    const list = element('div', '', 'coverage-shared');
+    for (const { row, cells } of extras) for (const other of cells) {
+      const item = element('div');
+      item.append(cellControl(row, other, { kinds, inspect, selection }), element('span', `${kinds.get(other)} · ${scopeLabels(row.placement)[1]}`));
+      list.append(item);
+    }
+    nodes.push(element('h3', 'Shared and undated resources', 'completion-group'), list);
+  }
+  return nodes;
+}
+
 // Saved syllabus readings (schema/ai-document/README.md#syllabus-projection-first-slice).
 const nodeKinds = { discipline: 'disciplines', topic: 'topics', outcome: 'outcomes', assessment_objective: 'assessment objectives', skill: 'skills' };
 const tierLabels = { core: 'Core', supplement: 'Supplement', shared: 'Core and Supplement' };
@@ -306,6 +589,13 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   // Active filters ({ id: [keys] }), the rows and kinds of the last render and
   // the options present per filter.
   let filters = {}, allRows = [], kinds = new Map(), domains = new Map();
+  // The level shown ({ series, syllabus }), each syllabus's exam series and the
+  // chosen view per level kind, kept in browser storage.
+  let scope = {}, syllabusSeries = new Map(), levelKind = 'overview', shownView = '';
+  const viewChoice = Object.fromEntries(Object.entries(VIEWS).map(([kind, views]) => {
+    let chosen; try { chosen = localStorage.getItem(`peep-catalogue-view:${kind}`); } catch {}
+    return [kind, views.some(([value]) => value === chosen) ? chosen : views[0][0]];
+  }));
   // Per filter, the options that would show some scope, from the last counts.
   const showing = new Map();
   const filterBar = createFilterBar($('catalogue-filter-bar'), {
@@ -362,7 +652,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   function resetOverview() {
     $('source-search').value = '';
     filters = {};
-    $('catalogue-view').value = 'matrix';
+    scope = {};
+    if (viewChoice.overview === 'list') viewChoice.overview = VIEWS.overview[0][0];
     selection = undefined;
     $('catalogue-inspector').hidden = true;
     render();
@@ -595,6 +886,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     const currentIdentities = bank?.identities;
     if (snapshotBank !== bank) {
       snapshotBank = bank;
+      scope = {};
       snapshotDocuments = documents;
       identities = currentIdentities;
       assessments = new Map();
@@ -644,8 +936,10 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   // The rows, roles and documents shown for some filters and the search.
   function selectRows(active) {
     const year = active.year ? Number(active.year[0]) : 0;
+    const inScope = row => (!scope.syllabus || syllabusOf(row) === scope.syllabus) &&
+      (!scope.series || syllabusSeries.get(syllabusOf(row)) === scope.series);
     const rows = allRows.filter(({placement: p}) => !year || Number(p[2]) === year ||
-      (p[2] == null && p[7] != null && p[7] <= year && year <= p[8]));
+      (p[2] == null && p[7] != null && p[7] <= year && year <= p[8])).filter(inScope);
     const syllabuses = active.syllabus && new Set(active.syllabus);
     const inSyllabus = row => !syllabuses || syllabuses.has(scopeLabels(row.placement)[0]);
     const status = active.status?.[0] ?? '';
@@ -684,6 +978,23 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     // A chosen option this library lacks is dropped, as the old selects did.
     filters = Object.fromEntries(Object.entries(filters).map(([id, keys]) => [id, keys.filter(key => domains.get(id).has(key))])
       .filter(([, keys]) => keys.length));
+    // Each syllabus's exam series, preferring a row whose reference records it.
+    syllabusSeries = new Map();
+    for (const row of allRows) {
+      const name = syllabusOf(row), series = seriesName(row, references);
+      if (!syllabusSeries.has(name) || syllabusSeries.get(name).endsWith('other syllabuses')) syllabusSeries.set(name, series);
+    }
+    const seriesMode = syllabusSeries.size >= SERIES_THRESHOLD;
+    if (scope.syllabus && !syllabusSeries.has(scope.syllabus)) scope = {};
+    if (!seriesMode || (scope.series && ![...syllabusSeries.values()].includes(scope.series))) delete scope.series;
+    const level = scope.syllabus ? 'syllabus' : seriesMode && !scope.series ? 'series' : 'syllabi';
+    levelKind = level === 'syllabus' ? 'syllabus' : 'overview';
+    // A view set by script (a document search, conflict review) is adopted.
+    const select = $('catalogue-view'), asked = select.value;
+    if (asked && asked !== shownView && VIEWS[levelKind].some(([value]) => value === asked)) viewChoice[levelKind] = asked;
+    select.replaceChildren(...VIEWS[levelKind].map(([value, label]) => { const option = element('option', label); option.value = value; return option; }));
+    select.value = shownView = viewChoice[levelKind];
+    renderCrumbs(seriesMode);
     const { year, rows, inSyllabus, status, term, roles, labels, visible, matchingDocs } = selectRows(filters);
     const summary = $('catalogue-summary');
     summary.replaceChildren();
@@ -705,6 +1016,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       summary.append(button('Review conflicts', () => {
         $('source-search').value = '';
         filters = {status: ['duplicated']};
+        scope = {};
         $('catalogue-view').value = 'list';
         render();
         $('source-list').querySelector('button')?.focus();
@@ -712,17 +1024,20 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     }
     const reset = $('reset-catalogue');
     reset.hidden = !$('source-search').value.trim() && !Object.keys(filters).length &&
-      $('catalogue-view').value === 'matrix' && !selection;
+      !scope.series && !scope.syllabus && shownView !== 'list' && !selection;
     reset.textContent = status === 'duplicated'
       ? 'Close conflict review'
       : 'Return to overview';
     $('catalogue-count').textContent = `${matchingDocs.size} documents · ${visible.length} scopes`;
-    const listView = $('catalogue-view').value === 'list';
+    const listView = shownView === 'list';
     $('catalogue-empty').hidden = listView ? matchingDocs.size > 0 : visible.length > 0;
     $('catalogue-empty').textContent = documents.length ? 'No catalogue entries match these filters.' : 'Imported and linked source documents appear here.';
     $('catalogue-table').hidden = !listView || !matchingDocs.size;
     $('catalogue-matrix').hidden = listView || !visible.length;
-    if (!listView) renderMatrix({rows, visible, roles, kinds, selectedRole: filters.type, status, selectedYear: year, inspect, selection, references, timetables});
+    const options = {rows, visible, roles, kinds, selectedRole: filters.type, status, term, selectedYear: year, inspect, selection, references, timetables};
+    if (!listView && level !== 'syllabus') $('coverage-body').replaceChildren(...overview(level, visible));
+    else if (!listView && shownView === 'boxes') $('coverage-body').replaceChildren(...yearBoxes(options));
+    else if (!listView) renderMatrix(options);
     $('source-list').replaceChildren(...[...matchingDocs].map(source => {
       const tr = element('tr'), name = element('th'); name.scope = 'row';
       const row = visible.find(({row, cells}) => cells.includes(source.kind) && row.cells.get(source.kind)?.includes(source)).row;
@@ -749,7 +1064,49 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     }
     filterBar.render();
   }
-  $('catalogue-view').onchange = render;
+  // Exam series or syllabuses at the current level, in the chosen view.
+  function overview(level, visible) {
+    const groups = new Map();
+    for (const item of visible) {
+      const name = level === 'series' ? syllabusSeries.get(syllabusOf(item.row)) : syllabusOf(item.row);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(item);
+    }
+    const entries = [...groups].map(([name, items]) => {
+      const entry = summarise(name, items);
+      entry.detail = level === 'series' ? countOf(entry.syllabuses.size, 'syllabus', 'syllabuses')
+        : items.map(({row}) => references.get(row.key)?.subject).find(Boolean) ?? '';
+      return entry;
+    }).sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    const open = (name, state) => {
+      scope = level === 'series' ? { series: name } : { ...scope, syllabus: name };
+      if (state) filters = { ...filters, status: [state] };
+      render();
+      $('sources-title').focus();
+    };
+    if (shownView === 'progress') return progressView(entries, open);
+    if (shownView === 'table') return crosstabView(entries, open, state => { filters = { ...filters, status: [state] }; render(); });
+    return stripsView(entries, open, level !== 'series');
+  }
+  function renderCrumbs(seriesMode) {
+    const series = seriesMode ? scope.series ?? (scope.syllabus && syllabusSeries.get(scope.syllabus)) : undefined;
+    const subject = scope.syllabus && allRows.filter(row => syllabusOf(row) === scope.syllabus).map(row => references.get(row.key)?.subject).find(Boolean);
+    const trail = [['Archive', {}]];
+    if (series) trail.push([series, { series }]);
+    if (scope.syllabus) trail.push([[scope.syllabus, subject].filter(Boolean).join(' · '), scope]);
+    const crumbs = $('catalogue-crumbs');
+    crumbs.replaceChildren();
+    trail.forEach(([label, target], i) => {
+      if (i) crumbs.append(element('span', '›', 'muted'));
+      if (i === trail.length - 1) { const here = element('strong', label); here.setAttribute('aria-current', 'location'); crumbs.append(here); }
+      else crumbs.append(button(label, () => { scope = target; render(); }));
+    });
+  }
+  $('catalogue-view').onchange = () => {
+    viewChoice[levelKind] = $('catalogue-view').value;
+    if (viewChoice[levelKind] !== 'list') try { localStorage.setItem(`peep-catalogue-view:${levelKind}`, viewChoice[levelKind]); } catch {}
+    render();
+  };
   $('source-search').oninput = render;
   $('refresh-catalogue').onclick = refresh;
   $('reset-catalogue').onclick = resetOverview;
@@ -759,6 +1116,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     // Clear the named filters, or all of them, without rendering the catalogue.
     clearFilters(...ids) {
       filters = ids.length ? Object.fromEntries(Object.entries(filters).filter(([id]) => !ids.includes(id))) : {};
+      if (!ids.length) scope = {};
       filterBar.render();
     },
   };

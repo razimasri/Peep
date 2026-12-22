@@ -1014,6 +1014,48 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .state-gap { color: var(--muted); background: transparent; border-style: dashed; }
 .coverage-provenance { background: #ebe7de; color: var(--muted); border-style: dashed; border-color: var(--muted); }
 .coverage-filtered { color: var(--line); font-size: .75rem; }
+.catalogue-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-block: .4rem; font-size: .9rem; }
+.catalogue-crumbs button { min-height: 1.8rem; padding: .1rem .45rem; }
+.catalogue-overview { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.catalogue-overview :is(th, td) { padding: .25rem .5rem; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
+.catalogue-overview thead th { font-size: .78rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.catalogue-overview tbody th { font-weight: 400; min-width: 12rem; }
+.catalogue-overview tbody th > button { min-height: 1.7rem; padding: .05rem .4rem; text-align: start; }
+.catalogue-overview tbody th > .muted { display: block; padding-left: .45rem; font-size: .76rem; }
+.catalogue-overview tfoot :is(th, td) { font-weight: 700; border-bottom: 0; }
+.catalogue-overview .num { text-align: end; white-space: nowrap; }
+.catalogue-overview td:has(> .completion-strip) { width: 55%; min-width: 16rem; }
+.catalogue-crosstab td button { min-height: 1.6rem; padding: 0 .4rem; }
+.completion-span { display: flex; justify-content: space-between; gap: 1rem; }
+.completion-attention { color: #7c291c; font-weight: 700; }
+.completion-strip { display: grid; gap: 1px; }
+.completion-strip i, .completion-key i { display: block; height: .85rem; border-radius: 1px; }
+.completion-strip .year-start { margin-left: 2px; }
+.completion-done { background: #79b26f; }
+.completion-part { background: #bcdcb3; }
+.completion-avail { background: #d8d1c4; }
+.completion-warn { background: #f2b46a; }
+.completion-bad { background: #d9604a; }
+.completion-gap { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.completion-key { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-block: .3rem .5rem; font-size: .78rem; }
+.completion-key span { display: inline-flex; align-items: center; gap: .3rem; }
+.completion-key i { width: .7rem; height: .7rem; }
+.completion-group { margin: .7rem 0 .35rem; font-size: .88rem; }
+.completion-note { margin-block: .4rem; font-size: .78rem; }
+.completion-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .5rem; }
+.completion-card { display: grid; justify-content: stretch; align-content: start; gap: .3rem; height: auto; font-weight: 400; padding: .55rem .65rem; text-align: start; font-size: .8rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.completion-card:hover { background: var(--warm); }
+.completion-card-title { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; font-size: .86rem; }
+.completion-tier { flex: none; padding: 0 .4rem; border-radius: 999px; background: var(--accent-wash); color: var(--orange-dark); font-size: .72rem; font-weight: 700; }
+.completion-meter { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: center; gap: .4rem; }
+.completion-bar { height: .4rem; border-radius: .2rem; background: #ebe6dd; overflow: hidden; }
+.completion-bar span { display: block; height: 100%; background: var(--orange); }
+.coverage-boxes { display: flex; flex-wrap: wrap; gap: .6rem; align-items: start; }
+.coverage-box { padding: .35rem .5rem; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+.coverage-box > h3 { display: flex; justify-content: space-between; gap: .8rem; margin: 0 0 .25rem; font-size: .85rem; }
+.coverage-box > h3 .muted { font-size: .74rem; font-weight: 400; }
+.coverage-box .coverage-cell { min-width: 1.5rem; }
+.coverage-no-scheme::after { content: ""; position: absolute; right: 1px; bottom: 1px; width: .32rem; height: .32rem; border-radius: 50%; background: #c4553f; }
 .coverage-shared { display: grid; gap: .2rem; font-size: .8rem; }
 .coverage-shared > div { display: flex; align-items: center; gap: .5rem; }
 .coverage-shared .coverage-cell { flex: 0 0 1.7rem; }
