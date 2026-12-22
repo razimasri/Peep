@@ -250,9 +250,9 @@ Otherwise the breadcrumbs retain the scope while the new tree stays available.
 ### Navigation model
 
 The question preview defaults to the whole question. Nested square part controls
-in its header mirror the recorded part hierarchy. Select a part or subpart to
-isolate it and its children, retaining ancestor wording for context; **All**
-restores the whole question. Focus is retained when the same question is rendered
+in its header mirror the recorded part hierarchy; subparts show their path
+(**a/i**). Select a part or subpart to isolate it and its children, retaining
+ancestor wording for context; the question title restores the whole question. Focus is retained when the same question is rendered
 again and resets when selecting a different question. Original filenames remain
 available in the results and Source panel.
 

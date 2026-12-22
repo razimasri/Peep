@@ -2347,6 +2347,19 @@ this list says what is done and what comes next.
    then the diagram catalogue panel, then house SVGs for the major diagrams with
    part anchors, then other subjects (apparatus, optics, the eye).
 
+### Future consideration: Manim output
+
+Native content should eventually be piped into Manim for animated explanations
+and remixes (owner, 2026-12-21). Keep this downstream use in mind when designing
+native objects and the §10 serialisation: preserve addressable parts, semantic
+relationships, quantities, coordinates and source provenance rather than only
+rendered pictures. A future adapter should consume that shared native envelope,
+not introduce a separate extraction model or store Manim-specific scene code as
+the source of truth. Partial objects must retain their coverage and unknowns;
+animation must not invent missing content or silently correct deliberate errors.
+This is a design consideration, not a current implementation stage; scene
+generation, animation authoring and rendering are deferred.
+
 ## 12. Owner decisions (2026-12-19)
 
 - **D1. Re-extraction is always allowed.** LLM and human work never holds it.

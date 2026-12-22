@@ -40,6 +40,13 @@ filename-only variant evidence. MCQ, written papers, several scheme readers and
 some material intake exist. Hand audio to M2 and subject-guide mapping to C4.
 Keep genuinely shared semantic reconstruction in Whiskers.
 
+Open: footnotes are read as markers but not linked to their references.
+A parked design (Dec 2026, unmerged) stored each as a `content_note` row
+(note block, marker, referenced block and character range, NULL when not
+found) so readers ignoring the table still show the note text. Redesign it
+against the current marker reading in `boards/ib/written.js` before any
+schema change.
+
 ## E3: Mark schemes
 
 > Read AGENTS.md and E3 in roadmap/extraction.md. Select one real mismatch
@@ -69,6 +76,8 @@ Preserve page coordinates, crop, source hash, method and version. Treat
 low-confidence or missing evidence as unresolved. For independent maths or
 chemistry readings follow [double entry](../benchmark/DEVELOPMENT.md#double-entry-maths-and-chemistry);
 agreement is not approval. C3 owns draft validation, not this diagnosis.
+Open: mupdf-wasm logs a "JPX numcomps" warning on some JPEG 2000 images;
+cause and effect on captured figures are unknown.
 
 ## E5: Formula fidelity
 

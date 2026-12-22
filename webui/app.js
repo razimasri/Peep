@@ -1279,17 +1279,17 @@ function renderPartControls(parts) {
   titleControl.setAttribute("aria-controls", "question-content");
   titleControl.setAttribute("aria-label", `${titleText}: show whole question`);
   title.replaceChildren(titleControl);
-  const addParts = (items, parent, trail = "") => {
+  const addParts = (items, parent, trail = "", nested = false) => {
     for (const [index, part] of items.entries()) {
       const key = `${trail}/${index}`;
-      if (!part.path && !part.label) { addParts(part.parts, parent, key); continue; }
+      if (!part.path && !part.label) { addParts(part.parts, parent, key, nested); continue; }
       const group = element("span", "", "part-control-group");
       const partLabel = part.path || part.label;
       const localLabel = partLabel.split("/").at(-1);
       group.dataset.partKey = key;
       if (part.path) paths.set(key, part.path);
-      addControl(localLabel, key, group, `Focus part ${partLabel}`);
-      addParts(part.parts, group, key);
+      addControl(nested ? partLabel : localLabel, key, group, `Focus part ${partLabel}`);
+      addParts(part.parts, group, key, true);
       parent.append(group);
     }
   };
