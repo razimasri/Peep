@@ -494,11 +494,17 @@ export class WrittenLayout {
       part.blocks.get(number).push(block);
       part.text_overrides.set(block, value);
       if (line.display) {
-        const { ids, box, formula } = line.display;
+        const { ids, box, text: whole } = line.display;
+        // The loop may have cut a label or a mark from the display's text.
+        const at = Math.max(0, whole.indexOf(value)), shift = Array.from(whole.slice(0, at)).length,
+          length = Array.from(value).length;
+        const formulas = line.display.formulas
+          .map((formula) => ({ ...formula, start: formula.start - shift, end: formula.end - shift }))
+          .filter((formula) => formula.start >= 0 && formula.end <= length);
         block.lines = ids;
         block.box = box;
-        if (!formula.start && formula.end === Array.from(value).length) block.kind = "equation";
-        part.formulas.set(block, [formula]);
+        if (formulas.length === 1 && !formulas[0].start && formulas[0].end === length) block.kind = "equation";
+        part.formulas.set(block, formulas);
       } else if (line.fraction && value === line.text) {
         block.box = line.fraction.box;
         part.formulas.set(block, [{
@@ -580,9 +586,23 @@ export class WrittenLayout {
     );
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
-    const displays = displayRows(
-      body.filter(([, line]) => !isMarker(line)), source.raw, source.paths, source.tables,
-    );
+    // A marker line's number and label stay out of the formula and lead the
+    // display's text, where the loop below reads them as usual.
+    const labelOf = (line) => {
+      if (!isMarker(line)) return "";
+      let text = normalize(line), label = "", marker;
+      const number = inset(line) <= 53 && text.match(questionPattern);
+      if (number) {
+        label = number[0];
+        text = text.slice(number[0].length);
+      }
+      while ((marker = text.match(partPattern))) {
+        label += marker[0];
+        text = text.slice(marker[0].length);
+      }
+      return label;
+    };
+    const displays = displayRows(body, source.raw, source.paths, source.tables, labelOf);
     const claimed = new Set(displays.flatMap((display) => display.ids));
     const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars);
     const entries = Object.entries(lines), displayPaints = new Set();
@@ -852,7 +872,7 @@ export class WrittenLayout {
           : text.slice(0, mark.index).trimEnd();
       }
       if (line.display)
-        for (const path of line.display.formula.source_paths) displayPaints.add(path.seqno);
+        for (const path of line.display.formulas.flatMap((formula) => formula.source_paths)) displayPaints.add(path.seqno);
       this.addText(number, key, line, text, characters, rawText);
     }
     // A preface no question claimed on this page stays with the open question.

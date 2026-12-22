@@ -130,7 +130,15 @@ export const components = Object.freeze({
   // written_layout 37: a display row whose pieces overlap ("( )" around the
   // "x" of P(x), set as separate lines) is not read (written-display.js); a
   // display may hold Greek letters (2 + sin 2θ, θ now read from MathMagic).
-  written_layout: { version: 37, dependencies: ["page_text", "classification"] },
+  // written_layout 38 (written-display.js, roadmap E5 step 2): display rows
+  // are built from glyph runs. A line joining two rows (a numerator's "+" and
+  // the full stop) splits at a baseline step; scripts set as their own lines
+  // join their host ("(x² + y²)²"); prose around a formula stays text with the
+  // formula as a span, labelled lines ("(a) Show that …") included; a row may
+  // hold several formulas; sin, cosh, ln … are upright functions. A row with
+  // unread ink beside it (a ∑, a leading term) or starting or ending on an
+  // operator is not read.
+  written_layout: { version: 38, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

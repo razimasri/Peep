@@ -2995,3 +2995,46 @@ Only explicit human review approves a snapshot.
   1 TZ2 May 2024 and TZ1 November 2023. Extraction time +3–4% on w24/s25.
 - **Remaining:** scripts on their own lines, prose around a formula and pieces
   set around others (roadmap E5 step 2); radicals, |x| and limits (step 3).
+
+### 9231 maths rows: scripts, prose and labels around formulas
+
+- **Status:** fixed, awaiting review (branch `maths-rows`)
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9231_s20_qp_13, s22_qp_13, s24_qp_23, s25_qp_24,
+  w24_qp_13; 9231_s18_qp_12 Q5 for sums in prose.
+- **Symptoms and causes:**
+  - A display row was taken only when all of a line was maths, so a formula
+    inside a sentence ("Sketch the curve with equation y = (x + 1)/(x − 1).",
+    s22_qp_13 Q1(a)) fell apart into "y", "=", a figure and loose digits.
+  - Scripts that MuPDF sets as their own lines (the outer ² of
+    (x² + y²)², w24_qp_13) never joined their host.
+  - One MuPDF line can hold glyphs of two rows (a numerator's "+" and the
+    sentence's full stop, a ∑ and its lower limit).
+  - Lines that start with a label ("(a) Show that …") never reached the
+    display reader.
+  - Rows missing a piece still read: on main, matrices `A=0` and `B=-1`,
+    `S=\pi` without its ∫, `+by+cz=d`, `M=(`, and a ∑ row as `=\frac{1}{3}`.
+  - sin, tanh, ln were read as italic letter products.
+- **Rules:** written-display.js splits a line into runs at a baseline step
+  (0.4 em, similar sizes) or at a 1.8× size change; joins small raised or
+  lowered pieces to the piece on their left; splits a row's prose words from
+  its formula (short English words, words of three letters or more that are
+  not function names nor all italic) and keeps the formula as a span; reads
+  several formulas in one row; strips a line's question or part label and
+  puts it back in front of the text (written-layout.js `labelOf`); writes
+  function names upright (scripts.js `mathFunctions`). A row is refused when
+  unread ink lies beside it (a full-size line a line-space above excepted), or
+  when its formula starts or ends on an operator.
+- **Checked:** before/after CLI extraction against main 645c753. Changed only
+  in 9231: s20_qp_13, s22_qp_13, s24_qp_23, s25_qp_24, w24_qp_13 and one line
+  of s18_qp_12 Q5(a) ("Use the standard result for ∑ r² …", one block where
+  there were two). Pages compared for λ² − 5λ + 4 = 0 (s22_qp_13 Q7), the two
+  lines of s20_qp_13 (r = −5j + λ(5i + 2k) and r = 4i + 2j − 2k + μ(j + k))
+  and the ∑ row of w24_qp_13. Unchanged: 8780_w17_qp_3, 8680_s25_qp_22,
+  9702_s23_qp_12, 8780_w12_qp_1, 0654_m25_qp_22, IB Physics 1A TZ1/TZ2 May
+  2025, Physics 1 November 2024 and November 2012, IB Chemistry 1 TZ2 May 2024
+  and TZ1 November 2023.
+- **Remaining:** pieces set around others are still refused (`y = f(x).`,
+  s25_qp_24; Pₙ(x), w24_qp_13); `y = te^t.` (s25_qp_24) is blocked by its
+  mixed neighbour line; modulus fractions drawn with bars (s22_qp_13 Q1(b))
+  wait for step 3.

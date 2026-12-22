@@ -104,9 +104,11 @@ rows are split or rejected. Steps, each mergeable:
    checked against reviewed outlines, which carry the same readings
    (glyph-outlines.js, 53 shapes). The rendered sheets were compared by
    Claude; the owner still confirms the entries (sheet or debugger assigner).
-2. Maths rows from glyph runs before blocks: scripts on their own lines
-   (x³, Pₙ), prose around a formula, pieces set around others ("( )" around
-   "x"). Rows whose pieces overlap are refused for now (`written_layout` 37).
+2. Maths rows from glyph runs before blocks: done (`written_layout` 38) for
+   scripts on their own lines, prose and part labels around a formula, lines
+   holding two rows and several formulas per row; rows with unread ink beside
+   them are refused. Pieces set around others ("( )" around the "x" of
+   y = f(x), Pₙ(x)) are still refused; they move to step 3.
 3. Structure tokens: fraction parts from runs, radicals, |x|, ∑/∫ with limits.
 4. Displays without "=" (relations ⩽ ⩾ ≠ and structural anchors).
 
