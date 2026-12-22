@@ -456,7 +456,14 @@ export class WrittenLayout {
   // unnumbered: the paper prints no question number or part label (a first
   // reading found none, see `numbered`); its body is one question, opened at
   // the first line read.
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false } = {}) {
+  // sourceText: pages of text before the first question are its sources, kept
+  // as a section (IB Psychology P3, Global politics P1); a section's own text
+  // may run on to the next page (Anthropology P1); and a title stands over a
+  // question only when that question's number is still to come.
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false, sourceText = false } = {}) {
+    this.keepsSources = sourceText;
+    // Lines of earlier pages no question has claimed: { text, page, box }.
+    this.sources = [];
     this.partMargin = partMargin;
     this.markEdge = markEdge;
     this.joinedReferences = joinedReferences;
@@ -564,7 +571,7 @@ export class WrittenLayout {
     if (shift !== undefined && -8 <= shift && shift <= 24) this.indent = shift;
     const heading = margin === null ? splitExaminerHeading(data) : new Set();
     const footer = Math.min(
-      pageLimit,
+      pageLimit + this.shift,
       ...Object.values(data.lines)
         .filter(
           (line) =>
@@ -596,7 +603,7 @@ export class WrittenLayout {
         line.bbox[1] < footer &&
         (margin === null || line.bbox[0] < margin) &&
         !edgeBarcode(line, data.height) &&
-        bodyLine(this.shift ? { ...line, bbox: [line.bbox[0] - this.shift, line.bbox[1], line.bbox[2] - this.shift, line.bbox[3]] } : line),
+        bodyLine(this.shift ? { ...line, bbox: line.bbox.map((value) => value - this.shift) } : line),
     );
     // Assemble displays before a short fraction or a part boundary can take
     // individual pieces. Collapse only the ordering view, never the evidence.
@@ -657,7 +664,10 @@ export class WrittenLayout {
       const below = entries.filter(([, other]) => other.bbox[1] >= y1 - 2 && other.text.trim());
       const nextRow = Math.min(...below.map(([, other]) => other.bbox[1]));
       const next = below.filter(([, other]) => other.bbox[1] < nextRow + 4).sort(([, a], [, b]) => a.bbox[0] - b.bbox[0])[0]?.[1];
-      if (next && questionPattern.test(next.text.trim()) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
+      // For a board that asks, a number already passed is a table's ("Año" over
+      // 1, 2, 3: Business management P1 N19), not the next question's.
+      const passed = this.keepsSources && Number(next?.text.trim().match(questionPattern)?.[1]) <= this.lastQuestion;
+      if (next && !passed && questionPattern.test(next.text.trim()) && next.bbox[0] <= x0 + 3 && (cjk || next.bbox[0] >= x0 - 3))
         for (const [key] of row) {
           titles.add(key);
           if (!cjk && !latinTitle.test(title)) leads.add(key);
@@ -764,6 +774,7 @@ export class WrittenLayout {
         this.romanParts = false;
         this.heading = null;
         this.preface = false;
+        if (this.lastQuestion === 1) this.openSources(number, orphans);
         this.section?.questions.push(label);
         if (!headed) text = text.trimStart().slice(printed.length).trimStart();
         this.part("").printed_at.push([
@@ -784,11 +795,13 @@ export class WrittenLayout {
       // (a) and (b)) opens question 1 at its first part; the page's lines
       // before it are the question's text. A paper with neither numbers nor
       // parts (unnumbered) opens it at its first line.
-      if (this.question === null && this.lastQuestion === 0 && !this.heading &&
+      if (this.question === null && this.lastQuestion === 0 && (!this.heading || this.heading.continued) &&
           (this.unnumbered || (left < this.partMargin && /^\s*\(a\)/.test(text)))) {
         this.lastQuestion = 1;
         this.question = "1";
         this.path = "";
+        this.openSources(number, []);
+        this.section?.questions.push("1");
         this.part("");
         this.preface = false;
         const held = [...orphans.splice(0), ...pending.splice(0)].sort((a, b) => a.top - b.top);
@@ -825,7 +838,7 @@ export class WrittenLayout {
           if (!heading.instruction.length && centred && !sectionInstruction.test(text))
             heading.title = [heading.title, text].filter(Boolean).join(" ");
           else heading.instruction.push(text);
-          heading.box = union([heading.box, box]);
+          if (heading.page === number) heading.box = union([heading.box, box]);
         } else orphans.push({ top, text: [key, line, text, characters, rawText] });
         continue;
       }
@@ -915,10 +928,38 @@ export class WrittenLayout {
     // A preface no question claimed on this page stays with the open question.
     if (this.question !== null)
       for (const item of pending) this.addText(number, ...item.text);
-    this.heading = null;
+    // Text under a section heading may run on to the next page; text before the
+    // first question with no heading is held until that question opens.
+    if (this.keepsSources && this.question === null && this.heading && !this.heading.questions.length)
+      this.heading.continued = true;
+    else this.heading = null;
+    if (this.keepsSources && !this.lastQuestion && !this.section)
+      this.sources.push(...[...orphans, ...pending].sort((a, b) => a.top - b.top)
+        .map(({ text: [, line, value] }) => ({ text: value, page: number, box: line.bbox })));
     for (const part of this.parts.values())
       if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
     return { boundaries, lines, displayPaints };
+  }
+  // The first question opens: a page or more of text before it (at least 200
+  // letters; less is the paper's instructions) becomes the section it is in,
+  // with this page's lines above the question.
+  openSources(number, above) {
+    const held = this.sources.splice(0), last = this.section;
+    // The last source may have been read as a heading: "Source D" alone over
+    // "Removed for copyright reasons" (Global politics P1 M25).
+    const source = last?.marked && /^(?:Source|Fuente)\s/.test(last.label);
+    if ((last && !source) || held.reduce((total, { text }) => total + (text.match(/\p{L}/gu)?.length ?? 0), 0) < 200) return;
+    const { page } = held[0];
+    if (source) {
+      this.sections.splice(this.sections.indexOf(last), 1);
+      held.push(...[last.label, last.title, ...last.instruction].map((text) => ({ text, page: last.page })));
+    }
+    const lines = [...held, ...above.map(({ text: [, , value] }) => ({ text: value, page: number }))];
+    this.section = {
+      label: "Source material", title: "", instruction: lines.map(({ text }) => text.trim()).filter(Boolean), page,
+      box: union(held.filter((line) => line.page === page && line.box).map(({ box }) => box)), questions: [], sources: true,
+    };
+    this.sections.push(this.section);
   }
   snapshot() {
     return [...this.parts.values()].map((part) => {

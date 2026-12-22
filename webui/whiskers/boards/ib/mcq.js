@@ -10,11 +10,16 @@
 // papers (M25) print "Bitte umblättern", "Tournez la page", "Véase al dorso".
 export const furniture = /^(?:©|(?:Turn over|Bitte umblättern|Tournez la page|Véase al dorso)$|[–-]\s*\d+\s*[–-]$|\d{4}\s*[–-]\s*\d{4}M?$|[\u0000-\u001f]+$)/i;
 
+// Some papers centre the A4 page, trim marks around it, on a larger one (Physics
+// P1 Spanish N20: 642 × 889 pt, numbers at 66 pt). Everything moves by half the
+// difference, down as well as right.
+export { pageShift } from "./written.js";
+
 // Question numbers print as "12." in the margin, 40–46 pt from the page edge.
-export function questionMarkers(lines) {
+export function questionMarkers(lines, shift = 0) {
   return Object.values(lines)
     .flatMap((line) => line.spans.filter((span) =>
-      span.bbox[0] > 40 && span.bbox[0] < 46 && /^[1-9]\d*\.$/.test(span.text.trim())))
+      span.bbox[0] > 40 + shift && span.bbox[0] < 46 + shift && /^[1-9]\d*\.$/.test(span.text.trim())))
     .sort((a, b) => a.bbox[1] - b.bbox[1]);
 }
 

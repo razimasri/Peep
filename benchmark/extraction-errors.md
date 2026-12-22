@@ -3234,17 +3234,78 @@ Only explicit human review approves a snapshot.
 
 ### IB covers of 2019 and 2020 behind a new licence page
 
-- **Status:** open; cause known, not enabled
-- **Category and first failing stage:** identification
-- **Source:** May 2019, November 2019 and November 2020: 1,281 papers in the
-  old archive that are not markschemes. All 30 checked fail.
-- **Cause:** their licence page says "without written permission from the IB" and
-  has neither "© International Baccalaureate Organization" nor "All rights
-  reserved", so `isIbLicencePage` is false and the cover on page 2 is not read.
-- **Evidence:** with that wording accepted in a scratch copy, 18 of 18 Latin P1, P2
-  and Classical Greek P2 papers identify and extract correctly.
-- **Next:** accept the wording after checking a sample of each subject; it opens
-  over a thousand unreviewed papers at once.
+- **Status:** fixed, awaiting review (branch `attention-2019`, ib_metadata 13 → 14,
+  ib_written_layout 25 → 26, ib_mcq_layout 3 → 4)
+- **Category and first failing stage:** identification; then segmentation and
+  content ownership in the papers it opens
+- **Source:** IB May 2019, November 2019 and November 2020: 1,281 papers in the old
+  archive that are not markschemes.
+- **Symptoms and causes:**
+  - The licence page names no copyright holder ("No part of this product may be
+    reproduced … without written permission from the IB."), so the cover on page 2
+    was not read. As the page was not a front page either, its text would have
+    entered papers read as one question (Philosophy P3, Classical Greek P1).
+  - 25 papers of N20 centre the A4 page on a 642 × 889 pt page. The multiple-choice
+    reader kept the A4 margins: Physics P1 Spanish gave 3 of 40 questions with
+    status succeeded (HL) or none (SL). In written papers the header line
+    ("– 3 –", "8820 – 2839") entered the questions.
+  - "Chinese A: language and literature – Traditional version" was not seen as the
+    title page of the second script; the whole second version joined the last
+    question (Chinese A and B, Mandarin ab initio, to 2021).
+  - "10. 吃牛排……" (number bold, a space, no tab) opened no question: Mandarin ab
+    initio P2 N20 gave 9 of 36.
+  - Pages of text before question 1 were dropped without a sign: Psychology P3,
+    Global politics P1, Anthropology P1 (every year; Anthropology P1 N20 lost only
+    the page after its Section A heading).
+  - "[Maximum mark:  6]" with two spaces gave no mark (Mathematics P1 N20 Q5).
+  - "Año" over a table's 1, 2, 3 was read as a title over the next question, and
+    the rest of the question, with its "[20]", lost its mark (Business P1 HL N19).
+  - "Choose either question 1 or question 2." (Language A HL P1) gave no marks.
+  - "(Option A continued)", "End of Option A" and translations stayed in the text.
+- **General rules:**
+  - The new licence wording is a licence page, and a front page of the paper.
+  - On a page wider than A4 the multiple-choice margins, and the written header
+    and footer bands, move with the centred text block.
+  - A multiple-choice paper with under half the questions its cover counts fails:
+    "Only 3 of 40 multiple-choice questions were found."
+  - A script title page may name the subject before a dash.
+  - A page or more of text (200 letters) before question 1 becomes the section
+    "Source material" of its questions; a section's text may run on to the next page.
+    A diagnostic says that its layout and figures are not stored.
+  - A title introduces a question only if that question's number is still to come.
+- **Must not change:** Cambridge papers: the shared hooks (`sourceText`, the page
+  offset) act only for a board that asks. So does the under-half guard.
+- **Change:** `isIbLicencePage` in `ib-identification.js`; `frontPage`,
+  `versionPage`, `optionNote`, `questionMaximum`, `offersChoice`, `pageLines` in
+  `boards/ib/written.js`; `questionMarkers` in `boards/ib/mcq.js`; `openSources`
+  and `page` in `written-layout.js`; `kernel.js`; the guard in `records.js`.
+- **Scope checked:** covers of all 1,281 files: 999 verify as question papers, 65 as
+  resources, 5 as pre-release material. CLI extract of 141 of them, every subject
+  group but The arts (138 succeed, 2 fail identification, 1 finds no questions):
+  question numbers, part labels and marks counted independently from the raw
+  PDF text; text coverage compared line by line for the first 69; a few pages
+  rendered. All differences but those under Open were explained (printed once for
+  the paper, right to left, gap labels). 32 controls (28 IB 2010–2018 and
+  2021–2025, 4 Cambridge): 23 unchanged. Changed as intended: 5 gain Source
+  material; Mandarin M21 loses its second script; Computer science P2 and Sports
+  science P3 M15 lose option notes, and the latter gains questions 13–16 of Option
+  D, missing before. One control fails identification both ways.
+- **Not verified:** the PDF.js adapter and the browser intake; publication; how the
+  section Source material looks in the browser; the other papers of these sessions.
+- **Open:**
+  - Text and figures shared by several multiple-choice questions ("Questions 13 and
+    14 are about …", Chemistry P1 SL N19; the case study of questions 27–30, Design
+    technology P1 SL M19) are not stored with any of them. Multiple-choice papers
+    of other years go through the same reader.
+  - ITGS P2 question booklet N20: "Criterion D — … [8]" prints the mark above its
+    question; each mark goes to the question before (status succeeded, wrong marks).
+  - French A language and literature P1 HL N20: question 1 is withheld, number
+    included, so question 2 does not open; the paper fails.
+  - Spanish B P1 SL N19: marks add to 41 of 45; French ab initio P1 N19: 39 of 40.
+  - Multiple-choice options that are nested fractions read as loose digits.
+  - 122 question papers still fail on their subject code or name (Mathematics,
+    Mathematical studies, ITGS, Japanese, Malay and others).
+  - The regional History P3 booklets of one session share one identity (24 files).
 
 ### IB History by route (2010–2016): booklets that share one identity
 

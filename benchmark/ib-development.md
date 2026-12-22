@@ -1098,3 +1098,13 @@ questions) and French B N13 question booklets (page images) stay open. Details, 
 checks: [extraction errors](extraction-errors.md#ib-papers-to-2015-covers-with-answer-boxes-lettered-questions).
 Legacy markschemes print "MARKSCHEME" in capitals and are read as question papers
 (unverified); none was in this set.
+
+## Session 27: 23 December 2026, May 2019 to November 2020
+
+The licence page of these sessions has other words, so no cover was read (1,281 papers).
+The wording is now accepted (`ib_metadata` 14) and 141 papers were checked before
+recommending import. Their layout is that of 2016–2018 and 2021; the faults found were
+general and are fixed in `ib_written_layout` 26 and `ib_mcq_layout` 4: pages larger than A4,
+the second script of Chinese papers, sources printed before question 1, option notes, and
+three missing marks. Rules, checks and what stays open:
+[extraction errors](extraction-errors.md#ib-covers-of-2019-and-2020-behind-a-new-licence-page).

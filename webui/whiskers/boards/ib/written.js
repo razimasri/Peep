@@ -20,6 +20,8 @@ export const joinedReferences = true;
 // Papers to 2015 label questions by their section or option: "A1." under
 // "SECTION A" (Physics P2), "D1." under "Option D — Evolution" (Paper 3).
 export const letteredQuestions = true;
+// Pages of text before the first question are the sources it asks about.
+export const sourceText = true;
 // Some papers centre the A4 text block on a larger page (Mathematics AA SL P2
 // N21: 637 pt wide, numbers at 63.5 pt); its edges move by half the difference.
 export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
@@ -27,14 +29,16 @@ export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
 // Page 1 is the IB licence page and page 2 the cover; neither holds questions.
 export function frontPage(lines) {
   return Object.values(lines).some((line) =>
-    /^(?:Candidate session number$|© International Baccalaureate Organization \d{4}$)/.test(line.text.trim()) &&
+    // The licence page of 2019 and 2020 names no copyright holder.
+    /^(?:Candidate session number$|© International Baccalaureate Organization \d{4}$|No part of this product may be reproduced in any form )/.test(line.text.trim()) &&
     line.bbox[1] < 200);
 }
 
 // A booklet set in two scripts repeats the paper after a title page per
-// script: "Simplified version", then "Traditional version" (Chinese B P2 M25).
+// script: "Simplified version", then "Traditional version" (Chinese B P2 M25), to
+// 2020 after the subject: "Chinese A: language and literature – Simplified version".
 export function versionPage(lines) {
-  return Object.values(lines).some((line) => /^(?:Simplified|Traditional) version$/.test(line.text.trim()));
+  return Object.values(lines).some((line) => /^(?:[^–]{4,60} – )?(?:Simplified|Traditional) version$/.test(line.text.trim()));
 }
 
 // Continuation notes and page furniture inside the text block. Mathematics
@@ -43,7 +47,14 @@ export function versionPage(lines) {
 // Spanish: "[Maximale Punktzahl: 5]", "(Suite de la question 3)", "Véase al dorso".
 // French sets a no-break space before the colon: "[Note maximale : 5]".
 const maximumMark = "(?:Maximum mark|Maximale Punktzahl|Note maximale|Puntuación máxima)\\s?:";
-const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s\\d+\\]$|" +
+// Option papers (sciences P3) head and foot each page with the option's own
+// notes: "(Option A continues on the following page)", "(Option A, question 4
+// continued)", "End of Option A", and their translations.
+const optionNote = "\\((?:Option [A-Z](?:, question \\d+)? continue[sd]\\b[^()]*|L['’]option [A-Z] continue\\b[^()]*|Suite de l['’]option [A-Z]|Option [A-Z], suite de la question \\d+|" +
+  "La opción [A-Z] continúa\\b[^()]*|Opción [A-Z]: continuación|Continuación: opción [A-Z], pregunta \\d+|" +
+  "Fortsetzung (?:von )?Wahlpflichtbereich [A-Z]\\b[^()]*|Wahlpflichtbereich [A-Z], Fortsetzung Frage \\d+)\\)$|" +
+  "(?:End of|Fin de l['’]|Fin de la|Ende von)\\s?(?:Option|opción|Wahlpflichtbereich) [A-Z]$|";
+const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s+\\d+\\]$|" + optionNote +
   "\\((?:Question \\d+ continued|Fortsetzung Frage \\d+|Suite de la question \\d+|Pregunta \\d+: continuación)\\)$|" +
   "\\((?:This question continues on (?:the following page|page \\d+)|Auf die vorliegende Frage wird auf (?:der nächsten Seite|Seite \\d+) weiter eingegangen|" +
   "Suite de la question à la page (?:suivante|\\d+)|Esta pregunta continúa en la página (?:siguiente|\\d+))\\)$|" +
@@ -90,7 +101,7 @@ function trimControls(line) {
 export function questionMaximum(lines, shift = 0) {
   const all = Object.values(lines);
   return all.flatMap((line) => {
-    const total = new RegExp("^\\[" + maximumMark + "\\s(\\d+)\\]$", "i").exec(clean(line.text));
+    const total = new RegExp("^\\[" + maximumMark + "\\s+(\\d+)\\]$", "i").exec(clean(line.text));
     const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge - shift) < 4 &&
       Math.abs(other.bbox[1] - line.bbox[1]) < 4 && number.test(clean(other.text)));
     return label ? [[clean(label.text).match(number)[1], Number(total[1])]] : [];
@@ -125,10 +136,11 @@ const translatedMaximum = /^(?:Die\s+Höchstpunktzahl\s+für\s+diese\s+Prüfungs
 // text 2." (English A SL P1); M15 Language A: "Answer one essay question
 // only.", "Write a literary commentary on one passage only.", "Write an
 // analysis on one text only."; Latin P1 from 2016: "Translate one text in the
-// box provided.", "Traduzca un texto…". Only a line that opens so: "Section B: answer
+// box provided.", "Traduzca un texto…"; Language A HL P1 to 2020: "Choose either question 1 or
+// question 2." Only a line that opens so: "Section B: answer
 // one question." (sciences) is not one.
 export function offersChoice(lines) {
-  return Object.values(lines).some((line) => /^(?:Translate\s+one\s+text\b|Traduzca\s+un\s+texto\b|Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
+  return Object.values(lines).some((line) => /^(?:Choose\s+either\s+question\s+1\s+or\s+question\s+2\.|Translate\s+one\s+text\b|Traduzca\s+un\s+texto\b|Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
     /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(instruction(line.text)));
 }
 export function markStatements(lines) {
@@ -407,6 +419,12 @@ export function pageLines(lines, shift = 0, width = null) {
     // booklets set it from 10 on: "10.\t 左边水槽里的水…" (Chinese B P2 M25).
     const joined = /^([1-9]\d?)\.\t\s*(\S.*)$/.exec(line.text.replace(/^[\x00-\x08\x0b\x0c\x0e-\x1f]+/, "").trim());
     if (joined && Math.abs(offset) < 4) return [[key, rewrite(line, joined[1] + " " + joined[2])]];
+    // Or after a space, the number alone bold: "10. 吃牛排……" (Mandarin ab initio P2 N20).
+    const printed = line.spans.filter((span) => clean(span.text));
+    const spaced = /^([1-9]\d?)\.\s+(\S.*)$/.exec(text);
+    if (spaced && Math.abs(offset) < 4 && printed.length > 1 && clean(printed[0].text) === spaced[1] + "." &&
+        isBold({ spans: [printed[0]] }) && !isBold({ spans: [printed[1]] }))
+      return [[key, rewrite(line, spaced[1] + " " + spaced[2])]];
     if (number.test(text) && offset > -4 && offset < 10) {
       const placed = rewrite(line, text.match(number)[1]);
       // Japanese A Literature P1 M15 sets "1." and "2." 1.5–3.4 pt left of the
