@@ -1,1508 +1,1937 @@
 {
-  "AQA": {
-    "8035": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Geography"
+  "about": "Catalogue syllabus references beyond Cambridge's index. qualifications give every qualification code (any board, Cambridge included) a label and a stage: 1 primary, 2 lower secondary, 3 GCSE level, 4 A level, 5 extended projects; series list by stage. aliases map other spellings of a board to its key here. boards hold syllabuses by board then code; identity_source says whether a code was checked against a source.",
+  "qualifications": {
+    "PRIMARY": {
+      "label": "Primary",
+      "stage": 1
     },
-    "8062": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Religious Studies A"
+    "LOWER_SECONDARY": {
+      "label": "Lower Secondary",
+      "stage": 2
     },
-    "8063": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Religious Studies B"
+    "GCSE": {
+      "label": "GCSE",
+      "stage": 3
     },
-    "8100": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Citizenship Studies"
+    "IGCSE": {
+      "label": "IGCSE",
+      "stage": 3
     },
-    "8132": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Business"
+    "INTERNATIONAL_GCSE": {
+      "label": "International GCSE",
+      "stage": 3
     },
-    "8136": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Economics"
+    "O_LEVEL": {
+      "label": "O Level",
+      "stage": 3
     },
-    "8145": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "History"
+    "IB_MYP": {
+      "label": "Middle Years Programme",
+      "stage": 3
     },
-    "8182": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Psychology"
+    "AS_A_LEVEL": {
+      "label": "International AS & A Level",
+      "stage": 4
     },
-    "8192": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Sociology"
+    "A_LEVEL": {
+      "label": "A Level",
+      "stage": 4
     },
-    "8261": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Drama"
+    "INTERNATIONAL_A_LEVEL": {
+      "label": "International A Level",
+      "stage": 4
     },
-    "8271": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Music"
+    "IB_DP": {
+      "label": "Diploma Programme",
+      "stage": 4
     },
-    "8300": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Mathematics"
+    "AP": {
+      "label": "Advanced Placement",
+      "stage": 4
     },
-    "8461": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Biology"
-    },
-    "8462": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Chemistry"
-    },
-    "8463": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Physics"
-    },
-    "8464": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Combined Science: Trilogy"
-    },
-    "8465": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Combined Science: Synergy"
-    },
-    "8525": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "Computer Science"
-    },
-    "8552": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Design and Technology"
-    },
-    "8572": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Media Studies"
-    },
-    "8582": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Physical Education"
-    },
-    "8585": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Food Preparation and Nutrition"
-    },
-    "8658": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "French"
-    },
-    "8668": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "German"
-    },
-    "8698": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Spanish"
-    },
-    "8700": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "English Language"
-    },
-    "8702": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
-      },
-      "qualification": "GCSE",
-      "subject": "English Literature"
-    },
-    "8852": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Engineering"
+    "IPQ": {
+      "label": "International Project Qualification",
+      "stage": 5
     }
   },
-  "OCR": {
-    "J198": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Ancient History"
-    },
-    "J199": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Classical Civilisation"
-    },
-    "J200": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Media Studies"
-    },
-    "J203": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Psychology"
-    },
-    "J204": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Business"
-    },
-    "J205": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Economics"
-    },
-    "J247": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Biology A (Gateway Science)"
-    },
-    "J248": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Chemistry A (Gateway Science)"
-    },
-    "J249": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Physics A (Gateway Science)"
-    },
-    "J250": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Combined Science A (Gateway Science)"
-    },
-    "J257": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Biology B (Twenty First Century Science)"
-    },
-    "J258": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Chemistry B (Twenty First Century Science)"
-    },
-    "J259": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Physics B (Twenty First Century Science)"
-    },
-    "J260": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Combined Science B (Twenty First Century Science)"
-    },
-    "J270": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Citizenship Studies"
-    },
-    "J277": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Computer Science"
-    },
-    "J282": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Latin"
-    },
-    "J292": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Classical Greek"
-    },
-    "J309": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Food Preparation and Nutrition"
-    },
-    "J310": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Design and Technology"
-    },
-    "J316": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Drama"
-    },
-    "J351": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "English Language"
-    },
-    "J352": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "English Literature"
-    },
-    "J383": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Geography A (Geographical Themes)"
-    },
-    "J384": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Geography B (Geography for Enquiring Minds)"
-    },
-    "J410": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "History A (Explaining the Modern World)"
-    },
-    "J411": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "History B (Schools History Project)"
-    },
-    "J536": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Music"
-    },
-    "J560": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Mathematics"
-    },
-    "J587": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Physical Education"
-    },
-    "J625": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Religious Studies"
-    },
-    "J730": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "French"
-    },
-    "J731": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "German"
-    },
-    "J732": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Spanish"
-    }
+  "aliases": {
+    "CAIE": "Cambridge",
+    "Cambridge International": "Cambridge",
+    "Cambridge Assessment International Education": "Cambridge",
+    "Edexcel": "Pearson",
+    "Pearson Edexcel": "Pearson",
+    "International Baccalaureate": "IB",
+    "AP": "College Board",
+    "CollegeBoard": "College Board"
   },
-  "Pearson": {
-    "1AA0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Arabic"
-    },
-    "1AS0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Astronomy"
-    },
-    "1BI0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Biology"
-    },
-    "1BS0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Business"
-    },
-    "1CH0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Chemistry"
-    },
-    "1CN0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Chinese"
-    },
-    "1CP2": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Computer Science"
-    },
-    "1DR0": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Drama"
-    },
-    "1EN0": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "English Language"
-    },
-    "1ET0": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "English Literature"
-    },
-    "1FR0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "French"
-    },
-    "1GA0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Geography A"
-    },
-    "1GB0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Geography B"
-    },
-    "1GN0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "German"
-    },
-    "1HI0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "History"
-    },
-    "1MA1": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Mathematics"
-    },
-    "1MU0": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Music"
-    },
-    "1PE0": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Physical Education"
-    },
-    "1PH0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Physics"
-    },
-    "1PS0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Psychology"
-    },
-    "1RA0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Religious Studies A"
-    },
-    "1RB0": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Religious Studies B"
-    },
-    "1SC0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
-      },
-      "qualification": "GCSE",
-      "subject": "Combined Science"
-    },
-    "1SP0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Spanish"
-    },
-    "1ST0": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Statistics"
-    },
-    "1UR0": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "GCSE",
-      "subject": "Urdu"
-    },
-    "4AC1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Accounting"
-    },
-    "4BI1": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Biology"
-    },
-    "4BN1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Bangla"
-    },
-    "4BS1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Business"
-    },
-    "4CH1": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Chemistry"
-    },
-    "4CM1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Commerce"
-    },
-    "4CN1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Chinese"
-    },
-    "4CP0": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Computer Science"
-    },
-    "4EA1": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "English Language A"
-    },
-    "4EB1": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "English Language B"
-    },
-    "4EC1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Economics"
-    },
-    "4ES1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "English as a Second Language"
-    },
-    "4ET1": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "English Literature"
-    },
-    "4FR1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "French"
-    },
-    "4GC1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Global Citizenship"
-    },
-    "4GE1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Geography"
-    },
-    "4GN1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "German"
-    },
-    "4HB1": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Human Biology"
-    },
-    "4HI1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "History"
-    },
-    "4IS1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Islamic Studies"
-    },
-    "4IT1": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Information and Communication Technology"
-    },
-    "4MA1": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Mathematics A"
-    },
-    "4MB1": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Mathematics B"
-    },
-    "4PH1": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Physics"
-    },
-    "4PM1": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Further Pure Mathematics"
-    },
-    "4RS1": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Religious Studies"
-    },
-    "4SD0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Science (Double Award)"
-    },
-    "4SI1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Sinhala"
-    },
-    "4SP1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Spanish"
-    },
-    "4SS0": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Science (Single Award)"
-    },
-    "4TA1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Tamil"
-    },
-    "4UR1": {
-      "category": "Languages",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_GCSE",
-      "subject": "Urdu"
-    },
-    "XAC11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Accounting (AS)"
-    },
-    "XBI11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Biology (AS)"
-    },
-    "XBS11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Business (AS)"
-    },
-    "XCH11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Chemistry (AS)"
-    },
-    "XEC11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Economics (AS)"
-    },
-    "XEN01": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "English Language (AS)"
-    },
-    "XET01": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "English Literature (AS)"
-    },
-    "XFM01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Further Mathematics (AS)"
-    },
-    "XGE01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Geography (AS)"
-    },
-    "XHI01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "History (AS)"
-    },
-    "XIT11": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Information Technology (AS)"
-    },
-    "XMA01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Mathematics (AS)"
-    },
-    "XPH11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Physics (AS)"
-    },
-    "XPM01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Pure Mathematics (AS)"
-    },
-    "XPS01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Psychology (AS)"
-    },
-    "YAC11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Accounting"
-    },
-    "YBI11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Biology"
-    },
-    "YBS11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Business"
-    },
-    "YCH11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Chemistry"
-    },
-    "YEC11": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Economics"
-    },
-    "YEN01": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "English Language"
-    },
-    "YET01": {
-      "category": "English language and literature",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "English Literature"
-    },
-    "YFM01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Further Mathematics"
-    },
-    "YGE01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Geography"
-    },
-    "YHI01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "History"
-    },
-    "YIT11": {
-      "category": "Creative and professional",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Information Technology"
-    },
-    "YMA01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Mathematics"
-    },
-    "YPH11": {
-      "category": "Sciences",
-      "identity_source": {
-        "checked_on": "2026-12-22",
-        "kind": "web_search",
-        "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Physics"
-    },
-    "YPM01": {
-      "category": "Mathematics",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Pure Mathematics"
-    },
-    "YPS01": {
-      "category": "Humanities and social sciences",
-      "identity_source": {
-        "checked_on": null,
-        "kind": "unverified_lookup",
-        "url": null
-      },
-      "qualification": "INTERNATIONAL_A_LEVEL",
-      "subject": "Psychology"
+  "boards": {
+    "AQA": {
+      "8035": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography"
+      },
+      "8062": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies A"
+      },
+      "8063": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies B"
+      },
+      "8100": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Citizenship Studies"
+      },
+      "8132": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Business"
+      },
+      "8136": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Economics"
+      },
+      "8145": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "History"
+      },
+      "8182": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Psychology"
+      },
+      "8192": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Sociology"
+      },
+      "8261": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Drama"
+      },
+      "8271": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Music"
+      },
+      "8300": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics"
+      },
+      "8461": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Biology"
+      },
+      "8462": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry"
+      },
+      "8463": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Physics"
+      },
+      "8464": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science: Trilogy"
+      },
+      "8465": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science: Synergy"
+      },
+      "8525": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science"
+      },
+      "8552": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology"
+      },
+      "8572": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Media Studies"
+      },
+      "8582": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education"
+      },
+      "8585": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Food Preparation and Nutrition"
+      },
+      "8658": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "French"
+      },
+      "8668": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "German"
+      },
+      "8698": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish"
+      },
+      "8700": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language"
+      },
+      "8702": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
+        },
+        "qualification": "GCSE",
+        "subject": "English Literature"
+      },
+      "8852": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Engineering"
+      }
+    },
+    "College Board": {
+      "7": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "United States History"
+      },
+      "10": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "African American Studies"
+      },
+      "13": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Art History"
+      },
+      "20": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Biology"
+      },
+      "22": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Seminar"
+      },
+      "25": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Chemistry"
+      },
+      "28": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Chinese Language and Culture"
+      },
+      "31": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Computer Science A"
+      },
+      "32": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Computer Science Principles"
+      },
+      "34": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Microeconomics"
+      },
+      "35": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Macroeconomics"
+      },
+      "36": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "English Language and Composition"
+      },
+      "37": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "English Literature and Composition"
+      },
+      "40": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Environmental Science"
+      },
+      "43": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "European History"
+      },
+      "48": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "French Language and Culture"
+      },
+      "53": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Human Geography"
+      },
+      "55": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "German Language and Culture"
+      },
+      "57": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "United States Government and Politics"
+      },
+      "58": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Comparative Government and Politics"
+      },
+      "60": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Latin"
+      },
+      "62": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Italian Language and Culture"
+      },
+      "64": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Japanese Language and Culture"
+      },
+      "65": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Precalculus"
+      },
+      "66": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Calculus AB"
+      },
+      "68": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Calculus BC"
+      },
+      "75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Music Theory"
+      },
+      "80": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Physics C: Mechanics"
+      },
+      "82": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Physics C: Electricity and Magnetism"
+      },
+      "83": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Physics 1"
+      },
+      "84": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Physics 2"
+      },
+      "85": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Psychology"
+      },
+      "87": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Spanish Language and Culture"
+      },
+      "89": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Spanish Literature and Culture"
+      },
+      "90": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "Statistics"
+      },
+      "93": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://apcentral.collegeboard.org/media/pdf/ap-datafile-layout-2025.pdf"
+        },
+        "qualification": "AP",
+        "subject": "World History: Modern"
+      }
+    },
+    "OCR": {
+      "J198": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Ancient History"
+      },
+      "J199": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Classical Civilisation"
+      },
+      "J200": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Media Studies"
+      },
+      "J203": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Psychology"
+      },
+      "J204": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Business"
+      },
+      "J205": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Economics"
+      },
+      "J247": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Biology A (Gateway Science)"
+      },
+      "J248": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry A (Gateway Science)"
+      },
+      "J249": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physics A (Gateway Science)"
+      },
+      "J250": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science A (Gateway Science)"
+      },
+      "J257": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Biology B (Twenty First Century Science)"
+      },
+      "J258": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry B (Twenty First Century Science)"
+      },
+      "J259": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Physics B (Twenty First Century Science)"
+      },
+      "J260": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science B (Twenty First Century Science)"
+      },
+      "J270": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Citizenship Studies"
+      },
+      "J277": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science"
+      },
+      "J282": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Latin"
+      },
+      "J292": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Classical Greek"
+      },
+      "J309": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Food Preparation and Nutrition"
+      },
+      "J310": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology"
+      },
+      "J316": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Drama"
+      },
+      "J351": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language"
+      },
+      "J352": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Literature"
+      },
+      "J383": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography A (Geographical Themes)"
+      },
+      "J384": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Geography B (Geography for Enquiring Minds)"
+      },
+      "J410": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "History A (Explaining the Modern World)"
+      },
+      "J411": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "History B (Schools History Project)"
+      },
+      "J536": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Music"
+      },
+      "J560": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics"
+      },
+      "J587": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education"
+      },
+      "J625": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies"
+      },
+      "J730": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "French"
+      },
+      "J731": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "German"
+      },
+      "J732": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish"
+      }
+    },
+    "Pearson": {
+      "1AA0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Arabic"
+      },
+      "1AS0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Astronomy"
+      },
+      "1BI0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Biology"
+      },
+      "1BS0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Business"
+      },
+      "1CH0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry"
+      },
+      "1CN0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Chinese"
+      },
+      "1CP2": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science"
+      },
+      "1DR0": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Drama"
+      },
+      "1EN0": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language"
+      },
+      "1ET0": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Literature"
+      },
+      "1FR0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "French"
+      },
+      "1GA0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography A"
+      },
+      "1GB0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Geography B"
+      },
+      "1GN0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "German"
+      },
+      "1HI0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "History"
+      },
+      "1MA1": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics"
+      },
+      "1MU0": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Music"
+      },
+      "1PE0": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education"
+      },
+      "1PH0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physics"
+      },
+      "1PS0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Psychology"
+      },
+      "1RA0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies A"
+      },
+      "1RB0": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies B"
+      },
+      "1SC0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science"
+      },
+      "1SP0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish"
+      },
+      "1ST0": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Statistics"
+      },
+      "1UR0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "GCSE",
+        "subject": "Urdu"
+      },
+      "4AC1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Accounting"
+      },
+      "4BI1": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Biology"
+      },
+      "4BN1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Bangla"
+      },
+      "4BS1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Business"
+      },
+      "4CH1": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Chemistry"
+      },
+      "4CM1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Commerce"
+      },
+      "4CN1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Chinese"
+      },
+      "4CP0": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Computer Science"
+      },
+      "4EA1": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "English Language A"
+      },
+      "4EB1": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "English Language B"
+      },
+      "4EC1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Economics"
+      },
+      "4ES1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "English as a Second Language"
+      },
+      "4ET1": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "English Literature"
+      },
+      "4FR1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "French"
+      },
+      "4GC1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Global Citizenship"
+      },
+      "4GE1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Geography"
+      },
+      "4GN1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "German"
+      },
+      "4HB1": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Human Biology"
+      },
+      "4HI1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "History"
+      },
+      "4IS1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Islamic Studies"
+      },
+      "4IT1": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Information and Communication Technology"
+      },
+      "4MA1": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Mathematics A"
+      },
+      "4MB1": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Mathematics B"
+      },
+      "4PH1": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Grade-boundaries/International-GCSE/2311-intgcse-9-1-notional-component-grade-boundaries.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Physics"
+      },
+      "4PM1": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Further Pure Mathematics"
+      },
+      "4RS1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Religious Studies"
+      },
+      "4SD0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Science (Double Award)"
+      },
+      "4SI1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Sinhala"
+      },
+      "4SP1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Spanish"
+      },
+      "4SS0": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Science (Single Award)"
+      },
+      "4TA1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Tamil"
+      },
+      "4UR1": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Urdu"
+      },
+      "XAC11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Accounting (AS)"
+      },
+      "XBI11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Biology (AS)"
+      },
+      "XBS11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Business (AS)"
+      },
+      "XCH11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Chemistry (AS)"
+      },
+      "XEC11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Economics (AS)"
+      },
+      "XEN01": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "English Language (AS)"
+      },
+      "XET01": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "English Literature (AS)"
+      },
+      "XFM01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Further Mathematics (AS)"
+      },
+      "XGE01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Geography (AS)"
+      },
+      "XHI01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "History (AS)"
+      },
+      "XIT11": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Information Technology (AS)"
+      },
+      "XMA01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Mathematics (AS)"
+      },
+      "XPH11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Physics (AS)"
+      },
+      "XPM01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Pure Mathematics (AS)"
+      },
+      "XPS01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Psychology (AS)"
+      },
+      "YAC11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Accounting"
+      },
+      "YBI11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Biology"
+      },
+      "YBS11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Business"
+      },
+      "YCH11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Chemistry"
+      },
+      "YEC11": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Economics"
+      },
+      "YEN01": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "English Language"
+      },
+      "YET01": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "English Literature"
+      },
+      "YFM01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Further Mathematics"
+      },
+      "YGE01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Geography"
+      },
+      "YHI01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "History"
+      },
+      "YIT11": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Information Technology"
+      },
+      "YMA01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Mathematics"
+      },
+      "YPH11": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "web_search",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Physics"
+      },
+      "YPM01": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Pure Mathematics"
+      },
+      "YPS01": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": null,
+          "kind": "unverified_lookup",
+          "url": null
+        },
+        "qualification": "INTERNATIONAL_A_LEVEL",
+        "subject": "Psychology"
+      }
     }
   }
 }

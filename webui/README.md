@@ -587,10 +587,13 @@ index (including Cambridge Primary and Lower Secondary Checkpoint subjects,
 current and legacy codes) and, for IB, the Middle Years Programme for its
 on-screen examination codes (`mypSubjects` in `whiskers/ib-identification.js`,
 Peep's own codes; MYP papers are not identified yet) or else the Diploma
-Programme, with subject names from IB identification. Pearson (International
-GCSE, International A Level, GCSE), AQA and OCR references are in
-`whiskers/board_syllabi.json`, keyed by board then code; each entry records
-whether its code was checked against a source (`identity_source`) (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
+Programme, with subject names from IB identification. `whiskers/board_syllabi.json`
+holds the rest as data: `qualifications` (every qualification code's label and
+stage, any board), `aliases` (other spellings of a board, such as CAIE or
+Edexcel) and `boards` (Pearson International GCSE, International A Level and
+GCSE; AQA and OCR GCSE; College Board AP by exam code), keyed by board then code,
+each recording whether its code was checked (`identity_source`). A new board or
+qualification needs only an entry there (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
 the Cambridge-only reference that chooses repository paths). Known qualification
 codes have a label and stage, so series list Primary, Lower Secondary, GCSE level,
 then A level; other codes read as words and sort after them. A syllabus without a

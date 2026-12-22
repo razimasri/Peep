@@ -28,7 +28,8 @@ async function references() {
   }
   return index;
 }
-// Syllabus references for other boards (catalogue only); missing means none.
+// Board aliases, qualification labels and stages, and other boards' syllabuses
+// (catalogue only); a missing file means none.
 async function boardReferences() {
   boardIndex ??= fetch(new URL("./whiskers/board_syllabi.json", import.meta.url))
     .then((response) => (response.ok ? response.json() : {}))

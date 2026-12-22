@@ -60,20 +60,28 @@ export async function digest(data) {
 // The catalogue's reference for any board: Cambridge from its syllabus index; IB
 // as the Middle Years Programme for its on-screen examination codes, otherwise
 // the Diploma Programme, with subjects named in IB identification; other boards
-// (Pearson, AQA, OCR) from board_syllabi.json, keyed by board then code. Kept out
-// of inspection, whose Cambridge-only reference chooses repository paths.
+// from board_syllabi.json (boards by board then code). That file also maps board
+// spellings to keys (aliases) and gives every qualification code its label and
+// stage, so a new board or qualification is a data change. Kept out of
+// inspection, whose Cambridge-only reference chooses repository paths.
 const named = (subjects) => Object.fromEntries(Object.entries(subjects).map(([name, code]) => [code, name]));
 const ibSubjectNames = named(ibSubjects), mypSubjectNames = named(mypSubjects);
-const boardAliases = { Edexcel: "Pearson", "Pearson Edexcel": "Pearson" };
-export function catalogueReference(placement, index, boards = {}) {
-  const [board, code] = placement;
-  if (board === "Cambridge" || !code) return syllabusReference(placement, index);
-  if (board !== "IB") {
-    const record = boards[boardAliases[board] ?? board]?.[code];
-    return record ? { subject: record.subject, qualification: record.qualification } : {};
+function boardReference([board, code, ...rest], index, references) {
+  if (!code) return {};
+  if (board === "Cambridge") return syllabusReference([board, code, ...rest], index);
+  if (board === "IB") {
+    const myp = mypSubjectNames[code], name = myp ?? ibSubjectNames[code];
+    return { qualification: myp ? "IB_MYP" : "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
   }
-  const myp = mypSubjectNames[code], name = myp ?? ibSubjectNames[code];
-  return { qualification: myp ? "IB_MYP" : "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
+  const record = references.boards?.[board]?.[code];
+  return record ? { subject: record.subject, qualification: record.qualification } : {};
+}
+export function catalogueReference(placement, index, references = {}) {
+  const board = references.aliases?.[placement[0]] ?? placement[0];
+  const reference = boardReference([board, ...placement.slice(1)], index, references);
+  const qualification = references.qualifications?.[reference.qualification];
+  if (!Object.keys(reference).length) return reference;
+  return { ...reference, board, ...(qualification && { qualification_label: qualification.label, stage: qualification.stage }) };
 }
 
 export function syllabusReference(placement, index) {

@@ -252,24 +252,20 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
 // then one syllabus. Summaries describe recorded coverage only: percentages are
 // of recorded papers, and unknown coverage or gaps never count as incomplete.
 export const SERIES_THRESHOLD = 10;
-// Qualification codes from syllabus references: a label and a stage, so series
-// list youngest first (Primary, Lower Secondary, GCSE level, A level). A code
-// without a label reads as words and sorts last; nothing is inferred from codes.
-const qualifications = {
-  PRIMARY: ['Primary', 1], LOWER_SECONDARY: ['Lower Secondary', 2],
-  GCSE: ['GCSE', 3], IGCSE: ['IGCSE', 3], INTERNATIONAL_GCSE: ['International GCSE', 3], O_LEVEL: ['O Level', 3],
-  AS_A_LEVEL: ['International AS & A Level', 4], A_LEVEL: ['A Level', 4], INTERNATIONAL_A_LEVEL: ['International A Level', 4],
-  IB_MYP: ['Middle Years Programme', 3], IB_DP: ['Diploma Programme', 4], IPQ: ['International Project Qualification', 5],
-};
+// Series name and stage come from the reference (board_syllabi.json gives every
+// qualification code a label and stage, so series list youngest first). A code
+// it lacks reads as words and sorts last; nothing is inferred from codes.
 const qualificationWords = code => String(code).split(/[_\s]+/).map(word =>
   /^(GCSE|IGCSE|IB|DP|AS|IPQ)$/i.test(word) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ');
 const syllabusOf = row => scopeLabels(row.placement)[0];
 function seriesOf(row, references) {
   const [board, code] = row.placement;
   if (!code) return { name: 'Unclassified', board: '', stage: 9, known: false };
-  const qualification = references.get(row.key)?.qualification;
-  const [label, stage] = qualification ? qualifications[qualification] ?? [qualificationWords(qualification), 8] : [];
-  return label ? { name: `${board} ${label}`, board, stage, known: true }
+  const reference = references.get(row.key) ?? {};
+  const label = reference.qualification_label ?? (reference.qualification && qualificationWords(reference.qualification));
+  const stage = reference.stage ?? 8;
+  const canonical = reference.board ?? board;
+  return label ? { name: `${canonical} ${label}`, board: canonical, stage, known: true }
     : { name: `${board ?? 'Unknown board'} · unclassified`, board: board ?? '', stage: 9, known: false };
 }
 // Boards, then stages, then names; under board headings when several boards show.
