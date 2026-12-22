@@ -355,8 +355,13 @@ export const components = Object.freeze({
   // \pu{8 m s-1} (not per millisecond) and "kmh⁻¹" \pu{1.25 km h-1}; a run
   // that is one unit ("mm⁻¹") stays one. Answer units, table headings and
   // axis units that read through unitOnly follow the same rule.
+  // written_notation 28 (inline-math.js italicVariables): a lone italic
+  // letter in brackets against an italic word is a label ("Answer(a)"), one
+  // joined to a word by an apostrophe or prime is part of it ("Examiner′s"),
+  // and one after a currency sign stays text ("$x"), so no formula
+  // delimiter is set against the sign.
   mcq_notation: { version: 34, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 27, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 28, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

@@ -443,11 +443,13 @@ function italicVariables(line, glyphs) {
     if (own.length !== 1 || !isItalic(own[0])) continue;
     const previous = before + texts[index].match(/^\s*/)[0],
       after = texts[index].slice(previous.length - before.length + 1) + texts.slice(index + 1).join("");
-    // Emphasis: an italic word beside it, across spaces.
+    // Emphasis or a label: an italic word beside it, across spaces and the
+    // brackets around the letter (the italic label "Answer(a)").
+    const skip = (text) => !text.trim() || /^[()[\]]+$/.test(text);
     let k = index - 1;
-    while (k >= 0 && !texts[k].trim()) k--;
+    while (k >= 0 && skip(texts[k])) k--;
     let m = index + 1;
-    while (m < texts.length && !texts[m].trim()) m++;
+    while (m < texts.length && skip(texts[m])) m++;
     if (word(k) || word(m)) continue;
     // Scripts set against it: digits and signs, smaller, raised or lowered.
     let latex = value, scripts = "", last = index;
@@ -477,7 +479,11 @@ function italicVariables(line, glyphs) {
       if (left.map((glyph) => glyph.decoded ?? glyph.c).reverse().join("") !== lead || own[0].bbox[0] - left[0].bbox[2] > span.size * 0.15)
         lead = "";
     }
-    if (!lead && /[\p{L}\p{N}]$/u.test(previous)) continue;
+    // A letter touching a word, or joined to one by an apostrophe or prime
+    // (the s of "Examiner′s"), is part of it. After a currency sign ("$x",
+    // "$2x") a formula would set its delimiter against the sign.
+    if (!lead && /(?:[\p{L}\p{N}]|\p{L}['’ʼ′])$/u.test(previous)) continue;
+    if (/\$$/.test(previous.slice(0, previous.length - lead.length))) continue;
     if (/^[aI]$/.test(value) && !scripts && !lead &&
         !/[=+×÷<>≤≥⩽⩾\/(\-–−]\s*$/.test(previous) && !/^\s*[=+×÷<>≤≥⩽⩾\/)\-–−,.;:]/.test(scripts ? tail : after))
       continue;

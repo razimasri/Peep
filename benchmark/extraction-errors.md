@@ -4259,3 +4259,27 @@ Only explicit human review approves a snapshot.
   "a speed of $\pu{m s-1}$".
 - **Change:** `quantities.js` (`gluedToken`, `separated`); mcq_notation 34,
   written_notation 27.
+
+### Italic labels, possessives and amounts read as variables
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`), from written_notation 26
+- **Source:** night run held-out validation (reports/validator2.md).
+  Cambridge 0580 s10 Paper 41 (file `0580_s10_qp_41 (1).pdf`), PDF pages
+  2–19: the italic answer labels "Answer(a)" became `Answer($a$)` (49
+  labels; Q9(a)(i), PDF page 14). 0580 w13 Paper 41, PDF pages 2–19: the
+  italic margin text "For Examiner′s Use" became `Examiner′$s$`; Q8(c), PDF
+  page 15: "spends $x" became `$$x$`.
+- **Symptoms and causes:** the emphasis test looked for an italic word
+  beside the letter across spaces only, not across the upright brackets of
+  "Answer(a)", and the bracket then counted as maths beside a lone a. The
+  apostrophe, read as ′, left the s of "Examiner′s" alone. A variable after
+  a text currency sign put a formula delimiter against the sign.
+- **Rules:** a lone italic letter whose brackets touch an italic word is a
+  label or emphasis; a letter joined to a word by an apostrophe or prime is
+  part of the word; a letter (with its coefficient) printed after a currency
+  sign stays text.
+- **Checked:** night corpus against int-17 and the held-out set against
+  held-int16.
+- **Change:** `inline-math.js`; written_notation 28.
