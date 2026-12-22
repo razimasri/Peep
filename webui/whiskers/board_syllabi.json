@@ -1,5 +1,5 @@
 {
-  "about": "Catalogue syllabus references beyond Cambridge's index. qualifications give every qualification code (any board, Cambridge included) a label and a stage: 1 primary, 2 lower secondary, 3 GCSE level, 4 A level, 5 extended projects (fractions order within a level); series list by stage. Codes are each board's syllabus codes: Eduqas by its four-character code (C300 for C300QS), SQA by course code (C847 75; papers print the assessment code X847/75). aliases map other spellings of a board to its key here. boards hold syllabuses by board then code; identity_source says whether a code was checked against a source.",
+  "about": "Catalogue syllabus references beyond Cambridge's index. qualifications give every qualification code (any board, Cambridge included) a label and a stage: 1 primary, 2 lower secondary, 3 GCSE level, 4 A level, 5 extended projects (fractions order within a level); series list by stage. Codes are each board's syllabus codes: Eduqas and WJEC by four-character code (C300 for C300QS, 3300 for 3300PF; WJEC's Made for Wales GCSEs are named so), SQA by course code (C847 75; papers print the assessment code X847/75). aliases map other spellings of a board to its key here. boards hold syllabuses by board then code; identity_source says whether a code was checked against a source.",
   "qualifications": {
     "PRIMARY": {
       "label": "Primary",
@@ -3130,6 +3130,508 @@
         },
         "qualification": "NATIONAL_5",
         "subject": "Practical Cookery"
+      }
+    },
+    "WJEC": {
+      "3000": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Welsh Language"
+      },
+      "3010": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Welsh Literature"
+      },
+      "3020": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Welsh Second Language"
+      },
+      "3030": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Cymraeg Language and Literature (Made for Wales)"
+      },
+      "3040": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Core Cymraeg (Made for Wales)"
+      },
+      "3100": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "History"
+      },
+      "3110": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography"
+      },
+      "3120": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies"
+      },
+      "3121": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies (Catholic Theology and Judaism)"
+      },
+      "3125": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies (Short Course)"
+      },
+      "3130": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "History (Made for Wales)"
+      },
+      "3140": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography (Made for Wales)"
+      },
+      "3150": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies (Made for Wales)"
+      },
+      "3160": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Business (Made for Wales)"
+      },
+      "3300": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics"
+      },
+      "3310": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/i3bkrvnu/wjec-gcse-linear-grade-points-june-2026.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics – Numeracy"
+      },
+      "3320": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics and Numeracy (Double Award) (Made for Wales)"
+      },
+      "3400": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Biology"
+      },
+      "3410": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry"
+      },
+      "3420": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physics"
+      },
+      "3430": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Science (Double Award)"
+      },
+      "3440": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Applied Science (Single Award)"
+      },
+      "3445": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Applied Science (Double Award)"
+      },
+      "3460": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science (Made for Wales)"
+      },
+      "3500": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science"
+      },
+      "3509": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Built Environment (Made for Wales)"
+      },
+      "3510": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Business"
+      },
+      "3540": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Digital Technology"
+      },
+      "3550": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education"
+      },
+      "3555": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/i3bkrvnu/wjec-gcse-linear-grade-points-june-2026.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education (Short Course)"
+      },
+      "3560": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Food and Nutrition"
+      },
+      "3570": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Health and Social Care, and Childcare"
+      },
+      "3580": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Food and Nutrition (Made for Wales)"
+      },
+      "3601": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/i3bkrvnu/wjec-gcse-linear-grade-points-june-2026.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Engineering Design)"
+      },
+      "3602": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/i3bkrvnu/wjec-gcse-linear-grade-points-june-2026.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Fashion and Textiles)"
+      },
+      "3603": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/i3bkrvnu/wjec-gcse-linear-grade-points-june-2026.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology (Product Design)"
+      },
+      "3620": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Drama (Made for Wales)"
+      },
+      "3630": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Music (Made for Wales)"
+      },
+      "3660": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Music"
+      },
+      "3680": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Media Studies"
+      },
+      "3690": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Drama"
+      },
+      "3700": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language"
+      },
+      "3720": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Literature"
+      },
+      "3750": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language and Literature (Made for Wales)"
+      },
+      "3800": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "French"
+      },
+      "3810": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish"
+      },
+      "3820": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.wjec.co.uk/media/5i5cnupn/current-wjec-gcse-legacy-qualifications.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "German"
+      },
+      "3830": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "French (Made for Wales)"
+      },
+      "3840": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish (Made for Wales)"
+      },
+      "3850": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/egglngwn/entry-procedures-and-coding-information-nov-61126.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "German (Made for Wales)"
       }
     }
   }

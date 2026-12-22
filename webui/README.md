@@ -594,7 +594,7 @@ Programme, with subject names from IB identification. `whiskers/board_syllabi.js
 holds the rest as data: `qualifications` (every qualification code's label and
 stage, any board), `aliases` (other spellings of a board, such as CAIE or
 Edexcel) and `boards` (Pearson International GCSE, International A Level and
-GCSE; AQA, OCR and Eduqas GCSE; SQA National 5, Higher and Advanced Higher
+GCSE; AQA, OCR and Eduqas GCSE; WJEC GCSE, legacy and Made for Wales; SQA National 5, Higher and Advanced Higher
 by course code; College Board AP by exam code), keyed by board then code,
 each recording whether its code was checked (`identity_source`). A new board or
 qualification needs only an entry there (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
