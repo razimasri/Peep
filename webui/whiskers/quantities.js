@@ -41,7 +41,9 @@ const power = "[" + superscripts + "]+",
   // A thin space joins the tokens of one compound unit ("2.0 N s", "kg m²"):
   // typesetters print it inside units, never between a unit and a label.
   thinToken = "[\\u2009\\u200a\\u202f]" + unitToken + tokenPower,
-  joined = "(?:" + groupToken + "| ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\\u2009\\u200a\\u202f]" + laterToken + "|" + thinToken + "|" + singleToken + ")*",
+  // A unit set against the one before it under a negative power ("kmh⁻¹").
+  gluedToken = unitToken + "⁻[¹²³⁴]",
+  joined = "(?:" + groupToken + "| ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\\u2009\\u200a\\u202f]" + laterToken + "|" + thinToken + "|" + singleToken + "|" + gluedToken + ")*",
   number = "(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?",
   // A value with its uncertainty, bracketed or not: "(0.80 ± 0.02) mm",
   // "1.50 ± 0.05 m" (\pu{(0.80 \pm 0.02) mm}); \pu cannot add a power of ten.
@@ -65,8 +67,20 @@ const bareUnit = new RegExp(
     "(?![\\p{L}\\p{N}(" + superscripts + "])",
   "gu",
 );
-const unitLatex = (unit) =>
+// Unit symbols printed together before a negative power are a compound by
+// convention: "kmh⁻¹" is km h⁻¹, and "ms⁻¹" is m s⁻¹ (a rate per millisecond
+// is not written ms⁻¹; the space is often only a kern, or not set at all).
+// Any other run that is one unit stays one ("mm⁻¹", "mol⁻¹"); "ms" with no
+// power stays the millisecond.
+const singleUnit = new RegExp("^" + unitToken + "$", "u"),
+  unitPair = new RegExp("^(" + unitToken + ")(" + unitToken + ")$", "u");
+const separated = (unit) =>
   unit
+    .replace(/(?<![\p{L}°])[\p{L}°]+(?=⁻)/gu, (run) =>
+      run === "ms" ? "m s" : singleUnit.test(run) ? run : run.match(unitPair)?.slice(1).join(" ") ?? run)
+    .replace(new RegExp("([" + superscripts + "])(?=[\\p{L}°])", "gu"), "$1 ");
+const unitLatex = (unit) =>
+  separated(unit)
     .replace(/ ?\/ ?/g, "/")
     .replace(/[\u2009\u200a\u202f]/g, " ")
     .replace(/μ/g, "µ")

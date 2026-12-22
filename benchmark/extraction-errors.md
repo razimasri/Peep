@@ -4225,3 +4225,37 @@ Only explicit human review approves a snapshot.
   May 2011 Q32 B and D now show it. Column vectors, moduli drawn as rules and
   "Var(X)" with a kerned V (gap below −0.03 em) stay in pieces. The PDF.js
   provider is unchanged.
+
+### Unit symbols set together before a negative power ("ms⁻¹", "kmh⁻¹")
+
+- **Status:** fixed, awaiting review (branch `night-physics4`)
+- **Category and first failing stage:** notation; quantities
+  (`quantities.js`, both routes, and every `unitOnly` reader)
+- **Source:** night run 2026-12-23. Cambridge 9709 s24 Paper 42 Q1, PDF
+  page 2, and Q6(b), PDF page 8; 0606 w23 Paper 22 Q7, PDF page 9; 0606 s18
+  Paper 11 Q8, PDF page 10. Held out: 9709 s22 Paper 43; 0606 w17 Paper 23.
+- **Symptoms and causes:**
+  - "8 m s⁻¹" became `\pu{8 ms-1}` (per millisecond). The typesetter puts
+    a 1.3 pt kern (0.11 em) between m and s and no space glyph, so page
+    text reads "ms⁻¹", a valid prefixed unit.
+  - "1.25 kmh⁻¹" (0606 s18 Paper 11 Q8) is printed with m and h touching (no
+    gap at all) and was left as text: "kmh" is not one unit.
+- **Rules:** chosen from the printed convention, not glyph gaps, because the
+  gap is absent in some papers (kmh⁻¹, 0 pt) and a page-wide space at
+  0.11 em would split kerned words.
+  - A unit set directly against the one before it under a negative power
+    joins the compound ("kmh⁻¹" → `\pu{km h-1}`, "kgm⁻³" → `\pu{kg m-3}`).
+  - A run of letters before a negative power that is one unit stays one
+    (`\pu{mm-1}`, `\pu{mol-1}`), except "ms": a rate per millisecond is not
+    written ms⁻¹ in these syllabuses, so "ms⁻ⁿ" is m s⁻ⁿ. Every "ms" with a
+    negative power in the corpus and held-out output is a speed or
+    acceleration; every "ms" without one is a time ("45 ms", "5 ms cm⁻¹"),
+    and those stay milliseconds.
+- **Checked:** full night corpus against int-16p (main c225448); the
+  held-out 9709 s22 Paper 43, 0606 w17 Paper 23 and 9702 w16 Paper 13 rerun
+  for their ms lines.
+- **Remaining:** 9709 s24 Paper 42 Q6(b), PDF page 8: the italic v before
+  "m s⁻¹" is lost in page text (an undecodable glyph), so the output reads
+  "a speed of $\pu{m s-1}$".
+- **Change:** `quantities.js` (`gluedToken`, `separated`); mcq_notation 34,
+  written_notation 27.

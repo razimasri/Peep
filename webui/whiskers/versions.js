@@ -350,8 +350,13 @@ export const components = Object.freeze({
   // complex ion stays chemistry (\ce{[Ni(en)3]^{2+}}).
   // mcq_notation 33 (chemistry.js): the thin padding space before a state
   // symbol stays in the formula (\ce{CO2(g)}, \ce{S(s)}).
-  mcq_notation: { version: 33, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 26, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 34 / written_notation 27 (quantities.js): unit symbols set
+  // together before a negative power are a compound by convention, "ms⁻¹"
+  // \pu{8 m s-1} (not per millisecond) and "kmh⁻¹" \pu{1.25 km h-1}; a run
+  // that is one unit ("mm⁻¹") stays one. Answer units, table headings and
+  // axis units that read through unitOnly follow the same rule.
+  mcq_notation: { version: 34, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 27, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
