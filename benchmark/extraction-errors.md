@@ -3099,8 +3099,10 @@ Only explicit human review approves a snapshot.
   `boards/ib/written.js`; `textNumber`/`headed` in `written-layout.js`.
 - **Scope checked:** CLI: the 6 register papers give 2 questions of 20 each;
   Latin P1 2 texts of 175 (HL) and 105 (SL). A scan of IB 2010, 2015 and 2025
-  question papers for such headings found them only in Language A (and A2 2010)
-  Paper 1 and Latin; "Figure 1" in Economics P2 2010 follows numbered questions.
+  question papers (2,484 files) for such headings found them only in Language A
+  (and A2 2010) Paper 1 and Latin P1, none in 2025; otherwise "Figure 1" and
+  "Figura 1" in Economics P2/P3 2010, after numbered questions, and "Part 2" in
+  the English ab initio P1 text booklet 2015.
   Control set as above: Japanese B 2015 and 2025 booklets keep their questions
   and marks, their kana now joined into lines.
 - **Not verified:** PDF.js adapter; browser intake; A2 2010 papers (they fail
