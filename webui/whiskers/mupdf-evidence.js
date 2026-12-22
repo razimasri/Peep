@@ -351,11 +351,15 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
     advances = new Map();
   const glyphKey = (font, origin) =>
     JSON.stringify([font, ...origin.map((value) => Math.round(value * 1000))]);
+  // Printed glyphs by character, to tell a halo or an overprint of printed
+  // text (white under black map labels) from unprinted text.
+  const printed = new Map();
   for (const run of evidence.textRuns)
     for (const glyph of run.glyphs) {
       const key = glyphKey(run.font, glyph.origin);
       if (!trace.has(key)) trace.set(key, []);
       trace.get(key).push(glyph);
+      if (!glyph.unprinted) (printed.get(glyph.text) ?? printed.set(glyph.text, []).get(glyph.text)).push(glyph.origin);
     }
   let line, chars;
   try {
@@ -397,6 +401,12 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
         if (matched.length === 1) {
           matched[0].bbox = bbox;
           matched[0].bboxKind = "layout";
+        }
+        // Unprinted text (paper white on blank paper) is not read.
+        if (positioned.length && positioned.every((glyph) => glyph.unprinted) &&
+            !printed.get(c)?.some(([x, y]) => Math.abs(x - origin[0]) < 1 && Math.abs(y - origin[1]) < 1)) {
+          font.destroy();
+          return;
         }
         // Devanagari fonts may map each part of a vowel sign to the sign
         // ("पााठ"); a dependent sign never repeats, so the second is dropped.
@@ -616,8 +626,26 @@ function clipped(box, clip) {
   ];
   return out[0] <= out[2] && out[1] <= out[3] ? out : null;
 }
+// Paper white in the colour spaces a page fills text with.
+function paperWhite(space, color) {
+  const name = space?.getName();
+  if (!color?.length) return false;
+  if (name === "DeviceCMYK") return color.every((value) => value <= 0.001);
+  if (name === "DeviceGray" || name === "DeviceRGB") return color.every((value) => value >= 0.999);
+  return false;
+}
+// A filled path, shading or image painted earlier under the point: white text
+// there may show (8291 P2: labels over a shaded picture).
+function backdrop(evidence, [x, y], shades = []) {
+  const covers = (box) => box && box[0] <= x && x <= box[2] && box[1] <= y && y <= box[3];
+  return shades.some(covers) || evidence.images.some((image) => covers(image.visibleBox)) ||
+    evidence.paths.some((path) => (path.paint === "fill" || path.paint === "eoFill") &&
+      path.fillAlpha > 0 && !paperWhite({ getName: () => path.colorSpace }, path.color) && covers(path.visibleBox));
+}
 function observe(list, evidence, fontNames = new Map()) {
   let seqno = 0;
+  // Visible areas of the shadings painted so far.
+  const shades = [];
   // Bounding boxes of the active clips; text and mask clips keep the outer area.
   const clips = [];
   const clip = () => clips.at(-1) ?? null;
@@ -653,6 +681,12 @@ function observe(list, evidence, fontNames = new Map()) {
               matrix: [...args[4]],
             });
           evidence.operations.push(operation);
+          if (name === "fillShade") {
+            const bounds = args[0].getBounds?.(), box = bounds && transformBox(bounds, args[1]);
+            const finite = box?.every(Number.isFinite) ? box : null;
+            const shown = finite ? clipped(finite, clip()) : clip() ?? [-Infinity, -Infinity, Infinity, Infinity];
+            if (shown) shades.push(shown);
+          }
           if (name === "popClip") clips.pop();
           else if (name === "clipPath" || name === "clipStrokePath")
             clips.push(clipped(args[0].getBounds(null, args[2]), clip()) ?? [0, 0, 0, 0]);
@@ -732,6 +766,11 @@ function observe(list, evidence, fontNames = new Map()) {
           ) {
             const text = args[0],
               matrix = name === "strokeText" ? args[2] : args[1];
+            // Text filled in paper white on blank paper is not printed (8681
+            // P2: a white "[3]" ends every answer line but the last).
+            const white = name === "fillText"
+              ? paperWhite(args[2], args[3]) || args[4] === 0
+              : name === "strokeText" && (paperWhite(args[3], args[4]) || args[5] === 0);
             let run, spanFont;
             text.walk({
               beginSpan(font, trm) {
@@ -763,6 +802,7 @@ function observe(list, evidence, fontNames = new Map()) {
                   matrix: placement,
                   intrinsicAdvance: advance,
                   writingMode: wmode,
+                  ...(white && !backdrop(evidence, placement.slice(4), shades) ? { unprinted: true } : {}),
                 });
                 run.source.push({ text: value, gid, width: advance });
               },
