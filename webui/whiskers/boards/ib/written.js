@@ -32,9 +32,84 @@ export function frontPage(lines) {
 }
 
 // A booklet set in two scripts repeats the paper after a title page per
-// script: "Simplified version", then "Traditional version" (Chinese B P2 M25).
+// script: "Simplified version", then "Traditional version" (Chinese B P2 M25);
+// "CHINESE A1 – TRADITIONAL VERSION" (Chinese A1 and A2 to 2012).
 export function versionPage(lines) {
-  return Object.values(lines).some((line) => /^(?:Simplified|Traditional) version$/.test(line.text.trim()));
+  return Object.values(lines).some((line) => /^(?:Simplified|Traditional) version$/.test(line.text.trim()) ||
+    /^Chinese A[12] [–-] (?:Simplified|Traditional) version$/i.test(line.text.trim()));
+}
+
+// Language A1 and A2 (examined to 2012). Paper 1 sets two texts to comment on
+// (A1) or two sections of two texts to compare (A2); Paper 2 sets essay
+// questions by genre. The writing each language is printed in: a paper whose
+// letters read otherwise is set in a font that maps its glyphs to Latin
+// letters (Hindi "kivata maoM p`yau@t"), or drawn as images. Others are Latin.
+const scripts = Object.fromEntries(Object.entries({
+  Cyrillic: "belarusian bulgarian macedonian mongolian russian serbian tajik ukrainian",
+  Greek: "modern greek", Hebrew: "hebrew", Armenian: "armenian", Georgian: "georgian",
+  Arabic: "arabic,kurdish,pashto,persian,urdu", Han: "chinese", Hangul: "korean", Thaana: "dhivehi",
+  Devanagari: "hindi marathi nepali", Bengali: "bengali", Gurmukhi: "punjabi", Oriya: "oriya", Tamil: "tamil",
+  Telugu: "telugu", Kannada: "kannada", Malayalam: "malayalam", Sinhala: "sinhalese", Thai: "thai", Lao: "lao",
+  Tibetan: "dzongkha tibetan", Myanmar: "burmese", Khmer: "khmer", Ethiopic: "amharic tigrinya",
+}).flatMap(([script, names]) => (script === "Greek" ? [names] : names.split(/[ ,]/)).map((name) => [name, script])));
+// Scripts whose text was compared with the page and reads right. Arabic reads its
+// lam-alef ligatures reversed ("األقل" for "الأقل"), Marathi and Thai lose or
+// repeat signs; the others have no paper with readable text yet.
+const checkedScripts = new Set(["Latin", "Cyrillic", "Greek", "Hebrew", "Han", "Hangul", "Tibetan"]);
+// What the stages below need to know of an A1 or A2 paper; null for any other.
+export function languagePaper({ subject_name: name, paper } = {}) {
+  const [, language, group] = /^(.+) (A[12])$/i.exec(name ?? "") ?? [];
+  if (!language) return null;
+  const script = scripts[language.toLowerCase()] ?? "Latin";
+  const letters = language.toLowerCase() === "japanese" ? "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー々]" : "\\p{Script=" + script + "}";
+  return { checked: checkedScripts.has(script), commentary: /P1$/.test(paper ?? ""), compares: group.toUpperCase() === "A2" && /P1$/.test(paper ?? ""),
+    letters: new RegExp(letters, "gu"), body: "", lines: 0, upright: 0 };
+}
+// Its text after the cover, for languageFault.
+export function readLanguageText(paper, lines) {
+  if (Object.values(lines).some((line) => /^Blank page$/i.test(clean(line.text)))) return;
+  for (const line of Object.values(lines)) {
+    // Furigana and the like (under 7 pt) are not the body's text.
+    if (line.bbox[1] < 60 || line.bbox[1] >= 780 || !line.text.trim() || line.spans.every((span) => span.size < 7) || furniture.test(clean(line.text))) continue;
+    paper.body += line.text + "\n";
+    paper.lines++;
+    if (Math.abs(line.direction?.[1] ?? 0) > 0.5) paper.upright++;
+  }
+}
+// A bold heading may be drawn a second time as outlines over its own text
+// (Chinese and Japanese papers): those paths are the text, not a figure.
+export function tracedText(path, lines) {
+  const box = path.bbox;
+  return Boolean(box) && box[3] - box[1] > 2 && Object.values(lines).some((line) => line.text.trim() && line.bbox[3] - line.bbox[1] < 32 &&
+    box[0] >= line.bbox[0] - 2 && box[2] <= line.bbox[2] + 2 && box[1] >= line.bbox[1] - 2 && box[3] <= line.bbox[3] + 2);
+}
+// Why an A1 or A2 paper must not be saved as read, or null.
+export function languageFault(paper, parts) {
+  const count = (text, pattern) => text.match(pattern)?.length ?? 0;
+  // An archive copy with a passage taken out: "Content removed for copyright reasons."
+  if (/^\s*(?:Content removed for copyright reasons|El contenido se ha eliminado por cuestiones de derecho)/im.test(paper.body))
+    return "The archive copy withholds a passage for copyright reasons.";
+  const own = count(paper.body, paper.letters), all = count(paper.body, /\p{L}/gu);
+  if (own < 100 && all < 100) return "The question text is printed as images; the file holds no text to read.";
+  if (own < 0.9 * all) return "The question text is set in a font without a usable character map; its letters read wrongly.";
+  if (count(paper.body, /\ufffd/g) > 0.005 * all) return "Some characters of the question text have no character map.";
+  if (!paper.checked) return "Text in this language's script is not read reliably yet.";
+  if (paper.upright > 0.1 * paper.lines) return "The passages are set vertically, which is not supported yet.";
+  const roots = parts.filter((part) => !part.path);
+  const text = (root) => parts.filter((part) => part.question === root.question).flatMap((part) => Object.values(part.pages).flat().map((block) => block.text ?? "")).join("\n");
+  if (roots.length && (paper.commentary ? roots.length !== 2 : roots.length < 5))
+    return "The paper's questions were not all found (" + roots.length + " read).";
+  if (roots.some((root) => count(text(root), paper.letters) < (paper.commentary ? 60 : 12))) return "A question of the paper has no readable text.";
+  // Text lost between the page and the questions (a passage around ruled tables,
+  // Chinese A2 P1 SL M11). What stands above the first question is not theirs.
+  const opening = paper.body.search(paper.compares ? /^.{0,10}(?:[AΑ]|甲[组部])\s*$/mu : /^\.?(?:1|一)(?:[.、]|\s*$)/mu);
+  const printed = count(paper.body.slice(Math.max(0, opening)), /\p{L}/gu);
+  const kept = roots.reduce((total, root) => total + count(text(root), /\p{L}/gu), 0);
+  if (roots.length && opening >= 0 && kept < 0.95 * printed) return "Part of the paper's text was not placed in its questions.";
+  // A number that opened nothing: "10. …" or "10" alone after question 9.
+  const next = new RegExp("^" + (roots.length + 1) + "(?:\\.\\s|\\.?$)", "m");
+  if (roots.length && !paper.commentary && next.test(text(roots.at(-1)))) return "The paper's questions were not all found (" + roots.length + " read).";
+  return null;
 }
 
 // Continuation notes and page furniture inside the text block. Mathematics
@@ -128,7 +203,7 @@ const translatedMaximum = /^(?:Die\s+Höchstpunktzahl\s+für\s+diese\s+Prüfungs
 // box provided.", "Traduzca un texto…". Only a line that opens so: "Section B: answer
 // one question." (sciences) is not one.
 export function offersChoice(lines) {
-  return Object.values(lines).some((line) => /^(?:Translate\s+one\s+text\b|Traduzca\s+un\s+texto\b|Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
+  return Object.values(lines).some((line) => /^(?:Translate\s+one\s+text\b|Traduzca\s+un\s+texto\b|Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Choose\s+either\s+Section\s+A\s+or\s+Section\s+B\.\s+Write\s+one\s+comparative\s+commentary\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
     /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(instruction(line.text)));
 }
 export function markStatements(lines) {
@@ -286,6 +361,30 @@ function introduces(line, text, shift, lines) {
   return opening < Infinity && !below.some((other) => other.bbox[1] < opening - 4 &&
     /^\((?:[a-z]|[ivx]{2,4})\)|\[\d{1,2}(?:\s*(?:marks?|points?|puntos?|Punkte))?\]$/.test(clean(other.text)));
 }
+// A2 Paper 1 (to 2012) sets one task per section, "Analyse and compare the
+// following two texts.", so its section headings number the questions and
+// "Text 1" to "Text 4" are text: "SECTION A", "TEIL B", "ΕΝΟΤΗΤΑ Α", "問題 A",
+// "甲组", "القسم الأول", centred near the top of a page.
+function comparedSection(line, text, width) {
+  if (!width || line.bbox[1] > 130 || Math.abs((line.bbox[0] + line.bbox[2]) / 2 - width / 2) > 12) return null;
+  const heading = /^[\p{L}\p{M}]{2,9}\s*([AΑА]|[BΒВБ]|ก|ข)\.?$|^([甲乙])[组部]$/u.exec(text);
+  if (heading) return /[AΑАก甲]/u.test(heading[1] ?? heading[2]) ? 1 : 2;
+  const arabic = /^القسم\s+(\S+)$/u.exec(text);
+  return arabic ? ordinals[arabic[1]] ?? null : null;
+}
+// A genre heading of A1 and A2 Paper 2 ("Prose: The Novel and Short Story"),
+// bold and alone at the text edge, directly over a question number: it heads
+// that question, not the one before.
+function genreHeading(line, text, shift, width, lines, numbered) {
+  // Korean papers print it in the text's own face.
+  if (/^\.?\d/.test(text) || !(isBold(line) || /^[\p{Script=Hangul}\s]{1,16}$/u.test(text))) return false;
+  const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2, rest = Object.values(lines).filter((other) => other !== line && clean(other.text));
+  const right = width && Math.abs(width - textEdge - line.bbox[2]) < 4;
+  if (!right && Math.abs(line.bbox[0] - textEdge - shift) > 2) return false;
+  if (rest.some((other) => Math.abs(middle(other) - middle(line)) < 4)) return false;
+  const next = Math.min(...rest.filter((other) => middle(other) > middle(line) + 4).map(middle));
+  return next - middle(line) < 60 && rest.some((other) => Math.abs(middle(other) - next) < 4 && numbered(other));
+}
 // Chinese set with pinyin over each character comes one character a line
 // (Mandarin ab initio M25: "选", "出", "五"…). Characters touching on one row
 // are one line again.
@@ -318,10 +417,10 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
-export function pageLines(lines, shift = 0, width = null) {
+export function pageLines(lines, shift = 0, width = null, paper = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
-  if (Object.values(lines).some((line) => blankPage.test(clean(line.text)))) return {};
+  if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
@@ -368,10 +467,16 @@ export function pageLines(lines, shift = 0, width = null) {
     options.set(option[0], clean(letter.text) + ". " + clean(option[1].text).replace(/^\.\s*/, ""));
     dots.add(key);
   }
+  // The line opens with a question number, at the left or (mirrored) right.
+  const keys = new Map(Object.entries(lines).map(([key, line]) => [line, key]));
+  const numbers = (line) => mirrored.has(keys.get(line)) ||
+    (Math.abs(line.bbox[0] - textEdge - shift) < 4 && /^(?:[1-9]\d?\.(?:\s|$)|[一二三四五六七八九十]{1,2}、)/.test(clean(line.text)));
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
     if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
     if (options.has(key)) return [[key, rewrite(line, options.get(key))]];
+    const compared = paper?.compares ? comparedSection(line, text, width) : null;
+    if (compared) return [[key, { ...line, textNumber: compared }]];
     const section = translatedSection.exec(text);
     if (section) return [[key, rewrite(line, "Section " + section[1].toUpperCase())]];
     // هـ is tabbed to its text, reversed: ".ـه\tيتمنى…".
@@ -384,11 +489,11 @@ export function pageLines(lines, shift = 0, width = null) {
     // A mark there reads mirrored: "]5[" is [5].
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
-    const introducing = introduces(line, text, shift, lines) ? { introduces: true } : null;
-    const heading = textHeading(line, text, shift, width, lines);
+    const introducing = introduces(line, text, shift, lines) || (paper && !paper.commentary && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true } : null;
+    const heading = !paper && textHeading(line, text, shift, width, lines);
     if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading, ...introducing }]];
     if (introducing) return [[key, { ...line, ...introducing }]];
-    const numbered = textNumber(line, text, shift, width, lines);
+    const numbered = !paper?.compares && textNumber(line, text, shift, width, lines);
     if (numbered) return [[key, { ...line, textNumber: numbered }]];
     if (mirrored.has(key)) {
       const placed = rewrite(line, mirrored.get(key));
@@ -403,19 +508,33 @@ export function pageLines(lines, shift = 0, width = null) {
     // "[ – 1 – ]" (Portuguese B listening M25).
     const gap = /^\[\s*[–-]\s*(\d{1,2})\s*[–-]\s*\]$/.exec(text);
     if (gap && Math.abs(offset) < 4) return [[key, rewrite(line, gap[1])]];
+    // Chinese A2 Paper 2: "一、 怎样通过…" to "十、 …".
+    const counted = paper && Math.abs(offset) < 4 && /^([一二三四五六七八九]|十[一二三四五六]?)、\s*(\S.*)$/.exec(text);
+    if (counted) {
+      const value = [...counted[1]].reduce((total, digit) => total + ("一二三四五六七八九十".indexOf(digit) + 1), 0);
+      return [[key, rewrite(line, value + " " + counted[2])]];
+    }
     // A number tabbed to its text on one line, as Chinese and Japanese
     // booklets set it from 10 on: "10.\t 左边水槽里的水…" (Chinese B P2 M25).
-    const joined = /^([1-9]\d?)\.\t\s*(\S.*)$/.exec(line.text.replace(/^[\x00-\x08\x0b\x0c\x0e-\x1f]+/, "").trim());
-    if (joined && Math.abs(offset) < 4) return [[key, rewrite(line, joined[1] + " " + joined[2])]];
+    // A1 and A2 papers set a space there too: "1. \t Diskuto", "10. 请通过".
+    const joined = (paper ? /^([1-9]\d?)\.\s+(\S.*)$/ : /^([1-9]\d?)\.\t\s*(\S.*)$/).exec(line.text.replace(/^[\x00-\x08\x0b\x0c\x0e-\x1f]+/, "").trim());
+    if (joined && offset > -4 && offset < (paper ? 10 : 4)) {
+      const placed = rewrite(line, joined[1] + " " + joined[2]);
+      if (offset >= 4) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
+      return [[key, placed]];
+    }
     if (number.test(text) && offset > -4 && offset < 10) {
       const placed = rewrite(line, text.match(number)[1]);
       // Japanese A Literature P1 M15 sets "1." and "2." 1.5–3.4 pt left of the
       // edge, outside the shared layout's question margin.
-      if (offset >= 4 || offset < -1) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
+      if (offset >= (paper ? 2.5 : 4) || offset < -1) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
       return [[key, placed]];
     }
     const marker = footnoteMarker(line, lines, shift);
     if (marker) return [[key, rewrite(line, marker)]];
+    // A1 and A2 papers print every question number with a full stop, so a bare one
+    // at the edge numbers a note ("3\t Hugo Claus: auteur") or a line of the text.
+    if (paper && Math.abs(offset) < 8 && /^\d{1,2}(?:\s|$)/.test(text)) return [[key, { ...trimControls(line), bare: true }]];
     const leader = unmappedLeader.exec(text);
     if (leader) return [[key, rewrite(line, (leader[1] ? leader[1].trim() + " " : "") + ".".repeat(20) + (leader[2].trim() ? " " + leader[2].trim() : ""))]];
     // Papers to 2014 print the unit in a part's mark: "[3 marks]", "[3 points]".

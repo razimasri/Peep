@@ -279,7 +279,7 @@ function ibRoute(identity, cover) {
   // que considere más apropiada (adecuada)".
   if (/choose the answer you consider to be the best|die Antwort aus, die Sie für die beste halten|la réponse (?:que vous estimez|qui vous semble) la meilleure|la respuesta que considere más (?:apropiada|adecuada)/i.test(cover.replace(/\s+/g, " ")))
     return { path: "ib/mcq", profile_key: "ib-alpha-mcq", edition: [year, year], provisional_edition: true };
-  return { path: "ib/written", profile_key: "ib-alpha-written", edition: [year, year], provisional_edition: true };
+  return { path: "ib/written", subject_name: m.subject_name, paper: m.paper, profile_key: "ib-alpha-written", edition: [year, year], provisional_edition: true };
 }
 export function resolveRoute(
   filename,

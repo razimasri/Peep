@@ -709,7 +709,7 @@ export class WrittenLayout {
           // Lettered questions name their section, which may be any option
           // ("Option D — Evolution" opens Biology HL Paper 3 to 2015).
           (this.letteredQuestions && /^\S+\s+\p{Lu}$/u.test(line.textHeading)))));
-      const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred ? text.match(sectionPattern) : null;
+      const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred && !line.textNumber ? text.match(sectionPattern) : null;
       // The section's marks are not its title: "SECTION A [16 marks]" (0410 P1).
       if (section && !marked) section[2] = section[2].replace(/\s*\[\s*\d{1,3}\s*marks?\s*\]\s*$/i, "");
       if (section && !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2])) {
@@ -740,7 +740,7 @@ export class WrittenLayout {
       }
       const root =
         (48 <= left && left <= 53) || connector
-          ? wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
+          ? line.bare || wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       // A board may number a question by its heading (IB Language A: "Teks 1"

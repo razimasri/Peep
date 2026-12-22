@@ -86,7 +86,10 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered) } : {}),
+  // Language A1 and A2 papers (IB) have questions without parts: "(1)" or "(a)"
+  // at the edge is text.
+  const languagePaper = writtenBoard?.languagePaper(route) ?? null;
+  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered) } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -188,6 +191,7 @@ export async function reconstructDocument(
         if (!writtenBoard.coverPage(data.lines))
           for (const line of Object.values(data.lines))
             if (line.bbox[1] >= 60 && line.bbox[1] < 780) bodyLetters += line.text.match(/\p{L}/gu)?.length ?? 0;
+        if (languagePaper && !writtenBoard.coverPage(data.lines)) writtenBoard.readLanguageText(languagePaper, data.lines);
       }
       if (writtenBoard?.frontPage(data.lines)) continue;
       if (options.unnumbered && !written.lastQuestion && writtenBoard?.coverPage(data.lines)) continue;
@@ -223,7 +227,7 @@ export async function reconstructDocument(
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
-          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width) : data.lines,
+          ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper) : data.lines,
           bars, paths: page.evidence.paths, tables,
         });
         const parts = [
@@ -238,6 +242,8 @@ export async function reconstructDocument(
           data.raw,
         );
         for (const paint of displayPaints) excluded.add(paint);
+        if (languagePaper)
+          for (const path of paths) if (writtenBoard.tracedText(path, data.lines)) excluded.add(path.seqno);
         for (const id of stackedNumericFractions(
           number,
           lines,
@@ -618,6 +624,8 @@ export async function reconstructDocument(
     }
   }
   const parts = written.snapshot();
+  const fault = languagePaper && writtenBoard.languageFault(languagePaper, parts);
+  if (fault) throw new Error(fault);
   // An IB paper that is one task (Philosophy P3 to 2015: an unseen text and one
   // response; Classical Greek P1: one translation) prints no question number
   // or part label anywhere. It is read again as one question, after its cover,
@@ -625,7 +633,7 @@ export async function reconstructDocument(
   // nothing, one offering a choice of texts or questions, one with a withheld
   // source, or one with under 200 letters of text after its cover (some 40
   // words; a task's passage runs to hundreds) still finds no questions.
-  if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice &&
+  if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
     return reconstructDocument(document, filename, onProgress, { ...options, unnumbered: true });
   if (options.unnumbered) {
