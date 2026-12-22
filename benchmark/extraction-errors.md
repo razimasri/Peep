@@ -3144,10 +3144,50 @@ Only explicit human review approves a snapshot.
   found no questions (Latin, Italian, Chinese and Arabic included) and the 40
   control papers, only the 12 above are read so.
 
+### IB glossary notes read as questions
+
+- **Status:** fixed, awaiting review (branch `attention-latin`, ib_written_layout
+  23 → 24)
+- **Category and first failing stage:** segmentation; IB pre-pass (footnote
+  markers)
+- **Source:** IB Latin P1 HL and SL, November 2012 to November 2014, English and
+  Spanish (14 papers; attention register snapshot 7dc6d5f28da7).
+- **Symptom:** status succeeded, wrong tree. "Text 1" and "Text 2" head the
+  texts and open questions 1 and 2 (ib_written_layout 22), but in 9 of the 14
+  papers glossary notes under a passage ("2 Martius, a, um: Martial, …") opened
+  questions, up to 6 in all; when one came before "Text 2", that heading no
+  longer opened its question (N12 HL and SL, N14 HL).
+- **Cause:** a footnote figure was recognized only when its note was on the same
+  evidence line and the figure was at most 0.7 of the note's height. Here the
+  figure is a line of its own, tabbed to its note, and from 2013 is 0.78 of its
+  height. May 2015 sets figure and note on one line at 0.58, so it read right.
+- **General rule:** a one- or two-digit figure at the text edge is a footnote
+  marker when it is at most 0.85 of the size of the text beside it (on its line,
+  or the nearest line on its row) and its baseline is raised by at least 0.2 of
+  that size. A question number is full size and on the baseline.
+- **Must not change:** small raised numbers away from the text edge (nuclides,
+  exponents); the 0.7 height rule for figures on their note's line.
+- **Change:** `footnoteMarker` in `boards/ib/written.js`.
+- **Scope checked:** CLI: all 14 papers give questions 1 and 2, each [175] (HL)
+  or [105] (SL), with the passage, glossary and printed translation in the
+  question. 56 controls have the same status, question tree, marks and block text
+  before and after (Latin P1 2015, 2016 and 2025, Classical Greek P1, Language A
+  P1, Global politics P1, sciences, 4 Cambridge); 7 of them fail identification
+  both ways and so test nothing.
+- **Not verified:** the PDF.js adapter and the browser intake; publication into a
+  library.
+- **Open:**
+  - The box "Please do not write on this page" on blank closing pages is kept as
+    a figure of the last question (3 in each of these papers; also Latin P1
+    2015–2016, Classical Greek P1 2015, Physics P3 HL 2012 and 2015).
+  - Latin P2 N15 ("Question 1.\tHorace Odes 3.24.25–54") reads as one question
+    with every extract's parts merged (status succeeded, wrong tree).
+  - Latin P1 2016 gives questions 1 and 2 without marks; cause not examined.
+
 ### IB papers to 2015: covers with answer boxes, lettered questions
 
-- **Status:** fixed, awaiting review (branch `attention-ident`); legacy Latin P1 and
-  French B N13 open
+- **Status:** fixed, awaiting review (branch `attention-ident`); French B N13
+  open; Latin P1: see "IB glossary notes read as questions"
 - **Category and first failing stage:** identification (`ib_metadata`); IB written
   layout (question roots)
 - **Source:** IB question papers May 2010–May 2015 from the old archive
@@ -3216,10 +3256,6 @@ Only explicit human review approves a snapshot.
   library; legacy markschemes (they print "MARKSCHEME" in capitals and are read as
   question papers, unverified; none was in this set).
 - **Open:**
-  - Latin P1 to 2015 ("Translate Text 1 or Text 2"): no numbered questions; the
-    glossary notes beside the passage ("1 Gigas, antis: giant"), set 14 pt in, are
-    read as questions 1–6 by the set-in page rule, and two papers find nothing.
-    Needs a rule for translation papers (one question per text).
   - French B N13 P1 question booklets: inner pages are full-page images (OCR).
   - Physics P2 Section B questions "in two parts" restart (a) under "Part 2";
     not checked.

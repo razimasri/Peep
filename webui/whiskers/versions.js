@@ -213,7 +213,10 @@ export const components = Object.freeze({
   // and "Sección a" are Section A; "Wahlpflichtbereich D — …" is a text heading.
   // The shared layout reads lettered labels only when a board asks, so
   // written_layout is not bumped (Cambridge output unchanged).
-  ib_written_layout: { version: 23, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 24: a footnote figure at the text edge is known by its
+  // smaller size and raised baseline, also when it stands on its own line beside
+  // its note (Latin P1 2012–2014 glossaries, read as questions before).
+  ib_written_layout: { version: 24, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

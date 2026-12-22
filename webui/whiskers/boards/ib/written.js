@@ -181,15 +181,26 @@ export const removedContent = (lines) =>
 // margin: "¹ the United Nations Security Council: …" (Global politics P1 M25,
 // 8 pt figure before 15 pt text). Read as "1 the …", the figure would open a
 // question. Question numbers are full size and carry a full stop.
+// Latin P1 (2012–2014) sets the figure on its own line, tabbed to its note
+// ("1" at 42.5 pt, "Martius, a, um: …" at 56.7 pt), and from 2013 at 0.78 of
+// the note's height; its baseline is raised by about half the note's size.
 const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹";
-function footnoteMarker(line) {
+function footnoteMarker(line, lines, shift) {
   const spans = line.spans.filter((span) => clean(span.text));
   const [figure, next] = spans;
-  if (!next || !/^\d{1,2}$/.test(clean(figure.text))) return null;
+  if (!figure || !/^\d{1,2}$/.test(clean(figure.text))) return null;
   const height = (span) => span.bbox[3] - span.bbox[1];
-  if (height(figure) > 0.7 * height(next)) return null;
-  return [...clean(figure.text)].map((digit) => superscripts[digit]).join("") + " " +
-    spans.slice(1).map((span) => clean(span.text)).join(" ");
+  // The note beside it: the rest of its line, or the nearest line on its row.
+  const note = next ?? Object.values(lines)
+    .filter((other) => other !== line && clean(other.text) && other.bbox[0] > figure.bbox[0] && other.bbox[0] < figure.bbox[2] + 20 &&
+      Math.min(other.bbox[3], figure.bbox[3]) - Math.max(other.bbox[1], figure.bbox[1]) > height(figure) / 2)
+    .sort((a, b) => a.bbox[0] - b.bbox[0])[0]?.spans.find((span) => clean(span.text));
+  if (!note) return null;
+  // Elsewhere a small raised number may be a nuclide's or an exponent's.
+  const raised = Math.abs(line.bbox[0] - textEdge - shift) < 4 && figure.size <= 0.85 * note.size && note.origin[1] - figure.origin[1] >= 0.2 * note.size;
+  if (!raised && !(next && height(figure) <= 0.7 * height(next))) return null;
+  return [[...clean(figure.text)].map((digit) => superscripts[digit]).join(""),
+    ...spans.slice(1).map((span) => clean(span.text))].join(" ");
 }
 
 const rewrite = (line, text) => ({
@@ -379,7 +390,7 @@ export function pageLines(lines, shift = 0, width = null) {
       if (offset >= 4 || offset < -1) placed.bbox = [line.bbox[0] - offset, ...line.bbox.slice(1)];
       return [[key, placed]];
     }
-    const marker = footnoteMarker(line);
+    const marker = footnoteMarker(line, lines, shift);
     if (marker) return [[key, rewrite(line, marker)]];
     const leader = unmappedLeader.exec(text);
     if (leader) return [[key, rewrite(line, (leader[1] ? leader[1].trim() + " " : "") + ".".repeat(20) + (leader[2].trim() ? " " + leader[2].trim() : ""))]];
