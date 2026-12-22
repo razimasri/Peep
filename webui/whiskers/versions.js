@@ -8,7 +8,10 @@ export const components = Object.freeze({
   // metadata 5: a two-variant file opening with a "Location Entry Codes" notice
   // is identified from the cover after it and kept, not extracted.
   // metadata 6: a translated IB paper's identity adds its language (catalogue.js).
-  metadata: { version: 6, dependencies: [] },
+  // metadata 7: a Cambridge insert or resource booklet ("INSERT", "READING
+  // BOOKLET INSERT", "INSTRUCTIONS (Resource Booklet)"; filename role `in`) is
+  // identified as a resource of its paper, never as a question paper.
+  metadata: { version: 7, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one

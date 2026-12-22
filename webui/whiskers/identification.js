@@ -13,9 +13,11 @@ const kinds = {
   pm: "pre_release_material",
   notice: "administrative_notice",
   sy: "syllabus",
+  // An insert or resource booklet: kept as a resource of its paper, not extracted.
+  in: "resource",
 };
 const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci" };
-const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy";
+const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy|in";
 const metadata = (values) => ({
   syllabus: [],
   session: null,
@@ -127,13 +129,18 @@ export function parseFirstPage(text) {
       flat.includes("FOR EXAMINATION")
     )
       result.type = "sy";
+    // An insert or resource booklet repeats its paper's cover, instructions
+    // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
+    // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists
+    // "Insert (enclosed)" among its materials in lower case. The printed code
+    // is the paper's own (0538/01), with no insert marker.
     else if (
-      // An insert or resource booklet repeats its paper's cover, instructions
-      // included. Its own heading is in capitals; a question paper lists
-      // "Insert (enclosed)" among its materials in lower case.
-      !/^[ \t]*(?:INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
+      /^[ \t]*(?:(?:READING BOOKLET )?INSERT\b|RESOURCE BOOKLET\b|INSTRUCTIONS \(Resource Booklet\))/m.test(
         text,
-      ) &&
+      )
+    )
+      result.type = "in";
+    else if (
       // 2020 covers answered in a booklet print only "INSTRUCTIONS" and
       // "INFORMATION": "The total mark for this paper is 50."
       /\bQUESTION PAPER\b|\bSPECIMEN PAPER\b|READ THESE INSTRUCTIONS FIRST|\bTHE TOTAL MARK FOR THIS PAPER IS \d/.test(
@@ -202,7 +209,7 @@ export function identifyDocument(filename, text) {
     )
       issues.push("Missing printed " + field + ".");
   }
-  if (["qp", "pm", "ci", "notice"].includes(printed.type) && !printed.paper)
+  if (["qp", "pm", "ci", "notice", "in"].includes(printed.type) && !printed.paper)
     issues.push("Missing or ambiguous printed component.");
   // A cover shared by two syllabi ("0580/04 0581/04") names the filename's
   // code among its own; that code is the paper's primary syllabus.

@@ -177,6 +177,8 @@ export async function inspectDocument(
       "This file holds both variants of the paper, each with its own cover; it is kept, not extracted, until variants can be split.";
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
+  } else if (board === "Cambridge" && result.metadata?.type === "in") {
+    result.capability.reason = "Insert for its paper; it is not extracted. Keeping inserts is not available yet.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
       "IB documents are identified only; extraction is not available yet.";
