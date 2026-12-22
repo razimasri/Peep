@@ -1,17 +1,18 @@
 // Machine-read mark-scheme entries in the library and their proposed links to
 // question parts. Links are by printed label only ("1(b)(i)" → question 1, part
 // b/i; "12" → question 12's root part; "A2(b)" → an IB question lettered by
-// section, A2, part b) and always 'proposed': they are this
-// importer's own, so re-extraction may withdraw and recreate them. Approved or
-// rejected links are a person's decisions and are never touched here.
+// section, A2, part b; "B1 Part 2(a)" → B1, part
+// part-2/a) and always 'proposed': they are this importer's own, so
+// re-extraction may withdraw and recreate them. Approved or rejected links are
+// a person's decisions and are never touched here.
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
 export function labelPath(label) {
-  const match = /^([A-K]?\d+)((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
+  const match = /^([A-K]?\d+)(?:Part(\d))?((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
   if (!match) return null;
-  return { question: match[1], path: [...match[2].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase()).join("/") };
+  return { question: match[1], path: [...(match[2] ? ["part-" + match[2]] : []), ...[...match[3].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase())].join("/") };
 }
 
 // Link every entry of this importer's schemes for a paper to the parts of the

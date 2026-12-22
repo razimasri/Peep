@@ -140,8 +140,9 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
   let entries = [], issues = [], closed = false, markColumn = null, skipping = false, styles = [];
   let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
   const single = marks === "margin" && pages.some(({ pageText }) => Object.values(pageText.lines).some((line) => oneMarkEach.test(line.text.trim())));
-  let textStart = 0, twoParts = false;
-  const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
+  let textStart = 0, division = 0, carried = null;
+  const divisions = [];
+  const label = () => question + (division ? " Part " + division : "") + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
     current = { printed_label: label(), maximum_marks: null, answer_text: "", guidance_text: null,
       printed_total: null, page_index, pages: [page_index], lines: [], letter };
@@ -152,10 +153,15 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
     entries.push(current);
     group.push(current);
   };
-  const withhold = () => {
-    issues.push({ reason: "Question in two parts whose labels repeat; its answers are not read", label: question });
-    closed = true;
+  // "B1. Part 1 Impulse and momentum", then "Part 2 Nuclear fusion" (Physics P2
+  // to 2015): to May 2013 each part of the question starts its labels again at
+  // (a), later they run on ("7. Part 2 (d)"). They are given within the part,
+  // "B1 Part 2(a)", as the question paper's. Its title is no answer.
+  const divide = (value) => {
+    division = value;
+    carried = letter; letter = null; roman = null; group = []; pending = []; letterX = null;
     current = null;
+    divisions.push(label());
   };
   const openPart = (page_index) => {
     // A question's own entry is replaced by its first part when it holds
@@ -242,15 +248,13 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       const { number, tokens: found, joined, rest } = leadingLabels(tag ? tag[1] + ". " + row.text.slice(tag[0].length) : row.text, lettered);
       // Where every question has one mark, "(a)" lists the answer's points.
       const tokens = single ? [] : found;
-      // "B1. Part 1 Impulse and momentum … Part 2 Nuclear fusion" (Physics P2)
-      // starts its labels again in part 2: its answers cannot be told apart by
-      // label, so none is given.
-      if (lettered && !twoParts && question && /^Part [12]\b/.test(row.text)) {
-        entries = entries.filter((entry) => entry.question !== question);
-        twoParts = true;
-        withhold();
+      // The question's number may be printed again: "B1. Part 2" (SL TZ1 M10).
+      const heading = lettered && question && (!number || number === question) && /bold/i.test(row.spans[0].font ?? "") &&
+        /^Part ([1-9])\b/.exec(number ? rest : row.text);
+      if (heading && Number(heading[1]) === division + 1 && (division || !letter)) {
+        divide(Number(heading[1]));
+        continue;
       }
-      if (twoParts && !number) continue;
       let labelled = false;
       // A question number in sequence; "1." restarts the reading until the
       // first question total, which passes over the numbered instructions.
@@ -269,14 +273,13 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       // question 32 for TZ3 ("32 TZ1.", "32 TZ2.", then "33 TZ3.").
       const ahead = tag && question && Number(number) > Number(question) + 1;
       if (number && (restart || ahead || (follows(number, question) && aligned))) {
-        if (restart) { entries = []; issues = []; first = { font, x: box[0] }; styles = []; }
+        if (restart) { entries = []; issues = []; divisions.length = 0; first = { font, x: box[0] }; styles = []; }
         if (ahead) for (let missing = Number(question) + 1; missing < Number(number); missing++)
           issues.push({ reason: "Question missing from the scheme", label: String(missing) });
         if (tag) styles.push({ font, x: box[0] });
-        question = number; letter = null; roman = null; group = []; pending = []; labelled = true;
-        twoParts = lettered && /^Part 1\b/.test(rest);
-        if (twoParts) {
-          withhold();
+        question = number; letter = null; roman = null; group = []; pending = []; division = 0; carried = null; labelled = true;
+        if (lettered && /^Part 1\b/.test(rest)) {
+          divide(1);
           continue;
         }
       }
@@ -285,7 +288,7 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       for (const [index, token] of (question ? tokens : []).entries()) {
         // The letter restated before its next sub-part: "(b) (ii)".
         if (token === letter && roman && tokens[index + 1] === nextRoman(roman)) continue;
-        const asLetter = token === nextLetter(letter);
+        const asLetter = token === nextLetter(letter) || (!letter && carried && token === nextLetter(carried));
         const asRoman = letter && token === nextRoman(roman);
         if (!asLetter && !asRoman) break;
         // The first of joined sub-parts gets its own entry; the printed total
@@ -334,6 +337,8 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       if (!current.pages.includes(page_index)) current.pages.push(page_index);
     }
   });
+  for (const name of divisions) if (!entries.some((entry) => entry.printed_label.startsWith(name + "(")))
+    issues.push({ reason: "No labelled answers under the question's part", label: name });
   // In a table, a lone "(a)" opens the answer: an optional article, "2. (a)
   // unique perspective" (English B P2 TZ1 HL M25), not a part.
   if (markColumn) for (const entry of entries) {

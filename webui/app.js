@@ -1,7 +1,7 @@
 ﻿import { createCatalogue, documentStates } from "./catalogue.js";
 import { createExamMaker } from "./exam-maker.js";
 import { createSourceDiscovery } from "./source-discovery.js";
-import { examParts, partSelection } from "./exam-parts.js";
+import { examParts, partPathName, partSelection } from "./exam-parts.js";
 import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
@@ -1208,8 +1208,10 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     section.dataset.partKey = key;
     if (part.path) {
       const label = (part.label || part.path.split("/").at(-1)).replace(/^\(|\)$/g, "");
-      section.append(element("span", `(${label})`, "part-label"));
-      section.classList.add("labelled-part");
+      // A printed "Part 1" of a question heads its own labelled parts.
+      const division = /(?:^|\/)part-\d+$/.test(part.path);
+      section.append(element("span", division ? label : `(${label})`, division ? "part-heading" : "part-label"));
+      if (!division) section.classList.add("labelled-part");
     }
     addBlocks(part.blocks, section, image, sequence, context);
     const visibleChoices = part.choices.filter(choice => !choiceIsComposed(choice, context.hidden) && !choiceInTable(choice,
@@ -1297,7 +1299,7 @@ function renderPartControls(parts) {
       const key = `${trail}/${index}`;
       if (!part.path && !part.label) { addParts(part.parts, parent, key, nested); continue; }
       const group = element("span", "", "part-control-group");
-      const partLabel = part.path || part.label;
+      const partLabel = partPathName(part.path || part.label);
       const localLabel = partLabel.split("/").at(-1);
       group.dataset.partKey = key;
       if (part.path) paths.set(key, part.path);
@@ -1885,7 +1887,7 @@ async function renderExamItem(item, target, scheme, signal) {
 function appendAnswers(detail, panel) {
   for (const answer of detail.answers ?? []) {
     const section = element("section", "", "answer-entry");
-    if (answer.part) section.append(element("h3", answer.part));
+    if (answer.part) section.append(element("h3", partPathName(answer.part)));
     if (answer.text) section.append(element("p", answer.text));
     if (answer.guidance) section.append(element("p", answer.guidance));
     if (answer.marks != null) section.append(element("p", `${answer.marks} ${answer.marks === 1 ? "mark" : "marks"}`, "muted"));

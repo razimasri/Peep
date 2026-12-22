@@ -768,7 +768,7 @@ export async function projectRecords(
         revision_id: revisions.get(part.question),
         parent_id: parent,
         part_path: part.path,
-        printed_label: part.path.split("/").at(-1) || part.question,
+        printed_label: part.label ?? (part.path.split("/").at(-1) || part.question),
         position,
         response_kind: part.response_kind,
         maximum_marks: part.marks,

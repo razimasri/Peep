@@ -447,6 +447,7 @@ h1:focus, h2:focus, main:focus { outline: none; }
 .question-part { position: relative; min-width: 0; }
 .question-part.labelled-part { padding-left: 2.5em; }
 .part-label { position: absolute; left: 0; top: 0; font-weight: 600; }
+.part-heading { display: block; font-weight: 600; margin-bottom: .3em; }
 .question-part p { white-space: normal; margin: 0 0 .55em; }
 .question-part .part-marks { font-size: .9em; text-align: right; margin: .2em 0; }
 .question-content figure { margin: .75rem 0; }

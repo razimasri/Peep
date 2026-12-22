@@ -194,7 +194,9 @@ export const components = Object.freeze({
   // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark
   // each where language P1 schemes say so, checked against each text's total;
   // a question total alone on its row (Latin P2) is not the last part's mark.
-  ib_text_markscheme_layout: { version: 8, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  // ib_text_markscheme_layout 9: Physics P2 questions in parts ("B1. Part 1 …",
+  // "Part 2 …", to 2015) give their answers as "B1 Part 2(a)", not withheld.
+  ib_text_markscheme_layout: { version: 9, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   // ib_written_layout 19: "Do not write solutions on this page." and
@@ -239,7 +241,13 @@ export const components = Object.freeze({
   // with the text. A page or more of text before question 1 is the section
   // "Source material", and a section's text may run on to the next page. The
   // shared layout's hook (`sourceText`) changes nothing without a board.
-  ib_written_layout: { version: 26, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 27: a question in printed parts
+  // (Physics P2 to 2015: "Part 1", "Partie 2") holds each part's labels under it,
+  // part-2/a/i, and says so when an announced part was not found; "(Question
+  // B1, part 2 continued)" is furniture; "(f\u200a)", with a hair space, is
+  // part (f). The shared layout gained the hook (`division`), which changes nothing
+  // without a board, so written_layout is not bumped (Cambridge output unchanged).
+  ib_written_layout: { version: 27, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
