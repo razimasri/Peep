@@ -2,8 +2,8 @@
 
 Open an existing Peep library or create one in an empty folder. Peep opens the
 Questions workspace for that folder. Browse questions in the Explorer, search within a
-branch or across the library, and select a result to see its preview, mark scheme,
-examiner report and original PDF. The Catalogue shows corpus coverage and document
+branch or across the library, and select a result to see its preview, mark scheme
+and original PDF. The Catalogue shows corpus coverage and document
 processing, with a secondary document list for inspection. Use Assessments to
 assemble and preview an exam from library questions.
 
@@ -33,7 +33,8 @@ copy keeps its draft only in this tab until you change libraries or reload.
 switch between Questions, Catalogue, Assessments, Examiner reports, Grade
 thresholds and Settings. Examiner reports and Grade thresholds (`series-documents.js`)
 list the library's documents of that kind by syllabus and series, each with its
-original; the threshold tables are not read yet. `app.js`
+original; the threshold tables are not read yet. They are kept out of the question's
+study aids. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
@@ -127,8 +128,8 @@ latest or earliest placement year), marks highest or lowest first, or needs revi
 (the Extraction filter's *Needs review* state). Unknown years and marks sort last; equal
 keys keep paper order. Printed-section breakers, and collapsing sections, apply only in
 paper order. Opening a paper from elsewhere returns to paper order.
-The Questions workspace is a docking layout (`dock.js`) of seven boxes: Explorer,
-Questions, Preview and the study aids Mark scheme, Examiner report, Source and Suko,
+The Questions workspace is a docking layout (`dock.js`) of six boxes: Explorer,
+Questions, Preview and the study aids Mark scheme, Source and Suko,
 which start stacked as tabs on the right. Drag a
 box by its header or tab onto another box: an edge zone splits that box, the centre stacks the two as tabs and the
 outer edge of the workbench docks along that whole side; a translucent preview shows

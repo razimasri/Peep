@@ -157,5 +157,28 @@ reading page-text lines only (no layout engine):
    real reissue with different bytes was found.
 2. Add the three tables and `threshold_layout`; read the component and option
    tables on a 300-sheet A/B, recording every sheet that fails validation.
-3. Show a series' thresholds in the question materials panel, beside its
-   papers. No grade is ever computed for a student from these tables.
+3. Show a series' thresholds in the Grade thresholds workspace (22 December
+   2026: examiner reports and thresholds have their own workspaces and stay
+   out of the question's study aids). No grade is ever computed for a student
+   from these tables.
+
+## Later: boundaries for an assembled test (roadmap idea, 22 December 2026)
+
+Once examiner reports and threshold tables are read, a teacher could get
+suggested grade boundaries for a test assembled in Assessments from questions
+of several source papers. Each question's marks would carry its source
+component's printed thresholds, for example as a fraction of that component's
+maximum, combined in proportion to the marks drawn from each source.
+Examiner-report comments on the same questions could show which ones were
+found hard.
+
+This is not designed yet. Constraints to keep:
+
+- The result is an estimate derived by Peep, labelled as such, and never
+  shown as a Cambridge threshold.
+- It uses only printed thresholds. A grade a sheet does not print, or a
+  component marked "n/a", contributes nothing; it is never interpolated.
+- Each suggested boundary names its sources (component, series, printed
+  value), so a teacher can check it.
+- It needs a decision on how to combine sources (by marks, by question, or
+  only within one syllabus and scale) before any code is written.

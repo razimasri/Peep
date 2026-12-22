@@ -33,7 +33,7 @@ import { developerMode } from "./development-engine.js";
 import { busy, tick } from "./busy.js";
 import { trayAdd, trayRemove } from "./tray.js";
 import { createSeriesDocuments } from "./series-documents.js";
-import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel, seriesKey } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const hosted = document.documentElement.classList.contains("hosted");
@@ -1718,7 +1718,7 @@ async function preview(question) {
   const earlier = previewWork;
   const work = previewWork = [busy($("question-preview-box"), { label: `Loading question ${question.label}…`,
     skeleton: { into: $("question-content"), kind: "preview" } }),
-  ...["mark_scheme", "examiner_report", "source"].filter((kind) => dock.isVisible(kind)).map((kind) => busy(materialBox(kind), { label: "Loading study aids…",
+  ...["mark_scheme", "source"].filter((kind) => dock.isVisible(kind)).map((kind) => busy(materialBox(kind), { label: "Loading study aids…",
     announce: false, skeleton: { into: materialBox(kind).querySelector(".material-content"), kind: "text" } }))];
   for (const item of earlier) item.done();
   try {
@@ -1907,7 +1907,8 @@ function ensureComponentVersions() {
 }
 
 // Study aids render only into a shown box, and again when one is shown.
-const materialKinds = ["mark_scheme", "examiner_report", "source", "suko"];
+// Examiner reports and grade thresholds have their own workspaces, not a box here.
+const materialKinds = ["mark_scheme", "source", "suko"];
 const materialBox = (kind) => document.querySelector(`[data-material-box="${kind}"]`);
 
 function renderMaterials() {
@@ -1960,7 +1961,6 @@ function renderMaterial(kind) {
     return;
   }
   const paperIds = question.entries.map(({ paper }) => paperKey(paper));
-  const series = question.entries.map(({ paper }) => seriesKey(paper));
   const associated = (source) => source.papers.some((key) => paperIds.includes(key));
   const showSources = (sources, page = null, includeState = false, debugQuestion = null) => {
     for (const source of sources) {
@@ -2002,13 +2002,6 @@ function renderMaterial(kind) {
       }
       panel.append(record);
     }
-    return;
-  }
-  if (kind === "examiner_report") {
-    const reports = documents.filter((source) => source.kind === kind &&
-      (associated(source) || source.series.some((key) => series.includes(key))));
-    if (reports.length) showSources(reports, null, true);
-    else panel.append(element("p", "No examiner report is linked to this paper or series.", "muted"));
     return;
   }
   const schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
