@@ -109,11 +109,15 @@ rows are split or rejected. Steps, each mergeable:
    holding two rows and several formulas per row; rows with unread ink beside
    them are refused. Pieces set around others ("( )" around the "x" of
    y = f(x), Pₙ(x)) are still refused; they move to step 3.
-3. Structure tokens: partly done on branch `night-structure` (`written_layout`
-   40, awaiting review): rows across pieces set inside one another (y = f(x),
-   Pₙ(x)), small fractions and fraction parts from runs, drawn |x|, ∑ with
-   limits, drawn vector arrows. Still open: ∫ with limits and drawn radicals in
-   displays (radicals.js not yet used there).
+3. Structure tokens: done for MathMagic and MathType papers (`written_layout`
+   40 and 41, awaiting review): rows across pieces set inside one another
+   (y = f(x), Pₙ(x)), small fractions and fraction parts from runs, drawn |x|,
+   ∑ with limits, drawn vector arrows, drawn radicals (√ before the glyphs
+   radicals.js marks, a radicand's scripts included), ∫ with limits (small
+   fractions and radicals in limits, the integrand ending in its
+   differential). Older NewMath papers (9231 2013–18) draw their small
+   fractions without a bar the page evidence shows, so their limits stay
+   unread.
 4. Displays without "=" (relations ⩽ ⩾ ≠ and structural anchors).
 
 Decisions taken (owner delegated, 22 Dec 2026): maths inside a sentence is one

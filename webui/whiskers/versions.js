@@ -58,7 +58,10 @@ export const components = Object.freeze({
   // the runs of a radical's expression on its baseline join its line; a
   // radical over a fraction (characters above and below a bar inside it) is
   // a line of its own, the sign alone.
-  page_text: { version: 13, dependencies: ["glyphs"] },
+  // page_text 14 (radicals.js): a radicand set over several lines is a
+  // fraction only when its full-size characters stand on two rows; a script
+  // line (the ² of √(x² − 2x + 5)) no longer stops the radical being read.
+  page_text: { version: 14, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -179,7 +182,15 @@ export const components = Object.freeze({
   // written_layout 41: the same stacked "quantity / unit" headings in ruled
   // tables (written-tables.js), and a word over a bar over a unit (an axis
   // label) is that heading, not \frac (written-layout.js stackFractions).
-  written_layout: { version: 41, dependencies: ["page_text", "classification"] },
+  // written_layout 42 (written-display.js, roadmap E5 step 3 continued): a
+  // drawn radical's "√" (radicals.js) is \sqrt over the glyphs it marks, with
+  // a script on its last; an integral sign (a tall ∫, a run of its own) with
+  // limits set against its top and foot, which may hold small fractions with
+  // their own bars and radicals, anchors a formula that must end in its
+  // differential (dx, dθ); a reaction arrow drawn as one filled shape between
+  // two pieces of a row is its "→" or "←". A ΔH-style change carrying a
+  // raised "o" stays out of a reaction display (the text route reads ⦵).
+  written_layout: { version: 42, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

@@ -3700,3 +3700,55 @@ Only explicit human review approves a snapshot.
   (`inline-math.js` `inlineQuantities`, `written-display.js` `mathPiece`,
   `mcq-math.js` `uprightQuantities`).
 - **Change:** `quantities.js`; mcq_notation 29, written_notation 22.
+
+### Radicals, integrals and drawn reaction arrows in written displays (E5 step 3, continued)
+
+- **Status:** fixed, awaiting review (branch `night-structure2`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (radicals.js) and written
+  displays (written-display.js)
+- **Source:** Cambridge 9231_s25_qp_24 Q2 and Q8(c) (PDF pages 3, 15 and 16),
+  9231_s24_qp_23 Q1, Q2(a), Q7 (PDF pages 3, 4 and 14), 9231_s20_qp_13
+  Q5(c)(d) (PDF page 9), 9231_s22_qp_13 Q6(c) (PDF page 13), 0580_s25_qp_22
+  Q18(b) (PDF page 15), 0606_w23_qp_22 Q4(a) and Q6 (PDF pages 6 and 8),
+  9709_w19_qp_33 Q8(i) (PDF page 14), 9701_s18_qp_42 Q1(c) and Q2 (PDF pages
+  3 and 4).
+- **Symptoms and causes:**
+  - A radical radicals.js had read was still refused by the display reader,
+    which did not accept "√": (5 − √2)(1 + 3√2) = c + k√2 stayed one garbled
+    line ("(5-√2 1)(+3 √2)").
+  - radicals.js took a radicand set over several MuPDF lines for a fraction
+    under the sign whenever its characters stood on different baselines, so
+    the script line of √(x² − 2x + 5) or √(a² − x²) left the radical unread.
+  - Integrals were never read: the sign, its limits (small fractions such as
+    ⁵⁄₄ drawn with their own short bar, √2, ½a√2) and the integrand stayed a
+    dozen loose blocks and a figure.
+  - A reaction arrow drawn as one filled shape (Si(s) + 2Cl₂(g) → SiCl₄(l))
+    is no glyph, so the equation split at it into two blocks.
+- **Rules:** radicals.js compares only full-size characters when deciding
+  whether a radicand on several lines is a fraction. expression() writes
+  `\sqrt{…}` from the "√" glyph over the glyphs marked `radical`, with a
+  script on the last of them. An integral sign is a run of its own; its row
+  is the piece beside it on its baseline; limits are runs of small items set
+  against its top and its foot (small fractions read from bars of at least
+  2 pt); an integral with one limit, or with small ink beside it that no limit
+  took, is refused; it anchors a formula like ∑, and the formula must end
+  with its differential. A filled shape 0.6–3 em long and under 0.6 em tall on
+  the maths axis between two pieces of one row is its arrow, pointing to the
+  end with the taller ink; the reaction must still be a whole `\ce` span.
+- **Checked:** whole night corpus (77 papers) against main 753bf65 (`out/int-6`):
+  8 papers changed, 17 new blocks, every one rendered and compared with its
+  page; all improved, none neutral or worse; every removed line is part of a
+  new block. Chemistry papers rechecked after the last change. MCQ papers
+  with radicals (9702_s23_qp_12, IB Physics) unchanged. Golden lists 627/627.
+- **Remaining:** older NewMath papers (9231_s16_qp_11, s18_qp_12, w13_qp_12)
+  print limit fractions without a bar in the page evidence, so those
+  integrals stay unread; a stand-alone fraction or relation without "=" (9/√3
+  and y ∝ 1/√x, 0580_s25_qp_22 PDF pages 15–16) waits for step 4; x = a ± √b
+  (0606_w23_qp_22 PDF page 7) reads ± as "!" (glyph identity). Chemistry left
+  for chemistry.js or written-layout.js: half-equations with e⁻ are not one
+  `\ce` span (9701_w24_qp_42 Q1(c), PDF page 3: the harpoon pair → ← would
+  also need reading as ⇌), "X → 2Y" has no element symbols (Q1(a), PDF page
+  2), a reaction inside a sentence is not read (9701_s18_qp_42 Q2(f), PDF page
+  5), and the catalase arrow is a long stroked shaft with its condition above
+  (9700_s19_qp_22 Q6, PDF page 14).

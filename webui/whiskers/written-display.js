@@ -42,12 +42,31 @@ function expression(glyphs, base) {
     if (name && !ink.slice(at, at + name.length).some((g) => /italic|oblique/i.test(g.font ?? ""))) names.set(at, name);
   }
   let text = "", latex = "", previous = null, script = "";
+  // A drawn radical (radicals.js) is a "√" glyph before the glyphs marked
+  // `radical`; a script set on its last one (the x of √eˣ) is under it too.
+  let root = null;
   for (let i = 0; i < ink.length; i++) {
     const g = ink[i];
     const shift = (g.origin[1] - base.origin[1]) / base.size,
       distance = previous ? (g.bbox[0] - previous.bbox[2]) / base.size : 0;
     const c = g.c.replace(/[–−]/g, "-"),
       op = g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
+    if (root && !g.radical && !(op && (previous.radical || (script && root.script)))) {
+      if (previous === root.sign) return null;
+      if (script) latex += "}";
+      latex += "}";
+      script = "";
+      root = null;
+    }
+    if (g.c === "√") {
+      if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !ink[i + 1]?.radical) return null;
+      root = { sign: g };
+      text += g.c;
+      latex += "\\sqrt{";
+      previous = g;
+      continue;
+    }
+    if (root && op && !script) root.script = true;
     // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
     const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
     if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|-]$/u.test(g.c) ||
@@ -82,8 +101,9 @@ function expression(glyphs, base) {
     previous = g;
   }
   if (overArrow.get(previous)) latex += "}";
+  if (root?.sign === previous) return null;
   // Other Greek letters (θ, now read from MathMagic) become commands here.
-  return text ? { text, latex: greekLatex(latex + (script ? "}" : "")) } : null;
+  return text ? { text, latex: greekLatex(latex + (script ? "}" : "") + (root ? "}" : "")) } : null;
 }
 
 // Both sides must be centred on the same thin rule, and the wider must
@@ -152,6 +172,72 @@ function summation(sign, pieces) {
     ids: idsOf(all), members: all, box: boxOf(all), base: neighbour.base,
     text: "∑_{" + bottom.text + "}^{" + top.text + "}",
     latex: "\\sum_{" + bottom.latex + "}^{" + top.latex + "}",
+  };
+}
+
+// An integral sign: a tall ∫, two lines high (a sign glyph of its own size,
+// or a text-size glyph of a maths font). It stands on the baseline of the
+// piece beside it. Its limits are small pieces set against its top and its
+// foot, read as expressions; a limit may hold a small fraction drawn with its
+// own bar (⁵⁄₂, ¼π) or a radical (√2). With neither limit it is indefinite;
+// with one alone, or small ink beside it that is no limit, it is not read.
+// A piece whose only ink is "∫" (its line's text may still be the font's
+// code, "y").
+const integralSign = (p) => !p.latex && p.glyphs?.filter((g) => g.c.trim()).map((g) => g.c).join("") === "∫";
+function integral(sign, pieces, bars) {
+  const g = sign.glyphs.find((h) => h.c.trim()), [x0, y0, x1, y1] = g.bbox, tall = y1 - y0;
+  const side = (p) => Math.min(Math.abs(gap(sign, p)), Math.abs(gap(p, sign)));
+  const row = pieces.filter((p) => p !== sign && p.glyphs && !p.latex &&
+    Math.abs(p.base.origin[1] - g.origin[1]) <= 0.3 * p.base.size &&
+    tall >= 1.5 * p.base.size && tall <= 2.9 * p.base.size &&
+    ((gap(p, sign) >= -0.1 * p.base.size && gap(p, sign) < 1.5 * p.base.size) ||
+     (gap(sign, p) >= -0.1 * p.base.size && gap(sign, p) < 1.5 * p.base.size)))
+    .sort((a, b) => side(a) - side(b))[0];
+  if (!row) return null;
+  const base = row.base, em = base.size, line = base.origin[1];
+  const small = pieces.filter((p) => p !== sign && p.glyphs && !p.latex && p.base.size < 0.8 * em &&
+    p.box[0] >= x0 - 0.3 * em && p.box[0] <= x1 + 2.5 * em && p.box[1] >= y0 - 0.8 * em && p.box[3] <= y1 + 1.2 * em);
+  // A limit's fraction: a short bar with small pieces over and under it.
+  const fractions = bars.flatMap((rule) => {
+    const [left, y, right] = rule.box;
+    if (right - left > 1.5 * em || left < x0 - 0.3 * em || left > x1 + 1.5 * em || y < y0 - 0.6 * em || y > y1 + 0.8 * em) return [];
+    const over = small.filter((p) => centre(p.box)[0] > left && centre(p.box)[0] < right && p.base.origin[1] < y && y - p.base.origin[1] < 1.2 * em);
+    if (!over.length) return [];
+    const size = Math.max(...over.map((p) => p.base.size)), term = fraction(rule, small, { ...base, size });
+    return term ? [term] : [];
+  });
+  const parts = fractions.flatMap((f) => f.members);
+  const items = [...small.filter((p) => !parts.includes(p)), ...fractions].sort(byX);
+  const level = (item) => item.rule ? item.rule.box[1] : item.base.origin[1] - 0.3 * item.base.size;
+  // Each limit is a run of items on one level, the first set against the
+  // sign: the upper by its top, the lower by its foot.
+  const limit = (upper) => {
+    const list = [];
+    for (const item of items) {
+      const middle = level(item);
+      if (upper ? middle > line - 0.55 * em : middle < line - 0.1 * em) continue;
+      if (!list.length) {
+        if (item.box[0] > x1 + 0.6 * em || (upper && item.box[0] < x0 + 0.3 * (x1 - x0))) continue;
+      } else if (gap(list.at(-1), item) > 0.4 * em || Math.abs(level(item) - level(list[0])) > 0.4 * em) break;
+      list.push(item);
+    }
+    if (!list.length) return null;
+    const values = list.map((item) => item.latex ? item : expression(item.glyphs, item.base));
+    if (!values.every(Boolean)) return undefined;
+    const text = values.map((v) => v.text).join("");
+    if (!/^[A-Za-z0-9\u03c0√∞+\-−./]+$/u.test(text.replace(/[₀-₉⁰-⁹]/g, "0"))) return undefined;
+    return { list, text, latex: glue(values.map((v) => v.latex)) };
+  };
+  const top = limit(true), bottom = limit(false);
+  if (top === undefined || bottom === undefined || Boolean(top) !== Boolean(bottom)) return null;
+  const limits = top ? [...top.list, ...bottom.list] : [];
+  // Small ink against the sign that no limit took.
+  if (items.some((item) => !limits.includes(item) && item.box[0] <= x1 + 0.6 * em)) return null;
+  const members = [sign, ...limits.flatMap((item) => item.members ? [...item.members, item] : [item])];
+  return {
+    ids: idsOf(members), members, box: boxOf([sign, ...limits]), base, integral: true,
+    text: "∫" + (top ? "_{" + bottom.text + "}^{" + top.text + "}" : ""),
+    latex: "\\int" + (top ? "_{" + bottom.latex + "}^{" + top.latex + "}" : ""),
   };
 }
 
@@ -297,7 +383,7 @@ const piecePart = (piece, list) => ({
 // formula, where the row may hold another.
 function algebra(row) {
   const single = row.length === 1;
-  let anchor = row.findIndex((p) => p.latex?.startsWith("\\sum") || /=/.test(p.text));
+  let anchor = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || /=/.test(p.text));
   if (anchor < 0) return null;
   // An anchor line may hold prose too ("Let Sₙ =", "= and"): split it there.
   const own = row[anchor].latex ? null : words(row[anchor]);
@@ -312,7 +398,7 @@ function algebra(row) {
     row = [...row.slice(0, anchor), ...split, ...row.slice(anchor + 1)];
     anchor += a > 0 ? 1 : 0;
   }
-  const sum = row.findIndex((p) => p.latex?.startsWith("\\sum"));
+  const sum = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral);
   // A two-letter piece between operators is a product, not a word (the
   // "by" of ax + by + cz = d).
   const maths = (i) => {
@@ -375,6 +461,9 @@ function algebra(row) {
   const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text)));
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");
+  // An integral ends with its differential (dx, dθ): without it the
+  // integrand was not read.
+  if (row[sum]?.integral && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
   if (sum < 0 && (!text.includes("=") || text.split("=").some((side) => !side))) return null;
   // A formula cannot begin or end with a binary operator ("+25x = …" lost
   // its start, "z = cos θ +" its end).
@@ -402,7 +491,9 @@ function reaction(row, next) {
   let latex = chem[2];
   if (next && /^[Δ∆]/.test(next.text) && next.text.includes("=")) {
     const change = mathPiece(next);
-    if (change?.latex.includes("\\pu{")) {
+    // A raised "o" with a drawn bar is the standard-state sign, which the
+    // text route reads (⦵); the change then stays a block of its own.
+    if (change?.latex.includes("\\pu{") && !change.latex.includes("^{o}")) {
       row.push(next);
       text += "  " + next.text;
       latex += " \\qquad " + change.latex;
@@ -451,7 +542,8 @@ function withScripts(row, pieces, base) {
 // A MuPDF line may join glyphs of different rows: a numerator's "+" and the
 // sentence's full stop, or a sum's lower limit and its sign. Split it into
 // runs at a baseline step between glyphs of one size, or at a glyph far
-// larger or smaller than the last full-size one (a large operator).
+// larger or smaller than the last full-size one (a large operator). An
+// integral sign is a run of its own, whatever its size ("Let Iₙ = ∫").
 function runs(id, line, glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim());
   if (ink.length < 2) return null;
@@ -469,7 +561,8 @@ function runs(id, line, glyphs, base) {
     const ratio = g.size / part.lead.size,
       step = Math.abs(g.origin[1] - part.lead.origin[1]) / Math.max(g.size, part.lead.size);
     const similar = ratio >= 0.85 && ratio <= 1 / 0.85;
-    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4)) parts.push({ lead: g, glyphs: [g] });
+    if (ratio >= 1.8 || ratio <= 1 / 1.8 || (similar && step >= 0.4) || g.c === "∫" || part.lead.c === "∫")
+      parts.push({ lead: g, glyphs: [g] });
     else {
       part.glyphs.push(g);
       if (similar) part.lead = g;
@@ -503,7 +596,10 @@ function glyphPiece(id, list, base, lead) {
 // back in front of the display's text, where the layout reads them.
 export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf = () => 0) {
   const pieces = [], displays = [], used = new Set(), labels = new Map();
-  if (!entries.some(([, line]) => line.spans.some((s) => /[=→⇌∑]/.test(s.decoded_text ?? s.text)))) return [];
+  // A reaction arrow may be drawn (see below), not printed.
+  const shapes = paths.filter((path) => path.paint === "fill" && path.bbox && (path.segments?.length ?? 0) >= 7 &&
+    path.bbox[3] - path.bbox[1] < 8 && path.bbox[2] - path.bbox[0] >= 4 && path.bbox[2] - path.bbox[0] <= 40);
+  if (!shapes.length && !entries.some(([, line]) => line.spans.some((s) => /[=→⇌∑∫]/.test(s.decoded_text ?? s.text)))) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
     const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);
@@ -524,7 +620,8 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   }
   pieces.sort(byX);
   const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
-  const bars = rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && !gridRule(box));
+  const thin = rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
+    bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
   // A modulus sign drawn as a thin upright rule (|x| + 1 over |x| − 1) is a
   // "|" glyph of the row whose baseline it crosses, 0.8–1.6 em tall.
   // The signs come in pairs around ink on that baseline, so a table's or a
@@ -543,6 +640,27 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
     for (const g of under) overArrow.set(g, path);
     arrows.add(path);
+  }
+  // A reaction arrow drawn as one filled shape (a head on a shaft), 0.6–3 em
+  // long and under 0.6 em tall, on the maths axis between two pieces of one
+  // row, is that row's "→" (or "←": the head is the end with the taller ink).
+  for (const path of shapes) {
+    const [x0, y0, x1, y1] = path.bbox, middle = (y0 + y1) / 2;
+    const beside = (p, before) => p.glyphs && !p.latex && (before ? x0 - p.box[2] : p.box[0] - x1) >= -0.1 &&
+      (before ? x0 - p.box[2] : p.box[0] - x1) < 1.2 * p.base.size &&
+      p.base.origin[1] - middle >= 0.1 * p.base.size && p.base.origin[1] - middle <= 0.5 * p.base.size;
+    const left = pieces.filter((p) => beside(p, true)).sort((a, b) => b.box[2] - a.box[2])[0],
+      right = pieces.filter((p) => beside(p, false)).sort((a, b) => a.box[0] - b.box[0])[0];
+    if (!left || !right || !sameRow(left.base, right.base)) continue;
+    const em = left.base.size, w = x1 - x0, h = y1 - y0;
+    if (w < 0.6 * em || w > 3 * em || h > 0.6 * em || w < 1.5 * h) continue;
+    const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
+      points = path.segments.flatMap(([, ...v]) => v.flatMap((_, i) => i % 2 ? [] : [[a * v[i] + c * v[i + 1] + e, b * v[i] + d * v[i + 1] + f]]));
+    const spread = (list) => list.length ? Math.max(...list.map(([, y]) => y)) - Math.min(...list.map(([, y]) => y)) : 0,
+      head = spread(points.filter(([x]) => x >= x1 - w / 4)), tail = spread(points.filter(([x]) => x <= x0 + w / 4));
+    if (Math.abs(head - tail) < 0.15 * em) continue;
+    const glyph = { c: head > tail ? "→" : "←", origin: [x0, left.base.origin[1]], bbox: path.bbox, size: em, font: "drawn arrow", paints: [path.seqno] };
+    pieces.push({ ids: [], base: { ...left.base, origin: glyph.origin, bbox: path.bbox }, box: path.bbox, text: glyph.c, glyphs: [glyph], path });
   }
   const solid = (path) => path.segments?.length && path.segments.filter(([op]) => op === "M").length === 1 &&
     path.segments.every(([op]) => "MLZ".includes(op)) && path.segments.length <= 6;
@@ -572,8 +690,14 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   pieces.sort(byX);
   const available = (piece) => !piece.ids.some((id) => used.has(id)) && !drawnUsed.has(piece.path);
   const stacks = [];
-  for (const piece of [...pieces]) {
-    if (!piece.text.includes("=") || !pieces.includes(piece)) continue;
+  for (const piece of pieces.filter(integralSign)) {
+    const value = integral(piece, pieces, thin);
+    if (value) stacks.push(value);
+  }
+  const limitRules = new Set(stacks.flatMap((s) => s.members.flatMap((m) => m.rule ? [m.rule] : [])));
+  // Fractions in a row: from its "=", or from an integral (the integrand).
+  for (const piece of [...pieces, ...stacks.filter((s) => s.integral)]) {
+    if (!(piece.integral || (piece.text.includes("=") && pieces.includes(piece)))) continue;
     const { base } = piece, em = base.size;
     // The bar sits on the maths axis of an equality's row, not below the
     // baseline like an underline or between unrelated table rows, and the
@@ -581,7 +705,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // one beside "=").
     const level = bars.filter((rule) => {
       const dy = (base.origin[1] - rule.box[1]) / em;
-      return dy >= 0.1 && dy <= 0.55 && !stacks.some((s) => s.rule === rule);
+      return dy >= 0.1 && dy <= 0.55 && !stacks.some((s) => s.rule === rule) && !limitRules.has(rule);
     });
     const reached = reach(piece, pieces.filter((p) => sameRow(base, p.base)),
       [...pieces.filter((p) => scriptOf(p, base)), ...level]);
@@ -601,7 +725,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);
   for (const anchor of items) {
-    if (!available(anchor) || !/[=→⇌∑]/.test(anchor.text)) continue;
+    if (!available(anchor) || !(anchor.integral || /[=→⇌∑]/.test(anchor.text))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
     const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
@@ -631,13 +755,15 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
           Math.abs(p.base.origin[1] - y) >= 0.8 * em && Math.abs(p.base.origin[1] - y) <= 1.8 * em &&
           inner.some(([a, b]) => centre(p.box)[0] > a && centre(p.box)[0] < b))) continue;
     }
+    // An integral sign no integral took is part of the formula left unread.
+    if (row.some((p) => !p.latex && p.glyphs?.some((g) => g.c === "∫"))) continue;
     // A row may hold several formulas ("r = … and r = … respectively").
     const segments = [];
     if (/[→⇌]/.test(anchor.text)) {
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => /[=∑]/.test(p.text)) && (value = algebra(rest)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || /[=∑]/.test(p.text)) && (value = algebra(rest)); rest = value.rest)
         segments.push(value);
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];
@@ -687,10 +813,12 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       return {
         start, end: start + Array.from(value.text).length, latex: value.latex,
         box: value.box ?? box, font_family: base.font, font_size: em, bounds_evidence: "glyph_boxes",
-        source_paths: [...(value.terms ?? row).flatMap(({ rule, glyphs }) => rule
+        source_paths: [...(value.terms ?? row).flatMap(({ rule, glyphs, members }) => rule
           ? [{ seqno: rule.seqno, role: "rule", box: rule.ink }]
-          : (glyphs ?? []).flatMap((g) =>
-              (g.paints ?? []).map((seqno) => ({ seqno, role: "glyph", box: g.bbox })))),
+          : [...(glyphs ?? []).flatMap((g) =>
+              (g.paints ?? []).map((seqno) => ({ seqno, role: "glyph", box: g.bbox }))),
+            // An integral's limits may hold fractions with bars of their own.
+            ...(members ?? []).flatMap((m) => m.rule ? [{ seqno: m.rule.seqno, role: "rule", box: m.rule.ink }] : [])]),
           ...[...new Set((value.terms ?? []).flatMap((t) => (t.glyphs ?? []).flatMap((g) => overArrow.get(g) ?? [])))]
             .map((path) => ({ seqno: path.seqno, role: "rule", box: path.bbox }))],
       };
