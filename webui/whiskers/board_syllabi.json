@@ -795,6 +795,46 @@
         "qualification": "GCSE",
         "subject": "Mathematics"
       },
+      "C400": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.eduqas.co.uk/media/gg2joueu/eduqas-gcse-biology-spec-from-2016-e.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Biology"
+      },
+      "C410": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.eduqas.co.uk/media/scqjndhn/eduqas-gcse-chemistry-spec-from-2016-e.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Chemistry"
+      },
+      "C420": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://wjec.co.uk/media/0ixhokv0/eduqas-gcse-physics-spec-from-2016-e.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physics"
+      },
+      "C430": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.eduqas.co.uk/media/kusjncwm/eduqas-gcse-combined-science-spec-from-2016-e.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Combined Science"
+      },
       "C480": {
         "category": "Sciences",
         "identity_source": {
@@ -2321,6 +2361,36 @@
         "qualification": "ADVANCED_HIGHER",
         "subject": "Business Management"
       },
+      "C811 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Cantonese"
+      },
+      "C811 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Cantonese"
+      },
+      "C811 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Cantonese"
+      },
       "C813 75": {
         "category": "Sciences",
         "identity_source": {
@@ -2511,6 +2581,96 @@
         "qualification": "HIGHER",
         "subject": "Environmental Science"
       },
+      "C830 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "French"
+      },
+      "C830 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "French"
+      },
+      "C830 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "French"
+      },
+      "C831 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Gaelic (Learners)"
+      },
+      "C831 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Gaelic (Learners)"
+      },
+      "C831 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Gaelic (Learners)"
+      },
+      "C832 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-gaidhlig.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Gàidhlig"
+      },
+      "C832 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-gaidhlig.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Gàidhlig"
+      },
+      "C832 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-gaidhlig.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Gàidhlig"
+      },
       "C833 75": {
         "category": "Humanities and social sciences",
         "identity_source": {
@@ -2530,6 +2690,36 @@
         },
         "qualification": "HIGHER",
         "subject": "Geography"
+      },
+      "C834 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "German"
+      },
+      "C834 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "German"
+      },
+      "C834 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "German"
       },
       "C835 77": {
         "category": "Creative and professional",
@@ -2581,6 +2771,36 @@
         "qualification": "HIGHER",
         "subject": "Human Biology"
       },
+      "C842 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Italian"
+      },
+      "C842 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Italian"
+      },
+      "C842 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Italian"
+      },
       "C843 75": {
         "category": "Languages",
         "identity_source": {
@@ -2600,6 +2820,66 @@
         },
         "qualification": "HIGHER",
         "subject": "Latin"
+      },
+      "C845 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Mandarin (Simplified)"
+      },
+      "C845 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Mandarin (Simplified)"
+      },
+      "C845 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Mandarin (Simplified)"
+      },
+      "C846 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Mandarin (Traditional)"
+      },
+      "C846 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Mandarin (Traditional)"
+      },
+      "C846 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Mandarin (Traditional)"
       },
       "C847 75": {
         "category": "Mathematics",
@@ -2790,6 +3070,56 @@
         },
         "qualification": "HIGHER",
         "subject": "Psychology"
+      },
+      "C869 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Spanish"
+      },
+      "C869 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Spanish"
+      },
+      "C869 77": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecModernLanguages.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Spanish"
+      },
+      "C870 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-languages.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Urdu"
+      },
+      "C870 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-languages.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Urdu"
       },
       "C885 75": {
         "category": "Creative and professional",
