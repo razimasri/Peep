@@ -216,10 +216,15 @@ async function writeLibrary({ dbHandle, dbDirectory }, baseline, changes, { befo
       if (saved) await checkSidecars(dbDirectory, dbHandle.name);
     } catch (cause) { throw unknownOutcome(cause); }
     if (saved) return saved;
-    if (!closeError || !sameFile(await dbHandle.getFile(), baseline)) throw unknownOutcome(closeError);
-    // A sync client can briefly block the replacement; nothing was saved.
-    if (closeError.name !== "InvalidStateError" || attempt === 2) throw closeError;
-    await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    let unchanged;
+    try { unchanged = closeError && sameFile(await dbHandle.getFile(), baseline); }
+    catch (cause) { throw unknownOutcome(cause); }
+    if (!unchanged) throw unknownOutcome(closeError);
+    // A sync client can briefly block the replacement, or another program's
+    // read a Hosted commit (LibraryBusy, already waited for once by the
+    // server); nothing was saved.
+    if (!["InvalidStateError", "LibraryBusy"].includes(closeError.name) || attempt === 2) throw closeError;
+    await new Promise(resolve => setTimeout(resolve, (closeError.name === "LibraryBusy" ? 1000 : 250) * (attempt + 1)));
   }
 }
 
@@ -254,7 +259,8 @@ async function savedChanges(dbHandle, { size, ranges }) {
 // check. The lock covers this browser only; another writer (Hosted's import
 // worker, another browser) can replace the library while the change is
 // prepared, and reads of the old file then fail. Prepare again from the new
-// file. Once committed, the save is never repeated.
+// file. A busy library (LibraryBusy) saved nothing either. Once committed, or
+// when the outcome is unknown, the save is never repeated.
 const changedUnderneath = error => ["LibraryChanged", "NotReadableError"].includes(error?.name)
   || /SQLITE_IOERR|library (file )?changed/i.test(error?.message ?? "");
 async function personalSave(bank, prepare) {
@@ -269,8 +275,9 @@ async function personalSave(bank, prepare) {
         await bank.rebase(published);
       });
     } catch (error) {
-      if (committed || !changedUnderneath(error)) throw error;
-      if (attempt === 3) throw new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
+      const busy = error?.name === "LibraryBusy";
+      if (committed || !(busy || changedUnderneath(error))) throw error;
+      if (attempt === 3) throw busy ? error : new Error("the library kept changing while saving (an import or update was saving at the same time)", { cause: error });
       await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
     }
   }

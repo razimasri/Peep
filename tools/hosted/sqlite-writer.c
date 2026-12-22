@@ -22,9 +22,12 @@ static void stop(int status, const char *message) {
   exit(status);
 }
 
+// Exit 4: another process still held a lock when the wait ended. Nothing was
+// written, and the same patch may be sent again. Exit 2 means the file changed.
 static void sql(const char *statement) {
-  if (sqlite3_exec(db, statement, NULL, NULL, NULL) != SQLITE_OK)
-    stop(1, sqlite3_errmsg(db));
+  const int result = sqlite3_exec(db, statement, NULL, NULL, NULL) & 0xff;
+  if (result != SQLITE_OK)
+    stop(result == SQLITE_BUSY || result == SQLITE_LOCKED ? 4 : 1, sqlite3_errmsg(db));
 }
 
 static double now(void) {
@@ -83,6 +86,10 @@ int main(int argc, char **argv) {
   const char *path = argv[1];
   if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOFOLLOW, NULL) != SQLITE_OK)
     stop(1, "Cannot open the library for writing");
+  // Wait out a short read by another program. server.mjs holds its gate
+  // meanwhile, so a longer wait belongs to the importer, between attempts;
+  // recovery runs before reads, which should not wait long.
+  sqlite3_busy_timeout(db, strcmp(argv[2], "recover") ? 3000 : 1000);
   sql("PRAGMA trusted_schema=OFF; PRAGMA synchronous=EXTRA; PRAGMA cache_spill=OFF;");
   if (!strcmp(argv[2], "recover")) {
     // Taking a read lock lets SQLite recover a hot rollback journal. Never

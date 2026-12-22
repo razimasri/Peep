@@ -107,6 +107,8 @@ function nativeWrite(file, baseline, patch) {
       if (!error) { resolve(stdout.trim()); return; }
       console.error("Hosted SQLite:", stderr.trim() || error.code);
       if (error.code === 2) reject(fail(409, "Library changed before commit.", "LibraryChanged"));
+      // Not a change: nothing was written, and the same save may be sent again.
+      else if (error.code === 4) reject(fail(409, "The library is in use by another program.", "LibraryBusy"));
       else reject(fail(500, "SQLite could not publish the library. Check the Hosted server log."));
     });
     child.stdin.on("error", error => {

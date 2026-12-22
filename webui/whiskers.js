@@ -45,6 +45,10 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   let planKey, plannedClock;
   // Attempts in a row that another program's changes to the library interrupted.
   let disturbed = 0;
+  // Another program holds the library's lock (Hosted). Nothing was saved and
+  // no document is at fault: leave updates for a while, without stalling them.
+  const libraryBusy = error => [error?.name, error?.cause?.name].includes('LibraryBusy');
+  const busyDelay = 30000;
   let activeId;
   let extracting = false, skippable = false, interruption = '', phaseLabel = '';
   let switchSuspended = false;
@@ -232,7 +236,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   async function tick() {
     if (running || !bank?.dbHandle || held()) return;
     running = true;
-    let replan = false, completed = false;
+    let replan = false, completed = false, locked = false;
     const started = performance.now();
     phaseLabel = queuedRequests().length ? 'Waiting for the current document' : '';
     render();
@@ -327,6 +331,10 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             // A deliberate stop is not a crash or a failed attempt.
             noteAttempt(id, candidate, false);
             if (reason === 'switch') return;
+          } else if (libraryBusy(error)) {
+            locked = true;
+            noteAttempt(id, candidate, false);
+            if (request) request.state = 'Queued';
           } else if (error.cause?.name === 'LibraryChanged' && ++disturbed < 4) {
             // Another program, such as a sync client, touched the library.
             noteAttempt(id, candidate, false);
@@ -339,7 +347,12 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
           } else {
             fail(candidate.document_id, candidate.name, error.message);
             timingStage("recordFailure");
-            await publishMaintenanceFailure(bank, candidate, error.message);
+            // Unrecorded, the document is planned again and records it then.
+            try { await publishMaintenanceFailure(bank, candidate, error.message); }
+            catch (failure) {
+              if (!libraryBusy(failure)) throw failure;
+              locked = true;
+            }
             noteAttempt(id, candidate, false);
           }
         } finally {
@@ -350,10 +363,14 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         replan = true;
       }));
     } catch (error) {
-      issue = error.message;
-      // Infrastructure failures cannot trigger a busy retry loop.
-      stalled = true;
+      if (libraryBusy(error)) locked = true;
+      else {
+        issue = error.message;
+        // Infrastructure failures cannot trigger a busy retry loop.
+        stalled = true;
+      }
     } finally {
+      if (locked) blockedBy = 'Another program is using this library. Updates will continue shortly.';
       running = false;
       skippable = false;
       activeId = undefined;
@@ -368,7 +385,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         // A completed Hosted update can advance immediately. Keep the normal
         // backoff for contention, failures, idle checks and competing intake.
         const advance = pool && completed && pending && !busy(false);
-        schedule(advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : 15000);
+        schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : 15000);
       }
     }
   }

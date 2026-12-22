@@ -88,7 +88,8 @@ across missed commits; additive identity union cannot remove stale keys.
   (512 MiB request limit); [native SQLite](../tools/hosted/sqlite-writer.c)
   checks the baseline under BEGIN EXCLUSIVE, validates whole pages and the
   header, and commits via sqlite_dbpage with rollback journal, spill disabled
-  and synchronous EXTRA. Other Hosted patch writes can copy the file.
+  and synchronous EXTRA. Another process's lock is waited for 3 s, then
+  refused as LibraryBusy (see [the contract](library.md)). Other Hosted patch writes can copy the file.
   Large index builds or listing rewrites can exhaust memory or patch limits
   before SQLite's row limit. Do not send raw pages from viewers.
 

@@ -76,6 +76,13 @@ Web's File System Access API stages replacement writes until close.
   pages through [native SQLite](../tools/hosted/sqlite-writer.c); its readers
   request ranges of a specific version. Keep those paths distinct in
   [performance work](../roadmap/library.md).
+- A Hosted save tells a busy library from a changed one. Another process's lock
+  on `bank.sqlite`, even a read, is waited for (3 s; 1 s for journal recovery),
+  then refused with 409 `LibraryBusy`: nothing was written, and the importer
+  sends the same patch again (three attempts, pausing between them so other
+  requests run). After that the import stops without marking the document and
+  the folder check retries it; maintenance waits 30 s. 409 `LibraryChanged`
+  means the prepared pages no longer fit and must be prepared again.
   Saves check only what they change: rows are written with
   foreign-key enforcement on, and removing old revisions checks that nothing
   still refers to what it deleted. A whole-library integrity check is not run on

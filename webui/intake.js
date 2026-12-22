@@ -104,7 +104,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   let interrupted = false;
   // The extraction worker could not start (Peep not being served, a module that
   // does not load). That says nothing about a document: stop the scan without
-  // recording verdicts, and let the folder check retry on its backoff.
+  // recording verdicts, and let the folder check retry on its backoff. A
+  // library another program keeps locked (LibraryBusy) stops it the same way.
   let hostFault;
   const workerLoadMessage = "Extraction worker failed to load.";
   function stopForHostFault(error) {
@@ -820,7 +821,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       if (interrupted) {
         fingerprint = undefined;
         reportCheck(reopenRequired ? "Reopen the library before continuing."
-          : hostFault ? `${hostFault.message} No file was marked. Check that Peep is still being served; the import will retry automatically.`
+          : hostFault ? `${hostFault.message} No file was marked. ${hostFault.name === "LibraryBusy" ? "The" : "Check that Peep is still being served; the"} import will retry automatically.`
           : "Paused. Resume activity to continue importing.");
         if (hostFault && !reopenRequired) {
           failures++;
@@ -1413,7 +1414,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         } else if (error.name === "AppendHeld") {
           job.state = "held";
           job.message = error.message;
-        } else if (error.name === "WorkerLoadError") {
+        } else if (["WorkerLoadError", "LibraryBusy"].includes(error.name)) {
           // Not this paper's failure: it stays in the import folder for the retry.
           stopForHostFault(error);
         } else if (skipping) {
