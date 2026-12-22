@@ -3612,3 +3612,64 @@ Only explicit human review approves a snapshot.
   - SL N10 B2: the scheme misprints Part 1 (c)(iv) as a second "(iii)", so (c)(iii)
     holds both answers with the 4 marks of (iv).
   - SL TZ2 M13 in Spanish is a scan without text; it is not identified.
+
+### IB multiple choice: text and figures shared by several questions
+
+- **Status:** fixed, awaiting review (branch `attention-stems`)
+- **Category and first failing stage:** IB multiple-choice layout (`ib_mcq_layout`)
+- **Source:** Chemistry P1 SL N19 (Q13–14), Design technology P1 SL M19 (Q27–30)
+- **Symptom:** "Questions 13 and 14 are about an experiment …" and its figure stood
+  in no question at the top of a page, and in the question before in the middle of one
+  (Chemistry P1 SL French M17: Q15 held the reaction of Q16–17). Status succeeded.
+- **General rule:** a line at the number's edge naming a range of questions ("Questions
+  27–30", "Las preguntas de la 36 a la 40", "Les questions 16 et 17", "Die Fragen 2 und
+  3") opens shared material when the next number is the first one named. It runs to that
+  question, over further pages if need be. Its prose is a section (`paper_resource`,
+  kind `section`, one region per page) linked to every question named, as Cambridge
+  sections are. A section holds no figure, so figures, captions, tables and centred
+  equations (all that starts right of the number's edge) also head each named question.
+- **How common:** 17 of 50 papers sampled (2010–2024, five sciences, 17 translations):
+  all 14 Design technology papers, 2 of 14 Chemistry, 1 of 8 Biology (two groups), none
+  of 7 Physics or 7 Sports science.
+- **Must not change:** papers without such a line; Cambridge (the stage is IB's only).
+- **Scope checked:** CLI on the 50 papers before/after: 33 without a group are
+  identical; in the 17, all 18 groups are linked to exactly the questions named, and
+  no question's own text changed but Q15 above. The 18 groups' text and figures were
+  read in the output; 5 of the papers were compared with page images. A re-extraction of
+  Design technology P1 SL TZ1 M24 over its old reading was prepared in memory: three
+  regions, four links.
+- **Change:** `sharedStems`, `sharedProse` (`boards/ib/mcq.js`); the multiple-choice loop
+  of `reconstructDocument` (`kernel.js`); `projectRecords` (`records.js`: shared
+  blocks, several regions per section). `ib_mcq_layout` 4 → 5.
+- **Not verified:** the PDF.js adapter, the browser view, publication into a library, and
+  German wording (no German paper in the sample has a group).
+- **Open:** two figures printed close together stay one figure, with their captions
+  (existing figure grouping). A group that names no question numbers is not found.
+
+### IB ITGS P2: each mark given to the question before
+
+- **Status:** fixed, awaiting review (branch `attention-stems`)
+- **Category and first failing stage:** IB written layout (`ib_written_layout`); marks
+- **Source:** ITGS P2 question booklet HLSL N20
+- **Symptom:** the mark stands on the criterion's heading above its question ("Criterion D
+  — A solution to a problem … [8]"); 1(b), 2(b) and 3 took the marks of 2, 3 and 4, and
+  4 had none (22 of 26). Status succeeded.
+- **General rule:** a bold "Criterion X —" or "Criterio X:" at the text edge introduces the
+  question opening below it, as "Extract 1" does in Latin P2. A mark on the row of any
+  introducing heading is that question's. The paper prints one mark for (a) and (b)
+  together, so it is stored on the question and its parts keep none.
+- **How common:** all 33 booklets of the archive (M12–N23, English and Spanish).
+- **Scope checked:** the four that identify (N20, M23 TZ1 and TZ2, N23) had the fault and
+  now give 4, 6, 8, 8 = 26. The other 29 are still refused by identification; read with
+  that check bypassed in a scratch copy, all give 4, 6, 8, 8. Controls, before/after:
+  10 IB multiple-choice, 15 other IB papers (5 Latin and Classical Greek P2; Economics P2
+  HL M18 fails identification before and after) and 4 Cambridge (2 multiple choice):
+  full `extract` results identical.
+- **Change:** `introduces`, `pageLines` (`boards/ib/written.js`); `WrittenLayout.page`
+  (`written-layout.js`, reached only through the board's `introduces`).
+  `ib_written_layout` 26 → 29 (27 and 28 are taken by `attention-physics` and
+  `attention-a1`).
+  `written_layout` is not bumped: Cambridge output is unchanged.
+- **Not verified:** the PDF.js adapter, the browser view, publication into a library.
+- **Open:** the diagnostic "part marks differ from cover total" adds only the lowest parts,
+  so it still reports 16 of 26 here although the questions' marks add up to 26.

@@ -176,7 +176,11 @@ export const components = Object.freeze({
   // 4: a page larger than A4 with the A4 page centred on it (Physics P1 Spanish
   // N20) is read at its own offset; under half the questions the cover counts
   // is a failure (records.js).
-  ib_mcq_layout: { version: 4, dependencies: ["page_text", "mcq_layout"] },
+  // 5: text and figures above the first of several questions they name
+  // ("Questions 13 and 14 are about …", every Design technology case study) are
+  // a section of those questions; their figures, tables and equations head each
+  // one, and the question before no longer takes them.
+  ib_mcq_layout: { version: 5, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
@@ -255,7 +259,9 @@ export const components = Object.freeze({
   // map, in an unchecked script or vertically, with a withheld passage or with
   // text or questions missing fails with that reason (languageFault). Other IB
   // papers read as before; written_layout is not bumped (Cambridge unchanged).
-  ib_written_layout: { version: 28, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 29: "Criterion D — A solution to … [8]" (ITGS P2) introduces the
+  // question below it, and a mark on such a heading's row is that question's.
+  ib_written_layout: { version: 29, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

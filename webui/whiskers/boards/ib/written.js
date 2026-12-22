@@ -394,10 +394,14 @@ export function announcedParts(text) {
 // (from 2016), "Genre: epic" (to 2015). Such a heading introduces the next
 // question when that question opens below it on the page with no part label or
 // mark between; the shared layout then gives it the heading and the passage.
+// ITGS P2 booklets head each question with its criterion, and print the
+// question's mark on that row: "Criterion D — A solution to … [8]", "Criterio
+// D: Una solución …" (to 2018 in Spanish).
+const criterion = /^(?:Criterion|Criterio)\s+\p{Lu}\s*[:—–]\s/u;
 const introduction = /^(?:(?:Extract|Extrait|Extracto|Fragmento)\s+\d{1,2}\.?$|(?:Option|Opción)\s+\p{Lu}(?:\s?[:—–]\s|$)|(?:Genre|Género)\s?:\s)/u;
 function introduces(line, text, shift, lines) {
   const atEdge = (item) => Math.abs(item.bbox[0] - textEdge - shift) < 2;
-  if (!atEdge(line) || !introduction.test(text) || !isBold(line)) return false;
+  if (!atEdge(line) || !(introduction.test(text) || criterion.test(text)) || !isBold(line)) return false;
   const below = Object.values(lines).filter((other) => other.bbox[1] > line.bbox[1] + 4);
   const opening = Math.min(...below.filter((other) => atEdge(other) &&
     (/^[1-9]\d?(?:\.\s|\.?$)/.test(clean(other.text)) || questionWord.test(clean(other.text)))).map((other) => other.bbox[1]));
@@ -536,7 +540,8 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
     const introducing = introduces(line, text, shift, lines) || (paper && !paper.commentary && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true } : null;
-    const heading = !paper && textHeading(line, text, shift, width, lines);
+    // A criterion's heading is its question's, never a section of its own.
+    const heading = paper || (introducing && criterion.test(text)) ? null : textHeading(line, text, shift, width, lines);
     if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading, ...introducing }]];
     if (introducing) return [[key, { ...line, ...introducing }]];
     const numbered = !paper?.compares && textNumber(line, text, shift, width, lines);

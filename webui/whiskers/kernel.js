@@ -92,6 +92,8 @@ export async function reconstructDocument(
   const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
+    // Text and figures printed once for several multiple-choice questions.
+    stems = [],
     questions = [],
     references = [],
     missing = new Set(),
@@ -156,6 +158,8 @@ export async function reconstructDocument(
     };
   }
   let versionPages = 0, repeated = false;
+  // Shared material still running when a page ends.
+  let openStem = null;
   for (let number = 1; number <= document.pageCount; number++) {
     onProgress(number, document.pageCount);
     const evidenceStarted = performance.now();
@@ -396,15 +400,28 @@ export async function reconstructDocument(
           outer[1] <= inner[1] &&
           inner[2] <= outer[2] &&
           inner[3] <= outer[3];
-        for (let index = 0; index < markers.length; index++) {
-          const marker = markers[index];
+        // Shared material (a board's sharedStems) runs from its first line to the
+        // next question, from the top of the page where it continues.
+        const opened = (board?.sharedStems(lines, markers, Number(questions.at(-1)?.label ?? 0), shift) ?? [])
+          .map((stem) => ({ ...stem, shift, pages: [] }));
+        stems.push(...opened);
+        const starts = [
+          ...(openStem ? [{ stem: openStem, top: 66 + shift }] : []),
+          ...[...markers.map((marker) => ({ marker, top: marker.bbox[1] })), ...opened.map((stem) => ({ stem, top: stem.line.bbox[1] }))]
+            .filter(({ top }) => top < end)
+            .sort((a, b) => a.top - b.top),
+        ];
+        for (let index = 0; index < starts.length; index++) {
+          const { stem, top } = starts[index];
+          const marker = starts[index].marker ?? { ...stem.line.spans[0], text: "", bbox: [0, 0, 0, 0] };
           const box = [
             40 + shift,
-            Math.round(marker.bbox[1]) - 10,
-            555 + shift,
-            index + 1 === markers.length
+            Math.round(top) - 10,
+            // Prose at the number's edge is set to the full text width.
+            (stem ? 560 : 555) + shift,
+            index + 1 === starts.length
               ? Math.min(790 + shift, end - 5)
-              : Math.round(markers[index + 1].bbox[1]) - 15,
+              : Math.round(starts[index + 1].top) - 15,
           ];
           const selected = questionLines(lines, box, marker, data.raw, board?.furniture);
           const result = questionLayout(
@@ -518,6 +535,12 @@ export async function reconstructDocument(
             formulas,
             excluded: [],
           });
+          if (stem) {
+            if (blocks.length) stem.pages.push({ page: number, box: union(blocks.map((block) => block.box)), blocks });
+            openStem = stem;
+            continue;
+          }
+          openStem = null;
           // In a multiple-completion section the key defines choices A–D.
           const section = mcqSections.at(-1),
             keyed = !Object.keys(result.markers).length && section?.key;
@@ -626,6 +649,27 @@ export async function reconstructDocument(
       document.release(number);
     }
   }
+  // Shared material belongs to every question it names: its prose is a section
+  // of those questions, its figures, tables and equations head each of them.
+  for (const stem of stems) {
+    const named = questions.filter(({ label }) => Number(label) >= stem.first && Number(label) <= stem.last);
+    if (!named.length || !stem.pages.length) continue;
+    const prose = (block) => ibMcq.sharedProse(block, stem.shift);
+    const [{ page, box }, ...continued] = stem.pages;
+    mcqSections.push({
+      label: stem.label, title: null, page, box,
+      continued: continued.map(({ page, box }) => ({ page, box })),
+      // One line per paragraph; lines set solid are one paragraph.
+      instruction: [stem.pages.flatMap(({ blocks }) => blocks.filter(prose).map((block, index, all) =>
+        (!index ? "\n" : block.box[1] - all[index - 1].box[3] < 5 ? " " : "\n") +
+        (block.formulas?.length ? block.source_text.replace(/\s*\n\s*/g, " ") : block.text).trim())).join("").trim()],
+      questions: named.map(({ label }) => label),
+    });
+    const shared = stem.pages
+      .map(({ page, blocks }) => ({ page, blocks: blocks.filter((block) => !prose(block)) }))
+      .filter(({ blocks }) => blocks.length);
+    if (shared.length) for (const question of named) question.shared = shared;
+  }
   const parts = written.snapshot();
   const fault = languagePaper && writtenBoard.languageFault(languagePaper, parts);
   if (fault) throw new Error(fault);
@@ -698,8 +742,9 @@ export async function reconstructDocument(
     references,
     sections: [...written.sections, ...mcqSections]
       .filter((section) => section.questions.length)
-      .map(({ label, title, instruction, page, box, questions }) => ({
+      .map(({ label, title, instruction, page, box, questions, continued }) => ({
         label, title, instruction: instruction.join(" "), page, box, questions,
+        ...(continued?.length ? { continued } : {}),
       })),
     missing: [...missing],
     glyphs,
