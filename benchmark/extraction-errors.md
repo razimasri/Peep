@@ -3038,3 +3038,109 @@ Only explicit human review approves a snapshot.
   s25_qp_24; Pₙ(x), w24_qp_13); `y = te^t.` (s25_qp_24) is blocked by its
   mixed neighbour line; modulus fractions drawn with bars (s22_qp_13 Q1(b))
   wait for step 3.
+
+### Compound, signed and Ohm-sign units; orbitals and species read as quantities
+
+- **Status:** fixed, awaiting review (branch `night-physics`)
+- **Category and first failing stage:** notation; quantities (`quantities.js`,
+  both routes; `mcq-math.js` for the MCQ checks)
+- **Source:** night run 2026-12-23 findings (Cambridge physics and chemistry,
+  IB). Cambridge 9702 s25 Paper 12 Q15 A–D, PDF page 7; 9702 w21 Paper 22
+  Q1(c), PDF page 5; 9702 s19 Paper 42 Q5(b)(i), PDF page 14, and Q11(b)(ii),
+  PDF page 25; 9702 s15 Paper 12 Q2, Q5 and Q36, PDF pages 4, 6, 19; 9702 s25
+  Paper 22 Q4(b)(i); 9702 w24 Paper 42 Q8(b), PDF page 18; 0625 s25 Paper 42
+  Q3(c), PDF page 7; 0625 s19 Paper 42 Q5(b)(i), PDF page 7; 8780 w12 Paper 1
+  Q9, PDF page 5; 8780 w17 Paper 3 Q10(b)(i), PDF page 15; 9701 s22 Paper 12 Q13 and
+  Q16, PDF pages 5–6; 9701 w20 Paper 22 Q1(b), PDF page 3; IB Chemistry May
+  2025 HL Paper 1A TZ1 Q4 and Q7, PDF pages 4–5; IB Physics Nov 2024 HL
+  Paper 1 Q16, PDF page 10; IB Chemistry HL Paper 1 TZ1 Nov 2023 Q24, PDF
+  page 12; IB Physics HL Paper 1 Nov 2012 Q19 D, PDF page 10.
+- **Symptoms and causes:**
+  - Compounds stopped at a bare one-letter factor: `\pu{2.6 N} m`,
+    `\pu{4.1E-7 Ω} m`, `\pu{6.3E-22 N} s`, `kg \pu{m s-1}`,
+    `\pu{kg-1 m-1 s2} K`, `\pu{0.26 kg} m / s`, `\pu{900 J} / (kg °C)`,
+    `dB \pu{km-1}`. Later tokens had to carry a power or be words.
+  - The ohm sign U+2126 (SymbolMT ToUnicode in 2011–15 papers, Arial in IB
+    2024) was not a unit: "100 Ω", "680 Ω", "0.34 Ω" stayed text.
+  - "ΔH = – 49 kJ mol⁻¹" (a hair space after the sign) left the sign outside.
+  - Orbitals as seconds (`\pu{4 s}`, `[Ar] \pu{4 s2}`, `Cu = \pu{1 s2}`), a
+    species as amperes (`\pu{2 A}(g)`), a fraction's numerator beside a
+    variable as kilotesla (`\pu{3 kT}` for (3/2)kT, numerator 7 pt beside an
+    11 pt kT) and GeV as germanium and vanadium (`3.0 \ce{GeV}`).
+- **Rules:**
+  - A bare one-letter unit after a space is a factor of the compound when
+    another unit follows it, or (m, s and K only) when the text or clause
+    ends after it. "3 m A …" and "2.6 N m about" stay as before.
+  - A bracketed unit group after a slash joins: `\pu{900 J/(kg °C)}`.
+  - U+2126 is Ω (the text keeps the printed character); dB is a unit.
+  - A sign set apart from its number directly after a relation (=, ≈, <, >,
+    ≤, ≥) is the number's sign: a binary minus needs a left operand.
+  - One digit (1–7) printed tight against s, with an optional electron count,
+    is an orbital; a unit directly followed by "(" is not a unit.
+  - MCQ (`mcq-math.js` `uprightQuantities`, `unitFormulas`): a number set
+    smaller than the first letter after it is not that unit's value; a
+    formula lying inside a numbered quantity's unit is the unit.
+- **Checked:** full corpus (77 papers) before and after, every changed line
+  classified against the page (night report `physics.md`). Unchanged
+  elsewhere, including all maths papers and the golden lines.
+- **Remaining:** double spaces that page text emits for one printed gap
+  (overlapping space glyphs: "2.5  A", 0625 s19 Paper 42 Q3(c); "30  000 kg",
+  0625 s14 Paper 31 Q3(a); two half-size spaces: 8780 w12 Paper 1 Q5 B–D)
+  and the hair space after a word ("is + 33.2 kJ mol⁻¹", 9701 s22 Paper 12
+  Q9) need page text to measure the gap; a tight "3C" without italic evidence
+  (9702 w24 Paper 42 Q7(c), merged AllAndNone font) needs glyph italics;
+  atomic-number prescripts read as quantities (`\pu{9 F}` for ₉F, 9701 w20
+  Paper 22 Q1(b)(iii)) and the written route's "1.105 GeV" (plain text, IB
+  Physics Nov 2024 HL Paper 2 Q6) are in `inline-math.js`.
+- **Change:** `quantities.js`, `mcq-math.js`; mcq_notation 26,
+  written_notation 20, with written_layout, written_artwork, mcq_artwork,
+  mcq_chart and written_chart for the units they read.
+
+### Particle nuclides, signed scripts and nuclear-equation choices
+
+- **Status:** fixed, awaiting review (branch `night-physics`)
+- **Category and first failing stage:** notation; nuclides (`nuclides.js`,
+  both routes; MCQ choice rows in `mcq-math.js`)
+- **Source:** night run 2026-12-23 findings. Cambridge 0654 s25 Paper 22 Q39,
+  PDF page 13; 9702 s23 Paper 12 Q39, PDF page 18; 9702 s19 Paper 42 Q12(b),
+  PDF page 26; 9702 w11 Paper 21 Q7(b)(ii), PDF page 15; 8780 w12 Paper 1
+  Q25, PDF page 12; 9701 s13 Paper 11 Q5 C, PDF page 3; 9709 s09 Paper 1
+  Q6, PDF page 3; IB Chemistry May 2025 HL Paper 1A TZ1 Q2, PDF page 3; IB
+  Physics Nov 2024 HL Paper 2 Q6, PDF pages 15–17; IB Physics May 2025 HL
+  Paper 2 TZ1 Q8(d), PDF page 19; IB Physics HL Paper 1 Nov 2012 Q25, PDF
+  page 13.
+- **Symptoms and causes:**
+  - The base had to be a capital or α, so ¹₁p, ¹₀n, ⁰₋₁e and ᵃ_b n fell apart
+    ("A neutron n" | "1" | "0 is fired …"); atomic numbers were digits only.
+  - A script's sign was a separate glyph never attached: 0654 s25 Q39 A
+    ⁰₋₁α and B ⁻¹₀α stored as ⁰₁α and ¹₀α, changing printed distractors;
+    ᴬ⁺¹_{Z−1}X (8780 w12 Q25) became "A + ¹₁X".
+  - A staggered mass number (²⁴₁₂W: "24" ends where "12" begins) and a
+    charge with a magnitude (W²⁺) were refused; a kerned second letter (the
+    "e" of Xe overlapping X by 0.4 pt) was cut off: `\ce{^{131}_{54}X}e`.
+  - Stacked ½ before an italic T, and ⅖ before an italic A, were nuclides.
+  - MCQ nuclear-equation choices were five or six blocks out of order.
+- **Rules:**
+  - The base is a capital, α, or an upright particle letter (p, n, e, β, γ).
+  - A script runs left through touching glyphs of its size and baseline:
+    digits, letters and signs. The mass number may end at the atomic
+    number's left edge instead of the base's.
+  - A charge after the symbol is raised digits ending in a sign.
+  - A second letter may overlap the capital by up to 0.15 em.
+  - A smaller number over a larger one before an italic letter is that
+    variable's fraction coefficient, `\frac{1}{2}T`. Swapped upright
+    distractors (²₄α, 0654 s25 Q39 C) stay nuclides.
+  - MCQ: a choice whose glyphs are only nuclides, "+" and one "→",
+    alternating in printed order, is one `\ce` equation.
+- **Checked:** full corpus before and after; 0654 s25 Q39, 8780 w12 Q25 and
+  9701 s13 Q5 compared with rendered crops. Unchanged elsewhere.
+- **Remaining:** IB Physics May 2025 HL Paper 2 TZ1 Q8(d) is in printed order
+  with p and e nuclides, but the neutrino (italic "v" for ν, glyph identity)
+  and coefficients keep the row from being one equation, and its written
+  rows are not joined (`inline-math.js` `joinNuclideEquations` takes only
+  nuclides and operators). A species already typeset before the MCQ nuclide
+  pass keeps its prescripts apart (9701 s13 Paper 11 Q5 A and D). The space
+  before a joined nuclide is lost ("nuclide$\ce{^{131}_{54}Xe}$", IB Physics
+  Nov 2024 HL Paper 2 Q6; `inline-math.js` `joinNuclides`).
+- **Change:** `nuclides.js`, `mcq-math.js` `nuclideEquation`; mcq_notation
+  26, written_notation 20.

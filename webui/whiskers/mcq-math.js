@@ -169,23 +169,36 @@ function* standaloneFractions(layout, sources, rules) {
 // coefficient and a variable (2g is twice g, not 2 grams), as on the written
 // route (inline-math.js). Fonts without italic evidence keep the quantity.
 // An italic symbol before a slash is the quantity of "V / m³", whose unit
-// alone stays \pu.
+// alone stays \pu. A number and its unit share one size: a smaller number
+// before letters is a fraction's numerator (3 over 2 before kT), not a quantity.
 function uprightQuantities(text, glyphs) {
   const chars = Array.from(text);
   return quantitySpans(text).flatMap((quantity) => {
     const [start, end] = quantity;
-    let italic;
+    let italic, own;
     try {
-      italic = rowFragment(glyphs, chars.slice(start, end).join(""))
-        .some((glyph) => /\p{L}/u.test(glyph.c) && /italic|oblique/i.test(glyph.font));
+      own = rowFragment(glyphs, chars.slice(start, end).join(""));
+      italic = own.some((glyph) => /\p{L}/u.test(glyph.c) && /italic|oblique/i.test(glyph.font));
     } catch {
       return [quantity];
     }
+    const digit = own.findIndex((glyph) => /\d/.test(glyph.c)),
+      letter = own.findIndex((glyph) => /\p{L}/u.test(glyph.c));
+    if (digit >= 0 && digit < letter && own[digit].size < 0.85 * own[letter].size) return [];
     if (!italic) return [quantity];
     const slash = chars.slice(start, end).join("").match(/^(.*\/\s*)(.+)$/u),
       unit = slash && unitOnly(slash[2]);
     return unit ? [[start + Array.from(slash[1]).length, end, unit]] : [];
   });
+}
+// Formulas, then quantities. A formula lying inside a quantity's unit is that
+// unit ("3.0 GeV" is not Ge and V).
+function unitFormulas(text, glyphs) {
+  const units = uprightQuantities(text, glyphs);
+  return [
+    ...chemicalSpans(text).filter(([a, b]) => !units.some(([c, d, latex]) => /^\\pu\{[-+]?\d/.test(latex) && c < a && b <= d)),
+    ...units,
+  ];
 }
 // A choice's own letter is never part of its content. The layout reads the
 // letter line as the bare label: Cambridge prints "A"; a board's option stage
@@ -894,6 +907,28 @@ function proseGreek(replacement, inputs, glyphsOf) {
   }
   formulas.sort((a, b) => a.start - b.start);
 }
+// Glyphs that are only nuclides joined by "+" and one "→", alternating in
+// printed order, as one mhchem equation; else null.
+function nuclideEquation(glyphs) {
+  const found = [],
+    members = new Set();
+  for (const item of nuclides(glyphs))
+    if (![...item.group].some((glyph) => members.has(glyph))) {
+      found.push(item);
+      for (const glyph of item.group) members.add(glyph);
+    }
+  const operators = glyphs.filter((glyph) => !members.has(glyph));
+  if (found.length < 2 || found.some((item) => !item.latex.startsWith("\\ce{")) ||
+    operators.some((glyph) => !/^[+→]$/.test(glyph.c)) || operators.filter((glyph) => glyph.c === "→").length !== 1)
+    return null;
+  const left = (item) => (item.group ? Math.min(...[...item.group].map((glyph) => glyph.bbox[0])) : item.bbox[0]),
+    items = [...found, ...operators].sort((a, b) => left(a) - left(b));
+  if (items.length % 2 === 0 || !items.every((item, index) => Boolean(item.group) === (index % 2 === 0))) return null;
+  return {
+    text: items.map((item) => (item.group ? item.text : item.c)).join(" "),
+    latex: "\\ce{" + items.map((item) => (item.group ? item.latex.slice(4, -1) : item.c === "→" ? "->" : "+")).join(" ") + "}",
+  };
+}
 export function mcqExpressions(layout, lines, raw, paths) {
   const sources = new Map(
     layout
@@ -947,6 +982,17 @@ export function mcqExpressions(layout, lines, raw, paths) {
         .flatMap((block) => sources.get(block))
         .filter((glyph) => glyph.c.trim()),
       used = new Set();
+    // A choice made only of nuclides, "+" and one arrow is one nuclear
+    // equation in printed order: \ce{^{238}_{92}U -> ^{234}_{90}Th + ^{4}_{2}\alpha}.
+    const equation = nuclideEquation(anchors);
+    if (equation) {
+      for (const block of blocks) consumed.add(block);
+      const result = formulaBlock(choice, blocks.flatMap((block) => block.lines),
+        [...anchors].sort((a, b) => a.origin[0] - b.origin[0] || a.origin[1] - b.origin[1]), equation.text, equation.latex);
+      replacements.push(result.block);
+      rendered.set(result.block, result);
+      continue;
+    }
     for (const { group, text, latex } of nuclides(anchors)) {
       if ([...group].some((glyph) => used.has(glyph))) continue;
       for (const glyph of group) used.add(glyph);
@@ -1072,7 +1118,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
             ]]
           : [];
       const glyphs = ids.flatMap((id) => blockGlyphs({ lines: [id] }, lines, raw));
-      for (const quantity of text ? [...chemicalSpans(text), ...uprightQuantities(text, glyphs), ...greekMatches(text, glyphs)] : [])
+      for (const quantity of text ? [...unitFormulas(text, glyphs), ...greekMatches(text, glyphs)] : [])
         if (!spans.some(([a, b]) => quantity[0] < b && a < quantity[1])) spans.push(quantity);
       for (const [start, end, latex, given] of spans.sort((a, b) => a[0] - b[0]))
         try {
@@ -1179,7 +1225,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
     )
       matches.push([0, Array.from(text).length, chemicalLatex(text)]);
     else
-      for (const span of [...chemicalSpans(text), ...uprightQuantities(text, anchors)])
+      for (const span of unitFormulas(text, anchors))
         if (!matches.some(([a, b]) => span[0] < b && a < span[1])) matches.push(span);
     // Inline symbols with letter scripts in prose: "combustion, ΔH⦵c, of".
     for (const [cluster, latex] of scriptClusters(line)) {

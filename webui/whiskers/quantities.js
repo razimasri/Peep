@@ -5,7 +5,12 @@
 // the micro sign µ, printed upright (\mu would be the Greek variable). A bare
 // integer before a capital unit ("2 A") is ambiguous with a label; it is read
 // as a quantity, since option letters arrive as their own blocks. Digit
-// groups ("36 000") are one number, written without separators.
+// groups ("36 000") are one number, written without separators. The ohm sign
+// U+2126 is the unit Ω; a sign set apart from its number directly after a
+// relation ("ΔH = – 49 kJ mol⁻¹") is the number's sign, since a binary minus
+// needs a left operand. Electron orbitals ("4s", "1s²": one digit printed tight
+// against s) and a symbol directly followed by a bracket ("2A(g)", a species
+// and its state) are not quantities.
 import { superscripts } from "./scripts.js";
 
 const plain = (value) =>
@@ -16,24 +21,38 @@ const plain = (value) =>
 const power = "[" + superscripts + "]+",
   // Prefixed SI units, then units that take no prefix here.
   unitToken =
-    "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|l|L|T)|rad|min|h|K|°C)",
+    "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|\u2126|l|L|T)|rad|min|h|K|°C|dB)",
   tokenPower = "(?:⁻?[¹²³⁴])?",
   // Later tokens after a space carry a power or are words (mol, kg), so a
   // single letter after a quantity ("2 m A") is not taken as part of its unit.
   laterToken =
     "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
+  // A bare one-letter unit after a space is a factor of the compound when
+  // another unit follows it ("kg m s⁻¹", "kg m / s"), or, for m, s and K, when
+  // the text or clause ends after it ("2.6 N m", "6.3 × 10⁻²² N s.",
+  // "kg⁻¹ m⁻¹ s² K"): a label or variable letter is followed by more words.
+  space = "[ \\u2009\\u200a\\u202f]",
+  clauseEnd = "[.,;:?!)\\]]|\\s*$",
+  singleToken =
+    " (?:m|s|g|A|J|W|N|V|C|T|K|Ω|\u2126)(?=" + space + laterToken + "| ?/ ?(?:" + unitToken + "|\\()" +
+    "|" + space + "[msK](?:" + clauseEnd + "))" + "| [msK](?=" + clauseEnd + ")",
+  // A unit group in brackets after a slash: "J / (kg °C)".
+  groupToken = " ?/ ?\\(" + unitToken + tokenPower + "(?:" + space + unitToken + tokenPower + ")*\\)",
   // A thin space joins the tokens of one compound unit ("2.0 N s", "kg m²"):
   // typesetters print it inside units, never between a unit and a label.
-  thinToken = "[\u2009\u200a\u202f]" + unitToken + tokenPower,
-  joined = "(?: ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\u2009\u200a\u202f]" + laterToken + "|" + thinToken + ")*",
+  thinToken = "[\\u2009\\u200a\\u202f]" + unitToken + tokenPower,
+  joined = "(?:" + groupToken + "| ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\\u2009\\u200a\\u202f]" + laterToken + "|" + thinToken + "|" + singleToken + ")*",
   pattern = new RegExp(
     "(?<![\\p{L}\\p{N}.,])" +
-      "(?:([+–−-]?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
+      "(?:((?:[+–−-]|(?<=[=≈≤≥<>] ?)[+–−-] )?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
       "[ \\u2009\\u200a]?" +
       "(" + unitToken + tokenPower + joined + ")" +
-      "(?![\\p{L}\\p{N}" + superscripts + "])",
+      "(?![\\p{L}\\p{N}(" + superscripts + "])",
     "gu",
   );
+// An electron orbital: one digit printed tight against s, with an optional
+// electron count ("4s", "1s²"), not seconds.
+const orbital = new RegExp("^[1-7]s[" + superscripts.slice(0, 10) + "]*$", "u");
 // A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power.
 const bareUnit = new RegExp(
   "(?<![\\p{L}\\p{N}" + superscripts + "])" + unitToken + tokenPower + joined +
@@ -45,6 +64,7 @@ const unitLatex = (unit) =>
     .replace(/ ?\/ ?/g, "/")
     .replace(/[\u2009\u200a\u202f]/g, " ")
     .replace(/μ/g, "µ")
+    .replace(/\u2126/g, "Ω")
     .replace(new RegExp("[" + superscripts + "]+", "g"), plain);
 
 // The \pu latex for text that is only a unit ("cm", "m s⁻¹"), else null.
@@ -60,9 +80,9 @@ export function unitOnly(text) {
 
 // [start, end, latex] in code points for each quantity in text.
 export function quantitySpans(text) {
-  const quantities = [...text.matchAll(pattern)].map((match) => {
+  const quantities = [...text.matchAll(pattern)].filter((match) => !orbital.test(match[0])).map((match) => {
     const [, number, exponent, bare, unit] = match,
-      value = number ? number.replace(/^[–−]/, "-").replace(/[ \u2009\u202f]/g, "") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
+      value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^[–−]/, "-") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
       start = Array.from(text.slice(0, match.index)).length;
     return [start, start + Array.from(match[0]).length, "\\pu{" + value + " " + unitLatex(unit) + "}"];
   });

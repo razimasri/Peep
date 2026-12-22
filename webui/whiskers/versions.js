@@ -138,7 +138,10 @@ export const components = Object.freeze({
   // hold several formulas; sin, cosh, ln … are upright functions. A row with
   // unread ink beside it (a ∑, a leading term) or starting or ending on an
   // operator is not read.
-  written_layout: { version: 38, dependencies: ["page_text", "classification"] },
+  // written_layout 39 / written_artwork 17 / mcq_artwork 4 / mcq_chart 23 /
+  // written_chart 16: quantities.js units read more (see mcq_notation 26) in
+  // displays, answer-space units, "quantity / unit" headers and chart axes.
+  written_layout: { version: 39, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -160,14 +163,25 @@ export const components = Object.freeze({
   // inside a sentence is inline \ce, not the whole line; a thin or no-break
   // space may precede a state or charge; a full-size ⦵ after ΔH, ΔG or E is
   // ^{\ominus}, also before "=" in a quantity line.
-  mcq_notation: { version: 25, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 19, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 26 / written_notation 20 (quantities.js, nuclides.js):
+  // compound units with bare one-letter factors (N m, Ω m, kg m s⁻¹), a
+  // bracketed group after a slash (J / (kg °C)), the ohm sign U+2126 and dB;
+  // a sign after "=" set apart from its number joins it; orbitals (4s, 1s²)
+  // and a symbol before a bracket (2A(g)) are not quantities. Nuclides take
+  // particle bases (p, n, e, β, γ), signed and letter scripts (⁰₋₁e,
+  // ᴬ⁺¹_{Z−1}X), a staggered mass number and a charge magnitude (W²⁺); a
+  // smaller number over a larger before an italic letter is \frac{1}{2}T.
+  // MCQ: a choice of nuclides, "+" and one arrow is one \ce equation; a
+  // smaller number before a unit is not its value (3 over 2 before kT); a
+  // formula inside a quantity's unit is the unit (3.0 GeV).
+  mcq_notation: { version: 26, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 20, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   // mcq_artwork 3 (records.js): a table's cells and row letters are not
   // labels, so a choice table has no `labelled_figure` object beside its table.
-  mcq_artwork: { version: 3, dependencies: ["mcq_layout", "figure_capture"] },
+  mcq_artwork: { version: 4, dependencies: ["mcq_layout", "figure_capture"] },
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
   // furniture around the shared MCQ choice and block layout. 2: options
   // followed by a control glyph, letters that lead their options, italic
@@ -254,7 +268,7 @@ export const components = Object.freeze({
   //      alternate humps from and back to the axis is "oscillating about zero"
   //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
   // v22: flow_graph 6 (a drawing with labelled arrows is no graph).
-  mcq_chart: { version: 22, dependencies: ["mcq_layout"] },
+  mcq_chart: { version: 23, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -295,7 +309,7 @@ export const components = Object.freeze({
   // 2, printed as given; "+ 2" stays unread). The mid-height x axis through
   // the "0" is matched within half the label's height, or within a quarter
   // when a fine grid as heavy as the axes leaves several lines within half.
-  written_chart: { version: 15, dependencies: ["written_artwork"] },
+  written_chart: { version: 16, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -352,7 +366,7 @@ export const components = Object.freeze({
   // 16: rules painted as images inside a placed table are its ruling, not
   // figures (see mcq_layout 29).
   written_artwork: {
-    version: 16,
+    version: 17,
     dependencies: ["written_notation", "figure_capture"],
   },
 });
