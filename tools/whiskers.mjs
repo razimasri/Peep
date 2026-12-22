@@ -97,21 +97,36 @@ export async function runDocument(
     await document.close();
   }
 }
-// A library opened read-only and in pieces, for fn(db); never changed.
+// A library opened read-only and in pieces, for fn(db); never changed. An open
+// library rewrites the file in place when it saves, so a read that overlaps a
+// save sees mixed pages: it is retried, and refused if the file keeps changing.
 async function readLibrary(bankPath, fn) {
   const { Database } = await sqliteModule();
-  const handle = openSync(bankPath, "r");
-  const read = (offset, length) => {
-    const bytes = new Uint8Array(length);
-    readSync(handle, bytes, 0, length, offset);
-    return bytes;
-  };
-  const db = new Database({ size: fstatSync(handle).size, read });
-  try {
-    return fn(db);
-  } finally {
-    db.close();
+  for (let attempt = 1; ; attempt++) {
+    const handle = openSync(bankPath, "r");
+    const stamp = () => { const { size, mtimeMs } = fstatSync(handle); return `${size}:${mtimeMs}`; };
+    const before = stamp();
+    const read = (offset, length) => {
+      const bytes = new Uint8Array(length);
+      readSync(handle, bytes, 0, length, offset);
+      return bytes;
+    };
+    const db = new Database({ size: fstatSync(handle).size, read });
+    let result, error;
+    try {
+      result = fn(db);
+    } catch (caught) {
+      error = caught;
+    } finally {
+      db.close();
+    }
+    const changed = stamp() !== before;
     closeSync(handle);
+    if (!changed) {
+      if (error) throw error;
+      return result;
+    }
+    if (attempt === 3) throw new Error("The library was saved while it was being read, three times; try again when it is idle.");
   }
 }
 const records = (result) => (result?.values ?? []).map((row) => Object.fromEntries(result.columns.map((name, i) => [name, row[i]])));
