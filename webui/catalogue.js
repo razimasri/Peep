@@ -254,10 +254,14 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
 export const SERIES_THRESHOLD = 10;
 const qualificationLabels = { IGCSE: 'IGCSE', O_LEVEL: 'O Level', AS_A_LEVEL: 'International AS & A Level', IPQ: 'International Project Qualification' };
 const syllabusOf = row => scopeLabels(row.placement)[0];
+// Cambridge code ranges when the syllabus reference lacks a code: 0xxx IGCSE,
+// 1xxx–7xxx O Level, 8xxx–9xxx AS & A Level. The reference wins where it exists
+// (some 7xxx codes are IGCSE).
+const cambridgeQualification = code => /^0\d{3}$/.test(code) ? 'IGCSE' : /^[1-7]\d{3}$/.test(code) ? 'O_LEVEL' : /^[89]\d{3}$/.test(code) ? 'AS_A_LEVEL' : null;
 function seriesName(row, references) {
   const [board, code] = row.placement;
   if (!code) return 'Unclassified';
-  const qualification = references.get(row.key)?.qualification;
+  const qualification = references.get(row.key)?.qualification ?? (board === 'Cambridge' ? cambridgeQualification(String(code)) : null);
   return qualification ? `${board} ${qualificationLabels[qualification] ?? qualification}` : `${board ?? 'Unknown board'} · other syllabuses`;
 }
 const countOf = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
@@ -913,7 +917,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     if (revision !== generation || bank !== getBank()) return;
     const scopes = coverageRows(documents, currentIdentities);
     let evidence = {}, referenceError = '';
-    if (scopes.length && !errorMessage) {
+    if (scopes.length) {
       try { evidence = await getReferences(scopes.map(r => r.placement)); }
       catch (error) { referenceError = `Syllabus reference unavailable: ${error.message}`; }
     }

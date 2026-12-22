@@ -580,7 +580,8 @@ is re-extracted.
 ## Catalogue coverage
 
 Catalogue opens on the archive and drills down by breadcrumb: exam series
-(awarding body and qualification from the syllabus reference, shown once the
+(awarding body and qualification from the syllabus reference, or for Cambridge
+codes it lacks, the code range: IGCSE, O Level, AS & A Level; shown once the
 library has ten or more syllabuses), then syllabuses, then one syllabus. The
 **View** select offers per level kind, remembered in browser storage
 (`peep-catalogue-view:overview` and `:syllabus`): for the archive and series levels
