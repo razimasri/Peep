@@ -69,7 +69,7 @@ function claim(req) {
   const client = req.headers['x-peep-client'];
   if (!/^[a-f0-9-]{36}$/.test(client || '')) throw fail(400, 'Missing browser session. Reload Peep.');
   if (updater && client !== updater) throw fail(503, 'Hosted is updating. Peep reloads when the server is back.', 'InvalidStateError');
-  if (owner && owner !== client && Date.now() - lastSeen < 120000) throw fail(409, 'This server library is open in another browser. Close it there and wait two minutes before retrying.', 'InvalidStateError');
+  if (owner && owner !== client && Date.now() - lastSeen < 120000) throw fail(409, 'This server library is open in another tab, browser or device, or was until moments ago. Close it there, or wait two minutes after closing it, then retry.', 'InvalidStateError');
   owner = client; lastSeen = Date.now();
 }
 function relative(value) {
