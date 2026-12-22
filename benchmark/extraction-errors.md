@@ -3542,9 +3542,10 @@ Only explicit human review approves a snapshot.
     letters (ordinals) are left alone. The run's span replaces the formulas
     inside it and gives way to one that covers or crosses it.
   - Greek letters in these spans are LaTeX commands (greek.js).
-- **Checked:** full-corpus CLI extraction (77 papers) against main 0515ae4;
-  every changed line compared with a cropped render (report
-  `night/reports/writtenmath.md`). All 628 golden lines kept. The two radical
+- **Checked:** full-corpus CLI extraction (77 papers) against main 9d6071d
+  (17 papers changed, all Cambridge maths and 9700); every changed line
+  compared with a cropped render or a rendered line of the same pattern on the
+  same paper. All 627 golden lines kept. The two radical
   cases appear only once raised numerators keep their part (branch
   `night-ownership`); checked on a scratch merge of the two branches. Counterexamples
   checked: ¹₁p and ¹₀n in 9702 s19 Paper 42 (no bar, unchanged); x^{2/3} in
