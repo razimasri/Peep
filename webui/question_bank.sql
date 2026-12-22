@@ -51,6 +51,8 @@ CREATE UNIQUE INDEX document_occurrence_location ON document_occurrence
 
 -- Validated identities relate source-only resources without claiming that any
 -- paper, syllabus edition or extracted question has been created.
+-- language is '' for the original paper and the ISO 639-1 code of an IB
+-- translation ('de', 'es', 'fr'): a translated paper is a sibling of its original.
 CREATE TABLE document_identity (
     document_id INTEGER NOT NULL REFERENCES document(id),
     awarding_body TEXT NOT NULL,
@@ -59,7 +61,8 @@ CREATE TABLE document_identity (
     series_code TEXT NOT NULL,
     component TEXT NOT NULL DEFAULT '',
     variant TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant)
+    language TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
 ) STRICT;
 
 CREATE TABLE document_page (
@@ -194,6 +197,7 @@ CREATE TABLE paper (
     UNIQUE (id, exam_year, series_code)
 ) STRICT;
 
+-- An entry's language follows document_identity.language.
 CREATE TABLE paper_entry (
     paper_id INTEGER NOT NULL,
     edition_id INTEGER NOT NULL REFERENCES syllabus_edition(id),
@@ -203,7 +207,8 @@ CREATE TABLE paper_entry (
     variant_code TEXT NOT NULL DEFAULT '',
     assessment_format_id INTEGER NOT NULL REFERENCES assessment_format(id),
     tier TEXT,
-    PRIMARY KEY (edition_id, exam_year, series_code, component_code, variant_code),
+    language TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (edition_id, exam_year, series_code, component_code, variant_code, language),
     FOREIGN KEY (paper_id, exam_year, series_code) REFERENCES paper(id, exam_year, series_code)
 ) STRICT;
 

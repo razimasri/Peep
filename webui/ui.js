@@ -37,12 +37,13 @@ export function syllabusLabel(board, code, title) {
   return title || ibNames[code] || code;
 }
 
+const languageNames = { de: "German", es: "Spanish", fr: "French" };
 export function paperLabel(identity, title) {
   if (!identity) return "";
-  const [board, syllabus, year, series, component, variant] = identity;
+  const [board, syllabus, year, series, component, variant, language] = identity;
   const code = board === "IB" ? [syllabus && syllabusLabel(board, syllabus, title), component, variant].filter(Boolean).join(" ")
     : [syllabus, [component, variant].filter(Boolean).join("")].filter(Boolean).join("/");
-  return [code, sessionLabel(board, series), year].filter(Boolean).join(" · ");
+  return [code, sessionLabel(board, series), year, language && (languageNames[language] ?? language)].filter(Boolean).join(" · ");
 }
 
 export function element(tag, text = "", className = "") {

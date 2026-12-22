@@ -484,8 +484,8 @@ export async function projectRecords(
   // pipeline is registered separately in versions.js.
   const board = model.route.path.startsWith("ib/") ? ibRecords : null,
     registered = board ? "ib_" + pipeline : pipeline;
-  // Wording cues are read for written papers only; the language is fixed to English.
-  const intentSet = pipeline === "written" ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
+  // Wording cues are read for English written papers only.
+  const intentSet = pipeline === "written" && !metadata.language ? INTENT_CUES[`${model.route.path.split("/")[0]}/en`] : null;
   if (
     !["mcq", "written"].includes(pipeline) ||
     metadata.type !== "qp" ||
@@ -539,6 +539,7 @@ export async function projectRecords(
     variant_code: metadata.timezone ?? "",
     assessment_format_id: form,
     tier: format.tier,
+    language: metadata.language ?? "",
   });
   entry(editionId);
   // A cover shared by two syllabi (0580/0581) is one paper entered under each.

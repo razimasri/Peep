@@ -93,6 +93,45 @@ export function addMissingTables(db, reference) {
     for (const index of rows(reference, "SELECT sql FROM sqlite_schema WHERE type IN ('index','trigger') AND tbl_name=? AND sql IS NOT NULL", [name]))
       db.run(index.sql);
   }
+  addLanguageColumns(db, reference);
+}
+// Banks made before translated papers lack the language column (in both primary
+// keys) of these tables. SQLite cannot change a primary key in place, so each is
+// rebuilt once: its rows are kept in a temporary table, the table is recreated
+// from the canonical definition and every row returns as the original ('').
+// Nothing references either table. Runs on the in-memory copy that is
+// published atomically, so a failure changes nothing.
+const LANGUAGE_TABLES = ["document_identity", "paper_entry"];
+function addLanguageColumns(db, reference) {
+  const definition = (database, name) =>
+    rows(database, "SELECT sql FROM sqlite_schema WHERE type='table' AND name=?", [name])[0]?.sql.replaceAll("\r\n", "\n");
+  const rebuilt = [];
+  for (const name of LANGUAGE_TABLES) {
+    const current = definition(db, name), wanted = definition(reference, name);
+    if (!current || !wanted || current === wanted) continue;
+    // Only the exact legacy definition is rebuilt; anything else stays unsupported.
+    const legacy = wanted.replace(",\n    language TEXT NOT NULL DEFAULT ''", "").replace(", language)", ")");
+    if (current !== legacy) continue;
+    const columns = rows(db, `PRAGMA table_info("${name}")`).map((column) => `"${column.name}"`).join(",");
+    const count = rows(db, `SELECT count(*) AS n FROM "${name}"`)[0].n;
+    db.run(`DROP TABLE IF EXISTS temp."legacy_${name}"`);
+    db.run(`CREATE TEMP TABLE "legacy_${name}" AS SELECT ${columns} FROM main."${name}"`);
+    db.run(`DROP TABLE main."${name}"`);
+    db.run(wanted);
+    db.run(`INSERT INTO main."${name}" (${columns}) SELECT ${columns} FROM temp."legacy_${name}"`);
+    db.run(`DROP TABLE temp."legacy_${name}"`);
+    if (rows(db, `SELECT count(*) AS n FROM main."${name}" WHERE language=''`)[0].n !== count)
+      hold("Could not upgrade the bank schema for translated papers.");
+    rebuilt.push(name);
+  }
+  if (!rebuilt.length) return;
+  // Indexes dropped with the old tables are recreated from the canonical schema.
+  for (const name of rebuilt)
+    for (const index of rows(reference, "SELECT sql FROM sqlite_schema WHERE type='index' AND tbl_name=? AND sql IS NOT NULL", [name]))
+      db.run(index.sql);
+  if (rebuilt.some((name) => rows(db, `PRAGMA foreign_key_check("${name}")`).length) ||
+      rows(db, "PRAGMA integrity_check")[0]?.integrity_check !== "ok")
+    hold("Could not upgrade the bank schema for translated papers.");
 }
 // Banks made before figure captions existed differ only in figure_component's
 // CHECK constraints, which the new definition loosens. SQLite allows such a
@@ -210,13 +249,14 @@ function appendRow(db, table, row) {
       db,
       "SELECT 1 FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id " +
         "WHERE se.syllabus_id=(SELECT syllabus_id FROM syllabus_edition WHERE id=?) " +
-        "AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?",
+        "AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?",
       [
         row.edition_id,
         row.exam_year,
         row.series_code,
         row.component_code,
         row.variant_code,
+        row.language ?? "",
       ],
     );
     if (duplicate.length)
@@ -392,7 +432,8 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     ],
   );
   for (const code of records.paper_entry.length > 1 ? metadata.syllabus : [metadata.syllabus[0]])
-    db.run("INSERT OR IGNORE INTO document_identity VALUES (?,?,?,?,?,?,?)", [
+    db.run("INSERT OR IGNORE INTO document_identity " +
+      "(document_id,awarding_body,syllabus_code,exam_year,series_code,component,variant,language) VALUES (?,?,?,?,?,?,?,?)", [
       documentId,
       "Cambridge",
       code,
@@ -400,6 +441,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
       metadata.session,
       metadata.paper,
       metadata.timezone ?? "",
+      metadata.language ?? "",
     ]);
   return { documentId, paths, figures };
 }

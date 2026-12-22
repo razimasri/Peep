@@ -304,18 +304,18 @@ const operations = {
           throw new Error("This original is already in the library.");
         if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
           throw new Error("Another original is already stored at " + path + ".");
-        const [board, code, year, series, component, variant] = paper;
+        const [board, code, year, series, component, variant, language = ""] = paper;
         const papers = material ? [] : rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
-          WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
-          [board, code, year, series, component, variant ?? ""]);
+          WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
+          [board, code, year, series, component, variant ?? "", language]);
         if (!material && papers.length !== 1) throw new Error(papers.length ? "More than one paper matches this mark scheme." : "Its question paper is not in the library.");
         // Only the same paper: entered under exactly the codes this cover prints.
         if (shared) {
           const codes = rows(db, `SELECT s.code FROM paper_entry pe JOIN syllabus_edition se ON se.id=pe.edition_id
             JOIN syllabus s ON s.id=se.syllabus_id WHERE pe.paper_id=? AND s.awarding_body=? AND pe.exam_year=?
-            AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=?`,
-            [papers[0][0], board, year, series, component, variant ?? ""]).map(([code]) => code).sort();
+            AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
+            [papers[0][0], board, year, series, component, variant ?? "", language]).map(([code]) => code).sort();
           if (JSON.stringify(codes) !== JSON.stringify([...metadata.syllabus].sort()))
             throw new Error("The paper in the library is not entered under the syllabi this cover prints.");
         }
@@ -326,9 +326,10 @@ const operations = {
         documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
         db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
-        const identities = material ? source.identities : (shared ? metadata.syllabus : [code]).map((each) => [board, each, year, series, component, variant]);
-        for (const [board, code, year, series, component, variant] of identities)
-          db.run("INSERT INTO document_identity VALUES (?,?,?,?,?,?,?)", [documentId, board, code, year, series, component, variant ?? ""]);
+        const identities = material ? source.identities : (shared ? metadata.syllabus : [code]).map((each) => [board, each, year, series, component, variant, language]);
+        for (const [board, code, year, series, component, variant, language = ""] of identities)
+          db.run(`INSERT INTO document_identity (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
+            VALUES (?,?,?,?,?,?,?,?)`, [documentId, board, code, year, series, component, variant ?? "", language]);
         if (!material) db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [papers[0][0], documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
         // to the paper's questions by label.

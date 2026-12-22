@@ -364,7 +364,7 @@ export function reconcile(db, target, records) {
   if (!placements.length || placements.length !== incoming.length || records.paper.length !== 1 || records.paper_document.length !== 1 ||
       new Set(matched.map(([, next]) => next)).size !== placements.length ||
       matched.some(([old, next]) => !next || !next.edition ||
-        !same(old, next.entry, ["exam_year", "series_code", "component_code", "variant_code", "tier"]) ||
+        !same(old, next.entry, ["exam_year", "series_code", "component_code", "variant_code", "tier", "language"]) ||
         !same(old, format, ["format_key", "format_revision"]) ||
         !same(old, next.edition, ["first_exam_year", "last_exam_year"]) ||
         (old.publication_version !== next.edition.publication_version &&

@@ -53,15 +53,19 @@ export function readBank(database, scope, report) {
   }
   const within = (column, keyword = "WHERE", list = docs) => scope ? ` ${keyword} ${column} IN (${list})` : "";
   const identities = new Map();
-  for (const [id, board, code, title, year, series, component, variant, qualification, format] of rows(database, `
-    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key
+  // Banks made before translated papers have no language column: all originals.
+  const language = (table, column) => rows(database, `PRAGMA table_info(${table})`).some(row => row[1] === "language") ? column : "''";
+  for (const [id, board, code, title, year, series, component, variant, qualification, format, paperLanguage] of rows(database, `
+    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key,
+      ${language("paper_entry", "pe.language")}
     FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
     LEFT JOIN assessment_format a ON a.id = pe.assessment_format_id
     ${within("pe.paper_id", "WHERE", labelled)}
     ORDER BY pe.paper_id, s.code
   `)) {
     if (!identities.has(id)) identities.set(id, []);
-    identities.get(id).push({ paper: [board, code, year, series, component, variant], title, qualification, format });
+    // A translation's identity adds its language, so an original's key is unchanged.
+    identities.get(id).push({ paper: [board, code, year, series, component, variant, ...(paperLanguage ? [paperLanguage] : [])], title, qualification, format });
   }
 
   const documents = new Map(rows(database, `
@@ -76,7 +80,7 @@ export function readBank(database, scope, report) {
     const source = documents.get(document);
     if (source) {
       source.papers.push(...(identities.get(paper) ?? []).map(({ paper }) => paperKey(paper)));
-      source.placements.push(...(identities.get(paper) ?? []).map(({ paper }) => paper));
+      source.placements.push(...(identities.get(paper) ?? []).map(({ paper }) => paper.slice(0, 6)));
       source.formats.push(...(identities.get(paper) ?? []).map(({ format }) => format));
     }
     if (source?.kind === "question_paper" && !paperOriginals.has(paper)) paperOriginals.set(paper, source.sha256);
@@ -94,11 +98,12 @@ export function readBank(database, scope, report) {
   `)) documents.get(document)?.placements.push([board, code, null, null, null, null, `${first}–${last} ${version}`.trim(), first, last]);
   const tables = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name));
   if (tables.has("document_identity")) {
-    for (const [id, board, code, year, series, component, variant] of rows(database, `SELECT * FROM document_identity${within("document_id")}`)) {
+    for (const [id, board, code, year, series, component, variant, identityLanguage] of rows(database, `SELECT document_id, awarding_body,
+        syllabus_code, exam_year, series_code, component, variant, ${language("document_identity", "language")} FROM document_identity${within("document_id")}`)) {
       const source = documents.get(id);
       if (!source) continue;
       source.series.push(seriesKey([board, code, year, series]));
-      if (component) source.papers.push(paperKey([board, code, year, series, component, variant]));
+      if (component) source.papers.push(paperKey([board, code, year, series, component, variant, ...(identityLanguage ? [identityLanguage] : [])]));
       // An edition link supplies the syllabus document's scope; its printed
       // publication identity must not narrow that edition to a single session.
       if (!source.placements.some(p => p[6] && p[0] === board && p[1] === code)) {

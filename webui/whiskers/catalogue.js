@@ -162,7 +162,8 @@ export async function inspectDocument(
       2000 + Number(m.year),
       m.session,
     ];
-    if (m.paper) result.paper = [...result.series, m.paper, m.timezone ?? ""];
+    // A translation (IB) is a sibling of its original: its key adds the language.
+    if (m.paper) result.paper = [...result.series, m.paper, m.timezone ?? "", ...(m.language ? [m.language] : [])];
     const reference = syllabusReference(
       result.paper ?? result.series,
       syllabusIndex,
