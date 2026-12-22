@@ -586,7 +586,8 @@ library has ten or more syllabuses), then syllabuses, then one syllabus. The
 **View** select offers per level kind, remembered in browser storage
 (`peep-catalogue-view:overview` and `:syllabus`): for the archive and series levels
 **Calendar strips** (a row per entry, a block per year and session: a syllabus
-shows its worst cell, a series the share complete), **Progress** (originals and
+shows its worst cell, a series the share complete; sorted by name, needs
+attention, least extracted or most documents, remembered as `peep-catalogue-sort`), **Progress** (originals and
 extraction bars with Collected, Extracted and Complete set tiers and the next
 step) and **Table** (status counts; each opens that scope with the status filter);
 for one syllabus **Completion map** (the matrix below) and **Year boxes** (a box

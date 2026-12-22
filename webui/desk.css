@@ -1037,6 +1037,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .completion-warn { background: #f2b46a; }
 .completion-bad { background: #d9604a; }
 .completion-gap { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.completion-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; }
+.completion-toolbar label { display: inline-flex; align-items: center; gap: .4rem; font-size: .82rem; }
+.completion-toolbar select { min-height: 1.8rem; padding-block: .1rem; font-size: .85rem; }
 .completion-key { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin-block: .3rem .5rem; font-size: .78rem; }
 .completion-key span { display: inline-flex; align-items: center; gap: .3rem; }
 .completion-key i { width: .7rem; height: .7rem; }

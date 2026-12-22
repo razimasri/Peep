@@ -375,7 +375,14 @@ function nameCell(entry, open) {
   if (entry.detail) th.append(element('span', entry.detail, 'muted'));
   return th;
 }
-function stripsView(entries, open, worst) {
+// Calendar strip orders; ties fall back to name order.
+const stripSorts = {
+  name: ['Name', () => 0],
+  attention: ['Needs attention', (a, b) => b.attention - a.attention],
+  extracted: ['Least extracted', (a, b) => (a.papers ? a.extracted / a.papers : 2) - (b.papers ? b.extracted / b.papers : 2)],
+  documents: ['Most documents', (a, b) => b.docs.size - a.docs.size],
+};
+function stripsView(entries, open, worst, sortControl) {
   const axis = stripAxis(entries);
   const table = element('table', '', 'catalogue-overview');
   const head = element('tr');
@@ -401,7 +408,9 @@ function stripsView(entries, open, worst) {
   }
   table.append(thead, tbody);
   const scroll = element('div', '', 'table-scroll'); scroll.append(table);
-  return [completionKey(), scroll];
+  const bar = element('div', '', 'completion-toolbar');
+  bar.append(completionKey(), sortControl);
+  return [bar, scroll];
 }
 function meter(label, part, whole) {
   const node = element('span', '', 'completion-meter');
@@ -595,6 +604,8 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   let filters = {}, allRows = [], kinds = new Map(), domains = new Map();
   // The level shown ({ series, syllabus }), each syllabus's exam series and the
   // chosen view per level kind, kept in browser storage.
+  let stripSort = 'name';
+  try { if (Object.hasOwn(stripSorts, localStorage.getItem('peep-catalogue-sort'))) stripSort = localStorage.getItem('peep-catalogue-sort'); } catch {}
   let scope = {}, syllabusSeries = new Map(), levelKind = 'overview', shownView = '';
   const viewChoice = Object.fromEntries(Object.entries(VIEWS).map(([kind, views]) => {
     let chosen; try { chosen = localStorage.getItem(`peep-catalogue-view:${kind}`); } catch {}
@@ -1090,7 +1101,19 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     };
     if (shownView === 'progress') return progressView(entries, open);
     if (shownView === 'table') return crosstabView(entries, open, state => { filters = { ...filters, status: [state] }; render(); });
-    return stripsView(entries, open, level !== 'series');
+    const label = element('label', 'Sort'), sort = element('select');
+    sort.id = 'catalogue-sort';
+    for (const [value, [name]] of Object.entries(stripSorts)) { const option = element('option', name); option.value = value; sort.append(option); }
+    sort.value = stripSort;
+    sort.onchange = () => {
+      stripSort = sort.value;
+      try { localStorage.setItem('peep-catalogue-sort', stripSort); } catch {}
+      render();
+      $('catalogue-sort')?.focus();
+    };
+    label.append(sort);
+    entries.sort((a, b) => stripSorts[stripSort][1](a, b) || a.name.localeCompare(b.name, undefined, {numeric: true}));
+    return stripsView(entries, open, level !== 'series', label);
   }
   function renderCrumbs(seriesMode) {
     const series = seriesMode ? scope.series ?? (scope.syllabus && syllabusSeries.get(scope.syllabus)) : undefined;
