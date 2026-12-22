@@ -16,29 +16,34 @@ const plain = (value) =>
 const power = "[" + superscripts + "]+",
   // Prefixed SI units, then units that take no prefix here.
   unitToken =
-    "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|l|L|T)|min|h|K|°C)",
+    "(?:(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb|m|g|s|A|J|W|N|V|C|F|Ω|l|L|T)|rad|min|h|K|°C)",
   tokenPower = "(?:⁻?[¹²³⁴])?",
   // Later tokens after a space carry a power or are words (mol, kg), so a
   // single letter after a quantity ("2 m A") is not taken as part of its unit.
   laterToken =
-    "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
+    "(?:" + unitToken + "⁻?[¹²³⁴]|(?:[pnµμmcdkMG])?(?:mol|Pa|Hz|eV|Wb)|rad" + tokenPower + "|[kcdmµμ][gmsAJWNVCF]" + tokenPower + ")",
+  // A thin space joins the tokens of one compound unit ("2.0 N s", "kg m²"):
+  // typesetters print it inside units, never between a unit and a label.
+  thinToken = "[\u2009\u200a\u202f]" + unitToken + tokenPower,
+  joined = "(?: ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\u2009\u200a\u202f]" + laterToken + "|" + thinToken + ")*",
   pattern = new RegExp(
     "(?<![\\p{L}\\p{N}.,])" +
       "(?:([+–−-]?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
       "[ \\u2009\\u200a]?" +
-      "(" + unitToken + tokenPower + "(?: ?/ ?" + unitToken + tokenPower + "| " + laterToken + ")*)" +
+      "(" + unitToken + tokenPower + joined + ")" +
       "(?![\\p{L}\\p{N}" + superscripts + "])",
     "gu",
   );
 // A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power.
 const bareUnit = new RegExp(
-  "(?<![\\p{L}\\p{N}" + superscripts + "])" + unitToken + tokenPower + "(?: ?/ ?" + unitToken + tokenPower + "| " + laterToken + ")*" +
+  "(?<![\\p{L}\\p{N}" + superscripts + "])" + unitToken + tokenPower + joined +
     "(?![\\p{L}\\p{N}" + superscripts + "])",
   "gu",
 );
 const unitLatex = (unit) =>
   unit
     .replace(/ ?\/ ?/g, "/")
+    .replace(/[\u2009\u200a\u202f]/g, " ")
     .replace(/μ/g, "µ")
     .replace(new RegExp("[" + superscripts + "]+", "g"), plain);
 

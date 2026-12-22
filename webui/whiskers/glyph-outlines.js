@@ -2,6 +2,13 @@
 // text each glyph shape depicts. Add an entry only after a person has compared
 // the drawn glyph with the original; record where it was confirmed.
 export default Object.freeze({
+  // ChemTimes (TrueType subset, WinAnsi; ToUnicode maps the slots to À and Ö):
+  // the standard-state sign ⦵ of ΔH⦵, full size (gid 131, printed "À") in IB
+  // Chemistry HL paper 1 TZ2 May 2024 p8 Q17, and small (gid 142, "Ö") in IB
+  // Chemistry HL paper 1 TZ1 November 2023 p8. Rendered and compared by Claude
+  // on 2026-12-22; awaiting the owner's confirmation.
+  "d49146aaf0d991582122cd940fcb7b37120c33ba6145752bd7078141dbfa7803": "\u29b5",
+  "a9977ed7dae2ba34c1dac5fd58634447d843acf25eaa33cd8c9e4db521cb184f": "\u29b5",
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",

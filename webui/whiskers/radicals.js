@@ -20,11 +20,173 @@ function polylines(path) {
 
 const near = (p, q, tolerance = 1) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= tolerance;
 
+// The radicand of a radical: ink under the overbar, above the foot, on one
+// baseline (MuPDF may give "2" and "πα" of 2πα separate lines; see
+// joinExpression). Returns
+// [key of the line holding its first glyph, characters] or null.
+function radicandOf(raw, foot, top, end, paths = []) {
+  const bar = { x1: end[0], y: top[1] }, height = foot[1] - top[1];
+  const found = [];
+  for (const [line, chars] of Object.entries(raw)) {
+    const under = chars.filter((char) => {
+      const middle = (char.bbox[0] + char.bbox[2]) / 2;
+      // Below the overbar by its middle: symbol fonts' boxes reach above it.
+      return char.c.trim() && foot[0] < middle && middle <= bar.x1 &&
+        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && char.bbox[1] >= bar.y - height * 0.25 &&
+        char.bbox[3] <= foot[1] + height * 0.3;
+    });
+    if (under.length) found.push([line, under]);
+  }
+  if (!found.length) return null;
+  const all = found.flatMap(([, under]) => under).sort((p, q) => p.origin[0] - q.origin[0]),
+    size = Math.max(...all.map((char) => char.size));
+  if (found.length > 1 && all.some((char) => Math.abs(char.origin[1] - all[0].origin[1]) > size * 0.25)) {
+    // A fraction under the radical (√(gx sin θ / 2)): a bar within the
+    // overbar's span with every character above or below it. Its key is null.
+    const above = (char, box) => char.bbox[3] <= box[1] + 1, below = (char, box) => char.bbox[1] >= box[3] - 1;
+    const fraction = paths.some(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
+      box[0] >= foot[0] - 1 && box[2] <= bar.x1 + 1 && box[1] > bar.y + 1 &&
+      all.every((char) => above(char, box) || below(char, box)) &&
+      all.some((char) => above(char, box)) && all.some((char) => below(char, box)));
+    return fraction ? [null, all] : null;
+  }
+  return [found.find(([, under]) => under.includes(all[0]))[0], all];
+}
+
+// A radical over a fraction is a line of its own, the sign alone: the
+// fraction is read from its parts and notation puts it under the sign.
+function placeRoot(evidence, radicand, left, top, foot) {
+  const { raw, lines } = evidence.pageText,
+    size = Math.max(...radicand.map((char) => char.size)),
+    bbox = [left, top[1], foot[0], foot[1]],
+    origin = [left, foot[1]],
+    key = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
+  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size }];
+  lines[key] = {
+    text: "√",
+    bbox,
+    direction: [1, 0],
+    spans: [{ text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin, bbox, drawn: true }],
+  };
+}
+
+// "√" before the radicand, in its line's glyphs and spans.
+function placeSign(evidence, key, radicand, left, top, foot) {
+  if (key === null) return placeRoot(evidence, radicand, left, top, foot);
+  const chars = evidence.pageText.raw[key],
+    size = Math.max(...radicand.map((char) => char.size)),
+    main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
+    bbox = [left, top[1], foot[0], foot[1]],
+    sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
+  for (const char of radicand) char.radical = true;
+  chars.splice(chars.indexOf(radicand[0]), 0, sign);
+  const line = evidence.pageText.lines[key];
+  if (line) {
+    // The sign goes before the span holding the radicand's first glyph, which
+    // is cut there when that glyph is not its first (" α", "2πα").
+    const first = radicand[0],
+      drawn = { text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true },
+      // A glyph starts left of its span's end (the next span starts there).
+      inside = (char, span) => char.font === span.font &&
+        char.origin[0] >= span.bbox[0] - 0.1 && char.origin[0] < span.bbox[2] - 0.5,
+      at = line.spans.findIndex((span) => inside(first, span));
+    const host = line.spans[at],
+      own = host ? chars.filter((char) => char !== sign && inside(char, host)) : [],
+      cut = own.indexOf(first),
+      length = (value) => Array.from(value ?? "").length;
+    if (at < 0) line.spans = [...line.spans, drawn].sort((p, q) => p.bbox[0] - q.bbox[0]);
+    else if (cut > 0 && length(host.text) === own.length && (host.decoded_text == null || length(host.decoded_text) === own.length)) {
+      const piece = (from, to) => ({
+        ...host,
+        text: Array.from(host.text).slice(from, to).join(""),
+        ...(host.decoded_text != null ? { decoded_text: Array.from(host.decoded_text).slice(from, to).join("") } : {}),
+        origin: own[from].origin,
+        bbox: [own[from].bbox[0], host.bbox[1], own[to - 1].bbox[2], host.bbox[3]],
+      });
+      line.spans.splice(at, 1, piece(0, cut), drawn, piece(cut, own.length));
+    } else line.spans.splice(at, 0, drawn);
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = [Math.min(line.bbox[0], left), Math.min(line.bbox[1], top[1]), line.bbox[2], line.bbox[3]];
+    joinExpression(evidence, key, radicand);
+  }
+}
+
+// MuPDF may give the runs of one expression separate lines ("2", "I", "√2"
+// and "πα" of 2I√(2πα)). Lines on the radical's baseline that hold its
+// radicand or touch the expression (a gap under 0.3 em) join the sign's line.
+function joinExpression(evidence, key, radicand) {
+  const { raw, lines } = evidence.pageText,
+    size = Math.max(...radicand.map((char) => char.size)),
+    baseline = radicand.reduce((p, q) => (q.size > p.size ? q : p)).origin[1],
+    ink = (chars) => {
+      const printed = chars.filter((char) => char.c.trim());
+      return printed.length ? [Math.min(...printed.map((char) => char.bbox[0])), Math.max(...printed.map((char) => char.bbox[2]))] : null;
+    },
+    level = (chars) => {
+      const full = chars.filter((char) => char.c.trim() && char.size >= size * 0.8);
+      return full.length > 0 && full.every((char) => char.size <= size * 1.25 && Math.abs(char.origin[1] - baseline) <= size * 0.15);
+    };
+  let extent = ink(raw[key]);
+  for (let added = true; added && extent; ) {
+    added = false;
+    for (const other of Object.keys(raw)) {
+      if (other === key || !lines[other] || !level(raw[other])) continue;
+      const span = ink(raw[other]);
+      const holds = radicand.some((char) => raw[other].includes(char));
+      if (!span || !(holds || (span[0] <= extent[1] + size * 0.3 && span[1] >= extent[0] - size * 0.3))) continue;
+      const line = lines[key], joined = lines[other],
+        union = (a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+      line.spans = [...line.spans, ...joined.spans].sort((p, q) => p.bbox[0] - q.bbox[0]);
+      line.text = line.spans.map((span) => span.text).join("").trim();
+      line.bbox = union(line.bbox, joined.bbox);
+      if (line.content_box) line.content_box = union(line.content_box, joined.content_box ?? joined.bbox);
+      raw[key] = [...raw[key], ...raw[other]].sort((p, q) => p.origin[0] - q.origin[0]);
+      delete lines[other];
+      delete raw[other];
+      extent = [Math.min(extent[0], span[0]), Math.max(extent[1], span[1])];
+      added = true;
+    }
+  }
+}
+
+// An equation editor draws a radical as one filled outline: hook, steep rise
+// and overbar traced as a thin closed shape of straight edges. Its deepest
+// point is the foot, the left end of its thin top band the start of the
+// overbar, its right edge the bar's end; the hook stays below mid-height,
+// left of the foot. Returns { foot, top, end, left } in page space, or null.
+function filledRadical(path) {
+  if (path.paint !== "fill" || !path.segments?.length || !path.bbox) return null;
+  if (path.segments.some(([op]) => !"MLZ".includes(op)) || path.segments.filter(([op]) => op === "M").length !== 1) return null;
+  const [a, b, c, d, e, f] = path.matrix ?? [1, 0, 0, 1, 0, 0],
+    points = path.segments.filter(([op]) => op !== "Z").map(([, x, y]) => [a * x + c * y + e, b * x + d * y + f]);
+  if (points.length < 7 || points.length > 16) return null;
+  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y),
+    [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+    height = y1 - y0, band = Math.max(1.2, height * 0.12);
+  if (height < 4 || x1 - x0 < height * 0.5) return null;
+  const right = points.filter(([x]) => x >= x1 - 0.05);
+  if (right.length !== 2 || right.some(([, y]) => y > y0 + band)) return null;
+  const start = Math.min(...points.filter(([, y]) => y <= y0 + band).map(([x]) => x)),
+    foot = points.reduce((p, q) => (q[1] > p[1] ? q : p));
+  if (!(foot[0] < start && x1 - start >= 2 && y1 - y0 >= 2 * (start - foot[0]))) return null;
+  if (points.some(([x, y]) => x < foot[0] - 0.5 && y < y0 + height * 0.4)) return null;
+  return { foot, top: [start, y0], end: [x1, y0], left: x0 };
+}
+
 export function readRadicals(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
   const pieces = evidence.paths.flatMap((path) => polylines(path) ?? []),
-    read = new Set();
+    read = new Set(),
+    filled = new Set();
+  for (const path of evidence.paths) {
+    const shape = filledRadical(path);
+    const found = shape && radicandOf(raw, shape.foot, shape.top, shape.end, evidence.paths);
+    if (!found) continue;
+    placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot);
+    filled.add(path);
+  }
+  if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path));
   for (const piece of pieces) {
     const points = piece.points;
     if (points.length < 3 || read.has(piece)) continue;
@@ -32,22 +194,8 @@ export function readRadicals(evidence) {
       rise = [top[0] - foot[0], foot[1] - top[1]];
     // Steep rising stroke, then the overbar running right.
     if (!(rise[0] > 0 && rise[1] >= rise[0] * 2 && Math.abs(end[1] - top[1]) <= 0.2 && end[0] - top[0] >= 2)) continue;
-    const bar = { x0: top[0], x1: end[0], y: top[1] }, height = foot[1] - top[1];
-    // The radicand: ink under the overbar, above the foot, on one line.
-    let radicand = null, key = null;
-    for (const [line, chars] of Object.entries(raw)) {
-      const under = chars.filter((char) => {
-        const middle = (char.bbox[0] + char.bbox[2]) / 2;
-        return char.c.trim() && foot[0] < middle && middle <= bar.x1 &&
-          char.bbox[1] >= bar.y - 1 && char.bbox[3] <= foot[1] + height * 0.3;
-      });
-      if (under.length) {
-        if (radicand) { radicand = null; break; }
-        radicand = under;
-        key = line;
-      }
-    }
-    if (!radicand) continue;
+    const found = radicandOf(raw, foot, top, end, evidence.paths);
+    if (!found) continue;
     // The hook: up to two strokes chained back from the foot.
     const hook = [];
     let joint = foot;
@@ -60,21 +208,8 @@ export function readRadicals(evidence) {
       joint = next.points[0];
     }
     for (const part of [piece, ...hook]) read.add(part);
-    const chars = raw[key],
-      size = Math.max(...radicand.map((char) => char.size)),
-      main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
-      left = Math.min(foot[0], ...hook.flatMap((part) => part.points.map(([x]) => x))),
-      bbox = [left, top[1], foot[0], foot[1]],
-      sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
-    for (const char of radicand) char.radical = true;
-    chars.splice(chars.indexOf(radicand[0]), 0, sign);
-    const line = evidence.pageText.lines[key];
-    if (line) {
-      line.spans = [...line.spans, { text: "√", font: "drawn outline", font_id: "drawn", flags: 0, size, origin: sign.origin, bbox, drawn: true }]
-        .sort((p, q) => p.bbox[0] - q.bbox[0]);
-      line.text = line.spans.map((span) => span.text).join("").trim();
-      line.bbox = [Math.min(line.bbox[0], left), Math.min(line.bbox[1], top[1]), line.bbox[2], line.bbox[3]];
-    }
+    const left = Math.min(foot[0], ...hook.flatMap((part) => part.points.map(([x]) => x)));
+    placeSign(evidence, found[0], found[1], left, top, foot);
   }
   if (!read.size) return;
   // Drop read strokes; a path keeps any strokes that were not read.

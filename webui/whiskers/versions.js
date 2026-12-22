@@ -23,10 +23,25 @@ export const components = Object.freeze({
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one
   // (the filled "→" of 0654_m25_qp_22) needs no bump.
-  glyphs: { version: 13, dependencies: [] },
+  // v14: SymbolMT reads through the Adobe Symbol encoding: Word's subsets map
+  // glyphs to their Symbol codes ("q" is θ), equation editors' subsets name
+  // them by original glyph id ("g84" is θ; glyph-names.js symbolMtGlyphText).
+  // SymbolEP (Word's Symbol under another name) and private-use Symbol codes
+  // (U+F044 is Δ) read the same way; its bracket pieces read as ⎛ ⎜ ⎝.
+  // A glyph in a font that strays from the page's bulk font is checked against
+  // reviewed outlines even when its text reads (ChemTimes "À" is ⦵).
+  glyphs: { version: 14, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
-  page_text: { version: 12, dependencies: ["glyphs"] },
+  // page_text 13: of several font dictionaries sharing one subset name, glyph
+  // identity reads the program whose advances match the glyphs drawn; a full-
+  // size glyph stepping down a line starts a new line (typography.js
+  // splitSteppedSpans: a numerator merged into prose); filled radical outlines
+  // are signs, and a radicand may span lines on one baseline (radicals.js);
+  // the runs of a radical's expression on its baseline join its line; a
+  // radical over a fraction (characters above and below a bar inside it) is
+  // a line of its own, the sign alone.
+  page_text: { version: 13, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -61,7 +76,12 @@ export const components = Object.freeze({
   // numbered statements); an unruled body splits at the first column's lines
   // when every other line is level with one (blanks stay blank), else each
   // ruled row keeps its cells' lines.
-  mcq_layout: { version: 30, dependencies: ["page_text", "classification"] },
+  // mcq_layout 31: prose beside a fraction bar, outside every figure, and a
+  // small script set against a fraction part (the ₀ of λ₀) are not labels;
+  // a bracket drawn in pieces beside a bar, the script on its closing piece
+  // and a factor at its opening piece take the fraction's choice; so does a
+  // radical sign over a fraction.
+  mcq_layout: { version: 31, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -102,8 +122,29 @@ export const components = Object.freeze({
   // marked out of 25" on a cover marks each unmarked question (cover-marks.js).
   // written_layout 36: rules painted as images (see mcq_layout 29).
   written_layout: { version: 36, dependencies: ["page_text", "classification"] },
-  mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
+  // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
+  // italic letters as variables; italic "units" are variables (2g, 4A).
+  // mcq_notation 25 / written_notation 19 (quantities.js): a thin space joins
+  // a compound unit ("2.0 N s", "kg m²"); rad is a unit.
+  // mcq_notation 25 also: in fraction parts upright words are \text and
+  // upright sin, cos, tan, ln, log, exp operators; a radical sign's radicand
+  // is \sqrt; a wider bar is a ratio of words when both parts are centred on
+  // it; Greek letters and ∆ may stand in a fraction's row; a bracket drawn in
+  // pieces around a fraction wraps it (\left(\frac{…}{…}\right)^{3}); a half
+  // touching a letter (ΔR over R) is not a digit fused into prose; a choice
+  // under a radical may hold italic variables, scripts and function names
+  // (\sqrt{2gx\sin\theta}), and a space inside a radicand does not end it;
+  // a radical sign spanning a fraction on its left wraps it (\sqrt{\frac{…}{…}});
+  // Greek printed in a symbol font (or italic) is a variable in prose (α, 2ρ,
+  // λ₁, β⁻, −x₀, ΔR), also beside fractions; a choice of variables, function
+  // names and operators is one expression (2θ, ω x₀ cos ω t, p = sq + r);
+  // a stacked ½ in a reaction row makes the row one \ce (1/2 O2); an equation
+  // inside a sentence is inline \ce, not the whole line; a thin or no-break
+  // space may precede a state or charge; a full-size ⦵ after ΔH, ΔG or E is
+  // ^{\ominus}, also before "=" in a quantity line.
+  mcq_notation: { version: 25, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 19, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

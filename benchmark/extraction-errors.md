@@ -2844,3 +2844,108 @@ Only explicit human review approves a snapshot.
 - **Missing evidence:** when a captioned grid is a table: its only ink is its
   ruling (`tableInk`), its cells hold text or nothing, and nothing else in the
   window is drawn; counterexamples among captioned diagrams with grid parts.
+
+### IB Physics paper 1 maths: Symbol glyphs, option letters, fraction parts, units, radicals
+
+- **Status:** fixed, awaiting review (branch `ib-physics-maths`); parts open, see Remaining
+- **Category and first failing stage:** glyph identity (page text), MCQ layout
+  labels and MCQ notation
+- **Source:** IB Physics HL paper 1A TZ1 May 2025 (SHA-256 a5346dbd…9348fc2) and
+  Physics HL paper 1 November 2024 (00d74b99…54b7595), reported by a physics teacher.
+- **Symptoms and causes:**
+  - Greek read as Latin or lost ("10 mF" for 10 µF, "10 W" for 10 Ω, l for λ, q
+    for θ, w for ω). Word's SymbolMT/SymbolEP subsets map glyphs to Symbol codes
+    (Latin letters, or private-use U+F0xx). MathType's Type1C subsets name glyphs
+    gNN, where NN is the SymbolMT glyph id. Several font dictionaries share one
+    subset name ("NBBDIC+SymbolMT", Type0 and Type1), so a glyph was read
+    through the wrong program.
+  - The option letter "A." joined the fraction on its row (A. \frac{…}): the raw
+    glyphs keep the stop, so the bare-letter test missed it.
+  - Fraction parts were flat text: λ1n/λ2, \text{Fx}^{2}, mcos, no subscripts.
+  - Italic "units" were quantities (\pu{2 g}, \pu{4 A}), while thin-spaced compound
+    units split ("2.0 N" + "s").
+  - A numerator merged into the prose line beside it (MuPDF line), so the
+    fraction never formed and the sentence was scrambled.
+  - Prose beside a bar, or a subscript under it (the ₀ of λ₀), was taken as a
+    figure label.
+  - Filled MathType radical outlines were not signs; a radicand on several
+    MuPDF lines lost its order.
+  - Big brackets drawn in Symbol pieces (N24 Q1, (ΔR/R)³ and 4π(ΔR/R)³) were
+    "�"; the top pieces, the exponent and the factor 4π went to the choice
+    above (they rise above the letter line); "ΔR" over "R" was read as a
+    digit fused into prose (Δ\frac{R}{R}).
+  - M25 Q7 A/C (2I√(2πα), 2I√(2α)): MuPDF gave "2", "I", "√2" and "πα"
+    separate lines, so the radicand lost πα and the choice was four blocks.
+    The single-line radical rule refused any two letters (v_esc√2, √(2gx sin
+    θ)); a space glyph overlapping the end of "sin" kept it out of the radicand.
+  - Roots over fractions (M25 p20, v = √(2(E − Φ)/mₑ) and three more;
+    9702_s23_qp_12 p8 A, √(gx sin θ / 2)) lost the root: the radicand test
+    required one baseline, so the sign stayed artwork (a figure in the choice)
+    and only the fraction was read.
+  - Greek variables in prose and choices stayed plain text (λ, θ, 2θ, ΔR,
+    λ₁, ω x₀ cos ω t) while italic letters were maths: variable detection read
+    only italic Latin letters and skipped every line with a script.
+  - IB Chemistry reaction rows with a stacked ½ ("H₂(g) + ½O₂(g) → H₂O(l)")
+    were prose with one \frac: the fraction joined its row as words. With
+    arrows now decoded, a sentence holding a reaction (IB Chemistry HL paper 1
+    TZ1 November 2023 p9) became one \ce of the whole line; thin and no-break
+    spaces before a state ("2N₂O₅ (g)") stopped the equation pattern.
+  - ΔH⦵ in IB Chemistry read "ΔHÀ" or "ΔH^{Ö}": the sign is the only glyph of
+    an embedded ChemTimes subset that strays from the page's Arial, at code
+    0xC0 (full size, gid 131) or 0xD6 (small, gid 142), whose ToUnicode says
+    À or Ö. Readable text was never checked against reviewed outlines.
+- **General rules:** a Symbol face reads through the Adobe Symbol encoding,
+  and of same-named dictionaries glyph identity uses the one whose advances
+  match the drawn glyphs; an option letter is the layout line's text; fraction
+  parts are read glyph by glyph with digit scripts, italic letters as
+  variables, upright words as \text and upright sin/cos/tan/ln/log/exp as
+  operators; a unit is upright; a thin space joins a compound unit; a
+  full-size glyph stepping ≥ 0.4 em down starts a new line; a wider bar is a
+  word ratio only when both parts are centred on it and span most of it;
+  bracket pieces stacked at one x beside a bar are one bracket, placed with
+  the fraction with the script on its closing piece and a factor ending at
+  its opening piece, and wrap it as \left( … \right)^{n}; lines on a
+  radical's baseline that hold its radicand or touch its expression (gap
+  under 0.3 em) are one line; a glyph belongs to the last span of its font
+  starting at or before it; characters under a radical on both sides of a
+  bar inside it are a fraction radicand, the sign a line of its own that
+  opens like a bracket and wraps the fraction in \sqrt{}; a Greek letter
+  from a symbol font or italic, with an attached sign, coefficient, Δ or
+  script, is a variable (a text-font upright Greek letter is Greek prose, a
+  bare Ω the ohm, a bare Δ the change of what follows); a choice whose
+  letters are all italic, symbol Greek or function names is one expression;
+  a numeric stacked fraction on a row with an arrow and subscripts makes the
+  row one mhchem equation with the fraction as coefficient; a line with
+  three or more prose words outside its equation keeps the equation inline;
+  glyphs in fonts other than the page's bulk font are checked against
+  reviewed outlines (glyph-outlines.js), which replace their text on a match;
+  a full-size ⦵ after ΔH, ΔG or E is the standard-state superscript.
+- **Must not change:** Cambridge MCQ and written notation; IB Chemistry
+  equations; figure labels inside figures (M25 Q20 n₂ = 4/3).
+- **Scope checked (CLI, before/after diff of every block, visual checks of
+  rendered pages):** both papers above; IB Physics SL 1A TZ2 May 2025
+  (2a45b842…f54dbe0); IB Chemistry HL paper 1 TZ2 May 2024 (7c64c0a1…6882fc1);
+  9702_s23_qp_12, 8780_w12_qp_1, 0654_m25_qp_22; written route: IB Physics 1B
+  TZ1 May 2025 and 9702_s23_qp_21. Side effects seen: 9702_s23_qp_12 gains 60°,
+  45°, θ, "area 4A" as a variable and \frac{I}{2\sqrt{2}}; IB Chemistry
+  "ln k = ln A − …" gains − and =, "V / m³" keeps V italic; 8780, 0654 and
+  9702 P2 unchanged. Also IB Chemistry HL paper 1 TZ1 November 2023 against
+  main: arrows, minus signs, ΔH and ΔS, "I−II" choices and the ½ row gained;
+  no regressions seen. Brackets: IB Physics HL paper 1 November 2012 has no
+  pieces left over; the May 2019 HL papers fail the filename/cover check on
+  main too, so they were not checked.
+- **Change:** `glyph-names.js` (symbolEncoding, symbolMtGlyphText,
+  symbolLatin, symbolPrivate), `glyph-identity.js` (symbolFonts),
+  `unicode-defaults.js`, `mupdf-evidence.js` (advance matching),
+  `typography.js` (splitSteppedSpans), `radicals.js` (filled outlines,
+  radicandOf, placeSign), `mcq-layout.js`, `mcq-math.js`, `scripts.js`,
+  `quantities.js`; glyphs 14, page_text 13, mcq_layout 31, mcq_notation 25,
+  written_notation 19.
+- **Remaining:** the two ChemTimes ⦵ outline entries await the owner's
+  confirmation (glyph-outlines.js). A fraction coefficient and its variable are two formulas
+  ("$\frac{2}{3}$ $\lambda$"); a lone italic letter beside a fraction ("⅙ b")
+  stays text. "What are λ/d and λ/b?" stays two
+  blocks.
+- **Not verified:** the PDF.js provider; other boards' Symbol subsets;
+  brackets around anything but a stacked fraction (the older
+  `fencedFractions` still handles numeric fractions in the "Symbol" font).

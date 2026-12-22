@@ -193,29 +193,50 @@ function joinRaisedPowers(blocks, lines, raw, text) {
 // r of Mr, the c of ΔHc), are upright text. Null when every script is digits
 // and signs.
 const symbolLatex = { "Δ": "\\Delta ", "∆": "\\Delta ", "δ": "\\delta ", "⦵": "\\ominus ", "×": "\\times ", "÷": "\\div ", "−": "-", "–": "-" };
-const latexPiece = (text, script = false) =>
+// variables: the letters are italic products of quantities (mv, Fx), not words.
+const latexPiece = (text, script = false, variables = false) =>
   text
     .replace(script ? /([A-Za-z]+(?: [A-Za-z]+)*)|( +)|(.)/gu : /([A-Za-z]{2,}(?: [A-Za-z]{2,})*)|( +)|(.)/gu, (_, word, space, char) =>
-      word ? "\\text{" + word + "}" : space ? "\\ " : symbolLatex[char] ?? char);
-export function scriptLineLatex(line) {
+      word ? (variables ? word.replace(/ /g, "") : "\\text{" + word + "}") : space ? (variables ? " " : "\\ ") : symbolLatex[char] ?? char);
+// An upright function name (cos θ) as its operator.
+const functionName = (text, italic) => !italic && /^(?:sin|cos|tan|ln|log|exp)$/.test(text.trim())
+  ? "\\" + text.trim() + " " : null;
+// numbers: digit scripts count too (inside a fraction part, "λ₁" or "x²"
+// is notation; in a prose line they are left to the unit and number rules),
+// and base letters printed only in italic are variables (Fx², not "Fx").
+export function scriptLineLatex(line, { numbers = false } = {}) {
   const spans = line.spans.map((span) => ({ span, text: (span.decoded_text ?? span.text).replace(/\s+/g, " ") })),
     ink = spans.filter(({ text }) => text.trim());
   if (!ink.length) return null;
   const normal = ink.reduce((a, b) => (b.span.size > a.span.size ? b : a)).span;
-  let letters = false, latex = "", base = "";
+  let letters = false, latex = "", base = "", upright = false;
+  // In a fraction part each span is read by its own style: italic letters
+  // are variables, upright words text, upright function names operators.
+  const segments = [];
+  const flush = (value) => numbers
+    ? segments.splice(0).map(([piece, italic], index, all) =>
+        functionName(piece, italic) ?? latexPiece(index === all.length - 1 ? piece.replace(/\s+$/, value) : piece, false, italic)).join("")
+    : latexPiece(base.replace(/\s+$/, value), false, false);
   for (const { span, text } of spans) {
     const shift = normal.origin[1] - span.origin[1];
     if (text.trim() && span.size < normal.size * 0.85 && Math.abs(shift) >= 1.1) {
-      if (!/^[\d+\-–−]+$/.test(text.trim())) letters = true;
+      if (numbers || !/^[\d+\-–−]+$/.test(text.trim())) letters = true;
       // A raised o, ° or θ on ΔH, ΔG or ΔS is the standard-state sign ⦵; a
       // script attaches to the symbol before it, across padding spaces.
       const standard = shift > 0 && /^[o°θ⊖⦵]$/.test(text.trim()) && /[Δ∆][HGSU]\s*$/.test(base);
-      latex += latexPiece(base.replace(/\s+$/, "")) + (shift > 0 ? "^{" : "_{") +
+      latex += flush("") + (shift > 0 ? "^{" : "_{") +
         (standard ? "\\ominus" : latexPiece(text.trim(), true).trim()) + "}";
       base = /\s$/.test(text) ? " " : "";
-    } else base += text;
+      if (base) segments.push([base, true]);
+      upright = false;
+    } else {
+      base += text;
+      segments.push([text, Boolean(span.flags & 2) || !/[A-Za-z]/.test(text)]);
+      if (/[A-Za-z]/.test(text) && !(span.flags & 2)) upright = true;
+    }
   }
-  latex += latexPiece(base);
+  latex += flush(base.match(/\s+$/)?.[0] ?? "");
+  if (numbers && !letters && /[A-Za-z]/.test(base)) letters = true;
   // "=" is spaced by LaTeX itself.
   latex = latex.replace(/(?:\\ )*=(?:\\ )*/g, " = ");
   return letters ? latex.trim().replace(/^(?:\\ )+|(?:\\ ?)+$/g, "").trim() : null;

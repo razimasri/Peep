@@ -96,6 +96,61 @@ function digitLines(line, groups, spans) {
     return { ...line, text: span.text, bbox: box, spans: [span] };
   });
 }
+// The same rule across several spans: a full-size glyph stepping 0.4 em or
+// more off the baseline of the full-size glyph before it starts another
+// printed line, such as the numerator F of a fraction drawn just above the
+// prose it closes ("What is F₁/F₂?", the F level with "What is"). Smaller
+// glyphs are scripts and stay with the glyph before them. Each piece keeps
+// its own spans, cut at the step.
+function splitSteppedSpans(line, chars) {
+  const full = Math.max(...chars.filter((c) => !space(c.c)).map((c) => c.size));
+  const large = (c) => !space(c.c) && c.size >= 0.85 * full;
+  const cuts = [];
+  let last = null;
+  chars.forEach((c, index) => {
+    if (!large(c)) return;
+    if (last && Math.abs(c.origin[1] - last.origin[1]) >= 0.4 * full) {
+      if (c.bbox[0] < last.bbox[2] - 0.1) cuts.push(-1);
+      cuts.push(index);
+    }
+    last = c;
+  });
+  if (!cuts.length || cuts.includes(-1)) return [line];
+  // Each span's characters, in order, and its decoded text cut alike.
+  let at = 0;
+  const pieces = line.spans.map((span) => {
+    const length = Array.from(span.text).length,
+      range = [at, at + length];
+    at += length;
+    return { span, range };
+  });
+  if (pieces.some(({ span }) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length))
+    return [line];
+  const bounds = [0, ...cuts, chars.length];
+  const result = [];
+  for (let g = 0; g + 1 < bounds.length; g++) {
+    const [from, to] = [bounds[g], bounds[g + 1]];
+    const spans = pieces.flatMap(({ span, range }) => {
+      const a = Math.max(from, range[0]), b = Math.min(to, range[1]);
+      if (a >= b) return [];
+      const own = chars.slice(a, b),
+        cut = (value) => Array.from(value).slice(a - range[0], b - range[0]).join("");
+      return [{
+        ...span,
+        text: cut(span.text),
+        ...(span.decoded_text != null ? { decoded_text: cut(span.decoded_text) } : {}),
+        origin: own[0].origin,
+        bbox: union(own.map((c) => c.bbox)),
+      }];
+    });
+    while (spans.length && space(spans.at(-1).text)) spans.pop();
+    while (spans.length && space(spans[0].text)) spans.shift();
+    if (!spans.length) continue;
+    const bbox = union(spans.map((span) => span.bbox)).map((v) => Math.round(v * 100) / 100);
+    result.push({ ...line, text: spans.map((span) => span.text).join("").trim(), bbox, spans });
+  }
+  return result.length > 1 ? result : [line];
+}
 export function splitOffsetDigits(line, chars) {
   const { spans } = line;
   const text = chars.map((c) => c.c).join("");
@@ -122,6 +177,7 @@ export function splitOffsetDigits(line, chars) {
   // repeat-unit "n" set at full size below a bracket's "H" ("H n").
   // Superscript rise (about a third of an em) stays on its line.
   const inked = spans.filter((s) => !space(s.text));
+  if (inked.length > 1 && text === spans.map((s) => s.text).join("")) return splitSteppedSpans(line, chars);
   if (inked.length !== 1 || text !== spans.map((s) => s.text).join("")) return [line];
   const groups = [];
   for (const c of chars) {
