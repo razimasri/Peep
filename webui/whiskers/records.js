@@ -721,6 +721,11 @@ export async function projectRecords(
         question.choices,
       );
     }
+    // IB: under half the questions the cover counts (one mark each): the margins
+    // were misread, and the rest would be missing without a sign (IB Physics
+    // P1 Spanish N20 gave 3 of 40).
+    if (board && maximum && model.questions.length < Number(maximum[1]) / 2)
+      throw new Error(`Only ${model.questions.length} of ${maximum[1]} multiple-choice questions were found.`);
     if (maximum && model.questions.length !== Number(maximum[1]))
       diagnostics.push({
         reason: "question count differs from cover total",

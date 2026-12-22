@@ -9,7 +9,8 @@
 // 14: markschemes to 2015: "MARKSCHEME" and "MARKING NOTES" in capitals, a
 // name printed over several lines in three languages, references of A1 and A2
 // subjects and of paper options.
-export const IB_IDENTIFICATION_REVISION = 14;
+// 15: the licence page of May 2019 to November 2020.
+export const IB_IDENTIFICATION_REVISION = 15;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -173,12 +174,14 @@ function parseTranslatedCover(lines, result) {
   return null;
 }
 
-// Question papers are distributed with a licence notice before the cover.
+// Question papers are distributed with a licence notice before the cover. The
+// notice of May 2019 to November 2020 names no copyright holder: "No part of this
+// product may be reproduced … without written permission from the IB."
 export function isIbLicencePage(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
-    /© International Baccalaureate Organization \d{4}/.test(flat) &&
-    /All rights reserved/.test(flat) &&
+    ((/© International Baccalaureate Organization \d{4}/.test(flat) && /All rights reserved/.test(flat)) ||
+      /No part of this product may be reproduced\b.*\bwithout written permission from the IB\b/.test(flat)) &&
     !/^\s*Markscheme\s*$/im.test(text) &&
     !/^\s*(?:Higher|Standard) level\b/m.test(text)
   );

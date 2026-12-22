@@ -86,7 +86,7 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered) } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -226,6 +226,8 @@ export async function reconstructDocument(
           ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width) : data.lines,
           bars, paths: page.evidence.paths, tables,
         });
+        // The cover's instructions are not a question's sources.
+        if (writtenBoard?.coverPage(data.lines)) written.sources.length = 0;
         const parts = [
           ...new Set(boundaries.map(([, part]) => part).filter(Boolean)),
         ];
@@ -359,7 +361,8 @@ export async function reconstructDocument(
         let lines = contentLines(data.lines);
         if (board) lines = board.optionLines(lines);
         const end = board ? board.contentEnd(lines) : Infinity;
-        const markers = (board ? board.questionMarkers(lines) : questionMarkers(lines))
+        const shift = board ? board.pageShift(data.width) : 0;
+        const markers = (board ? board.questionMarkers(lines, shift) : questionMarkers(lines))
           .filter((marker) => marker.bbox[1] < end);
         const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
         if (preamble?.heading)
@@ -390,11 +393,11 @@ export async function reconstructDocument(
         for (let index = 0; index < markers.length; index++) {
           const marker = markers[index];
           const box = [
-            40,
+            40 + shift,
             Math.round(marker.bbox[1]) - 10,
-            555,
+            555 + shift,
             index + 1 === markers.length
-              ? Math.min(790, end - 5)
+              ? Math.min(790 + shift, end - 5)
               : Math.round(markers[index + 1].bbox[1]) - 15,
           ];
           const selected = questionLines(lines, box, marker, data.raw, board?.furniture);
@@ -633,6 +636,8 @@ export async function reconstructDocument(
     if (root && taskMark != null && parts.every((part) => part.marks == null)) root.marks = taskMark;
     if (root) missing.add("The paper prints no question number; its body was read as one question");
   }
+  if (written.sections.some((section) => section.sources))
+    missing.add("The text before question 1 is kept as the section Source material, without its layout and figures");
   // A question none of whose parts prints a mark takes its printed total.
   for (const [question, marks] of maxima) {
     const own = parts.filter((part) => String(part.question) === question);

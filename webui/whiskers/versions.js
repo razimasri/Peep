@@ -173,7 +173,10 @@ export const components = Object.freeze({
   // followed by a control glyph, letters that lead their options, italic
   // axis symbols that are never chart categories. 3: translated papers'
   // furniture and closing references (German, French, Spanish, M25).
-  ib_mcq_layout: { version: 3, dependencies: ["page_text", "mcq_layout"] },
+  // 4: a page larger than A4 with the A4 page centred on it (Physics P1 Spanish
+  // N20) is read at its own offset; under half the questions the cover counts
+  // is a failure (records.js).
+  ib_mcq_layout: { version: 4, dependencies: ["page_text", "mcq_layout"] },
   // IB multiple-choice markschemes (boards/ib/scheme.js): the answer grid.
   ib_scheme_layout: { version: 2, dependencies: ["page_text"] },
   // IB written markschemes (boards/ib/markscheme.js): the Question | Answers |
@@ -228,7 +231,15 @@ export const components = Object.freeze({
   // the mark edge is a mark; "Translate one text" gives each text the maximum.
   // The shared layout gained the hook (`introduces`), which changes nothing
   // without a board, so written_layout is not bumped (Cambridge output unchanged).
-  ib_written_layout: { version: 25, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 26 (May 2019 to November 2020): the licence page without a
+  // copyright line is a front page; "Chinese B – Traditional version" opens the
+  // second script; "10. 吃牛排" with only the number bold is question 10;
+  // "[Maximum mark:  6]"; option notes ("(Option A continued)", "End of Option
+  // A") are furniture; on a page larger than A4 the header and footer bands move
+  // with the text. A page or more of text before question 1 is the section
+  // "Source material", and a section's text may run on to the next page. The
+  // shared layout's hook (`sourceText`) changes nothing without a board.
+  ib_written_layout: { version: 26, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
