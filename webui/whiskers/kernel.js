@@ -40,7 +40,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineNotation, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -292,6 +292,8 @@ export async function reconstructDocument(
         writtenScriptRuns(number, data.raw, parts);
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
+        for (const part of parts)
+          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {
@@ -602,6 +604,8 @@ export async function reconstructDocument(
             prose: block.kind === "text",
           });
           block.formulas = formulas;
+          // The written snapshot reads its part's formulas: keep them the same.
+          if (layout.formulas.has(block)) layout.formulas.set(block, formulas);
           block.source_style_evidence = captured.evidence;
           block.typography = captured.mappings;
           block.runs = textRuns(block.text, formulas, block.kind === "text");

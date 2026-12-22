@@ -323,8 +323,23 @@ export const components = Object.freeze({
   // against another piece's letter (the l of l|n). A Roman numeral in
   // brackets against a word is an oxidation state, not a variable
   // (chlorate(I)).
-  mcq_notation: { version: 32, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 25, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 26 (inline-math.js, chemistry, kernel): a lone italic
+  // letter in prose is a variable formula ($t$, $E_{0}$, $10E$, $\Delta s$),
+  // not one joined by an operator to another symbol (y = kx − 4 stays whole
+  // for the maths rows); Unicode scripts and a ⦵ after it are its own (x²,
+  // S₂, \Delta S^{\ominus}). Greek in written formula spans is LaTeX in
+  // the stored spans too (\theta), as in runs. A thin space before a state
+  // symbol and a hair space before a complex ion's closing bracket are
+  // padding (\ce{2ICl(g)}, \ce{[Ni(NH3)6]^{2+}}). A
+  // unit is not a formula (1.105 GeV is \pu, not \ce{GeV}). A joined nuclide
+  // keeps its word spaces; the text around it still takes quantities.
+  // Variables are read after script runs and case fractions, which claim
+  // their letters first (x^{\frac{1}{2}}); an italic ligand abbreviation in a
+  // complex ion stays chemistry (\ce{[Ni(en)3]^{2+}}).
+  // mcq_notation 33 (chemistry.js): the thin padding space before a state
+  // symbol stays in the formula (\ce{CO2(g)}, \ce{S(s)}).
+  mcq_notation: { version: 33, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 26, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

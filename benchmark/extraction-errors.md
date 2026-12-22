@@ -4052,3 +4052,93 @@ Only explicit human review approves a snapshot.
   splits `p′(−1) = 21` and `AP : PB = 1 : 3` into fragments with them. Italic
   x, X, y, Y, Q with an asymmetric tail, and fonts named with a style other
   than italic, are not judged.
+
+### Italic variables in written prose left as plain text
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** written notation (`inline-math.js`)
+- **Source:** night run 2026-12-23 findings (camphys class 1, IB class 8).
+  Cambridge 9702 w21 Paper 22 Q6(c), PDF page 15 ("the number density n");
+  9702 s23 Paper 33, PDF pages 2–11; 9702 s19 Paper 42, PDF pages 16–17; IB
+  Physics May 2025 HL Paper 2 TZ1, PDF pages 10 ("10E") and 15 ("(Δs)²");
+  9709 s09 Paper 1, PDF page 2; 0580 s21 Paper 41, PDF page 9.
+- **Symptoms and causes:** the MCQ route read a lone italic letter as a
+  variable; the written route had no such rule, so `time t = 0`, `the period
+  T`, `R / kΩ` and diagram labels stayed plain text.
+- **Rules:** a lone italic Latin letter in prose (its glyph's italic reading,
+  else its font), not bold, full size, not touching other letters and not
+  beside an italic word, is a variable formula. Its digit scripts (raised or
+  lowered spans, or Unicode scripts already in the text), a coefficient
+  printed tight before it on its baseline (`10E`) and a tight Δ or δ (`Δs`)
+  are part of it, and so is a standard-state sign printed after it
+  (`\Delta S^{\ominus}`). Punctuation inside its italic run ("R,") stays
+  text. A lone a or I needs maths beside it (a script, coefficient,
+  operator, bracket or following punctuation). A letter joined by a maths
+  sign, across numbers, degrees, spaces and function names, to another
+  symbol (an italic letter run or a Greek letter) is part of an expression
+  and stays for the maths rows: `y = kx − 4`, `f(x)` with italic f, `D − R`,
+  `x + iy`, `θ = 1 − cos 2t`. Variables are read last on the page, after
+  script runs and case fractions (`writtenScriptRuns`, `caseFractions`),
+  which claim their letters first (`x^{\frac{1}{2}}`, `e^{2t}`).
+- **Must not change:** upright point labels (A, B, P in physics), units,
+  italic emphasis, products (`kx`, `ct`), Greek letters.
+- **Checked:** full corpus against int-5; each paper's changes listed and
+  sampled against renders across eras (TeX fonts 2009, x-fonts 2017–23,
+  MathMagic 2016–24, Arial/Helvetica-Oblique 2011–21, IB 2024–25). Merged
+  AllAndNone papers (2024–25 Cambridge) take variables from the glyphs'
+  outline italic reading (`glyph.italic`).
+- **Change:** `inline-math.js` `italicVariables`; written_notation 26.
+- **Remaining:** expressions in maths prose (whole inline formulas), italic
+  products, italic Greek letters, an italic a followed by a word ("the
+  constant a for which"), a prime after the letter (S ′).
+
+### Greek letters raw in stored written formula spans
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** kernel (written route publication)
+- **Source:** Cambridge 9231 s16 Paper 11 Q4, PDF page 2 (`$θ= 1$`); 9231
+  w13 Paper 12; 9709 w11 Paper 32; 9702 w24 Paper 42; 0606 w23 Paper 22.
+- **Symptom:** the kernel applied `greekLatex` to each block's formulas for
+  its runs, but the written snapshot read the part's own formula map, so
+  stored spans kept θ, λ and π as characters.
+- **Rule:** the converted formulas are written back to the part's map before
+  the snapshot (`greekLatex` is idempotent, so spans already converted by
+  the display rows do not change).
+- **Change:** `kernel.js`; written_notation 26.
+
+### Padding before a state symbol or a complex ion's bracket; a unit read as a formula
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** chemistry (`chemistry.js`); written
+  notation
+- **Source:** Cambridge 9701 s18 Paper 42 Q2, PDF pages 4–5 (`$\ce{2ICl}$
+  (g)`); 9701 w24 Paper 42 Q5(b)(i), PDF page 12 (`[$\ce{Ni(NH3)6}$ ]²⁺`); IB
+  Physics Nov 2024 HL Paper 2 Q6, PDF page 15 ("1.105 GeV", "in GeV c⁻²").
+- **Symptoms and causes:** the thin padding space (U+2009) before a state
+  symbol and the hair space (U+200A) before "]" broke the formula pattern.
+  "GeV" matched as germanium and vanadium.
+- **Rules:** a thin or narrow space before a state symbol is padding; a full
+  space is not ("mass of Mg (g)" names grams). Any thin space before a
+  complex ion's closing bracket is padding. In written prose a chemistry
+  match that is a whole unit (`unitOnly`) or lies inside a numbered quantity's
+  unit is not chemistry. A ligand abbreviation in brackets may be printed
+  italic and stays part of the formula (`\ce{[Ni(en)3]^{2+}}`, 9701 w24
+  Paper 42 Q5, PDF pages 12–13, once glyphs read the italic).
+- **Checked:** full corpus; MCQ choices change too (IB Chemistry paper 1:
+  `\ce{CO2(g)}`, `\ce{S(s)}`).
+- **Change:** `chemistry.js`, `inline-math.js`; written_notation 26,
+  mcq_notation 33.
+
+### Spaces around a joined nuclide; quantities beside it
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** written notation (`inline-math.js`)
+- **Source:** IB Physics Nov 2024 HL Paper 2 Q6, PDF pages 15–17
+  (`nuclide$\ce{^{131}_{54}Xe}$`, "is 1.105 GeV" left plain).
+- **Symptoms and causes:** `joinNuclides` joined the sentence pieces without
+  the word space; after a join the block's text no longer matched its glyphs
+  in order, so its quantities were not read.
+- **Rules:** a joined nuclide keeps a space on each side unless the text is
+  set tight against it on its row. Quantities and chemistry are placed with
+  the block's existing formula spans and their glyphs left out.
+- **Change:** `inline-math.js`; written_notation 26.
