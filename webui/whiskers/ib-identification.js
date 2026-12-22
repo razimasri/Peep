@@ -10,7 +10,9 @@
 // name printed over several lines in three languages, references of A1 and A2
 // subjects and of paper options.
 // 15: the licence page of May 2019 to November 2020.
-export const IB_IDENTIFICATION_REVISION = 15;
+// 16: question papers of A1 and A2 subjects, whose reference may name the
+// language by its library code (Croatian SCR, Pilipino TGL, Modern Greek GRE).
+export const IB_IDENTIFICATION_REVISION = 16;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -436,15 +438,16 @@ export function identifyIbDocument(filename, text) {
   // ABFRE/HP1/FRE/TZ0/XX" (French B). That code is not the name code the subject
   // gets here, and the language is the subject's own, as its printed name begins.
   // Japanese, Mandarin and Malay go by two codes ("ABJAP/SP2/JPN", "ABMAN/SP1/MND",
-  // "ABMAL/SP1/MAY"). Read for markschemes only: their question papers are not
-  // checked yet, and those of A1 subjects read glossary notes as questions
-  // (Italian A1 P1 SL M12).
+  // "ABMAL/SP1/MAY"); read for markschemes, their question papers are not checked yet.
+  // A1 and A2 papers have the language's library code there ("A1CRO/HP1/SCR",
+  // "A2PIL/HP1/TGL", "A1MGR/HP1/GRE"), so the group and the filename's subject,
+  // which must be the printed one, tell that the reference is the subject's own.
   const languageCode = (code) => printed.type === "ms" && { JPN: "JAP", MND: "MAN", MAY: "MAL" }[code] || code;
-  if (printed.type !== "ms" && / [aA][12]$/.test(printed.subject_name ?? ""))
-    issues.push("Question papers of A1 and A2 subjects are not supported yet.");
+  const group = / [aA]([12])$/.exec(printed.subject_name ?? "")?.[1];
   const own = printed.reference_claims, ownLanguage = Boolean(own && printed.subject_name &&
-    languageCode(own.syllabus[0].slice(2)) === languageCode(own.language) &&
-    printed.subject_name.slice(0, 3).toUpperCase() === languageCode(own.language));
+    (group ? own.syllabus[0].startsWith("A" + group) && claims?.subject_name && subjectCode(claims.subject_name) === printed.syllabus[0]
+      : languageCode(own.syllabus[0].slice(2)) === languageCode(own.language) &&
+        printed.subject_name.slice(0, 3).toUpperCase() === languageCode(own.language)));
   for (const [source, values] of [
     ["reference", printed.reference_claims],
     ["document number", printed.number_claims],
@@ -476,7 +479,7 @@ export function identifyIbDocument(filename, text) {
     issues.push("Papers printed by option or region (" + printed.option + ") are not told apart yet.");
   // A markscheme joins its question paper by the subject's name, so a misprinted
   // one ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) must not pass.
-  if (ownLanguage && printed.type === "ms" && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
+  if ((group || (ownLanguage && printed.type === "ms")) && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
     issues.push("Filename subject disagrees with the printed cover.");
   // Question papers never print the time zone; the filename is the only claim.
   let variantEvidence = printed.timezone ? "printed" : null;

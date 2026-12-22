@@ -247,7 +247,15 @@ export const components = Object.freeze({
   // B1, part 2 continued)" is furniture; "(f\u200a)", with a hair space, is
   // part (f). The shared layout gained the hook (`division`), which changes nothing
   // without a board, so written_layout is not bumped (Cambridge output unchanged).
-  ib_written_layout: { version: 27, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 28: Language A1 and A2 question papers (2010–2012) by their
+  // subject name: the sections of A2 Paper 1 are its two questions; a genre
+  // heading goes to the question below it; "10. 请…" and "一、…" open questions;
+  // a bare number at the edge and "(1)" are text; outlines drawn over a heading
+  // are not a figure. A paper drawn as images, set in a font without a character
+  // map, in an unchecked script or vertically, with a withheld passage or with
+  // text or questions missing fails with that reason (languageFault). Other IB
+  // papers read as before; written_layout is not bumped (Cambridge unchanged).
+  ib_written_layout: { version: 28, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

@@ -3144,6 +3144,81 @@ Only explicit human review approves a snapshot.
   found no questions (Latin, Italian, Chinese and Arabic included) and the 40
   control papers, only the 12 above are read so.
 
+### IB Language A1 and A2 question papers (2010–2012)
+
+- **Status:** fixed, awaiting review (branch `attention-a1`, ib_metadata 16,
+  ib_written_layout 28; 26 and 27 are other branches'); the families under Open fail
+  with their reason
+- **Category and first failing stage:** identification; IB pre-pass and written
+  layout (question roots, headings); text fidelity
+- **Source:** all 1,063 `*_A1_*` and `*_A2_*` question papers of May 2010 to
+  November 2012 in the old archive; 264 markschemes waited for them.
+- **Symptoms and causes:**
+  - A1 and A2 question papers were held unverified. Without the hold, 166 papers
+    of 23 languages still failed: their reference has the language's library code
+    ("M12/1/A1CRO/HP1/SCR", "A2PIL/HP1/TGL", "A1MGR/HP1/GRE").
+  - A2 Paper 1 has one task per section, "Analyse and compare the following two
+    texts.", but "Text 1" to "Text 4" opened four questions and the task was lost.
+  - Paper 2 genre headings of several words ("Prose: The Novel and Short Story")
+    closed the question before them.
+  - A notes list set full size, "3\t Hugo Claus: auteur", opened a question.
+  - "10. 请通过…" (a space, no tab) and "一、 怎样…" opened none; "Chinese A1 –
+    Traditional version" was read on into the last question.
+  - Many papers print other scripts as images, or in fonts that map their glyphs to
+    Latin letters (Hindi "kivata maoM p`yau@t"): status succeeded, wrong text.
+- **General rules (A1 and A2 papers only, by the printed subject name):**
+  - The reference is the subject's own when its group is the printed one and the
+    filename's subject is the printed subject. A disagreeing filename fails.
+  - A2 P1: the centred section headings number the two questions (1 and 2); the
+    texts and the task are their content. "Choose either Section A or Section B.
+    Write one comparative commentary." is a choice, so each takes the maximum.
+  - A heading bold throughout, alone at the text edge over a question number introduces that
+    question (in Korean papers also when not bold).
+  - A question number carries a full stop, so a bare number at the edge is text.
+    There are no parts: "(1)" at the edge is text.
+  - Outlines drawn over a heading's own text are not a figure.
+  - `languageFault` fails a paper, with the reason, whose text is images, is under
+    90% in the language's script, has over 0.5% unmapped characters, is in a script
+    not checked (Arabic, Devanagari, Thai, Lao, Tamil, Thaana…) or is vertical; that
+    has a withheld passage; that gives other than two questions (P1) or fewer than
+    five (P2), or leaves the next number unread; or that places under 95% of the text
+    from question 1 on.
+- **Must not change:** every other IB paper and Cambridge.
+- **Change:** `identifyIbDocument`; `ibRoute` (subject and paper on the route);
+  `versionPage`, `languagePaper`, `readLanguageText`, `tracedText`,
+  `languageFault`, `comparedSection`, `genreHeading`, `offersChoice` and `pageLines`
+  in `boards/ib/written.js`; `kernel.js`; `line.bare` and `textNumber` before the
+  centred section in `written-layout.js`.
+- **Scope checked:** CLI extraction of all 1,063 papers: 798 succeed. A1 P1 gives 2
+  questions, A2 P1 2, A1 P2 5, 12, 14 or 16 and A2 P2 10, without gaps, each with the
+  cover's maximum where it prints one (2012: 25 or 30; 2010–2011 covers print none).
+  In every success the words of the PDF's own text layer from question 1 on were
+  looked up in the extraction (Chinese and Japanese: the ends of each line): 310 of
+  302,808 are absent, mostly furigana, page counts and small "© …" credit lines. Some
+  30 papers were compared with the rendered page; that found the last line of the
+  instruction in question 1 of 29 five-question papers (one bold word), now fixed.
+  Paper 2 was extracted again after that fix, Paper 1 was not (the rule is not used
+  there). All 264 markschemes have a question paper with the same subject, session,
+  paper and zone; 236 of those papers are read. 60 controls are identical before and
+  after: 43 IB (Language A 2013–2025, Latin P1, Classical Greek, Chinese B, French B,
+  Economics) and 17 Cambridge files, of which 10 question papers extract (written and
+  multiple choice) and 7 (markschemes, a report, 0544 P2) fail alike both ways.
+- **Not verified:** PDF.js adapter; browser intake; publication; linking in a bank.
+- **Open:**
+  - 265 papers fail with a reason: text as images 123; fonts without a character map 65
+    (Hindi, Nepali, Punjabi, Georgian, Khmer, Burmese, Sinhalese, most Macedonian, some
+    Mongolian and Amharic); unmapped characters 21 (Thai, Lao, Japanese P1 M10);
+    unchecked scripts 22; vertical Japanese P1 8; withheld passages 8; Dzongkha
+    (Tibetan digits) 6; Japanese at another margin or layout 4; Chinese A2 P1 SL M11
+    (passage around two tables lost) 1; covers that contradict their file 7 (Arabic HL
+    M11: the paper and markscheme files are swapped in the archive).
+  - Small "© …" credit lines are sometimes absent (shared layout).
+  - Arabic lam-alef ligatures read reversed ("األقل" for "الأقل"), also in Arabic A
+    papers of later years, which are saved so.
+  - Genre headings of Literature P2 2013–2015 have the same fault; left unchanged here.
+  - Furigana is not kept. Passages with line numbers are two-column tables, as in
+    Language A.
+
 ### IB glossary notes read as questions
 
 - **Status:** fixed, awaiting review (branch `attention-latin`, ib_written_layout
