@@ -929,3 +929,67 @@ this paper is 75/50". Each question now takes total ÷ N (25), as "Answer one qu
 already took the whole total; nothing changes when any question prints a mark or the
 share is not whole. written_layout 28. Cambridge census: only the formerly failing w20
 papers change. Not fixed: 8686 (Urdu) P2/P3 read no questions (Urdu text order).
+
+## Session 24: 22 December 2026, the attention register, shared covers, case studies, translations
+
+Attention register (48 entries). Five are expected duplicates and one is an empty file
+(8679_w17_er). The other 42 "No written questions found" are not layout faults: their
+question text is not in the text layer. 30 print it as raster images (8680 Arabic 2009–2018,
+8281 P3 2011–12, 8675 P4 2011; only "[1]", answer leaders and Latin furniture are text).
+6 draw it as vector outlines or a single image (8681 P2 2014, 8680 P3 2015, 8681 s02 P3).
+6 use a Chinese font with no Unicode mapping (8681 P3 2014/2016: every glyph reads
+U+FFFD, numbers "1�"). Deferred in the ledger (source:question-text-as-images,
+source:question-text-as-outlines, evidence:unmapped-cjk-font-8681-p3) for OCR or the AI
+document route. The IB right-to-left fix (Session 21) does not apply: there is no Arabic
+text to order.
+
+Library census (faults the register cannot see). For each of the 1,839 papers in the
+Cambridge library, the questions' marks (a question's own total where printed, else its
+parts) against the cover total. The stored runs are from older engines (written_layout
+18–24), so one paper per syllabus/component cluster was re-read with main (920452e).
+Not faults: choice papers ("Answer one question": 200/40 and the like); language Paper 2
+"15 + 5 = 20" questions (5 marks for quality of language, held at question level);
+multiple-choice papers (their questions are not parts). Suspects left: 0410 P1 (85/70, 27
+papers), 8281 P2 w10 (one question), 8681 P2 (115/70), 0262 P1/P2 (17/60, 24/30), 9231 P1
+(114, one part unmarked), unmarked parts in 0654 P3 and 8780 P3/P4, and 9014/8058 P1 and
+0408 P2 with no marks at all. 1,307 papers store no cover total, which limits this check.
+
+Cover totals. 1,307 library papers store no paper total. records.js reads only "Maximum
+Mark: N" and "The total mark for this paper is N", and neither appears on any of them:
+556 say only "The number of marks is given in brackets", 332 "All questions carry equal
+marks", 207 nothing (8291 P1/P2, 9011, 9014, 8058, 8041 P2, multiple-choice papers). 228
+state the total in another form: "Your essay will be marked out of 40 …" (language P3,
+"Answer one question", 189) and "Each question/essay is marked out of N" (9274, 8058, 39).
+Those are also why the language P3 essays store no marks: the "Answer one question" share
+needs a cover total. Not yet changed.
+
+Shared covers (metadata 4). Covers such as 0580_s04_qp_4 print "0580/04 0581/04" while the
+filename names one code, and failed "Filename syllabus disagrees with the printed cover."
+Identification now accepts the cover when the filename's code is among the printed ones,
+and that code leads the syllabus list. Extraction stores one paper with a paper_entry and
+document_identity per printed code. Publication accepts those extra entries only when they
+match the printed codes, and every entry keeps the existing-identity hold. Re-extraction
+matches placements by code. When the other syllabus's own file arrives (0581_s04_qp_4,
+different bytes), intake keeps it as another original of the stored paper without
+extracting it, and refuses it unless the stored paper is entered under exactly the codes
+its cover prints. Census (4,596 PDFs, 920452e against the change): 171 changed, all
+unverified → verified shared covers (0580/0581, 0445/0446, 0449/7094, 9709/8719,
+9709/0390), and nothing else. Published end to end on a scratch bank; intake not run in a
+browser. Not fixed, seen in that census: covers with no readable syllabus (0580_w08_qp_02,
+0445_w10_qp_11, ~45 in the sample), 240 "Missing printed type" in 0580/0581/0445/0449,
+0581 grade thresholds printing only 0580, 0445_s13_ms_23 printing 0455, insert filenames
+(_in_, _i2_) unrecognised, ~170 IB files in the Cambridge import.
+
+Case studies and pre-released statements (ib_metadata 9 → 10; the IB board is versioned
+apart from Cambridge's metadata). The Computer science P3 case study and the Business
+management P1 and Digital society P3 pre-released statements (M25) were `other`: their
+covers print no level line, but the subject, "Case study: The perfect chatbot" /
+"Pre-released statement: …", "For use in May [and November] 2025" and the papers they
+serve ("required for higher level paper 1 and standard level paper 1" → BP1). They now
+identify as pre_release_material (material, title and sessions in the metadata) and are
+never routed. Intake keeps a verified one unextracted, with a document_identity per session
+served and variant '' (one booklet serves every time zone) and no paper_document row, so
+the paper may come before or after; the Original panel lists it beside its paper. Census:
+8 of 1,282 IB May 2025 PDFs changed, all of them these files (3 English now verify, 5
+translations wait for the language work); 0 of 1,000 Cambridge PDFs. Stored on a scratch
+bank in Node; intake not run in a browser.
