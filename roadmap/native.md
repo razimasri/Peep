@@ -55,6 +55,9 @@ art; do not create a format for each one-off schematic. Use
 [chart rendering](../webui/native/chart.js) only for presentation defects.
 Collect recurring circuits, maps, graph structures, music and subject-specific
 diagrams in the format catalogue before designing shared producers.
+Empty grids (plotting, shading, character, staves) and drawing spaces are
+answer spaces, not figures: route them to `response` with `form:"grid"` or
+`"drawing"` ([concepts](../schema/native-formats.md#52-formats-in-detail)).
 
 ## N3: Tables
 

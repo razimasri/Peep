@@ -818,6 +818,29 @@ spaces already have `response_shape` (`dotted`, `box`). Rendering is native HTML
 in both views, as table answer leaders are today, but from data rather than from
 dots matched by a regular expression.
 
+*Empty grids and drawing spaces (concepts, 2026-12-22; not yet produced).*
+Both are answer spaces, never figures; Stage 9 found empty grids, staves and a
+composition grid captured as figures.
+- **Empty grid** (`form:"grid"`): ruled squares or cells the candidate fills
+  without printed content in them. Kinds: plotting grid (graph paper, with or
+  without printed axes), shading or drawing grid (squared paper, dot grid,
+  isometric), character grid (composition squares in language papers), and
+  empty staves. Value: `kind`, `rows`, `columns`, cell pitch, and `expects`
+  (`plot`, `shading`, `drawing`, `characters`, `notation`). Printed axes, scales
+  and captions are a `chart` with no series, linked to the grid; printed
+  shapes on a grid stay a figure the grid links to. A blank table to complete
+  is a `table` with `response` cells, not a grid.
+- **Drawing space** (`form:"drawing"`): an empty area or box where the
+  candidate draws: a sketch graph, diagram, circuit, structure, ray or force
+  diagram. Value: size, `expects:"drawing"`, an optional `subject` from the
+  question wording (`sketch_graph`, `circuit`, `structure`, `diagram` …) and
+  an optional link to a printed starting figure ("complete the diagram").
+  The space keeps its size; nothing in it is read as content.
+
+Neither invents what the candidate should draw; that belongs to the mark
+scheme. Renderers draw both natively (ruled grid, framed box) at the printed
+size.
+
 **Column arithmetic and worked layouts.** Format `column_arithmetic`:
 `{"v":1,"operation":"add|subtract|multiply|long_division","base":2,
 "operands":["10011011","00010011"],"result":null,"carries":null,
