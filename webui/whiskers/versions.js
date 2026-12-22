@@ -47,7 +47,14 @@ export const components = Object.freeze({
   // (Word's second ArialMT subset in structural formulae). Drawn shapes up
   // to 3 em wide are looked up (filled reaction arrows), and a drawn + − ×
   // on the line's maths axis sits on the line, not as a script.
-  glyphs: { version: 16, dependencies: [] },
+  // glyphs 17: a letter of a font that keeps no italic style (the merged
+  // "AllAndNone" font of w24/s25 papers, Word's converted "TTFB7o00"
+  // subsets) is italic when its outline leans (glyph-identity.js
+  // outlineItalic): its glyph record says italic: true and it takes a span
+  // of its own flagged italic. Every engine test of italic glyphs and spans
+  // reads text-styles.js isItalic. A traced glyph is found a thousandth away
+  // from its text origin (MuPDF rounds the two apart); a third merged-font λ.
+  glyphs: { version: 17, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -61,7 +68,9 @@ export const components = Object.freeze({
   // page_text 14 (radicals.js): a radicand set over several lines is a
   // fraction only when its full-size characters stand on two rows; a script
   // line (the ² of √(x² − 2x + 5)) no longer stops the radical being read.
-  page_text: { version: 14, dependencies: ["glyphs"] },
+  // page_text 15: blanks at a stepped line's cut join neither line's text or
+  // width (typography.js splitSteppedSpans), so a lone sign keeps its own.
+  page_text: { version: 15, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

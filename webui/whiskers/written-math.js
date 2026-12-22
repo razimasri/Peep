@@ -3,6 +3,7 @@
 import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
 import { superscripts as raised, subscripts as lowered, runLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
+import { isItalic } from "./text-styles.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -573,7 +574,7 @@ function lineStart(value, block, raw, k) {
   if (places.map(([char]) => char).join("") !== chars(block.lines).map(plain).join("")) return -1;
   return places[chars(block.lines.slice(0, k)).length]?.[1] ?? -1;
 }
-const italicGlyph = (glyph) => /italic|oblique|slant/i.test(glyph.font ?? "");
+const italicGlyph = (glyph) => isItalic(glyph) || /slant/i.test(glyph.font ?? "");
 export function caseFractions(page, lines, parts, raw, paths, images, excluded) {
   const consumed = [];
   const bars = [

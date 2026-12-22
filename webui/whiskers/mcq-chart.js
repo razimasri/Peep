@@ -5,6 +5,7 @@
 import { chartOfBlock, chartRegions, mixedSegments } from "./chart-axes.js";
 import { bezierSegments, chartSeries, scale, sketchShape, snap, subpaths, white } from "./chart-series.js";
 import { flowGraph } from "./flow-graph.js";
+import { isItalic } from "./text-styles.js";
 
 // A label block holding several printed lines (a scale joined by
 // joinAxisScales) is read as one label per line, each with its own box.
@@ -183,8 +184,7 @@ function italicSymbol(label, lines) {
     .filter((span) => String(span.decoded_text ?? span.text ?? "").trim());
   if (!spans.length) return false;
   const [lead, ...rest] = spans, letter = String(lead.decoded_text ?? lead.text).trim();
-  const italic = (lead.flags & 2) || /italic|oblique/i.test(lead.font ?? "");
-  return Boolean(italic) && /^\p{L}[₀-₉ₐ-ₜ⁰-⁹]*$/u.test(letter) &&
+  return isItalic(lead) && /^\p{L}[₀-₉ₐ-ₜ⁰-⁹]*$/u.test(letter) &&
     rest.every((span) => span.size < 0.85 * lead.size && /^[\p{L}\p{N}]{1,2}$/u.test(String(span.decoded_text ?? span.text).trim()));
 }
 

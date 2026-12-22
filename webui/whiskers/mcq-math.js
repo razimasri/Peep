@@ -4,6 +4,7 @@ import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
+import { isItalic } from "./text-styles.js";
 import {
   blockGlyphs,
   glyphBox,
@@ -184,7 +185,7 @@ function uprightQuantities(text, glyphs) {
     let italic, own;
     try {
       own = rowFragment(glyphs, chars.slice(start, end).join(""), text, start);
-      italic = own.some((glyph) => /\p{L}/u.test(glyph.c) && /italic|oblique/i.test(glyph.font));
+      italic = own.some((glyph) => /\p{L}/u.test(glyph.c) && isItalic(glyph));
     } catch {
       return [quantity];
     }
@@ -1012,7 +1013,7 @@ const greekPattern = new RegExp(
     "([₀-₉ₐₑₒₓₕₖₗₘₙₚₛₜ]+|[⁰-⁹⁺⁻]+|[ \\u2009\\u200a]?⦵)?(?![\\p{L}\\p{N}])",
   "gu",
 );
-const slanted = (glyph) => /italic|oblique/i.test(glyph.font);
+const slanted = isItalic;
 function greekMatches(text, glyphs) {
   const found = [], aligned = alignGlyphs(text, glyphs);
   if (!aligned) return found;

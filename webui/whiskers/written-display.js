@@ -4,6 +4,7 @@
 import { centre, gridRuleTest, union, within } from "./geometry.js";
 import { rules } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
+import { isItalic } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
 import { quantitySpans } from "./quantities.js";
 import { greekLatex } from "./greek.js";
@@ -48,7 +49,7 @@ function expression(glyphs, base) {
     // A letter set against a function name ("i sin θ") is the letter, then the name.
     const at = mathFunctions.some((f) => word.startsWith(f)) ? i : mathFunctions.includes(word.slice(1)) ? i + 1 : -1;
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
-    if (name && !ink.slice(at, at + name.length).some((g) => /italic|oblique/i.test(g.font ?? ""))) names.set(at, name);
+    if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
   }
   let text = "", latex = "", previous = null, script = "";
   // A drawn radical (radicals.js) is a "√" glyph before the glyphs marked
@@ -334,7 +335,7 @@ function mathPiece(piece, afterNumber = true) {
   const unit = quantitySpans(text).at(-1);
   // A bare unit follows a number ("5.0", "Ω"); after a variable "A²" is a matrix.
   if (unit && unit[1] === Array.from(text).length && (afterNumber || /\d/.test(text)) &&
-      !/italic|oblique/i.test(glyphs.at(-1)?.font ?? "")) {
+      !(glyphs.length && isItalic(glyphs.at(-1)))) {
     const head = Array.from(text).slice(0, unit[0]).join("");
     if (!head) return { text, latex: unit[2] };
     if (/=\s*$/.test(head)) {
@@ -376,10 +377,10 @@ const proseWord = ({ text, glyphs }) => {
   // before it, or italic letters after it, make it maths ("cost" stays prose).
   const named = mathFunctions.find((f) => letters.startsWith(f) && letters.length - f.length <= 2);
   if (named && (/^\d/.test(text) || glyphs.filter((g) => /[A-Za-z]/.test(g.c)).slice(named.length)
-    .every((g) => /italic|oblique/i.test(g.font ?? "")))) return false;
+    .every(isItalic))) return false;
   if (letters.length === 2) return shortWords.has(letters.toLowerCase());
   return letters.length >= 3 && !mathFunctions.includes(letters) && !mathFunctions.includes(letters.slice(1)) &&
-    !glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /italic|oblique/i.test(g.font ?? ""));
+    !glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every(isItalic);
 };
 const piecePart = (piece, list) => ({
   ...piece, glyphs: list.flatMap((w) => w.glyphs), text: wordText(list),

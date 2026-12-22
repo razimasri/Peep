@@ -5,7 +5,7 @@ import { union, within } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
 import { superscripts, subscripts, scriptText, scriptClusters, standardState } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
-import { textRuns } from "./text-styles.js";
+import { textRuns, isItalic } from "./text-styles.js";
 import { quantitySpans } from "./quantities.js";
 
 // One spelling for scripts and for the dashes printed as minus signs.
@@ -14,8 +14,7 @@ const plain = (char) => {
   const index = Math.max(superscripts.indexOf(char), subscripts.indexOf(char));
   return index < 0 ? char : "0123456789+-"[index];
 };
-const italic = (span) =>
-  Boolean(span.flags & 2) || /italic|oblique/i.test(span.font ?? "");
+const italic = isItalic;
 function letters(text, span) {
   if (span.flags & 16 || /bold/i.test(span.font ?? ""))
     return "\\mathbf{" + text + "}";
@@ -248,8 +247,8 @@ export function inlineQuantities(value, glyphs) {
     // Formulas are printed upright; italic letters are variables. Chemistry
     // papers print the l of Cl and Al as an italic script l, telling it from
     // I and 1: after an upright capital it completes the element symbol.
-    const variable = (glyph, index) => /italic|oblique/i.test(glyph.font) &&
-      !(glyph.c === "l" && own[index - 1] && !/italic|oblique/i.test(own[index - 1].font) && isElement(own[index - 1].c + "l"));
+    const variable = (glyph, index) => isItalic(glyph) &&
+      !(glyph.c === "l" && own[index - 1] && !isItalic(own[index - 1]) && isElement(own[index - 1].c + "l"));
     return own.length && !own.some(variable) ? [formulaSpan(start, end, latex, own)] : [];
   });
   return formulas.concat(matches.flatMap(([match, latex, isUnit]) => {
@@ -257,7 +256,7 @@ export function inlineQuantities(value, glyphs) {
       end = start + Array.from(match[0]).length,
       own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
     // Units are printed upright; an italic m or s is a variable.
-    if (isUnit && own.some((glyph) => /italic|oblique/i.test(glyph.font)))
+    if (isUnit && own.some(isItalic))
       return [];
     return [formulaSpan(start, end, latex, own)];
   }));

@@ -3,6 +3,7 @@
 import { union } from "./geometry.js";
 import { isElement, mhchem } from "./chemistry.js";
 import { greekLatex } from "./greek.js";
+import { isItalic } from "./text-styles.js";
 
 const normalDigits = "0123456789+-";
 export const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
@@ -53,13 +54,12 @@ export function scriptFragments(line) {
 // Chemistry papers print the l of Cl and Al as an italic script l followed by
 // a space set small or overlapped by the next glyph: padding, not a word gap
 // ("LiAl H₄", "NaCl (aq)"). A variable l before a word has a full space.
-const italicSpan = (span) => Boolean(span.flags & 2) || /italic|oblique/i.test(span.font ?? "");
 function scriptLPadding(spans, index) {
   const space = spans[index], l = spans[index - 1], next = spans[index + 1];
   if (!l || !next || !space.bbox || !next.bbox || (space.decoded_text ?? space.text).trim() || !/^\S/.test(next.decoded_text ?? next.text) ||
-      !/l$/.test(l.decoded_text ?? l.text) || !italicSpan(l)) return false;
+      !/l$/.test(l.decoded_text ?? l.text) || !isItalic(l)) return false;
   const lText = l.decoded_text ?? l.text,
-    capital = lText.length > 1 ? lText.at(-2) : (spans[index - 2] && !italicSpan(spans[index - 2]) ? (spans[index - 2].decoded_text ?? spans[index - 2].text).at(-1) : null);
+    capital = lText.length > 1 ? lText.at(-2) : (spans[index - 2] && !isItalic(spans[index - 2]) ? (spans[index - 2].decoded_text ?? spans[index - 2].text).at(-1) : null);
   if (!capital || !isElement(capital + "l")) return false;
   const width = space.bbox[2] - space.bbox[0];
   return space.size < l.size * 0.85 || space.bbox[2] - next.bbox[0] > width * 0.4;
@@ -75,7 +75,7 @@ function markedScriptText(line) {
     const rest = fragments.slice(index + 1).join("");
     if (!gap || !/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) ||
         !(/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]*\p{L}/u.test(rest) ||
-          (!rest.trim() && /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) && !italicSpan(before))))
+          (!rest.trim() && /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) && !isItalic(before))))
       continue;
     if (before.bbox && span.bbox && before.size >= normal.size * 0.85 && span.bbox[0] >= before.bbox[2] - 0.1)
       fragments[index - 1] = fragments[index - 1].slice(0, -gap.length) + "\u0000".repeat(gap.length);
@@ -403,7 +403,7 @@ export function scriptClusters(line) {
 export const runLatex = (glyphs) =>
   glyphs
     .map((glyph) =>
-      /[A-Za-z]/.test(glyph.c) && !/italic|oblique|slant/i.test(glyph.font ?? "")
+      /[A-Za-z]/.test(glyph.c) && !(isItalic(glyph) || /slant/i.test(glyph.font ?? ""))
         ? "\\mathrm{" + glyph.c + "}"
         : /[–−-]/.test(glyph.c) ? "-" : glyph.c,
     )
@@ -413,7 +413,7 @@ export function scriptRuns(glyphs) {
   const ink = (glyphs ?? []).filter((glyph) => glyph.c.trim()),
     runs = [],
     letter = (glyph) => /^\p{L}$/u.test(glyph?.c ?? ""),
-    italic = (glyph) => /italic|oblique|slant/i.test(glyph.font ?? "");
+    italic = (glyph) => isItalic(glyph) || /slant/i.test(glyph.font ?? "");
   for (let index = 0; index + 1 < ink.length; index++) {
     const base = ink[index],
       size = base.size,

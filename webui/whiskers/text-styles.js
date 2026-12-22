@@ -1,6 +1,12 @@
 // Port of importers/text_styles.py and presentation._runs at 1ba451e.
 import { matchingBlocks } from "./sequence-matcher.js";
 
+// Whether a glyph record or a span is italic: flagged so, named so, or (a
+// glyph in a merged font, which keeps no style) drawn leaning
+// (mupdf-evidence.js sets glyph.italic from the outline).
+export const isItalic = (item) =>
+  item.italic ?? (Boolean(item.flags & 2) || /italic|oblique/i.test(item.font ?? ""));
+
 export function fontFamily(font, flags) {
   const name = font.toLowerCase();
   if (!name || name === "allandnone") return null;
@@ -104,7 +110,7 @@ export function captureTypography(
         flags = span.flags ?? 0;
       const style = {
         bold: Boolean(flags & 16) || font.includes("bold"),
-        italic: Boolean(flags & 2) || /italic|oblique/.test(font),
+        italic: isItalic(span),
         monospace:
           Boolean(flags & 8) || /courier|mono|consolas|typewriter/.test(font),
       };

@@ -330,8 +330,13 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (undecodable(registry.normalise(text, name))) blank.add(run.font + ":" + glyph.gid);
     }
   }
+  // Word's converted TrueType subsets ("TTFB7o00", one per equation) keep no
+  // family or style, nor an italic flag or angle, for their faces either.
+  const unstyled = new Set(
+    [...counts.keys()].filter((id) => !evidence.fonts[id].italic && /^TT[0-9A-F]+o\d\d$/i.test(evidence.fonts[id].name)),
+  );
   const identities = new Map();
-  if (!wanted.size) return identities;
+  if (!wanted.size && !merged.size && !unstyled.size) return { identities, italic: new Set() };
   const advances = new Map();
   for (const run of evidence.textRuns)
     for (const glyph of run.glyphs)
@@ -431,13 +436,35 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (shapes.get(fingerprint))
         identities.set(key, { text: shapes.get(fingerprint), rule: "sibling-outline", fingerprint });
   }
-  return identities;
+  // A merged or unstyled font keeps no italic flag or style name for its
+  // faces; the outline of each letter tells (glyph-identity.js outlineItalic).
+  const italic = new Set();
+  for (const id of new Set([...merged, ...unstyled])) {
+    const letters = new Map();
+    for (const run of evidence.textRuns)
+      if (run.font === id)
+        for (const glyph of run.glyphs) {
+          const text = identities.get(id + ":" + glyph.gid)?.text ?? glyph.text ?? "";
+          // An upright Z or z leans by its diagonal, and the Greek of a
+          // converted Symbol font by design: left undecided.
+          if (glyph.gid > 0 && /^\p{L}$/u.test(text) && !/^[Zz]$/.test(text) &&
+              (merged.has(id) || /^[A-Za-z]$/.test(text)))
+            letters.set(glyph.gid, text);
+        }
+    if (!letters.size) continue;
+    const { readers } = readersFor(id, letters.keys());
+    if (readers.length !== 1 || !readers[0].italic) continue;
+    for (const [gid, text] of letters) {
+      if (readers[0].italic(gid, /^[CcOoeSsε]$/u.test(text))) italic.add(id + ":" + gid);
+    }
+  }
+  return { identities, italic };
 }
 const codeLabel = (text) =>
   Array.from(text, (c) =>
     "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
   ).join(" ");
-function textEvidence(list, evidence, registry, identities = new Map()) {
+function textEvidence(list, evidence, registry, identities = new Map(), italic = new Set()) {
   const structured = list.toStructuredText(
     "preserve-ligatures,preserve-whitespace",
   );
@@ -486,7 +513,11 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
           advances.set(id, byChar);
           (byChar.get(c) ?? byChar.set(c, []).get(c)).push(((bbox[2] - bbox[0]) / size) * 1000);
         }
-        const positioned = trace.get(glyphKey(id, origin)) ?? [];
+        // The two origins of one glyph can round apart by a thousandth.
+        let positioned = trace.get(glyphKey(id, origin));
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]])
+          positioned ??= trace.get(glyphKey(id, [origin[0] + dx / 1000, origin[1] + dy / 1000]));
+        positioned ??= [];
         // The upstream structured-text wrapper uses fromCharCode. Recover
         // supplementary code points only when the device trace corroborates it.
         const supplementary = positioned.filter(
@@ -512,7 +543,16 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
           font.destroy();
           return;
         }
-        if (previous && previous.font_id === id && previous.size === size) {
+        // One drawn glyph (or identical overprints) identifies the character.
+        const gid =
+          matched.length && matched.every((glyph) => glyph.gid === matched[0].gid)
+            ? matched[0].gid
+            : null;
+        // A letter whose outline leans, in a font without styles, is italic:
+        // it takes a span of its own, flagged so, as a font of its own would.
+        const leaning = gid != null && italic.has(id + ":" + gid);
+        if (previous && previous.font_id === id && previous.size === size &&
+            Boolean(previous.flags & 2) === Boolean((flags | (leaning ? 2 : 0)) & 2)) {
           previous.text += c;
           previous.bbox = union([previous.bbox, bbox]);
         } else
@@ -520,16 +560,11 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
             text: c,
             font: info.name,
             font_id: id,
-            flags,
+            flags: flags | (leaning ? 2 : 0),
             size,
             origin: [...origin],
             bbox,
           });
-        // One drawn glyph (or identical overprints) identifies the character.
-        const gid =
-          matched.length && matched.every((glyph) => glyph.gid === matched[0].gid)
-            ? matched[0].gid
-            : null;
         const odd = undecodable(registry.normalise(c, info.name));
         // A mapped glyph takes a reading only from a reviewed outline.
         const looked = gid != null ? identities.get(id + ":" + gid) : null;
@@ -540,6 +575,7 @@ function textEvidence(list, evidence, registry, identities = new Map()) {
           bbox,
           font: info.name,
           size,
+          ...(leaning ? { italic: true } : {}),
           ...(c === "\ufffd" && positioned.length === 1
             ? { gid: positioned[0].gid }
             : odd && c !== "\ufffd" && gid != null
@@ -991,7 +1027,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
             "Semantic path visibility within arbitrary clips is not yet evaluated",
           );
         }
-        const identities = await identifyGlyphs(
+        const { identities, italic } = await identifyGlyphs(
           evidence,
           fontNames,
           page.getObject(),
@@ -999,7 +1035,7 @@ export function openMupdfEvidence(data, { glyphAssignments = {} } = {}) {
           programs,
           glyphAssignments,
         );
-        textEvidence(list, evidence, registry, identities);
+        textEvidence(list, evidence, registry, identities, italic);
         await readDrawnGlyphs(evidence);
         readUnderlines(evidence);
         readRadicals(evidence);

@@ -10,10 +10,11 @@
 // The neutrino is ν, or an italic v (the Times italic letter set for ν) whose
 // scripts are both 0, with its flavour set small and low after it (⁰₀νₑ).
 import { superscript, subscript } from "./scripts.js";
+import { isItalic } from "./text-styles.js";
 import { ceParticles } from "./greek.js";
 const signs = "+-−–",
   isSign = (c) => c.length === 1 && signs.includes(c);
-const italic = (glyph) => /italic|oblique/i.test(glyph.font ?? "");
+const italic = isItalic;
 function leftScript(glyphs, base, above, x = base.origin[0]) {
   const baseline = base.origin[1],
     size = base.size;

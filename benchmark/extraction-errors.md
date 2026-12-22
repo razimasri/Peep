@@ -3996,3 +3996,59 @@ Only explicit human review approves a snapshot.
   9709_w24_qp_32 Q7(b), PDF page 9; 3ⁿ⁻¹ with a drawn minus, 9231_w21_qp_11
   Q3(a)), π read as "r" in 0606 MMaGreek (0606_s18_qp_11, 0606_s25_qp_12),
   matrices, column vectors and bold vectors.
+
+### Italic variables upright in fonts that keep no italic style
+
+- **Status:** fixed, awaiting review (branch `night-glyphs2`, glyphs 16 → 17,
+  page_text 14 → 15); the new λ outline reading awaits the owner's
+  confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** Cambridge 9702 s25 Paper 22 Q1(b)(i), PDF page 4 (`E_K`) and
+  Q3(d), PDF page 9 (`I_X`); 9702 w24 Paper 42 Q3(b)(iii), PDF page 8 (`L_V`)
+  and Q7(c), PDF page 17 (`\pu{3 C}` for 3*C*); 9701 w24 Paper 42 (`K_sp`,
+  `K_a`, `K_stab`, `M_r`); 0654 w24 Paper 42 Q8(b), PDF page 15 (`A_r`); 9701
+  s13 Paper 11 Q10, PDF page 4 (`\text{mpV}`); 9702 s15 Paper 12 Q30, PDF page
+  16 (`\text{mgd}`); 0606 s25 Paper 12 Q11, PDF pages 14–15 (λ read as "m");
+  9231 w24 Paper 13 Q7(a), PDF page 14 (Π read as P). Night diagnoses
+  `camphys.md` class 1, `mcq2.md` (open items).
+- **Symptoms and causes:**
+  - The distributor's merged "AllAndNone" font of 2024–2025 Cambridge papers
+    and Word's converted TrueType subsets ("TTFB7o00", one per equation) carry
+    no italic flag, angle or style name, so every letter was upright:
+    `\mathrm{E}_{\mathrm{K}}`, `\text{mpV}`, a capacitance read as a unit.
+  - MuPDF's structured-text origin and the device trace of one glyph can
+    round apart by a thousandth, so the glyph lost its identity and outline
+    (9231 w24 Paper 13 "P₁" for Π₁).
+  - A merged-font λ in a third outline version had no reviewed fingerprint.
+- **Rules:**
+  - In a merged or unstyled font a letter is italic when its outline leans:
+    the steep edges (15% of the height or more, leaning under 0.7) lean 0.12
+    or more on height-weighted average, or none is vertical and they lean
+    0.05 or more, or most of their length leans 0.15–0.35 (k, K, N, R). C, c,
+    O, o, e, S, s, ε use the lean of the whole contour (0.08 or more). Z and
+    z, and the Greek of a converted Symbol font, lean by design and are left
+    undecided. The glyph record gets `italic: true` and the letter a span of
+    its own flagged italic.
+  - Every engine test of italic glyphs and spans reads `text-styles.js`
+    `isItalic` (`italic`, then the italic flag, then the font name).
+  - A traced glyph is also found one thousandth away from the text origin.
+  - A stepped line's cut drops edge blanks from its text and width.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (out/int-10): 14 papers changed, no failures, golden lines all kept.
+  About 70 lines improved (italic variables, a variance s² no longer read as
+  a unit in 9700 w24 Paper 42 Q5(b)(ii), `\ce{Cl^{-}}` with the italic l,
+  MCQ fractions `\frac{mpV}{RT}`, λ, Π, π/2, two assembled maths rows in 9709
+  s25 Paper 12 and 9231 s24 Paper 23, an Arabic letter in 8680 s25 Paper 22).
+  Neutral: 9702 s15 Paper 12 Q1, PDF page 4, "E = 3/2 kT" garbled
+  differently; 9701 s13 Paper 11 Q5 A, PDF page 3, the italic l of ²⁷₁₃Al
+  becomes `$l$` (fragmented before and after). Worse: 9701 w24 Paper 42 Q5,
+  PDF pages 12–13, `[Ni(en)₃]²⁺` loses its `\ce{}` markup in five lines,
+  because the ligand "en" is printed italic and written chemistry treats
+  italic letters as variables.
+- **Remaining:** italic ligand abbreviations in written chemistry; a merged
+  prime read as "l" (0606 s25 Paper 12, PDF page 7, outline
+  `15426e90…a393`) and ratio colon read as "|" (0580 s25 Paper 22, PDF page
+  7, `2ed1dcf7…f81d`) are identified correctly but withheld: written maths
+  splits `p′(−1) = 21` and `AP : PB = 1 : 3` into fragments with them. Italic
+  x, X, y, Y, Q with an asymmetric tail, and fonts named with a style other
+  than italic, are not judged.
