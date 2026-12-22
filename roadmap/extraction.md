@@ -112,3 +112,43 @@ but are left unread, and s24_qp_23 loses `-y=x`. Never merge it alone: fold its
 `radicals.js` change into step 3, and merge `fractionBars` after step 4, rebased
 (`page_text` 13, `written_artwork` 17), as the fallback for bars no display
 consumed.
+
+## E6: Distributor watermarks
+
+> Read AGENTS.md and E6 in roadmap/extraction.md. Take the next unfinished
+> step below. Remove distributor watermarks from the PDF itself for the two
+> constructions recorded here, and prove each cleaned page differs from the
+> original only where the watermark painted. Report checked cases, any
+> identity or provenance change and any watermark built another way.
+
+**Owner decisions, 22 Dec 2026:** remove distributor watermarks from the PDF,
+not just hide them; Cambridge adds none of its own. Clean each file in
+`import/` before it is checked or extracted, then publish the cleaned file to
+the repository in place of the download. Maintenance also cleans files already
+in the repository, then re-extracts them.
+
+1. **Cleaner:** detect both constructions and write a cleaned PDF; check on
+   copies only, rendering each page before and after.
+2. **Intake:** clean in `import/` before checking and extraction, in the
+   browser and in Hosted's importer.
+3. **Maintenance:** clean repository files, update their hash and provenance,
+   then re-extract.
+
+- **Acrobat watermark** (XtremePapers, 0625_s10_ms_11, page 1): every piece is
+  wrapped in `/Artifact <</Subtype /Watermark>>` marked content: edge strips,
+  corner pieces, a banner image in the top-right corner and a rotated
+  "www.XtremePapers.com". Remove the marked sequences.
+- **PapaCambridge overlay** (0654_m26_qp_12, every page, unmarked): one form
+  object painted about 20 times at 30° and 5.5% opacity across the page, a
+  footer band below Cambridge's footer, and invisible text with a download
+  notice and trace ID. Remove all three. Extracted as-is, the overlay is in 104
+  of 105 figures; question text is clean.
+
+The vendored MuPDF can rewrite page streams and save (`writeStream`,
+`saveToBuffer`) but has no content filter, so removal needs a small
+content-stream tokenizer. Files are keyed by SHA-256 (`local_file`): record
+the cleaning method, version and downloaded hash through a deliberate schema
+change. With the download gone a wrong removal cannot be undone, so leave a
+file uncleaned whenever the before/after check fails. Must not change:
+Cambridge's headers, footers, copyright lines, logos and barcodes, or
+invisible OCR text over scanned pages.

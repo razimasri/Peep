@@ -1,6 +1,6 @@
 # Peep roadmap
 
-**One roadmap · six areas · 29 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 30 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -62,6 +62,7 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 | [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct | Claude high |
 | [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
 | [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Later · owner-gated glyph and structure work | Claude high |
+| [E6 · Distributor watermarks](roadmap/extraction.md#e6-distributor-watermarks) | Now · cleaner, then intake, then maintenance | Claude high |
 
 ## 4. Native content and review
 
