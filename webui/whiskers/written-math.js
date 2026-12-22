@@ -1,7 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
-import { superscripts as raised, subscripts as lowered } from "./scripts.js";
+import { superscripts as raised, subscripts as lowered, runLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 const normalize = (line) =>
   line.spans
@@ -561,6 +561,18 @@ const scriptDigit = (char) => {
   return index < 0 ? char : "0123456789+-"[index];
 };
 const inkOf = (glyphs) => (glyphs ?? []).filter((glyph) => glyph.c.trim());
+// Where line k of a block starts in its text, matching the text's characters
+// to the lines' glyphs (spacing ignored, Unicode scripts read as digits); -1
+// when they do not match.
+function lineStart(value, block, raw, k) {
+  const plain = (char) => scriptDigit(char).replace(/[–−]/, "-"),
+    chars = (ids) => ids.flatMap((id) => inkOf(raw[id]).flatMap((glyph) => Array.from(glyph.c))),
+    places = Array.from(value)
+      .map((char, index) => [plain(char), index])
+      .filter(([char]) => char.trim());
+  if (places.map(([char]) => char).join("") !== chars(block.lines).map(plain).join("")) return -1;
+  return places[chars(block.lines.slice(0, k)).length]?.[1] ?? -1;
+}
 const italicGlyph = (glyph) => /italic|oblique|slant/i.test(glyph.font ?? "");
 export function caseFractions(page, lines, parts, raw, paths, images, excluded) {
   const consumed = [];
@@ -578,17 +590,30 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         box[2] - box[0] <= 30,
     )
     .sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]);
+  const textLines = (part) =>
+    (part.blocks.get(page) ?? []).filter((block) => block.kind === "text" && !block.owner).flatMap((block) => block.lines);
   for (const bar of bars) {
     const [x0, top, x1, bottom] = bar.box,
       found = [[], []];
     let other = false;
+    // The row's text size, for digits set as lines of their own.
+    const across = (top + bottom) / 2,
+      rowMain = Math.max(
+        0,
+        ...parts.flatMap(textLines).flatMap((id) => {
+          const line = lines[id];
+          if (!line || line.bbox[1] > across || line.bbox[3] < across) return [];
+          const size = Math.max(...line.spans.map((span) => span.size));
+          return line.bbox[2] >= x0 - size * 2 && line.bbox[0] <= x1 + size * 2 ? [size] : [];
+        }),
+      );
     for (const part of parts)
       for (const block of part.blocks.get(page) ?? []) {
         if (block.kind !== "text" || block.owner) continue;
         for (const id of block.lines) {
           const line = lines[id];
           if (!line) continue;
-          const main = Math.max(...line.spans.map((span) => span.size));
+          const main = Math.max(rowMain, ...line.spans.map((span) => span.size));
           for (const glyph of inkOf(raw[id])) {
             const size = glyph.size,
               x = (glyph.bbox[0] + glyph.bbox[2]) / 2,
@@ -602,8 +627,9 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
                   ? 1
                   : -1;
             if (zone < 0) continue;
-            if (!/^\d$/.test(glyph.c) || size >= main * 0.85) other = true;
-            else found[zone].push({ part, block, id, glyph });
+            if (/^\d$/.test(glyph.c) && size < main * 0.85) found[zone].push({ part, block, id, glyph });
+            // Other ink over the bar's own span (not a comma beside it) is not a case fraction.
+            else if (x >= x0 && x <= x1) other = true;
           }
         }
       }
@@ -628,7 +654,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
       };
     });
     const [over, under] = halves;
-    if (!over || !under || over.part !== under.part || over.block === under.block) continue;
+    if (!over || !under || over.block === under.block) continue;
     const em = over.glyphs[0].size;
     if (
       Math.abs(over.centre - under.centre) > em * 0.3 ||
@@ -639,16 +665,70 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
     // The row reads left block, fraction, right block: one half ends its
     // block's text and the other starts the next block's.
     const ends = (half) => half.block.lines.at(-1) === half.id && half.last === half.ink.length - 1,
-      starts = (half) => half.block.lines[0] === half.id && half.first === 0;
-    let left, right;
-    if (ends(over) && starts(under)) [left, right] = [over, under];
+      starts = (half) => half.block.lines[0] === half.id && half.first === 0,
+      alone = (half) => half.block.lines.length === 1 && ends(half) && starts(half);
+    if (alone(under) || (over.part !== under.part && !alone(over))) continue;
+    const { part } = under,
+      text = part.text_overrides,
+      blocks = part.blocks.get(page);
+    // A numerator set as a line of its own, even one placed in the part
+    // before (y = 4e^{½t}, x^{5/2}), is an exponent: it joins the line that
+    // ends, in a full-size letter, just before the bar and below it. The
+    // denominator starts the next block, or the next line of that line's block.
+    let lone = null,
+      split = -1,
+      left,
+      right;
+    if (alone(over)) {
+      const bases = [];
+      for (const block of blocks) {
+        if (block === over.block || block.kind !== "text" || block.owner) continue;
+        block.lines.forEach((id, k) => {
+          const glyph = inkOf(raw[id]).at(-1),
+            size = glyph?.size ?? 0;
+          if (
+            !glyph ||
+            !/^\p{L}$/u.test(glyph.c) ||
+            size < rowMain * 0.85 ||
+            x0 - glyph.bbox[2] < -size * 0.1 ||
+            x0 - glyph.bbox[2] > size * 0.3 ||
+            glyph.origin[1] - across < size * 0.4 ||
+            glyph.origin[1] - across > size * 1.0
+          )
+            return;
+          if (k === block.lines.length - 1 && block !== under.block && starts(under)) bases.push({ block, id });
+          else if (block === under.block && block.lines[k + 1] === under.id && under.first === 0)
+            bases.push({ block, id, inside: k + 1 });
+        });
+      }
+      if (bases.length !== 1 || (over.part.text_overrides.get(over.block) ?? "").trim().length !== over.digits.length)
+        continue;
+      const [{ block, id, inside }] = bases;
+      if (inside) {
+        split = lineStart(text.get(block) ?? "", block, raw, inside);
+        if (split < 0) continue;
+      }
+      lone = over.block;
+      const ink = [...inkOf(raw[id]), ...over.glyphs];
+      left = { ...over, block, id, ink, first: ink.length - over.glyphs.length, last: ink.length - 1 };
+      right = under;
+    } else if (ends(over) && starts(under)) [left, right] = [over, under];
     else if (ends(under) && starts(over)) [left, right] = [under, over];
     else continue;
-    const { part } = over,
-      text = part.text_overrides,
-      blocks = part.blocks.get(page),
-      leftText = text.get(left.block) ?? "",
-      rightText = text.get(right.block) ?? "";
+    const overLeft = left.glyphs === over.glyphs,
+      whole = Array.from(text.get(left.block) ?? ""),
+      leftText = (split < 0 ? whole.join("") : whole.slice(0, split).join("")) + (lone ? over.digits : ""),
+      rightText = split < 0 ? (text.get(right.block) ?? "") : whole.slice(split).join("");
+    // The formulas of each side; a split block's are divided at the split.
+    let leftSpans = part.formulas.get(left.block) ?? [],
+      rightSpans = part.formulas.get(right.block) ?? [];
+    if (split >= 0) {
+      if (leftSpans.some((span) => span.start < split && span.end > split)) continue;
+      rightSpans = leftSpans
+        .filter((span) => span.start >= split)
+        .map((span) => ({ ...span, start: span.start - split, end: span.end - split }));
+      leftSpans = leftSpans.filter((span) => span.end <= split);
+    }
     const trailing = Array.from(leftText.trimEnd()),
       leading = Array.from(rightText.trimStart()),
       lead = Array.from(rightText).length - leading.length;
@@ -666,7 +746,7 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
       row = left.ink.filter((glyph) => glyph.size >= rowSize * 0.85).map((glyph) => glyph.origin[1]).sort((a, b) => a - b),
       baseline = row[Math.floor(row.length / 2)];
     let power = null;
-    if (left === over && row.length && under.glyphs[0].origin[1] < baseline - rowSize * 0.15) {
+    if (overLeft && row.length && under.glyphs[0].origin[1] < baseline - rowSize * 0.15) {
       const chars = Array.from(prefix),
         signGlyph = left.ink[left.first - 1],
         sign = signGlyph && signGlyph.size < rowSize * 0.85 && /^[−–+-]$/.test(signGlyph.c) ? (signGlyph.c === "+" ? "+" : "-") : "",
@@ -680,14 +760,34 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         chars[at] === base.c &&
         (!sign || /^[⁻⁺−–+-]$/.test(chars.at(-1))) &&
         !(word && /^\p{L}$/u.test(word.c) && base.bbox[0] - word.bbox[2] < rowSize * 0.15) &&
-        !(part.formulas.get(left.block) ?? []).some((span) => span.end > at && span.start < cut)
+        !leftSpans.some((span) => span.end > at && span.start < cut)
       )
         power = {
           start: at,
           latex: (/[A-Za-z]/.test(base.c) && !italicGlyph(base) ? "\\mathrm{" + base.c + "}" : base.c) + "^{" + sign,
           box: base.bbox,
+          raised: true,
         };
     }
+    // A fraction hanging from the baseline against a letter that starts a
+    // word is its subscript: a quantity's symbol (the half-life t½), italic
+    // whatever its font's name says.
+    if (overLeft && !lone && !power && row.length && top >= baseline - rowSize * 0.1) {
+      const base = left.ink[left.first - 1],
+        word = left.ink[left.first - 2],
+        at = Array.from(prefix).length - 1;
+      if (
+        base &&
+        /^\p{L}$/u.test(base.c) &&
+        base.size >= rowSize * 0.85 &&
+        over.glyphs[0].bbox[0] - base.bbox[2] < rowSize * 0.25 &&
+        Array.from(prefix)[at] === base.c &&
+        !(word && /^\p{L}$/u.test(word.c) && base.bbox[0] - word.bbox[2] < rowSize * 0.15) &&
+        !leftSpans.some((span) => span.end > at && span.start < cut)
+      )
+        power = { start: at, latex: base.c + "_{", box: base.bbox };
+    }
+    if (lone && !power?.raised) continue;
     // A word gap before the fraction that the text lost ("is" then the
     // denominator); a sign or relation keeps the text's own spacing.
     const before = left.ink[left.first - 1],
@@ -722,8 +822,34 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         )
           ? next.c
           : "";
-    const kept = leading.slice(right.digits.length + letter.length).join(""),
-      restFrom = lead + right.digits.length + letter.length,
+    // An exponent goes on past the denominator in raised small glyphs (e^{½t}).
+    const more = [];
+    if (power?.raised)
+      for (let k = right.last + 1; k < right.ink.length; k++) {
+        const glyph = right.ink[k],
+          previous = right.ink[k - 1];
+        if (
+          glyph.size >= rowSize * 0.85 ||
+          baseline - glyph.origin[1] < rowSize * 0.15 ||
+          glyph.bbox[0] - previous.bbox[2] > glyph.size * 0.25 ||
+          !/^[\p{L}\d]$/u.test(glyph.c) ||
+          scriptDigit(leading[right.digits.length + more.length] ?? "") !== glyph.c
+        )
+          break;
+        more.push(glyph);
+      }
+    const bound = letter || more.map((glyph) => glyph.c).join(""),
+      // A space the text has and the page has not, before punctuation.
+      tight =
+        !bound &&
+        /^\s/.test(leading.slice(right.digits.length).join("")) &&
+        next &&
+        /^[^\p{L}\p{N}]$/u.test(next.c) &&
+        next.bbox[0] - end < next.size * 0.15
+          ? leading.slice(right.digits.length).join("").match(/^\s+/)[0].length
+          : 0;
+    const kept = leading.slice(right.digits.length + bound.length + tight).join(""),
+      restFrom = lead + right.digits.length + bound.length + tight,
       // The word gap after a bound letter, when the text lost it ("πis").
       gap =
         letter && after && /^\S/.test(kept) && /\p{L}/u.test(after.c) && after.bbox[0] - next.bbox[2] > next.size * 0.15
@@ -733,19 +859,19 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
     const fraction = over.digits + "/" + under.digits,
       frac = "\\frac{" + over.digits + "}{" + under.digits + "}",
       latex = power
-        ? power.latex + frac + "}"
+        ? power.latex + frac + runLatex(more) + "}"
         : frac + (letter && /[A-Za-z]/.test(letter) && !italicGlyph(next) ? "\\mathrm{" + letter + "}" : letter),
       head = power ? power.start : Array.from(prefix).length,
-      tail = Array.from(prefix + fraction + letter).length,
+      tail = Array.from(prefix + fraction + bound).length,
       // Where the right block's remaining text, and its formulas, move to.
-      shift = Array.from(prefix + fraction + letter + gap).length - restFrom,
+      shift = Array.from(prefix + fraction + bound + gap).length - restFrom,
       area = union([bar.box, ...over.glyphs.map((glyph) => glyph.bbox), ...under.glyphs.map((glyph) => glyph.bbox),
-        ...(letter ? [next.bbox] : []), ...(power ? [power.box] : [])]);
+        ...(letter ? [next.bbox] : []), ...(power ? [power.box] : []), ...more.map((glyph) => glyph.bbox)]);
     const formulas = [];
     let carried = null;
-    for (const span of part.formulas.get(left.block) ?? []) {
+    for (const span of leftSpans) {
       if (span.end <= cut) formulas.push(span);
-      else if (!power && span.start < cut && span.end === trailing.length && span.latex.endsWith(left.digits) && left === over)
+      else if (!power && span.start < cut && span.end === trailing.length && span.latex.endsWith(left.digits) && overLeft && !lone)
         carried = span;
     }
     const own = { seqno: bar.seqno, role: "rule", box: bar.box };
@@ -769,15 +895,23 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
             source_paths: [own],
           },
     );
-    for (const span of part.formulas.get(right.block) ?? [])
+    for (const span of rightSpans)
       if (span.start >= restFrom) formulas.push({ ...span, start: span.start + shift, end: span.end + shift });
-    text.set(left.block, prefix + fraction + letter + rest);
+    text.set(left.block, prefix + fraction + bound + rest);
     part.formulas.set(left.block, formulas.sort((a, b) => a.start - b.start));
-    left.block.lines = [...left.block.lines, ...right.block.lines];
-    left.block.box = union([left.block.box, right.block.box, bar.box]);
-    blocks.splice(blocks.indexOf(right.block), 1);
-    text.delete(right.block);
-    part.formulas.delete(right.block);
+    const at = left.block.lines.indexOf(left.id) + 1;
+    left.block.lines =
+      split < 0
+        ? [...left.block.lines, ...(lone ? lone.lines : []), ...right.block.lines]
+        : [...left.block.lines.slice(0, at), ...lone.lines, ...left.block.lines.slice(at)];
+    left.block.box = union([left.block.box, right.block.box, bar.box, ...(lone ? [lone.box] : [])]);
+    const removed = [...(split < 0 ? [[part, right.block]] : []), ...(lone ? [[over.part, lone]] : [])];
+    for (const [owner, block] of removed) {
+      const list = owner.blocks.get(page);
+      list.splice(list.indexOf(block), 1);
+      owner.text_overrides.delete(block);
+      owner.formulas.delete(block);
+    }
     excluded.add(bar.seqno);
     consumed.push(bar.seqno);
   }

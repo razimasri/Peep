@@ -395,9 +395,12 @@ export function scriptClusters(line) {
 // scripts have Unicode forms (scriptText) and a lone letter is a variable's
 // script (inline-math.js lineScripts), so only runs mixing letters with
 // digits or signs, or raised letters, are returned; raised letters must be
-// italic, so ordinals ("1st") stay text. glyphs are the line's raw glyphs;
-// first and last are ink glyph indices (base start, script end).
-const runLatex = (glyphs) =>
+// italic, so ordinals ("1st") stay text. A word is a base in two cases, and
+// then a lone raised letter is its script too: an upright function name
+// (cos^{n−1}x, sec^{n}x) and an italic symbol that starts with a capital
+// (the allele Hb^{A}). glyphs are the line's raw glyphs; first and last are
+// ink glyph indices (base start, script end).
+export const runLatex = (glyphs) =>
   glyphs
     .map((glyph) =>
       /[A-Za-z]/.test(glyph.c) && !/italic|oblique|slant/i.test(glyph.font ?? "")
@@ -409,8 +412,9 @@ const runLatex = (glyphs) =>
 export function scriptRuns(glyphs) {
   const ink = (glyphs ?? []).filter((glyph) => glyph.c.trim()),
     runs = [],
-    letter = (glyph) => /^\p{L}$/u.test(glyph?.c ?? "");
-  for (let index = 0; index + 2 < ink.length; index++) {
+    letter = (glyph) => /^\p{L}$/u.test(glyph?.c ?? ""),
+    italic = (glyph) => /italic|oblique|slant/i.test(glyph.font ?? "");
+  for (let index = 0; index + 1 < ink.length; index++) {
     const base = ink[index],
       size = base.size,
       first = ink[index + 1],
@@ -435,27 +439,36 @@ export function scriptRuns(glyphs) {
       value = script.map((glyph) => glyph.c).join(""),
       raisedRun = shift > 0;
     index = last - 1;
-    if (
-      script.length < 2 ||
-      !/^[\p{L}\d+\-–−]+$/u.test(value) ||
-      !/\p{L}/u.test(value) ||
-      (!raisedRun && !/[\d+\-–−]/.test(value)) ||
-      (raisedRun && script.some((glyph) => /[A-Za-z]/.test(glyph.c) && !/italic|oblique|slant/i.test(glyph.font ?? "")))
-    )
-      continue;
-    // The base: a number, or a letter that is not the end of a word.
-    let from = at;
+    // The base: a number, a letter that is not the end of a word, or a word.
+    let from = at,
+      name = null;
     const touching = (a, b) =>
       b.bbox[0] - a.bbox[2] < size * 0.15 && Math.abs(a.origin[1] - b.origin[1]) < size * 0.05 && a.size >= size * 0.85;
     if (/^\d$/.test(base.c))
       while (from > 0 && /^[\d.]$/.test(ink[from - 1].c) && touching(ink[from - 1], ink[from])) from--;
-    else if (!letter(base) || (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], base))) continue;
+    else if (!letter(base)) continue;
+    else if (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], base)) {
+      while (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], ink[from])) from--;
+      const word = ink.slice(from, at + 1),
+        text = word.map((glyph) => glyph.c).join("");
+      if (word.every((glyph) => !italic(glyph)) && mathFunctions.includes(text)) name = functionLatex(text).trimEnd();
+      else if (!(raisedRun && word.every(italic) && /^\p{Lu}/u.test(text))) continue;
+      else name = runLatex(word);
+    }
+    if (
+      (script.length < 2 && !(name && letter(script[0]))) ||
+      !/^[\p{L}\d+\-–−]+$/u.test(value) ||
+      !/\p{L}/u.test(value) ||
+      (!raisedRun && !/[\d+\-–−]/.test(value)) ||
+      (raisedRun && script.some((glyph) => /[A-Za-z]/.test(glyph.c) && !italic(glyph)))
+    )
+      continue;
     const head = ink.slice(from, at + 1);
     if (head[0].c === ".") continue;
     runs.push({
       first: from,
       last,
-      latex: greekLatex(runLatex(head) + (raisedRun ? "^{" : "_{") + runLatex(script) + "}"),
+      latex: greekLatex((name ?? runLatex(head)) + (raisedRun ? "^{" : "_{") + runLatex(script) + "}"),
       box: union([...head, ...script].map((glyph) => glyph.bbox)),
       font_family: base.font,
       font_size: size,
@@ -467,7 +480,9 @@ export function scriptRuns(glyphs) {
 // Script runs in written text blocks, after inline notation. A run replaces
 // the formulas inside it (4^{n} of 4^{n+2}) and gives way to one that covers
 // or crosses it. Characters are matched to glyphs as inline notation does,
-// ignoring spacing and scripts already written in Unicode.
+// ignoring spacing and scripts already written in Unicode. Labels a figure
+// owns are read too (a fraction bar's group claims S_{2n} over S_{2n+1}): a
+// run stays inside its block, so no label leaves its figure.
 const plainScript = (char) => {
   if (/[–−]/.test(char)) return "-";
   const index = Math.max(superscripts.indexOf(char), subscripts.indexOf(char));
@@ -477,7 +492,7 @@ export function writtenScriptRuns(page, raw, parts) {
   for (const part of parts)
     for (const block of part.blocks.get(page) ?? []) {
       const value = part.text_overrides.get(block);
-      if (block.kind !== "text" || block.owner || !value) continue;
+      if (block.kind !== "text" || !value) continue;
       const source = [],
         found = [];
       for (const id of block.lines) {

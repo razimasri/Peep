@@ -282,8 +282,17 @@ export const components = Object.freeze({
   // N_p/N_s). A reaction and its ΔH read as prose with formula spans, or
   // naming a value by an upright letter (ΔH = W), are one statement. A lone
   // italic letter set as its own piece of a row is a variable (3 × 10⁵ $G$).
+  // written_notation 24 (written-math.js, scripts.js): a case-fraction
+  // numerator set as a line of its own, even in the part before, is the
+  // exponent of the letter that ends the line before the bar (y = 4e^{½t},
+  // x^{5/2}), and raised small glyphs after the denominator continue it; a
+  // case fraction hanging from the baseline after a letter is its subscript
+  // (t_{½}); a comma beside a bar no longer vetoes it. A script after an
+  // upright function name or an italic symbol starting with a capital takes
+  // the word as its base (\cos^{n-1}, \sec^{n}, the allele Hb^{A}). Script
+  // runs are read in labels a figure owns too (S_{2n} over S_{2n+1}).
   mcq_notation: { version: 30, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 23, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 24, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

@@ -3802,3 +3802,72 @@ Only explicit human review approves a snapshot.
   2), a reaction inside a sentence is not read (9701_s18_qp_42 Q2(f), PDF page
   5), and the catalase arrow is a long stroked shaft with its condition above
   (9700_s19_qp_22 Q6, PDF page 14).
+
+  inside a display are not read. Scripts in fraction parts and displays
+  (written-display.js reads `scriptText`, which still gives "3²x") are not
+  covered. Bold vectors and column vectors are not addressed. Split
+  numerators, subscript fractions, function powers and allele scripts: see
+  the next entry.
+
+### Case fractions set as exponents or subscripts; scripts after a word
+
+- **Status:** fixed, awaiting review (branch `night-writtenmath2`)
+- **Category and first failing stage:** written notation (written-math.js
+  `caseFractions`, scripts.js `scriptRuns`, `writtenScriptRuns`)
+- **Source:** Cambridge 9231 s18 Paper 12 Q1, PDF page 2 (y = 4e^{½t});
+  9709 w22 Paper 12 Q8 and Q11, PDF pages 12, 18 and 19 (x^{½}, x^{5/2});
+  9701 w24 Paper 42 Q1, PDF page 2 (t½); 9231 s16 Paper 11 Q5, PDF page 2
+  and 9231 s18 Paper 12 Q9, PDF page 16 (cosⁿx, cosⁿ⁻¹x, secⁿx); 9700 s19 Paper
+  22 Q3(d), PDF page 8 (the alleles Hb^A, Hb^S); 9231 s18 Paper 12 Q5(ii),
+  PDF page 9 and 9709 s17 Paper 31 Q3(i), PDF page 4 (S_{2n}, e^{−x} once
+  the fraction bar's group owns them, branch `night-ownership`).
+- **Symptoms and causes:**
+  - A small exponent fraction whose numerator MuPDF sets as a line of its own
+    lost the numerator: it was a full-size line by its own measure, so the
+    bar was refused. The numerator became a stray "1" at the top of the
+    question (or in the question before) and the denominator a square:
+    "y = 4e²t", "y = 18 − ⅜x" / "² in such a way", "= 3x" / "² − 3x^{−½}";
+    silent wrong values.
+  - t½ in prose: the comma set against the denominator fell within the bar's
+    tolerance and refused it ("t1" / "₂ ,").
+  - A script after the last letter of a word was refused, so the raised
+    letter joined the word: "cosnx", "cosn⁻¹x", "secnx", "HbA", "HbS".
+  - `writtenScriptRuns` skipped blocks a figure owns. Once the fraction
+    bar's inline-artwork group claims its numerator and denominator as
+    labels, they fell back to Unicode ("S₂n", "e⁻x").
+- **Rules:**
+  - Digits are small against the row's size (the largest line crossing the
+    bar's height within two em of it), so a numerator alone on its line is
+    found. Such a numerator joins the line that ends in a full-size letter
+    just before the bar, 0.4–1 em below it. The denominator must start the
+    next block or the next line of that line's block. The fraction is then
+    the letter's exponent, and raised small glyphs set against the
+    denominator continue it (`\mathrm{e}^{\frac{1}{2}t}`). The numerator may
+    sit in the part before. Without such a line it is left as before.
+  - A case fraction whose bar is not above the row's baseline (more than 0.1
+    em), set against a letter that starts a word, is that letter's subscript
+    (`t_{\frac{1}{2}}`, italic).
+  - Ink beside the bar's span (a comma) no longer refuses it; only non-digit
+    or full-size ink centred over the bar does.
+  - A script after a word takes the whole word as its base when the word is
+    an upright function name (`\cos^{n-1}`, `\sec^{n}`; scripts.js
+    `mathFunctions`) or an italic symbol starting with a capital (`Hb^{A}`).
+    A single raised italic letter counts as a script there. Digit-only scripts
+    keep their Unicode form (sin²x).
+  - Script runs are read in owned label blocks too: a run stays inside its
+    block, so no label leaves its figure. The block-joining passes (case
+    fractions, inline notation) still skip owned blocks.
+- **Checked:** full-corpus CLI extraction (77 papers) on branch
+  `night-ownership` (90e903b, on main 753bf65) against its own output: 8
+  papers changed (9231 s16, s18; 9700 s19; 9701 w24; 9709 s14, s17, w11,
+  w22), every change compared with a cropped render; golden lines kept as on
+  the base (622 of 627; the five lost MCQ equations of 0625 w23 and 9701 s22
+  are lost on main too). Also gained: 9709 s14 Paper 11 Q12, PDF page 4
+  (x² → x^{½}) and a space dropped before ")" (9709 w11 Paper 32, ln(25/2)).
+  Counterexamples unchanged: integral limits ∫₀^{½π} (a lone numerator with
+  no letter before the bar), sin²x, tan⁻¹x, ordinals.
+- **Remaining:** a numerator with a sign set alone (x^{−½} in 9709 s14 Paper
+  11 Q12, PDF page 4) and a denominator set alone (the point (4, ⅔) there)
+  are not read. Integral limits stay in pieces. Allele symbols with a
+  one-letter base (I^A, X^h) are inline notation's (`lineScripts`); none was
+  found in the corpus.
