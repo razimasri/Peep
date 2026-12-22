@@ -1,5 +1,6 @@
 // Based on canonical unicode_map.py at 1ba451e, plus reviewed font encodings.
 import { symbolLatin, symbolPrivate } from "./glyph-names.js";
+const mtExtra = { "\uf083": "\u21cc", "\uf06f": "\u00b0", "\uf065": "\u2299" };
 export default {
   // Word maps SymbolMT glyphs to their Symbol codes: "q" prints θ, "W" Ω.
   "SymbolMT": { ...symbolLatin, ...symbolPrivate },
@@ -34,66 +35,13 @@ export default {
     "": "✓",
     "": "✗"
   },
-  "Symbol": {
-    "": "%",
-    "": "(",
-    "": ")",
-    "": "+",
-    "": ",",
-    "": "−",
-    "": "0",
-    "": "1",
-    "": "2",
-    "": "3",
-    "": "5",
-    "": "6",
-    "": "7",
-    "": ";",
-    "": "<",
-    "": "=",
-    "": ">",
-    "": "Δ",
-    "": "Γ",
-    "": "Θ",
-    "": "Σ",
-    "": "Ω",
-    "": "[",
-    "": "∴",
-    "": "]",
-    "": "α",
-    "": "β",
-    "": "γ",
-    "": "λ",
-    "": "µ",
-    "": "π",
-    "": "θ",
-    "": "τ",
-    "": "{",
-    "": "|",
-    "": "}",
-    "": "′",
-    "": "≤",
-    "": "←",
-    "": "↑",
-    "": "→",
-    "": "↓",
-    "": "°",
-    "": "±",
-    "": "≥",
-    "": "×",
-    "": "∝",
-    "": "•",
-    "": "÷",
-    "": "≠",
-    "": "≡",
-    "": "…",
-    "": "∅",
-    "": "∩",
-    "": "∪",
-    "": "⊂",
-    "": "∉",
-    "": "∠",
-    "": "√",
-    "": "∑"
-  }
+  // A font named Symbol whose ToUnicode gives private-use Symbol codes
+  // (U+F072 prints ρ, U+F0E6 the bracket piece ⎛): only private-use codes are
+  // mapped, which are never text (Cambridge 9702 s25 Paper 12 Q4 and Q14).
+  "Symbol": symbolPrivate,
+  // MathType's MT Extra prints these private-use codes: ⇌ in equilibria, a
+  // raised degree ring and the Sun's ⊙ (rendered in IB Chemistry and Physics
+  // papers, 2012-2025; glyph-outlines.js lists the shapes and where).
+  "MT-Extra": mtExtra,
+  "MTExtraTiger": mtExtra,
 };

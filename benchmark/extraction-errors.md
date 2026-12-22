@@ -322,6 +322,56 @@ reported error.
   `mcq-math.js` still uses fixed bands. Grouping is shown by the reader; step and
   answer-row groups are not stored as records.
 
+### Raised pieces and tall first rows filed under the previous part
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** part ownership; written layout
+- **Source:** Cambridge 9709 s21 Paper 31 Q2–Q4, PDF pages 3–5; 9231 s20 Paper 13
+  Q1(a)–(c), PDF page 2; 9231 w13 Paper 12 Q5, PDF page 2; 9702 s25 Paper 22 Q4(c),
+  PDF page 11; 0580 s25 Paper 22 Q19, PDF page 15; night-run findings of
+  2026-12-23 (Cambridge maths class 3, physics class 2)
+- **Symptom:** a numerator, exponent, over-arrow, matrix top row, integral limit or
+  big bracket on a question's or part's first row was stored in the previous part.
+  When a tall glyph stretched the row's line boxes, the whole first row went there
+  ("Find the real root of the equation (2eˣ + e⁻ˣ)/(2 + eˣ) = 3" under Q1; "It is
+  given that y = (1 + x)² ln(1 + x). Find d³y/dx³. [3]" under Q4, mark included).
+  Before question 1, such pieces were dropped (9231 s16 Paper 11 Q1, s24 Paper 23 Q1,
+  9709 s09 Paper 1 Q1).
+- **Cause:** lines are ordered by their box top, and `markersFirst` moved a marker
+  only past lines on its own baseline that directly preceded it. The first raised
+  piece stopped it.
+- **General rule:** a line to the right of a marker that sorts before it belongs to
+  the marker's row when its baseline is on or below the marker's (down to 1 em), or
+  less than 0.9 em above it and nearer the marker's baseline than the nearest
+  full-size row above. Prose leading is at least 1.08 em in the corpus, so the last
+  line of the previous part is never within 0.9 em. A smaller piece (limits, case
+  fractions, an exponent on a numerator) may stand up to 2 em above when its box
+  touches a piece of the row and it passes the same test. The pieces follow the
+  row's last marker ("3 (a)" set as two lines). Right-to-left pages are unchanged.
+- **Must not change:** the previous part's last line, its subscripts (nearer their
+  own row) and a matrix's lower rows above the next label (9231 s24 Paper 23 Q8(b)
+  to (c)); stems at the part label's indent; figure labels above a row unless they
+  touch it.
+- **Scope checked:** `several syllabuses`, MuPDF CLI on the 77-paper night corpus
+  (Cambridge 9231, 9709, 9702, 9701, 9700, 0580, 0606, 0607, 0625, 0653, 0654,
+  8780, 8680, and IB Physics, Chemistry and Biology). 30 papers changed and about 285
+  blocks moved. Every move was compared with the rendered page and went to the
+  correct part. IB: one move (Physics May 2025 HL Paper 2 TZ1 Q2(a), a word fraction's
+  numerator). Golden lines unchanged.
+- **Change:** `hangingPieces` in `written-layout.js`, called from `markersFirst`;
+  written_layout 40 → 41.
+- **Dependent stages:** pieces that now share a part reach `written-math.js`
+  `stackedNumericFractions`. Without its letters veto, fractions with letters lose
+  them (0580 s25 Paper 22 Q19(a) gives \frac{5}{6}). With the veto, two cases remain
+  wrong: 9709 s21 Paper 31 Q3(a), PDF page 4, where a √3 vinculum is taken as the bar
+  (\frac{3}{3}), and 0606 s18 Paper 11 Q10(a), PDF page 13, where a drawn radical is
+  lost (\frac{5+65}{6+5}). An unassembled fraction's bar that now shares a part with
+  its row is kept as inline artwork, as elsewhere (E5 step 3).
+- **Remaining:** NewMathExtn radicals and brackets whose origin is at the glyph top
+  (the √ of 9709 s21 Paper 31 Q3(a) stays in Q2); full-size matrix and column-vector
+  rows more than 0.9 em up (9709 s21 Paper 31 Q8, PDF page 12); and a small limit
+  nearer an answer line than its row (the "1" of ½a√2 in 9231 s20 Paper 13 Q5(d)).
+
 ### Wrapped paragraphs stored one block per printed line
 
 - **Status:** fixed, awaiting review
@@ -3673,3 +3723,1174 @@ Only explicit human review approves a snapshot.
 - **Not verified:** the PDF.js adapter, the browser view, publication into a library.
 - **Open:** the diagnostic "part marks differ from cover total" adds only the lowest parts,
   so it still reports 16 of 26 here although the questions' marks add up to 26.
+
+### Compound, signed and Ohm-sign units; orbitals and species read as quantities
+
+- **Status:** fixed, awaiting review (branch `night-physics`)
+- **Category and first failing stage:** notation; quantities (`quantities.js`,
+  both routes; `mcq-math.js` for the MCQ checks)
+- **Source:** night run 2026-12-23 findings (Cambridge physics and chemistry,
+  IB). Cambridge 9702 s25 Paper 12 Q15 A–D, PDF page 7; 9702 w21 Paper 22
+  Q1(c), PDF page 5; 9702 s19 Paper 42 Q5(b)(i), PDF page 14, and Q11(b)(ii),
+  PDF page 25; 9702 s15 Paper 12 Q2, Q5 and Q36, PDF pages 4, 6, 19; 9702 s25
+  Paper 22 Q4(b)(i); 9702 w24 Paper 42 Q8(b), PDF page 18; 0625 s25 Paper 42
+  Q3(c), PDF page 7; 0625 s19 Paper 42 Q5(b)(i), PDF page 7; 8780 w12 Paper 1
+  Q9, PDF page 5; 8780 w17 Paper 3 Q10(b)(i), PDF page 15; 9701 s22 Paper 12 Q13 and
+  Q16, PDF pages 5–6; 9701 w20 Paper 22 Q1(b), PDF page 3; IB Chemistry May
+  2025 HL Paper 1A TZ1 Q4 and Q7, PDF pages 4–5; IB Physics Nov 2024 HL
+  Paper 1 Q16, PDF page 10; IB Chemistry HL Paper 1 TZ1 Nov 2023 Q24, PDF
+  page 12; IB Physics HL Paper 1 Nov 2012 Q19 D, PDF page 10.
+- **Symptoms and causes:**
+  - Compounds stopped at a bare one-letter factor: `\pu{2.6 N} m`,
+    `\pu{4.1E-7 Ω} m`, `\pu{6.3E-22 N} s`, `kg \pu{m s-1}`,
+    `\pu{kg-1 m-1 s2} K`, `\pu{0.26 kg} m / s`, `\pu{900 J} / (kg °C)`,
+    `dB \pu{km-1}`. Later tokens had to carry a power or be words.
+  - The ohm sign U+2126 (SymbolMT ToUnicode in 2011–15 papers, Arial in IB
+    2024) was not a unit: "100 Ω", "680 Ω", "0.34 Ω" stayed text.
+  - "ΔH = – 49 kJ mol⁻¹" (a hair space after the sign) left the sign outside.
+  - Orbitals as seconds (`\pu{4 s}`, `[Ar] \pu{4 s2}`, `Cu = \pu{1 s2}`), a
+    species as amperes (`\pu{2 A}(g)`), a fraction's numerator beside a
+    variable as kilotesla (`\pu{3 kT}` for (3/2)kT, numerator 7 pt beside an
+    11 pt kT) and GeV as germanium and vanadium (`3.0 \ce{GeV}`).
+- **Rules:**
+  - A bare one-letter unit after a space is a factor of the compound when
+    another unit follows it, or (m, s and K only) when the text or clause
+    ends after it. "3 m A …" and "2.6 N m about" stay as before.
+  - A bracketed unit group after a slash joins: `\pu{900 J/(kg °C)}`.
+  - U+2126 is Ω (the text keeps the printed character); dB is a unit.
+  - A sign set apart from its number directly after a relation (=, ≈, <, >,
+    ≤, ≥) is the number's sign: a binary minus needs a left operand.
+  - One digit (1–7) printed tight against s, with an optional electron count,
+    is an orbital; a unit directly followed by "(" is not a unit.
+  - MCQ (`mcq-math.js` `uprightQuantities`, `unitFormulas`): a number set
+    smaller than the first letter after it is not that unit's value; a
+    formula lying inside a numbered quantity's unit is the unit.
+- **Checked:** full corpus (77 papers) before and after, every changed line
+  classified against the page (night report `physics.md`). Unchanged
+  elsewhere, including all maths papers and the golden lines.
+- **Remaining:** double spaces that page text emits for one printed gap
+  (overlapping space glyphs: "2.5  A", 0625 s19 Paper 42 Q3(c); "30  000 kg",
+  0625 s14 Paper 31 Q3(a); two half-size spaces: 8780 w12 Paper 1 Q5 B–D)
+  and the hair space after a word ("is + 33.2 kJ mol⁻¹", 9701 s22 Paper 12
+  Q9) need page text to measure the gap; a tight "3C" without italic evidence
+  (9702 w24 Paper 42 Q7(c), merged AllAndNone font) needs glyph italics;
+  atomic-number prescripts read as quantities (`\pu{9 F}` for ₉F, 9701 w20
+  Paper 22 Q1(b)(iii)) and the written route's "1.105 GeV" (plain text, IB
+  Physics Nov 2024 HL Paper 2 Q6) are in `inline-math.js`.
+- **Change:** `quantities.js`, `mcq-math.js`; mcq_notation 26,
+  written_notation 20, with written_layout, written_artwork, mcq_artwork,
+  mcq_chart and written_chart for the units they read.
+
+### Particle nuclides, signed scripts and nuclear-equation choices
+
+- **Status:** fixed, awaiting review (branch `night-physics`)
+- **Category and first failing stage:** notation; nuclides (`nuclides.js`,
+  both routes; MCQ choice rows in `mcq-math.js`)
+- **Source:** night run 2026-12-23 findings. Cambridge 0654 s25 Paper 22 Q39,
+  PDF page 13; 9702 s23 Paper 12 Q39, PDF page 18; 9702 s19 Paper 42 Q12(b),
+  PDF page 26; 9702 w11 Paper 21 Q7(b)(ii), PDF page 15; 8780 w12 Paper 1
+  Q25, PDF page 12; 9701 s13 Paper 11 Q5 C, PDF page 3; 9709 s09 Paper 1
+  Q6, PDF page 3; IB Chemistry May 2025 HL Paper 1A TZ1 Q2, PDF page 3; IB
+  Physics Nov 2024 HL Paper 2 Q6, PDF pages 15–17; IB Physics May 2025 HL
+  Paper 2 TZ1 Q8(d), PDF page 19; IB Physics HL Paper 1 Nov 2012 Q25, PDF
+  page 13.
+- **Symptoms and causes:**
+  - The base had to be a capital or α, so ¹₁p, ¹₀n, ⁰₋₁e and ᵃ_b n fell apart
+    ("A neutron n" | "1" | "0 is fired …"); atomic numbers were digits only.
+  - A script's sign was a separate glyph never attached: 0654 s25 Q39 A
+    ⁰₋₁α and B ⁻¹₀α stored as ⁰₁α and ¹₀α, changing printed distractors;
+    ᴬ⁺¹_{Z−1}X (8780 w12 Q25) became "A + ¹₁X".
+  - A staggered mass number (²⁴₁₂W: "24" ends where "12" begins) and a
+    charge with a magnitude (W²⁺) were refused; a kerned second letter (the
+    "e" of Xe overlapping X by 0.4 pt) was cut off: `\ce{^{131}_{54}X}e`.
+  - Stacked ½ before an italic T, and ⅖ before an italic A, were nuclides.
+  - MCQ nuclear-equation choices were five or six blocks out of order.
+- **Rules:**
+  - The base is a capital, α, or an upright particle letter (p, n, e, β, γ).
+  - A script runs left through touching glyphs of its size and baseline:
+    digits, letters and signs. The mass number may end at the atomic
+    number's left edge instead of the base's.
+  - A charge after the symbol is raised digits ending in a sign.
+  - A second letter may overlap the capital by up to 0.15 em.
+  - A smaller number over a larger one before an italic letter is that
+    variable's fraction coefficient, `\frac{1}{2}T`. Swapped upright
+    distractors (²₄α, 0654 s25 Q39 C) stay nuclides.
+  - MCQ: a choice whose glyphs are only nuclides, "+" and one "→",
+    alternating in printed order, is one `\ce` equation.
+- **Checked:** full corpus before and after; 0654 s25 Q39, 8780 w12 Q25 and
+  9701 s13 Q5 compared with rendered crops. Unchanged elsewhere.
+- **Remaining:** IB Physics May 2025 HL Paper 2 TZ1 Q8(d) is in printed order
+  with p and e nuclides, but the neutrino (italic "v" for ν, glyph identity)
+  and coefficients keep the row from being one equation, and its written
+  rows are not joined (`inline-math.js` `joinNuclideEquations` takes only
+  nuclides and operators). A species already typeset before the MCQ nuclide
+  pass keeps its prescripts apart (9701 s13 Paper 11 Q5 A and D). The space
+  before a joined nuclide is lost ("nuclide$\ce{^{131}_{54}Xe}$", IB Physics
+  Nov 2024 HL Paper 2 Q6; `inline-math.js` `joinNuclides`).
+- **Change:** `nuclides.js`, `mcq-math.js` `nuclideEquation`; mcq_notation
+  26, written_notation 20.
+
+### Symbol, MathType and in-house maths glyphs left as private-use or "�"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs`, glyphs 15 → 16);
+  new outline and drawn-shape readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** IB Chemistry HL Paper 1A TZ1 May 2025, Paper 2 TZ1 May 2025,
+  HL Papers 1 and 2 Nov 2024, HL Paper 1 May 2024, HL Paper 1 TZ1 Nov 2023;
+  IB Physics HL Paper 1 TZ2 May 2012, HL Paper 1 Nov 2012, HL Paper 2 TZ1
+  May 2025, SL Paper 1A May 2025; Cambridge 9231 (s16, s18, s19, w13), 9709
+  (s09, s14, s17, s21, s23, w11, w19, w22), 9702 s25 Paper 12, 9701 s22
+  Paper 12, 9701 w24 Paper 42, 9702 s25 Paper 22, 0654 w24 Paper 42, 0625 s25
+  Paper 42. Night diagnoses `ib.md` classes 1, 6, 9; `cammaths.md` class 2;
+  `camphys.md` classes 3 and 11.
+- **Symptoms and causes:**
+  - Private-use codes in text: SymbolEP "+" (U+F02B) in "Br⁺" and Born–Haber
+    labels, because `symbolPrivate` held only codes whose Symbol character
+    differs from ASCII; ρ, ε, σ and big-bracket pieces of a font named plain
+    "Symbol" (9702 s25 Paper 12 Q4, Q14), which had only a partial table; the
+    Adobe corporate-use bracket pieces (U+F8EB parenlefttp …) of the 2012
+    Symbol font; MathType's MT Extra ⇌ (U+F083) in every equilibrium of the
+    2023–2025 IB Chemistry papers, its raised degree ring (U+F06F) and ⊙
+    (U+F065); MathC → and spin half-arrows.
+  - "�" for Cambridge's in-house maths fonts (NewMathSymb/NewMathExtn, older
+    MathSymb/MathExtn): their programs name every glyph (thetaslant, pislant,
+    lparB, vert, surd, degrees, equivalent …) but only five names were known;
+    9231 w13 fonts carry two subset prefixes ("CMOLCA+LVOAAA+NewMathSymb"),
+    so even those five missed; SymbolMT "c112"/"c113" names (9709 s09) carry
+    the Symbol code in decimal.
+  - "���" labels in IB structural formulae (Nov 2024 Paper 1 Q12, Q32, Q36;
+    Nov 2023): Word embeds a second, renumbered ArialMT subset without
+    ToUnicode beside the one with it.
+  - Operators of IB Chemistry 2024–2025 Word equations (×, −) and reaction or
+    decay arrows of Cambridge 2024–2025 written papers are filled outlines
+    with no reviewed fingerprint; filled shapes wider than 1.5 em were never
+    looked up, and a drawn + − × was set as a script (it is under 0.55 em).
+- **Rules:**
+  - A Symbol face's private-use text reads through the Adobe Symbol encoding
+    for every code (ASCII-valued ones included), in fonts named SymbolMT,
+    SymbolEP or plain Symbol; the corporate-use bracket pieces read as ⎛⎜⎝⎞⎟⎠.
+  - MT Extra (MT-Extra, MTExtraTiger) maps U+F083 ⇌, U+F06F °, U+F065 ⊙ by
+    name; outline entries carry the same readings and MathC's →, ↿, ⇂.
+  - In (New)MathSymb/(New)MathExtn the glyph name decides: `<greek>slant` is
+    the Greek letter (capitalised name → capital), bracket names with a size
+    suffix are the bracket, fixed names for ∑ ° ≡ ∫ ℝ √ • z. `mapsto` (a
+    zero-width bar before a separate →) and `vecarrow` stay unread.
+  - Every leading `XXXXXX+` subset prefix is removed from a font name.
+  - A glyph whose own text is unreadable reads as the drawn glyph of a
+    same-named font on the page whose outline is identical, taking that
+    glyph's identified or normalised reading (a SymbolMT sibling's "q" is θ);
+    an outline that reads two ways is left alone.
+  - Drawn shapes up to 3 em wide are looked up against reviewed `path:`
+    entries; a drawn + − × centred on the line's maths axis (0.25 em above
+    the baseline, ±0.15 em; 0.21–0.26 em measured) sits on the line, one
+    raised to 0.6 em (the minus of "10⁻³") is a script.
+- **Change:** `glyph-names.js` (`symbolPrivate`, `symbolMtGlyphText`),
+  `unicode-defaults.js` (Symbol, MT-Extra, MTExtraTiger), `unicode.js` and
+  `mupdf-evidence.js` (subset prefixes; `identifyGlyphs` sibling outlines),
+  `glyph-identity.js` (`mathName`, `readDrawnGlyphs`), `glyph-outlines.js`
+  (7 font outlines, 6 drawn shapes).
+- **Checked:** the 77-paper night corpus before/after (main 0515ae4 vs the
+  branch); every changed line classified against renders, none worse. 9231
+  and 9709: about 200 "�" lines now read (θ π α β γ λ μ σ Π ° ≡ ∫ ℝ √ | ( ) [
+  ] { }), ∑ rows of 9231 w13 assembled, its "[n]" marks read (mark total
+  85 → 114, EITHER/OR included); IB Chemistry equilibria read ⇌ and several
+  become one `\ce{… <=> …}`; 9702 s25 Paper 12 `T = 2\pi \left(\frac{L}{g}\right)^{n}`
+  and ρgV; IB Physics HL Paper 1 TZ2 May 2012 Q39 B and D `\left(\frac{…}{…}\right)^{2}`; spin
+  arrows in IB Chemistry May 2024 Q9; structural labels "(1)", "OH", "CH₃",
+  "Br", "NaOH" in Nov 2024 Paper 1 and Nov 2023; arrows in 0654 w24 Paper 42
+  (`\ce{CaCO3 + 2HCl -> CaCl2 + H2O + CO2}`), 9701 w24 Paper 42, 9702 s25
+  Paper 22, 0625 s25 Paper 42. Figures that drew a now-read glyph no longer
+  duplicate it.
+- **Remaining:** the drawn "=" and "+" of IB Chemistry ("ln k = −Eₐ/RT + ln A",
+  "% atom economy = …") are identified (fingerprints c44f4004…, 4b68b44a…)
+  but not shipped: read into the row, the MCQ reader loses the fraction in
+  Nov 2024 Paper 1 Q20. Some structural-formula glyphs have no drawn sibling
+  on their page and stay "�" ("NaOH(a�)"). A degree ring read in an MCQ
+  equation becomes `60^{°}` (should be `^{\circ}`). Greek inside a written
+  formula span stays raw (`$θ= 1$`, 9231 s16). Not verified: the PDF.js
+  provider; MathematicalPi, Helvetica-Fraction and CASymbol radical extenders.
+
+### MCQ stacked fractions with decimals, signs, words and scripts; standard form split after a superscript
+
+- **Status:** fixed, awaiting review (branch `night-mcq`)
+- **Category and first failing stage:** MCQ layout (inked extents, row joins,
+  script placement, label ownership); MCQ notation (`stackedFractions`,
+  `inlineFractions`, `fractionChoices`, `blockGlyphs`)
+- **Source:** night run diagnosis (findings camphys classes 2, 7, 8, 9):
+  Cambridge 0625 s25 Paper 22 Q7 and Q8, PDF page 4; 9702 s25 Paper 12 Q4 B
+  (PDF page 3), Q17 A (PDF page 8), Q20 (PDF page 9), Q24 (PDF page 11),
+  Q29 C (PDF page 13); 9702 s23 Paper 12 Q18 B and Q24 B/C; 0625 w23 Paper 12
+  Q33 D.
+- **Symptoms and causes:**
+  - Choices of 0625 s25 P22 Q8 (h = 9.8 / (2 × 5.0²) and three more) were 5–8
+    blocks each: the part test refused the decimal point, and the row join
+    glued a numerator ("5.0² ×") to "h =" on the bar's row because "h ="
+    ends in "=".
+  - 9702 s25 P12 Q4 B (−½) and Q17 A (½ × …): the numerator "1 " carries a
+    blank on the row baseline, so its span box reached below the bar and it
+    was no fraction part. In Q17 the raw glyphs of "1 " also listed the "×"
+    that opens the next line, so the × was emitted twice
+    (`× perpendicular … × …` and `\frac{1}{2} ×`).
+  - 9702 s25 P12 Q29 C (3.3 × 10⁻⁶ / G): "–" and "6" are lines of their own;
+    as small raised print they went to the stem, leaving the fraction refused.
+  - 9702 s25 P12 Q20 B: a wide bar with a narrower centred denominator was
+    refused; A, C, D lost the first word space (`\text{total}\text{energy}`).
+  - Stem standard form: "… is 3.0 × 10⁸" | "m s⁻¹." (9702 s25 P12 Q24) and
+    "… for 1.0 × 10⁻³" | "s." (0625 s25 P22 Q7): the unit piece sat within
+    32 pt of a figure and became its label before the superscript row join
+    was tried, then was detached out of order.
+  - Letters beside a fraction lost their scripts (`V1 =`, `= Np × Ns`,
+    `Mr =`): the row's sides were read as plain glyph text.
+  - "½ × force × extension" became one maths product (`force` in italic):
+    the old `fractionChoices` rule took any letters.
+  - "¼I₀" (a 7 pt fraction fused into the I₀ line) left I0 as text.
+- **Rules:**
+  - `mcq-layout.js`: a line's inked extent is the union of its inked glyphs
+    (raw glyphs past the line's right edge excluded), unless a filled shape
+    lies over the line (an operator drawn, not typed; IB Chemistry M25 1A TZ1
+    Q31 A), which keeps the span box. A fraction part and a line of another
+    row never join as row pieces. A smaller line starting within half its
+    height of a part's right edge (or of a script so placed), on the part's
+    row, takes the fraction's choice. A piece touching the end of a row piece
+    that ends in a superscript joins it before the figure-label test.
+  - `math-glyphs.js` `blockGlyphs`: a raw glyph starting at or past its line's
+    right edge and reaching beyond it is the next line's.
+  - `mcq-math.js` `stackedFractions`: a decimal point between digits is part
+    of a number; two numbers with only a space between them (other than digit
+    groups such as "10 044") refuse the fraction, so a drawn operator that
+    page text lacks never joins 6400 and 1000. Separate pieces of a part on one
+    baseline and size are words apart across a gap of 0.15 em or more and one
+    run (same font, size, flags) without it, so ⁻ and ⁶ read `^{-6}`. A wide
+    bar needs both parts centred and the wider one spanning 60 % of it. Sides
+    with scripts are read like parts (`V_{1} =`, `M_{\text{r}} =`,
+    `= N_{\text{p}} \times N_{\text{s}}`); the nearest left piece is taken,
+    and symbol pieces of their own ("g" | "=") join it while all are symbolic;
+    bracket pieces are passed over.
+  - `fractionChoices`: two adjacent letters not both italic are a word; the
+    choice is left to `stackedFractions`, which keeps the words as prose
+    around the fraction (`$\frac{1}{2}$ × force × extension`), as in 9702 s25
+    P12 Q17 A.
+  - `inlineFractions`: in a choice, a fused fraction with nothing before it
+    and only an italic (or symbol-font Greek) letter with smaller scripts
+    after it is one formula (`\frac{1}{4} I_{0}`).
+  - A raised degree in an MCQ formula is `^{\circ}` (`60^{\circ}`,
+    `T\ /^{\circ}\mathrm{C}`), not `^{°}`; seen once MT Extra ° decodes
+    (branch `night-glyphs`, IB Physics HL P1 TZ2 May 2012 Q20 and IB
+    Chemistry HL P1 May 2024).
+- **Checked:** whole night corpus (77 papers) before/after against main
+  0515ae4; 12 papers changed, every changed line compared with a render:
+  0625 s25 P22 Q7, Q8, Q29; 0625 w23 P12 Q27 A, Q33 D; 9701 s13 P11 Q10
+  (`M_{\text{r}} =`); 9701 s25 P12 Q11 C/D (`\frac{23.9(R-S)}{18(S-Q)}`);
+  9702 s23 P12 Q18 B, Q24 B/C; 9702 s25 P12 Q4 B, Q17 A, Q20, Q24, Q29 C;
+  IB Chemistry HL P1 Nov 2024 Q4 A (`\frac{2\times 8.31\times 25}{3.0}`);
+  IB Physics HL P1 TZ2 May 2012 Q14 (`\frac{1}{2} E`), Q39 C/D (word
+  ratios); IB Physics HL P1 Nov 2012 Q2 (g = 4π²l/t², the 4 was lost), Q9,
+  Q21 D; IB Chemistry HL P1 May 2024 Q22 (ln A − Eₐ/RT in order, no false
+  A·Eₐ/RT); IB Chemistry HL P1 TZ2 May 2011 Q40 (numerator no longer glued
+  before "Density (g cm⁻³) ="); IB Chemistry 1A TZ1 May 2025 Q31 ("1000" now
+  in D). All 628 vision-confirmed golden lines unchanged. Several boards
+  (Cambridge, IB), several syllabuses.
+- **Remaining:** two fractions on one row stay two formulas
+  (0625 w23 P12 Q33 B/C, `\frac{V_p}{V_s} =` | `\frac{N_p}{N_s}`); "3 × 10⁵ G"
+  choices stay text (9702 s25 P12 Q29 A/B); "g =" before a fraction followed
+  by prose stays plain text (IB Physics HL P1 Nov 2012 Q2); italic products
+  read upright inside parts (`\text{mpV}`, 9701 s13 P11 Q10; 9702 s15 P12
+  Q30) are not addressed; IGCSE choice-table headers "quantity over a rule
+  over unit" (0625 s25 P22 Q7, Q17) and the exponent of a bracketed fraction
+  without readable brackets (IB Physics May 2012 Q39 B/D) stay open; IB
+  Chemistry 1A TZ1 May 2025 Q31 A/D keep their pieces until drawn operators
+  are read (branch `night-glyphs`). Not verified: the PDF.js provider.
+
+### MCQ numbers set as two text objects, reactions with their ΔH, fractions on one row
+
+- **Status:** fixed, awaiting review (branch `night-mcq2`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** MCQ notation (`stackedFractions`
+  part reading, the reaction/ΔH combine, the row join of multi-line text
+  blocks)
+- **Source:** night run second wave: IB Chemistry HL P1 Nov 2024 Q4 B–D
+  (PDF page 4) and Q18 (PDF page 10); 9701 s25 Paper 12 Q4 (PDF page 3) and
+  Q13 (PDF page 6); 9701 s22 Paper 12 Q1, Q13, Q16 (PDF pages 2, 5, 6);
+  0625 w23 Paper 12 Q33 B/C (PDF page 14); 9702 s25 Paper 12 Q29 A/B (PDF
+  page 13).
+- **Symptoms and causes:**
+  - "2 × 8.31 × 298" over "3.0 × 10⁻³" came out as pieces ("8 31×", ".",
+    "×10 3⁻"): MathType sets "8.31" as "8 31" plus a "." printed into the
+    blank, so the part test saw two numbers; the raised " 3" after a drawn
+    "−" carried a glyph-less leading blank, so it sorted before the minus.
+  - "ΔH = −197 kJ mol⁻¹" beside its reaction stayed a separate block (often
+    printed before the equation): the combine took only one-formula equation
+    blocks, while the ΔH line is prose with formula spans, or "ΔH = W".
+  - "V_p/V_s =" and "N_p/N_s" stayed two formulas: each fraction took its own
+    row pieces and nothing joined two fractions.
+  - "3 × 10⁵ G": the italic G is a line of its own after the superscript;
+    the multi-line row join gave text without the variable.
+- **Rules (mcq-math.js):**
+  - In a fraction part a blank is dropped when a full-size "." (or "," "·")
+    of another line covers half of it on its baseline; a script-size span
+    opening with a glyph-less blank is placed by its first inked glyph;
+    adjacent scripts of one kind merge (`10^{-3}`). A stacked fraction is
+    refused while a glyph-sized filled shape (unread drawn operator) lies on
+    a part, so no fraction is formed without its operator.
+  - Non-symbolic prose beside a fraction keeps its scripts and gets its
+    quantities and formulas (`Density ($\pu{g cm-3}$) = $\frac{10.044}{3.70}$`,
+    `Δ [$\ce{N2O5}$]`, `$\pu{kJ mol-1}$` after a fraction). A Δ-prefixed
+    symbol or Greek beside a fraction is read with its scripts (`\Delta H =`).
+  - An equation ending in "=" and a whole-formula equation starting within
+    half a height after it on its row, same choice, are one formula.
+  - A `\ce` reaction and a ΔH line to its right on its row combine when the
+    ΔH line is formula spans joined by "=" (`\Delta H = \pu{-49 kJ mol-1}`,
+    `\Delta H^{\ominus} = \pu{84.3 kJ}`) or ends "= W" with an upright
+    capital (`\Delta H = \text{W}`).
+  - In a multi-line row, a piece that is one italic letter is a variable
+    formula (`3 × 10⁵ $G$`, `→ $n$`).
+- **Checked:** whole night corpus (77 papers) against main 9d6071d (`out/int-5`):
+  10 papers changed, each changed line compared with a render: IB Chemistry HL
+  P1 Nov 2024 Q4 B/C, Q18 A/C/D; 9701 s25 P12 Q4, Q13; 9701 s22 P12 Q1, Q13,
+  Q16; 0625 w23 P12 Q33 B/C; 9702 s25 P12 Q29 A/B; IB Chemistry HL P1 TZ2 May
+  2011 Q5 (second n of each transition is `$n$`), Q40 (density fraction);
+  IB Chemistry 1A TZ1 May 2025 Q26 ("× 100"), Q31 B–D (`$\pu{kJ mol-1}$`);
+  x-Chemistry paper 1 TZ1 HL Q20 (`[$\ce{N2O5}$]`), Q23 (reaction with
+  ΔH⦵). Neutral: IB Physics HL P1 TZ2 May 2012 Q25 B/D lose a wrong
+  `\frac{0}{2}` (printed ε₀ over √2; the radical is an unread fill) and
+  become pieces. Golden lines kept apart from five replaced by the merged,
+  verified lines (9701 s22 P12 Q1 four reactions; 0625 w23 P12 Q33 B).
+- **Remaining:** IB Chemistry HL P1 Nov 2024 Q4 D and Q18 B keep pieces until
+  their thin filled minus and combined −/× are read as glyphs; IB Chemistry 1A
+  TZ1 May 2025 Q31 C still reads `\frac{6400R}{1000}` for "−6400 × R" (combined
+  drawn path, already wrong on main). Italic products inside fraction parts in
+  fonts with no italic flag or angle (`\text{mpV}`, 9701 s13 P11 Q10;
+  `\text{mgd}`, 9702 s15 P12 Q30) need slant evidence from glyph outlines.
+  The drawn "=" and "+" of IB Chemistry HL P1 Nov 2024 Q20 are still unread.
+  Not verified: the PDF.js provider.
+
+### MCQ prose around a stacked fraction lost its variables; oxidation states read as variables
+
+- **Status:** fixed, awaiting review (branch `night-mcq3`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** MCQ notation (`stackedFractions`
+  sides, `variableMatches`)
+- **Source:** night run held-out validation of the first MCQ wave (42abf7d):
+  IB Physics SL Paper 1A TZ3 May 2025 Q1 (PDF page 3); IB Physics SL Paper 1
+  TZ1 May 2012 Q6 B/C (PDF page 6). chem2 note: 9701 s13 Paper 11 Q1 (PDF
+  page 2) "chlorate($I$)".
+- **Symptoms and causes:**
+  - "velocity v to a velocity v/2, it covers a distance d": joining the prose
+    around the fraction rebuilt it as plain text, so the italic v and d lost
+    the formula spans they had as separate lines.
+  - "mgh + ½mv²": "mgh" and "mv" are italic products, not single letters, so
+    the row was prose (`$mgh$`, `+ $\frac{1}{2}$ mv`) and the ² stayed loose.
+  - "chlorate(I)", "vanadium(V)": the bracketed numeral is set in a font
+    flagged italic, so it was read as a variable.
+- **Rules (mcq-math.js):**
+  - Beside a stacked fraction, a piece of italic letters (with digits and
+    operators) is symbolic like a single letter, so `mgh + \frac{1}{2} mv^{2}`
+    is one formula; a script-size piece raised against the end of the piece
+    after the fraction is its power.
+  - Prose either side keeps the variables and Greek of its lines
+    (`variableMatches`, `greekMatches` per line), except a letter set within
+    0.2 em of another line's letter on its baseline (the "l" of "l|n" in
+    ln A, set in another font).
+  - A lone I, V or X in brackets directly after a word is an oxidation state.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (`out/int-10`): 5 papers changed, all improvements (9701 s13 P11 Q1
+  chlorate(I); IB Physics HL P1 TZ2 May 2012 Q13 "5 $V$"; IB Physics HL P1
+  Nov 2024 Q27 "$\frac{1}{6}$ $b$"; x-ichem Q22 "ln $k$"; x-Physics paper 1 HL
+  Q2 "$g$ ="), golden 627/627. Held-out set (48 papers) against the same main
+  code: 4 papers changed, all improvements (the two validator cases; IB
+  Physics SL P1 Nov 2011 Q13 A/D `$t$`, Q27 `$P$`, `$2v$`, `$r$`; 0654 s21
+  P21 "vanadium(V) oxide").
+- **Remaining:** the serif upright I of iodine in "from Cl to I" (9701 s25
+  P12 Q33 B) is still `$I$`: the font is flagged italic and only the glyph
+  shape says otherwise. "l n A" beside Eₐ/RT (x-ichem Q22) stays plain, A
+  included, as on main.
+
+### Italic script l of Cl and Al broke written formulas
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** written notation (scripts, chemistry);
+  MCQ notation for the padding space
+- **Source:** Cambridge 9701 w20 Paper 22 Q2–Q4, PDF pages 5–10; 9701 s18
+  Paper 42 Q1, Q2, Q5, PDF pages 2–9; 9701 w24 Paper 42 Q2(b), Q6, PDF pages
+  4–13; 9701 s22 Paper 12 Q17, Q35; 9701 s25 Paper 12 Q34, Q35 (diagnosis
+  `diag-camchem`, 2026-12-22).
+- **Symptoms and causes:**
+  - Cambridge chemistry prints the l of Cl and Al as an italic script l
+    (BookmanOldStyle-Italic 2013–2025, TrebuchetMS in IB) followed by a space
+    glyph that is set small (half or 0.71 of the text) or that the next glyph
+    overlaps (0.55 of its width). In the written route `scriptText` dropped
+    that space before a script, the line's length changed, and
+    `applyWrittenScripts` then abandoned every script on the line: "PCl 5,
+    PCl 3 and NCl 3", "800 cm3", "J K–1 mol–1", "ΔHlatt MgCl 2(s)" (the w24
+    merged AllAndNone font, where the l is not italic by name).
+  - `inline-math.js` rejected any formula with an italic glyph, so Al₂O₃, HCl,
+    HOCl, ICl and SiCl₄ were never `\ce` in written papers.
+  - Before a capital or a state the padding stayed a word gap: "LiAl H₄",
+    "CH₂Cl CH₂Cl", "NaCl (aq)".
+  - The same alignment loss hid prescripts and dropped their word gap:
+    "atom of 9F" became `\pu{9 F}`, "of₁₄Si", "with³²P".
+- **Rules:** scripts are placed character for character (padding removed
+  before a script is marked, not cut, so positions stay aligned). A space
+  directly after an italic l that completes an element symbol with the
+  upright capital before it, set below 0.85 of the l's size or overlapped by
+  the next glyph by more than 0.4 of its width, is padding. A full-size space
+  that ends before the script starts is a word gap when the script opens a
+  symbol (a prescript, or a mass number ending its line). In a formula an
+  italic l after an upright capital that forms an element is part of the
+  symbol, not a variable.
+- **Must not change:** a variable l before a word ("length l of a wire",
+  0625_s14_qp_31, full-size space, no overlap); nuclide spacing in physics.
+- **Checked:** full corpus before/after (77 papers, `$N/out/base` against the
+  branch); every changed line compared against the page; golden lines kept.
+- **Change:** `scripts.js` (markedScriptText, scriptLPadding,
+  applyWrittenScripts), `inline-math.js`; written_notation 20, mcq_notation 26.
+- **Remaining:** a padding space merged into the next span ("2ICl (g)",
+  9701 s18 Paper 42 Q2, PDF page 4) stays; "Cl –N–Cl" keeps its gap; the
+  stray space in "[Ni(NH₃)₆ ]²⁺" (9701 w24 Paper 42 Q5(b)(i)) still splits
+  the complex ion.
+
+### Repeated formula dropped; cell-cycle phases read as chemistry (MCQ)
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** MCQ notation
+- **Source:** Cambridge 9701 s25 Paper 12 Q4 and Q37, PDF pages 3 and 14;
+  9701 s13 Paper 11 Q11, PDF page 5; 9700 s25 Paper 12 Q22, PDF page 11.
+- **Symptoms and causes:** `rowFragment` threw when a formula's text occurred
+  twice in the row's glyphs ("O₂" also inside "SO₂", "Sn²⁺ … Sn²⁺", "10 N 10
+  N"), and the span was silently dropped. Four options G₁, G₂, M, S matched
+  the "chemical options" pattern (symbols and digits, one subscript) and all
+  became `\ce`.
+- **Rules:** a repeated fragment is the occurrence of the same rank in the
+  glyphs as in the row text (counts must agree). Options are formulas only
+  when every symbol names an element.
+- **Checked:** full corpus; side effects are repeated quantities and formulas
+  now marked (0625_w23_qp_12, 0654_s25_qp_22, 8780_w12_qp_1, IB Chemistry).
+- **Change:** `mcq-math.js`; mcq_notation 26.
+
+### Complex ions and charges stacked over subscripts split from their formula
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** chemistry (both routes); written
+  notation; MCQ layout (illustrated choice tables)
+- **Source:** Cambridge 9701 w24 Paper 42 Q1(c), Q4, Q5, PDF pages 3, 10–13;
+  9701 s18 Paper 42 Q5, PDF page 9; 9701 s22 Paper 12 Q12, PDF page 5; IB
+  Chemistry HL paper 2 TZ1 May 2025 and paper 1 November 2024.
+- **Symptoms and causes:** the formula pattern allowed only parenthesised
+  groups, so `[$\ce{Co(H2O)6}$]²⁺` and `[Ni(en)₃]²⁺` lost their brackets and
+  charge. MuPDF ends a line where a charge stacks over a subscript; the MCQ
+  layout joins such pieces but the written route did not ("One $\ce{MnO4}$" |
+  "⁻ ion reacts …"), and a choice table read as a figure with labels kept
+  "VO₄" and "³⁻" as separate labels, out of order.
+- **Rules:** a formula in square brackets followed by a signed charge is one
+  complex ion; inside, a bracketed lowercase ligand abbreviation (en, edta,
+  ox, py, bpy, bipy, phen) is a group; a bracket without a signed charge is a
+  concentration and stays. In the written route two touching pieces of one
+  row, the left ending lowered and the right opening with a raised charge,
+  join without a space (`rowScripts`, shared with `mcq-layout.js` joins). In
+  an illustrated choice table a charge line beside a formula (`ionCharges`,
+  shared with the stem) joins that label, which keeps the formula line's top.
+- **Must not change:** rate expressions k[NO₂]²[CO]; [H₃O⁺]; a stacked
+  fraction ⅓ beside prose (9709_s24_qp_52: a raised digit is no charge).
+- **Checked:** full corpus.
+- **Change:** `chemistry.js`, `scripts.js` (joinStackedCharges, rowScripts,
+  ionCharges), `mcq-tables.js`, `mcq-layout.js`; mcq_layout 32,
+  mcq_notation 26, written_notation 20.
+- **Remaining:** neutral complexes ([Co(NH₃)₃(NO₂)₃]) keep their brackets
+  outside; a charge alone on its own line in written prose; "VO²⁺" in 9701
+  s22 Paper 12 Q12 C/D still reads before its row neighbours (pre-existing).
+
+### Standard-state sign as an overstruck o– or a raised o in written prose
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** written notation; scripts
+- **Source:** Cambridge 9701 w24 Paper 42 Q1(c), PDF page 3 ("E o– =
+  +0.17 V", AllAndNone: o and – overprinted at script size); 9701 s18 Paper
+  42 Q1(c), PDF page 3 ("ΔS o =", "S o Cl₂(g)": a raised ArialMT o after an
+  italic S, the bar drawn).
+- **Symptom:** "E o– value", "ΔS o =" stayed text; the earlier rule (raised
+  o, ° or θ on ΔH, ΔG, ΔS; the ChemTimes ⦵ outlines) covered MCQ lines only.
+- **Rules:** `standardState` (scripts.js) extends that rule: the sign may be
+  an o overstruck by a dash no wider than one glyph, and may stand on a bare
+  E, H, G or S. In written prose (`standardStates`, inline-math.js) the sign
+  sits against the symbol or inside the space after it (padding it
+  overlaps) and reads `E^{\ominus}`, `\Delta S^{\ominus}`.
+- **Checked:** full corpus; only 9701 w24 Paper 42 and s18 Paper 42 changed.
+- **Change:** `scripts.js`, `inline-math.js`; written_notation 20,
+  mcq_notation 26.
+- **Remaining:** "E o–" | "cell" split across MuPDF lines keeps "cell" apart
+  (E⦵cell); the drawn bar is not checked.
+
+### Maths rows around brackets, bars, sums and arrows (E5 step 3)
+
+- **Status:** fixed, awaiting review (branch `night-structure`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9231_s25_qp_24 Q4 and Q6 (PDF pages 6 and 10),
+  9231_w24_qp_13 Q2 and Q4(a) (PDF pages 4 and 9), 9231_s22_qp_13 Q1(b) (PDF
+  page 3), 9231_w21_qp_11 Q2(a) (PDF page 3), 9702_w21_qp_22 Q1(c) (PDF page
+  4), 9702_s23_qp_33 Q2(d) (PDF page 11), 0606_s25_qp_12 Q11 (PDF page 14),
+  9709_w24_qp_32 Q9(a) (PDF page 12), 0580_s21_qp_41 (PDF page 4), IB Physics
+  HL Paper 2 November 2024 Q7 (PDF page 18).
+- **Symptoms and causes:**
+  - A row whose glyphs MuPDF gives as several lines set inside one another
+    ("( )" and the "x" of `y = f(x)`, s25_qp_24 Q6; Pₙ(x), w24_qp_13 Q2) was
+    refused, leaving a dozen loose blocks.
+  - A fraction in running text (½π) or with a part that runs on into the row
+    beside it ("1 π" in one line) was not read; physics displays such as
+    V = 4ρLI/πd² (9702_w21_qp_22 Q1(c)) and cA = hx²/2 + kx³
+    (9702_s23_qp_33 Q2(d)) fell apart into fragments.
+  - Modulus signs drawn as upright rules (|x| + 1 over |x| − 1,
+    s22_qp_13 Q1(b)) and vector arrows drawn over letters (OA, DC) were
+    not part of the row; the arrows were dropped or the row refused.
+  - ∑ took only single-piece limits; "r = 1" set as three pieces or ∞ in a
+    limit (w24_qp_13 Q4(a)) left the sum unread.
+  - Terms were joined without a space, so a Greek command ran into the next
+    letter (`\rhoAv`, `\pirl`).
+  - A trailing full stop or comma stayed inside the formula ("x = 1. Give").
+- **Rules:** pieces on one baseline that overlap are merged in glyph order
+  (a space under the other line's ink is dropped, a glyph both lines list at
+  one position is read once); a row grows from its anchor to pieces within
+  0.8 em of its furthest edge, scripts and bars bridging gaps; a fraction may
+  be set small (both parts 0.6–1.25 em, within 20% of each other) and a piece
+  straddling a bar's end is split there; a thin solid upright 0.8–1.6 em tall
+  crossing a row's baseline is a "|" when paired around ink; a drawn shape with
+  an arrowhead 0.55–1.1 em above letters is `\overrightarrow{…}` over them; ∑
+  limits are the small pieces centred on the sign, read as expressions; terms
+  are glued with a space after a command name; commas, semicolons and a
+  word-final full stop split off as prose; a word with a script, or a function
+  name set against a number or italic argument ("2sinx"), is maths; a row is
+  refused if an unread small drawn shape sits beside a formula, if a piece is
+  stacked between brackets (column vectors), or if its middle terms sit between
+  ratio colons.
+- **Checked:** whole night corpus (77 papers) against main 0515ae4: 24
+  papers changed (0580, 0606, 0607, 9231, 9702, 9709, IB Physics HL P2 Nov
+  2024), no failures. Every new block was rendered against the page: about
+  120 rows improved, six neutral (a full stop moved outside a formula in
+  9231_s18_qp_12 Q5, PDF page 8; a row split in two in 0606_s25_qp_12; a ratio
+  and a drawn-radical row left as fragments as before), none worse. Golden
+  lists kept apart from two lines replaced by verified better ones.
+- **Remaining:** ∫ with limits (s25_qp_24 Q2 and Q8(c)), drawn radicals in
+  displays (0606_s18_qp_11 "x + √2 = 4/x"), relations ⩽ ⩾ < > and fractions
+  in rows without "=" (inline ratios 9702_s25_qp_22 Q3(d), Q4(c)) wait for
+  step 4; matrices are refused; bold vectors are not marked. Glyph identity
+  outside this step: a prime read as "l" (0606_s25_qp_12, PDF page 7), λ as
+  "m" (0606_s25_qp_12 Q11), a ratio colon as "|" (0580_s25_qp_22, PDF page 7),
+  Π as P (9231_w24_qp_13). "Displayed equations split into fragments" stays
+  open for 8780.
+
+### Letters dropped from numeric fractions; case fractions and pieced scripts in prose
+
+- **Status:** fixed, awaiting review (branch `night-writtenmath`)
+- **Category and first failing stage:** written notation (written-math.js,
+  scripts.js); for case fractions the row is already split by page text
+- **Source:** Cambridge 9231 s25 Paper 24 Q3, PDF page 4 and 9231 s24 Paper 23
+  Q5(a), PDF page 10 (d²y/dx²); 0606 s18 Paper 11 Q11, PDF pages 14–15
+  (27/x²); 9231 s19 Paper 21 Q1(i), PDF page 3 (t = ⅙π); 9231 s16 Paper 11
+  Q3 and Q11, PDF pages 2 and 4 (4ⁿ⁺², e^{2t}); 0606 s18 Paper 11 Q5, PDF page
+  7 (800e^{kt}); 9709 w19 Paper 33 Q3 and Q5(iii), PDF pages 5 and 9.
+- **Symptoms and causes:**
+  - `stackedNumericFractions` built a fraction from the digit blocks over and
+    under a bar and skipped the letter blocks beside them: d²y/dx² became
+    `\frac{2}{2}`, 27/x² `\frac{27}{2}`, 1/r³ `\frac{1}{3}`, 4r/3
+    `\frac{4}{3}`, (x + 8)/(x − 1) `\frac{+8}{-1}`; silent wrong values.
+  - Case fractions of the in-house maths fonts (a small numerator over a
+    one-pixel image-mask bar over a small denominator; a drawn path in Word
+    papers) end one MuPDF line at the numerator and start the next at the
+    denominator. The halves became a digit of the prose and a subscript
+    starting the next block, and inline notation closed a formula on the
+    numerator: "when $t = 1$" / "₆π is" for t = ⅙π. In a script place the
+    halves read as an exponent and a stray digit (y = x⁻² / ³ ln x).
+  - Scripts printed in several pieces (a digit span then an italic letter, a
+    sign then a letter, "n", "+", "2") were read piece by piece: digits and
+    signs as Unicode scripts, a lone letter as a variable's script, anything
+    longer as plain text: "e²t", `$4^{n}$⁺²`, "3⁻x", `$x_{n}$₊₁`, "800ekt".
+- **Rules:**
+  - A bar with a text block centred over its span in the numerator or
+    denominator band that is not numeric (and no wider than the bar plus
+    1 em) is no numeric fraction; nor is a rule starting at a radical sign's
+    top (the vinculum of √3 in (2 − √3)/(1 − 2√3), Cambridge 9709 s21 Paper 31
+    Q3(a), PDF page 4), nor a bar with drawn ink among its parts (a radical
+    drawn as strokes: (5 + 6√5)/(6 + √5) read `\frac{5+65}{6+5}`, 0606 s18
+    Paper 11 Q10(a), PDF page 13). The bar is left to the other readers.
+  - A thin rule (path or image, at most 1.5 pt tall, 2–30 pt wide) with only
+    small digits (under 0.85 of their line's size) centred over it, standing
+    on it, and only small digits under it, is a case fraction `\frac{a}{b}`
+    when one half ends a block and the other starts the next block of the same
+    part. The blocks join with "a/b" between them. A full-size letter set
+    against the fraction and not starting a word is what it multiplies
+    (`\frac{4}{3}u`); a formula that ended on the numerator continues through
+    the fraction (`t = \frac{1}{6}\pi`). A fraction wholly above the row's
+    baseline is the exponent of the letter before it, past a raised sign
+    (`x^{-\frac{2}{3}}`). Stacked digits without a bar (the nuclide ¹₁p) are
+    not touched.
+  - Smaller glyphs on one raised or lowered baseline, each set against the
+    last, are one script after a full-size letter that does not end a word, or
+    a number (scripts.js `scriptRuns`). Only runs mixing letters with digits
+    or signs, or raised italic letters, are added; digit-only runs keep their
+    Unicode form and lone letters stay with inline notation. Raised upright
+    letters (ordinals) are left alone. The run's span replaces the formulas
+    inside it and gives way to one that covers or crosses it.
+  - Greek letters in these spans are LaTeX commands (greek.js).
+- **Checked:** full-corpus CLI extraction (77 papers) against main 9d6071d
+  (17 papers changed, all Cambridge maths and 9700); every changed line
+  compared with a cropped render or a rendered line of the same pattern on the
+  same paper. All 627 golden lines kept. The two radical
+  cases appear only once raised numerators keep their part (branch
+  `night-ownership`); checked on a scratch merge of the two branches. Counterexamples
+  checked: ¹₁p and ¹₀n in 9702 s19 Paper 42 (no bar, unchanged); x^{2/3} in
+  0580 s16 Paper 22 Q6 keeps its `\frac{2}{3}`; IB Chemistry nuclides with
+  stacked numbers unchanged.
+- **Remaining:** a vetoed bar is left in pieces (27 / bar figure / x²) until
+  fraction parts with letters are read (roadmap E5 step 3). Case fractions
+  whose halves land in different parts, inside one MuPDF line or inside a
+  display are not read. Scripts after a word-final letter (cos^{n−1} x) and
+  scripts in fraction parts and displays (written-display.js reads
+  `scriptText`, which still gives "3²x") are not covered. Bold vectors and
+  column vectors are not addressed.
+
+### Stacked "quantity / unit" table headings read as words or a picture
+
+- **Status:** fixed, awaiting review (branch `night-physics2`)
+- **Category and first failing stage:** tables; MCQ choice and stem tables
+  (`mcq-tables.js`, `mcq-layout.js`), written ruled tables
+  (`written-tables.js`), stacked fractions (`written-layout.js`
+  `stackFractions`)
+- **Source:** night run 2026-12-23 findings (camphys). Cambridge 0625 s25
+  Paper 22 Q7, PDF page 4, and Q17, PDF page 9; 0625 w23 Paper 12 Q13, PDF
+  page 6, and Q36, PDF page 15; 0625 s25 Paper 42 Q10, PDF page 19; 0625 s19
+  Paper 42 Q1, PDF page 2.
+- **Symptoms and causes:**
+  - IGCSE prints a column heading as the quantity, a short rule, then the
+    unit ("change of momentum" over a bar over "kg m/s"). In a choice or
+    stem table, the bar inside the cell counted as a drawing, so the whole
+    table became a figure with its words as loose text ("change" | "of" |
+    "momentum" | "kg" | "m" | "/" | "s"), or a graph.
+  - In a written table the bar was left over as unread ink, and the unit
+    read "N / kg" without the heading's slash.
+  - An axis label "speed" over a bar over "km/h" was `\frac{speed}{km/h}`.
+- **Rules:**
+  - A thin rule (at most 1.2 pt high, at least 3 pt wide) inside a cell, with
+    a line whose baseline sits within 0.8 em above it and a line whose
+    baseline sits within 1.6 em below it, is a heading's bar, not a picture.
+  - The heading reads "quantity\n/ unit": the quantity row by row, the unit
+    in printed order, a raised smaller digit as a superscript, spaces only
+    for gaps over 0.13 em. It is accepted only when the quantity has a word
+    and the unit is a unit (`unitOnly`) or a count per unit ("counts/s").
+  - The bar and the heading's lines are left out of the cell's script and
+    unread-ink checks.
+  - Two short stacked lines whose top is words and bottom a unit (not "%")
+    are that heading ("speed / km/h"), not a fraction.
+- **Checked:** whole night corpus (78 papers) against int-5: six tables and
+  one label changed, each compared with a rendered crop; all better.
+  Golden lines 627/627 kept.
+- **Remaining:** a heading whose quantity is a symbol only ("x" over "cm")
+  is left to the existing reading. The table JSON keeps the printed lines in
+  page order in its `printed` text.
+- **Change:** `mcq-tables.js` `cellBar`, `barHeading`, `stackedHeading`,
+  `tableBars`; `mcq-layout.js`; `written-tables.js`; `written-layout.js`
+  `stackFractions`; mcq_layout 34, written_layout 41.
+
+### Uncertainties and a narrow no-break space kept numbers outside \pu
+
+- **Status:** fixed, awaiting review (branch `night-physics2`)
+- **Category and first failing stage:** notation; quantities
+  (`quantities.js`, both routes)
+- **Source:** night run 2026-12-23 findings. IB Chemistry May 2011 HL Paper 1
+  TZ2 Q2 and Q3, PDF page 3; Q28 A–D, PDF page 12; Q29, PDF page 13; Q36,
+  PDF page 15. Cambridge 9702 s23 Paper 12 Q3, PDF page 3; 9702 s15 Paper 12
+  Q6, PDF page 7; 9709 s09 Paper 1 Q10(v), PDF page 4.
+- **Symptoms and causes:**
+  - IB 2011 sets number and unit apart with U+202F (narrow no-break space),
+    which the pattern did not accept: "10.0 $\pu{cm3}$ of 0.200
+    $\pu{mol dm-3}$".
+  - A value with its uncertainty, "(32.5 ± 0.1) g" or "(−0.20 ± 0.02) mm",
+    was left as text.
+  - The inverse function g⁻¹(x) was the bare unit `\pu{g-1}`.
+- **Rules:**
+  - A space, thin space, hair space or narrow no-break space may separate
+    number and unit; U+202F may also group digits.
+  - A value ± its uncertainty, bracketed (with an optional sign inside) or
+    not, before a unit is one quantity: `\pu{(0.80 \pm 0.02) mm}`. Not when
+    a power of ten follows (\pu cannot write it).
+  - A bare unit directly followed by "(" is a function, not a unit.
+- **Checked:** whole night corpus against int-5; the ± papers (8780 w17
+  Paper 3, 9702 s15/s23/s25 Paper 12, 9702 w21 Paper 22, IB Biology May
+  2025 HL Paper 1B TZ2) and 9709 s09 Paper 1 rerun after the last change;
+  golden lines kept.
+- **Remaining:** "650 ± 10" without a unit and "± 3.0%" stay text. A value ±
+  uncertainty × 10ⁿ keeps only the power of ten as `\pu`. "975 g ± 10 g"
+  stays two quantities. An italic variable with a power alone ("s²", a
+  variance, 9700 w24 Paper 42 Q5(b)(ii), PDF page 12) still reads as a unit
+  wherever its font gives no italic evidence; the merged-font italic flag
+  (`glyph.italic`) must be honoured by the callers' upright tests
+  (`inline-math.js` `inlineQuantities`, `written-display.js` `mathPiece`,
+  `mcq-math.js` `uprightQuantities`).
+- **Change:** `quantities.js`; mcq_notation 29, written_notation 22.
+
+### Radicals, integrals and drawn reaction arrows in written displays (E5 step 3, continued)
+
+- **Status:** fixed, awaiting review (branch `night-structure2`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (radicals.js) and written
+  displays (written-display.js)
+- **Source:** Cambridge 9231_s25_qp_24 Q2 and Q8(c) (PDF pages 3, 15 and 16),
+  9231_s24_qp_23 Q1, Q2(a), Q7 (PDF pages 3, 4 and 14), 9231_s20_qp_13
+  Q5(c)(d) (PDF page 9), 9231_s22_qp_13 Q6(c) (PDF page 13), 0580_s25_qp_22
+  Q18(b) (PDF page 15), 0606_w23_qp_22 Q4(a) and Q6 (PDF pages 6 and 8),
+  9709_w19_qp_33 Q8(i) (PDF page 14), 9701_s18_qp_42 Q1(c) and Q2 (PDF pages
+  3 and 4).
+- **Symptoms and causes:**
+  - A radical radicals.js had read was still refused by the display reader,
+    which did not accept "√": (5 − √2)(1 + 3√2) = c + k√2 stayed one garbled
+    line ("(5-√2 1)(+3 √2)").
+  - radicals.js took a radicand set over several MuPDF lines for a fraction
+    under the sign whenever its characters stood on different baselines, so
+    the script line of √(x² − 2x + 5) or √(a² − x²) left the radical unread.
+  - Integrals were never read: the sign, its limits (small fractions such as
+    ⁵⁄₄ drawn with their own short bar, √2, ½a√2) and the integrand stayed a
+    dozen loose blocks and a figure.
+  - A reaction arrow drawn as one filled shape (Si(s) + 2Cl₂(g) → SiCl₄(l))
+    is no glyph, so the equation split at it into two blocks.
+- **Rules:** radicals.js compares only full-size characters when deciding
+  whether a radicand on several lines is a fraction. expression() writes
+  `\sqrt{…}` from the "√" glyph over the glyphs marked `radical`, with a
+  script on the last of them. An integral sign is a run of its own; its row
+  is the piece beside it on its baseline; limits are runs of small items set
+  against its top and its foot (small fractions read from bars of at least
+  2 pt); an integral with one limit, or with small ink beside it that no limit
+  took, is refused; it anchors a formula like ∑, and the formula must end
+  with its differential. A filled shape 0.6–3 em long and under 0.6 em tall on
+  the maths axis between two pieces of one row is its arrow, pointing to the
+  end with the taller ink; the reaction must still be a whole `\ce` span.
+- **Checked:** whole night corpus (77 papers) against main 753bf65 (`out/int-6`):
+  8 papers changed, 17 new blocks, every one rendered and compared with its
+  page; all improved, none neutral or worse; every removed line is part of a
+  new block. Chemistry papers rechecked after the last change. MCQ papers
+  with radicals (9702_s23_qp_12, IB Physics) unchanged. Golden lists 627/627.
+- **Remaining:** older NewMath papers (9231_s16_qp_11, s18_qp_12, w13_qp_12)
+  print limit fractions without a bar in the page evidence, so those
+  integrals stay unread; a stand-alone fraction or relation without "=" (9/√3
+  and y ∝ 1/√x, 0580_s25_qp_22 PDF pages 15–16) waits for step 4; x = a ± √b
+  (0606_w23_qp_22 PDF page 7) reads ± as "!" (glyph identity). Chemistry left
+  for chemistry.js or written-layout.js: half-equations with e⁻ are not one
+  `\ce` span (9701_w24_qp_42 Q1(c), PDF page 3: the harpoon pair → ← would
+  also need reading as ⇌), "X → 2Y" has no element symbols (Q1(a), PDF page
+  2), a reaction inside a sentence is not read (9701_s18_qp_42 Q2(f), PDF page
+  5), and the catalase arrow is a long stroked shaft with its condition above
+  (9700_s19_qp_22 Q6, PDF page 14).
+
+  inside a display are not read. Scripts in fraction parts and displays
+  (written-display.js reads `scriptText`, which still gives "3²x") are not
+  covered. Bold vectors and column vectors are not addressed. Split
+  numerators, subscript fractions, function powers and allele scripts: see
+  the next entry.
+
+### Case fractions set as exponents or subscripts; scripts after a word
+
+- **Status:** fixed, awaiting review (branch `night-writtenmath2`)
+- **Category and first failing stage:** written notation (written-math.js
+  `caseFractions`, scripts.js `scriptRuns`, `writtenScriptRuns`)
+- **Source:** Cambridge 9231 s18 Paper 12 Q1, PDF page 2 (y = 4e^{½t});
+  9709 w22 Paper 12 Q8 and Q11, PDF pages 12, 18 and 19 (x^{½}, x^{5/2});
+  9701 w24 Paper 42 Q1, PDF page 2 (t½); 9231 s16 Paper 11 Q5, PDF page 2
+  and 9231 s18 Paper 12 Q9, PDF page 16 (cosⁿx, cosⁿ⁻¹x, secⁿx); 9700 s19 Paper
+  22 Q3(d), PDF page 8 (the alleles Hb^A, Hb^S); 9231 s18 Paper 12 Q5(ii),
+  PDF page 9 and 9709 s17 Paper 31 Q3(i), PDF page 4 (S_{2n}, e^{−x} once
+  the fraction bar's group owns them, branch `night-ownership`).
+- **Symptoms and causes:**
+  - A small exponent fraction whose numerator MuPDF sets as a line of its own
+    lost the numerator: it was a full-size line by its own measure, so the
+    bar was refused. The numerator became a stray "1" at the top of the
+    question (or in the question before) and the denominator a square:
+    "y = 4e²t", "y = 18 − ⅜x" / "² in such a way", "= 3x" / "² − 3x^{−½}";
+    silent wrong values.
+  - t½ in prose: the comma set against the denominator fell within the bar's
+    tolerance and refused it ("t1" / "₂ ,").
+  - A script after the last letter of a word was refused, so the raised
+    letter joined the word: "cosnx", "cosn⁻¹x", "secnx", "HbA", "HbS".
+  - `writtenScriptRuns` skipped blocks a figure owns. Once the fraction
+    bar's inline-artwork group claims its numerator and denominator as
+    labels, they fell back to Unicode ("S₂n", "e⁻x").
+- **Rules:**
+  - Digits are small against the row's size (the largest line crossing the
+    bar's height within two em of it), so a numerator alone on its line is
+    found. Such a numerator joins the line that ends in a full-size letter
+    just before the bar, 0.4–1 em below it. The denominator must start the
+    next block or the next line of that line's block. The fraction is then
+    the letter's exponent, and raised small glyphs set against the
+    denominator continue it (`\mathrm{e}^{\frac{1}{2}t}`). The numerator may
+    sit in the part before. Without such a line it is left as before.
+  - A case fraction whose bar is not above the row's baseline (more than 0.1
+    em), set against a letter that starts a word, is that letter's subscript
+    (`t_{\frac{1}{2}}`, italic).
+  - Ink beside the bar's span (a comma) no longer refuses it; only non-digit
+    or full-size ink centred over the bar does.
+  - A script after a word takes the whole word as its base when the word is
+    an upright function name (`\cos^{n-1}`, `\sec^{n}`; scripts.js
+    `mathFunctions`) or an italic symbol starting with a capital (`Hb^{A}`).
+    A single raised italic letter counts as a script there. Digit-only scripts
+    keep their Unicode form (sin²x).
+  - Script runs are read in owned label blocks too: a run stays inside its
+    block, so no label leaves its figure. The block-joining passes (case
+    fractions, inline notation) still skip owned blocks.
+- **Checked:** full-corpus CLI extraction (77 papers) on branch
+  `night-ownership` (90e903b, on main 753bf65) against its own output: 8
+  papers changed (9231 s16, s18; 9700 s19; 9701 w24; 9709 s14, s17, w11,
+  w22), every change compared with a cropped render; golden lines kept as on
+  the base (622 of 627; the five lost MCQ equations of 0625 w23 and 9701 s22
+  are lost on main too). Also gained: 9709 s14 Paper 11 Q12, PDF page 4
+  (x² → x^{½}) and a space dropped before ")" (9709 w11 Paper 32, ln(25/2)).
+  Counterexamples unchanged: integral limits ∫₀^{½π} (a lone numerator with
+  no letter before the bar), sin²x, tan⁻¹x, ordinals.
+- **Remaining:** a numerator with a sign set alone (x^{−½} in 9709 s14 Paper
+  11 Q12, PDF page 4) and a denominator set alone (the point (4, ⅔) there)
+  are not read. Integral limits stay in pieces. Allele symbols with a
+  one-letter base (I^A, X^h) are inline notation's (`lineScripts`); none was
+  found in the corpus.
+
+### Nuclear equations with coefficients, the neutrino and a bare photon left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-physics3`)
+- **Category and first failing stage:** notation; nuclides (`nuclides.js`
+  `nuclides`, `nuclearEquation`; joined by `inline-math.js`
+  `joinNuclideEquations`, now also on the written route in `kernel.js`, and
+  by `mcq-math.js` for MCQ choices)
+- **Source:** night run 2026-12-23 findings. IB Physics May 2025 HL Paper 2
+  TZ1 Q8(d), PDF page 19; Cambridge 9702 w11 Paper 21 Q7(b)(ii), PDF page
+  15. Follows "Particle nuclides, signed scripts and nuclear-equation
+  choices" (its Remaining).
+- **Symptoms and causes:**
+  - "4 ¹₁p + 2 ⁰₋₁e → ⁴₂He + 2 ⁰₀νₑ + 4γ" was thirteen blocks: the neutrino
+    is set as a Times italic v with scripts 0 and 0 and a small low "e",
+    and only upright p, n, e, β, γ were particles; the coefficients and the
+    bare γ were not terms, so the row could not be an equation.
+  - Rows of written nuclear equations were never joined: the equation join
+    ran only for MCQ stems and choices. "²³⁵₉₂U + ᵃ_b n → ¹⁴¹ₓBa + ʸ₃₆Kr +
+    3 ᵃ_b n" stayed three blocks with its coefficient as text.
+- **Rules:**
+  - The neutrino base is ν, or an italic v whose mass and atomic numbers
+    are both 0. A smaller letter e, μ or τ set 0.1–0.5 em low within 0.2 em
+    of its right edge is its flavour: `\ce{^{0}_{0}\nu_{e}}`.
+  - A term of a nuclear equation is a nuclide, or a bare γ or ν at full
+    size. A whole number at full size on the term's baseline, ending within
+    0.5 em before it (its digits touching), is its coefficient.
+  - The row is one `\ce` equation only when every glyph is a term's or a
+    "+" and there is exactly one "→", alternating in printed order, with at
+    least two nuclides. One builder serves the written and MCQ routes.
+- **Checked:** full night corpus against int-10 (main d79b628); the
+  held-out IB and 9702 dumps (held-int8) hold no other nuclear-equation
+  rows. Both equations compared with rendered crops.
+- **Remaining:** no antineutrino with an overbar occurs in the corpus or the
+  held-out papers, so a bar over ν is not read. The text keeps the italic
+  v's meaning as ν only inside a nuclide. Fill-in equations whose scripts
+  are answer boxes (9702 s25 Paper 22 Q7(b)(ii), PDF page 17) stay pieces.
+- **Change:** `nuclides.js`, `inline-math.js`, `mcq-math.js` (shared
+  builder), `kernel.js` (written route); mcq_notation 31, written_notation
+  25.
+
+### Relations and lone fractions in sentences left as plain text (E5 step 4)
+
+- **Status:** fixed, awaiting review (branch `night-structure3`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js;
+  written-layout.js takes the display's box without its label)
+- **Source:** Cambridge 9709_s25_qp_12 Q5 and Q11 (PDF pages 6 and 16),
+  9231_w21_qp_11 Q3 (PDF page 5), 9709_w24_qp_32 Q2(a) and Q8 (PDF pages 3 and
+  10), 0580_s21_qp_41, 0606_w23_qp_22, 9709_s17_qp_31, 9231_s19_qp_21, 9702_s25_qp_22
+  Q3(d) and Q4(c) (PDF pages 9 and 11), 9231_s20_qp_13 Q6(d) (PDF page 13).
+- **Symptoms and causes:**
+  - Only "=" anchored a formula, so "for 0 ⩽ x ⩽ 2π", "x > 0", "a ≠ 0"
+    stayed plain text beside the formulas of their sentence, and rows holding
+    only a relation ("Show that ln aₙ₊₁ − ln aₙ > 3ⁿ⁻¹ ln 4 for n ⩾ 2.")
+    fell apart into a dozen blocks; aₙ beside ">" read as the word "an".
+  - A fraction alone in a sentence ("Use Fig. 3.1 to determine the ratio
+    I_X/I_Y.") had no anchor: its numerator was filed under the previous part.
+  - Modulus bars taller than 1.6 em around a fraction (y = |(10 + x − 2x²)/(2x
+    − 3)|, 9231_s20_qp_13 Q6(d), 9231_w21_qp_11 Q7(d), 9231_w24_qp_13 Q6(d),
+    PDF page 13 each) were neither read nor counted as unread ink, so the
+    formula lost them (on main since E5 step 3).
+  - A display block's box included its question label, so the next line of a
+    wrapped paragraph (9709_w11_qp_32 Q1) no longer joined it.
+- **Rules:** ⩽ ⩾ ≤ ≥ < > ≠ ≈ ≡ are relations like "="; a formula on one of
+  them inside a prose line is split from it only on maths evidence (a decoded
+  relation symbol, or < > beside an italic or Greek letter); ° is ^{\circ}; a
+  two-letter piece beside a relation is an operand. A bar on the maths axis of
+  a prose row whose parts carry an italic or Greek letter or a script is a
+  fraction anchoring a formula of its own; numeric fractions stay with the
+  text route. Upright drawn rules up to 3 em tall pair as modulus signs around
+  a fraction whose bar lies between them, on the row found along the pairing
+  reach (the sign may open its line); a formula with a tall unread drawn
+  upright against it is refused. A display block's box is its row without
+  the label.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (`out/int-10`): 30 papers changed, none failed; every new block rendered
+  and compared with its page; golden lines keep their content (six now carry
+  formula spans or a joined paragraph).
+- **Remaining:** x-font papers set ° as a ring operator ("0◦ < α < 90◦",
+  9709_w11_qp_32), rows with unread script or Greek pieces (tan³2θ,
+  9709_w24_qp_32 Q7(b), PDF page 9; 3ⁿ⁻¹ with a drawn minus, 9231_w21_qp_11
+  Q3(a)), π read as "r" in 0606 MMaGreek (0606_s18_qp_11, 0606_s25_qp_12),
+  matrices, column vectors and bold vectors.
+
+### Italic variables upright in fonts that keep no italic style
+
+- **Status:** fixed, awaiting review (branch `night-glyphs2`, glyphs 16 → 17,
+  page_text 14 → 15); the new λ outline reading awaits the owner's
+  confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** Cambridge 9702 s25 Paper 22 Q1(b)(i), PDF page 4 (`E_K`) and
+  Q3(d), PDF page 9 (`I_X`); 9702 w24 Paper 42 Q3(b)(iii), PDF page 8 (`L_V`)
+  and Q7(c), PDF page 17 (`\pu{3 C}` for 3*C*); 9701 w24 Paper 42 (`K_sp`,
+  `K_a`, `K_stab`, `M_r`); 0654 w24 Paper 42 Q8(b), PDF page 15 (`A_r`); 9701
+  s13 Paper 11 Q10, PDF page 4 (`\text{mpV}`); 9702 s15 Paper 12 Q30, PDF page
+  16 (`\text{mgd}`); 0606 s25 Paper 12 Q11, PDF pages 14–15 (λ read as "m");
+  9231 w24 Paper 13 Q7(a), PDF page 14 (Π read as P). Night diagnoses
+  `camphys.md` class 1, `mcq2.md` (open items).
+- **Symptoms and causes:**
+  - The distributor's merged "AllAndNone" font of 2024–2025 Cambridge papers
+    and Word's converted TrueType subsets ("TTFB7o00", one per equation) carry
+    no italic flag, angle or style name, so every letter was upright:
+    `\mathrm{E}_{\mathrm{K}}`, `\text{mpV}`, a capacitance read as a unit.
+  - MuPDF's structured-text origin and the device trace of one glyph can
+    round apart by a thousandth, so the glyph lost its identity and outline
+    (9231 w24 Paper 13 "P₁" for Π₁).
+  - A merged-font λ in a third outline version had no reviewed fingerprint.
+- **Rules:**
+  - In a merged or unstyled font a letter is italic when its outline leans:
+    the steep edges (15% of the height or more, leaning under 0.7) lean 0.12
+    or more on height-weighted average, or none is vertical and they lean
+    0.05 or more, or most of their length leans 0.15–0.35 (k, K, N, R). C, c,
+    O, o, e, S, s, ε use the lean of the whole contour (0.08 or more). Z and
+    z, and the Greek of a converted Symbol font, lean by design and are left
+    undecided. The glyph record gets `italic: true` and the letter a span of
+    its own flagged italic.
+  - Every engine test of italic glyphs and spans reads `text-styles.js`
+    `isItalic` (`italic`, then the italic flag, then the font name).
+  - A traced glyph is also found one thousandth away from the text origin.
+  - A stepped line's cut drops edge blanks from its text and width.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (out/int-10): 14 papers changed, no failures, golden lines all kept.
+  About 70 lines improved (italic variables, a variance s² no longer read as
+  a unit in 9700 w24 Paper 42 Q5(b)(ii), `\ce{Cl^{-}}` with the italic l,
+  MCQ fractions `\frac{mpV}{RT}`, λ, Π, π/2, two assembled maths rows in 9709
+  s25 Paper 12 and 9231 s24 Paper 23, an Arabic letter in 8680 s25 Paper 22).
+  Neutral: 9702 s15 Paper 12 Q1, PDF page 4, "E = 3/2 kT" garbled
+  differently; 9701 s13 Paper 11 Q5 A, PDF page 3, the italic l of ²⁷₁₃Al
+  becomes `$l$` (fragmented before and after). Worse: 9701 w24 Paper 42 Q5,
+  PDF pages 12–13, `[Ni(en)₃]²⁺` loses its `\ce{}` markup in five lines,
+  because the ligand "en" is printed italic and written chemistry treats
+  italic letters as variables.
+- **Remaining:** italic ligand abbreviations in written chemistry; a merged
+  prime read as "l" (0606 s25 Paper 12, PDF page 7, outline
+  `15426e90…a393`) and ratio colon read as "|" (0580 s25 Paper 22, PDF page
+  7, `2ed1dcf7…f81d`) are identified correctly but withheld: written maths
+  splits `p′(−1) = 21` and `AP : PB = 1 : 3` into fragments with them. Italic
+  x, X, y, Y, Q with an asymmetric tail, and fonts named with a style other
+  than italic, are not judged.
+
+### Italic variables in written prose left as plain text
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** written notation (`inline-math.js`)
+- **Source:** night run 2026-12-23 findings (camphys class 1, IB class 8).
+  Cambridge 9702 w21 Paper 22 Q6(c), PDF page 15 ("the number density n");
+  9702 s23 Paper 33, PDF pages 2–11; 9702 s19 Paper 42, PDF pages 16–17; IB
+  Physics May 2025 HL Paper 2 TZ1, PDF pages 10 ("10E") and 15 ("(Δs)²");
+  9709 s09 Paper 1, PDF page 2; 0580 s21 Paper 41, PDF page 9.
+- **Symptoms and causes:** the MCQ route read a lone italic letter as a
+  variable; the written route had no such rule, so `time t = 0`, `the period
+  T`, `R / kΩ` and diagram labels stayed plain text.
+- **Rules:** a lone italic Latin letter in prose (its glyph's italic reading,
+  else its font), not bold, full size, not touching other letters and not
+  beside an italic word, is a variable formula. Its digit scripts (raised or
+  lowered spans, or Unicode scripts already in the text), a coefficient
+  printed tight before it on its baseline (`10E`) and a tight Δ or δ (`Δs`)
+  are part of it, and so is a standard-state sign printed after it
+  (`\Delta S^{\ominus}`). Punctuation inside its italic run ("R,") stays
+  text. A lone a or I needs maths beside it (a script, coefficient,
+  operator, bracket or following punctuation). A letter joined by a maths
+  sign, across numbers, degrees, spaces and function names, to another
+  symbol (an italic letter run or a Greek letter) is part of an expression
+  and stays for the maths rows: `y = kx − 4`, `f(x)` with italic f, `D − R`,
+  `x + iy`, `θ = 1 − cos 2t`. Variables are read last on the page, after
+  script runs and case fractions (`writtenScriptRuns`, `caseFractions`),
+  which claim their letters first (`x^{\frac{1}{2}}`, `e^{2t}`).
+- **Must not change:** upright point labels (A, B, P in physics), units,
+  italic emphasis, products (`kx`, `ct`), Greek letters.
+- **Checked:** full corpus against int-5; each paper's changes listed and
+  sampled against renders across eras (TeX fonts 2009, x-fonts 2017–23,
+  MathMagic 2016–24, Arial/Helvetica-Oblique 2011–21, IB 2024–25). Merged
+  AllAndNone papers (2024–25 Cambridge) take variables from the glyphs'
+  outline italic reading (`glyph.italic`).
+- **Change:** `inline-math.js` `italicVariables`; written_notation 26.
+- **Remaining:** expressions in maths prose (whole inline formulas), italic
+  products, italic Greek letters, an italic a followed by a word ("the
+  constant a for which"), a prime after the letter (S ′).
+
+### Greek letters raw in stored written formula spans
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** kernel (written route publication)
+- **Source:** Cambridge 9231 s16 Paper 11 Q4, PDF page 2 (`$θ= 1$`); 9231
+  w13 Paper 12; 9709 w11 Paper 32; 9702 w24 Paper 42; 0606 w23 Paper 22.
+- **Symptom:** the kernel applied `greekLatex` to each block's formulas for
+  its runs, but the written snapshot read the part's own formula map, so
+  stored spans kept θ, λ and π as characters.
+- **Rule:** the converted formulas are written back to the part's map before
+  the snapshot (`greekLatex` is idempotent, so spans already converted by
+  the display rows do not change).
+- **Change:** `kernel.js`; written_notation 26.
+
+### Padding before a state symbol or a complex ion's bracket; a unit read as a formula
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** chemistry (`chemistry.js`); written
+  notation
+- **Source:** Cambridge 9701 s18 Paper 42 Q2, PDF pages 4–5 (`$\ce{2ICl}$
+  (g)`); 9701 w24 Paper 42 Q5(b)(i), PDF page 12 (`[$\ce{Ni(NH3)6}$ ]²⁺`); IB
+  Physics Nov 2024 HL Paper 2 Q6, PDF page 15 ("1.105 GeV", "in GeV c⁻²").
+- **Symptoms and causes:** the thin padding space (U+2009) before a state
+  symbol and the hair space (U+200A) before "]" broke the formula pattern.
+  "GeV" matched as germanium and vanadium.
+- **Rules:** a thin or narrow space before a state symbol is padding; a full
+  space is not ("mass of Mg (g)" names grams). Any thin space before a
+  complex ion's closing bracket is padding. In written prose a chemistry
+  match that is a whole unit (`unitOnly`) or lies inside a numbered quantity's
+  unit is not chemistry. A ligand abbreviation in brackets may be printed
+  italic and stays part of the formula (`\ce{[Ni(en)3]^{2+}}`, 9701 w24
+  Paper 42 Q5, PDF pages 12–13, once glyphs read the italic).
+- **Checked:** full corpus; MCQ choices change too (IB Chemistry paper 1:
+  `\ce{CO2(g)}`, `\ce{S(s)}`).
+- **Change:** `chemistry.js`, `inline-math.js`; written_notation 26,
+  mcq_notation 33.
+
+### Spaces around a joined nuclide; quantities beside it
+
+- **Status:** fixed, awaiting review (branch `night-chem2`)
+- **Category and first failing stage:** written notation (`inline-math.js`)
+- **Source:** IB Physics Nov 2024 HL Paper 2 Q6, PDF pages 15–17
+  (`nuclide$\ce{^{131}_{54}Xe}$`, "is 1.105 GeV" left plain).
+- **Symptoms and causes:** `joinNuclides` joined the sentence pieces without
+  the word space; after a join the block's text no longer matched its glyphs
+  in order, so its quantities were not read.
+- **Rules:** a joined nuclide keeps a space on each side unless the text is
+  set tight against it on its row. Quantities and chemistry are placed with
+  the block's existing formula spans and their glyphs left out.
+- **Change:** `inline-math.js`; written_notation 26.
+
+### Formula-editor runs interleaved on one baseline; spaces set twice
+
+- **Status:** fixed, awaiting review (branch `night-pagetext`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (page-text.js, MuPDF
+  evidence)
+- **Source:** IB Chemistry May 2011 HL Paper 1 TZ2 Q1, Q2, Q17, Q20–Q22,
+  Q27, Q31, Q32 and Q40 (PDF pages 3, 8–10, 12, 14, 17); IB Chemistry November 2024 HL
+  Paper 1 (PDF pages 4 and 10); IB Physics May 2012 HL Paper 1 TZ2 Q13, Q20
+  and Q25 (PDF pages 8, 12, 15); Cambridge 9231 w23 Paper 12 (1/f(x) > f(x),
+  PDF page 15), 9231 s24 Paper 23 (Π₁, (1,6,0), PDF page 16), 9231 w24
+  Paper 13 ((5r + k)(5r + 5 + k), PDF page 8), 0580 s25 Paper 22 (nπ cm,
+  (5 − √2)(1 + 3√2), PDF pages 8 and 15), 0580 w24 Paper 42 ((3a²c³)⁴,
+  PDF page 6), 9709 s25 Paper 12 (sin θ cos θ + 7 cos²θ, PDF page 9),
+  9709 w24 Paper 32 (tan³x, `y = \cos 2t`, PDF pages 8–10); spaces: 0625 s19
+  Paper 42 Q3(c) (PDF page 5), 0625 s14 Paper 31 Q3(a) (PDF page 4), 8780
+  w12 Paper 1 Q5 (PDF page 3).
+- **Symptoms and causes:**
+  - MathType papers (2010–2014 IB, and Cambridge maths to 2025) draw each
+    font run as its own text object. MuPDF returns several lines on one
+    baseline whose glyphs interleave in x: "6.0 10" with "×" and "23" as
+    other lines, "( )" with the x inside it, "0 12" with its decimal point,
+    scripts before their base ("xP" for Pₓ). The layouts then read the pieces
+    out of order, lose scripts, or place a bracket pair before its letter.
+  - A space glyph drawn twice over itself, or as two half-width glyphs,
+    gave a double space ("2.5  A", "30  000 kg", "+87  cm³") that broke
+    quantities.
+- **Rules:**
+  - Two horizontal lines of one size (within 0.85) on one baseline (within
+    0.15 em) join when their extents overlap, no full-size glyphs collide, and
+    a glyph of one fills at least half of a gap in the other (room taken by
+    small glyphs in the gap discounted). Proximity alone never joins.
+  - A line on the row's baseline within half an em of a joined row continues
+    it, unless either holds prose (a word of three or more lower-case letters
+    other than a function name). A line that begins with the script of the
+    row's last glyph (within 0.15 em after it) continues the row even in
+    prose: MuPDF ends "from 8 ms" before the "⁻¹ to" of 8 m s⁻¹ (9709 s24
+    Paper 42 Q1 and Q6(b), PDF pages 2 and 8), and without it the quantity
+    reader wrote `\pu{8 ms}`. A row that would reach an equals sign keeps
+    only its interleaved lines and their scripts: the written layout reads an
+    equation from its pieces (E5 step 3), and a merged formula beside prose is
+    not split from it.
+  - A smaller line (at most 0.8 of the row's size) raised or lowered 0.12–0.65
+    em, each cluster starting in the right part of a base glyph or within
+    0.15 em after it (or continuing a script the row holds), is that glyph's
+    script and joins the nearest joined row.
+  - A joined line reads left to right by glyph position; pieces stacked over
+    each other keep their drawn order, and a smaller piece starting in the
+    right part of the glyph it overlaps follows it. A run of one span is cut
+    where it steps back or another glyph sits in its gap. A line alone is
+    reordered only when its full-size glyphs keep MuPDF's order (a script drawn
+    before its base moves; "( )x" alone is left to the layouts). Covered spaces
+    are dropped and spaces are added only where 0.125 em (0.2 em after a
+    script) stays open between glyphs of different lines.
+  - Lines printed twice over themselves, vertical lines and lines with Hebrew
+    or Arabic text are never joined.
+  - Consecutive space glyphs that overlap, or together are no wider than 0.3
+    em of the text beside them, are one space. Spaces set apart keep their
+    count ("stage 2  A", 9701 s25 Paper 22, PDF page 12; "power =  ...").
+- **Checked:** full-corpus CLI extraction (77 papers) against 5bdc3f1
+  (glyphs2 on main d79b628, `out/glyphs2-6b`; earlier against 753bf65 and
+  d79b628): 30 papers changed, every changed line compared with the render
+  or the line dump. Radicals, integrals and fractions on the base are all
+  kept (√ 41, ∫ 9; fractions 462 → 465). All golden lines kept except four whose new form is
+  equivalent: 0607 s24 Paper 42 Q1(b)(i) (PDF page 3) now reads
+  `\pu{1 cm3}` and `\pu{7.86 g}` as the other quantities on the paper do;
+  0625 s25 Paper 22 Q14 D, PDF page 7 (`m\Delta` for `m \Delta`) and IB Physics May 2025
+  HL Paper 1A TZ1 options A and D (`2(E - \Phi)` for `2 (E-\Phi)`) differ only
+  in spaces inside maths. Counterexamples checked: answer-line dots, MCQ
+  option columns, two-column text and "( )x" in prose (0606 s25 Paper 12,
+  PDF page 7) unchanged or improved; the 9231 w24 Paper 13 Q2 display
+  (PDF page 4) and `y = f(x)`, `\sin \alpha = 0.12`, `j(x) = \log(2x)` rows
+  keep their formulas. A blank that a stepped line's cut leaves out of the
+  text (splitSteppedSpans) is set aside when matching characters to text.
+- **Remaining:** "8 m s⁻¹" reads `\pu{8 ms-1}` (and "a m s⁻²" in 0606 w23
+  Paper 22, PDF page 9, `\pu{ms-2}`): MuPDF gives no space between m and s
+  (a 0.11 em kern), so the quantity reader keeps "ms". The "v" of "v m s⁻¹" there (Q6(b)) fills
+  under half of its gap and stays a line of its own, as before. Charges set in two fonts give `Ni^{2}^{+}` in chemistry.js (already on
+  main in IB Chemistry May 2025 HL Paper 1A TZ1, PDF page 19); IB Chemistry
+  May 2011 Q32 B and D now show it. Column vectors, moduli drawn as rules and
+  "Var(X)" with a kerned V (gap below −0.03 em) stay in pieces. The PDF.js
+  provider is unchanged.
+
+### Unit symbols set together before a negative power ("ms⁻¹", "kmh⁻¹")
+
+- **Status:** fixed, awaiting review (branch `night-physics4`)
+- **Category and first failing stage:** notation; quantities
+  (`quantities.js`, both routes, and every `unitOnly` reader)
+- **Source:** night run 2026-12-23. Cambridge 9709 s24 Paper 42 Q1, PDF
+  page 2, and Q6(b), PDF page 8; 0606 w23 Paper 22 Q7, PDF page 9; 0606 s18
+  Paper 11 Q8, PDF page 10. Held out: 9709 s22 Paper 43; 0606 w17 Paper 23.
+- **Symptoms and causes:**
+  - "8 m s⁻¹" became `\pu{8 ms-1}` (per millisecond). The typesetter puts
+    a 1.3 pt kern (0.11 em) between m and s and no space glyph, so page
+    text reads "ms⁻¹", a valid prefixed unit.
+  - "1.25 kmh⁻¹" (0606 s18 Paper 11 Q8) is printed with m and h touching (no
+    gap at all) and was left as text: "kmh" is not one unit.
+- **Rules:** chosen from the printed convention, not glyph gaps, because the
+  gap is absent in some papers (kmh⁻¹, 0 pt) and a page-wide space at
+  0.11 em would split kerned words.
+  - A unit set directly against the one before it under a negative power
+    joins the compound ("kmh⁻¹" → `\pu{km h-1}`, "kgm⁻³" → `\pu{kg m-3}`).
+  - A run of letters before a negative power that is one unit stays one
+    (`\pu{mm-1}`, `\pu{mol-1}`), except "ms": a rate per millisecond is not
+    written ms⁻¹ in these syllabuses, so "ms⁻ⁿ" is m s⁻ⁿ. Every "ms" with a
+    negative power in the corpus and held-out output is a speed or
+    acceleration; every "ms" without one is a time ("45 ms", "5 ms cm⁻¹"),
+    and those stay milliseconds.
+- **Checked:** full night corpus against int-16p (main c225448); the
+  held-out 9709 s22 Paper 43, 0606 w17 Paper 23 and 9702 w16 Paper 13 rerun
+  for their ms lines.
+- **Remaining:** 9709 s24 Paper 42 Q6(b), PDF page 8: the italic v before
+  "m s⁻¹" is lost in page text (an undecodable glyph), so the output reads
+  "a speed of $\pu{m s-1}$".
+- **Change:** `quantities.js` (`gluedToken`, `separated`); mcq_notation 34,
+  written_notation 27.

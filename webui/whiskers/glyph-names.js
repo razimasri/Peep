@@ -242,11 +242,14 @@ const symbolCharacter = (code) =>
 // ids as names ("g84" is θ) and carry no usable Unicode. Evidence: the
 // ToUnicode maps of Word's SymbolMT subsets, which give the Symbol code of
 // each glyph id (IB Physics HL Paper 1A, May 2025: 0x54 is "q", 0x75 is ×).
+// Other subsets name glyphs by their Symbol code in decimal ("c113" is code
+// 0x71, θ; Cambridge 9709 s09 figure labels).
 export function symbolMtGlyphText(name) {
-  const match = /^g(\d{1,3})$/.exec(name ?? "");
+  const match = /^([gc])(\d{1,3})$/.exec(name ?? "");
   if (!match) return null;
-  const gid = Number(match[1]);
-  const code = gid >= 3 && gid <= 97 ? gid + 29 : gid >= 98 && gid <= 191 ? gid + 63 : null;
+  const gid = Number(match[2]);
+  const code = match[1] === "c" ? (gid >= 0x20 ? gid : null)
+    : gid >= 3 && gid <= 97 ? gid + 29 : gid >= 98 && gid <= 191 ? gid + 63 : null;
   const text = code == null ? null : symbolCharacter(code);
   return text === " " ? null : text;
 }
@@ -259,7 +262,14 @@ export const symbolLatin = Object.freeze(Object.fromEntries(
     .filter(([code]) => code >= 0x20 && code <= 0x7e)
     .map(([code, char]) => [String.fromCharCode(code), char]),
 ));
-// The same codes as private-use text (U+F044 prints Δ).
-export const symbolPrivate = Object.freeze(Object.fromEntries(
-  Object.entries(symbolEncoding).map(([code, char]) => [String.fromCharCode(0xf000 + Number(code)), char]),
-));
+// Every code as private-use text (U+F044 prints Δ, U+F02B "+": codes that
+// print their ASCII character included), and the Adobe Glyph List's
+// corporate-use codes of the bracket pieces (U+F8EB parenlefttp is Symbol
+// 0xE6, U+F8F5 integralex 0xF4, U+F8F6 parenrighttp 0xF6).
+const symbolCorporate = (code) =>
+  code <= 0xf8f4 ? code - 0xf8eb + 0xe6 : code === 0xf8f5 ? 0xf4 : code - 0xf8f6 + 0xf6;
+export const symbolPrivate = Object.freeze(Object.fromEntries([
+  ...Array.from({ length: 0x5f }, (_, i) => [0xf020 + i, 0x20 + i]),
+  ...Object.keys(symbolEncoding).map(Number).filter((code) => code > 0x7e).map((code) => [0xf000 + code, code]),
+  ...Array.from({ length: 20 }, (_, i) => [0xf8eb + i, symbolCorporate(0xf8eb + i)]),
+].map(([key, code]) => [String.fromCharCode(key), symbolCharacter(code)])));

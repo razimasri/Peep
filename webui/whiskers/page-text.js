@@ -195,3 +195,530 @@ export function pageText(evidence, registry) {
     missing: [...missing],
   };
 }
+
+// Formula editors (MathType, MathMagic) write each font run of a formula as
+// its own text object, and MuPDF returns a line per object: "6 0 10²³" and
+// ". ×" on one baseline with the second's glyphs in the first's gaps, the
+// subscripts of "C H Cl g" as lines of their own, a script drawn before its
+// base ("ₓP"). Lines that share a baseline and size, whose glyphs fill each
+// other's gaps without colliding, are one line; a line touching such a row
+// continues it; a smaller line raised or lowered just after a base glyph is
+// that glyph's script. A line reads left to right by glyph position; glyphs
+// stacked over each other (prescripts, a fraction drawn in one line, an
+// accent) keep their drawn order. Gaps without that evidence never join.
+const blank = (c) => !c.trim();
+// A word of three or more lower-case letters other than a function name:
+// prose, which the layouts split from the formulas beside it themselves.
+const prose = (text) =>
+  (text.match(/\p{Ll}{3,}/gu) ?? []).some((word) => !/^(?:sin|cos|tan|sec|csc|cot|cosec|sinh|cosh|tanh|log|exp|lim|max|min|arg|det)$/.test(word));
+const width = (g) => g.x1 - g.x0;
+
+// A line's characters one to one with its spans' text. A blank at either
+// end that the text leaves out (a stepped line's cut, splitSteppedSpans)
+// is set aside.
+function spanChars(line, chars) {
+  const text = line.spans.map((span) => span.text).join(""),
+    length = Array.from(text).length;
+  let a = 0,
+    b = chars?.length ?? 0;
+  while (b - a > length && blank(chars[b - 1].c)) b--;
+  while (b - a > length && blank(chars[a].c)) a++;
+  const list = chars?.slice(a, b) ?? [];
+  return list.map((char) => char.c).join("") === text ? list : null;
+}
+
+export function lineGlyphs(line, chars) {
+  if (!chars?.length || !(line.direction?.[0] > 0.999)) return null;
+  chars = spanChars(line, chars);
+  if (!chars) return null;
+  const glyphs = [];
+  let at = 0;
+  for (const span of line.spans) {
+    const text = Array.from(span.text),
+      decoded = span.decoded_text == null ? null : Array.from(span.decoded_text);
+    if (decoded && decoded.length !== text.length) return null;
+    for (let k = 0; k < text.length; k++) {
+      const char = chars[at + k];
+      if (!char || char.c !== text[k]) return null;
+      glyphs.push({
+        char,
+        span,
+        k,
+        decoded: decoded?.[k],
+        x0: char.bbox[0],
+        x1: char.bbox[2],
+        y: char.origin[1],
+        size: char.size,
+        ink: !blank(char.c),
+      });
+    }
+    at += text.length;
+  }
+  if (at !== chars.length) return null;
+  const ink = glyphs.filter((g) => g.ink);
+  if (!ink.length) return null;
+  const full = Math.max(...ink.map((g) => g.size));
+  const base = ink.filter((g) => g.size >= 0.85 * full);
+  const ys = base.map((g) => g.y).sort((a, b) => a - b);
+  const baseline = ys[Math.floor(ys.length / 2)];
+  return {
+    line,
+    glyphs,
+    ink,
+    full,
+    baseline,
+    base: base.filter((g) => Math.abs(g.y - baseline) <= 0.15 * full),
+    x0: Math.min(...ink.map((g) => g.x0)),
+    x1: Math.max(...ink.map((g) => g.x1)),
+  };
+}
+
+// Same baseline and size, no glyph over another, and a glyph of one filling
+// at least half of a gap between two glyphs of the other.
+export function interleaved(a, b, small = []) {
+  const full = Math.max(a.full, b.full);
+  if (Math.min(a.full, b.full) < 0.85 * full || Math.abs(a.baseline - b.baseline) > 0.15 * full) return false;
+  if (a.x1 <= b.x0 || b.x1 <= a.x0) return false;
+  for (const g of a.base)
+    for (const h of b.base)
+      if (Math.min(g.x1, h.x1) - Math.max(g.x0, h.x0) > 0.3 * Math.min(width(g), width(h))) return false;
+  const fills = (host, guest) => {
+    const ink = [...host.ink].sort((p, q) => p.x0 - q.x0);
+    for (let i = 0; i + 1 < ink.length; i++) {
+      const [left, right] = [ink[i].x1, ink[i + 1].x0];
+      if (right - left <= 0.05 * full) continue;
+      const inside = (g) => (g.x0 + g.x1) / 2 > left && (g.x0 + g.x1) / 2 < right;
+      const filled = guest.base.filter(inside).reduce((sum, g) => sum + width(g), 0);
+      // Scripts of either line drawn in the gap take their own room.
+      const taken = small
+        .filter((g) => inside(g) && g.size < 0.85 * full && Math.abs(g.y - host.baseline) <= 0.7 * full)
+        .reduce((sum, g) => sum + width(g), 0);
+      if (filled >= 0.5 * Math.max(right - left - taken, 0.05 * full)) return true;
+    }
+    return false;
+  };
+  return fills(a, b) || fills(b, a);
+}
+
+// The gap between two lines on one baseline and size, in em; null otherwise.
+function gapBetween(a, b) {
+  const full = Math.max(a.full, b.full);
+  if (Math.min(a.full, b.full) < 0.85 * full || Math.abs(a.baseline - b.baseline) > 0.15 * full) return null;
+  return Math.max(b.x0 - a.x1, a.x0 - b.x1) / full;
+}
+
+// Every cluster of the smaller line starts in the right part of a base glyph
+// of the row or within 0.15 em after it, and ends before the next one.
+export function scriptOf(script, row) {
+  const full = Math.max(...row.map((info) => info.full));
+  if (script.full > 0.8 * full) return null;
+  const baseline = row.find((info) => info.full === full).baseline;
+  const offset = Math.abs(script.baseline - baseline);
+  if (offset < 0.12 * full || offset > 0.65 * full) return null;
+  if (script.ink.some((g) => Math.abs(g.y - script.baseline) > 0.15 * script.full)) return null;
+  const base = row
+    .flatMap((info) => info.ink)
+    .filter((g) => g.size >= 0.85 * full && Math.abs(g.y - baseline) <= 0.15 * full)
+    .sort((p, q) => p.x0 - q.x0);
+  const ink = [...script.ink].sort((p, q) => p.x0 - q.x0),
+    clusters = [];
+  for (const g of ink)
+    if (clusters.length && g.x0 - clusters.at(-1).at(-1).x1 < 0.3 * script.full) clusters.at(-1).push(g);
+    else clusters.push([g]);
+  // A script drawn in several runs continues one the row already holds.
+  const held = row
+    .flatMap((info) => info.ink)
+    .filter((g) => g.size <= 0.8 * full && Math.abs(g.y - script.baseline) <= 0.15 * script.full);
+  for (const cluster of clusters) {
+    const [first, last] = [cluster[0], cluster.at(-1)];
+    if (held.some((g) => Math.abs(first.x0 - g.x1) <= 0.05 * full)) continue;
+    const before = base.findLast((g) => g.x0 <= first.x0);
+    if (!before || first.x0 < before.x0 + 0.4 * width(before) || first.x0 > before.x1 + 0.15 * full) return null;
+    const next = base.find((g) => g.x0 > before.x0 && g !== before);
+    if (next && last.x1 > next.x0 + 0.3 * width(last)) return null;
+  }
+  return offset;
+}
+
+// Pieces of glyphs in reading order: runs of one span cut where another
+// glyph sits in their gap, ordered by position unless stacked.
+function readingOrder(glyphs, joined) {
+  const ink = glyphs.filter((g) => g.ink),
+    pieces = [];
+  for (const g of ink) {
+    const piece = pieces.at(-1),
+      last = piece?.at(-1);
+    // In a joined line a run of one span is also cut where it steps back or
+    // another glyph of its own sits in its gap ("( )x" set around the x).
+    const cut =
+      !piece ||
+      last.span !== g.span ||
+      (joined && g.x0 < last.x0) ||
+      ink.some(
+        (other) =>
+          (joined ? other !== g && other !== last : other.span !== g.span) &&
+          (other.x0 + other.x1) / 2 > Math.min(last.x1, g.x0) - 0.01 &&
+          (other.x0 + other.x1) / 2 < Math.max(last.x1, g.x0) + 0.01 &&
+          g.x0 - last.x1 > 0.05 * g.size,
+      );
+    if (cut) pieces.push([g]);
+    else piece.push(g);
+  }
+  const bounds = pieces.map((piece, index) => ({
+    index,
+    piece,
+    x0: Math.min(...piece.map((g) => g.x0)),
+    x1: Math.max(...piece.map((g) => g.x1)),
+    size: Math.max(...piece.map((g) => g.size)),
+    y: piece[0].y,
+  }));
+  const group = bounds.map((_, index) => index);
+  const find = (i) => (group[i] === i ? i : (group[i] = find(group[i])));
+  for (const p of bounds)
+    for (const q of bounds) {
+      if (q.index <= p.index) continue;
+      const overlap = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+      if (overlap <= 0.25 * Math.min(p.x1 - p.x0, q.x1 - q.x0)) continue;
+      if (Math.min(p.size, q.size) < 0.85 * Math.max(p.size, q.size)) {
+        // A smaller piece starting in the right part of the larger glyph it
+        // overlaps is that glyph's script and follows it.
+        const [large, small] = p.size > q.size ? [p, q] : [q, p];
+        const under = large.piece.findLast((g) => g.x0 <= small.x0);
+        if (under && small.x0 >= under.x0 + 0.4 * width(under)) continue;
+      }
+      group[find(q.index)] = find(p.index);
+    }
+  const groups = new Map();
+  for (const p of bounds) {
+    const key = find(p.index);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  return [...groups.values()]
+    .sort((a, b) => Math.min(...a.map((p) => p.x0)) - Math.min(...b.map((p) => p.x0)) || a[0].index - b[0].index)
+    .flatMap((members) => members.flatMap((p) => p.piece));
+}
+
+// One line from the glyphs of several (or one reordered): spaces whose box
+// another glyph now fills are dropped, and a space is kept where 0.15 em or
+// more stays open there or between two lines.
+function rebuild(members, order, union) {
+  const glyphs = members.flatMap((info) => info.glyphs);
+  const centre = (g) => (g.x0 + g.x1) / 2;
+  const covered = (s) => glyphs.some((g) => g.ink && g.span !== s.span && centre(g) > s.x0 + 0.01 && centre(g) < s.x1 - 0.01);
+  const member = new Map();
+  for (const info of members) for (const g of info.glyphs) member.set(g, info);
+  // A space that stays open follows the last glyph left of its middle; a
+  // filled one is dropped.
+  const kept = new Map(),
+    dropped = [];
+  for (const s of glyphs.filter((g) => !g.ink)) {
+    if (covered(s)) {
+      dropped.push(s);
+      continue;
+    }
+    const anchor = order.findLast((g) => centre(g) < centre(s));
+    if (anchor) (kept.get(anchor) ?? kept.set(anchor, []).get(anchor)).push(s);
+  }
+  // Elsewhere a space is new where a filled space or a join between two
+  // lines leaves room open: 0.125 em between full-size glyphs, 0.2 em after
+  // a script, never before one (scripts sit against their base). An
+  // operator set alone between two other glyphs is spaced alike on both
+  // sides when the narrower side is open by half that.
+  const open = (g, next, share) => {
+    if (!next || next.size < 0.85 * g.size) return false;
+    const room = next.x0 - g.x1,
+      size = Math.max(g.size, next.size);
+    if (room < share * (g.size < 0.85 * next.size ? 0.2 : 0.125) * size) return false;
+    return member.get(next) !== member.get(g) || dropped.some((s) => s.x0 < next.x0 && s.x1 > g.x1);
+  };
+  const gaps = order.map((g, index) => kept.get(g) ?? (open(g, order[index + 1], 1) ? "new" : null));
+  const operator = (g) => /^[×·+\-−–=±∓→←⇌⇋<>≤≥≈]$/u.test(g.char.decoded ?? g.char.c);
+  order.forEach((g, index) => {
+    if (!index || index + 1 >= order.length || !operator(g)) return;
+    const [previous, next] = [order[index - 1], order[index + 1]];
+    if (member.get(previous) === member.get(g) || member.get(next) === member.get(g)) return;
+    if (gaps[index - 1] && !gaps[index] && open(g, next, 0.5)) gaps[index] = "new";
+    else if (gaps[index] && !gaps[index - 1] && open(previous, g, 0.5)) gaps[index - 1] = "new";
+  });
+  const sequence = [];
+  order.forEach((g, index) => {
+    sequence.push(g);
+    if (gaps[index] === "new") sequence.push({ synthetic: true, after: g, next: order[index + 1] });
+    else if (gaps[index]) sequence.push(...gaps[index]);
+  });
+  if (!sequence.length) return null;
+  const spans = [],
+    chars = [];
+  let current = null;
+  for (const entry of sequence) {
+    if (entry.synthetic) {
+      const { after: g, next } = entry;
+      const char = {
+        c: " ",
+        origin: [g.x1, g.char.origin[1]],
+        bbox: [g.x1, Math.min(g.char.bbox[1], next.char.bbox[1]), next.x0, Math.max(g.char.bbox[3], next.char.bbox[3])],
+        font: g.char.font,
+        size: g.size,
+      };
+      chars.push(char);
+      current.text += " ";
+      if (current.decoded_text != null) current.decoded_text += " ";
+      current.bbox = union([current.bbox, char.bbox]);
+      continue;
+    }
+    chars.push(entry.char);
+    if (current && current.source === entry.span && entry.k > current.last) {
+      current.text += entry.char.c;
+      if (current.decoded_text != null) current.decoded_text += entry.decoded;
+      current.bbox = union([current.bbox, entry.char.bbox]);
+      current.last = entry.k;
+      current.count++;
+      continue;
+    }
+    const { fixed_pitch, ...rest } = entry.span;
+    current = {
+      ...rest,
+      text: entry.char.c,
+      ...(entry.span.decoded_text != null ? { decoded_text: entry.decoded } : {}),
+      origin: [...entry.char.origin],
+      bbox: [...entry.char.bbox],
+      source: entry.span,
+      last: entry.k,
+      count: 1,
+    };
+    spans.push(current);
+  }
+  const result = spans.map(({ source, last, count, ...span }) =>
+    count === Array.from(source.text).length && span.text === source.text && source.fixed_pitch
+      ? { ...span, fixed_pitch: source.fixed_pitch }
+      : span,
+  );
+  const line = members[0].line;
+  return {
+    line: {
+      ...line,
+      text: result.map((span) => span.text).join("").trim(),
+      bbox: union(members.map((info) => info.line.bbox)),
+      spans: result,
+    },
+    chars,
+  };
+}
+
+// Space glyphs in a row that together take no more than one normal space
+// of the text beside them (0.3 em), or that are drawn over one another, are
+// one space: a space set twice or in two halves is not a wider gap
+// ("2.5  A", "+87  cm³"). Spaces apart from each other keep their count.
+export function singleSpaces(lines, raw) {
+  for (const line of lines) {
+    const all = raw.get(line);
+    if (!all || line.direction[0] < 0.999 || line.spans.some((span) => span.fixed_pitch)) continue;
+    const chars = spanChars(line, all);
+    if (!chars) continue;
+    if (line.spans.some((span) => span.decoded_text != null && Array.from(span.decoded_text).length !== Array.from(span.text).length))
+      continue;
+    const drop = new Set();
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i].c !== " " || chars[i + 1]?.c !== " ") continue;
+      let j = i;
+      while (chars[j + 1]?.c === " ") j++;
+      const beside = [chars[i - 1], chars[j + 1]].filter((char) => char?.c.trim());
+      const size = Math.max(...beside.map((char) => char.size));
+      if (beside.length) {
+        let [x0, x1] = [chars[i].bbox[0], chars[i].bbox[2]];
+        for (let k = i + 1; k <= j; k++) {
+          const [a, b] = [chars[k].bbox[0], chars[k].bbox[2]];
+          if (a < x1 - 0.1 * (b - a) || Math.max(x1, b) - x0 <= 0.3 * size) {
+            drop.add(k);
+            x1 = Math.max(x1, b);
+          } else [x0, x1] = [a, b];
+        }
+      }
+      i = j;
+    }
+    if (!drop.size) continue;
+    let start = 0;
+    for (const span of line.spans) {
+      const at = start,
+        kept = (text) => Array.from(text).filter((_, k) => !drop.has(at + k)).join("");
+      start += Array.from(span.text).length;
+      if (span.decoded_text != null) span.decoded_text = kept(span.decoded_text);
+      span.text = kept(span.text);
+    }
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    const dropped = new Set([...drop].map((index) => chars[index]));
+    raw.set(line, all.filter((char) => !dropped.has(char)));
+  }
+  return lines;
+}
+
+export function joinInterleavedLines(lines, raw) {
+  const infos = lines.map((line) => lineGlyphs(line, raw.get(line)));
+  let group, find, join;
+  const near = (a, b, reach) =>
+    Math.abs(a.baseline - b.baseline) <= reach * Math.max(a.full, b.full) &&
+    a.x0 <= b.x1 + 0.5 * Math.max(a.full, b.full) &&
+    b.x0 <= a.x1 + 0.5 * Math.max(a.full, b.full);
+  // A line printed twice over itself (an outline or shadow effect) is left
+  // to the layout as MuPDF gave it.
+  const twin = (a, b) => a.line.text === b.line.text && a.line.bbox.every((v, k) => Math.abs(v - b.line.bbox[k]) < 0.1);
+  const order = infos
+    .map((info, index) => index)
+    .filter((index) => infos[index] && !infos.some((other, k) => other && k !== index && twin(infos[index], other)));
+  // Glyphs of one size and baseline over each other never join.
+  const collide = (p, q) =>
+    p.ink.some((g) =>
+      q.ink.some(
+        (h) =>
+          Math.min(g.size, h.size) >= 0.85 * Math.max(g.size, h.size) &&
+          Math.abs(g.y - h.y) <= 0.15 * g.size &&
+          Math.min(g.x1, h.x1) - Math.max(g.x0, h.x0) > 0.3 * Math.min(width(g), width(h)),
+      ),
+    );
+  // Rows: interleaved lines. A line or row within half an em of a row, on
+  // its baseline, continues it, and a smaller line (or row) fitting a row as
+  // a script joins the nearest. Lines without that evidence keep MuPDF's
+  // lines (the layouts read those pieces as they are).
+  const small = order.flatMap((index) => infos[index].ink);
+  // Rows are assembled twice: a row that reaches an equals sign is an
+  // equation, which the written layout reads from its pieces, so the second
+  // pass keeps only its interleaved lines and their scripts.
+  const assemble = (barred) => {
+    group = lines.map((_, index) => index);
+    find = (i) => (group[i] === i ? i : (group[i] = find(group[i])));
+    join = (i, j) => (group[find(j)] = find(i));
+    const seeds = [];
+    for (const i of order)
+      for (const j of order)
+        if (j > i && near(infos[i], infos[j], 0.15) && interleaved(infos[i], infos[j], small)) {
+          join(i, j);
+          seeds.push(i);
+        }
+    const seeded = (root) => seeds.some((index) => find(index) === root);
+    const components = () => {
+      const roots = [...new Set(order.map(find))];
+      const parts = new Map(roots.map((root) => [root, order.filter((index) => find(index) === root).map((index) => infos[index])]));
+      const combined = new Map(
+        roots.map((root) => {
+          const members = parts.get(root),
+            full = Math.max(...members.map((info) => info.full));
+          return [
+            root,
+            {
+              full,
+              baseline: members.find((info) => info.full === full).baseline,
+              ink: members.flatMap((info) => info.ink),
+              x0: Math.min(...members.map((info) => info.x0)),
+              x1: Math.max(...members.map((info) => info.x1)),
+              prose: members.some((info) => prose(info.line.text)),
+              barred: order.some((index) => find(index) === root && barred.has(index)),
+            },
+          ];
+        }),
+      );
+      return { roots, parts, combined };
+    };
+    const attachScripts = () => {
+      const { roots, parts, combined } = components();
+      const attach = [];
+      for (const s of roots) {
+        let best = null;
+        for (const r of roots) {
+          if (r === s || !seeded(r) || attach.some(([script]) => script === r) || !near(combined.get(s), combined.get(r), 0.7)) continue;
+          const offset = scriptOf(combined.get(s), parts.get(r));
+          if (offset != null && (!best || offset < best[1])) best = [r, offset];
+        }
+        if (best) attach.push([s, best[0]]);
+      }
+      for (const [s, r] of attach) join(r, s);
+      return attach.length > 0;
+    };
+    // A row takes a line or row on its baseline whose nearer end lies within
+    // half an em of its own, scripts included; neither may hold prose, unless
+    // the line begins with the script of the row's last glyph (MuPDF ends
+    // "from 8 ms" of "8 m s⁻¹" before the "⁻¹ to" that follows it).
+    const scriptLed = (row, line) => {
+      const last = row.ink.reduce((a, g) => (g.x1 > a.x1 ? g : a)),
+        first = line.ink.reduce((a, g) => (g.x0 < a.x0 ? g : a)),
+        offset = Math.abs(first.y - row.baseline) / row.full,
+        start = (first.x0 - last.x1) / row.full;
+      return (
+        last.size >= 0.85 * row.full &&
+        first.size < 0.85 * row.full &&
+        offset >= 0.12 &&
+        offset <= 0.65 &&
+        start >= -0.05 &&
+        start <= 0.15
+      );
+    };
+    const continueRows = () => {
+      let any = false;
+      for (let changed = true; changed; ) {
+        changed = false;
+        const { roots, parts, combined } = components();
+        for (const a of roots) {
+          if (!seeded(a)) continue;
+          for (const b of roots) {
+            if (a === b || find(a) === find(b)) continue;
+            const [p, q] = [combined.get(a), combined.get(b)];
+            if (!near(p, q, 0.15)) continue;
+            const gap = gapBetween(p, q);
+            if (gap == null || gap > 0.5 || collide(p, q) || p.barred || q.barred) continue;
+            if (!scriptLed(p, q) && (gap < -0.03 || p.prose || q.prose)) continue;
+            join(a, b);
+            changed = any = true;
+          }
+        }
+      }
+      return any;
+    };
+    for (let round = 0; round < 4; round++) {
+      const grown = continueRows();
+      if (!attachScripts() && !grown && round) break;
+    }
+    continueRows();
+    const groups = new Map();
+    for (const index of order) {
+      const key = find(index);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    }
+    return groups;
+  };
+  const first = assemble(new Set());
+  const equations = new Set(
+    [...first.values()].filter((indices) => indices.length > 1 && indices.some((index) => /=/.test(infos[index].line.text))).flat(),
+  );
+  const groups = equations.size ? assemble(equations) : first;
+  const replaced = new Map();
+  for (const indices of groups.values()) {
+    const parts = indices.map((index) => infos[index]);
+    if (parts.some((info) => /[\u0590-\u08ff]/.test(info.line.text))) continue;
+    const all = parts.flatMap((info) => info.glyphs);
+    const ordered = readingOrder(all, indices.length > 1);
+    const drawn = all.filter((g) => g.ink);
+    if (indices.length === 1) {
+      // Alone, a line is reordered only to put a script drawn before its
+      // base after it ("ₓP"); its full-size glyphs keep MuPDF's order (the
+      // layouts read a bracket pair drawn before its letter themselves).
+      if (ordered.every((g, index) => g === drawn[index])) continue;
+      const large = (list) => list.filter((g) => g.size >= 0.85 * parts[0].full);
+      const [a, b] = [large(ordered), large(drawn)];
+      if (a.some((g, index) => g !== b[index])) continue;
+    }
+    const built = rebuild(parts, ordered, union);
+    if (!built) continue;
+    indices.forEach((index, n) => replaced.set(index, n ? null : built));
+  }
+  if (!replaced.size) return lines;
+  const result = [];
+  lines.forEach((line, index) => {
+    if (!replaced.has(index)) return result.push(line);
+    const built = replaced.get(index);
+    if (!built) return;
+    raw.set(built.line, built.chars);
+    result.push(built.line);
+  });
+  return result;
+}

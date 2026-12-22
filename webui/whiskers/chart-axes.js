@@ -7,6 +7,7 @@ import { unitOnly } from "./quantities.js";
 import { quantityRows, symbolLatex, unitFits } from "./quantity-names.js";
 import { lineSegments } from "./written-tables.js";
 import { transformPoint } from "./geometry.js";
+import { isItalic } from "./text-styles.js";
 
 // A leading "+" (signed scales: "−2 … 0 … +2") is the number itself; it must
 // touch the digits, so a separate "+" set apart from a number is no sign.
@@ -1261,7 +1262,7 @@ export function chartOfBlock(block, number, owned, text, lines, paths, excluded,
         : [label.box],
       // Words printed in italic (flagged or named so): a symbol, not a unit.
       italic: (label.lines ?? []).flatMap((id) => (lines[id]?.spans ?? [])
-        .filter((span) => (span.flags & 2) || /italic|oblique/i.test(span.font ?? ""))
+        .filter(isItalic)
         .flatMap((span) => String(span.decoded_text ?? span.text ?? "").trim().split(/\s+/).filter(Boolean))),
     })),
     segments,

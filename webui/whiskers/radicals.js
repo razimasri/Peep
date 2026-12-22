@@ -39,8 +39,11 @@ function radicandOf(raw, foot, top, end, paths = []) {
   }
   if (!found.length) return null;
   const all = found.flatMap(([, under]) => under).sort((p, q) => p.origin[0] - q.origin[0]),
-    size = Math.max(...all.map((char) => char.size));
-  if (found.length > 1 && all.some((char) => Math.abs(char.origin[1] - all[0].origin[1]) > size * 0.25)) {
+    size = Math.max(...all.map((char) => char.size)),
+    // Scripts sit off the baseline (the ² of √(x² − 2x + 5) as a line of its
+    // own): only full-size characters show a radicand set on two rows.
+    full = all.filter((char) => char.size >= size * 0.8);
+  if (found.length > 1 && full.some((char) => Math.abs(char.origin[1] - full[0].origin[1]) > size * 0.25)) {
     // A fraction under the radical (√(gx sin θ / 2)): a bar within the
     // overbar's span with every character above or below it. Its key is null.
     const above = (char, box) => char.bbox[3] <= box[1] + 1, below = (char, box) => char.bbox[1] >= box[3] - 1;

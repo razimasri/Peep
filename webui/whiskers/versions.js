@@ -36,7 +36,25 @@ export const components = Object.freeze({
   // character with several glyphs (the merged "AllAndNone" font of w24/s25
   // papers) has every glyph checked against reviewed outlines, which carry
   // the same MathMagic readings.
-  glyphs: { version: 15, dependencies: [] },
+  // v16: private-use Symbol codes read for every code (SymbolEP U+F02B is
+  // "+"), in a font named plain "Symbol" too, with the Adobe corporate-use
+  // bracket pieces (U+F8EB is ⎛); MathType's MT Extra codes by name (U+F083
+  // ⇌, U+F06F °, U+F065 ⊙); the glyph names of Cambridge's in-house maths
+  // fonts (NewMathSymb "thetaslant" is θ, NewMathExtn "lparB" is "(");
+  // SymbolMT "cNNN" names as Symbol code NNN; every subset prefix of a font
+  // name is removed ("CMOLCA+LVOAAA+NewMathSymb"). A glyph without Unicode
+  // reads as the identical outline of a same-named font drawn on the page
+  // (Word's second ArialMT subset in structural formulae). Drawn shapes up
+  // to 3 em wide are looked up (filled reaction arrows), and a drawn + − ×
+  // on the line's maths axis sits on the line, not as a script.
+  // glyphs 17: a letter of a font that keeps no italic style (the merged
+  // "AllAndNone" font of w24/s25 papers, Word's converted "TTFB7o00"
+  // subsets) is italic when its outline leans (glyph-identity.js
+  // outlineItalic): its glyph record says italic: true and it takes a span
+  // of its own flagged italic. Every engine test of italic glyphs and spans
+  // reads text-styles.js isItalic. A traced glyph is found a thousandth away
+  // from its text origin (MuPDF rounds the two apart); a third merged-font λ.
+  glyphs: { version: 17, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -47,7 +65,24 @@ export const components = Object.freeze({
   // the runs of a radical's expression on its baseline join its line; a
   // radical over a fraction (characters above and below a bar inside it) is
   // a line of its own, the sign alone.
-  page_text: { version: 13, dependencies: ["glyphs"] },
+  // page_text 14 (radicals.js): a radicand set over several lines is a
+  // fraction only when its full-size characters stand on two rows; a script
+  // line (the ² of √(x² − 2x + 5)) no longer stops the radical being read.
+  // page_text 15: blanks at a stepped line's cut join neither line's text or
+  // width (typography.js splitSteppedSpans), so a lone sign keeps its own.
+  // page_text 16 (page-text.js joinInterleavedLines): lines MuPDF returns
+  // per text object of a formula editor are joined when they share a
+  // baseline and size and one's glyphs fill the other's gaps; a line within
+  // half an em of such a row continues it (never prose, unless the line
+  // begins with the script of the row's last glyph, "⁻¹ to" after "8 ms";
+  // a row reaching an equals sign keeps only its interleaved lines, which
+  // the written layout reads as pieces), and a smaller line raised or
+  // lowered just after a row's glyph is its script; a line reads left to
+  // right by glyph position, stacked glyphs keeping their order, and alone
+  // only a script drawn before its base moves. Space glyphs drawn over one
+  // another, or together no wider than a normal space (0.3 em), are one
+  // space (singleSpaces).
+  page_text: { version: 16, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -87,7 +122,23 @@ export const components = Object.freeze({
   // a bracket drawn in pieces beside a bar, the script on its closing piece
   // and a factor at its opening piece take the fraction's choice; so does a
   // radical sign over a fraction.
-  mcq_layout: { version: 31, dependencies: ["page_text", "classification"] },
+  // mcq_layout 32: a line's inked extent is that of its inked glyphs (a
+  // numerator "1 " whose blank sits on the row baseline), unless a filled
+  // shape lies over it (an operator drawn, not typed); a fraction part never
+  // joins a row piece of another row ("5.0² ×" over a bar beside "h =");
+  // scripts set as lines of their own against a part (the ⁻⁶ of 10⁻⁶) take
+  // the fraction's choice; a piece continuing a line that ends in a
+  // superscript joins it before any figure-label test ("… 10⁻³" | "s.").
+  // mcq_layout 33 (mcq-tables.js): in a choice table read as a figure with
+  // labels (an arrow in its header), a charge printed as its own raised line
+  // beside a formula joins that formula's label ("VO₄" | "³⁻" → VO₄³⁻), which
+  // keeps the formula line's top for reading order (scripts.js ionCharges,
+  // shared with the stem's charge joins).
+  // mcq_layout 34 (mcq-tables.js): a thin rule inside a table cell with text
+  // just above and below it is a stacked heading's or fraction's bar, not a
+  // picture, so the grid stays a choice or stem table; a heading printed as
+  // quantity over a bar over unit reads "quantity\n/ unit" (IGCSE).
+  mcq_layout: { version: 34, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -138,7 +189,45 @@ export const components = Object.freeze({
   // hold several formulas; sin, cosh, ln … are upright functions. A row with
   // unread ink beside it (a ∑, a leading term) or starting or ending on an
   // operator is not read.
-  written_layout: { version: 38, dependencies: ["page_text", "classification"] },
+  // written_layout 39 / written_artwork 17 / mcq_artwork 4 / mcq_chart 23 /
+  // written_chart 16: quantities.js units read more (see mcq_notation 26) in
+  // displays, answer-space units, "quantity / unit" headers and chart axes.
+  // written_layout 40 (written-display.js, roadmap E5 step 3; 39 is main's
+  // quantities change): pieces of a row set inside one another (y = f(x),
+  // Pₙ(x)) merge in glyph order; small fractions (½π) and parts running into
+  // the row are read; drawn upright modulus signs are "|", drawn vector arrows
+  // \overrightarrow; ∑ limits may be several pieces (r = 1, ∞); a command
+  // name is spaced from the next letter (\rho A); a word-final full stop or
+  // comma is prose. A column vector, a ratio or unread drawn ink beside a
+  // formula is not read.
+  // written_layout 41: the same stacked "quantity / unit" headings in ruled
+  // tables (written-tables.js), and a word over a bar over a unit (an axis
+  // label) is that heading, not \frac (written-layout.js stackFractions).
+  // written_layout 42 (written-display.js, roadmap E5 step 3 continued): a
+  // drawn radical's "√" (radicals.js) is \sqrt over the glyphs it marks, with
+  // a script on its last; an integral sign (a tall ∫, a run of its own) with
+  // limits set against its top and foot, which may hold small fractions with
+  // their own bars and radicals, anchors a formula that must end in its
+  // differential (dx, dθ); a reaction arrow drawn as one filled shape between
+  // two pieces of a row is its "→" or "←". A ΔH-style change carrying a
+  // raised "o" stays out of a reaction display (the text route reads ⦵).
+  // written_layout 43: a marker's row owns the lines that start above the
+  // marker by their box: a line on or below its baseline, a raised piece (a
+  // numerator, exponent, over-arrow, matrix top row) less than 0.9 em up and
+  // nearer its baseline than any full-size row above, and a smaller piece
+  // touching the row up to 2 em up (an integral's limits). They follow the
+  // row's last marker, so they are no longer filed under the previous part.
+  // written_layout 44 (written-display.js, roadmap E5 step 4): ⩽ ⩾ ≤ ≥ < >
+  // ≠ ≈ ≡ anchor formulas as "=" does ("for 0 ⩽ x ⩽ 2π", "x > 0", "a ≠ 0");
+  // a relation inside a prose line is split from it on maths evidence (a
+  // decoded relation symbol, or < > beside an italic or Greek letter); ° is
+  // ^{\circ}; a fraction in a sentence with no relation (the ratio
+  // I_X/I_Y) is a formula when its parts carry an italic or Greek letter or a
+  // script; modulus bars up to 3 em tall stand around a fraction whose bar
+  // lies between them, and a formula beside a tall drawn upright nothing read
+  // is refused. A display block's box leaves out its label (written-layout.js
+  // takes `textBox`), so a wrapped paragraph's next line joins it.
+  written_layout: { version: 44, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -160,14 +249,120 @@ export const components = Object.freeze({
   // inside a sentence is inline \ce, not the whole line; a thin or no-break
   // space may precede a state or charge; a full-size ⦵ after ΔH, ΔG or E is
   // ^{\ominus}, also before "=" in a quantity line.
-  mcq_notation: { version: 25, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 19, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 26 / written_notation 20 (quantities.js, nuclides.js):
+  // compound units with bare one-letter factors (N m, Ω m, kg m s⁻¹), a
+  // bracketed group after a slash (J / (kg °C)), the ohm sign U+2126 and dB;
+  // a sign after "=" set apart from its number joins it; orbitals (4s, 1s²)
+  // and a symbol before a bracket (2A(g)) are not quantities. Nuclides take
+  // particle bases (p, n, e, β, γ), signed and letter scripts (⁰₋₁e,
+  // ᴬ⁺¹_{Z−1}X), a staggered mass number and a charge magnitude (W²⁺); a
+  // smaller number over a larger before an italic letter is \frac{1}{2}T.
+  // MCQ: a choice of nuclides, "+" and one arrow is one \ce equation; a
+  // smaller number before a unit is not its value (3 over 2 before kT); a
+  // formula inside a quantity's unit is the unit (3.0 GeV).
+  // mcq_notation 27 (mcq-math.js, math-glyphs.js): stacked-fraction parts
+  // may hold decimals (9.8, 3.3 × 10⁻⁶) but never two numbers with nothing
+  // read between them; pieces of a part on one baseline are words apart
+  // across a gap and one run without (\text{total}\ \text{energy}, ^{-6});
+  // a wide bar's narrower part need only be centred; symbols beside a
+  // fraction keep their scripts (V₁ =, = N_p × N_s) and symbols set as
+  // pieces of their own join the row (g = 4π²l/t²); a raw glyph past its
+  // line's right edge is the next line's; upright words never make a
+  // fractionChoices product (½ × force × extension); a fraction coefficient
+  // fused into a choice line with the variable after it is one formula (¼I₀);
+  // a raised degree is ^{\circ}.
+  // mcq_notation 28 / written_notation 21 (chemistry, both routes): a complex
+  // ion in square brackets with its charge outside them is one formula,
+  // \ce{[Co(H2O)6]^{2+}}, its ligands may be lowercase abbreviations (en, ox);
+  // a bracket without a signed charge after it is a concentration. The space
+  // printed after the italic script l of Cl and Al (set small or overlapped
+  // by the next glyph) is padding: LiAlH₄, NaCl(aq), Cl₂. A word gap before a
+  // prescript stays ("atom of ₉F", "ion of ⁵⁶Fe"). The standard-state sign may
+  // be a raised o overstruck by a dash ("o–") and may stand on a bare E, H,
+  // G or S (E⦵, S⦵) as well as on ΔH, ΔG, ΔS.
+  // mcq_notation 28 also: a fragment printed twice in a row ("O₂" also inside
+  // "SO₂", "Sn²⁺ … Sn²⁺") is placed by its rank, not dropped; four options of
+  // symbols with a subscript are formulas only when every symbol is an
+  // element (G₁, G₂, M, S are cell-cycle phases).
+  // written_notation 21 also: scripts are placed on a line whose text the
+  // dropped padding shortens (PCl₅, 800 cm³, J K⁻¹ mol⁻¹, MgCl₂), and a
+  // formula's italic script l completes its element symbol (HCl, Al₂O₃); a
+  // charge stacked over a closing subscript that MuPDF set as the next line
+  // joins it ("One MnO₄" | "⁻ ion" → MnO₄⁻, the MCQ layout's rule); a
+  // standard-state sign in prose is E^{\ominus}, \Delta S^{\ominus}.
+  // written_notation 22 (written-math.js, scripts.js): a bar with a letter
+  // centred over or under it, a radical's vinculum, or drawn ink among its
+  // parts is no numeric fraction (d²y/dx² was \frac{2}{2}); a case fraction
+  // (a small digit over a short bar over a small digit, ⅙π) inside a prose
+  // row is \frac and joins the row's two blocks, binding a letter set
+  // against it, or is the exponent of the letter before it when set above
+  // the baseline (x^{-\frac{2}{3}}); a script in several pieces on one raised
+  // or lowered baseline is one script (e^{2t}, 4^{n+2}, x_{n+1}, 800e^{kt});
+  // Greek in these spans is LaTeX commands.
+  // mcq_notation 29 / written_notation 23 (quantities.js): a narrow no-break
+  // space may separate number and unit; a value with its uncertainty is one
+  // quantity, \pu{(0.80 \pm 0.02) mm}.
+  // mcq_notation 30 (mcq-math.js): a number MuPDF sets as two text objects
+  // ("8 31" with its "." printed into the blank) is one number in a fraction
+  // part, and a script opening with a blank joins the script before it
+  // (10^{-3} after a drawn minus); a fraction is not formed while unread
+  // glyph-sized drawn ink lies in a part. Prose beside a fraction keeps its
+  // scripts and quantities (Density ($\pu{g cm-3}$) = 10.044/3.70); Greek and
+  // ∆ symbols beside it keep their scripts (ΔH =). An expression ending in
+  // "=" and the expression straight after it are one equation (V_p/V_s =
+  // N_p/N_s). A reaction and its ΔH read as prose with formula spans, or
+  // naming a value by an upright letter (ΔH = W), are one statement. A lone
+  // italic letter set as its own piece of a row is a variable (3 × 10⁵ $G$).
+  // written_notation 24 (written-math.js, scripts.js): a case-fraction
+  // numerator set as a line of its own, even in the part before, is the
+  // exponent of the letter that ends the line before the bar (y = 4e^{½t},
+  // x^{5/2}), and raised small glyphs after the denominator continue it; a
+  // case fraction hanging from the baseline after a letter is its subscript
+  // (t_{½}); a comma beside a bar no longer vetoes it. A script after an
+  // upright function name or an italic symbol starting with a capital takes
+  // the word as its base (\cos^{n-1}, \sec^{n}, the allele Hb^{A}). Script
+  // runs are read in labels a figure owns too (S_{2n} over S_{2n+1}).
+  // mcq_notation 31 / written_notation 25 (nuclides.js): the neutrino ⁰₀νₑ
+  // (ν, or an italic v with both scripts 0, and its low flavour letter) is a
+  // nuclide; a nuclear equation takes whole-number coefficients and the bare
+  // photon or neutrino ("4γ") as terms, and is joined on the written route
+  // too (kernel.js), not only in MCQ stems and choices.
+  // mcq_notation 32 (mcq-math.js): beside a stacked fraction, italic letters
+  // set together are a product of variables (mgh + ½mv² is one formula), a
+  // raised script against the piece after the fraction is its power (mv²),
+  // and the italic variables and Greek of prose either side keep their
+  // formula spans (velocity $v$ to a velocity v/2, a distance $d$) unless set
+  // against another piece's letter (the l of l|n). A Roman numeral in
+  // brackets against a word is an oxidation state, not a variable
+  // (chlorate(I)).
+  // written_notation 26 (inline-math.js, chemistry, kernel): a lone italic
+  // letter in prose is a variable formula ($t$, $E_{0}$, $10E$, $\Delta s$),
+  // not one joined by an operator to another symbol (y = kx − 4 stays whole
+  // for the maths rows); Unicode scripts and a ⦵ after it are its own (x²,
+  // S₂, \Delta S^{\ominus}). Greek in written formula spans is LaTeX in
+  // the stored spans too (\theta), as in runs. A thin space before a state
+  // symbol and a hair space before a complex ion's closing bracket are
+  // padding (\ce{2ICl(g)}, \ce{[Ni(NH3)6]^{2+}}). A
+  // unit is not a formula (1.105 GeV is \pu, not \ce{GeV}). A joined nuclide
+  // keeps its word spaces; the text around it still takes quantities.
+  // Variables are read after script runs and case fractions, which claim
+  // their letters first (x^{\frac{1}{2}}); an italic ligand abbreviation in a
+  // complex ion stays chemistry (\ce{[Ni(en)3]^{2+}}).
+  // mcq_notation 33 (chemistry.js): the thin padding space before a state
+  // symbol stays in the formula (\ce{CO2(g)}, \ce{S(s)}).
+  // mcq_notation 34 / written_notation 27 (quantities.js): unit symbols set
+  // together before a negative power are a compound by convention, "ms⁻¹"
+  // \pu{8 m s-1} (not per millisecond) and "kmh⁻¹" \pu{1.25 km h-1}; a run
+  // that is one unit ("mm⁻¹") stays one. Answer units, table headings and
+  // axis units that read through unitOnly follow the same rule.
+  mcq_notation: { version: 34, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 27, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
   // mcq_artwork 3 (records.js): a table's cells and row letters are not
   // labels, so a choice table has no `labelled_figure` object beside its table.
-  mcq_artwork: { version: 3, dependencies: ["mcq_layout", "figure_capture"] },
+  mcq_artwork: { version: 4, dependencies: ["mcq_layout", "figure_capture"] },
   // IB Diploma multiple choice (boards/ib/mcq.js): IB markers, options and
   // furniture around the shared MCQ choice and block layout. 2: options
   // followed by a control glyph, letters that lead their options, italic
@@ -320,7 +515,7 @@ export const components = Object.freeze({
   //      alternate humps from and back to the axis is "oscillating about zero"
   //      with its cycles and amplitude; and chart_series 13's sampling and ticks.
   // v22: flow_graph 6 (a drawing with labelled arrows is no graph).
-  mcq_chart: { version: 22, dependencies: ["mcq_layout"] },
+  mcq_chart: { version: 23, dependencies: ["mcq_layout"] },
   // Mark schemes: ruled-grid reading, marking points and level descriptors.
   // v3: the shared ruled-table reader (see mcq_layout 26).
   // scheme_layout 4: an unruled band table ("22+" … "0–5", 8670 P4) is a
@@ -361,7 +556,7 @@ export const components = Object.freeze({
   // 2, printed as given; "+ 2" stays unread). The mid-height x axis through
   // the "0" is matched within half the label's height, or within a quarter
   // when a fine grid as heavy as the axes leaves several lines within half.
-  written_chart: { version: 15, dependencies: ["written_artwork"] },
+  written_chart: { version: 16, dependencies: ["written_artwork"] },
   // Plotted points, lines, curves and bars read through those axes; keys; number-line marks.
   // v5: dashed construction lines and their caps are not lines; pieces of one
   // line join listed in either order; a round mark at an axis end is no arrowhead.
@@ -418,7 +613,7 @@ export const components = Object.freeze({
   // 16: rules painted as images inside a placed table are its ruling, not
   // figures (see mcq_layout 29).
   written_artwork: {
-    version: 16,
+    version: 17,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

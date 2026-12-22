@@ -130,17 +130,26 @@ function splitSteppedSpans(line, chars) {
   const result = [];
   for (let g = 0; g + 1 < bounds.length; g++) {
     const [from, to] = [bounds[g], bounds[g + 1]];
+    // Blanks at a cut join neither line's text or width (a lone sign keeps
+    // its own); their height stays.
+    let [first, last] = [from, to];
+    while (first < last && space(chars[first].c)) first++;
+    while (last > first && space(chars[last - 1].c)) last--;
+    const across = first < last ? union(chars.slice(first, last).map((c) => c.bbox)) : null;
     const spans = pieces.flatMap(({ span, range }) => {
-      const a = Math.max(from, range[0]), b = Math.min(to, range[1]);
-      if (a >= b) return [];
+      const a = Math.max(from, range[0]), b = Math.min(to, range[1]),
+        [ta, tb] = [Math.max(first, a), Math.min(last, b)];
+      if (ta >= tb) return [];
       const own = chars.slice(a, b),
-        cut = (value) => Array.from(value).slice(a - range[0], b - range[0]).join("");
+        cut = (value) => Array.from(value).slice(ta - range[0], tb - range[0]).join(""),
+        bbox = union(own.map((c) => c.bbox));
+      [bbox[0], bbox[2]] = [Math.max(bbox[0], across[0]), Math.min(bbox[2], across[2])];
       return [{
         ...span,
         text: cut(span.text),
         ...(span.decoded_text != null ? { decoded_text: cut(span.decoded_text) } : {}),
         origin: own[0].origin,
-        bbox: union(own.map((c) => c.bbox)),
+        bbox,
       }];
     });
     while (spans.length && space(spans.at(-1).text)) spans.pop();

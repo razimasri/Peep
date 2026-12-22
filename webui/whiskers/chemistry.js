@@ -42,11 +42,21 @@ export function mhchemSource(text) {
 export const mhchem = (text) => "\\ce{" + mhchemSource(text) + "}";
 
 // One formula: an optional coefficient, element units (or bracketed groups) with
-// subscripts, hydrate parts, then an optional charge and state symbol.
+// subscripts, hydrate parts, then an optional charge and state symbol. A thin
+// space before the state is typesetting padding (2ICl (g)); a full space is
+// not, since "mass of Mg (g)" names a unit.
 const unit = "(?:[A-Z][a-z]?|\\((?:[A-Z][a-z]?[₀-₉]*)+\\))[₀-₉]*";
 // Bonds join units inside a structural formula: CH₃CH=CHCH₃, HC≡CH.
-const formula = "\\d*(?:" + unit + ")+(?:[=≡](?:" + unit + ")+)*(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:s|l|g|aq)\\))?";
+const formula = "\\d*(?:" + unit + ")+(?:[=≡](?:" + unit + ")+)*(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:[\\u2009\\u202f]?\\((?:s|l|g|aq)\\))?";
 const token = new RegExp("(?<![\\p{L}\\p{N}_])" + formula + "(?![\\p{L}\\p{N}_])", "gu");
+// A complex ion: a formula in square brackets with its charge outside them,
+// [Co(H₂O)₆]²⁺, [CoCl₄]²⁻(aq). Inside, a bracketed ligand may be one of the
+// usual lowercase abbreviations ([Ni(en)₃]²⁺). A bracket without a signed
+// charge after it is a concentration ([NO₂]², k[CO]) and stays as it is; a
+// space before the closing bracket is a typesetting gap.
+const LIGANDS = ["en", "edta", "ox", "py", "bpy", "bipy", "phen"];
+const complexIon = new RegExp("(?<![\\p{L}\\p{N}_\\]])\\d*\\[(?:" + unit + "|\\((?:" + LIGANDS.join("|") +
+  ")\\)[₀-₉]*)+[ \\u2009\\u200a\\u202f]?\\][⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻](?:\\((?:s|l|g|aq)\\))?(?![\\p{L}\\p{N}_])", "gu");
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 
 // Whether a token names only real elements, and whether it is clearly chemistry.
@@ -54,7 +64,7 @@ const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 export const isElement = (symbol) => ELEMENTS.has(symbol);
 const real = (text) => { const symbols = text.match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
 function chemical(text) {
-  const body = text.replace(/^\d+/, "").replace(/\((?:s|l|g|aq)\)$/, "");
+  const body = text.replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
   const symbols = body.match(/[A-Z][a-z]?/g) ?? [];
   if (!real(body)) return false;
   if (/[⁺⁻]/.test(body) || /\((?:s|l|g|aq)\)$/.test(text)) return true;
@@ -69,10 +79,17 @@ function chemical(text) {
 // (formulas joined by + and an arrow, one of them clearly chemistry) is one span,
 // so Fe + S → FeS counts although Fe and S alone would not.
 export function chemicalSpans(value) {
-  const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/\((?:s|l|g|aq)\)$/, "")))
-    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }));
+  const complexes = [...value.matchAll(complexIon)]
+    .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
+  const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
+    .filter((m) => !complexes.some((c) => m.index < c.end && c.index < m.end))
+    .concat(complexes)
+    .sort((a, b) => a.index - b.index);
   const spans = [], add = (start, end) => spans.push([Array.from(value.slice(0, start)).length,
-    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end))]);
+    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end).replace(/[ \u2009\u200a\u202f]+\]/g, "]")
+      .replace(/(?<=[^\s+→⟶⇌⇄])[\u2009\u202f]\((s|l|g|aq)\)/gu, "($1)"))]);
   for (let i = 0; i < found.length; i++) {
     let j = i, arrow = false;
     while (j + 1 < found.length) {

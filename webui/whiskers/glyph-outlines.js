@@ -9,6 +9,17 @@ export default Object.freeze({
   // on 2026-12-22; awaiting the owner's confirmation.
   "d49146aaf0d991582122cd940fcb7b37120c33ba6145752bd7078141dbfa7803": "\u29b5",
   "a9977ed7dae2ba34c1dac5fd58634447d843acf25eaa33cd8c9e4db521cb184f": "\u29b5",
+  // MathType's MT Extra and MathC (TrueType subsets whose ToUnicode gives
+  // private-use codes; unicode-defaults.js maps the MT Extra codes by name).
+  // Rendered and compared by Claude on 2026-12-23; awaiting the owner's
+  // confirmation. PDF pages are 1-based.
+  "459fad15a4bf5c645a9c96558a38717cf239dfd42a180cc0a138bb3a9ae8c481": "\u21cc", // ⇌ MT-Extra U+F083: IB Chemistry HL Paper 1A TZ1 May 2025 Q29, PDF p16 (also Paper 2 TZ1 May 2025, HL Papers 1 and 2 Nov 2024, HL Paper 1 TZ1 Nov 2023)
+  "9575f0378e70b46a261e5324180e38dc0c142d4152e3f7f3b4d13633e68b09fa": "\u21cc", // ⇌ MTExtraTiger U+F083: IB Chemistry HL Paper 1 May 2024, PDF p13
+  "ca2c965bc65bb476a752433a25a65fd4e7b722a8148deb25ff9c99921166c55c": "\u00b0", // ° (raised ring) MT-Extra U+F06F: IB Physics HL Paper 1 TZ2 May 2012 Q6, PDF p4
+  "d56ad132a2c6d215933c8ec6d6f95ea42d17cb6dd5a06397009e0cb9a8358efc": "\u2299", // ⊙ (L⊙) MT-Extra U+F065: IB Physics HL Paper 2 TZ1 May 2025 Q8(e), PDF p20
+  "7a151e5e6670df8d23b5d81c5322b49645bc2708621bc5a123277e93ff26ee93": "\u2192", // → MathC U+F064: IB Physics HL Paper 1 Nov 2012 Q10, PDF p6
+  "95aaf911a81d093faad5fb6c4c5b610a9ee6bd1053da4b7c61f0d14bfc51001e": "\u21bf", // ↿ (spin up) MathC U+F096: IB Chemistry HL Paper 1 May 2024 Q9, PDF p6
+  "ffcdf2cfe6622b7ba8e648f997f6fbff20412370ff715e7fe50044304803d2d2": "\u21c2", // ⇂ (spin down) MathC U+F094: IB Chemistry HL Paper 1 May 2024 Q9, PDF p6
   // MathMagic maths fonts (MMGreekItalic, MMRelation, MMVariable, ...): their
   // codes print as Latin letters ("i" for θ, "/" for ∑, "G" for ⩽). Each shape
   // below was found under one (font, code) only, in a census of 9231 papers
@@ -37,6 +48,9 @@ export default Object.freeze({
   "965c542d41d011048213d5bac8ca765248e7fb6620d240332342eec70d3652bb": "\u03c0", // π MMGreek "r": 9231_s20_qp_13 p8
   "1457c851e7f3db921943551dd1888b3b35113ad2467e2b3c11cbbe71a69609e7": "\u03c0", // π MMGreek "r": 9231_s24_qp_13 p14 (AllAndNone: 9231_w24_qp_13)
   "4ded2d4174b2a972dd3535316ea3f8a5b0f71f7b9d648b732b062f4648a94de4": "\u2248", // ≈ MMRelation ".": 9231_s24_qp_23 p11
+  // λ in the merged font, a third version. Rendered and compared by Claude on
+  // 2026-12-23; awaiting the owner's confirmation. PDF pages are 1-based.
+  "6bb3c9fda9801ee9ccb9b6daa3888acd05e2609b6e2129a6f7b1dd6ff45a70ed": "\u03bb", // λ AllAndNone "m": Cambridge 0606 s25 Paper 12 Q11, PDF pp14-15
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3
@@ -118,4 +132,24 @@ export default Object.freeze({
   // nuclear equation. Rendered and confirmed in Cambridge 0654_m25_qp_22 Q39
   // (page 14).
   "path:42b5d369c04f46a11d15a4bb72b2067b705ff7ff740ba55f453ae1460b42d6c9": "\u2192",
+  // Operators of Word equations drawn as filled outlines (IB Chemistry
+  // 2024-2025): "×" in "% atom economy = … × 100" and in worked values
+  // ("8.31 × 298"), "−" in "−Ea/RT" and in exponents ("10⁻³"). IB Chemistry
+  // HL Paper 1A TZ1 May 2025 Q26 (PDF p14) and Q31 (PDF p17); HL Paper 1
+  // Nov 2024, PDF pp4 and 10. Rendered and compared by Claude on 2026-12-23;
+  // awaiting the owner's confirmation. The drawn "=" and "+" of the same
+  // equations are identified but not shipped: read into "ln k = … + ln A"
+  // rows they cost the MCQ reader the fraction (Nov 2024 Q20).
+  "path:8327fab0242a4e95d75e0d8b05e8363fc3fd02116dcac3453344f9f5bedbe4b9": "\u00d7",
+  "path:b3c442cc75cd0e776953ae7bd2ac03d499220a8aa1853273193ddb46fe269b01": "\u00d7",
+  "path:4588eb4b45f3f4803e822ab4863fa07a1539d7ebdcd9cfec93d4a52f747d027f": "\u2212",
+  // Reaction and decay arrows drawn as one filled outline between the pieces
+  // of an equation (Cambridge 2024-2025 written papers): 0654 w24 Paper 42
+  // Q8(b) PDF p15 and Q11(c)(i) PDF p21, 9701 w24 Paper 42 PDF pp2, 10, 12, 17;
+  // 9702 s25 Paper 22 Q7(b)(ii) PDF p17; 0625 s25 Paper 42 Q9(b)(i) PDF p18
+  // (a long arrow). Rendered and compared by Claude on 2026-12-23; awaiting
+  // the owner's confirmation.
+  "path:3ea688fc8c863a837f08ad7e2c9225cdc026da843143213e6aa9c06da3c77b03": "\u2192",
+  "path:d32baccc66bdfb1f618ec3425a8dbe7fc1ca137d9d1a31c6919e0f5c2251d5f4": "\u2192",
+  "path:28171310080bdb49a51accaf30bb782fc4949510daa785a90ed612f8b3c893e1": "\u2192",
 });

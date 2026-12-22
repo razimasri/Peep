@@ -1,11 +1,16 @@
 // Source-anchor helpers from cambridge_notation.py and store_paper12_math.py.
 import { union } from "./geometry.js";
+// A raw glyph starting at or past its line's right edge and reaching beyond
+// it is the next line's: MuPDF can list the "×" that opens one line in the
+// raw glyphs of the numerator "1 " before it as well.
 export function blockGlyphs(block, lines, raw, spaces = false) {
   return block.lines.flatMap((number) => {
     const line = lines[number],
-      left = (line.content_box ?? line.bbox)[0] - 0.1;
+      left = (line.content_box ?? line.bbox)[0] - 0.1,
+      right = line.bbox[2];
     return (raw[number] ?? []).filter(
-      (glyph) => glyph.origin[0] >= left && (spaces || glyph.c.trim()),
+      (glyph) => glyph.origin[0] >= left && (spaces || glyph.c.trim()) &&
+        !(glyph.bbox[0] >= right - 0.05 && glyph.bbox[2] > right + 0.05),
     );
   });
 }
