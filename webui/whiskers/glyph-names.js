@@ -204,3 +204,62 @@ export const zapfDingbats = Object.freeze({
   a95: 0x2774,
   a96: 0x2775,
 });
+
+// The Adobe Symbol encoding: the character each code of the Symbol font
+// prints. The font has no Latin letters; its letter codes are Greek ("q" is
+// θ, "W" is Ω) and "-" is the minus sign. Codes not listed print their ASCII
+// character. Extensible bracket pieces (0xE6–0xEF, 0xF3–0xFE) read as the
+// Unicode bracket pieces (⎛⎜⎝), which notation assembles into one bracket;
+// the arrow extenders are left out.
+const symbolLetters =
+  "ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ" + // A–Z
+  "αβχδεφγηιϕκλµνοπθρστυϖωξψζ"; // a–z (m is the micro sign, as printed in units)
+export const symbolEncoding = Object.freeze({
+  ...Object.fromEntries(Array.from(symbolLetters, (char, i) =>
+    [i < 26 ? 0x41 + i : 0x61 + i - 26, char])),
+  0x22: "∀", 0x24: "∃", 0x27: "∋", 0x2a: "∗", 0x2d: "−", 0x40: "≅", 0x5c: "∴",
+  0x5e: "⊥", 0x7e: "∼",
+  0xa1: "ϒ", 0xa2: "′", 0xa3: "≤", 0xa4: "⁄", 0xa5: "∞", 0xa6: "ƒ", 0xa7: "♣",
+  0xa8: "♦", 0xa9: "♥", 0xaa: "♠", 0xab: "↔", 0xac: "←", 0xad: "↑", 0xae: "→",
+  0xaf: "↓", 0xb0: "°", 0xb1: "±", 0xb2: "″", 0xb3: "≥", 0xb4: "×", 0xb5: "∝",
+  0xb6: "∂", 0xb7: "•", 0xb8: "÷", 0xb9: "≠", 0xba: "≡", 0xbb: "≈", 0xbc: "…",
+  0xbf: "↵", 0xc0: "ℵ", 0xc1: "ℑ", 0xc2: "ℜ", 0xc3: "℘", 0xc4: "⊗", 0xc5: "⊕",
+  0xc6: "∅", 0xc7: "∩", 0xc8: "∪", 0xc9: "⊃", 0xca: "⊇", 0xcb: "⊄", 0xcc: "⊂",
+  0xcd: "⊆", 0xce: "∈", 0xcf: "∉", 0xd0: "∠", 0xd1: "∇", 0xd2: "®", 0xd3: "©",
+  0xd4: "™", 0xd5: "∏", 0xd6: "√", 0xd7: "⋅", 0xd8: "¬", 0xd9: "∧", 0xda: "∨",
+  0xdb: "⇔", 0xdc: "⇐", 0xdd: "⇑", 0xde: "⇒", 0xdf: "⇓", 0xe0: "◊", 0xe1: "〈",
+  0xe2: "®", 0xe3: "©", 0xe4: "™", 0xe5: "∑", 0xf1: "〉", 0xf2: "∫",
+  ...Object.fromEntries(Array.from("⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪", (char, i) => [0xe6 + i, char])),
+  ...Object.fromEntries(Array.from("⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭", (char, i) => [0xf3 + i, char])),
+});
+const symbolCharacter = (code) =>
+  symbolEncoding[code] ??
+  (code >= 0x20 && code <= 0x7e ? String.fromCharCode(code) : null);
+
+// Monotype SymbolMT (the Windows Symbol font) orders its glyphs by Symbol
+// code: glyph 3 is code 0x20, glyph 97 is 0x7E, and glyph 98 onwards is
+// 0xA1 onwards. Equation editors embed subsets that keep the original glyph
+// ids as names ("g84" is θ) and carry no usable Unicode. Evidence: the
+// ToUnicode maps of Word's SymbolMT subsets, which give the Symbol code of
+// each glyph id (IB Physics HL Paper 1A, May 2025: 0x54 is "q", 0x75 is ×).
+export function symbolMtGlyphText(name) {
+  const match = /^g(\d{1,3})$/.exec(name ?? "");
+  if (!match) return null;
+  const gid = Number(match[1]);
+  const code = gid >= 3 && gid <= 97 ? gid + 29 : gid >= 98 && gid <= 191 ? gid + 63 : null;
+  const text = code == null ? null : symbolCharacter(code);
+  return text === " " ? null : text;
+}
+
+// A Latin code of the Symbol font read through the Symbol encoding: Word's
+// SymbolMT subsets map each glyph to its Symbol code ("q", "W") instead of the
+// character it prints (θ, Ω). Only codes whose Symbol character differs.
+export const symbolLatin = Object.freeze(Object.fromEntries(
+  Object.entries(symbolEncoding)
+    .filter(([code]) => code >= 0x20 && code <= 0x7e)
+    .map(([code, char]) => [String.fromCharCode(code), char]),
+));
+// The same codes as private-use text (U+F044 prints Δ).
+export const symbolPrivate = Object.freeze(Object.fromEntries(
+  Object.entries(symbolEncoding).map(([code, char]) => [String.fromCharCode(0xf000 + Number(code)), char]),
+));

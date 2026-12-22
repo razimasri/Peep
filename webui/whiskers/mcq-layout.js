@@ -293,6 +293,39 @@ export function questionLayout(
     0,
     ...[...markerLines.keys()].map((number) => lines[number].spans[0]?.size ?? 0),
   );
+  // A bracket drawn in pieces (⎛ ⎜ ⎝) beside a fraction bar is placed with
+  // the fraction (fractionChoice), and so are the script on its closing
+  // piece and a factor ending at its opening piece on the bar's row:
+  // 4π(ΔR/R)³. A radical sign over a fraction (radicals.js) opens like one.
+  const fenceBars = new Map(), fences = [];
+  const pieceLine = (line) => /^(?:[\u239b-\u23ad\uf8eb-\uf8ed\uf8f6-\uf8f8]+|√)$/u.test(normalize(line).replace(/\s+/g, ""));
+  for (const [number, line] of Object.entries(lines).filter(([, line]) => pieceLine(line)).sort(([, a], [, b]) => inked(a)[1] - inked(b)[1])) {
+    const box = inked(line), fence = fences.find((other) => Math.abs(other.box[0] - box[0]) <= 1 && box[1] - other.box[3] <= 2);
+    if (fence) {
+      fence.numbers.push(number);
+      fence.box = union([fence.box, box]);
+    } else fences.push({ numbers: [number], box });
+  }
+  for (const fence of fences) {
+    const reach = (fence.box[3] - fence.box[1]) * 0.5;
+    const bar = fractionBars.find((bar) => {
+      const y = (bar.bbox[1] + bar.bbox[3]) / 2;
+      return fence.box[1] < y && y < fence.box[3] &&
+        Math.min(Math.abs(bar.bbox[0] - fence.box[2]), Math.abs(fence.box[0] - bar.bbox[2])) <= reach;
+    });
+    if (!bar) continue;
+    for (const number of fence.numbers) fenceBars.set(number, bar);
+    const y = (bar.bbox[1] + bar.bbox[3]) / 2, closing = fence.box[0] >= bar.bbox[2] - 1;
+    for (const [number, line] of Object.entries(lines)) {
+      const box = inked(line);
+      if (fenceBars.has(number) || markerLines.has(number)) continue;
+      const script = line.spans.every((span) => !span.text.trim() || span.size < markerSize * 0.85) &&
+        box[0] >= fence.box[2] - 1 && box[0] - fence.box[2] <= 3 &&
+        fence.box[1] - 2 <= box[3] && box[3] <= (fence.box[1] + fence.box[3]) / 2;
+      const factor = box[1] < y && y < box[3] && box[0] < fence.box[0] && box[2] >= fence.box[0] - (box[3] - box[1]) * 0.5;
+      if (closing ? script : factor) fenceBars.set(number, bar);
+    }
+  }
   for (const [number, line] of Object.entries(lines)) {
     if (assigned.has(number) || charges.has(number)) continue;
     let box = line.content_box ?? line.bbox,
@@ -318,7 +351,7 @@ export function questionLayout(
       continue;
     }
     if (key === null && regular) {
-      const bar = fractionBar(box);
+      const bar = fractionBar(box) ?? fenceBars.get(number);
       if (bar) key = fractionChoice(bar);
       // Small raised print (a nuclide's prescript or charge) rises above its
       // row, so its centre can fall in the row above: it belongs to the row
@@ -343,8 +376,23 @@ export function questionLayout(
       previousStem.box[1] < box[1] &&
       box[1] <= previousStem.box[3] + height * 0.5 &&
       !/[.?!:]$/.test(normalize(lines[previousStem.lines[0]]));
-    // Either side of a fraction bar is part of the fraction, never a label.
-    const inFraction = Boolean(fractionBar(box));
+    // Either side of a fraction bar is part of the fraction, never a label;
+    // nor is the prose printed on its row beside it, the sentence the
+    // fraction stands in ("What are λ/d and λ/b?").
+    // A script set against a fraction part (the ₀ of λ₀ under a bar) is the part's.
+    const size = Math.max(0, ...line.spans.filter((span) => span.text.trim()).map((span) => span.size));
+    const partScript = fractionBars.length > 0 && Object.values(lines).some((other) => {
+      if (other === line) return false;
+      const part = inked(other), otherSize = Math.max(0, ...other.spans.map((span) => span.size));
+      return size < otherSize * 0.85 && fractionBar(part) &&
+        box[0] >= part[0] && box[0] - part[2] <= height * 0.5 &&
+        Math.min(box[3], part[3]) - Math.max(box[1], part[1]) > 0;
+    });
+    const inFraction = Boolean(fractionBar(box)) || partScript || fenceBars.has(number) || fractionBars.some((bar) => {
+      const y = (bar.bbox[1] + bar.bbox[3]) / 2;
+      return box[1] < y && y < box[3] && !figures.some((figure) => within(figure.box, box, 0)) &&
+        (Math.abs(box[2] - bar.bbox[0]) <= height * 1.5 || Math.abs(box[0] - bar.bbox[2]) <= height * 1.5);
+    });
     const candidates = figures.filter(
       (figure) =>
         !inFraction &&

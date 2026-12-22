@@ -1,5 +1,10 @@
 // Based on canonical unicode_map.py at 1ba451e, plus reviewed font encodings.
+import { symbolLatin, symbolPrivate } from "./glyph-names.js";
 export default {
+  // Word maps SymbolMT glyphs to their Symbol codes: "q" prints θ, "W" Ω.
+  "SymbolMT": { ...symbolLatin, ...symbolPrivate },
+  // SymbolEP is Word's Symbol face under another name, mapped the same way.
+  "SymbolEP": { ...symbolLatin, ...symbolPrivate },
   // Extensible parentheses in printable character slots.
   "MMVariableA": { "^": "(", "h": ")" },
   "Wingdings": {

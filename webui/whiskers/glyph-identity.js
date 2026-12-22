@@ -4,7 +4,7 @@
 // named-font defaults (unicode.js), then the font's own glyph name, then a
 // reviewed outline fingerprint. Anything else stays raw and is reported.
 import { digest } from "./catalogue.js";
-import { zapfDingbats } from "./glyph-names.js";
+import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
 import outlines from "./glyph-outlines.js";
 import { transformPoint, union } from "./geometry.js";
 
@@ -16,6 +16,10 @@ const mathNames = new Map([
   ["name:NewMathExtn/rparBBB", ")"],
   ["name:NewMathSymb/sum", "∑"],
 ]);
+
+// Fonts whose glyphs are all Symbol characters, so that a Latin letter from
+// their encoding or ToUnicode is never what they print (glyph-names.js).
+export const symbolFonts = new Set(["SymbolMT"]);
 
 // Text a reader cannot show: controls, private use, replacement character.
 export const undecodable = (text) =>
@@ -452,7 +456,9 @@ export function fontProgram({ kind, bytes, symbolic }) {
   return {
     // font: the font name without its subset prefix, for glyph-name keys.
     // assignments: confirmed human readings by key (see assignmentKey).
-    async identify(gid, font = "", assignments = {}) {
+    // outlineOnly: the glyph's text is readable but, from a custom font, not
+    // trusted: only its reviewed outline (shipped or assigned) may replace it.
+    async identify(gid, font = "", assignments = {}, { outlineOnly = false } = {}) {
       let name = null;
       try {
         name = names?.(gid) ?? null;
@@ -462,10 +468,23 @@ export function fontProgram({ kind, bytes, symbolic }) {
         key && assignments[key] != null
           ? { text: assignments[key], rule: "assignment", key, ...rest }
           : null;
+      if (outlineOnly) {
+        let outline = null;
+        try {
+          outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
+        } catch {}
+        if (!outline || outline.empty) return { text: null };
+        const fingerprint = await outlineFingerprint(outline), key = assignmentKey({ fingerprint });
+        return assigned(key, { fingerprint }) ??
+          (outlines[fingerprint] ? { text: outlines[fingerprint], rule: "glyph-outline", fingerprint, key } : { text: null, fingerprint, key });
+      }
       const byName = assigned(nameKey, { name });
       if (byName) return byName;
       if (mathNames.has(nameKey))
         return { text: mathNames.get(nameKey), rule: "glyph-name", name, key: nameKey };
+      // SymbolMT subsets name glyphs by their original id (glyph-names.js).
+      const ordered = symbolFonts.has(font) ? symbolMtGlyphText(name) : null;
+      if (ordered) return { text: ordered, rule: "glyph-order", name, key: nameKey };
       const named = glyphNameText(name, symbolic);
       if (named) return { text: named, rule: "glyph-name", name };
       let outline = null;

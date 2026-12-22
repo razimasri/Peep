@@ -7,7 +7,7 @@ import { fixedPitchEvidence, splitOffsetDigits } from "./typography.js";
 import { hasRightToLeft, logicalOrder } from "./bidi.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
-import { fontProgram, readDrawnGlyphs, undecodable } from "./glyph-identity.js";
+import { fontProgram, readDrawnGlyphs, symbolFonts, undecodable } from "./glyph-identity.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
 
@@ -225,6 +225,27 @@ function pageFontDicts(pageObject) {
   return byName;
 }
 // The embedded program of a simple or Type0 font dictionary, or null.
+// A font program's glyph advances as MuPDF measures them, or null.
+function programAdvance(source, name) {
+  if (!source) return null;
+  let font = null;
+  try {
+    font = new mupdf.Font(name, source.bytes);
+  } catch {
+    return null;
+  }
+  const cache = new Map();
+  return (gid) => {
+    if (!cache.has(gid)) {
+      try {
+        cache.set(gid, font.advanceGlyph(gid, 0));
+      } catch {
+        cache.set(gid, NaN);
+      }
+    }
+    return cache.get(gid);
+  };
+}
 function embeddedProgram(dict) {
   let font = dict.resolve();
   if (font.get("Subtype").isName() && font.get("Subtype").asName() === "Type0")
@@ -273,24 +294,36 @@ function placedAsMarks(runs) {
 }
 // Identify drawn glyphs whose text no reader can show, or that are placed like
 // marks, from confirmed human assignments and their embedded font programs.
-// Keyed "font id:gid"; dictionaries sharing a name must agree.
+// A glyph in a font that strays from the page's bulk font is also checked
+// against reviewed outlines: a custom font can map a symbol to any code ("À"
+// for ⦵ in ChemTimes), so its text, code and glyph name prove nothing; its
+// outline does. Keyed "font id:gid"; dictionaries sharing a name must agree.
 async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments) {
-  const wanted = new Map();
+  const wanted = new Map(), trusted = new Set();
   const suspect = placedAsMarks(evidence.textRuns);
+  const counts = new Map();
+  for (const run of evidence.textRuns) counts.set(run.font, (counts.get(run.font) ?? 0) + run.glyphs.length);
+  const bulk = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
       const text = glyph.text ?? "\ufffd";
-      if (
-        glyph.gid > 0 &&
-        (undecodable(registry.normalise(text, evidence.fonts[run.font].name)) || suspect.has(glyph))
-      ) {
-        if (!wanted.has(run.font)) wanted.set(run.font, new Set());
-        wanted.get(run.font).add(glyph.gid);
-      }
+      const name = evidence.fonts[run.font].name;
+      if (!(glyph.gid > 0)) continue;
+      // A Symbol font subset's own glyph names outrank its text (symbolFonts).
+      const odd = undecodable(registry.normalise(text, name)) || suspect.has(glyph) || symbolFonts.has(name);
+      if (!odd && run.font === bulk) continue;
+      if (!wanted.has(run.font)) wanted.set(run.font, new Set());
+      wanted.get(run.font).add(glyph.gid);
+      if (odd) trusted.add(run.font + ":" + glyph.gid);
     }
   }
   const identities = new Map();
   if (!wanted.size) return identities;
+  const advances = new Map();
+  for (const run of evidence.textRuns)
+    for (const glyph of run.glyphs)
+      if (glyph.gid > 0 && glyph.intrinsicAdvance != null)
+        (advances.get(run.font) ?? advances.set(run.font, new Map()).get(run.font)).set(glyph.gid, glyph.intrinsicAdvance);
   const dicts = pageFontDicts(pageObject);
   for (const [id, gids] of wanted) {
     // MuPDF keeps at most 31 characters of a font name.
@@ -303,7 +336,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
             value.isIndirect() ? value.asIndirect() : Symbol(),
             value,
           );
-    const readers = [];
+    let readers = [];
     for (const [key, value] of candidates) {
       if (!programs.has(key)) {
         let source = null;
@@ -313,15 +346,27 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         const reader = source
           ? fontProgram(source)
           : { identify: async () => ({ text: null, reason: "no embedded font program" }) };
+        reader.advance = programAdvance(source, full);
         if (typeof key === "number") programs.set(key, reader);
         readers.push(reader);
       } else readers.push(programs.get(key));
     }
+    // Several dictionaries can share one subset name (a Type0 and a Type1
+    // SymbolMT on one page). The one drawn has the glyph advances MuPDF
+    // measured for this font; keep those when any match.
+    if (readers.length > 1) {
+      const drawn = advances.get(id) ?? new Map();
+      const matching = readers.filter((reader) =>
+        [...gids].every((gid) => drawn.has(gid) && Math.abs((reader.advance?.(gid) ?? NaN) - drawn.get(gid)) < 1e-3));
+      if (matching.length) readers = matching;
+    }
     for (const gid of gids) {
-      const font = full.replace(/^[A-Z]{6}\+/, "");
+      const font = full.replace(/^[A-Z]{6}\+/, ""),
+        outlineOnly = !trusted.has(id + ":" + gid);
       const results = await Promise.all(
-        readers.map((reader) => reader.identify(gid, font, assignments)),
+        readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
       );
+      if (outlineOnly && !results.some((result) => result.text)) continue;
       const texts = new Set(results.map((result) => result.text));
       identities.set(
         id + ":" + gid,
