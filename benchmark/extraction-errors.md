@@ -322,6 +322,56 @@ reported error.
   `mcq-math.js` still uses fixed bands. Grouping is shown by the reader; step and
   answer-row groups are not stored as records.
 
+### Raised pieces and tall first rows filed under the previous part
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** part ownership; written layout
+- **Source:** Cambridge 9709 s21 Paper 31 Q2–Q4, PDF pages 3–5; 9231 s20 Paper 13
+  Q1(a)–(c), PDF page 2; 9231 w13 Paper 12 Q5, PDF page 2; 9702 s25 Paper 22 Q4(c),
+  PDF page 11; 0580 s25 Paper 22 Q19, PDF page 15; night-run findings of
+  2026-12-23 (Cambridge maths class 3, physics class 2)
+- **Symptom:** a numerator, exponent, over-arrow, matrix top row, integral limit or
+  big bracket on a question's or part's first row was stored in the previous part.
+  When a tall glyph stretched the row's line boxes, the whole first row went there
+  ("Find the real root of the equation (2eˣ + e⁻ˣ)/(2 + eˣ) = 3" under Q1; "It is
+  given that y = (1 + x)² ln(1 + x). Find d³y/dx³. [3]" under Q4, mark included).
+  Before question 1, such pieces were dropped (9231 s16 Paper 11 Q1, s24 Paper 23 Q1,
+  9709 s09 Paper 1 Q1).
+- **Cause:** lines are ordered by their box top, and `markersFirst` moved a marker
+  only past lines on its own baseline that directly preceded it. The first raised
+  piece stopped it.
+- **General rule:** a line to the right of a marker that sorts before it belongs to
+  the marker's row when its baseline is on or below the marker's (down to 1 em), or
+  less than 0.9 em above it and nearer the marker's baseline than the nearest
+  full-size row above. Prose leading is at least 1.08 em in the corpus, so the last
+  line of the previous part is never within 0.9 em. A smaller piece (limits, case
+  fractions, an exponent on a numerator) may stand up to 2 em above when its box
+  touches a piece of the row and it passes the same test. The pieces follow the
+  row's last marker ("3 (a)" set as two lines). Right-to-left pages are unchanged.
+- **Must not change:** the previous part's last line, its subscripts (nearer their
+  own row) and a matrix's lower rows above the next label (9231 s24 Paper 23 Q8(b)
+  to (c)); stems at the part label's indent; figure labels above a row unless they
+  touch it.
+- **Scope checked:** `several syllabuses`, MuPDF CLI on the 77-paper night corpus
+  (Cambridge 9231, 9709, 9702, 9701, 9700, 0580, 0606, 0607, 0625, 0653, 0654,
+  8780, 8680, and IB Physics, Chemistry and Biology). 30 papers changed and about 285
+  blocks moved. Every move was compared with the rendered page and went to the
+  correct part. IB: one move (Physics May 2025 HL Paper 2 TZ1 Q2(a), a word fraction's
+  numerator). Golden lines unchanged.
+- **Change:** `hangingPieces` in `written-layout.js`, called from `markersFirst`;
+  written_layout 40 → 41.
+- **Dependent stages:** pieces that now share a part reach `written-math.js`
+  `stackedNumericFractions`. Without its letters veto, fractions with letters lose
+  them (0580 s25 Paper 22 Q19(a) gives \frac{5}{6}). With the veto, two cases remain
+  wrong: 9709 s21 Paper 31 Q3(a), PDF page 4, where a √3 vinculum is taken as the bar
+  (\frac{3}{3}), and 0606 s18 Paper 11 Q10(a), PDF page 13, where a drawn radical is
+  lost (\frac{5+65}{6+5}). An unassembled fraction's bar that now shares a part with
+  its row is kept as inline artwork, as elsewhere (E5 step 3).
+- **Remaining:** NewMathExtn radicals and brackets whose origin is at the glyph top
+  (the √ of 9709 s21 Paper 31 Q3(a) stays in Q2); full-size matrix and column-vector
+  rows more than 0.9 em up (9709 s21 Paper 31 Q8, PDF page 12); and a small limit
+  nearer an answer line than its row (the "1" of ½a√2 in 9231 s20 Paper 13 Q5(d)).
+
 ### Wrapped paragraphs stored one block per printed line
 
 - **Status:** fixed, awaiting review

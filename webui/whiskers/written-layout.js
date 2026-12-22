@@ -321,6 +321,67 @@ function markersFirst(entries, width = null) {
     }
     if (at < index) entries.splice(at, 0, ...entries.splice(index, 1));
   }
+  return width ? entries : hangingPieces(entries);
+}
+// A numerator, exponent or over-arrow on a marker's row starts above the
+// marker, and a tall glyph stretches a row line's box upward, so they sort
+// before it by their top edge and were filed under the previous part. A line
+// to the right of the marker belongs to its row when its baseline lies on or
+// below the marker's, or less than 0.9 em above it (prose leading is at
+// least 1.08 em) and nearer the marker's baseline than the nearest full-size
+// row above. A smaller piece (a limit over an integral, a case fraction, an
+// exponent on a numerator) may stand up to 2 em higher when it touches the
+// row and passes the same nearness test. Such lines follow the row's last
+// marker ("3 (a)" may be two lines).
+const baseline = (line) => mainSpan(line).origin[1];
+function hangingPieces(entries) {
+  for (let index = 1; index < entries.length; index++) {
+    const marker = entries[index][1];
+    if (!isMarker(marker)) continue;
+    const base = baseline(marker), { size } = mainSpan(marker),
+      drop = (line) => (base - baseline(line)) / size,
+      full = (line) => mainSpan(line).size >= size * 0.85;
+    let last = index;
+    while (last + 1 < entries.length && isMarker(entries[last + 1][1]) &&
+      Math.abs(drop(entries[last + 1][1])) <= 0.15) last++;
+    const group = entries.slice(index, last + 1).map(([, line]) => line);
+    // Full-size rows above the marker's row, whose pieces cannot hang from it.
+    const above = entries.map(([, line]) => line)
+      .filter((line) => !group.includes(line) && drop(line) > 0.9 && full(line)).map(baseline);
+    const nearer = (line) => {
+      const own = baseline(line), row = Math.max(-Infinity, ...above.filter((value) => value < own - size * 0.15));
+      return own - row > base - own;
+    };
+    const claimed = new Set(), small = [];
+    for (let at = index - 1; at >= 0; at--) {
+      const line = entries[at][1], lift = drop(line);
+      if (line.bbox[1] < base - size * 3 || isMarker(line)) break;
+      if (inset(line) <= inset(marker) || lift < -1 || lift > 2) continue;
+      if (lift <= 0.15 || (lift <= 0.9 && nearer(line))) claimed.add(line);
+      else if (!full(line) && nearer(line)) small.push(line);
+    }
+    // A smaller piece joins when it touches the row: within 0.3 em across, its
+    // box overlapping the box of a piece of the row.
+    const row = entries.slice(last + 1).map(([, line]) => line)
+      .filter((line) => inset(line) > inset(marker) && drop(line) >= -1 && drop(line) <= 0.9);
+    const touches = (line, other) =>
+      Math.max(line.bbox[0] - other.bbox[2], other.bbox[0] - line.bbox[2]) <= size * 0.3 &&
+      line.bbox[1] < other.bbox[3] && other.bbox[1] < line.bbox[3];
+    for (let grown = true; grown;) {
+      grown = false;
+      for (const line of small)
+        if (!claimed.has(line) && [...claimed, ...row].some((other) => touches(line, other))) {
+          claimed.add(line);
+          grown = true;
+        }
+    }
+    if (!claimed.size) continue;
+    const moved = entries.filter(([, line]) => claimed.has(line));
+    for (let at = index - 1; at >= 0; at--) if (claimed.has(entries[at][1])) entries.splice(at, 1);
+    last -= moved.length;
+    entries.splice(last + 1, 0, ...moved);
+    index = last + moved.length;
+  }
   return entries;
 }
 function splitExaminerHeading(data) {

@@ -190,7 +190,13 @@ export const components = Object.freeze({
   // differential (dx, dθ); a reaction arrow drawn as one filled shape between
   // two pieces of a row is its "→" or "←". A ΔH-style change carrying a
   // raised "o" stays out of a reaction display (the text route reads ⦵).
-  written_layout: { version: 42, dependencies: ["page_text", "classification"] },
+  // written_layout 43: a marker's row owns the lines that start above the
+  // marker by their box: a line on or below its baseline, a raised piece (a
+  // numerator, exponent, over-arrow, matrix top row) less than 0.9 em up and
+  // nearer its baseline than any full-size row above, and a smaller piece
+  // touching the row up to 2 em up (an integral's limits). They follow the
+  // row's last marker, so they are no longer filed under the previous part.
+  written_layout: { version: 43, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
