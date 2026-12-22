@@ -707,7 +707,19 @@ export function caseFractions(page, lines, parts, raw, paths, images, excluded) 
         next.bbox[0] - end <= em * 0.35 &&
         leading[right.digits.length] === next.c &&
         (!after || !/\p{L}/u.test(after.c) || after.bbox[0] - next.bbox[2] > next.size * 0.12) &&
-        !(after && after.size < next.size * 0.85 && after.bbox[0] - next.bbox[2] < next.size * 0.25)
+        // A letter carrying a script, in its line or set as a line of its
+        // own (⅜x^{5/2}), is not split from it.
+        !Object.values(raw).some((glyphs) =>
+          (glyphs ?? []).some(
+            (glyph) =>
+              glyph.c.trim() &&
+              glyph.size < next.size * 0.85 &&
+              glyph.bbox[0] - next.bbox[2] > -next.size * 0.1 &&
+              glyph.bbox[0] - next.bbox[2] < next.size * 0.25 &&
+              Math.abs(glyph.origin[1] - next.origin[1]) >= next.size * 0.15 &&
+              Math.abs(glyph.origin[1] - next.origin[1]) <= next.size * 0.75,
+          ),
+        )
           ? next.c
           : "";
     const kept = leading.slice(right.digits.length + letter.length).join(""),
