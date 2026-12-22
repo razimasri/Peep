@@ -110,8 +110,10 @@ export function readThresholds(pages) {
       }
       // "A (A1)" is one option code; the rest of the lead is its total and components.
       const label = component ? component[1] : lead.slice(0, /^\([A-Z0-9]+\)$/.test(lead[1] ?? "") ? 2 : 1).join(" ");
-      // An AS row leaves the A Level's top grade empty instead of printing a dash.
-      if (option) for (let i = 0; values[i] === undefined && i < values.length - 1; i++) values[i] = null;
+      // Some sheets leave a grade the row does not set empty instead of printing
+      // a dash. Only at either end: a gap between marks was not read.
+      const set = values.map((value, i) => value === undefined ? -1 : i).filter(i => i >= 0);
+      for (let i = 0; i < values.length; i++) if (i < set[0] || i > set.at(-1)) values[i] = null;
       if (!fits || values.includes(undefined)) { issues.push(`${label}: marks do not match the grade columns`); continue; }
       if (component) table("component").rows.push({ label, max: Number(component[2]), values });
       else options.push({ y: row.y, label, rest: lead.slice(label.split(" ").length).filter(part => /^(?:\d+,?)+$/.test(part)), values, target: table("option"), weighted });

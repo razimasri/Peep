@@ -208,6 +208,25 @@ const operations = {
         .map(([id, parent, label, kind, tier, title, text]) => ({ id, parent, label, kind, tier, title, text })),
     }));
   },
+  // Syllabuses with examiner reports or grade threshold sheets, by code.
+  seriesSubjects() {
+    return rows(current.db, `SELECT i.awarding_body, i.syllabus_code, sum(d.kind='grade_threshold'), sum(d.kind='examiner_report'), max(d.id)
+      FROM document d CROSS JOIN document_identity i ON i.document_id=d.id
+      WHERE d.kind IN ('grade_threshold','examiner_report') GROUP BY 1, 2 ORDER BY 2`)
+      .map(([board, code, thresholds, reports, document]) => {
+        const reference = rows(current.db, `SELECT json_extract(identification_json,'$.syllabus_reference.subject'),
+          json_extract(identification_json,'$.syllabus_reference.qualification') FROM document_occurrence
+          WHERE document_id=? AND json_extract(identification_json,'$.syllabus_reference.subject') IS NOT NULL LIMIT 1`, [document])[0] ?? [];
+        return { board, code, thresholds, reports, subject: reference[0] ?? "", qualification: reference[1] ?? "" };
+      });
+  },
+  // One syllabus's sheets and reports, with the readings saved for its sheets.
+  seriesDocuments: ({ board, code }) => rows(current.db, `SELECT DISTINCT d.id, d.kind, d.original_filename, f.sha256, f.byte_count,
+      f.relative_path, f.media_type, i.exam_year, i.series_code, json_extract(d.metadata_json,'$.thresholds')
+    FROM document_identity i CROSS JOIN document d ON d.id=i.document_id JOIN local_file f ON f.id=d.file_id
+    WHERE i.awarding_body=? AND i.syllabus_code=? AND d.kind IN ('grade_threshold','examiner_report')`, [board, code])
+    .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
+      year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] })),
   // Figures stored in the database by older libraries.
   asset({ path }) {
     const value = rows(current.db, `SELECT f.media_type,c.content FROM local_file f

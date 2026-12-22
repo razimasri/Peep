@@ -31,10 +31,14 @@ copy keeps its draft only in this tab until you change libraries or reload.
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
 switch between Questions, Catalogue, Assessments, Examiner reports, Grade
-thresholds and Settings. Examiner reports and Grade thresholds (`series-documents.js`)
-list the library's documents of that kind by syllabus and series, each with its
-original; the threshold tables are not read yet. They are kept out of the question's
-study aids. `app.js`
+thresholds and Settings. Examiner reports and Grade thresholds show one syllabus at a time
+(`series-workspace.js`: the chooser and the teacher's own list, kept in the browser).
+Grade thresholds (`threshold-view.js`, `threshold-stats.js`, `threshold-chart.js`)
+shows published thresholds over time, their averages, and estimated boundaries for a
+teacher's own test: the average plus a chosen number of standard deviations, capped at
+the highest on record. Examiner reports (`report-view.js`) reads each report's text from
+its original when opened and saves nothing. Neither needs the full question index, and
+both are kept out of the question's study aids. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or

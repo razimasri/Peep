@@ -32,7 +32,8 @@ import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
 import { busy, tick } from "./busy.js";
 import { trayAdd, trayRemove } from "./tray.js";
-import { createSeriesDocuments } from "./series-documents.js";
+import { createReportView } from "./report-view.js";
+import { createThresholdView } from "./threshold-view.js";
 import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -62,9 +63,8 @@ const changes = typeof BroadcastChannel === "function" ? new BroadcastChannel("p
 // Examiner reports and Grade thresholds: series documents, each in its own workspace.
 const seriesViews = {};
 function renderSeriesView(name) {
-  seriesViews[name] ??= createSeriesDocuments({ kind: name === "reports" ? "examiner_report" : "grade_threshold", prefix: name,
-    getDocuments: () => documents, sourceControl });
-  seriesViews[name].render();
+  seriesViews[name] ??= (name === "reports" ? createReportView : createThresholdView)({ getBank: () => saved, client: databaseClient, sourceControl });
+  void seriesViews[name].render();
 }
 
 function navigate(view) {
@@ -73,7 +73,7 @@ function navigate(view) {
 }
 
 function showView(view, focus = false) {
-  if (saved?.window && ["assessments", "sources", "reports", "thresholds"].includes(view)) {
+  if (saved?.window && ["assessments", "sources"].includes(view)) {
     void fullIndex().then(ready => {
       if (location.hash === "#" + view) {
         if (ready) showView(view, focus);
@@ -161,7 +161,7 @@ function rebuildBank() {
   else explorer.load(questions);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!saved.window && !$("sources").hidden) renderSources();
-  if (!saved.window && (shownWorkspace === "reports" || shownWorkspace === "thresholds")) renderSeriesView(shownWorkspace);
+  if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
 }
 
 async function refreshLibrary(full = false) {

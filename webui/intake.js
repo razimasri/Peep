@@ -705,7 +705,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           seenPriority = priorityChanges();
           if (discovery && discoveryWalks) {
             const seen = new Set(eligible.map(item => item.path));
-            discovery = importEntries(getBank(), () => { incomplete = true; }, path => seen.has(path));
+            discovery = importEntries(getBank(), () => { incomplete = true; }, path => seen.has(path), /_gt\.pdf$/i);
           }
           const tail = eligible.splice(start);
           tail.sort(prioritisedOrder(readPriority(getBank().id)));
@@ -1502,7 +1502,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         discoveryWalks = false;
       } else {
         incomplete = false;
-        discovery = importEntries(bank, () => { incomplete = true; });
+        // Threshold sheets take seconds and every year of them makes the
+        // history, so they are found before the papers.
+        discovery = importEntries(bank, () => { incomplete = true; }, undefined, /_gt\.pdf$/i);
         discoveryWalks = true;
       }
       fingerprint = signature;

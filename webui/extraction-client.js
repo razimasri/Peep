@@ -28,7 +28,7 @@ export class ExtractionClient {
     if (this.worker) return;
     const url = new URL("./js-extraction-bootstrap.js", import.meta.url);
     // Refresh the worker script when the client and worker message contract changes.
-    url.searchParams.set("transport", "pre-extract-revision");
+    url.searchParams.set("transport", "read-series");
     if (globalThis.PEEP_WORKER?.nativeSQLite) url.searchParams.set("nativeCommit", "1");
     if (this.sourceHash) url.searchParams.set("source", this.sourceHash);
     this.worker = new Worker(url);
@@ -105,6 +105,11 @@ export class ExtractionClient {
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
     return this.request(type, { library, data, filename: file.name, options, reviewed, timing: !!globalThis.PEEP_WORKER }, [data]);
+  }
+  // kind: "grade_threshold" or "examiner_report".
+  async readSeries(file, kind) {
+    const data = await file.arrayBuffer();
+    return this.request("read_series", { data, kind }, [data]);
   }
   initialize() { return this.request("initialize"); }
   versions() { return this.request("versions"); }

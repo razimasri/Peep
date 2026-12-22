@@ -60,7 +60,11 @@ export function readReport(pages) {
       }
       if (row.bold && questionHeading.test(row.text)) { open(row.text, "question", page); continue; }
       if (!section) {
-        if (row.bold && !paper.title && !/^(?:Question|Number|Key)\b/i.test(row.text)) { paper.title = row.text; continue; }
+        if (row.bold && !paper.title && !/^(?:Question|Number|Key)\b/i.test(row.text)) {
+          // Some titles repeat the paper number: "11 The Family", "Written Examination 13".
+          paper.title = row.text.split(" ").filter((word, at, words) => word !== paper.label || (at && at < words.length - 1)).join(" ");
+          continue;
+        }
         // A multiple-choice key table stands between the title and the comments.
         if (/^(?:(?:Question|Number|Key)\s*)+$/i.test(row.text) || /^(?:\d{1,2}\s+[A-D]\b\s*)+$/.test(row.text)) continue;
         open("", "general", page);
