@@ -4566,6 +4566,20 @@
       }
     ]
   },
+  "0446": {
+    "category": "Creative and professional",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": false,
+    "november": true,
+    "qualification": "IGCSE",
+    "subject": "Design and Communication",
+    "timetable_observations": []
+  },
   "0448": {
     "category": "Humanities and social sciences",
     "editions": [],
@@ -4770,6 +4784,20 @@
         "zone": "6"
       }
     ]
+  },
+  "0449": {
+    "category": "Humanities and social sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": false,
+    "qualification": "IGCSE",
+    "subject": "Bangladesh Studies",
+    "timetable_observations": []
   },
   "0450": {
     "category": "Creative and professional",
@@ -25910,6 +25938,20 @@
         "zone": "6"
       }
     ]
+  },
+  "0581": {
+    "category": "Mathematics",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "printed_cover",
+      "url": null
+    },
+    "june": true,
+    "november": true,
+    "qualification": "IGCSE",
+    "subject": "Mathematics (with Coursework)",
+    "timetable_observations": []
   },
   "0600": {
     "category": "Sciences",
