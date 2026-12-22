@@ -16,9 +16,11 @@ const password = (await fs.readFile(join(config, 'password'), 'utf8')).trim();
 const username = process.env.PEEP_USER || 'node';
 const web = fileURLToPath(new URL('../../webui/', import.meta.url));
 const schema = fileURLToPath(new URL('../../schema/question_bank.sql', import.meta.url));
+// The AI reading contract (schema/ai-document), served for the syllabus dialog.
+const contract = new Map(['prompt.txt','response.schema.json'].map(name => ['/ai-document/'+name, fileURLToPath(new URL('../../schema/ai-document/'+name, import.meta.url))]));
 const namespace = createHash('sha256').update(root).digest('hex').slice(0, 24);
 const expected = Buffer.from('Basic ' + Buffer.from(`${username}:${password}`).toString('base64'));
-const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.wasm':'application/wasm', '.woff2':'font/woff2', '.woff':'font/woff', '.sql':'text/plain' };
+const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json', '.svg':'image/svg+xml', '.png':'image/png', '.wasm':'application/wasm', '.woff2':'font/woff2', '.woff':'font/woff', '.sql':'text/plain', '.txt':'text/plain; charset=utf-8' };
 let owner, lastSeen = 0;
 // An in-app update runs as its own user unit so it survives stopping this service.
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -346,8 +348,8 @@ async function serve(req, res) {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'Method not allowed.');
     const path = decodeURIComponent(url.pathname);
-    const file = ['/question_bank.sql','/runtime/whiskers/schema.sql'].includes(path) ? schema : resolve(web, '.' + (path.endsWith('/') ? path+'index.html' : path));
-    if (file !== schema && !file.startsWith(resolve(web) + sep)) throw fail(403, 'Outside application.');
+    const file = ['/question_bank.sql','/runtime/whiskers/schema.sql'].includes(path) ? schema : contract.get(path) ?? resolve(web, '.' + (path.endsWith('/') ? path+'index.html' : path));
+    if (file !== schema && !contract.has(path) && !file.startsWith(resolve(web) + sep)) throw fail(403, 'Outside application.');
     let data = await fs.readFile(file);
     if (file === join(web,'index.html')) data = Buffer.from(data.toString().replace('<html lang="en">','<html lang="en" class="hosted">')
       .replace('<head>', '<head><script>globalThis.PEEP_SERVER = true;globalThis.PEEP_WORKER = ' +

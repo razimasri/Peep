@@ -413,8 +413,8 @@ Settings row and dialog. Each endpoint also has a **Thinking** setting for reaso
 endpoint with nothing chosen is treated as Off, because a long hidden chain of thought is very
 slow on modest hardware. Suko also caps reply length and says so if a reply is cut off. Nothing is sent to an endpoint until an AI-assisted task is
 started. A page served over HTTPS can reach a local Ollama only if Ollama's
-`OLLAMA_ORIGINS` includes the page's origin. Document interpretation does not use
-these endpoints yet; see [AI-assisted document interpretation](../schema/ai-document/README.md).
+`OLLAMA_ORIGINS` includes the page's origin. Document interpretation uses the default
+endpoints only for syllabus readings (below); see [AI-assisted document interpretation](../schema/ai-document/README.md).
 
 **Suko**, the AI tutor, is a study-aid box beside a question (by default the fourth tab of the study aids).
 It reads only the shown question and its linked mark-scheme answers (examiner reports
@@ -604,7 +604,13 @@ different bytes at the same scope are not asserted to be byte-identical duplicat
 
 **Add a syllabus reading…** (writable libraries) reviews and saves a `syllabus`
 reading in Peep's document format, from an external AI or a person, checked
-against its PDF by SHA-256. See
+against its PDF by SHA-256. Choose the syllabus PDF under **Get a reading from an
+AI**: **Copy instructions for an AI** copies the contract prompt, the PDF's source
+manifest and the JSON schema for a chat AI (the files are served from
+`schema/ai-document` as `/ai-document/prompt.txt` and `/ai-document/response.schema.json`).
+**Read with AI endpoint** sends the chosen pages' text, and pictures if ticked, to the
+default endpoint and checks the reply like a pasted one; Peep records the endpoint's
+host, model and prompt hash as provenance, not the model's own claims. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
 Saved readings are listed under **Saved syllabus readings**, one entry per
 edition; choose one to see its tree in the inspector. Only the projected kinds

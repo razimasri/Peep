@@ -1,7 +1,10 @@
 // Review and save a syllabus reading (schema/ai-document, profile syllabus):
 // check it, bind each source to its original PDF by SHA-256, show what will be
-// saved, and save only when the person accepts. Nothing is sent anywhere.
+// saved, and save only when the person accepts. A reading can come from the
+// default AI endpoint (syllabus-ai.js); only then are the chosen pages sent.
 import { digest, element } from "./ui.js";
+import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
+import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readWithEndpoint } from "./syllabus-ai.js";
 import { importEntries } from "./peep-folders.js";
 import { readSyllabusReading } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
@@ -13,6 +16,9 @@ const years = ({ first, last }) => first === last ? String(first) : `${first}–
 export function installSyllabusDialog(currentBank, onSaved) {
   const dialog = $("syllabus-dialog");
   let text = "", plan = null, verified = {}, generation = 0;
+  // The syllabus PDF chosen for an AI reading, its manifest entry, and a running request.
+  let sourceFile = null, source = null, controller = null;
+  $("syllabus-schema-link").href = SCHEMA_URL;
   const say = (message) => { $("syllabus-status").textContent = message; };
   const ready = () => {
     const missing = plan ? plan.sources.filter((source) => !verified[source.key]) : [];
@@ -25,7 +31,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
     text = ""; plan = null; verified = {}; generation++;
     $("syllabus-text").value = "";
     $("syllabus-file").value = "";
+    $("syllabus-source").value = "";
+    $("syllabus-source-status").textContent = "";
+    sourceFile = null; source = null;
     $("syllabus-review").replaceChildren();
+    aiReady();
     say("");
     ready();
   }
@@ -97,6 +107,8 @@ export function installSyllabusDialog(currentBank, onSaved) {
     if (!result.plan) { say("This reading cannot be saved. " + result.errors.slice(0, 8).join(" ") + (result.errors.length > 8 ? ` (${result.errors.length - 8} more)` : "")); return; }
     plan = result.plan;
     say("Looking for the syllabus PDF…");
+    // The PDF chosen above for the AI reading is already identified.
+    for (const s of plan.sources) if (source && s.sha256 === source.sha256) verified[s.key] = s.sha256;
     try { await findSources(bank, run); }
     catch (error) { if (run === generation) say("Could not search the import folder: " + error.message); }
     if (run !== generation) return;
@@ -145,9 +157,89 @@ export function installSyllabusDialog(currentBank, onSaved) {
     }
   };
 
+  // The default endpoint, as Suko uses it; reading needs a model and a PDF.
+  function aiReady() {
+    const endpoint = defaultEndpoint();
+    const line = $("syllabus-endpoint");
+    if (!endpoint) line.textContent = "To read here instead, add an AI endpoint in Settings → AI endpoints.";
+    else if (!endpoint.model) line.textContent = `To read here instead, choose a model for “${endpoint.name}” in Settings → AI endpoints.`;
+    else line.textContent = `Or read here with ${endpoint.model} on ${new URL(endpoint.baseUrl).host}.` +
+      (isLocalUrl(endpoint.baseUrl) ? "" : " Reading sends the chosen pages to that server.");
+    $("syllabus-endpoint-form").hidden = !endpoint?.model;
+    $("syllabus-copy").disabled = !source;
+    $("syllabus-read").disabled = !source || !endpoint?.model || Boolean(controller);
+    $("syllabus-stop").hidden = !controller;
+  }
+
+  $("syllabus-source").onchange = async () => {
+    const file = $("syllabus-source").files[0];
+    sourceFile = null; source = null; aiReady();
+    if (!file) return;
+    const status = $("syllabus-source-status");
+    status.textContent = "Reading the PDF…";
+    try {
+      source = await describeSource(file);
+      sourceFile = file;
+      status.textContent = `${source.page_count} pages · SHA-256 ${source.sha256.slice(0, 12)}…`;
+    } catch (error) { status.textContent = "Could not read this PDF. " + error.message; }
+    aiReady();
+  };
+
+  $("syllabus-copy").onclick = async () => {
+    if (!source) return;
+    try {
+      const text = instructions(await loadContract(), source);
+      try {
+        await navigator.clipboard.writeText(text);
+        say("Instructions copied. Paste them into the AI with the PDF attached, then paste its reply below.");
+      } catch {
+        const link = element("a");
+        link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+        link.download = source.filename.replace(/\.pdf$/i, "") + "-instructions.txt";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 0);
+        say("The clipboard is unavailable, so the instructions were downloaded as a text file.");
+      }
+    } catch (error) { say("Could not prepare the instructions. " + error.message); }
+  };
+
+  $("syllabus-read").onclick = async () => {
+    const endpoint = defaultEndpoint();
+    if (!source || !endpoint?.model) return;
+    let pages;
+    try { pages = parsePages($("syllabus-pages").value, source.page_count); }
+    catch (error) { say(error.message); return; }
+    controller = new AbortController();
+    const run = ++generation;
+    plan = null; $("syllabus-review").replaceChildren(); ready(); aiReady();
+    let shown = 0;
+    try {
+      const result = await readWithEndpoint(endpoint, {
+        file: sourceFile, source, pages, images: $("syllabus-images").checked, signal: controller.signal,
+        onPage: (index) => say(`Preparing page ${index + 1}…`),
+        onToken: (partial) => {
+          if (partial.length - shown < 400) return;
+          shown = partial.length;
+          $("syllabus-text").value = partial;
+          say(`${endpoint.model} is writing the reading… ${partial.length.toLocaleString()} characters`);
+        },
+      });
+      if (run !== generation) return;
+      $("syllabus-text").value = result.text;
+      controller = null; aiReady();
+      if (!result.parsed) { say("The reply is not valid JSON, so it cannot be checked. It may have been cut off: try fewer pages."); return; }
+      await check();
+    } catch (error) {
+      if (run === generation) say("The AI reading did not finish. " + error.message);
+    } finally {
+      controller = null; aiReady();
+    }
+  };
+  $("syllabus-stop").onclick = () => controller?.abort();
+
   $("add-syllabus").onclick = () => {
     reset();
     dialog.showModal();
   };
-  dialog.addEventListener("close", () => { generation++; });
+  dialog.addEventListener("close", () => { generation++; controller?.abort(); });
 }

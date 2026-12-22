@@ -818,6 +818,10 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 }
 #flag-status:empty { display: none; }
 .syllabus-form label { display: grid; gap: .2rem; }
+.syllabus-form label.check { display: flex; align-items: center; gap: .4rem; }
+.syllabus-ai { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
+.syllabus-ai p { margin: 0; }
+.syllabus-endpoint-form { display: grid; gap: .45rem; }
 #syllabus-status:empty { display: none; }
 #syllabus-review h3 { margin: 0; font-size: 1rem; }
 #syllabus-review p { margin: .2rem 0; overflow-wrap: anywhere; }

@@ -194,6 +194,13 @@ scratch in-memory banks only, not yet in a browser or on a real library.
   concepts and crosswalks, are kept), adds new ones and leaves unmentioned nodes
   alone, so partial and chunked readings accumulate. Nothing is deleted.
 
+Getting a reading (2026-12-22): the dialog builds the AI's instructions from
+`prompt.txt`, a source manifest for the chosen PDF (filename, SHA-256, page count)
+and `response.schema.json`, to copy into a chat AI or send to the default AI
+endpoint (`webui/syllabus-ai.js`). An endpoint reading gets the chosen pages as
+text (pictures optional) and its producer is set by the host: `api_ai`, endpoint
+host, model, prompt template and prompt hash.
+
 Remaining steps, in order:
 
 1. Browser check of the dialog on a scratch library; then a complete 0654
