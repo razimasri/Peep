@@ -107,7 +107,7 @@ function colorValue(space, color) {
 }
 function fontInfo(font) {
   return {
-    name: font.getName().replace(/^[A-Z]{6}\+/, ""),
+    name: font.getName().replace(/^(?:[A-Z]{6}\+)+/, ""),
     bold: font.isBold(),
     italic: font.isItalic(),
     monospace: font.isMono(),
@@ -299,7 +299,7 @@ function placedAsMarks(runs) {
 // for ⦵ in ChemTimes), so its text, code and glyph name prove nothing; its
 // outline does. Keyed "font id:gid"; dictionaries sharing a name must agree.
 async function identifyGlyphs(evidence, fontNames, pageObject, registry, programs, assignments) {
-  const wanted = new Map(), trusted = new Set();
+  const wanted = new Map(), trusted = new Set(), blank = new Set();
   const suspect = placedAsMarks(evidence.textRuns);
   const counts = new Map();
   for (const run of evidence.textRuns) counts.set(run.font, (counts.get(run.font) ?? 0) + run.glyphs.length);
@@ -327,6 +327,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (!wanted.has(run.font)) wanted.set(run.font, new Set());
       wanted.get(run.font).add(glyph.gid);
       if (odd) trusted.add(run.font + ":" + glyph.gid);
+      if (undecodable(registry.normalise(text, name))) blank.add(run.font + ":" + glyph.gid);
     }
   }
   const identities = new Map();
@@ -337,7 +338,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (glyph.gid > 0 && glyph.intrinsicAdvance != null)
         (advances.get(run.font) ?? advances.set(run.font, new Map()).get(run.font)).set(glyph.gid, glyph.intrinsicAdvance);
   const dicts = pageFontDicts(pageObject);
-  for (const [id, gids] of wanted) {
+  function readersFor(id, gids) {
     // MuPDF keeps at most 31 characters of a font name.
     const full = fontNames.get(id) ?? "";
     const candidates = new Map();
@@ -372,8 +373,12 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         [...gids].every((gid) => drawn.has(gid) && Math.abs((reader.advance?.(gid) ?? NaN) - drawn.get(gid)) < 1e-3));
       if (matching.length) readers = matching;
     }
+    return { full, readers };
+  }
+  for (const [id, gids] of wanted) {
+    const { full, readers } = readersFor(id, gids);
     for (const gid of gids) {
-      const font = full.replace(/^[A-Z]{6}\+/, ""),
+      const font = full.replace(/^(?:[A-Z]{6}\+)+/, ""),
         outlineOnly = !trusted.has(id + ":" + gid);
       const results = await Promise.all(
         readers.map((reader) => reader.identify(gid, font, assignments, { outlineOnly })),
@@ -389,6 +394,42 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
             : { text: null, reason: "font dictionaries disagree" },
       );
     }
+  }
+  // A glyph without Unicode in a font that shares its name with another font
+  // on the page reads as that font's drawn glyph of identical outline: Word
+  // embeds a second, renumbered ArialMT subset without ToUnicode for labels
+  // in structural formulae. Outlines that read two ways are left alone.
+  const blind = new Map();
+  for (const [key, result] of identities)
+    if (!result.text && result.fingerprint && blank.has(key)) {
+      const id = key.slice(0, key.lastIndexOf(":"));
+      if (!blind.has(id)) blind.set(id, []);
+      blind.get(id).push([key, result.fingerprint]);
+    }
+  for (const [id, glyphs] of blind) {
+    const name = evidence.fonts[id]?.name, readable = new Map();
+    for (const run of evidence.textRuns) {
+      if (run.font === id || evidence.fonts[run.font]?.name !== name) continue;
+      for (const glyph of run.glyphs) {
+        // The sibling's own reading: its identified text, else its normalised text.
+        const text = identities.get(run.font + ":" + glyph.gid)?.text ??
+          (glyph.text?.trim() ? registry.normalise(glyph.text, name) : null);
+        if (glyph.gid > 0 && text && !undecodable(text))
+          (readable.get(run.font) ?? readable.set(run.font, new Map()).get(run.font)).set(glyph.gid, text);
+      }
+    }
+    const shapes = new Map();
+    for (const [sibling, texts] of readable) {
+      const { full, readers } = readersFor(sibling, texts.keys());
+      if (readers.length !== 1) continue;
+      for (const [gid, text] of texts) {
+        const { fingerprint } = await readers[0].identify(gid, full.replace(/^(?:[A-Z]{6}\+)+/, ""), {}, { outlineOnly: true });
+        if (fingerprint) shapes.set(fingerprint, shapes.has(fingerprint) && shapes.get(fingerprint) !== text ? null : text);
+      }
+    }
+    for (const [key, fingerprint] of glyphs)
+      if (shapes.get(fingerprint))
+        identities.set(key, { text: shapes.get(fingerprint), rule: "sibling-outline", fingerprint });
   }
   return identities;
 }

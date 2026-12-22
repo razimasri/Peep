@@ -8,14 +8,35 @@ import { symbolMtGlyphText, zapfDingbats } from "./glyph-names.js";
 import outlines from "./glyph-outlines.js";
 import { transformPoint, union } from "./geometry.js";
 
-// Embedded CFF names, not character codes: subset glyph IDs can change.
-const mathNames = new Map([
-  ["name:NewMathExtn/lpar", "("],
-  ["name:NewMathExtn/rpar", ")"],
-  ["name:NewMathExtn/lparBBB", "("],
-  ["name:NewMathExtn/rparBBB", ")"],
-  ["name:NewMathSymb/sum", "∑"],
-]);
+// Cambridge's in-house maths fonts (NewMathSymb and NewMathExtn, the older
+// MathSymb and MathExtn) carry no usable Unicode, but their programs name
+// every glyph: the names, not the codes, say what is printed. "thetaslant" is
+// the italic θ ("Pislant" Π); a bracket name with a size suffix ("lparB",
+// "lbrkT", "parenleftBig") is the bracket; whole-glyph roots, integrals and
+// signs have fixed names. Subset glyph IDs can change; names cannot.
+const mathFonts = /^(?:New)?Math(?:Symb|Extn)$/;
+const greekNames = {
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ",
+  iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ",
+  tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+};
+const mathSigns = {
+  sum: "∑", degrees: "°", equivalent: "≡", textint: "∫", displayint: "∫", realset: "ℝ",
+  root: "√", surd: "√", surdbb: "√", solidcircle: "•", zmath: "z",
+};
+const mathBrackets = { lpar: "(", rpar: ")", lbrk: "[", rbrk: "]", lbra: "{", rbra: "}", vert: "|" };
+function mathName(font, name) {
+  if (!mathFonts.test(font) || !name) return null;
+  if (Object.hasOwn(mathSigns, name)) return mathSigns[name];
+  const greek = /^([a-z]+)slant$/i.exec(name)?.[1];
+  if (greek && Object.hasOwn(greekNames, greek.toLowerCase())) {
+    const letter = greekNames[greek.toLowerCase()];
+    return greek[0] === greek[0].toUpperCase() ? letter.toUpperCase() : letter;
+  }
+  const bracket = /^(lpar|rpar|lbrk|rbrk|lbra|rbra|vert)(?:b|B|bb|BBB|T|TT)?$/.exec(name)?.[1] ??
+    { left: "lpar", right: "rpar" }[/^paren(left|right)(?:big|Big|bigg|Bigg)$/.exec(name)?.[1]];
+  return bracket ? mathBrackets[bracket] : null;
+}
 
 // Fonts whose glyphs are all Symbol characters, so that a Latin letter from
 // their encoding or ToUnicode is never what they print (glyph-names.js).
@@ -480,8 +501,8 @@ export function fontProgram({ kind, bytes, symbolic }) {
       }
       const byName = assigned(nameKey, { name });
       if (byName) return byName;
-      if (mathNames.has(nameKey))
-        return { text: mathNames.get(nameKey), rule: "glyph-name", name, key: nameKey };
+      const maths = mathName(font, name);
+      if (maths) return { text: maths, rule: "glyph-name", name, key: nameKey };
       // SymbolMT subsets name glyphs by their original id (glyph-names.js).
       const ordered = symbolFonts.has(font) ? symbolMtGlyphText(name) : null;
       if (ordered) return { text: ordered, rule: "glyph-order", name, key: nameKey };
@@ -671,7 +692,9 @@ export async function readDrawnGlyphs(evidence) {
     const fits = lines.filter(([, line]) => {
       const size = Math.max(...line.spans.map((span) => span.size));
       return (
-        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow ? 5 : 1.5) &&
+        // Filled shapes up to 3 em wide: a filled reaction arrow is longer
+        // than a letter (1.7 em in a 16 pt decay equation).
+        y1 - y0 <= size * 1.2 && x1 - x0 <= size * (arrow ? 5 : 3) &&
         Math.min(y1, line.bbox[3]) - Math.max(y0, line.bbox[1]) > (y1 - y0) * 0.5 &&
         Math.max(0, line.bbox[0] - x1, x0 - line.bbox[2]) <= size
       );
@@ -727,8 +750,12 @@ export async function readDrawnGlyphs(evidence) {
     const spans = [], chars = [];
     for (const { text, bbox, paints } of glyphs) {
       // Letter-height shapes sit on the line's baseline; smaller ones are scripts.
-      // Arrows and bonds are flat but sit on the line, never as scripts.
-      const size = bbox[3] - bbox[1] >= main.size * 0.55 || /^[→←⇌⇋=≡]$/.test(text) ? main.size : script,
+      // Arrows and bonds are flat but sit on the line, never as scripts; so do
+      // + − × centred on the line's maths axis (a quarter of an em above its
+      // baseline; 0.21-0.26 em measured in Arial), while a raised or lowered
+      // one (0.6 em in "10⁻³") is a script's sign.
+      const axis = Math.abs((bbox[1] + bbox[3]) / 2 - (main.origin[1] - main.size * 0.25)) <= main.size * 0.15;
+      const size = bbox[3] - bbox[1] >= main.size * 0.55 || /^[→←⇌⇋=≡]$/.test(text) || (axis && /^[+−×]$/.test(text)) ? main.size : script,
         origin = [bbox[0], size === main.size ? main.origin[1] : bbox[3]],
         last = spans.at(-1);
       // Shown as text, these paints leave any figure that captures them.

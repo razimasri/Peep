@@ -36,7 +36,18 @@ export const components = Object.freeze({
   // character with several glyphs (the merged "AllAndNone" font of w24/s25
   // papers) has every glyph checked against reviewed outlines, which carry
   // the same MathMagic readings.
-  glyphs: { version: 15, dependencies: [] },
+  // v16: private-use Symbol codes read for every code (SymbolEP U+F02B is
+  // "+"), in a font named plain "Symbol" too, with the Adobe corporate-use
+  // bracket pieces (U+F8EB is ⎛); MathType's MT Extra codes by name (U+F083
+  // ⇌, U+F06F °, U+F065 ⊙); the glyph names of Cambridge's in-house maths
+  // fonts (NewMathSymb "thetaslant" is θ, NewMathExtn "lparB" is "(");
+  // SymbolMT "cNNN" names as Symbol code NNN; every subset prefix of a font
+  // name is removed ("CMOLCA+LVOAAA+NewMathSymb"). A glyph without Unicode
+  // reads as the identical outline of a same-named font drawn on the page
+  // (Word's second ArialMT subset in structural formulae). Drawn shapes up
+  // to 3 em wide are looked up (filled reaction arrows), and a drawn + − ×
+  // on the line's maths axis sits on the line, not as a script.
+  glyphs: { version: 16, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph

@@ -3144,3 +3144,82 @@ Only explicit human review approves a snapshot.
   Nov 2024 HL Paper 2 Q6; `inline-math.js` `joinNuclides`).
 - **Change:** `nuclides.js`, `mcq-math.js` `nuclideEquation`; mcq_notation
   26, written_notation 20.
+
+### Symbol, MathType and in-house maths glyphs left as private-use or "�"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs`, glyphs 15 → 16);
+  new outline and drawn-shape readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** IB Chemistry HL Paper 1A TZ1 May 2025, Paper 2 TZ1 May 2025,
+  HL Papers 1 and 2 Nov 2024, HL Paper 1 May 2024, HL Paper 1 TZ1 Nov 2023;
+  IB Physics HL Paper 1 TZ2 May 2012, HL Paper 1 Nov 2012, HL Paper 2 TZ1
+  May 2025, SL Paper 1A May 2025; Cambridge 9231 (s16, s18, s19, w13), 9709
+  (s09, s14, s17, s21, s23, w11, w19, w22), 9702 s25 Paper 12, 9701 s22
+  Paper 12, 9701 w24 Paper 42, 9702 s25 Paper 22, 0654 w24 Paper 42, 0625 s25
+  Paper 42. Night diagnoses `ib.md` classes 1, 6, 9; `cammaths.md` class 2;
+  `camphys.md` classes 3 and 11.
+- **Symptoms and causes:**
+  - Private-use codes in text: SymbolEP "+" (U+F02B) in "Br⁺" and Born–Haber
+    labels, because `symbolPrivate` held only codes whose Symbol character
+    differs from ASCII; ρ, ε, σ and big-bracket pieces of a font named plain
+    "Symbol" (9702 s25 Paper 12 Q4, Q14), which had only a partial table; the
+    Adobe corporate-use bracket pieces (U+F8EB parenlefttp …) of the 2012
+    Symbol font; MathType's MT Extra ⇌ (U+F083) in every equilibrium of the
+    2023–2025 IB Chemistry papers, its raised degree ring (U+F06F) and ⊙
+    (U+F065); MathC → and spin half-arrows.
+  - "�" for Cambridge's in-house maths fonts (NewMathSymb/NewMathExtn, older
+    MathSymb/MathExtn): their programs name every glyph (thetaslant, pislant,
+    lparB, vert, surd, degrees, equivalent …) but only five names were known;
+    9231 w13 fonts carry two subset prefixes ("CMOLCA+LVOAAA+NewMathSymb"),
+    so even those five missed; SymbolMT "c112"/"c113" names (9709 s09) carry
+    the Symbol code in decimal.
+  - "���" labels in IB structural formulae (Nov 2024 Paper 1 Q12, Q32, Q36;
+    Nov 2023): Word embeds a second, renumbered ArialMT subset without
+    ToUnicode beside the one with it.
+  - Operators of IB Chemistry 2024–2025 Word equations (×, −) and reaction or
+    decay arrows of Cambridge 2024–2025 written papers are filled outlines
+    with no reviewed fingerprint; filled shapes wider than 1.5 em were never
+    looked up, and a drawn + − × was set as a script (it is under 0.55 em).
+- **Rules:**
+  - A Symbol face's private-use text reads through the Adobe Symbol encoding
+    for every code (ASCII-valued ones included), in fonts named SymbolMT,
+    SymbolEP or plain Symbol; the corporate-use bracket pieces read as ⎛⎜⎝⎞⎟⎠.
+  - MT Extra (MT-Extra, MTExtraTiger) maps U+F083 ⇌, U+F06F °, U+F065 ⊙ by
+    name; outline entries carry the same readings and MathC's →, ↿, ⇂.
+  - In (New)MathSymb/(New)MathExtn the glyph name decides: `<greek>slant` is
+    the Greek letter (capitalised name → capital), bracket names with a size
+    suffix are the bracket, fixed names for ∑ ° ≡ ∫ ℝ √ • z. `mapsto` (a
+    zero-width bar before a separate →) and `vecarrow` stay unread.
+  - Every leading `XXXXXX+` subset prefix is removed from a font name.
+  - A glyph without Unicode reads as the drawn glyph of a same-named font on
+    the page whose outline is identical; an outline that reads two ways is
+    left alone.
+  - Drawn shapes up to 3 em wide are looked up against reviewed `path:`
+    entries; a drawn + − × centred on the line's maths axis (0.25 em above
+    the baseline, ±0.15 em; 0.21–0.26 em measured) sits on the line, one
+    raised to 0.6 em (the minus of "10⁻³") is a script.
+- **Change:** `glyph-names.js` (`symbolPrivate`, `symbolMtGlyphText`),
+  `unicode-defaults.js` (Symbol, MT-Extra, MTExtraTiger), `unicode.js` and
+  `mupdf-evidence.js` (subset prefixes; `identifyGlyphs` sibling outlines),
+  `glyph-identity.js` (`mathName`, `readDrawnGlyphs`), `glyph-outlines.js`
+  (7 font outlines, 6 drawn shapes).
+- **Checked:** the 77-paper night corpus before/after (main 0515ae4 vs the
+  branch); every changed line classified against renders, none worse. 9231
+  and 9709: about 200 "�" lines now read (θ π α β γ λ μ σ Π ° ≡ ∫ ℝ √ | ( ) [
+  ] { }), ∑ rows of 9231 w13 assembled, its "[n]" marks read (mark total
+  85 → 114, EITHER/OR included); IB Chemistry equilibria read ⇌ and several
+  become one `\ce{… <=> …}`; 9702 s25 Paper 12 `T = 2\pi \left(\frac{L}{g}\right)^{n}`
+  and ρgV; IB Physics HL Paper 1 TZ2 May 2012 Q39 B and D `\left(\frac{…}{…}\right)^{2}`; spin
+  arrows in IB Chemistry May 2024 Q9; structural labels "(1)", "OH", "CH₃",
+  "Br", "NaOH" in Nov 2024 Paper 1 and Nov 2023; arrows in 0654 w24 Paper 42
+  (`\ce{CaCO3 + 2HCl -> CaCl2 + H2O + CO2}`), 9701 w24 Paper 42, 9702 s25
+  Paper 22, 0625 s25 Paper 42. Figures that drew a now-read glyph no longer
+  duplicate it.
+- **Remaining:** the drawn "=" and "+" of IB Chemistry ("ln k = −Eₐ/RT + ln A",
+  "% atom economy = …") are identified (fingerprints c44f4004…, 4b68b44a…)
+  but not shipped: read into the row, the MCQ reader loses the fraction in
+  Nov 2024 Paper 1 Q20. Some structural-formula glyphs have no drawn sibling
+  on their page and stay "�" ("NaOH(a�)"). A degree ring read in an MCQ
+  equation becomes `60^{°}` (should be `^{\circ}`). Greek inside a written
+  formula span stays raw (`$θ= 1$`, 9231 s16). Not verified: the PDF.js
+  provider; MathematicalPi, Helvetica-Fraction and CASymbol radical extenders.
