@@ -190,7 +190,7 @@ export async function proofCoverage(bankPath) {
     const revisions = new Set(!checks.size ? [] : records(db.exec("SELECT id FROM question_revision WHERE id IN (SELECT revision_id FROM question_check WHERE withdrawn_at IS NULL)")[0]).map(({ id }) => id));
     if (hasTable(db, "question_flag"))
       for (const { question_id } of records(db.exec("SELECT DISTINCT question_id FROM question_flag WHERE resolved_at IS NULL")[0])) flagged.add(question_id);
-    const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, ${SYLLABUS} AS syllabus, q.printed_label AS question,
+    const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, ${SYLLABUS} AS syllabus, (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id) AS year, q.printed_label AS question,
         s.revision FROM question q JOIN (${SHOWN_REVISION}) s ON s.question_id = q.id WHERE s.revision IN (SELECT p.revision_id
         FROM question_part p JOIN content_block b ON b.part_id = p.id
         WHERE b.kind IN ('figure', 'graph', 'table') OR b.asset_file_id IS NOT NULL) ORDER BY q.id`)[0]);
@@ -231,19 +231,20 @@ function coverageTable(questions) {
   const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
   return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
 }
-// The same coverage by syllabus (board, qualification and code; D12), most
-// figures first: figures by how Native draws them, questions by proof.
-function syllabusTable(questions) {
+// The same coverage grouped by an entry field: syllabus (board, qualification
+// and code; D12), most figures first, or exam year, newest first. Figures by
+// how Native draws them, questions by proof.
+function groupTable(questions, key, byName) {
   const rows = new Map();
   for (const entry of questions) {
-    const name = entry.syllabus ?? "unknown";
+    const name = entry[key] ?? "unknown";
     const row = rows.get(name) ?? rows.set(name, { figures: 0, fully_read: 0, partial: 0, not_drawn: 0, questions: 0, checked: 0, flagged: 0 }).get(name);
     row.questions++;
     if (entry.proof === "checked" || entry.proof === "flagged") row[entry.proof]++;
     for (const { drawn } of entry.figures) row.figures++, row[drawn]++;
   }
-  const header = ["syllabus", "figures", "fully read", "partial", "not drawn", "questions", "checked", "flagged"];
-  const lines = [header, ...[...rows].sort((a, b) => b[1].figures - a[1].figures)
+  const header = [key, "figures", "fully read", "partial", "not drawn", "questions", "checked", "flagged"];
+  const lines = [header, ...[...rows].sort(byName ? (a, b) => String(b[0]).localeCompare(String(a[0])) : (a, b) => b[1].figures - a[1].figures)
     .map(([name, r]) => [name, r.figures, r.fully_read, r.partial, r.not_drawn, r.questions, r.checked, r.flagged])];
   const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
   return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
@@ -266,7 +267,7 @@ if (
     } else if (command === "coverage") {
       const questions = await proofCoverage(source);
       if (json) for (const entry of questions) process.stdout.write(JSON.stringify(entry) + "\n");
-      else process.stdout.write(coverageTable(questions) + "\n" + syllabusTable(questions));
+      else process.stdout.write(coverageTable(questions) + "\n" + groupTable(questions, "syllabus") + "\n" + groupTable(questions, "year", true));
     } else {
       const result = await runDocument(await readFile(source), basename(source), {
         command,
