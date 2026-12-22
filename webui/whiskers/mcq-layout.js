@@ -411,7 +411,7 @@ export function questionLayout(
       ? null
       : rowPieces.find((piece) => {
           if (!rowMate(piece) || box[0] < piece.box[2] - height * 0.3 || box[0] - piece.box[2] > height * 0.3) return false;
-          const a = scripts(edge(piece, "right")), b = scripts(line);
+          const a = rowScripts(edge(piece, "right")), b = rowScripts(line);
           return a.endsRaised && !a.lowered && !b.lowered;
         });
     if (continued) {
