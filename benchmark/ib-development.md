@@ -1005,3 +1005,30 @@ extracted, "until variants can be split" (the extractor still refuses it). A/B o
 verified, 11 examiner reports and 4 "ms_11+12" files stay unverified; no paper key or
 route changed anywhere. The other no-syllabus covers: 21 image covers (OCR), 41 guides,
 FAQs and inserts, and ~300 older IB papers in the Cambridge import folder.
+
+Translated papers (metadata 6, ib_metadata 11, ib_written_layout 21, ib_mcq_layout 3).
+May 2025 prints 264 translations of non-language papers (German, Spanish, French:
+Biology_paper_2_TZ3_[German]_HL, …_HL_Spanish). Their cover follows the licence page in
+the paper's language ("Mathematik: Analyse und Ansätze / Leistungsstufe / 1. Klausur /
+15. Mai 2025"). The filename gives the English subject and the language; the cover must
+corroborate level, paper, month and year in that language, and translated subject names
+map to the English codes. metadata.language ('de', 'es', 'fr') joins the paper key, the
+stored path (…_HP2_TZ2_es.pdf) and a new `language` column in the primary keys of
+paper_entry and document_identity ('' = the English original). Old banks are rebuilt
+losslessly on their next save, inside the figure-caption upgrade's atomic publish (only a
+table whose stored SQL is exactly the old definition; row counts, foreign_key_check and
+integrity_check verified, else the publish stops). The IB written and MCQ stages learned the
+translated furniture, question totals, "Teil A"/"Sección A" and mark statements.
+Census: of 1,282 IB May 2025 PDFs only translations changed (219 question papers and 7
+resource booklets verified); no English or Cambridge document changed. 208 of the 219
+reconstruct exactly as their English siblings (questions, parts, marks, sections); 11
+differ only in section labels (own option labels; five Chemistry 1A MCQ without "Section
+A"). Of 552 English papers, only German and Spanish ab initio P1 changed, gaining Section
+A/B like French. Upgrade tested on a copy of the library's backup bank (808 MB): every
+legacy row language '', checks clean, a Spanish Biology P2 TZ2 published beside its English
+sibling. After merging with the shared covers, the 0580/0581 publication was re-run on a
+scratch bank (both entries and identities with language ''). Not done: translated
+markschemes (identified, unverified: the scheme readers know English headings only),
+translated case studies and statements, option continuation notes and "O bien"/"Soit".
+Known, older: private-append writes document_identity.awarding_body 'Cambridge' for IB
+papers (schema/ib-groundwork.md).
