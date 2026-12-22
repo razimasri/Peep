@@ -254,7 +254,18 @@ export const components = Object.freeze({
   // mcq_notation 29 / written_notation 23 (quantities.js): a narrow no-break
   // space may separate number and unit; a value with its uncertainty is one
   // quantity, \pu{(0.80 \pm 0.02) mm}.
-  mcq_notation: { version: 29, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 30 (mcq-math.js): a number MuPDF sets as two text objects
+  // ("8 31" with its "." printed into the blank) is one number in a fraction
+  // part, and a script opening with a blank joins the script before it
+  // (10^{-3} after a drawn minus); a fraction is not formed while unread
+  // glyph-sized drawn ink lies in a part. Prose beside a fraction keeps its
+  // scripts and quantities (Density ($\pu{g cm-3}$) = 10.044/3.70); Greek and
+  // ∆ symbols beside it keep their scripts (ΔH =). An expression ending in
+  // "=" and the expression straight after it are one equation (V_p/V_s =
+  // N_p/N_s). A reaction and its ΔH read as prose with formula spans, or
+  // naming a value by an upright letter (ΔH = W), are one statement. A lone
+  // italic letter set as its own piece of a row is a variable (3 × 10⁵ $G$).
+  mcq_notation: { version: 30, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 23, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

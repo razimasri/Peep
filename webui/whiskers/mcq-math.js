@@ -230,11 +230,26 @@ const piecesOf = (lines, raw, id) => {
   return spans.flatMap((span) => {
     const text = Array.from(span.decoded_text ?? span.text),
       glyphs = (raw[id] ?? []).filter((g) => owners.get(g) === span);
-    return glyphs.length === text.length && (glyphs.length > 1 || glyphs[0]?.radical)
-      ? glyphs.map((g, i) => ({ ...span, text: text[i], decoded_text: undefined, origin: g.origin, bbox: g.bbox, from: span, radical: g.radical }))
+    if (glyphs.length === text.length && (glyphs.length > 1 || glyphs[0]?.radical))
+      return glyphs.map((g, i) => ({ ...span, text: text[i], decoded_text: undefined, origin: g.origin, bbox: g.bbox, from: span, radical: g.radical }));
+    // A script opening with a space that has no glyph of its own (the raised
+    // " 3" after a drawn "−") is its inked glyphs, placed by the first.
+    const first = glyphs.find((g) => g.c.trim()),
+      full = Math.max(0, ...spans.filter((other) => (other.decoded_text ?? other.text).trim()).map((other) => other.size));
+    return /^\s/.test(text.join("")) && first && first.bbox[0] > span.bbox[0] && span.size < full * 0.85 &&
+        glyphs.filter((g) => g.c.trim()).length === text.join("").trim().length
+      ? [{ ...span, text: text.join("").trimStart(), decoded_text: undefined, origin: first.origin, bbox: [first.bbox[0], ...span.bbox.slice(1)] }]
       : [span];
   });
 };
+// A blank glyph filled by another line's glyph (the "." printed into the
+// space of "8 31", a MathType number set as two text objects) is that
+// glyph's place: the blank is dropped. Only a full-size decimal point fills
+// a blank; a bracket or letter printed over one keeps its space (m (u − v)).
+const placeholders = (pieces) => pieces.filter((piece) => (piece.decoded_text ?? piece.text).trim() ||
+  !pieces.some((other) => other.line !== piece.line && /^[.,·]$/.test((other.decoded_text ?? other.text).trim()) &&
+    other.size >= piece.size * 0.85 && Math.abs(other.origin[1] - piece.origin[1]) <= piece.size * 0.3 &&
+    Math.min(other.bbox[2], piece.bbox[2]) - Math.max(other.bbox[0], piece.bbox[0]) >= (piece.bbox[2] - piece.bbox[0]) * 0.5));
 // A drawn radical (radicals.js) covers the glyphs marked radical after it:
 // placeholders around them become \sqrt{…} once the part is LaTeX.
 // A space inside the radicand ("2gx sin θ") does not end it.
@@ -274,14 +289,21 @@ const spaced = (spans) => spans.reduce((out, span) => {
   return out;
 }, []);
 function partReading(blocks, lines, raw) {
-  const spans = spaced(rejoin(blocks.flatMap((block) => block.lines.flatMap((id) => piecesOf(lines, raw, id).map((span) => ({ ...span, line: id })))).sort((a, b) => a.bbox[0] - b.bbox[0]))),
+  const spans = spaced(rejoin(placeholders(blocks.flatMap((block) => block.lines.flatMap((id) => piecesOf(lines, raw, id).map((span) => ({ ...span, line: id }))))).sort((a, b) => a.bbox[0] - b.bbox[0]))),
     text = spans.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim(),
     marked = roots(spans),
     plain = marked.map((span) => span.decoded_text ?? span.text).join("").replace(/\s+/g, " ").trim(),
     latex = scriptLineLatex({ spans: marked }, { numbers: true }) ?? operatorLatex(plain).replace(/\s+/g, " ");
-  return { text, latex: latex.replace(/\uE000/g, "\\sqrt{").replace(/\uE001/g, "}") };
+  // Neighbouring scripts of one kind in different fonts (a drawn "−" then
+  // "3") are one script: 10^{-3}, never the invalid 10^{-}^{3}.
+  let joined = latex;
+  for (let previous; previous !== joined; ) {
+    previous = joined;
+    joined = joined.replace(/([\^_])\{([^{}]*)\}\s*\1\{([^{}]*)\}/g, (_, mark, a, b) => mark + "{" + a + b + "}");
+  }
+  return { text, latex: joined.replace(/\uE000/g, "\\sqrt{").replace(/\uE001/g, "}") };
 }
-function* stackedFractions(layout, sources, rules, lines, raw) {
+function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
   const used = new Set();
   const glyphsOf = (block) => sources.get(block) ?? blockGlyphs(block, lines, raw, true);
   const free = (block) => !used.has(block) && block.kind === "text" && !block.owner && glyphsOf(block).length;
@@ -327,6 +349,14 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
     if (width(rule) > 80 && !(centred(upper) && centred(lower) && spanned >= width(rule) * 0.6)) continue;
     const choice = upper[0].choice ?? null;
     if ([...upper, ...lower].some((block) => (block.choice ?? null) !== choice)) continue;
+    // A part with an unread glyph-sized shape among its pieces (the thin
+    // filled minus of 10⁻³) would lose it: not read.
+    if ([upper, lower].some((found) => {
+      const box = union(found.map((block) => block.box)), line = Math.max(...found.map((block) => height(block.box)));
+      return fills.some((fill) => fill[0] < box[2] && fill[2] > box[0] && fill[1] < box[3] && fill[3] > box[1] &&
+        fill[2] - fill[0] <= line && fill[3] - fill[1] <= line);
+    }))
+      continue;
     const top = part(upper), bottom = part(lower);
     // A decimal point between digits belongs to its number (9.8, 3.3 × 10⁻⁶).
     // Numbers apart with nothing read between them ("6400  1000", an operator
@@ -388,7 +418,8 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
       scripted = (block) => glyphsOf(block).some((g) => g.c.trim() && g.size < size * 0.85) &&
         !glyphsOf(block).some((g) => own.has(key(g))),
       symbol = (block) => glyphsOf(block).filter((g) => !own.has(key(g)) && !(scripted(block) && g.size < size * 0.85)).map((g) => g.c).join("").trim(),
-      symbolTest = (block) => !block || /^(?:[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(symbol(block)),
+      // A change Δ before its letter is one symbol (ΔH =).
+      symbolTest = (block) => !block || /^(?:[Δ∆δ]?[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(symbol(block)),
       // The nearest piece on the left; symbols and operators set as pieces
       // of their own ("g" | "=" before 4π²l over t²) join it while all are symbolic.
       // Bracket pieces (fences, read elsewhere) are passed over.
@@ -409,13 +440,18 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
         ? open[0] + top.text + "/" + bottom.text + close[0] + (script ? superscript(plain(script)) : "")
         : top.text + "/" + bottom.text,
       fraction = sign ? "√(" + bracketed + ")" : bracketed,
-      before = left ? chain.map(words).join(" ") + " " : "",
-      after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + words(right) : "",
+      symbolic = [left, right].every(symbolTest),
+      // Prose either side keeps its scripts, for its quantities:
+      // Density ($\pu{g cm-3}$) = 10.044/3.70.
+      prose = (block) => symbolic || glyphsOf(block).some((g) => own.has(key(g)))
+        ? words(block)
+        : block.lines.map((id) => scriptText(lines[id]).trim()).join(" "),
+      before = left ? chain.map(prose).join(" ") + " " : "",
+      after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + prose(right) : "",
       text = before + fraction + after,
       start = Array.from(before).length,
       members = [...chain, ...parts, right].filter(Boolean),
-      symbolic = [left, right].every(symbolTest),
-      side = (block, value) => (block && scripted(block) ? value.replace(/\S.*\S|\S/u, () => part([block]).latex.replace(/ {2,}/g, " ")) : operatorLatex(value)),
+      side = (block, value) => (block && (scripted(block) || /[\u0370-\u03ff∆]/u.test(value)) ? value.replace(/\S.*\S|\S/u, () => part([block]).latex.replace(/ {2,}/g, " ")) : operatorLatex(value)),
       glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
       body = wrap
         ? "\\left" + open[1] + "\\frac{" + top.latex + "}{" + bottom.latex + "}\\right" + close[1] + (script ? "^{" + plain(script) + "}" : "")
@@ -461,6 +497,23 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
       continue;
     }
     for (const block of members) used.add(block);
+    const quantities = [];
+    for (const [offset, value, blocks] of symbolic ? [] : [[0, before, chain], [start + Array.from(fraction).length, after, [right].filter(Boolean)]]) {
+      const anchors = blocks.flatMap(glyphsOf).filter((g) => g.c.trim() && !own.has(key(g)));
+      for (const [a, b, unit] of value.trim() ? unitFormulas(value, anchors) : [])
+        try {
+          const chosen = rowFragment(anchors, Array.from(value).slice(a, b).join(""), value, a);
+          quantities.push({
+            start: offset + a,
+            end: offset + b,
+            latex: unit,
+            box: mathBounds(chosen),
+            font_family: chosen[0].font.split(",")[0],
+            font_size: Math.max(...chosen.map((g) => g.size)),
+            bounds_evidence: boundsEvidence(chosen),
+          });
+        } catch {}
+    }
     yield [
       members,
       {
@@ -480,7 +533,7 @@ function* stackedFractions(layout, sources, rules, lines, raw) {
           font_family: glyphs[0].font.split(",")[0].replace(/MT$/, ""),
           font_size: Math.max(...glyphs.map((g) => g.size)),
           bounds_evidence: boundsEvidence(glyphs),
-        }],
+        }, ...quantities].sort((a, b) => a.start - b.start),
       },
     ];
   }
@@ -1023,6 +1076,8 @@ export function mcqExpressions(layout, lines, raw, paths) {
   const rules = paths
       .filter((path) => ["s", "fs"].includes(path.type) && !gridRule(path.bbox))
       .map((path) => path.bbox),
+    // Filled shapes nothing has read (an operator drawn as a bar).
+    fills = paths.filter((path) => path.type === "f").map((path) => path.bbox),
     consumed = new Set(),
     replacements = [],
     rendered = new Map();
@@ -1040,6 +1095,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
       rules,
       lines,
       raw,
+      fills,
     )) {
       if (inputs.some((block) => consumed.has(block))) continue;
       for (const block of inputs) consumed.add(block);
@@ -1174,9 +1230,12 @@ export function mcqExpressions(layout, lines, raw, paths) {
                 line.bbox[0] - previous.bbox[2] <= base.size * 0.15))
               ? ""
               : " ";
-        if (Math.abs(shift) < 0.3 && main.size >= base.size * 0.85)
-          text += (text ? gap : "") + scriptText(line).trim();
-        else if (shift <= -0.12 && ink(line).every((span) => span.size < base.size * 0.85))
+        if (Math.abs(shift) < 0.3 && main.size >= base.size * 0.85) {
+          const piece = scriptText(line).trim();
+          // A lone italic letter set as a piece of its own is a variable:
+          // 3 × 10⁵ $G$ (\uE010 marks it until the row's text is final).
+          text += (text ? gap : "") + (/^[A-Za-z]$/.test(piece) && ink(line).every((span) => span.flags & 2) ? "\uE010" : "") + piece;
+        } else if (shift <= -0.12 && ink(line).every((span) => span.size < base.size * 0.85))
           text += superscript(normalize(line).replace(/[–−]/g, "-"));
         else {
           text = "";
@@ -1185,6 +1244,11 @@ export function mcqExpressions(layout, lines, raw, paths) {
         previous = line;
       }
       text = text.replace(/ {2,}/g, " ");
+      const letters = [];
+      for (let at; (at = Array.from(text).indexOf("\uE010")) >= 0; ) {
+        text = text.replace("\uE010", "");
+        letters.push([at, at + 1, Array.from(text)[at]]);
+      }
       const formulas = [];
       // A chemical equation printed inside a sentence is inline notation, and
       // so is each quantity (\pu) outside it.
@@ -1198,7 +1262,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
             ]]
           : [];
       const glyphs = ids.flatMap((id) => blockGlyphs({ lines: [id] }, lines, raw));
-      for (const quantity of text ? [...unitFormulas(text, glyphs), ...greekMatches(text, glyphs)] : [])
+      for (const quantity of text ? [...unitFormulas(text, glyphs), ...greekMatches(text, glyphs), ...letters] : [])
         if (!spans.some(([a, b]) => quantity[0] < b && a < quantity[1])) spans.push(quantity);
       for (const [start, end, latex, given] of spans.sort((a, b) => a[0] - b[0]))
         try {
@@ -1358,8 +1422,59 @@ export function mcqExpressions(layout, lines, raw, paths) {
       block.kind = "equation";
     rendered.set(block, { text, formulas });
   }
+  // An expression closing with "=" and the expression printed straight after
+  // it on its row are one equation: \frac{V_{\text{p}}}{V_{\text{s}}} = \frac{N_{\text{p}}}{N_{\text{s}}}.
+  for (const left of [...layout]) {
+    const a = rendered.get(left);
+    if (!layout.includes(left) || left.kind !== "equation" || left.owner || a?.formulas?.length !== 1 || !/=$/.test(a.formulas[0].latex.trim()) ||
+        a.formulas[0].start !== 0 || a.formulas[0].end < Array.from(a.text.trimEnd()).length)
+      continue;
+    const tall = (block) => block.box[3] - block.box[1],
+      right = layout.find((other) => {
+        const b = rendered.get(other);
+        return other !== left && other.kind === "equation" && !other.owner &&
+          (other.choice ?? null) === (left.choice ?? null) && b?.formulas?.length === 1 &&
+          b.formulas[0].start === 0 && b.formulas[0].end === Array.from(b.text).length &&
+          other.box[0] >= left.box[2] - 1 && other.box[0] - left.box[2] <= Math.min(tall(left), tall(other)) * 0.5 &&
+          Math.min(other.box[3], left.box[3]) - Math.max(other.box[1], left.box[1]) > Math.min(tall(left), tall(other)) * 0.5;
+      });
+    if (!right) continue;
+    const b = rendered.get(right),
+      text = a.text.trimEnd() + " " + b.text;
+    rendered.set(left, {
+      text,
+      formulas: [{
+        ...a.formulas[0],
+        start: 0,
+        end: Array.from(text).length,
+        latex: a.formulas[0].latex.trim() + " " + b.formulas[0].latex,
+        box: union([a.formulas[0].box, b.formulas[0].box]),
+      }],
+    });
+    left.lines = [...left.lines, ...right.lines];
+    left.box = union([left.box, right.box]);
+    layout.splice(layout.indexOf(right), 1);
+    rendered.delete(right);
+  }
   // A reaction and its enthalpy change printed on one row are one statement:
   // \ce{2H2(g) + CO(g) <=> CH3OH(g)} \qquad \Delta H^{\ominus} = \pu{-92 kJ mol-1}.
+  // The enthalpy change may be read as prose with formula spans ($\Delta H$ =
+  // $\pu{-49 kJ mol-1}$) or name a value by an upright letter (ΔH = W).
+  const statement = (other, b) => {
+    if (!/^[Δ∆]/.test(b?.text ?? "") || !b.formulas?.length) return null;
+    if (other.kind === "equation" && b.formulas.length === 1) return b.formulas[0].latex;
+    if (other.kind !== "text" || b.formulas[0].start !== 0 || !b.text.includes("=")) return null;
+    const chars = Array.from(b.text);
+    let latex = "", at = 0;
+    for (const formula of b.formulas) {
+      const gap = chars.slice(at, formula.start).join("");
+      if (!/^\s*=?\s*$/.test(gap)) return null;
+      latex += (gap.includes("=") ? " = " : gap ? " " : "") + formula.latex;
+      at = formula.end;
+    }
+    const tail = chars.slice(at).join("").match(/^\s*(?:=\s*([A-Z]))?\s*$/);
+    return tail ? latex + (tail[1] ? " = \\text{" + tail[1] + "}" : "") : null;
+  };
   for (const left of [...layout]) {
     const a = rendered.get(left);
     if (!layout.includes(left) || left.kind !== "equation" || left.owner || a?.formulas?.length !== 1 || !a.formulas[0].latex.startsWith("\\ce{"))
@@ -1367,9 +1482,9 @@ export function mcqExpressions(layout, lines, raw, paths) {
     const height = left.box[3] - left.box[1],
       right = layout.find((other) => {
         const b = rendered.get(other);
-        return other !== left && other.kind === "equation" && !other.owner &&
-          (other.choice ?? null) === (left.choice ?? null) && b?.formulas?.length === 1 &&
-          /^[Δ∆]/.test(b.text) && other.box[0] >= left.box[2] &&
+        return other !== left && !other.owner &&
+          (other.choice ?? null) === (left.choice ?? null) && statement(other, b) &&
+          other.box[0] >= left.box[2] &&
           Math.min(other.box[3], left.box[3]) - Math.max(other.box[1], left.box[1]) > height * 0.5;
       });
     if (!right) continue;
@@ -1381,8 +1496,8 @@ export function mcqExpressions(layout, lines, raw, paths) {
         ...a.formulas[0],
         start: 0,
         end: Array.from(text).length,
-        latex: a.formulas[0].latex + " \\qquad " + b.formulas[0].latex,
-        box: union([a.formulas[0].box, b.formulas[0].box]),
+        latex: a.formulas[0].latex + " \\qquad " + statement(right, b),
+        box: union([a.formulas[0].box, ...b.formulas.map((formula) => formula.box)]),
       }],
     });
     left.lines = [...left.lines, ...right.lines];

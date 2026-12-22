@@ -3316,6 +3316,69 @@ Only explicit human review approves a snapshot.
   Chemistry 1A TZ1 May 2025 Q31 A/D keep their pieces until drawn operators
   are read (branch `night-glyphs`). Not verified: the PDF.js provider.
 
+### MCQ numbers set as two text objects, reactions with their ΔH, fractions on one row
+
+- **Status:** fixed, awaiting review (branch `night-mcq2`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** MCQ notation (`stackedFractions`
+  part reading, the reaction/ΔH combine, the row join of multi-line text
+  blocks)
+- **Source:** night run second wave: IB Chemistry HL P1 Nov 2024 Q4 B–D
+  (PDF page 4) and Q18 (PDF page 10); 9701 s25 Paper 12 Q4 (PDF page 3) and
+  Q13 (PDF page 6); 9701 s22 Paper 12 Q1, Q13, Q16 (PDF pages 2, 5, 6);
+  0625 w23 Paper 12 Q33 B/C (PDF page 14); 9702 s25 Paper 12 Q29 A/B (PDF
+  page 13).
+- **Symptoms and causes:**
+  - "2 × 8.31 × 298" over "3.0 × 10⁻³" came out as pieces ("8 31×", ".",
+    "×10 3⁻"): MathType sets "8.31" as "8 31" plus a "." printed into the
+    blank, so the part test saw two numbers; the raised " 3" after a drawn
+    "−" carried a glyph-less leading blank, so it sorted before the minus.
+  - "ΔH = −197 kJ mol⁻¹" beside its reaction stayed a separate block (often
+    printed before the equation): the combine took only one-formula equation
+    blocks, while the ΔH line is prose with formula spans, or "ΔH = W".
+  - "V_p/V_s =" and "N_p/N_s" stayed two formulas: each fraction took its own
+    row pieces and nothing joined two fractions.
+  - "3 × 10⁵ G": the italic G is a line of its own after the superscript;
+    the multi-line row join gave text without the variable.
+- **Rules (mcq-math.js):**
+  - In a fraction part a blank is dropped when a full-size "." (or "," "·")
+    of another line covers half of it on its baseline; a script-size span
+    opening with a glyph-less blank is placed by its first inked glyph;
+    adjacent scripts of one kind merge (`10^{-3}`). A stacked fraction is
+    refused while a glyph-sized filled shape (unread drawn operator) lies on
+    a part, so no fraction is formed without its operator.
+  - Non-symbolic prose beside a fraction keeps its scripts and gets its
+    quantities and formulas (`Density ($\pu{g cm-3}$) = $\frac{10.044}{3.70}$`,
+    `Δ [$\ce{N2O5}$]`, `$\pu{kJ mol-1}$` after a fraction). A Δ-prefixed
+    symbol or Greek beside a fraction is read with its scripts (`\Delta H =`).
+  - An equation ending in "=" and a whole-formula equation starting within
+    half a height after it on its row, same choice, are one formula.
+  - A `\ce` reaction and a ΔH line to its right on its row combine when the
+    ΔH line is formula spans joined by "=" (`\Delta H = \pu{-49 kJ mol-1}`,
+    `\Delta H^{\ominus} = \pu{84.3 kJ}`) or ends "= W" with an upright
+    capital (`\Delta H = \text{W}`).
+  - In a multi-line row, a piece that is one italic letter is a variable
+    formula (`3 × 10⁵ $G$`, `→ $n$`).
+- **Checked:** whole night corpus (77 papers) against main 9d6071d (`out/int-5`):
+  10 papers changed, each changed line compared with a render: IB Chemistry HL
+  P1 Nov 2024 Q4 B/C, Q18 A/C/D; 9701 s25 P12 Q4, Q13; 9701 s22 P12 Q1, Q13,
+  Q16; 0625 w23 P12 Q33 B/C; 9702 s25 P12 Q29 A/B; IB Chemistry HL P1 TZ2 May
+  2011 Q5 (second n of each transition is `$n$`), Q40 (density fraction);
+  IB Chemistry 1A TZ1 May 2025 Q26 ("× 100"), Q31 B–D (`$\pu{kJ mol-1}$`);
+  x-Chemistry paper 1 TZ1 HL Q20 (`[$\ce{N2O5}$]`), Q23 (reaction with
+  ΔH⦵). Neutral: IB Physics HL P1 TZ2 May 2012 Q25 B/D lose a wrong
+  `\frac{0}{2}` (printed ε₀ over √2; the radical is an unread fill) and
+  become pieces. Golden lines kept apart from five replaced by the merged,
+  verified lines (9701 s22 P12 Q1 four reactions; 0625 w23 P12 Q33 B).
+- **Remaining:** IB Chemistry HL P1 Nov 2024 Q4 D and Q18 B keep pieces until
+  their thin filled minus and combined −/× are read as glyphs; IB Chemistry 1A
+  TZ1 May 2025 Q31 C still reads `\frac{6400R}{1000}` for "−6400 × R" (combined
+  drawn path, already wrong on main). Italic products inside fraction parts in
+  fonts with no italic flag or angle (`\text{mpV}`, 9701 s13 P11 Q10;
+  `\text{mgd}`, 9702 s15 P12 Q30) need slant evidence from glyph outlines.
+  The drawn "=" and "+" of IB Chemistry HL P1 Nov 2024 Q20 are still unread.
+  Not verified: the PDF.js provider.
+
 ### Italic script l of Cl and Al broke written formulas
 
 - **Status:** fixed, awaiting review (branch `night-chem`)
