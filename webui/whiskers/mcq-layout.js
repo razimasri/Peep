@@ -24,6 +24,7 @@ import {
 } from "./mcq-graphics.js";
 import { leaderOwner, arrowheadOwner, linkFigureLabels } from "./mcq-labels.js";
 import { ruleImage, tableInk } from "./tables.js";
+import { ionCharges, rowScripts } from "./scripts.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -42,47 +43,6 @@ function inked(line, glyphs = []) {
   if (marks.length) return union(marks.map((glyph) => glyph.bbox));
   const ink = line.spans.filter((span) => span.text.trim());
   return ink.length ? union(ink.map((span) => span.bbox)) : line.bbox;
-}
-// Small raised or lowered spans of a line. MuPDF ends a line after a
-// superscript; subscripted (chemical) rows are left to the reaction rules.
-function scripts(line) {
-  const ink = line.spans.filter((span) => span.text.trim());
-  if (!ink.length) return { endsRaised: false, endsLowered: false, startsRaised: false, lowered: false };
-  const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
-    shift = (span) =>
-      span.size < main.size * 0.85
-        ? (span.origin[1] - main.origin[1]) / main.size
-        : 0;
-  return {
-    endsRaised: shift(ink.at(-1)) <= -0.12,
-    endsLowered: shift(ink.at(-1)) >= 0.12,
-    startsRaised: shift(ink[0]) <= -0.12,
-    lowered: ink.some((span) => shift(span) >= 0.12),
-  };
-}
-// An ion charge printed as its own small raised line ("–", "2+") touching the
-// end of a formula line: charge line → formula line.
-function ionCharges(lines, assigned) {
-  const result = new Map();
-  for (const [number, line] of Object.entries(lines)) {
-    if (assigned.has(number) || !/^\d?[+\-–−]$/.test(normalize(line))) continue;
-    const sign = line.spans.find((span) => span.text.trim());
-    const host = Object.entries(lines).find(([other, candidate]) => {
-      if (other === number || assigned.has(other)) return false;
-      const ink = candidate.spans.filter((span) => span.text.trim());
-      if (!ink.length || !/\p{Lu}/u.test(normalize(candidate))) return false;
-      const main = ink.reduce((a, b) => (b.size > a.size ? b : a));
-      return (
-        sign.size < main.size * 0.85 &&
-        sign.origin[1] <= main.origin[1] - main.size * 0.12 &&
-        sign.origin[1] >= main.origin[1] - main.size &&
-        Math.abs(sign.bbox[0] - candidate.bbox[2]) <= main.size * 0.3 &&
-        candidate.bbox[0] < sign.bbox[0]
-      );
-    });
-    if (host) result.set(number, host[0]);
-  }
-  return result;
 }
 // furniture: page furniture to drop (mcq-boundaries.js conventions).
 export function questionLines(allLines, bounds, marker, raw,
@@ -574,7 +534,7 @@ export function questionLayout(
     // stacks on the left's closing subscript ("CrO₄" | "²⁻(aq) + …").
     // A piece ending in an operator ("CO(g) ⇌" | "CH₃OH(g)") continues too.
     const joins = (left, right) => {
-      const a = scripts(left), b = scripts(right);
+      const a = rowScripts(left), b = rowScripts(right);
       return (a.endsRaised && !a.lowered && !b.lowered) || (a.endsLowered && b.startsRaised) ||
         /[→⇌⇋←+=]$/.test(normalize(left));
     };

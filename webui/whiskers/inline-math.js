@@ -3,7 +3,7 @@
 // says how those characters are typeset.
 import { union, within } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
-import { superscripts, subscripts, scriptText, scriptClusters } from "./scripts.js";
+import { superscripts, subscripts, scriptText, scriptClusters, standardState } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
 import { textRuns } from "./text-styles.js";
 import { quantitySpans } from "./quantities.js";
@@ -255,8 +255,12 @@ function inlineQuantities(value, glyphs) {
   if (!chars) return [];
   const formulas = chemistry.flatMap(([start, end, latex]) => {
     const own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
-    // Formulas are printed upright; italic letters are variables.
-    return own.length && !own.some((glyph) => /italic|oblique/i.test(glyph.font)) ? [formulaSpan(start, end, latex, own)] : [];
+    // Formulas are printed upright; italic letters are variables. Chemistry
+    // papers print the l of Cl and Al as an italic script l, telling it from
+    // I and 1: after an upright capital it completes the element symbol.
+    const variable = (glyph, index) => /italic|oblique/i.test(glyph.font) &&
+      !(glyph.c === "l" && own[index - 1] && !/italic|oblique/i.test(own[index - 1].font) && isElement(own[index - 1].c + "l"));
+    return own.length && !own.some(variable) ? [formulaSpan(start, end, latex, own)] : [];
   });
   return formulas.concat(matches.flatMap(([match, latex, isUnit]) => {
     const start = Array.from(value.slice(0, match.index)).length,
@@ -325,6 +329,43 @@ function lineScripts(line, glyphs) {
   }
   return found;
 }
+// The standard-state sign on a symbol in prose, "its E⦵ value", "ΔS⦵ =",
+// "S⦵ Si(s)" (scripts.js standardState): the raised sign sits against the
+// symbol or inside the space after it, which is padding. Offsets as lineScripts.
+function standardStates(line, glyphs) {
+  const texts = line.spans.map((span) => span.decoded_text ?? span.text),
+    found = [];
+  let before = "";
+  for (let index = 0; index < texts.length; before += texts[index++]) {
+    const span = line.spans[index], previous = line.spans[index - 1];
+    if (!previous || !texts[index].trim() || !standardState(span, before)) continue;
+    let k = index - 1;
+    while (k >= 0 && !texts[k].trim()) k--;
+    const base = line.spans[k];
+    if (!base) continue;
+    const size = base.size,
+      raise = (base.origin[1] - span.origin[1]) / size,
+      padded = previous !== base || /\s$/.test(texts[k]);
+    if (!(span.size >= size * 0.5 && span.size < size * 0.85) || raise < 0.12 || raise > 0.6 ||
+        (padded ? span.bbox[0] > previous.bbox[2] - size * 0.02 : span.bbox[0] - base.bbox[2] > size * 0.15))
+      continue;
+    const symbol = before.trimEnd().match(/([Δ∆]?)([EHGSU])$/u),
+      end = before.replace(/\s/gu, "").length,
+      printed = symbol[0].length;
+    const baseGlyphs = glyphs.filter((glyph) => glyph.c.trim() && Math.abs(glyph.origin[1] - base.origin[1]) < size * 0.05 &&
+      glyph.origin[0] < span.origin[0]);
+    found.push({
+      start: end - printed,
+      end: end + texts[index].replace(/\s/gu, "").length,
+      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}",
+      box: union([...(baseGlyphs.length ? baseGlyphs.slice(-printed).map((glyph) => glyph.bbox) : [base.bbox]), span.bbox]),
+      font_family: base.font,
+      font_size: size,
+      bounds_evidence: "glyph_boxes",
+    });
+  }
+  return found;
+}
 function addSpans(formulas, block, found) {
   const spans = [...(formulas.get(block) ?? [])];
   for (const item of found)
@@ -354,7 +395,7 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
     let source = "";
     for (const id of block.lines) {
       if (!lines[id]) continue;
-      for (const item of lineScripts(lines[id], raw[id] ?? [])) {
+      for (const item of [...lineScripts(lines[id], raw[id] ?? []), ...standardStates(lines[id], raw[id] ?? [])]) {
         // A built-up expression already owns its scripts. Its reading order
         // need not match concatenated source lines (e.g. summation limits).
         if (formulas.get(block)?.some((span) => within(span.box, item.box))) continue;

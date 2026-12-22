@@ -1,6 +1,6 @@
 // Fraction and directly printed notation rules from cambridge_mcq_math.py,
 // using provider-normalized anchors rather than reopening the PDF.
-import { chemicalSpans, mhchemSource } from "./chemistry.js";
+import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
 import { nuclides } from "./nuclides.js";
@@ -183,7 +183,7 @@ function uprightQuantities(text, glyphs) {
     const [start, end] = quantity;
     let italic, own;
     try {
-      own = rowFragment(glyphs, chars.slice(start, end).join(""));
+      own = rowFragment(glyphs, chars.slice(start, end).join(""), text, start);
       italic = own.some((glyph) => /\p{L}/u.test(glyph.c) && /italic|oblique/i.test(glyph.font));
     } catch {
       return [quantity];
@@ -811,13 +811,28 @@ function underlineSpecies(latex, glyphs) {
   return "\\ce{" + tokens.join(" ") + "}";
 }
 // Source glyphs of a fragment, comparing dashes and scripts by their base form.
-function rowFragment(glyphs, fragment) {
+// A fragment printed more than once in the row ("O₂" also inside "SO₂") is
+// the occurrence at the same rank in the text as in the glyphs: text is the
+// row's text and position the fragment's start in it (code points). Without
+// them, or when the counts disagree, only a unique fragment is placed.
+function rowFragment(glyphs, fragment, text, position) {
   const unify = (value) => value.normalize("NFKC").replace(/\s+/gu, "").replace(/[–−]/g, "-");
+  const occurrences = (value, needle) => {
+    const found = [];
+    for (let index = value.indexOf(needle); index >= 0; index = value.indexOf(needle, index + 1)) found.push(index);
+    return found;
+  };
   const expanded = glyphs.flatMap((glyph) => Array.from(unify(glyph.c), (char) => [char, glyph]));
   const haystack = expanded.map(([char]) => char).join(""),
     needle = unify(fragment),
-    start = haystack.indexOf(needle);
-  if (start < 0 || haystack.indexOf(needle, start + 1) >= 0) throw new Error("No unique source for the fragment.");
+    places = needle ? occurrences(haystack, needle) : [];
+  let start = places.length === 1 ? places[0] : -1;
+  if (places.length > 1 && text !== undefined && position !== undefined) {
+    const own = occurrences(unify(text), needle),
+      rank = own.indexOf(unify(Array.from(text).slice(0, position).join("")).length);
+    if (own.length === places.length && rank >= 0) start = places[rank];
+  }
+  if (start < 0) throw new Error("No unique source for the fragment.");
   const at = Array.from(haystack.slice(0, start)).length;
   return [...new Set(expanded.slice(at, at + Array.from(needle).length).map(([, glyph]) => glyph))];
 }
@@ -1121,11 +1136,14 @@ export function mcqExpressions(layout, lines, raw, paths) {
           : [];
       }),
   );
+  // Four options of element symbols, one with a subscript, are formulas;
+  // a symbol that names no element (the G of G₁, a cell-cycle phase) is not.
   const chemicalOptions =
     optionCandidates.size === 4 &&
     [...optionCandidates.values()].some((value) =>
       Array.from(value).some((char) => subscripts.includes(char)),
-    );
+    ) &&
+    [...optionCandidates.values()].every((value) => (value.match(/[A-Z][a-z]?/g) ?? []).every(isElement));
   for (const block of layout) {
     if (rendered.has(block) || block.kind !== "text") continue;
     if (block.lines.length !== 1) {
@@ -1184,7 +1202,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
         if (!spans.some(([a, b]) => quantity[0] < b && a < quantity[1])) spans.push(quantity);
       for (const [start, end, latex, given] of spans.sort((a, b) => a[0] - b[0]))
         try {
-          const chosen = given ?? rowFragment(glyphs, Array.from(text).slice(start, end).join(""));
+          const chosen = given ?? rowFragment(glyphs, Array.from(text).slice(start, end).join(""), text, start);
           formulas.push({
             start,
             end,
@@ -1215,7 +1233,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
     if (anchors.length && (block.owner || !/\p{L}{2,}/u.test(words))) {
       if (closing)
         try {
-          const left = Math.min(...rowFragment(anchors, Array.from(text).slice(closing[0], closing[1]).join("")).map((g) => g.bbox[0]));
+          const left = Math.min(...rowFragment(anchors, Array.from(text).slice(closing[0], closing[1]).join(""), text, closing[0]).map((g) => g.bbox[0]));
           const before = spansBefore(line, raw[block.lines[0]] ?? [], left),
             plainHead = before.map((span) => span.decoded_text ?? span.text).join("").match(/^\s*([Δ∆δ]?)\s*([A-Za-z])\s*(⦵?)\s*=\s*$/),
             // A script-less symbol "∆H =" before the quantity, or "∆H⦵ =" with
@@ -1311,6 +1329,8 @@ export function mcqExpressions(layout, lines, raw, paths) {
             : rowFragment(
                 anchors,
                 Array.from(text).slice(start, end).join(""),
+                text,
+                start,
               );
       } catch {
         continue;

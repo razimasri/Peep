@@ -1,7 +1,7 @@
 // Script/chemistry helpers from cambridge_notation.py, store_paper12_math.py,
 // and written_notation.join_raised_powers at 1ba451e.
 import { union } from "./geometry.js";
-import { mhchem } from "./chemistry.js";
+import { isElement, mhchem } from "./chemistry.js";
 
 const normalDigits = "0123456789+-";
 export const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
@@ -42,12 +42,46 @@ export function scriptFragments(line) {
     return [source, span.flags];
   });
 }
+// A space before a script is padding (the italic l of Cl prints one that the
+// subscript overlaps, or sets it small), except a word gap before a script
+// that opens a symbol: a prescript ("atom of ₉F", "ion of ⁵⁶Fe", "as ⁹⁰₃₈Sr",
+// or a mass number ending its line, its symbol set as the next). A word gap
+// is set at the line's size and ends before the script starts. Kept gaps are
+// marked "\u0000" here, one per character, so positions stay aligned.
+// Chemistry papers print the l of Cl and Al as an italic script l followed by
+// a space set small or overlapped by the next glyph: padding, not a word gap
+// ("LiAl H₄", "NaCl (aq)"). A variable l before a word has a full space.
+const italicSpan = (span) => Boolean(span.flags & 2) || /italic|oblique/i.test(span.font ?? "");
+function scriptLPadding(spans, index) {
+  const space = spans[index], l = spans[index - 1], next = spans[index + 1];
+  if (!l || !next || !space.bbox || !next.bbox || (space.decoded_text ?? space.text).trim() || !/^\S/.test(next.decoded_text ?? next.text) ||
+      !/l$/.test(l.decoded_text ?? l.text) || !italicSpan(l)) return false;
+  const lText = l.decoded_text ?? l.text,
+    capital = lText.length > 1 ? lText.at(-2) : (spans[index - 2] && !italicSpan(spans[index - 2]) ? (spans[index - 2].decoded_text ?? spans[index - 2].text).at(-1) : null);
+  if (!capital || !isElement(capital + "l")) return false;
+  const width = space.bbox[2] - space.bbox[0];
+  return space.size < l.size * 0.85 || space.bbox[2] - next.bbox[0] > width * 0.4;
+}
+function markedScriptText(line) {
+  const fragments = scriptFragments(line).map(([text]) => text),
+    normal = line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+  for (let index = 1; index < fragments.length; index++)
+    if (scriptLPadding(line.spans, index)) fragments[index] = "\u0001".repeat(fragments[index].length);
+  for (let index = 1; index < fragments.length; index++) {
+    const before = line.spans[index - 1], span = line.spans[index],
+      gap = fragments[index - 1].match(/\s+$/)?.[0];
+    const rest = fragments.slice(index + 1).join("");
+    if (!gap || !/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) ||
+        !(/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]*\p{L}/u.test(rest) || (!rest.trim() && /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]))))
+      continue;
+    if (before.bbox && span.bbox && before.size >= normal.size * 0.85 && span.bbox[0] >= before.bbox[2] - 0.1)
+      fragments[index - 1] = fragments[index - 1].slice(0, -gap.length) + "\u0000".repeat(gap.length);
+  }
+  return fragments.join("").replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])/g, (run) => "\u0001".repeat(run.length));
+}
+const unmark = (text) => text.replace(/\u0001/g, "").replace(/\u0000/g, " ");
 export function scriptText(line) {
-  return scriptFragments(line)
-    .map(([text]) => text)
-    .join("")
-    .replace(/\s+(?=[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹])/g, "")
-    .trim();
+  return unmark(markedScriptText(line)).trim();
 }
 export function scriptLatex(text, symbols, operator) {
   return text.replace(
@@ -71,6 +105,71 @@ export function operatorLatex(text) {
     .replaceAll("–", "-")
     .replaceAll("→", "\\rightarrow ");
 }
+// Small raised or lowered spans of a line. MuPDF ends a line after a
+// superscript, and where a charge stacks over a subscript (MnO₄⁻), so the
+// layouts join such pieces (mcq-layout.js joins, joinStackedCharges).
+export function rowScripts(line) {
+  const ink = line.spans.filter((span) => span.text.trim());
+  if (!ink.length) return { endsRaised: false, endsLowered: false, startsRaised: false, lowered: false };
+  const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
+    shift = (span) =>
+      span.size < main.size * 0.85
+        ? (span.origin[1] - main.origin[1]) / main.size
+        : 0;
+  return {
+    endsRaised: shift(ink.at(-1)) <= -0.12,
+    endsLowered: shift(ink.at(-1)) >= 0.12,
+    startsRaised: shift(ink[0]) <= -0.12,
+    lowered: ink.some((span) => shift(span) >= 0.12),
+  };
+}
+// An ion charge printed as its own small raised line ("–", "2+") touching the
+// end of a formula line: charge line → formula line.
+export function ionCharges(lines, assigned) {
+  const result = new Map();
+  for (const [number, line] of Object.entries(lines)) {
+    if (assigned.has(number) || !/^\d?[+\-–−]$/.test(normalize(line))) continue;
+    const sign = line.spans.find((span) => span.text.trim());
+    const host = Object.entries(lines).find(([other, candidate]) => {
+      if (other === number || assigned.has(other)) return false;
+      const ink = candidate.spans.filter((span) => span.text.trim());
+      if (!ink.length || !/\p{Lu}/u.test(normalize(candidate))) return false;
+      const main = ink.reduce((a, b) => (b.size > a.size ? b : a));
+      return (
+        sign.size < main.size * 0.85 &&
+        sign.origin[1] <= main.origin[1] - main.size * 0.12 &&
+        sign.origin[1] >= main.origin[1] - main.size &&
+        Math.abs(sign.bbox[0] - candidate.bbox[2]) <= main.size * 0.3 &&
+        candidate.bbox[0] < sign.bbox[0]
+      );
+    });
+    if (host) result.set(number, host[0]);
+  }
+  return result;
+}
+// A charge stacked over a formula's closing subscript ("One MnO₄" | "⁻ ion
+// reacts …"): two touching pieces of one printed row, the left ending
+// lowered and the right opening with a raised charge, are one line with no
+// space between (the MCQ layout's rule, mcq-layout.js joins). A raised digit
+// alone is no charge (the ¹ over ₃ of a stacked ⅓).
+function joinStackedCharges(blocks, lines, text) {
+  const single = (block) => block.kind === "text" && !block.owner && block.lines.length === 1 && text.get(block);
+  for (const right of [...blocks]) {
+    if (!single(right) || !blocks.includes(right) || !rowScripts(lines[right.lines[0]]).startsRaised ||
+        !/^[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻]/.test(text.get(right).trimStart())) continue;
+    const height = right.box[3] - right.box[1];
+    const left = blocks.find((block) => block !== right && single(block) && block.choice === right.choice &&
+      Math.min(block.box[3], right.box[3]) - Math.max(block.box[1], right.box[1]) > height * 0.5 &&
+      right.box[0] >= block.box[2] - height * 0.3 && right.box[0] - block.box[2] <= height * 0.3 &&
+      rowScripts(lines[block.lines[0]]).endsLowered);
+    if (!left) continue;
+    text.set(left, text.get(left).trimEnd() + text.get(right).trimStart());
+    left.lines.push(...right.lines);
+    left.box = union([left.box, right.box]);
+    blocks.splice(blocks.indexOf(right), 1);
+    text.delete(right);
+  }
+}
 export function applyWrittenScripts(page, lines, raw, parts) {
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [];
@@ -80,15 +179,16 @@ export function applyWrittenScripts(page, lines, raw, parts) {
         original = normalize(line),
         value = part.text_overrides.get(block);
       if (!value || original.split(value).length !== 2) continue;
+      // Scripts are placed character for character: padding dropped before
+      // a script (scriptText) shortens the text but moves nothing else.
       const start = original.indexOf(value),
-        styled = scriptText(line);
-      if (Array.from(styled).length === Array.from(original).length)
-        part.text_overrides.set(
-          block,
-          styled.slice(start, start + value.length),
-        );
-      else if (value === original) part.text_overrides.set(block, styled);
+        source = line.spans.map((span) => span.decoded_text ?? span.text).join(""),
+        lead = source.length - source.trimStart().length,
+        marked = markedScriptText(line);
+      if (marked.length === source.length)
+        part.text_overrides.set(block, unmark(marked.slice(lead + start, lead + start + value.length)));
     }
+    joinStackedCharges(blocks, lines, part.text_overrides);
     joinRaisedPowers(blocks, lines, raw, part.text_overrides);
     const live = new Set([...part.blocks.values()].flat());
     for (const mapping of [part.text_overrides, part.formulas]) {
@@ -193,6 +293,15 @@ function joinRaisedPowers(blocks, lines, raw, text) {
   );
   for (const block of consumed) text.delete(block);
 }
+// The standard-state sign ⦵ printed as a raised script-size o, ° or θ (or an
+// o overstruck by a dash, "o–" no wider than one glyph) on H, G, S, U or E,
+// Δ-prefixed or not: ΔH⦵, S⦵, E⦵. before is the text printed before it.
+export function standardState(span, before) {
+  const script = (span.decoded_text ?? span.text).trim(),
+    overstruck = /^o[–−-]$/.test(script) && span.bbox && span.bbox[2] - span.bbox[0] <= span.size * 0.75;
+  return (/^[o°θ⊖⦵]$/.test(script) || overstruck) &&
+    /(?:[Δ∆][HGSU]|(?<![\p{L}\p{N}])[EHGS])\s*$/u.test(before);
+}
 // A line whose scripts are letters or symbols (Mr, ΔH⦵c) has no plain-text
 // form, so it is written as LaTeX: a single base letter is a quantity symbol
 // (italic M, H); words, units and script letters, which are descriptors (the
@@ -229,7 +338,7 @@ export function scriptLineLatex(line, { numbers = false } = {}) {
       if (numbers || !/^[\d+\-–−]+$/.test(text.trim())) letters = true;
       // A raised o, ° or θ on ΔH, ΔG or ΔS is the standard-state sign ⦵; a
       // script attaches to the symbol before it, across padding spaces.
-      const standard = shift > 0 && /^[o°θ⊖⦵]$/.test(text.trim()) && /[Δ∆][HGSU]\s*$/.test(base);
+      const standard = shift > 0 && standardState(span, base);
       latex += flush("") + (shift > 0 ? "^{" : "_{") +
         (standard ? "\\ominus" : latexPiece(text.trim(), true).trim()) + "}";
       base = /\s$/.test(text) ? " " : "";

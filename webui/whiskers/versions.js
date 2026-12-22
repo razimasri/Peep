@@ -105,7 +105,12 @@ export const components = Object.freeze({
   // scripts set as lines of their own against a part (the ⁻⁶ of 10⁻⁶) take
   // the fraction's choice; a piece continuing a line that ends in a
   // superscript joins it before any figure-label test ("… 10⁻³" | "s.").
-  mcq_layout: { version: 32, dependencies: ["page_text", "classification"] },
+  // mcq_layout 33 (mcq-tables.js): in a choice table read as a figure with
+  // labels (an arrow in its header), a charge printed as its own raised line
+  // beside a formula joins that formula's label ("VO₄" | "³⁻" → VO₄³⁻), which
+  // keeps the formula line's top for reading order (scripts.js ionCharges,
+  // shared with the stem's charge joins).
+  mcq_layout: { version: 33, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -203,8 +208,27 @@ export const components = Object.freeze({
   // fractionChoices product (½ × force × extension); a fraction coefficient
   // fused into a choice line with the variable after it is one formula (¼I₀);
   // a raised degree is ^{\circ}.
-  mcq_notation: { version: 27, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 20, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 28 / written_notation 21 (chemistry, both routes): a complex
+  // ion in square brackets with its charge outside them is one formula,
+  // \ce{[Co(H2O)6]^{2+}}, its ligands may be lowercase abbreviations (en, ox);
+  // a bracket without a signed charge after it is a concentration. The space
+  // printed after the italic script l of Cl and Al (set small or overlapped
+  // by the next glyph) is padding: LiAlH₄, NaCl(aq), Cl₂. A word gap before a
+  // prescript stays ("atom of ₉F", "ion of ⁵⁶Fe"). The standard-state sign may
+  // be a raised o overstruck by a dash ("o–") and may stand on a bare E, H,
+  // G or S (E⦵, S⦵) as well as on ΔH, ΔG, ΔS.
+  // mcq_notation 28 also: a fragment printed twice in a row ("O₂" also inside
+  // "SO₂", "Sn²⁺ … Sn²⁺") is placed by its rank, not dropped; four options of
+  // symbols with a subscript are formulas only when every symbol is an
+  // element (G₁, G₂, M, S are cell-cycle phases).
+  // written_notation 21 also: scripts are placed on a line whose text the
+  // dropped padding shortens (PCl₅, 800 cm³, J K⁻¹ mol⁻¹, MgCl₂), and a
+  // formula's italic script l completes its element symbol (HCl, Al₂O₃); a
+  // charge stacked over a closing subscript that MuPDF set as the next line
+  // joins it ("One MnO₄" | "⁻ ion" → MnO₄⁻, the MCQ layout's rule); a
+  // standard-state sign in prose is E^{\ominus}, \Delta S^{\ominus}.
+  mcq_notation: { version: 28, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 21, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

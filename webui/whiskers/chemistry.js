@@ -47,6 +47,14 @@ const unit = "(?:[A-Z][a-z]?|\\((?:[A-Z][a-z]?[₀-₉]*)+\\))[₀-₉]*";
 // Bonds join units inside a structural formula: CH₃CH=CHCH₃, HC≡CH.
 const formula = "\\d*(?:" + unit + ")+(?:[=≡](?:" + unit + ")+)*(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:\\((?:s|l|g|aq)\\))?";
 const token = new RegExp("(?<![\\p{L}\\p{N}_])" + formula + "(?![\\p{L}\\p{N}_])", "gu");
+// A complex ion: a formula in square brackets with its charge outside them,
+// [Co(H₂O)₆]²⁺, [CoCl₄]²⁻(aq). Inside, a bracketed ligand may be one of the
+// usual lowercase abbreviations ([Ni(en)₃]²⁺). A bracket without a signed
+// charge after it is a concentration ([NO₂]², k[CO]) and stays as it is; a
+// space before the closing bracket is a typesetting gap.
+const LIGANDS = ["en", "edta", "ox", "py", "bpy", "bipy", "phen"];
+const complexIon = new RegExp("(?<![\\p{L}\\p{N}_\\]])\\d*\\[(?:" + unit + "|\\((?:" + LIGANDS.join("|") +
+  ")\\)[₀-₉]*)+ ?\\][⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻](?:\\((?:s|l|g|aq)\\))?(?![\\p{L}\\p{N}_])", "gu");
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 
 // Whether a token names only real elements, and whether it is clearly chemistry.
@@ -69,10 +77,16 @@ function chemical(text) {
 // (formulas joined by + and an arrow, one of them clearly chemistry) is one span,
 // so Fe + S → FeS counts although Fe and S alone would not.
 export function chemicalSpans(value) {
+  const complexes = [...value.matchAll(complexIon)]
+    .filter((m) => real(m[0].replace(/\((?:s|l|g|aq)\)$/, "")))
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/\((?:s|l|g|aq)\)$/, "")))
-    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }));
+    .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
+    .filter((m) => !complexes.some((c) => m.index < c.end && c.index < m.end))
+    .concat(complexes)
+    .sort((a, b) => a.index - b.index);
   const spans = [], add = (start, end) => spans.push([Array.from(value.slice(0, start)).length,
-    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end))]);
+    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end).replace(/ +\]/g, "]"))]);
   for (let i = 0; i < found.length; i++) {
     let j = i, arrow = false;
     while (j + 1 < found.length) {

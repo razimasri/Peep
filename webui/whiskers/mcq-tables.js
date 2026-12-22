@@ -3,6 +3,7 @@ import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
 import { tableScripts } from "./inline-math.js";
+import { ionCharges } from "./scripts.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -351,17 +352,25 @@ export function illustratedChoiceTable(
   const markerIds = new Map(
     Object.entries(markers).map(([key, [number]]) => [number, key]),
   );
-  const labels = Object.entries(lines)
-    .filter(([, line]) => within(box, line.bbox))
-    .map(([number, line]) =>
-      block(
+  // A charge printed as its own raised line beside a formula ("VO₄" | "³⁻")
+  // labels the cell with that formula (scripts.js ionCharges). The label
+  // keeps its formula line's top: a script-size line's box rises above its
+  // ink, and labels read in order of their tops.
+  const placed = Object.fromEntries(Object.entries(lines).filter(([, line]) => within(box, line.bbox))),
+    charges = ionCharges(placed, new Set());
+  const labels = Object.entries(placed)
+    .filter(([number]) => !charges.has(number))
+    .map(([number, line]) => {
+      const own = [number, ...[...charges].filter(([, host]) => host === number).map(([charge]) => charge)];
+      const bounds = union(own.map((id) => lines[id].bbox));
+      return block(
         "text",
-        line.bbox,
-        [number],
+        [bounds[0], line.bbox[1], bounds[2], bounds[3]],
+        own,
         markerIds.get(number) ?? choiceFor(line.bbox, markers),
         figure,
-      ),
-    );
+      );
+    });
   return [figure, labels];
 }
 export function tableDrawing(box, drawing) {
