@@ -119,6 +119,13 @@ Empty grids (plotting, shading, character, staves) and drawing spaces are
 answer spaces, not figures: route them to `response` with `form:"grid"` or
 `"drawing"` ([concepts](../schema/native-formats.md#52-formats-in-detail)).
 
+Open: the Live view (Paper | Native | Live, 1b8a63a, Observable Plot) has
+never been opened in a browser. Check one bar chart, one line graph and one
+sketch: axis range and tick labels as printed, read-outs in printed units,
+legend toggles, Show data table, the partial-chart banner, and that Native
+stays when the vendored Plot/d3 cannot load. A scratch library in browser
+storage avoids opening a real library (which starts maintenance).
+
 ## N3: Tables
 
 > Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from
