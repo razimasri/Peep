@@ -121,10 +121,14 @@ rows are split or rejected. Steps, each mergeable:
 4. Displays without "=": relations done (`written_layout` 44, awaiting
    review): ⩽ ⩾ ≤ ≥ < > ≠ ≈ ≡ anchor formulas, inside prose lines too on
    maths evidence; a fraction alone in a sentence (9702 s25 P22 ratios) is a
-   formula when its parts carry maths evidence. Open: relations in older
-   x-font papers whose ° is a ring operator ("0◦ < α < 90◦", 9709 w11), rows
-   whose scripts or Greek letters are separate unread pieces (tan³2θ, 9709
-   w24 P32 Q7(b), PDF page 9), matrices and column vectors.
+   formula when its parts carry maths evidence. A small raised ring after a
+   number is ° (x-font "0◦ < α < 90◦", `written_layout` 46), and bold letters
+   are `\mathbf` in formulas and matrix powers (\mathbf{A}^{2},
+   `written_notation` 29), awaiting review. Open: rows whose scripts or
+   Greek letters are separate unread pieces (tan³2θ, 9709 w24 P32 Q7(b), PDF
+   page 9), prose rows whose formula starts with a function name (9709 w11
+   P32 Q6(ii) "cos 2θ + 3 sin 2θ = 2"), a lone bold letter in prose (the
+   matrix B; compound labels are bold too), matrices and column vectors.
 
 Decisions taken (owner delegated, 22 Dec 2026): maths inside a sentence is one
 text block with formula spans; function names are upright (`\sin`,

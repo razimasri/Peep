@@ -276,9 +276,17 @@ export function inlineQuantities(value, glyphs, spans = []) {
     const start = Array.from(value.slice(0, match.index)).length,
       end = start + Array.from(match[0]).length,
       own = chars.slice(start, end).flatMap(({ glyph }) => glyph ?? []);
-    // Units are printed upright; an italic m or s is a variable. A match
-    // without glyphs lies in an existing formula.
-    if (!own.length || (isUnit && own.some(isItalic)))
+    // Units are printed upright; an italic m or s is a variable. A lone bold
+    // letter in text that is not bold names a matrix (A²), not a unit; a
+    // bold unit after its number stays one (1944 km/h²). A match without
+    // glyphs lies in an existing formula.
+    const bold = (glyph) => /bold/i.test(glyph?.font ?? ""),
+      around = [chars.slice(0, start).findLast(({ glyph }) => glyph)?.glyph, chars.slice(end).find(({ glyph }) => glyph)?.glyph]
+        .filter(Boolean),
+      letter = own.filter((glyph) => /[A-Za-z]/.test(glyph.c));
+    if (!own.length || (isUnit && (own.some(isItalic) ||
+        (letter.length === 1 && !own.some((glyph) => /\d/.test(glyph.c) && glyph.size >= letter[0].size * 0.85) &&
+          bold(letter[0]) && around.length && !around.some(bold)))))
       return [];
     return [formulaSpan(start, end, latex, own)];
   }));
@@ -294,7 +302,9 @@ function lineScripts(line, glyphs) {
     const base = line.spans[index - 1],
       span = line.spans[index],
       script = spans[index].trimEnd();
-    if (!base || !/^[A-Za-z]{1,8}$/.test(script)) continue;
+    // A raised number on a bold capital is a matrix power (A², B⁴).
+    const power = base && /^\d{1,2}$/.test(script) && /bold/i.test(base.font ?? "") && /(?<!\p{L})[A-Z]$/u.test(before);
+    if (!base || !(power || /^[A-Za-z]{1,8}$/.test(script))) continue;
     const size = base.size,
       drop = (span.origin[1] - base.origin[1]) / size,
       gap = (span.bbox[0] - base.bbox[2]) / size;
@@ -307,9 +317,9 @@ function lineScripts(line, glyphs) {
       continue;
     const symbol = before.match(/(?<!\p{L})[A-Za-z\u0391-\u03c9]$/u)?.[0],
       number =
-        drop < 0 ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
+        drop < 0 && !power ? spans[index - 1].match(/(?<![\d.])\d+$/)?.[0] : null;
     if (!symbol && !number) continue;
-    if (drop < 0 && (!italic(span) || script.length > 1)) continue;
+    if (power ? drop > 0 : drop < 0 && (!italic(span) || script.length > 1)) continue;
     const printed = symbol ?? number,
       end = before.replace(/\s/gu, "").length;
     const baseGlyphs = glyphs.filter(
@@ -325,7 +335,7 @@ function lineScripts(line, glyphs) {
         (symbol ? letters(symbol, base) : number) +
         (drop > 0 ? "_" : "^") +
         "{" +
-        letters(script, span) +
+        (power ? script : letters(script, span)) +
         "}",
       box: union([
         ...(baseGlyphs.length

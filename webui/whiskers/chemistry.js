@@ -66,6 +66,9 @@ const neutral = (inside) => {
   return ELEMENTS.has(metal) && !NONMETALS.has(metal) && inside.includes("(");
 };
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
+// An electron in a half-equation (Fe³⁺ + e⁻ → Fe²⁺, 2e⁻) belongs to the
+// equation but is never chemistry on its own.
+const electron = /(?<![\p{L}\p{N}_])\d*e⁻(?![\p{L}\p{N}_])/gu;
 
 // Whether a token names only real elements, and whether it is clearly chemistry.
 // Whether a symbol names an element (a mass number before it is a nuclide).
@@ -94,7 +97,7 @@ export function chemicalSpans(value) {
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
     .filter((m) => !complexes.some((c) => m.index < c.end && c.index < m.end))
-    .concat(complexes)
+    .concat(complexes, [...value.matchAll(electron)].map((m) => ({ index: m.index, end: m.index + m[0].length, strong: false })))
     .sort((a, b) => a.index - b.index);
   const spans = [], add = (start, end) => spans.push([Array.from(value.slice(0, start)).length,
     Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end).replace(/\[[^\]]*\]/g, (inside) => inside.replace(/[ \u2009\u200a\u202f]+/g, ""))

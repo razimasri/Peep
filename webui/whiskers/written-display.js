@@ -85,8 +85,11 @@ function expression(glyphs, base) {
     const g = ink[i];
     const shift = (g.origin[1] - base.origin[1]) / base.size,
       distance = previous ? (g.bbox[0] - previous.bbox[2]) / base.size : 0;
-    const c = g.c.replace(/[–−]/g, "-"),
-      op = g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
+    // A small raised ring after a number is a degree sign, whatever its
+    // code: older x-font papers print it as the ring operator ("0◦ < α").
+    const degree = /^[◦∘°]$/.test(g.c) && g.size < base.size * 0.85 && shift <= -0.12 && /\d/.test(previous?.c ?? "");
+    const c = degree ? "°" : g.c.replace(/[–−]/g, "-"),
+      op = !degree && g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
     if (root && !g.radical && !(op && (previous.radical || (script && root.script)))) {
       if (previous === root.sign) return null;
       if (script) latex += "}";
@@ -117,14 +120,14 @@ function expression(glyphs, base) {
     }
     // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
     const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
-    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(g.c) ||
+    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(c) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′).
         (g.c === "′" && !/[\p{L})]/u.test(previous?.c ?? "")) ||
         // A symbol font's box may reach past its advance (ρ, ε before L, ₀):
         // a glyph set well after the last one's origin is in order.
         (distance < -0.18 && g.origin[0] - previous.origin[0] < 0.3 * base.size) ||
         distance > 0.7 || Math.abs(shift) > reach) return null;
-    if (!op && Math.abs(shift) > 0.18) return null;
+    if (!op && !degree && Math.abs(shift) > 0.18) return null;
     // Letters under one arrow are one vector, \overrightarrow{DC}.
     const arrow = overArrow.get(g), before = overArrow.get(previous);
     if (before && before !== arrow && !script) latex += "}";
@@ -146,7 +149,9 @@ function expression(glyphs, base) {
       i += name.length - 1;
       continue;
     }
-    text += op ? (op === "_" ? subscript : superscript)(c) : g.c;
+    text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
+    // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
+    if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
     latex += operatorLatex(c).replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ")
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
     previous = g;
@@ -545,7 +550,9 @@ function equilibrium(row) {
 }
 
 function reaction(row, next) {
-  let text = row.map((p) => p.text).join(" ").replace(/\s+/g, " ")
+  // A charge set as a run of its own (the ²⁻ of SO₄²⁻) touches its formula.
+  let text = row.map((p, i) => (i && /^[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉]/.test(p.text) &&
+    p.box[0] - row[i - 1].box[2] < 0.2 * p.base.size ? "" : " ") + p.text).join("").replace(/\s+/g, " ")
     .replace(/ (?=\((?:s|g|l|aq)\))/g, "").replace(/\s*([+→⇌])\s*/g, " $1 ").trim();
   if (equilibrium(row)) text = text.replace(/[→←]\s*[→←]/, "⇌");
   const [chem] = chemicalSpans(text);

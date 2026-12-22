@@ -4447,3 +4447,72 @@ Only explicit human review approves a snapshot.
   between the parts of a complex, or before its closing bracket, are
   padding.
 - **Change:** `chemistry.js`; written_notation 29, mcq_notation 35.
+
+### Half-equations with e⁻ left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-structure4`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** chemistry notation (chemistry.js,
+  both routes) and written displays (written-display.js)
+- **Source:** Cambridge 9701_w24_qp_42 Q1(c), PDF page 3: five electrode
+  half-equations, e.g. SO₄²⁻ + 4H⁺ + 2e⁻ ⇌ H₂SO₃ + H₂O.
+- **Symptoms and causes:** each half-equation was two text lines,
+  `$\ce{SO4^{2-}}$ + $\ce{4H^{+}}$ + 2e⁻ →` and `← $\ce{H2SO3}$ + $\ce{H2O}$`.
+  `chemicalSpans` had no token for the electron, so the chain broke at e⁻
+  and the display was refused; the ²⁻ of SO₄²⁻, set as a run of its own, was
+  joined to its formula with a space.
+- **Rules:** an electron (e⁻, 2e⁻) is a weak token: it joins an equation's
+  chain and is never chemistry alone. In a reaction display a charge set as
+  a run of its own touches its formula. The stacked harpoon pair is already
+  read as ⇌.
+- **Checked:** night corpus against main 28ed724 (`out/int-20`) and the
+  held-out set against `out/held-int20`: 9701_w24_qp_42 (five half-equations)
+  and 0654_w24_qp_42 PDF page 21 (`\ce{2Cl^{-} -> Cl2 + 2e^{-}}`) changed,
+  rendered and compared with their pages; no other chemistry or MCQ paper
+  changed; golden lines kept.
+- **Remaining:** "X → 2Y" without element symbols (Q1(a)), a reaction inside
+  a sentence (9701_s18_qp_42 Q2(f)), the catalase arrow (9700_s19_qp_22 Q6).
+
+### Bold vectors and matrices written as plain letters; a matrix power read as a unit
+
+- **Status:** partly fixed, awaiting review (branch `night-structure4`).
+  Rendered and compared by Claude on 2026-12-23; awaiting the owner's
+  confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+  and written notation (inline-math.js)
+- **Source:** Cambridge 9231_s20_qp_13 Q7, PDF page 14 (r = −5j + λ(5i + 2k));
+  9231_w13_qp_12 Q7, PDF page 3 (A², B⁴ + 2B² + 3I).
+- **Symptoms and causes:** formula spans wrote bold letters as plain
+  variables (`$r=-5j+\lambda(5i+2k)$`); "A²" with a bold A was read as
+  ampere squared (`$\pu{A2}$`), and B⁴ stayed plain text.
+- **Rules:** a bold Latin letter in a display formula is `\mathbf{}`; a
+  raised number on a bold letter is a matrix power (`\mathbf{A}^{2}`); a
+  bold letter in text that is not bold is never a unit.
+- **Checked:** night corpus against `out/int-20` and the held-out set against
+  `out/held-int20`: bold r, i, j, k, a, b in 9231_s20, s22, w21, w23 and
+  held-out 9231_w12_qp_12, 9231_w21_qp_13, 0606_w17_qp_23; matrix powers in
+  9231_w13_qp_12, 0580_s16_qp_22 and held-out 9231_s11_qp_11 (A⁵); each
+  rendered and compared with its page. A bold unit after its number stays
+  one (0580_s21_qp_41 "1944 km/h²"); golden lines kept.
+- **Remaining:** a lone bold letter in prose (the matrix B, 3I) stays plain:
+  Cambridge chemistry prints compound labels bold too, so boldness alone is
+  not maths evidence. P and D in "A^n = PDP⁻¹" (9231_s18_qp_12 Q11). Matrices
+  and column vectors in tall brackets are not read.
+
+### Degree sign printed as a ring operator
+
+- **Status:** fixed, awaiting review (branch `night-structure4`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9709_w11_qp_32 Q6(i), PDF page 2: "0◦ < α < 90◦".
+- **Symptoms and causes:** the older MathSymb font prints the degree sign as
+  "◦" (ring operator code), small and raised; the formula reader did not
+  know the character, so the relation stayed plain text.
+- **Rules:** a small raised ring (◦, ∘ or °) directly after a number is a
+  degree sign, `^{\circ}`.
+- **Checked:** night corpus against `out/int-20` and the held-out set against
+  `out/held-int20`: only 9709_w11_qp_32 Q6(i) changed (rendered and compared
+  with its page).
+- **Remaining:** "360◦about" in prose (9709_s09_qp_1) keeps the ring in the
+  text route; Q6(ii) "cos 2θ + 3 sin 2θ = 2, for 0◦ < θ < 90◦" is not read
+  (a prose row whose formula starts with a function name).

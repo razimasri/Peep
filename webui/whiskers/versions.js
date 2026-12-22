@@ -254,7 +254,12 @@ export const components = Object.freeze({
   // after a letter or bracket (p′(−1) as p'(-1)) and a colon set alone
   // between two terms as a ratio's (AP : PB = 1 : 3).
   // written_layout 47: as mcq_layout 35 (paragraphs.js, Monotype).
-  written_layout: { version: 47, dependencies: ["page_text", "classification"] },
+  // written_layout 48 (written-display.js): a charge set as a run of its own
+  // touches its formula in a reaction (SO₄²⁻), so a half-equation with e⁻ is
+  // one \ce display (chemistry.js); a bold letter in a formula is \mathbf
+  // (r = −5j + λ(5i + 2k)); a small raised ring after a number is a degree
+  // sign whatever its code (the ring operator of older x-font papers, 0◦).
+  written_layout: { version: 48, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -400,8 +405,13 @@ export const components = Object.freeze({
   // sign drawn in two fonts are one charge in a reaction line (Mn^{2+}); an
   // element symbol set in italic and the letter of a state symbol stay
   // upright there, and a label before an equation ("Step II:") stays text.
-  mcq_notation: { version: 35, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 29, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 36 / written_notation 30 (chemistry.js, both routes): an
+  // electron (e⁻, 2e⁻) joins an equation's chain, so a half-equation is one
+  // \ce span, never chemistry alone. written_notation 30 (inline-math.js): a
+  // raised number on a bold capital is a matrix power (\mathbf{A}^{2}), and a
+  // lone bold letter in text that is not bold is not a unit (no \pu{A2}).
+  mcq_notation: { version: 36, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 30, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
