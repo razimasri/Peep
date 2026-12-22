@@ -93,3 +93,22 @@ mathematical symbols and respect library assignments. The later sequence is
 formula rows, structural fractions/radicals/absolute values/limits, then
 displays without an equals sign. Preserve LaTeX and chemistry semantics;
 rendered output is not the source of truth.
+
+Open: 9231 formulas as structured maths (plan of 22 Dec 2026, awaiting owner
+decisions). On main 9231 maths mostly reads as tiny loose blocks (e.g.
+s22_qp_13: 5 formulas, 148 blocks of ≤3 characters) because MathType glyphs are
+unidentified and display rows are split or rejected. Steps, each mergeable:
+1. MathType glyph identity; 2. maths rows from glyph runs before blocks;
+3. structure tokens (fraction, radical, |x|, ∑/∫ with limits); 4. displays
+without "=". Owner questions: how to confirm the 53 MathType glyph readings
+(rendering sheet or debugger assigner); maths in a sentence as one block with
+formula spans; upright function names (`\sin`, `\operatorname{sech}`); 9709
+evidence read-only from the archive or added first; gate steps 2–4 on maths
+evidence or apply to all written papers.
+
+Held branch `whiskers-maths-out-of-figures` (d1bf81a): fraction bars and drawn
+radicals of running maths are no longer figures (9231 figures 4/9/6/3 → 0/1/0/0)
+but are left unread, and s24_qp_23 loses `-y=x`. Never merge it alone: fold its
+`radicals.js` change into step 3, and merge `fractionBars` after step 4, rebased
+(`page_text` 13, `written_artwork` 17), as the fallback for bars no display
+consumed.
