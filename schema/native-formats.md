@@ -1148,7 +1148,7 @@ of interpretation heads. **Decided (D2):**
 | Molecules, reactions | RDKit.js MinimalLib, lazy-loaded | BSD-3-Clause | alternatives: OpenChemLib JS (BSD-3), SmilesDrawer (MIT, display only) |
 | Molecule drawing in the debugger (later) | Ketcher | Apache-2.0 | large; only if humans draw structures |
 | Dot-and-cross and shell diagrams | own SVG from `electron_diagram` + layout | n/a | no library draws them; chemfig `\charge` for print export only |
-| Charts, number lines | own SVG from `chart` + layout (level 2); a charting library for the live chart (level 3, D11) | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily, so not for level 2 |
+| Charts, number lines | own SVG from `chart` + layout (level 2); Observable Plot 0.6.19 with d3 7.9.2 for the live chart (level 3, D11), vendored as UMD files in `webui/vendor/` and loaded only when Live is opened | Plot ISC (bundles interval-tree-1d and binary-search-bounds, MIT, and isoformat, ISC: `THIRD-PARTY`); d3 ISC | Chosen (2026-12-22) over Chart.js (MIT, 222 kB min: canvas, so no SVG to read or style, error bars need a plugin) and Vega-Lite (BSD-3, ~850 kB min with vega and vega-embed). Plot draws SVG, styles with the sheet's ink and font, and has linear, log and explicit-tick scales, rects (bars, stacked and histogram), dots in the printed marker shapes, lines with smooth curves, rules (error bars) and pointer tips; 492 kB min (162 kB gzip) together. Vega-Lite still cannot match exam conventions easily, so level 2 stays own SVG |
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
 | Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
@@ -1238,6 +1238,25 @@ native output, so the two must coexist.
   from its layout (outlines, wires, dashed wires and arrowheads as SVG) with
   its owned labels composited over it as in Paper; partial flow graphs stay
   Paper. Both renderers take their look from the paper sheet (D6, below).
+- **Live (D11 level 3, 2026-12-22).** A third position, Paper | Native |
+  Live, offered only on a question with a chart Live can build (any chart
+  Native draws, except number lines and `measurable` charts) and remembered
+  like Native. Live is Native with each such chart built as a working chart
+  (`webui/native/live-chart.js`, Observable Plot loaded on first use): the
+  printed axis range (the plot box read through the ticks), printed tick
+  labels and category names, titles as Native sets them (MathJax units), the
+  read series only (markers in their printed shapes, lines, curves through
+  their points, bars at their printed spans, stacked and histogram bars,
+  error bars), hover and arrow-key read-outs of each point or bar in the
+  printed units, a legend that shows or hides series when there are several,
+  and "Show data", a table of the plotted values. A sketch shows its shape
+  in axis fractions with only its printed ticks, no read-out, and its
+  described shape. Partial charts keep the D10 banner and print prompt. The
+  Native drawing shows until Plot has loaded and stays if it cannot. Flow
+  graphs, number lines and tables are as in Native. Flags and checks made in
+  Live record the `native` view. Live lays the chart out afresh, so it does
+  not keep annotations, the printed key's place, gridline spacing or slanted
+  labels.
 - **Faithfulness through the layout hint, not through the meaning.** Students
   and teachers are used to how the paper draws things, so a different look adds
   difficulty that has nothing to do with what is assessed. Native renderers use a
@@ -2415,10 +2434,10 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   Level 3 is the target for each format; level 2 remains where the paper's
   exact look matters (the house sheet, `measurable` content, checking against
   the paper). For more unusual formats a web library is the expected route at
-  level 3. The §8.2 Vega-Lite note now applies to level 2 only. Still to
-  decide: how the viewer offers the third level (a third Paper | Native
-  position or a control on the object), and which format reaches level 3
-  first. Tables already render at level 3 (`question-layout.js`).
+  level 3. The §8.2 Vega-Lite note now applies to level 2 only. Tables
+  already render at level 3 (`question-layout.js`). Manager, 2026-12-22
+  (to confirm with the owner): charts reach level 3 first, offered as a
+  third position, Paper | Native | Live (§8.3), with Observable Plot (§8.2).
 
 ## 13. Risks
 

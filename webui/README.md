@@ -190,7 +190,10 @@ note and never has read marks drawn over it. In Native, a
 sheet select beside them chooses Paper style, Large print or High contrast
 (`native/sheets.css`); rebuilt tables take the sheet's ink, font, text size and
 rule weight too (`native/paper.css`). Sheets change presentation only, never values, scale or
-positions. Both choices are remembered in this browser.
+positions. Both choices are remembered in this browser. A question with a chart also offers
+**Live**: Native with each chart built as a working chart (`native/live-chart.js`, Observable
+Plot from `vendor/`, loaded on first use) with hover and arrow-key read-outs in the printed
+units, a legend that shows or hides series, and **Show data**; sketches show their shape only.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a

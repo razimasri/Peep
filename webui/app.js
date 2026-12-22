@@ -367,7 +367,7 @@ function debuggerOverlayControl(source, question, originalPage) {
   const header = debuggerBox.querySelector(".debugger-header");
   const control = button("", () => openDebugger(key, title, control, async (session, status, work) => {
     const body = debuggerBody;
-    const openedView = $("question-view").hidden ? "paper" : nativeView;
+    const openedView = $("question-view").hidden || !nativeOn() ? "paper" : "native";
     const live = () => session.live;
     const step = (text, value = null, max = null) => {
       if (!live()) return;
@@ -837,9 +837,15 @@ function humanSummary(chosen, hints) {
 // also prints; a sketch graph whose lines were all read counts as fully read
 // although stored partial (drawableChart in native/chart.js). A partial chart
 // too incomplete to draw keeps its picture and note.
+// Live (D11 level 3) is Native with each chart built as a working chart
+// (native/live-chart.js, Observable Plot, loaded when first needed); every
+// other figure and table is shown as in Native. It is offered only on a
+// question with a chart Live can build.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
-try { if (localStorage.getItem(VIEW_KEY) === "native") nativeView = "native"; } catch {}
+try { const stored = localStorage.getItem(VIEW_KEY); if (["native", "live"].includes(stored)) nativeView = stored; } catch {}
+// Native and Live both show native objects; flags and checks record "native".
+const nativeOn = () => nativeView !== "paper";
 // A render is stale once the preview has moved on. The debugger's saved content
 // passes no sequence: it lives beside the preview and checks its own session.
 const stale = (sequence) => sequence != null && sequence !== renderSequence;
@@ -890,9 +896,16 @@ function appendNativeChart(block, parent, blocks) {
       figure.prepend(partialWarning("Some marks on this graph were not read — compare with Paper view."));
     }
     parent.append(figure);
+    const live = () => {
+      if (nativeView !== "live") return;
+      import("./native/live-chart.js").then(({ renderLiveChart }) => renderLiveChart(chart.object)).then(next => {
+        if (next && chart.svg.isConnected) { chart.svg.replaceWith(next); chart.svg = next; }
+      }).catch(error => console.warn("Live chart unavailable; showing the Native drawing.", error));
+    };
+    live();
     nativeRedraws.push(() => {
       const next = renderChart(chart.object, { titles: chart.titles });
-      if (next) { chart.svg.replaceWith(next); chart.svg = next; }
+      if (next) { chart.svg.replaceWith(next); chart.svg = next; live(); }
     });
   }
   applyPreviewFont();
@@ -942,7 +955,7 @@ function appendTable(block, parent) {
   const wrap = element("div", "", "table-scroll question-table");
   wrap.append(nativeTable(block.table));
   let shown = wrap;
-  if (nativeView === "native" && partialTable(block)) {
+  if (nativeOn() && partialTable(block)) {
     shown = element("figure", "", "native-partial native-partial-table");
     shown.append(partialWarning("This table may not match the paper — compare with Paper view."), wrap);
   }
@@ -998,21 +1011,33 @@ document.addEventListener("keydown", event => {
   const noun = !tables ? "graphs" : !graphs ? "tables" : "figures";
   $("print-partial-title").textContent = `Print incomplete ${noun}?`;
   $("print-partial-text").textContent = `${items} on this page ${shown.length === 1 ? "is" : "are"}` +
-    ` incomplete in Native view: some ${tables ? "parts" : "marks"} were not read. Each prints with a warning. Paper view prints the ${noun} as on the paper.`;
+    ` incomplete in ${nativeView === "live" ? "Live" : "Native"} view: some ${tables ? "parts" : "marks"} were not read. Each prints with a warning. Paper view prints the ${noun} as on the paper.`;
   dialog.showModal();
 });
 $("print-partial-anyway").onclick = () => { $("print-partial-dialog").close(); window.print(); };
 $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); setNativeView("paper"); };
+// A chart Live can build: any chart but a number line or measurable content,
+// with the drawing Native would show (Live replaces that drawing).
+const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable &&
+  (drawableChart(object) || readSomething(object)));
+function hasLiveChart(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(liveChart) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveChart)) || hasLiveChart(part.parts));
+}
 function renderViewSwitch(detail) {
   const bar = $("question-view");
   bar.hidden = !hasPaperAndNative(detail.parts);
-  bar.replaceChildren(...[["paper", "Paper"], ["native", "Native"]].map(([value, name]) => {
+  const live = hasLiveChart(detail.parts);
+  const views = [["paper", "Paper"], ["native", "Native"], ...(live ? [["live", "Live"]] : [])];
+  bar.replaceChildren(...views.map(([value, name]) => {
     const choice = button(name, () => setNativeView(value));
-    choice.setAttribute("aria-pressed", String(nativeView === value));
+    // Without a chart to build, Live shows as Native.
+    choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values; other figures as in Native.";
     return choice;
   }));
-  // The sheet changes only Native drawings, so it is offered in Native.
-  if (nativeView !== "native") return;
+  // The sheet changes only Native drawings, so it is offered in Native and Live.
+  if (!nativeOn()) return;
   const sheet = element("select");
   sheet.setAttribute("aria-label", "Native style sheet");
   sheet.title = "How Native drawings look. Values, scale and positions stay as printed.";
@@ -1064,11 +1089,11 @@ function addBlocks(blocks, parent, image, sequence, context) {
     const tags = developerMode && !context.exam ? nativeTypeTags(block).map(tag =>
       element("p", tag + (verdict ? " · " + nativeVerdictPhrase(verdict) : ""), "native-type-tag")) : [];
     parent.append(...tags);
-    const fellBack = outcome => { if (nativeView === "native") for (const tag of tags) tag.textContent += " — " + outcome; };
+    const fellBack = outcome => { if (nativeOn()) for (const tag of tags) tag.textContent += " — " + outcome; };
     if (rejected && !block.table) fellBack(block.asset ? "showing the picture" : "no picture to show");
-    if (!context.exam && nativeView === "native" && !block.table && !rejected && (appendNativeChart(block, parent, context.blocks) ||
+    if (!context.exam && nativeOn() && !block.table && !rejected && (appendNativeChart(block, parent, context.blocks) ||
       appendNativeFlowGraph(block, parent, context, sequence))) continue;
-    const pending = !context.exam && nativeView === "native" && !block.table && !rejected;
+    const pending = !context.exam && nativeOn() && !block.table && !rejected;
     if (!block.table && compositeFigure(block, parent, context.blocks, image, () => !stale(sequence))) {
       if (pending) parent.append(notReadYet());
       continue;
@@ -1090,7 +1115,7 @@ function addBlocks(blocks, parent, image, sequence, context) {
     }
     if (block.table) {
       // A rejected table falls back on its printed region, as Paper draws it.
-      const printed = (nativeView !== "native" || rejected) && appendPaperTable(block, parent, sequence);
+      const printed = (!nativeOn() || rejected) && appendPaperTable(block, parent, sequence);
       if (!printed) appendTable(block, parent);
       if (rejected) fellBack(printed ? "showing the printed table" : "no picture to fall back on, so the table is still drawn");
     }
@@ -1119,7 +1144,7 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
   if (!context) {
     context = compositionContext(parts, safeImages);
     // In Native, box text is drawn in its flow graph, not as question text.
-    if (nativeView === "native")
+    if (nativeOn())
       for (const block of context.blocks.values())
         if (!nativeRejected(block.native_verdict)) for (const id of boxText(block, context.blocks)) context.hidden.add(id);
   }
@@ -1351,10 +1376,10 @@ let flagTarget;
 $("question-flag").addEventListener("click", () => {
   const question = questionDetail?.question;
   if (!saved?.dbHandle || question?.key !== selected) return;
-  const view = $("question-view").hidden ? "paper" : nativeView;
+  const view = $("question-view").hidden || !nativeOn() ? "paper" : "native";
   flagTarget = { bank: saved, question, view, revision: questionDetail.chosen?.revision ?? question.revision };
   $("question-more-menu").hidePopover();
-  $("flag-view").textContent = view === "native" ? "Native" : "Paper";
+  $("flag-view").textContent = view === "paper" ? "Paper" : nativeView === "live" ? "Live (recorded as Native)" : "Native";
   $("flag-note").value = "";
   $("flag-status").textContent = "";
   $("flag-submit").disabled = false;

@@ -394,6 +394,22 @@ function renderNumberLine(object, picture, box, overlay) {
   return svg;
 }
 
+// An axis title as printed into parent: "quantity symbol / unit" ("mass m /
+// kg"), "(unit)" or "in unit" when so printed (lay.title_form), the symbol and
+// unit through MathJax; a title Peep could not split as its printed text. A
+// symbol printed past the arrow (symbol_at "end") is not part of the title.
+// Shared with the live chart (live-chart.js).
+export function appendAxisTitle(parent, axis, lay = {}) {
+  const symbol = axis.symbol && lay.symbol_at !== "end" ? axis.symbol : null;
+  if (axis.title) return parent.append(axis.title);
+  parent.append(axis.quantity ?? "");
+  if (symbol) parent.append(axis.quantity ? " " : "", mathElement(symbol));
+  const named = axis.quantity || symbol, form = lay.title_form;
+  if (named && axis.unit) parent.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
+  if (axis.unit) parent.append(mathElement(axis.unit));
+  if (named && axis.unit && form === "bracket") parent.append(")");
+}
+
 // object: a block.native chart, complete or partial; only what was read is
 // drawn. overlay: true (the debugger's check) also needs picture, the URL of
 // the figure's artwork, and region, the block's source region ({ box }), the
@@ -570,15 +586,7 @@ export function renderChart(object, { picture, region, overlay = false, titles =
     if (align) text.style.textAlign = align;
     // A title printed on several lines breaks where the box is full.
     if (wrap) text.style.whiteSpace = "normal";
-    if (axis.title) text.append(axis.title);
-    else {
-      text.append(axis.quantity ?? "");
-      if (symbol) text.append(axis.quantity ? " " : "", mathElement(symbol));
-      const named = axis.quantity || symbol, form = lay.title_form;
-      if (named && axis.unit) text.append(form === "bracket" ? " (" : form === "in" ? " in " : " / ");
-      if (axis.unit) text.append(mathElement(axis.unit));
-      if (named && axis.unit && form === "bracket") text.append(")");
-    }
+    appendAxisTitle(text, axis, lay);
     holder.append(text);
   };
   // A sketch's x title ends under the arrow, just below the axis, which may

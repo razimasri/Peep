@@ -49,6 +49,8 @@
   --paper-stroke-scale: 1.5;
   --paper-grid-minor-opacity: .2;
   --paper-grid-major-opacity: .45;
+  --live-series-1: #338ced; --live-series-2: #e76624; --live-series-3: #00a888; --live-series-4: #d28e05;
+  --live-series-5: #e24d8b; --live-series-6: #0aac23; --live-series-7: #9887ef; --live-series-8: #eb6263;
 }
 :root[data-native-sheet="whiteboard"] {
   --paper-background: #fbfbf7;
@@ -73,7 +75,7 @@
 /* The test sheets paint their own background behind native drawings (the paper
    sheet leaves the page showing through). */
 :root:is([data-native-sheet="blueprint"], [data-native-sheet="dark"], [data-native-sheet="whiteboard"], [data-native-sheet="minimal"])
-  :is(.native-chart, .native-flow-drawing, .question-semantic-table) {
+  :is(.native-chart, .native-flow-drawing, .question-semantic-table, .live-chart) {
   background: var(--paper-background);
   border-radius: 6px;
 }

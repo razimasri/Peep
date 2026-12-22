@@ -24,6 +24,11 @@
   --paper-dash: 4 3;                /* lines printed dashed */
   --paper-dot: 0 2.5;               /* lines printed dotted (round dots) */
   --paper-grid-dash: 1 1;           /* gridlines printed dashed (fine, as on graph paper) */
+  /* Live charts with several series (live-chart.js): categorical slots in
+     fixed order, validated for colour-vision separation on a light surface.
+     Each series also keeps its printed marker or line style. */
+  --live-series-1: #257de0; --live-series-2: #f47230; --live-series-3: #00b894; --live-series-4: #f2a600;
+  --live-series-5: #ee7fac; --live-series-6: #008a17; --live-series-7: #6a4ce2; --live-series-8: #ec4647;
 }
 
 .native-chart {
@@ -108,3 +113,29 @@
 /* Headings take the weight of the text around them, not the browser's bold
    for th. Cells printed bold are set bold by nativeTable from cell_bold. */
 .question-table .question-semantic-table th { text-align: center; font-weight: inherit; }
+
+/* Live charts (D11 level 3, live-chart.js): a working chart laid out afresh,
+   in the sheet's ink and font, with HTML titles (MathJax units), a legend of
+   toggle buttons, a read-out line and a "Show data" table. */
+.live-chart {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  color: var(--paper-ink);
+  font-family: var(--paper-font, var(--preview-font, var(--font)));
+}
+.live-chart .live-plot svg { display: block; max-width: 100%; height: auto; }
+.live-chart .live-plot:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; border-radius: var(--radius); }
+.live-chart .live-focus { fill: none; stroke: var(--orange); stroke-width: 2.5; pointer-events: none; }
+.live-chart .live-axis-title { font-size: .9rem; }
+.live-chart .live-x-title { text-align: center; }
+.live-chart g[aria-label="tip"] path { fill: var(--paper-background); }
+.live-chart .live-legend { display: flex; flex-wrap: wrap; gap: .3rem; justify-content: center; margin: .3rem 0 0; }
+.live-chart .live-legend button { font-size: .8rem; padding: .1rem .6rem; border-radius: 999px; display: inline-flex; align-items: center; gap: .35rem; }
+.live-chart .live-legend button[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+.live-chart .live-swatch { width: 1rem; height: 2px; background: currentColor; }
+.live-chart .live-swatch-bar { height: .7rem; width: .7rem; border-radius: 2px; }
+.live-chart .live-swatch-point { width: .55rem; height: .55rem; border-radius: 50%; }
+.live-chart .live-readout { min-height: 1.3em; margin: .3rem 0 0; font-size: .85rem; text-align: center; }
+.live-chart .live-data { margin: .3rem 0 0; font-size: .85rem; }
+.live-chart .live-data table caption { text-align: left; font-weight: 600; }
