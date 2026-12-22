@@ -1,5 +1,5 @@
 {
-  "about": "Catalogue syllabus references beyond Cambridge's index. qualifications give every qualification code (any board, Cambridge included) a label and a stage: 1 primary, 2 lower secondary, 3 GCSE level, 4 A level, 5 extended projects; series list by stage. aliases map other spellings of a board to its key here. boards hold syllabuses by board then code; identity_source says whether a code was checked against a source.",
+  "about": "Catalogue syllabus references beyond Cambridge's index. qualifications give every qualification code (any board, Cambridge included) a label and a stage: 1 primary, 2 lower secondary, 3 GCSE level, 4 A level, 5 extended projects (fractions order within a level); series list by stage. Codes are each board's syllabus codes: Eduqas by its four-character code (C300 for C300QS), SQA by course code (C847 75; papers print the assessment code X847/75). aliases map other spellings of a board to its key here. boards hold syllabuses by board then code; identity_source says whether a code was checked against a source.",
   "qualifications": {
     "PRIMARY": {
       "label": "Primary",
@@ -52,6 +52,18 @@
     "IPQ": {
       "label": "International Project Qualification",
       "stage": 5
+    },
+    "NATIONAL_5": {
+      "label": "National 5",
+      "stage": 3
+    },
+    "HIGHER": {
+      "label": "Higher",
+      "stage": 4
+    },
+    "ADVANCED_HIGHER": {
+      "label": "Advanced Higher",
+      "stage": 4.5
     }
   },
   "aliases": {
@@ -62,7 +74,10 @@
     "Pearson Edexcel": "Pearson",
     "International Baccalaureate": "IB",
     "AP": "College Board",
-    "CollegeBoard": "College Board"
+    "CollegeBoard": "College Board",
+    "WJEC Eduqas": "Eduqas",
+    "Qualifications Scotland": "SQA",
+    "Scottish Qualifications Authority": "SQA"
   },
   "boards": {
     "AQA": {
@@ -707,6 +722,258 @@
         },
         "qualification": "AP",
         "subject": "World History: Modern"
+      }
+    },
+    "Eduqas": {
+      "C100": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "History"
+      },
+      "C111": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography A"
+      },
+      "C112": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geography B"
+      },
+      "C120": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies"
+      },
+      "C125": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Religious Studies (Short Course)"
+      },
+      "C200": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Sociology"
+      },
+      "C300": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Mathematics"
+      },
+      "C480": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Geology"
+      },
+      "C490": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Electronics"
+      },
+      "C500": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Computer Science"
+      },
+      "C510": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Business"
+      },
+      "C550": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education"
+      },
+      "C555": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Physical Education (Short Course)"
+      },
+      "C560": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Food Preparation and Nutrition"
+      },
+      "C600": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Design and Technology"
+      },
+      "C660": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Music"
+      },
+      "C670": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Film Studies"
+      },
+      "C680": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Media Studies"
+      },
+      "C690": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Drama"
+      },
+      "C700": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Language"
+      },
+      "C720": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "English Literature"
+      },
+      "C800": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "French"
+      },
+      "C810": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Spanish"
+      },
+      "C820": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "German"
+      },
+      "C990": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.eduqas.co.uk/media/jplhi5d1/eduqas-gcse-grade-points-june-2024.pdf"
+        },
+        "qualification": "GCSE",
+        "subject": "Latin"
       }
     },
     "OCR": {
@@ -1931,6 +2198,608 @@
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Psychology"
+      }
+    },
+    "SQA": {
+      "C800 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-accounting.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Accounting"
+      },
+      "C800 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-accounting.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Accounting"
+      },
+      "C800 77": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-accounting.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Accounting"
+      },
+      "C801 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-administration-it.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Administration and IT"
+      },
+      "C804 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-art-design.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Art and Design"
+      },
+      "C804 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-art-design.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Art and Design"
+      },
+      "C807 75": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-biology.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Biology"
+      },
+      "C807 76": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-biology.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Biology"
+      },
+      "C807 77": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-biology.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Biology"
+      },
+      "C810 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-business-management.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Business Management"
+      },
+      "C810 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-business-management.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Business Management"
+      },
+      "C810 77": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-business-management.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Business Management"
+      },
+      "C813 75": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-chemistry.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Chemistry"
+      },
+      "C813 76": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-chemistry.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Chemistry"
+      },
+      "C813 77": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-chemistry.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Chemistry"
+      },
+      "C815 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-classical-studies.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Classical Studies"
+      },
+      "C815 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-classical-studies.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Classical Studies"
+      },
+      "C815 77": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-classical-studies.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Classical Studies"
+      },
+      "C816 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-computing-science.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Computing Science"
+      },
+      "C816 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-computing-science.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Computing Science"
+      },
+      "C816 77": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-computing-science.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Computing Science"
+      },
+      "C821 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-drama.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Drama"
+      },
+      "C821 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-drama.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Drama"
+      },
+      "C821 77": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-drama.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Drama"
+      },
+      "C822 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-economics.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Economics"
+      },
+      "C822 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-economics.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Economics"
+      },
+      "C822 77": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-economics.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Economics"
+      },
+      "C824 75": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-english.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "English"
+      },
+      "C824 76": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-english.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "English"
+      },
+      "C824 77": {
+        "category": "English language and literature",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-english.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "English"
+      },
+      "C826 76": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-environmental-science.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Environmental Science"
+      },
+      "C833 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-geography.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Geography"
+      },
+      "C833 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-geography.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Geography"
+      },
+      "C835 77": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-graphic-communication.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Graphic Communication"
+      },
+      "C837 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-history.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "History"
+      },
+      "C837 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-history.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "History"
+      },
+      "C837 77": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-history.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "History"
+      },
+      "C840 76": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-human-biology.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Human Biology"
+      },
+      "C843 75": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-latin.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Latin"
+      },
+      "C843 76": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-latin.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Latin"
+      },
+      "C847 75": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-mathematics.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Mathematics"
+      },
+      "C847 76": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-mathematics.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Mathematics"
+      },
+      "C847 77": {
+        "category": "Mathematics",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/files_ccc/AHCourseSpecMathematics.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Mathematics"
+      },
+      "C848 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-media.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Media"
+      },
+      "C848 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-media.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Media"
+      },
+      "C849 75": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-modern-studies.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Modern Studies"
+      },
+      "C849 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-modern-studies.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Modern Studies"
+      },
+      "C850 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-music.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Music"
+      },
+      "C850 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-music.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Music"
+      },
+      "C850 77": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-music.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Music"
+      },
+      "C854 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-philosophy.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Philosophy"
+      },
+      "C856 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-physical-education.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Physical Education"
+      },
+      "C856 76": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-physical-education.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Physical Education"
+      },
+      "C856 77": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-physical-education.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Physical Education"
+      },
+      "C857 75": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-physics.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Physics"
+      },
+      "C857 76": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-physics.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Physics"
+      },
+      "C857 77": {
+        "category": "Sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/ah-course-spec-physics.pdf"
+        },
+        "qualification": "ADVANCED_HIGHER",
+        "subject": "Physics"
+      },
+      "C858 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-politics.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Politics"
+      },
+      "C863 76": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/h-course-spec-psychology.pdf"
+        },
+        "qualification": "HIGHER",
+        "subject": "Psychology"
+      },
+      "C885 75": {
+        "category": "Creative and professional",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_specification",
+          "url": "https://www.sqa.org.uk/sqa/files_ccc/n5-course-spec-practical-cookery.pdf"
+        },
+        "qualification": "NATIONAL_5",
+        "subject": "Practical Cookery"
       }
     }
   }
