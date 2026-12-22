@@ -74,7 +74,9 @@ export const components = Object.freeze({
   // written_layout 31: a page framed or set 5–14 pt in is read from its own
   // edge when that edge holds the next question; a mark after answer dots, or
   // alone on such a page, counts from 80% of the width.
-  written_layout: { version: 31, dependencies: ["page_text", "classification"] },
+  // written_layout 32: a total ("[Jumla: 8]") that is exactly the sum of the
+  // marked questions since the last total is theirs, not the last question's.
+  written_layout: { version: 32, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },

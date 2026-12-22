@@ -34,10 +34,10 @@ const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z])\b\s*[:.\u
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
-// "[Total: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
+// "[Total: 8]", Swahili "[Jumla: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
 // unmapped: "[总分:�20]"), "[总 5 分]" or with the content and language marks
 // that make it up: "[总分：15 + 5 = 20]".
-const markPattern = /\[\s*(?:((?:Total|合計点|[总總]分)\s*[:：]|[总總](?=\s*\d{1,2}\s*分))[\s\ufffd]*(?:\d{1,2}(?:\s*\+\s*\d{1,2})+\s*=\s*)?)?(\d{1,2})\s*(?:(?<=[总總]\s*\d{1,2}\s*)分)?\s*\]\s*$/i;
+const markPattern = /\[\s*(?:((?:Total|Jumla|合計点|[总總]分)\s*[:：]|[总總](?=\s*\d{1,2}\s*分))[\s\ufffd]*(?:\d{1,2}(?:\s*\+\s*\d{1,2})+\s*=\s*)?)?(\d{1,2})\s*(?:(?<=[总總]\s*\d{1,2}\s*)分)?\s*\]\s*$/i;
 // The same at the start of a line on a right-to-left page: "[1] ......", "[المجموع: 5]".
 const leadingMarkPattern = /^\s*\[\s*(?:(Total|المجموع)\s*[:：]\s*)?(\d{1,2})\s*\]/i;
 const drawnTotalPattern = /^\s*\[\s*(\d{1,2})\s*[:：][^\]\d]*\]/;
@@ -475,6 +475,8 @@ export class WrittenLayout {
     this.preface = false;
     // A mark printed on a section's instruction, for the question after it.
     this.heldMark = null;
+    // The first question after the last total or section heading.
+    this.groupStart = 1;
   }
   addText(number, key, line, text, characters, rawText) {
     for (const [block, value] of lineBlocks(
@@ -685,6 +687,7 @@ export class WrittenLayout {
         this.question = null;
         this.path = "";
         this.preface = false;
+        this.groupStart = this.lastQuestion + 1;
         pending.length = 0;
         continue;
       }
@@ -814,11 +817,24 @@ export class WrittenLayout {
         (/[.\u2026]\s*$/.test(before) || (!before.trim() && indent !== this.indent));
       if (mark && (mirror ? box[0] <= data.width * 0.14 : answered || box[2] >= (this.markEdge ?? data.width * 0.86))) {
         if (mark[1]) {
-          this.part("").marks = Number(mark[2]);
-          this.part("").printed_at.push([
-            number,
-            glyphFragment(line, characters, mark[0]),
-          ]);
+          // A total after several marked questions that is exactly their sum
+          // is the exercise's (0262 P1 "[Jumla: 8]" after questions 1–6; 0409
+          // P2 "[Total: 45]" after a depth study's five questions). One that
+          // prints its make-up ("15 + 5 = 20") is the question's.
+          const sum = (question) => [...this.parts.values()]
+            .filter((part) => part.question === String(question))
+            .reduce((total, part) => total + (part.marks ?? 0), 0);
+          let group = 0;
+          for (let question = this.groupStart; question <= Number(this.question); question++) group += sum(question);
+          const own = sum(this.question), first = this.groupStart;
+          this.groupStart = this.lastQuestion + 1;
+          if (!(own && own < Number(mark[2]) && Number(this.question) > first && group === Number(mark[2]) && !mark[0].includes("+"))) {
+            this.part("").marks = Number(mark[2]);
+            this.part("").printed_at.push([
+              number,
+              glyphFragment(line, characters, mark[0]),
+            ]);
+          }
           boundaries.push([top, null]);
           this.question = null;
           this.path = "";
