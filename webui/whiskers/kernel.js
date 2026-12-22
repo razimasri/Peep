@@ -50,6 +50,7 @@ import { readExaminerReport } from "./boards/cambridge/examiner-report.js";
 import { mcqExpressions } from "./mcq-math.js";
 import { sectionPreamble } from "./mcq-sections.js";
 import { greekLatex } from "./greek.js";
+import { coverMarks } from "./cover-marks.js";
 
 // Shared reconstruction stages. The model is not an API v1 publication result
 // until all applicable stages and relational projection have been implemented.
@@ -619,23 +620,11 @@ export async function reconstructDocument(
     if (statement) root.marks = statement.marks;
   }
   // A Cambridge essay paper ("Answer one question", 8281 Paper 3) prints no
-  // mark beside its questions: each is worth the paper's total ("Your essay
-  // will be marked out of 40" on covers before 2016).
-  // "Answer three questions in total" (2020 literature papers, 75): each is
-  // worth an equal share of the total.
-  const flatCover = cover.replace(/\s+/g, " ");
-  const answered = route.path === "cambridge/written"
-    ? /\b(?:Choose one of the topics)\b/i.test(flatCover) ? 1
-      : { one: 1, two: 2, three: 3, four: 4 }[flatCover.match(/\bAnswer (one|two|three|four) questions?\b/i)?.[1].toLowerCase()]
-    : null;
-  const essayTotal = answered ? flatCover.match(/total mark for this paper is\s+(\d+)|essay will be marked out of\s+(\d+)/i) : null;
-  const share = essayTotal ? Number(essayTotal[1] ?? essayTotal[2]) / (essayTotal[2] ? 1 : answered) : null;
-  // "All questions in this paper carry 20 marks" (9014, 8058 Paper 1) gives
-  // each question its mark directly.
-  const carried = route.path === "cambridge/written"
-    ? flatCover.match(/\b(?:All|Each) questions? (?:in this paper )?carr(?:y|ies) (\d+) marks\b/i)
-    : null;
-  const each = Number.isInteger(share) ? share : carried ? Number(carried[1]) : null;
+  // mark beside its questions: each takes the mark its cover states ("Your
+  // essay will be marked out of 40", "Each question is marked out of 25", "All
+  // questions in this paper carry 20 marks"), or an equal share of the total
+  // ("Answer three questions in total", 75).
+  const each = route.path === "cambridge/written" ? coverMarks(cover).each : null;
   if (each && parts.every((part) => part.marks == null))
     for (const root of parts.filter((part) => !part.path)) root.marks = each;
   const actualParts = [...written.parts.values()];

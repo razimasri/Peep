@@ -7,6 +7,7 @@ import { componentSnapshot } from "./versions.js";
 import { headerQuantity } from "./quantities.js";
 import { FORMATS } from "../native/formats.js";
 import { INTENT_CUES, intentCues } from "./intent-cues.js";
+import { coverMarks } from "./cover-marks.js";
 
 // Cell roles (header, given, response, blank) aligned with cells, and the
 // column quantities its headers state. With header_rows the first row of cells
@@ -504,9 +505,8 @@ export async function projectRecords(
   const format = board ? board.format(pipeline) : paperFormat(metadata, model.cover, pipeline, assigned),
     reference = syllabusIndex[metadata.syllabus[0]];
   const printedMaximum = board?.maximumMarks(model.cover);
-  const maximum = board ? (printedMaximum ? [null, printedMaximum] : null) : model.cover.match(
-    /(?:Maximum Mark:\s*|total mark for this paper is\s+)(\d+)/i,
-  );
+  const coverTotal = board ? null : coverMarks(model.cover).total;
+  const maximum = board ? (printedMaximum ? [null, printedMaximum] : null) : coverTotal ? [null, coverTotal] : null;
   const printed = coverSyllabus(model.cover, metadata.syllabus[0]);
   const syllabus = insert(database, "syllabus", board ? board.syllabus(metadata.syllabus[0], metadata.subject_name) : {
     awarding_body: "Cambridge",

@@ -79,7 +79,9 @@ export const components = Object.freeze({
   // written_layout 33: "All questions in this paper carry 20 marks" on a cover
   // gives each unmarked question 20.
   // written_layout 34: a section heading with its marks ("SECTION A [16 marks]").
-  written_layout: { version: 34, dependencies: ["page_text", "classification"] },
+  // written_layout 35: "Each question is marked out of 50" / "Every essay is
+  // marked out of 25" on a cover marks each unmarked question (cover-marks.js).
+  written_layout: { version: 35, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
