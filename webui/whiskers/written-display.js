@@ -6,6 +6,7 @@ import { rules } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex } from "./scripts.js";
 import { chemicalSpans } from "./chemistry.js";
 import { quantitySpans } from "./quantities.js";
+import { greekLatex } from "./greek.js";
 
 const compact = (value) => value.replace(/\s/g, "");
 const byX = (a, b) => a.box[0] - b.box[0];
@@ -24,7 +25,7 @@ function expression(glyphs, base) {
   for (const g of ink) {
     const shift = (g.origin[1] - base.origin[1]) / base.size,
       distance = previous ? (g.bbox[0] - previous.bbox[2]) / base.size : 0;
-    if (!/^[A-Za-zΔ∆δ0-9().=+×÷/−–-]$/.test(g.c) ||
+    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–-]$/u.test(g.c) ||
         distance < -0.18 || distance > 0.7 || Math.abs(shift) > 0.7) return null;
     const c = g.c.replace(/[–−]/g, "-"),
       op = g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
@@ -41,7 +42,8 @@ function expression(glyphs, base) {
     latex += operatorLatex(c).replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ");
     previous = g;
   }
-  return text ? { text, latex: latex + (script ? "}" : "") } : null;
+  // Other Greek letters (θ, now read from MathMagic) become commands here.
+  return text ? { text, latex: greekLatex(latex + (script ? "}" : "")) } : null;
 }
 
 // Both sides must be centred on the same thin rule, and the wider must
@@ -142,6 +144,10 @@ function algebra(row) {
       terms[terms.length - 1] = { ...last, glyphs, text: head[0], box: union(glyphs.map((g) => g.bbox)) };
     }
   } else if (row.length === 1 && !/\(.*\)/.test(row[0].text)) return null;
+  // Terms are read one by one and joined in order, so a term set around
+  // another ("( )" around the "x" of P(x), as separate lines) cannot be read.
+  const em = terms.find((term) => term.base)?.base.size ?? 0;
+  if (terms.some((term, i) => i && term.box[0] < terms[i - 1].box[2] - 0.15 * em)) return null;
   const values = terms.map(mathPiece);
   if (!values.every(Boolean)) return null;
   const text = values.map((term) => term.text).join("");

@@ -30,7 +30,13 @@ export const components = Object.freeze({
   // (U+F044 is Δ) read the same way; its bracket pieces read as ⎛ ⎜ ⎝.
   // A glyph in a font that strays from the page's bulk font is checked against
   // reviewed outlines even when its text reads (ChemTimes "À" is ⦵).
-  glyphs: { version: 14, dependencies: [] },
+  // v15: MathMagic maths fonts (MMGreekItalic "i" is θ, MMVariable "/" is ∑,
+  // MMRelation "G" is ⩽, MMVariableA brackets) read by font name, a font
+  // name's subset prefix or ",Italic" suffix aside; a font that draws one
+  // character with several glyphs (the merged "AllAndNone" font of w24/s25
+  // papers) has every glyph checked against reviewed outlines, which carry
+  // the same MathMagic readings.
+  glyphs: { version: 15, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -121,7 +127,10 @@ export const components = Object.freeze({
   // written_layout 35: "Each question is marked out of 50" / "Every essay is
   // marked out of 25" on a cover marks each unmarked question (cover-marks.js).
   // written_layout 36: rules painted as images (see mcq_layout 29).
-  written_layout: { version: 36, dependencies: ["page_text", "classification"] },
+  // written_layout 37: a display row whose pieces overlap ("( )" around the
+  // "x" of P(x), set as separate lines) is not read (written-display.js); a
+  // display may hold Greek letters (2 + sin 2θ, θ now read from MathMagic).
+  written_layout: { version: 37, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

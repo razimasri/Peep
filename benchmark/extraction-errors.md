@@ -2949,3 +2949,49 @@ Only explicit human review approves a snapshot.
 - **Not verified:** the PDF.js provider; other boards' Symbol subsets;
   brackets around anything but a stacked fraction (the older
   `fencedFractions` still handles numeric fractions in the "Symbol" font).
+
+### 9231 MathMagic maths glyphs: named fonts and the merged AllAndNone font
+
+- **Status:** fixed, awaiting review (branch `maths-identity`); glyph readings
+  await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text); written
+  displays
+- **Source:** Cambridge 9231 question papers. Census of 30 papers: 19 of the
+  named-font era s19–s24 (9231_s20_qp_13, s22_qp_13, s24_qp_23, w21_qp_11,
+  w23_qp_12, …) and 11 of the merged-font era (9231_w24_qp_11/12/13/21/22,
+  s25_qp_11/12/13/21/22/24).
+- **Symptoms and causes:**
+  - MathMagic fonts print their symbols as Latin codes, and nothing looked them
+    up because the text was printable: "has roots a, b, c" for α, β, γ;
+    "0 G i G r" for 0 ⩽ θ ⩽ π; "k ! 1" for k ≠ 1; "/" for ∑; "y" for ∫; "`"
+    and "j" for big brackets; "f" for "…"; "3" for ∞.
+  - In w24 and s25 papers the distributor merged every font into one Type0
+    "AllAndNone" font: no font names, and the maths shares the bulk font, so
+    the "stray from the bulk font" check never saw it.
+  - Once θ and the brackets decoded, the display reader rejected 9231_s22_qp_13
+    Q6(a) r² = 2a/(2 + sin 2θ) (its character class held only Δ and δ), and
+    accepted 9231_w24_qp_13 Q2 as `x)=P()x(1+x)`: "( )" and the "x" of Pₙ(x)
+    are separate lines, read one by one and joined in box order. Main already
+    published `y=f()x.` for "y = f(x)." in 9231_s25_qp_24 the same way.
+- **Rules:**
+  - unicode-defaults.js maps the MathMagic (font, code) pairs confirmed on
+    rendered sheets: MMGreekItalic a b c d i m n P z, MMGreek r, MMRelation
+    G H . /, MMNegate !, MMBinary #, MMArrow ", MMExtra 1 2, MMVariable / y,
+    MMEtc 3 f, MMVariableA bracket sizes and *. unicode.js looks a font up
+    without its subset prefix or ",Italic" suffix.
+  - mupdf-evidence.js: a font that draws one character with several glyphs is
+    merged; every glyph of it is checked against reviewed outlines.
+  - glyph-outlines.js: 53 shapes: 51 found under one (font, code) only in the
+    named era (no shape had two readings), plus δ and ⩾ confirmed in the merged
+    era. Font versions differ (s20 and s24 shapes), so a symbol may have two.
+  - written-display.js: a display may hold Greek (converted by greekLatex); a
+    row whose pieces overlap is refused.
+- **Checked:** before/after CLI extraction against main. Changed only in 9231:
+  s20_qp_13, s22_qp_13, s24_qp_23, s25_qp_24, w24_qp_13 (Greek, relations, ∑,
+  ∫, …, brackets; Q6(a) `r=\frac{2a}{2+sin2\theta}.`; `y=f()x.` now fragments).
+  Unchanged: 9231_s18_qp_12, 8780_w17_qp_3, 8680_s25_qp_22 (Arabic, merged
+  AllAndNone fonts), 9702_s23_qp_12, 8780_w12_qp_1, 0654_m25_qp_22, IB Physics
+  1A TZ1/TZ2 May 2025, Physics 1 November 2024 and November 2012, IB Chemistry
+  1 TZ2 May 2024 and TZ1 November 2023. Extraction time +3–4% on w24/s25.
+- **Remaining:** scripts on their own lines, prose around a formula and pieces
+  set around others (roadmap E5 step 2); radicals, |x| and limits (step 3).

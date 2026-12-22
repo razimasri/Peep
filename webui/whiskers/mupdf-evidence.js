@@ -304,6 +304,18 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
   const counts = new Map();
   for (const run of evidence.textRuns) counts.set(run.font, (counts.get(run.font) ?? 0) + run.glyphs.length);
   const bulk = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  // A font that draws one character with several glyphs merges fonts: a
+  // distributor's single "AllAndNone" font holds the body faces and the
+  // MathType symbols, whose codes print as letters ("i" for θ). Every glyph
+  // of it is checked against reviewed outlines, as a stray font's are.
+  const drawnAs = new Map(), merged = new Set();
+  for (const run of evidence.textRuns)
+    for (const glyph of run.glyphs) {
+      if (!(glyph.gid > 0) || !glyph.text?.trim()) continue;
+      const key = run.font + "\u0000" + glyph.text, gid = drawnAs.get(key);
+      if (gid === undefined) drawnAs.set(key, glyph.gid);
+      else if (gid !== glyph.gid) merged.add(run.font);
+    }
   for (const run of evidence.textRuns) {
     for (const glyph of run.glyphs) {
       const text = glyph.text ?? "\ufffd";
@@ -311,7 +323,7 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
       if (!(glyph.gid > 0)) continue;
       // A Symbol font subset's own glyph names outrank its text (symbolFonts).
       const odd = undecodable(registry.normalise(text, name)) || suspect.has(glyph) || symbolFonts.has(name);
-      if (!odd && run.font === bulk) continue;
+      if (!odd && run.font === bulk && !merged.has(run.font)) continue;
       if (!wanted.has(run.font)) wanted.set(run.font, new Set());
       wanted.get(run.font).add(glyph.gid);
       if (odd) trusted.add(run.font + ":" + glyph.gid);

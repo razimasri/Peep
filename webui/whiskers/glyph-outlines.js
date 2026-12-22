@@ -9,6 +9,67 @@ export default Object.freeze({
   // on 2026-12-22; awaiting the owner's confirmation.
   "d49146aaf0d991582122cd940fcb7b37120c33ba6145752bd7078141dbfa7803": "\u29b5",
   "a9977ed7dae2ba34c1dac5fd58634447d843acf25eaa33cd8c9e4db521cb184f": "\u29b5",
+  // MathMagic maths fonts (MMGreekItalic, MMRelation, MMVariable, ...): their
+  // codes print as Latin letters ("i" for θ, "/" for ∑, "G" for ⩽). Each shape
+  // below was found under one (font, code) only, in a census of 9231 papers
+  // with named fonts (2019-2024), and reads as unicode-defaults.js maps that
+  // pair; most recur in the distributor's merged "AllAndNone" font (w24, s25),
+  // which keeps no font names. Font versions differ (s20 and s24 shapes), so a
+  // symbol may have two entries. Rendered and compared by Claude on
+  // 2026-12-22, at the paper and page given; awaiting the owner's confirmation.
+  "f875b53ae46677eb65af62610731cb05fec1b96f6fffa029719815118ce51ad0": "\u03b1", // α MMGreekItalic "a": 9231_s20_qp_13 p2
+  "3e5e3fd22d6a83f9a7c74795a9facd204b34142a6a19c7b144ce4f4f1a385d19": "\u03b1", // α MMGreekItalic "a": 9231_s24_qp_13 p4 (AllAndNone: 9231_w24_qp_13)
+  "25178fc33be0ef9b8aa4d8818c1f1d677e5bb012300907101451afc889fecc40": "\u03b2", // β MMGreekItalic "b": 9231_s20_qp_13 p2
+  "36137f2c47e9be6d0b19684ce0620d4892f48983ed4fb67c252f27ca10bfea76": "\u03b2", // β MMGreekItalic "b": 9231_s24_qp_13 p4 (AllAndNone: 9231_w24_qp_13)
+  "bf195381c209d2227eff6842975c6d17c99366fe93cd36fe62b93409e07a86f9": "\u03b3", // γ MMGreekItalic "c": 9231_s20_qp_13 p2
+  "904f0c7e20860058814c8d53108ba4b52477ec457081c34f388e847062faf430": "\u03b3", // γ MMGreekItalic "c": 9231_s24_qp_13 p4 (AllAndNone: 9231_w24_qp_13)
+  "4da159292bff9e4d3fa7358691c06fa947d0db8a32f9cda497a12533aaf2b081": "\u03b4", // δ MMGreekItalic "d": 9231_w23_qp_11 p5
+  "b361ca0a5a88ebc53d2fe739e1c9abaf6727948e5fa0640dfa42f854518caf5e": "\u03b4", // δ AllAndNone "d": 9231_w24_qp_13 p6
+  "baffee944d3397f09657499e075d7d040575ec9c0489bbe4394d53e4f8cca927": "\u03b8", // θ MMGreekItalic "i": 9231_s20_qp_13 p8
+  "198215e5a64b0e74b29eeb6ccdde83fadac29f2e3d0f9d44392035b1f1946d69": "\u03b8", // θ MMGreekItalic "i": 9231_s24_qp_23 p12 (AllAndNone: 9231_w24_qp_13)
+  "95575b2c975fb18a9298f20efb9a570dcf9d5442f6254caaff447814e8bd25eb": "\u03bb", // λ MMGreekItalic "m": 9231_s20_qp_13 p14
+  "b979675066052832df813d8ef811a06d78292acc642c6d06b2e1aceba586cf61": "\u03bb", // λ MMGreekItalic "m": 9231_s24_qp_23 p16 (AllAndNone: 9231_w24_qp_13)
+  "58f2ec65d41ea195100ffc7a17abb49b40344bbb5058d6fcb89b6aa5ef74d85f": "\u03bc", // μ MMGreekItalic "n": 9231_s20_qp_13 p14
+  "6460837aa9c66350e98eeb438b11eefe196fdeaccc2812a42ed1b168568473b2": "\u03bc", // μ MMGreekItalic "n": 9231_s24_qp_13 p10 (AllAndNone: 9231_w24_qp_13)
+  "5cd7806d82d1e77bd372e7a249b13b02549061857b8ace94fedec7aedee84abc": "\u03a0", // Π MMGreekItalic "P": 9231_s20_qp_13 p14
+  "03f0dfcd38c1268a684f80f7f5cd6e5978beeb3a821cea68170bc6bdc6a59641": "\u03a0", // Π MMGreekItalic "P": 9231_s24_qp_23 p16 (AllAndNone: 9231_w24_qp_13)
+  "c9966651258cd9f77d9d75918a555d71c5422ffeacb56c83bb3e5bcaae5c6004": "\u03c6", // φ MMGreekItalic "z": 9231_s24_qp_23 p11 (AllAndNone: 9231_w24_qp_12)
+  "965c542d41d011048213d5bac8ca765248e7fb6620d240332342eec70d3652bb": "\u03c0", // π MMGreek "r": 9231_s20_qp_13 p8
+  "1457c851e7f3db921943551dd1888b3b35113ad2467e2b3c11cbbe71a69609e7": "\u03c0", // π MMGreek "r": 9231_s24_qp_13 p14 (AllAndNone: 9231_w24_qp_13)
+  "4ded2d4174b2a972dd3535316ea3f8a5b0f71f7b9d648b732b062f4648a94de4": "\u2248", // ≈ MMRelation ".": 9231_s24_qp_23 p11
+  "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
+  "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
+  "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3
+  "c3968af3aaa68174a50b6482207a91617782e44c38bbba2f6a82579c27dfeff6": "\u2260", // ≠ MMNegate "!": 9231_w23_qp_12 p5
+  "b2ffd1f9f4300b525d9cb300ea03b3f00d0ecdeaf1d824b17df1e5a0aaf70ce1": "\u2260", // ≠ MMNegate "!": 9231_s24_qp_23 p12 (AllAndNone: 9231_w24_qp_13)
+  "00cfde5a87f84b133f89f29cdc84d0f22676ffb889b8c0a817e6f4d680fea688": "\u00d7", // × MMBinary "#": 9231_s23_qp_11 p3
+  "b6ca4ef1c04e70d56c1f74f6db83ccd31ec764eb5348d1ad6f2ffc4c89ca9e3e": "\u2192", // → MMArrow "\"": 9231_s24_qp_13 p9 (AllAndNone: 9231_w24_qp_22)
+  "22d52e68592a333da46adbd71c7817747b444f0060685d8c2baae2365d3fb5e2": "\u2192", // → MMArrow "\"": 9231_s24_qp_21 p9
+  "2cf23907d36de2f8fb2c6c1893cd69c1a620c5e511acba65cebc3bfaaebce81a": "\u003c", // < MMExtra "1": 9231_s20_qp_13 p13
+  "d913db60ea69c738fbc1825891cea2deba28c30092b1585bdf957f839f716497": "\u003c", // < MMExtra "1": 9231_s24_qp_23 p4 (AllAndNone: 9231_s25_qp_12)
+  "71cd0095d951f0b1a9c717ff0bbb9f19e1d110f0b44fb741a91467a8ad339dda": "\u003e", // > MMExtra "2": 9231_w21_qp_11 p5
+  "cf386b621628ef2a7499af999331d8e0c69fce862d48d30cf5753a384b11c6b3": "\u003e", // > MMExtra "2": 9231_s24_qp_23 p8 (AllAndNone: 9231_s25_qp_24)
+  "9b14c179616c3f1ab0e879ed6988fb054ea34b00b0785592c2485fcf9ed22d5b": "\u2211", // ∑ MMVariable "/": 9231_s20_qp_13 p5
+  "8ac410b3b9d2fb258bbf6159151648a27a0d01400ba98d5848e9f39a5b4d528c": "\u2211", // ∑ MMVariable "/": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
+  "c1db83b4169fe473ff5e00ea73c21f1be9efc2bb515a60759d17ac916e56abd6": "\u222b", // ∫ MMVariable "y": 9231_s20_qp_13 p9
+  "446480f67a92ccbc26dcdd137976600a57118827cf6477bb1166d24767bb53eb": "\u222b", // ∫ MMVariable "y": 9231_s24_qp_23 p3 (AllAndNone: 9231_s25_qp_24)
+  "4dd49b28b9f7bb392cbc08699c2eb0f5441a39915c5e4c2e2fe0605af5bbcd79": "\u221e", // ∞ MMEtc "3": 9231_s20_qp_13 p5
+  "58fbf2832ce70424e19a6a04afdf9f5f0eb5c82ec717be454170e575f91b79d2": "\u221e", // ∞ MMEtc "3": 9231_s24_qp_23 p9 (AllAndNone: 9231_w24_qp_13)
+  "de4c3d452c4ced686ae425f9eadb18974b5f68ec5f81107916019cd08494e9ad": "\u2026", // … MMEtc "f": 9231_s20_qp_13 p3
+  "72ddcd96b01772b6ced32f8e27899f6d5610ed7dad59ba2a45c8ace154da4525": "\u007b", // { MMVariableA "*": 9231_s24_qp_41 p12
+  "fdb2fbb315e334bc0db1d0c7b22a4e936a794f08298906e54bad325429f818a3": "\u0028", // ( MMVariableA "`": 9231_s20_qp_13 p4 (AllAndNone: 9231_w24_qp_13)
+  "473bb108b7c295ea7e026506f1d76f17e2e2c408d916029dfbd40f4b88926484": "\u0028", // ( MMVariableA "b": 9231_w21_qp_11 p5 (AllAndNone: 9231_s25_qp_12)
+  "25c461105c14c6ce2616b12f863803c86b2e14845089802dc245b0d579fbfd9b": "\u0028", // ( MMVariableA "e": 9231_s20_qp_13 p6
+  "7e35c9d47388f013e2311a1a04c90918ad1afec3ba532193a3ba584dcc619e48": "\u0028", // ( MMVariableA "e": 9231_s24_qp_23 p14 (AllAndNone: 9231_w24_qp_13)
+  "176cb74f148af05c6969f89a45df5439c569e4a8f0de9435717a2c51fdf816ec": "\u0028", // ( MMVariableA "f": 9231_s20_qp_13 p6
+  "c66d091962ddb994adcffc9562e166be6e376388faf81746a992d5208cf1ecea": "\u0028", // ( MMVariableA "f": 9231_s24_qp_23 p16 (AllAndNone: 9231_s25_qp_24)
+  "71ff15bd9ed9deb26327702815f82fcc88948615d18e9984f15c6494077ef8d3": "\u0029", // ) MMVariableA "j": 9231_s20_qp_13 p4 (AllAndNone: 9231_w24_qp_13)
+  "ede7799bee145e678f8bb720bce383e94816d26df255813760883315de7d6424": "\u0029", // ) MMVariableA "l": 9231_w21_qp_11 p5 (AllAndNone: 9231_s25_qp_12)
+  "61db9c336ec27b9ccc66c34e5046df4f7d1565484b3ba6ab061f49a3212d5967": "\u0029", // ) MMVariableA "o": 9231_s20_qp_13 p6
+  "f4bf1c2ebaa3a8d7df21936ab59edf9190282c18df00f72335b82b3c695d3ea1": "\u0029", // ) MMVariableA "o": 9231_s24_qp_23 p14 (AllAndNone: 9231_w24_qp_13)
+  "b460578edd7bb71881d6bbfe120a36a13d90eb4fc3833baba5017cec148fd2a3": "\u0029", // ) MMVariableA "p": 9231_s20_qp_13 p6
+  "13a58737c2a8f8adb1f51eebbf720d8d65ba6a24b9e52367785971deda4911c2": "\u0029", // ) MMVariableA "p": 9231_s24_qp_23 p16 (AllAndNone: 9231_s25_qp_24)
+  "cd23fa4365bf8f7519c4fb23920fe00b312bfc21acc49670ef60d04970ef9fd7": "\u2a7e", // ⩾ AllAndNone "H": 9231_s25_qp_24 p14
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",

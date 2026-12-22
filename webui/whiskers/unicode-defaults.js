@@ -5,8 +5,19 @@ export default {
   "SymbolMT": { ...symbolLatin, ...symbolPrivate },
   // SymbolEP is Word's Symbol face under another name, mapped the same way.
   "SymbolEP": { ...symbolLatin, ...symbolPrivate },
-  // Extensible parentheses in printable character slots.
-  "MMVariableA": { "^": "(", "h": ")" },
+  // MathMagic maths fonts print their symbols as Latin codes. Readings from
+  // rendered 9231 papers (glyph-outlines.js lists the shapes and where).
+  "MMGreekItalic": { "a": "α", "b": "β", "c": "γ", "d": "δ", "i": "θ", "m": "λ", "n": "μ", "P": "Π", "z": "φ" },
+  "MMGreek": { "r": "π" },
+  "MMRelation": { "G": "⩽", "H": "⩾", ".": "≈", "/": "≡" },
+  "MMNegate": { "!": "≠" },
+  "MMBinary": { "#": "×" },
+  "MMArrow": { "\"": "→" },
+  "MMExtra": { "1": "<", "2": ">" },
+  "MMVariable": { "/": "∑", "y": "∫" },
+  "MMEtc": { "3": "∞", "f": "…" },
+  // Extensible brackets in printable character slots, one pair per size.
+  "MMVariableA": { "^": "(", "`": "(", "b": "(", "e": "(", "f": "(", "h": ")", "j": ")", "l": ")", "o": ")", "p": ")", "*": "{" },
   "Wingdings": {
     "": "✓",
     "ü": "✓",

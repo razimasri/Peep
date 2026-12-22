@@ -32,6 +32,10 @@ export function unicodeRegistry(defaults, annotations = []) {
     }
   }
   function normalise(text, font) {
+    // A subset prefix or a style suffix ("MMGreekItalic,Italic") names the
+    // same encoding.
+    const base = font?.replace(/^[A-Z]{6}\+/, "").replace(/,.*$/, "");
+    if (base && base !== font && defaults[base] && !defaults[font]) font = base;
     return Array.from(
       text,
       (char) =>

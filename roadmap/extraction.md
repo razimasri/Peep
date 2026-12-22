@@ -94,24 +94,35 @@ formula rows, structural fractions/radicals/absolute values/limits, then
 displays without an equals sign. Preserve LaTeX and chemistry semantics;
 rendered output is not the source of truth.
 
-Open: 9231 formulas as structured maths (plan of 22 Dec 2026, awaiting owner
-decisions). On main 9231 maths mostly reads as tiny loose blocks (e.g.
-s22_qp_13: 5 formulas, 148 blocks of ≤3 characters) because MathType glyphs are
-unidentified and display rows are split or rejected. Steps, each mergeable:
-1. MathType glyph identity; 2. maths rows from glyph runs before blocks;
-3. structure tokens (fraction, radical, |x|, ∑/∫ with limits); 4. displays
-without "=". Owner questions: how to confirm the 53 MathType glyph readings
-(rendering sheet or debugger assigner); maths in a sentence as one block with
-formula spans; upright function names (`\sin`, `\operatorname{sech}`); 9709
-evidence read-only from the archive or added first; gate steps 2–4 on maths
-evidence or apply to all written papers.
+Open: 9231 formulas as structured maths (plan of 22 Dec 2026, updated the
+same day). On main 9231 maths mostly reads as tiny loose blocks because display
+rows are split or rejected. Steps, each mergeable:
 
-Held branch `whiskers-maths-out-of-figures` (d1bf81a): fraction bars and drawn
-radicals of running maths are no longer figures (9231 figures 4/9/6/3 → 0/1/0/0)
-but are left unread, and s24_qp_23 loses `-y=x`. Never merge it alone: fold its
-`radicals.js` change into step 3, and merge `fractionBars` after step 4, rebased
-(`page_text` 13, `written_artwork` 17), as the fallback for bars no display
-consumed.
+1. Maths glyph identity: done (`glyphs` 15). MathMagic fonts (MM*) read by
+   font name (unicode-defaults.js); a font that draws one character with
+   several glyphs (the merged "AllAndNone" font of w24/s25) has every glyph
+   checked against reviewed outlines, which carry the same readings
+   (glyph-outlines.js, 53 shapes). The rendered sheets were compared by
+   Claude; the owner still confirms the entries (sheet or debugger assigner).
+2. Maths rows from glyph runs before blocks: scripts on their own lines
+   (x³, Pₙ), prose around a formula, pieces set around others ("( )" around
+   "x"). Rows whose pieces overlap are refused for now (`written_layout` 37).
+3. Structure tokens: fraction parts from runs, radicals, |x|, ∑/∫ with limits.
+4. Displays without "=" (relations ⩽ ⩾ ≠ and structural anchors).
+
+Decisions taken (owner delegated, 22 Dec 2026): maths inside a sentence is one
+text block with formula spans; function names are upright (`\sin`,
+`\operatorname{sech}`), as the MCQ route writes them; steps 2–4 apply only next
+to maths evidence (a maths-font glyph, a script or a decoded symbol); 9709 is
+read only for verification, from the archive, without a library.
+
+Held branch `whiskers-maths-out-of-figures` (d1bf81a, worktree removed): fraction
+bars and drawn radicals of running maths stop being figures but are left unread
+(9231 figures 3 → 0 on s25_qp_24), so do not merge it alone. Its `radicals.js`
+change predates the radical rewrite on main (multi-line radicands,
+joinExpression) and must be re-derived there in step 3; `fractionBars`
+(written-artwork.js) follows step 4 as the fallback for bars no display read.
+Number its versions when it is merged.
 
 ## E6: Distributor watermarks
 
