@@ -10,6 +10,8 @@ import { openSqlite } from "../webui/sqlite.js";
 import { openMupdfEvidence } from "../webui/whiskers/mupdf-evidence.js";
 import { reconstructDocument } from "../webui/whiskers/kernel.js";
 import { digest, inspectDocument } from "../webui/whiskers/catalogue.js";
+import { provider } from "../webui/whiskers/maintenance.js";
+import { verifiedPipeline } from "../webui/whiskers/versions.js";
 import { extractDocument } from "../webui/whiskers/extract.js";
 import { preparePrivateAppend, preparePrivateRevision } from "../webui/whiskers/private-append.js";
 let referenceIndex;
@@ -191,15 +193,20 @@ export async function proofCoverage(bankPath) {
     if (hasTable(db, "question_flag"))
       for (const { question_id } of records(db.exec("SELECT DISTINCT question_id FROM question_flag WHERE resolved_at IS NULL")[0])) flagged.add(question_id);
     const questions = records(db.exec(`SELECT q.id AS question_id, ${PAPER_NAME} AS paper, ${SYLLABUS} AS syllabus, (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id) AS year, q.printed_label AS question,
-        s.revision FROM question q JOIN (${SHOWN_REVISION}) s ON s.question_id = q.id WHERE s.revision IN (SELECT p.revision_id
+        s.revision, er.importer_name, er.components_json, er.configuration_json FROM question q JOIN (${SHOWN_REVISION}) s ON s.question_id = q.id
+        LEFT JOIN question_revision r ON r.id = s.revision LEFT JOIN extraction_run er ON er.id = r.extraction_run_id WHERE s.revision IN (SELECT p.revision_id
         FROM question_part p JOIN content_block b ON b.part_id = p.id
         WHERE b.kind IN ('figure', 'graph', 'table') OR b.asset_file_id IS NOT NULL) ORDER BY q.id`)[0]);
-    return questions.map((entry) => {
+    const evidence = provider();
+    return questions.map(({ importer_name, components_json, configuration_json, ...entry }) => {
       const found = figures(readQuestion(db, entry.revision).parts), checked = checks.get(entry.question_id) ?? [];
       const kept = checked.find((revision) => revision !== entry.revision && revisions.has(revision));
       const proof = flagged.has(entry.question_id) ? "flagged" : checked.includes(entry.revision) ? "checked"
         : kept != null ? "changed_since_checked" : checked.length ? "checked_older" : "unchecked";
-      return { ...entry, proof, ...(proof === "changed_since_checked" && { checked_revision: kept }), figures: found };
+      // current: read by today's engine, components and evidence provider
+      // (maintenance's test, without glyph assignments).
+      const current = !!importer_name && !!verifiedPipeline({ importer_name, components_json, configuration_json }, evidence);
+      return { ...entry, current, proof, ...(proof === "changed_since_checked" && { checked_revision: kept }), figures: found };
     }).filter((entry) => entry.figures.length);
   });
 }
@@ -234,19 +241,19 @@ function coverageTable(questions) {
 // The same coverage grouped by keyOf(entry), a list of values shown joined:
 // syllabus (board, qualification and code; D12), exam year, or both. compare
 // orders the keys; rows tie on most figures first. Figures by how Native
-// draws them, questions by proof.
+// draws them, questions by proof and on a current revision.
 function groupTable(questions, label, keyOf, compare = () => 0) {
   const rows = new Map();
   for (const entry of questions) {
     const key = keyOf(entry).map((value) => value ?? "unknown"), name = key.join(" ");
-    const row = rows.get(name) ?? rows.set(name, { key, figures: 0, fully_read: 0, partial: 0, not_drawn: 0, questions: 0, checked: 0, flagged: 0 }).get(name);
-    row.questions++;
+    const row = rows.get(name) ?? rows.set(name, { key, figures: 0, fully_read: 0, partial: 0, not_drawn: 0, questions: 0, current: 0, checked: 0, flagged: 0 }).get(name);
+    row.questions++, row.current += entry.current ? 1 : 0;
     if (entry.proof === "checked" || entry.proof === "flagged") row[entry.proof]++;
     for (const { drawn } of entry.figures) row.figures++, row[drawn]++;
   }
-  const header = [label, "figures", "fully read", "partial", "not drawn", "questions", "checked", "flagged"];
+  const header = [label, "figures", "fully read", "partial", "not drawn", "questions", "current", "checked", "flagged"];
   const lines = [header, ...[...rows].sort((a, b) => compare(a[1].key, b[1].key) || b[1].figures - a[1].figures)
-    .map(([name, r]) => [name, r.figures, r.fully_read, r.partial, r.not_drawn, r.questions, r.checked, r.flagged])];
+    .map(([name, r]) => [name, r.figures, r.fully_read, r.partial, r.not_drawn, r.questions, r.current, r.checked, r.flagged])];
   const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
   return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
 }

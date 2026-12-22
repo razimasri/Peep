@@ -63,6 +63,15 @@ in IGCSE 0654 2025 and 13 in IB DP 2025; none yet in 0410, 0262 or 0654 2018
   11651/22141; Computer science 2 TZ3 SL Q1 11397/22909;
 - flagged, to confirm still current: 11396, 11528.
 A revision id that no longer matches the shown one means re-list, not check.
+Catch-up risk (2026-12-22): every extraction pipeline depends on
+`metadata`, and it was bumped three times today (7 at 10:52, 8 at 11:17, 9
+uncommitted at noon) for inserts and transcripts. Each bump makes every
+question paper stale by maintenance's test, so re-extraction restarts from
+2025 and older years may never catch up while identity work continues.
+`coverage` now has a "current" column using that test
+(`verifiedPipeline`, without glyph assignments); at noon it was 0 for every
+row. Whether identity-only bumps should invalidate semantic extraction is
+for the owner or the extraction thread.
 Peep Proof holds 21 staged papers (0478 1, 0580 6, 0625 7, 0654 4, IB 3)
 and no bank; opening it would add IGCSE Maths, Physics and CS cases.
 Later: add an edition breakdown to `coverage` once syllabus editions are
