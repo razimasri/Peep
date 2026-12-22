@@ -629,12 +629,27 @@ export class WrittenLayout {
     }
     // Japanese essay papers (8281, 2013–2020) set the whole text block, numbers
     // included, 17 pt left of the imprint. Read from that edge when it, and not
-    // the standard one, holds the next question with its text.
+    // the standard one, holds the next question with its text. A page framed
+    // or set 5–14 pt in (0262 P1 notes in a ruled box, 8681 P2 Q5 over its
+    // character grid) is read from its own edge likewise.
     let indent = this.indent;
-    const next = (line) => line.text.trim().match(/^([1-9]\d?)\s+\S/)?.[1] === String(this.lastQuestion + 1);
+    const next = (line) => {
+      const text = line.text.trim(), number = String(this.lastQuestion + 1);
+      if (text.match(/^([1-9]\d?)\s+\S/)?.[1] === number) return true;
+      // The number alone, its text beginning on the same row just after it.
+      return text === number && body.some(([, other]) => other !== line && other.text.trim() &&
+        Math.abs(other.bbox[1] - line.bbox[1]) < 4 && other.bbox[0] > line.bbox[2] && other.bbox[0] < line.bbox[2] + 30);
+    };
     if (!mirror && !body.some(([, line]) => next(line) && Math.abs(line.bbox[0] - this.indent - 50.5) <= 2.5)) {
-      const outdented = body.find(([, line]) => line.bbox[0] < 40 + this.indent && next(line));
-      if (outdented) indent = outdented[1].bbox[0] - textEdge;
+      // Set in, a number alone is bold: a passage's line number ("5") is not.
+      const joined = (line) => /^[1-9]\d?\s+\S/.test(line.text.trim());
+      const bold = (line) => line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold/i.test(span.font ?? "")));
+      const moved = body.find(([, line]) => {
+        const offset = line.bbox[0] - this.indent - textEdge;
+        return offset < -9.6 ? joined(line) && next(line)
+          : 5 <= offset && offset <= 14 && (joined(line) || bold(line)) && next(line);
+      });
+      if (moved) indent = moved[1].bbox[0] - textEdge;
     }
     const ordered = entries.sort(mirror ? rightToLeftRowOrder : rowOrder);
     for (const [key, line] of markersFirst(ordered, mirror)) {
@@ -791,7 +806,13 @@ export class WrittenLayout {
       // A total whose word is unmapped stays in drawn order: "[5 :�]".
       const drawnTotal = mirror && !mark && text.match(drawnTotalPattern);
       if (drawnTotal) mark = Object.assign([drawnTotal[0], "Total", drawnTotal[1]], { index: drawnTotal.index });
-      if (mark && (mirror ? box[0] <= data.width * 0.14 : box[2] >= (this.markEdge ?? data.width * 0.86))) {
+      // A mark ending an answer line's dots, or alone on a page read from a
+      // frame's edge, is a mark also when the frame stops short of the mark
+      // edge (0262 P1: 510.9 pt). Elsewhere a lone "[21]" may be an array index.
+      const before = text.slice(0, mark?.index ?? 0);
+      const answered = mark && !mirror && box[2] >= data.width * 0.8 &&
+        (/[.\u2026]\s*$/.test(before) || (!before.trim() && indent !== this.indent));
+      if (mark && (mirror ? box[0] <= data.width * 0.14 : answered || box[2] >= (this.markEdge ?? data.width * 0.86))) {
         if (mark[1]) {
           this.part("").marks = Number(mark[2]);
           this.part("").printed_at.push([
