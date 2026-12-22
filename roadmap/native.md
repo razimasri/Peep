@@ -48,6 +48,23 @@ whose shown revision is at `written_artwork` 4 or 6 (1842) have no fully read
 object; at 10–16 (1431), 110 do. Maintenance works newest first: share at 14+
 is 100% for 2025, 56% for 2024, 4–23% for 2019–2023. Take proof-bank cases
 only from papers whose shown revision is current.
+**First inspection set (2026-12-22, D12 priorities).** Complete readings on
+current revisions (`written_artwork` 16, `mcq_layout` 30): 49 questions, 36
+in IGCSE 0654 2025 and 13 in IB DP 2025; none yet in 0410, 0262 or 0654 2018
+(stale), and no current complete flow graph in either. Inspect first
+(paper Q: question id/revision id):
+- charts: 0654_m25_qp_12 Q6 sketch 11078/22790; 0654_m25_qp_32 Q9
+  11161/22873; 0654_m25_qp_42 Q9 11173/22885; Biology 1B TZ1 SL Q2 bar
+  11390/22902; Biology 1B TZ2 HL Q1 11393/22905; Chemistry 1B TZ2 HL Q1
+  11656/22206; Chemistry 2 TZ1 HL Q5 11665/22287;
+- tables: 0654_m25_qp_12 Q9 (MCQ) 11081/22793; 0654_m25_qp_32 Q7
+  11159/22871; 0654_m25_qp_42 Q1 11165/22877; 0654_m25_qp_52 Q1
+  11177/22889; Biology 1B TZ1 SL Q4 11392/22904; Chemistry 1B TZ1 HL Q2
+  11651/22141; Computer science 2 TZ3 SL Q1 11397/22909;
+- flagged, to confirm still current: 11396, 11528.
+A revision id that no longer matches the shown one means re-list, not check.
+Peep Proof holds 21 staged papers (0478 1, 0580 6, 0625 7, 0654 4, IB 3)
+and no bank; opening it would add IGCSE Maths, Physics and CS cases.
 Later: add an edition breakdown to `coverage` once syllabus editions are
 recorded (2026-12-22: 451 of 452 are one-year `unverified` placeholders; only
 0654 2025–2027 is real). Until then, recent years within a syllabus stand in
@@ -117,3 +134,16 @@ Later outputs: spreadsheets, Vega-Lite/Chart.js/Plotly, pgfplots/TikZ
 word units and warnings in every output. Keep any later
 [style-training export](../schema/native-formats.md#101-style-training-export-later)
 separate from teacher exports, with its own source-rights review.
+
+Acceptance for any native export (N1, 2026-12-22):
+- the source is proven: a standing `question_check` on the revision being
+  exported; a stale entry (revision changed, check not carried) is refused;
+- values come only from the stored native object, never from rendering,
+  the picture or a sketch's shape;
+- printed labels, units, axis captions, keys and warnings are carried word for
+  word; partial objects export only when asked, marked partial per element;
+- provenance travels with the file: question and revision ids, paper code,
+  board and syllabus, engine and component versions, format and
+  `format_version`;
+- the export of each proven case agrees with its Native view; a disagreement
+  is a defect in one of them, raised as a flag, not fixed in the export.
