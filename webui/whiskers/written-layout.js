@@ -646,6 +646,8 @@ export class WrittenLayout {
     const mirror = this.rightToLeft ? data.width : null;
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [], orphans = [];
+    // The top of the last heading that introduces a question (line.introduces).
+    let introduced = null;
     // A topic title stands alone on its row (in touching fragments where a
     // kanji has furigana), directly above a question number; a Latin title
     // starts at the number's edge.
@@ -786,7 +788,13 @@ export class WrittenLayout {
           this.heldMark = null;
         }
         boundaries.push([pending[0]?.top ?? top, this.current()]);
-        for (const item of pending.splice(0)) this.addText(number, ...item.text);
+        for (const item of pending.splice(0)) {
+          // The mark on an introducing heading's row is this question's.
+          if (item.mark) {
+            this.part("").marks = item.mark.marks;
+            this.part("").printed_at.push(item.mark.printed);
+          } else this.addText(number, ...item.text);
+        }
       } else if (root && this.question === null) continue;
       // A topic title (8281 essays: 世代の違い) introduces the next question,
       // not the one before it.
@@ -813,6 +821,7 @@ export class WrittenLayout {
       if (!opens && line.introduces) {
         this.preface = true;
         this.heading = null;
+        introduced = top;
       }
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
@@ -820,7 +829,10 @@ export class WrittenLayout {
           for (const item of pending.splice(0)) this.addText(number, ...item.text);
           this.preface = false;
         } else {
-          pending.push({ top, text: [key, line, text, characters, rawText] });
+          const own = introduced !== null && Math.abs(top - introduced) < 4 && box[2] >= (this.markEdge ?? data.width * 0.86) &&
+            /^\s*\[(\d{1,2})\]\s*$/.exec(text);
+          pending.push({ top, text: [key, line, text, characters, rawText],
+            ...(own ? { mark: { marks: Number(own[1]), printed: [number, glyphFragment(line, characters, own[0].trim())] } } : {}) });
           continue;
         }
       }
