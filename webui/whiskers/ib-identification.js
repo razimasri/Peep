@@ -6,7 +6,10 @@
 // 12: covers to 2015: answer-box labels and digits around the level, a
 // language subject's own reference, a translation printing TZ0.
 // 13: Classical Greek's reference code (GREEK); Latin's French name.
-export const IB_IDENTIFICATION_REVISION = 13;
+// 14: markschemes to 2015: "MARKSCHEME" and "MARKING NOTES" in capitals, a
+// name printed over several lines in three languages, references of A1 and A2
+// subjects and of paper options.
+export const IB_IDENTIFICATION_REVISION = 14;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -61,9 +64,10 @@ export const mypSubjects = Object.fromEntries([
 // The code in a subject's printed reference where its name gives another here:
 // "M12/2/GREEK/HP1/ENG/TZ0/XX" on a "CLASSICAL GREEK" cover.
 const referenceCodes = { CLASSICALGREEK: "GREEK" };
-// A printed subject name: letters, spaces and ":,'-&()", no digits or box labels.
+// A printed subject name: letters, spaces and ":,'-&()", no digits (but the
+// "A1" and "A2" of language subjects to 2012) or box labels.
 const subjectName = (line) =>
-  line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*$/u.test(line) &&
+  line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*(?: A[12])?$/u.test(line) &&
   !/^(?:Markscheme|Marking notes|Candidate|Instructions)\b/i.test(line) &&
   !/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(line);
 const fileSubjects = Object.fromEntries(
@@ -107,7 +111,7 @@ const translations = {
       "mathematik: analyse und ansätze": "mathematics: analysis and approaches" },
   },
   es: {
-    file: "Spanish", reference: "SPA", markscheme: /^Esquema de calificación$/,
+    file: "Spanish", reference: "SPA", markscheme: /^Esquema de calificación$/i,
     levels: { "nivel superior": "H", "nivel medio": "S", "nivel superior y nivel medio": "B" },
     paper: /^Prueba (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
     resource: /^cuadernillo de consulta$/, source: /^cuadernillo de fuentes$/, region: /^historia /,
@@ -175,7 +179,7 @@ export function isIbLicencePage(text) {
   return (
     /© International Baccalaureate Organization \d{4}/.test(flat) &&
     /All rights reserved/.test(flat) &&
-    !/^\s*Markscheme\s*$/m.test(text) &&
+    !/^\s*Markscheme\s*$/im.test(text) &&
     !/^\s*(?:Higher|Standard) level\b/m.test(text)
   );
 }
@@ -183,14 +187,19 @@ export function isIbLicencePage(text) {
 // one to three arbitrary characters: "2224�œ�6002M" (MuPDF), "2224ௗ±ௗ6002M"
 // (PDF.js). Never digits, spaces or Latin letters ("2024 May 2024" is a date).
 const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
+// A printed reference: M21/4/PHYSI/HPM/ENG/TZ1/XX/M; A1 and A2 subjects
+// "M12/1/A1ENG/SP1/ENG/TZ1/XX/M"; a paper's option or region in place of XX,
+// "M10/5/MATHL/HP3/ENG/TZ0/DM/M", "N13/3/HISTX/HP3/SPA/TZ0/AM/M", or a booklet "S1" (History route 2 P1).
+const printedReference =
+  /\b([MN])(\d{2})\/\d\/([A-Z][A-Z\d][A-Z]{3})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/([A-Z][A-Z\d])(?:\/M)?\b/;
 // Markscheme covers name no publisher; their IB reference or document number does.
 // Some May 2025 Biology markschemes print the number without M ("2225 – 6014").
 export function hasIbEvidence(text) {
   const flat = text.replace(/\s+/g, " ");
   return (
     /INTERNATIONAL BACCALAUREATE|BACCALAURÉAT INTERNATIONAL/i.test(flat) ||
-    /\b[MN]\d{2}\/\d\/[A-Z]{5}\/[HSB]P[0-9M][AB]?\/[A-Z]{3}\/TZ\d\/XX\b/.test(flat) ||
-    (/^\s*(?:Markscheme|Marking notes(?: Zone \d)?|Esquema de calificación)\s*$/m.test(text) &&
+    printedReference.test(flat) ||
+    (/^\s*(?:Markscheme|Marking notes(?: Zone \d)?|Esquema de calificación)\s*$/im.test(text) &&
       new RegExp("\\b[28]\\d{3}" + numberDash + "\\d ?\\d ?\\d ?\\d(?: ?M)?\\b").test(flat))
   );
 }
@@ -236,22 +245,27 @@ export function parseIbFileName(filename) {
 //    the level, alone with "Paper / Épreuve / Prueba 1" below, or as "Standard
 //    level – Paper 2 – Listening comprehension" (Spanish ab initio M25).
 const levelWords = "(?:Higher|Standard)(?: level)?(?: and standard level)?";
+// Covers to 2015 print the name's three languages over one to four lines:
+// "GERMAN / ALLEMAND / ALEMÁN A1", "PORTUGUESE / PORTUGAIS / | PORTUGUÉS B",
+// "ENGLISH / ANGLAIS / INGLÉS A: | LANGUAGE AND LITERATURE / | LANGUE ET … ".
+const trilingualName = /^([^\/]+?) \/ [^\/]+ \/ [^\/]+? (A1|A2|A|B|ab initio)(?:: ([^\/]+?) \/ .+)?$/i;
 const levelAndPaper = new RegExp("^(" + levelWords + ")(?: – (Paper \\d[AB]?(?: – .+)?))?$", "i");
 function trilingualHeading(lines) {
   const one = new RegExp("^(.+?) – (" + levelWords + ") – (Paper \\d[AB]?(?: – .+)?)$", "i");
   const heading = lines.map((line) => one.exec(line)).find(Boolean);
   if (heading) return heading.slice(1, 4);
-  const date = lines.findIndex((line) => /^(?:April|May|October|November) \/ /.test(line));
+  const date = lines.findIndex((line) => /^(?:April|May|October|November) \/ /i.test(line));
   // Language A names have their two translations between name and level.
-  const at = date < 0 ? -1 : lines.findIndex((line, index) => index > date + 1 && index <= date + 4 && levelAndPaper.test(line));
+  const at = date < 0 ? -1 : lines.findIndex((line, index) => index > date + 1 && index <= date + 5 && levelAndPaper.test(line));
   if (at < 0) return null;
   const level = levelAndPaper.exec(lines[at]);
   // A variety below the name, "Cantonese / Cantonais / Cantonés", is part of the
   // subject, as question papers print it: "Chinese B (Cantonese)".
   const variety = lines.slice(date + 2, at).map((line) => /^(\S+) \/ \S+ \/ \S+$/.exec(line)).find(Boolean);
-  const name = lines[date + 1].replace(/^(.+?) \/ .+ \/ \S+(.*)$/, "$1$2") + (variety ? " (" + variety[1] + ")" : "");
+  const joined = trilingualName.exec(lines.slice(date + 1, at).join(" "));
+  const name = joined ? joined[1] + " " + joined[2] + (joined[3] ? ": " + joined[3] : "") : lines[date + 1].replace(/^(.+?) \/ .+ \/ \S+(.*)$/, "$1$2") + (variety ? " (" + variety[1] + ")" : "");
   const paper = level[2] ?? lines.slice(at + 1).map((line) =>
-    /^Paper \/ \S+ \/ \S+ (\d[AB]?)$/.exec(line)).find(Boolean)?.[1];
+    /^Paper \/ \S+ \/ \S+ (\d[AB]?)$/i.exec(line)).find(Boolean)?.[1];
   return paper ? [name, level[1], /^Paper/.test(paper) ? paper : "Paper " + paper] : null;
 }
 
@@ -265,7 +279,7 @@ const boxFurniture = /^(?:\d|[–-]|Candidate session number|Número de convocat
 // A name printed in capitals ("LATIN", "ESTONIAN A: LITERATURE") is kept as later
 // covers print it: "Latin", "Estonian A: literature" (a lone A or B stays).
 const printedName = (name) => /\p{Ll}/u.test(name) ? name
-  : name.toLowerCase().replace(/^\p{L}|(?<=\s)[ab](?=$|[\s:])/gu, (letter) => letter.toUpperCase());
+  : name.toLowerCase().replace(/^\p{L}|(?<=\s)[ab](?=[12]?(?:$|[\s:]))/gu, (letter) => letter.toUpperCase());
 
 export function parseIbCover(text) {
   const all = text
@@ -299,9 +313,14 @@ export function parseIbCover(text) {
     const joined = at > 0 && Object.keys(subjects).find((name) =>
       lines[at - 1].toLowerCase().replace(/\s+([:,])/g, "$1").endsWith(" " + name));
     if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
-    if (!result.syllabus.length && subjectName(lines[at - 1])) {
-      result.syllabus = [subjectCode(lines[at - 1])];
-      result.subject_name = printedName(lines[at - 1]);
+    // An unlisted name is one line; a markscheme cover prints it between the date
+    // and the level, over two lines when long: "May 2012 / INFORMATION TECHNOLOGY
+    // IN A / GLOBAL SOCIETY / Standard Level" (ITGS to 2014).
+    const dated = lines.findLastIndex((line, index) => index < at && /^(?:May|November) 20\d{2}$/i.test(line));
+    const name = dated >= 0 && at - dated === 3 ? lines.slice(dated + 1, at).join(" ") : lines[at - 1];
+    if (!result.syllabus.length && subjectName(name)) {
+      result.syllabus = [subjectCode(name)];
+      result.subject_name = printedName(name);
     }
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
@@ -310,7 +329,7 @@ export function parseIbCover(text) {
     }
   }
   // French B M25: "Marking notes Zone 1".
-  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/.test(line) || translated?.markscheme?.test(line));
+  const markscheme = lines.some((line) => /^(?:Markscheme|Marking notes(?: Zone \d)?)$/i.test(line) || translated?.markscheme?.test(line));
   // Language B and ab initio "Paper 2 – Reading comprehension" prints the same
   // heading on both booklets; the instructions name them: "Question and answer
   // booklet – Instructions to candidates" or "Text booklet – …" (English B M25).
@@ -328,8 +347,8 @@ export function parseIbCover(text) {
   // dates and document numbers are read with those pieces rejoined.
   const digits = flat.replace(/(\d) (?=\d)/g, "$1");
   const date = digits.match(
-    /\b(?:\d{1,2} )?(April|May|October|November)(?: ?\/ ?| )(20\d{2})\b/,
-  ) ?? digits.match(/\b(April|May|October|November)(?: \/ [^\/\d]+?)+ ?\/? ?(20\d{2})\b/);
+    /\b(?:\d{1,2} )?(April|May|October|November)(?: ?\/ ?| )(20\d{2})\b/i,
+  ) ?? digits.match(/\b(April|May|October|November)(?: \/ [^\/\d]+?)+ ?\/? ?(20\d{2})\b/i);
   if (date) {
     result.session = months[date[1].toLowerCase()];
     result.year = date[2].slice(-2);
@@ -371,9 +390,7 @@ export function parseIbCover(text) {
     result.year = translatedDate[2].slice(-2);
   }
   // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
-  const reference = flat.match(
-    /\b([MN])(\d{2})\/\d\/([A-Z]{5})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/XX(?:\/M)?\b/,
-  );
+  const reference = flat.match(printedReference);
   if (reference) {
     result.reference = reference[0];
     result.reference_claims = {
@@ -384,6 +401,7 @@ export function parseIbCover(text) {
       language: reference[6],
     };
     result.timezone = zone(reference[7]);
+    if (reference[8] !== "XX") result.option = reference[8];
   }
   // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M
   // (PDF.js may read "2225 – 65 07 M").
@@ -414,8 +432,16 @@ export function identifyIbDocument(filename, text) {
   // the language: "M13/1/AXEST/HP1/EST/TZ0/XX" (Estonian A: literature), "N13/2/
   // ABFRE/HP1/FRE/TZ0/XX" (French B). That code is not the name code the subject
   // gets here, and the language is the subject's own, as its printed name begins.
+  // Japanese, Mandarin and Malay go by two codes ("ABJAP/SP2/JPN", "ABMAN/SP1/MND",
+  // "ABMAL/SP1/MAY"). Read for markschemes only: their question papers are not
+  // checked yet, and those of A1 subjects read glossary notes as questions
+  // (Italian A1 P1 SL M12).
+  const languageCode = (code) => printed.type === "ms" && { JPN: "JAP", MND: "MAN", MAY: "MAL" }[code] || code;
+  if (printed.type !== "ms" && / [aA][12]$/.test(printed.subject_name ?? ""))
+    issues.push("Question papers of A1 and A2 subjects are not supported yet.");
   const own = printed.reference_claims, ownLanguage = Boolean(own && printed.subject_name &&
-    own.syllabus[0].slice(2) === own.language && printed.subject_name.slice(0, 3).toUpperCase() === own.language);
+    languageCode(own.syllabus[0].slice(2)) === languageCode(own.language) &&
+    printed.subject_name.slice(0, 3).toUpperCase() === languageCode(own.language));
   for (const [source, values] of [
     ["reference", printed.reference_claims],
     ["document number", printed.number_claims],
@@ -440,6 +466,15 @@ export function identifyIbDocument(filename, text) {
     printed.subject_name = full + printed.subject_name.slice(short.length);
     printed.syllabus = [subjectCode(printed.subject_name)];
   }
+  // The four regions of History P3 and the options of Mathematics P3 are separate
+  // papers, but a paper's key holds only "HP3": a scheme would join another
+  // region's paper.
+  if (printed.option && printed.type === "ms")
+    issues.push("Papers printed by option or region (" + printed.option + ") are not told apart yet.");
+  // A markscheme joins its question paper by the subject's name, so a misprinted
+  // one ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) must not pass.
+  if (ownLanguage && printed.type === "ms" && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
+    issues.push("Filename subject disagrees with the printed cover.");
   // Question papers never print the time zone; the filename is the only claim.
   let variantEvidence = printed.timezone ? "printed" : null;
   if (claims) {

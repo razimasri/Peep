@@ -1098,3 +1098,13 @@ questions) and French B N13 question booklets (page images) stay open. Details, 
 checks: [extraction errors](extraction-errors.md#ib-papers-to-2015-covers-with-answer-boxes-lettered-questions).
 Legacy markschemes print "MARKSCHEME" in capitals and are read as question papers
 (unverified); none was in this set.
+
+## Session 27: 22 December 2026, markschemes to 2015
+
+2,294 old-archive markschemes (May 2010–November 2015). `ib_metadata` 14 identifies them;
+science schemes without a table are read as labelled text (`ib_markscheme_layout` 7),
+and `ib_text_markscheme_layout` 8 reads "[6 marks]" and the one-mark rule of language P1.
+Lettered labels ("A2(b)") are now saved and linked. The CLI reads schemes with `reconstruct`;
+`extract` still refuses them, because intake saves schemes through `library-storage.js`.
+Rules, checks and open families:
+[extraction errors](extraction-errors.md#ib-markschemes-to-2015-read-as-question-papers-running-text-science-schemes).

@@ -3,7 +3,7 @@ import { cleanupSelectedIntake, inspectOriginal, publish, publishFigures } from 
 import { digest, paperKey } from "./ui.js";
 import { readFileSnapshot } from "./file-snapshot.js";
 import { ExtractionClient } from "./extraction-client.js";
-import { levelsOnly } from "./whiskers/scheme-links.js";
+import { labelPath, levelsOnly } from "./whiskers/scheme-links.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 
 // The browser stages writes to a teacher-selected file; close is the commit
@@ -296,7 +296,7 @@ export const publishQuestionCheck = (bank, check) =>
 // one entry per printed marking group with its points, plus a compact
 // structure. Page evidence and regions stay in the original PDF.
 function schemePayload(capture) {
-  const entries = (capture?.entries ?? []).filter((entry) => /^\d+(\([a-z]+\))*$/i.test(entry.printed_label ?? "")).map((entry) => ({
+  const entries = (capture?.entries ?? []).filter((entry) => labelPath(entry.printed_label)).map((entry) => ({
     label: entry.printed_label,
     marks: entry.maximum_marks,
     answer: entry.rules?.kind === "choice" ? entry.rules.correct_choice : entry.answer_text,

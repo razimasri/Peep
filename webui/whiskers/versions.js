@@ -180,12 +180,18 @@ export const components = Object.freeze({
   // Notes | Total table, one entry per row.
   // v5: the shared ruled-table reader (see mcq_layout 26).
   // v6: rules painted as images (see mcq_layout 29).
-  ib_markscheme_layout: { version: 6, dependencies: ["page_text"] },
+  // ib_markscheme_layout 7: a part split by a page break ("continued …") reprints
+  // its label; science schemes to 2015 without a table are read as
+  // ib_text_markscheme (sections lettered "A1", "B2" included).
+  ib_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
-  ib_text_markscheme_layout: { version: 7, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark
+  // each where language P1 schemes say so, checked against each text's total;
+  // a question total alone on its row (Latin P2) is not the last part's mark.
+  ib_text_markscheme_layout: { version: 8, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   // ib_written_layout 19: "Do not write solutions on this page." and
