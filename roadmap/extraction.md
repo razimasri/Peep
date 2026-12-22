@@ -118,7 +118,13 @@ rows are split or rejected. Steps, each mergeable:
    differential). Older NewMath papers (9231 2013–18) draw their small
    fractions without a bar the page evidence shows, so their limits stay
    unread.
-4. Displays without "=" (relations ⩽ ⩾ ≠ and structural anchors).
+4. Displays without "=": relations done (`written_layout` 44, awaiting
+   review): ⩽ ⩾ ≤ ≥ < > ≠ ≈ ≡ anchor formulas, inside prose lines too on
+   maths evidence; a fraction alone in a sentence (9702 s25 P22 ratios) is a
+   formula when its parts carry maths evidence. Open: relations in older
+   x-font papers whose ° is a ring operator ("0◦ < α < 90◦", 9709 w11), rows
+   whose scripts or Greek letters are separate unread pieces (tan³2θ, 9709
+   w24 P32 Q7(b), PDF page 9), matrices and column vectors.
 
 Decisions taken (owner delegated, 22 Dec 2026): maths inside a sentence is one
 text block with formula spans; function names are upright (`\sin`,

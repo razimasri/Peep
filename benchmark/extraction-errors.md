@@ -3952,3 +3952,47 @@ Only explicit human review approves a snapshot.
 - **Change:** `nuclides.js`, `inline-math.js`, `mcq-math.js` (shared
   builder), `kernel.js` (written route); mcq_notation 31, written_notation
   25.
+
+### Relations and lone fractions in sentences left as plain text (E5 step 4)
+
+- **Status:** fixed, awaiting review (branch `night-structure3`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js;
+  written-layout.js takes the display's box without its label)
+- **Source:** Cambridge 9709_s25_qp_12 Q5 and Q11 (PDF pages 6 and 16),
+  9231_w21_qp_11 Q3 (PDF page 5), 9709_w24_qp_32 Q2(a) and Q8 (PDF pages 3 and
+  10), 0580_s21_qp_41, 0606_w23_qp_22, 9709_s17_qp_31, 9231_s19_qp_21, 9702_s25_qp_22
+  Q3(d) and Q4(c) (PDF pages 9 and 11), 9231_s20_qp_13 Q6(d) (PDF page 13).
+- **Symptoms and causes:**
+  - Only "=" anchored a formula, so "for 0 ⩽ x ⩽ 2π", "x > 0", "a ≠ 0"
+    stayed plain text beside the formulas of their sentence, and rows holding
+    only a relation ("Show that ln aₙ₊₁ − ln aₙ > 3ⁿ⁻¹ ln 4 for n ⩾ 2.")
+    fell apart into a dozen blocks; aₙ beside ">" read as the word "an".
+  - A fraction alone in a sentence ("Use Fig. 3.1 to determine the ratio
+    I_X/I_Y.") had no anchor: its numerator was filed under the previous part.
+  - Modulus bars taller than 1.6 em around a fraction (y = |(10 + x − 2x²)/(2x
+    − 3)|, 9231_s20_qp_13 Q6(d), 9231_w21_qp_11 Q7(d), 9231_w24_qp_13 Q6(d),
+    PDF page 13 each) were neither read nor counted as unread ink, so the
+    formula lost them (on main since E5 step 3).
+  - A display block's box included its question label, so the next line of a
+    wrapped paragraph (9709_w11_qp_32 Q1) no longer joined it.
+- **Rules:** ⩽ ⩾ ≤ ≥ < > ≠ ≈ ≡ are relations like "="; a formula on one of
+  them inside a prose line is split from it only on maths evidence (a decoded
+  relation symbol, or < > beside an italic or Greek letter); ° is ^{\circ}; a
+  two-letter piece beside a relation is an operand. A bar on the maths axis of
+  a prose row whose parts carry an italic or Greek letter or a script is a
+  fraction anchoring a formula of its own; numeric fractions stay with the
+  text route. Upright drawn rules up to 3 em tall pair as modulus signs around
+  a fraction whose bar lies between them, on the row found along the pairing
+  reach (the sign may open its line); a formula with a tall unread drawn
+  upright against it is refused. A display block's box is its row without
+  the label.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (`out/int-10`): 30 papers changed, none failed; every new block rendered
+  and compared with its page; golden lines keep their content (six now carry
+  formula spans or a joined paragraph).
+- **Remaining:** x-font papers set ° as a ring operator ("0◦ < α < 90◦",
+  9709_w11_qp_32), rows with unread script or Greek pieces (tan³2θ,
+  9709_w24_qp_32 Q7(b), PDF page 9; 3ⁿ⁻¹ with a drawn minus, 9231_w21_qp_11
+  Q3(a)), π read as "r" in 0606 MMaGreek (0606_s18_qp_11, 0606_s25_qp_12),
+  matrices, column vectors and bold vectors.

@@ -196,7 +196,17 @@ export const components = Object.freeze({
   // nearer its baseline than any full-size row above, and a smaller piece
   // touching the row up to 2 em up (an integral's limits). They follow the
   // row's last marker, so they are no longer filed under the previous part.
-  written_layout: { version: 43, dependencies: ["page_text", "classification"] },
+  // written_layout 44 (written-display.js, roadmap E5 step 4): ⩽ ⩾ ≤ ≥ < >
+  // ≠ ≈ ≡ anchor formulas as "=" does ("for 0 ⩽ x ⩽ 2π", "x > 0", "a ≠ 0");
+  // a relation inside a prose line is split from it on maths evidence (a
+  // decoded relation symbol, or < > beside an italic or Greek letter); ° is
+  // ^{\circ}; a fraction in a sentence with no relation (the ratio
+  // I_X/I_Y) is a formula when its parts carry an italic or Greek letter or a
+  // script; modulus bars up to 3 em tall stand around a fraction whose bar
+  // lies between them, and a formula beside a tall drawn upright nothing read
+  // is refused. A display block's box leaves out its label (written-layout.js
+  // takes `textBox`), so a wrapped paragraph's next line joins it.
+  written_layout: { version: 44, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

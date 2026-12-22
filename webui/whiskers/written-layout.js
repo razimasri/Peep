@@ -558,7 +558,7 @@ export class WrittenLayout {
       part.blocks.get(number).push(block);
       part.text_overrides.set(block, value);
       if (line.display) {
-        const { ids, box, text: whole } = line.display;
+        const { ids, textBox: box, text: whole } = line.display;
         // The loop may have cut a label or a mark from the display's text.
         const at = Math.max(0, whole.indexOf(value)), shift = Array.from(whole.slice(0, at)).length,
           length = Array.from(value).length;
