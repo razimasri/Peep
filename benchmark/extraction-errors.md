@@ -3996,6 +3996,18 @@ Only explicit human review approves a snapshot.
   9709_w24_qp_32 Q7(b), PDF page 9; 3ⁿ⁻¹ with a drawn minus, 9231_w21_qp_11
   Q3(a)), π read as "r" in 0606 MMaGreek (0606_s18_qp_11, 0606_s25_qp_12),
   matrices, column vectors and bold vectors.
+- **Regression (held-out validator, fixed in `written_layout` 45):** a row
+  holding a case fraction became a display and wrote its digits as scripts:
+  Cambridge 9231_s11_qp_11 Q11 (OR), PDF page 4, "λ ≠ −3/2" read `λ ≠ −³₂`;
+  9231_w13_qp_23 Q2, PDF page 2, "is ½" read `is ₂¹`. The bar is an image
+  mask the display does not see, and the text route's case-fraction join
+  needs the two MuPDF lines in separate blocks. Rule: small digits over
+  small digits at one x (centres within 0.3 em), not set against a letter,
+  digit or bracket, are a case fraction: `\frac` inside a formula
+  (`$\lambda\neq -\frac{3}{2}$`; held-out 9231_w12_qp_12 Q4, PDF page 2,
+  now reads `$\sum_{r=1}^{n}r^{2}=\frac{1}{6}n(n+1)(2n+1)$`, which had ¹₆
+  since E5 step 3); outside the formulas ("is ½") the row stays with the
+  text route, which joins it as `\frac`.
 
 ### Italic variables upright in fonts that keep no italic style
 

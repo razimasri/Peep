@@ -37,6 +37,30 @@ const sameRow = (a, b) =>
 // Sort glyphs, not spans: a separately drawn delimiter may sit in the
 // whitespace *inside* a span. Consecutive scripts can also change fonts.
 // Upright function names (sin, cosh, sech) are operators, not letters.
+// A case fraction (−³⁄₂, ⅙n, "is ½"): small digits over small digits at one
+// x, its bar often an image mask the display does not see. Digits set
+// against a letter, a digit or a bracket are that glyph's scripts (x₁²).
+function caseFractions(glyphs, base) {
+  const em = base.size, ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.bbox[0] - b.bbox[0]);
+  const small = (g, sign) => /^\d$/.test(g.c) && g.size < em * 0.85 && sign * (g.origin[1] - base.origin[1]) / em >= 0.12;
+  const found = [], taken = new Set();
+  for (const g of ink) {
+    if (taken.has(g) || !small(g, -1)) continue;
+    const over = [g];
+    for (const h of ink)
+      if (h.bbox[0] > over.at(-1).bbox[0] && small(h, -1) && h.bbox[0] - over.at(-1).bbox[2] < 0.15 * em) over.push(h);
+    const [x0, x1] = [over[0].bbox[0], over.at(-1).bbox[2]];
+    const under = ink.filter((h) => !taken.has(h) && small(h, 1) && centre(h.bbox)[0] > x0 - 0.3 * em && centre(h.bbox)[0] < x1 + 0.3 * em);
+    if (!under.length || Math.abs((x0 + x1) / 2 - (under[0].bbox[0] + under.at(-1).bbox[2]) / 2) > 0.3 * em) continue;
+    const left = Math.min(x0, under[0].bbox[0]),
+      before = ink.filter((h) => !over.includes(h) && !under.includes(h) && h.bbox[2] <= left + 0.1 * em).at(-1);
+    if (before && left - before.bbox[2] < 0.25 * em && /[\p{L}\d)\]]/u.test(before.c) && before.size >= em * 0.85) continue;
+    for (const h of [...over, ...under]) taken.add(h);
+    found.push({ over, under });
+  }
+  return found;
+}
+
 function expression(glyphs, base) {
   const ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.origin[0] - b.origin[0]);
   const adjacent = (a, b) => (b.bbox[0] - a.bbox[2]) / base.size <= 0.12 &&
@@ -51,6 +75,8 @@ function expression(glyphs, base) {
     const name = at < 0 ? null : mathFunctions.find((f) => word.slice(at - i).startsWith(f));
     if (name && !ink.slice(at, at + name.length).some(isItalic)) names.set(at, name);
   }
+  const fractionOf = new Map();
+  for (const f of caseFractions(ink, base)) for (const g of [...f.over, ...f.under]) fractionOf.set(g, f);
   let text = "", latex = "", previous = null, script = "";
   // A drawn radical (radicals.js) is a "√" glyph before the glyphs marked
   // `radical`; a script set on its last one (the x of √eˣ) is under it too.
@@ -77,6 +103,18 @@ function expression(glyphs, base) {
       continue;
     }
     if (root && op && !script) root.script = true;
+    const fraction = fractionOf.get(g);
+    if (fraction) {
+      if (fraction.done) continue;
+      if (distance > 0.7 || overArrow.get(previous) || root) return null;
+      fraction.done = true;
+      if (script) latex += "}";
+      script = "";
+      text += fraction.over.map((h) => superscript(h.c)).join("") + "⁄" + fraction.under.map((h) => subscript(h.c)).join("");
+      latex += "\\frac{" + fraction.over.map((h) => h.c).join("") + "}{" + fraction.under.map((h) => h.c).join("") + "}";
+      previous = [...fraction.over, ...fraction.under].sort((a, b) => b.bbox[2] - a.bbox[2])[0];
+      continue;
+    }
     // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
     const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
     if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°-]$/u.test(g.c) ||
@@ -827,6 +865,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     if (!reacting && row.some((p) => p.glyphs?.some((g) => !owned.has(g) && /[A-Za-z]/.test(g.c) && g.size < p.base.size * 0.85 &&
         Math.abs(g.origin[1] - p.base.origin[1]) >= p.base.size * 0.12))) continue;
     if (ids.some((id) => (raw[id] ?? []).some((g) => g.c.trim() && !held.has(g)))) continue;
+    // A case fraction outside the formulas would be written as two scripts:
+    // the row stays with the text route, which joins it as \frac.
+    if (!reacting && caseFractions(row.flatMap((p) => p.members ? [] : p.glyphs ?? []), base)
+      .some((f) => [...f.over, ...f.under].some((g) => !owned.has(g)))) continue;
     // Drawn ink in a formula that nothing read (an arrow over OR, a minus
     // drawn as a rule) would be lost: the row stays with the text route.
     const read = new Set([...row.flatMap((p) => [p.rule?.seqno, ...(p.members ?? []).map((m) => m.rule?.seqno)]),

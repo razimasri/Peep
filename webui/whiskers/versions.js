@@ -230,7 +230,12 @@ export const components = Object.freeze({
   // lies between them, and a formula beside a tall drawn upright nothing read
   // is refused. A display block's box leaves out its label (written-layout.js
   // takes `textBox`), so a wrapped paragraph's next line joins it.
-  written_layout: { version: 44, dependencies: ["page_text", "classification"] },
+  // written_layout 45 (written-display.js): a case fraction (small digits
+  // over small digits at one x, not set against a letter, digit or bracket)
+  // is \frac inside a formula (λ ≠ −\frac{3}{2}, \frac{1}{6}n(n+1)); a row
+  // holding one outside its formulas ("is ½") stays with the text route,
+  // which joins it as \frac. Its digits are never written as scripts.
+  written_layout: { version: 45, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
