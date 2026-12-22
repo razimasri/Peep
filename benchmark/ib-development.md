@@ -1083,3 +1083,18 @@ the paper's maximum. Not fixed: Pashto A1 M10 (text as images; deferred with
 source:question-text-as-images) and Psychology P3 M12 (questions removed for copyright).
 Checked by CLI against attention-night 6f47180 on the 37 papers, 9 more M15 papers of the same
 causes and 40 control papers; no browser or PDF.js run.
+
+## Session 26: 22 December 2026, papers to 2015 (attention register)
+
+163 old-archive papers (May 2010–May 2015) failed "The filename and cover do not match."
+Covers with answer boxes print the box label between subject and level and the boxes'
+digits around the paper line; language A/B references name the subject by group and
+language (AXEST, ABFRE); translations print TZ0 where the archive names a zone. All 163
+now identify (`ib_metadata` 12). Paper 3 option booklets and Physics P2 to May 2013 label
+questions "A1." by option or section; they now open as lettered questions
+(`ib_written_layout` 23), from November 2013 they are numbered 1, 2, 3… as before. 159
+extract; legacy Latin P1 (translation of Text 1 or Text 2, glossary notes read as
+questions) and French B N13 question booklets (page images) stay open. Details, rules and
+checks: [extraction errors](extraction-errors.md#ib-papers-to-2015-covers-with-answer-boxes-lettered-questions).
+Legacy markschemes print "MARKSCHEME" in capitals and are read as question papers
+(unverified); none was in this set.

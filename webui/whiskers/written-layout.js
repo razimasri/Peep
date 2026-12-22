@@ -9,6 +9,10 @@ const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // Left edge of the standard text block, where question numbers stand.
 const textEdge = 49.6;
 const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
+// A question labelled by its section's letter: "A1." under "SECTION A" or
+// "Option A — …", numbered afresh in each section (IB to 2015). Read only for a
+// board that asks for it (letteredQuestions).
+const letteredQuestionPattern = /^([A-Z])([1-9]\d?)\.(?=\s|$)/;
 // The end of a wrapped range at the margin ("… read through questions" / "16 to 18.")
 // names questions; it opens none.
 const wrappedRange = /^[1-9]\d?\s*(?:to|and|[\u2013-])\s*[1-9]\d?\s*[.:]?$/;
@@ -452,10 +456,11 @@ export class WrittenLayout {
   // unnumbered: the paper prints no question number or part label (a first
   // reading found none, see `numbered`); its body is one question, opened at
   // the first line read.
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, unnumbered = false } = {}) {
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false } = {}) {
     this.partMargin = partMargin;
     this.markEdge = markEdge;
     this.joinedReferences = joinedReferences;
+    this.letteredQuestions = letteredQuestions;
     this.unnumbered = unnumbered;
     // A question opened or a part label stood at the part margin. Passage
     // line numbers at the question margin (5, 10, 15) open nothing.
@@ -700,7 +705,10 @@ export class WrittenLayout {
       // elsewhere ("Stimulus A" after a question) it is the question's text.
       // The first is the first letter: "Text A", "Текст А", "पाठांश क", "النص «أ»".
       const marked = line.textHeading && (this.section?.marked ||
-        (this.lastQuestion === 0 && /(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading)));
+        (this.lastQuestion === 0 && (/(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading) ||
+          // Lettered questions name their section, which may be any option
+          // ("Option D — Evolution" opens Biology HL Paper 3 to 2015).
+          (this.letteredQuestions && /^\S+\s+\p{Lu}$/u.test(line.textHeading)))));
       const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred ? text.match(sectionPattern) : null;
       // The section's marks are not its title: "SECTION A [16 marks]" (0410 P1).
       if (section && !marked) section[2] = section[2].replace(/\s*\[\s*\d{1,3}\s*marks?\s*\]\s*$/i, "");
@@ -739,10 +747,16 @@ export class WrittenLayout {
       // over the text, no "1."). It opens the next question when every
       // question before it opened so; the heading stays the question's text.
       const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? String(line.textNumber) : null;
-      const opens = headed || (root && Number(root[1]) === this.lastQuestion + 1);
+      const lettered = !headed && !root && this.letteredQuestions && this.section && 48 <= left && left <= 53
+        ? text.trim().match(letteredQuestionPattern) : null;
+      // A lettered question may follow a gap: an archive copy can lose a whole
+      // question to "Content removed for copyright reasons." (F1, Biology HL P3 M12).
+      const opens = headed ? true : root ? Number(root[1]) === this.lastQuestion + 1
+        : Boolean(lettered) && lettered[1] === this.section.label.slice(-1) &&
+          Number(lettered[2]) > Number(String(this.section.questions.at(-1) ?? "0").replace(/^\D+/, ""));
       if (opens || (left < this.partMargin && partPattern.test(text))) this.numbered = true;
       if (opens) {
-        const label = headed ?? root[1];
+        const [printed, label] = headed ? ["", headed] : root ?? [lettered[0], lettered[1] + lettered[2]];
         this.lastQuestion++;
         this.question = label;
         this.headed = Boolean(headed);
@@ -751,10 +765,10 @@ export class WrittenLayout {
         this.heading = null;
         this.preface = false;
         this.section?.questions.push(label);
-        if (!headed) text = text.trimStart().slice(root[0].length).trimStart();
+        if (!headed) text = text.trimStart().slice(printed.length).trimStart();
         this.part("").printed_at.push([
           number,
-          glyphFragment(line, characters, headed ? text : root[0] === root[1] ? root[1] : root[0]),
+          glyphFragment(line, characters, headed ? text : printed),
         ]);
         if (this.heldMark) {
           this.part("").held = this.heldMark;

@@ -207,7 +207,13 @@ export const components = Object.freeze({
   // placed at the margin. The shared written layout gained the hooks
   // (`unnumbered`, `textNumber`, `numbered`), which change nothing without a
   // board, so written_layout is not bumped (Cambridge output unchanged).
-  ib_written_layout: { version: 22, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 23: papers to May 2013
+  // label questions by section or option ("A1." under "SECTION A", "D1." under
+  // "Option D — Evolution"), in increasing order within the section; "SECCIÓN A"
+  // and "Sección a" are Section A; "Wahlpflichtbereich D — …" is a text heading.
+  // The shared layout reads lettered labels only when a board asks, so
+  // written_layout is not bumped (Cambridge output unchanged).
+  ib_written_layout: { version: 23, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
