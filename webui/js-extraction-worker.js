@@ -88,15 +88,24 @@ self.onmessage = ({ data: request }) => {
           openSqlite(),
           references(),
         ]);
-        schema ??= fetch(
-          new URL("./runtime/whiskers/schema.sql", import.meta.url),
-        )
-          .then(async (response) => {
+        // Libraries are created from question_bank.sql; a packaged copy that
+        // differs is stale and would hold every save as a "legacy" schema.
+        schema ??= Promise.all([
+          fetch(new URL("./runtime/whiskers/schema.sql", import.meta.url)),
+          fetch(new URL("./question_bank.sql", import.meta.url)).catch(() => null),
+        ])
+          .then(async ([response, canonical]) => {
             if (!response.ok)
               throw new Error(
                 "Missing packaged schema. Run node tools/build_whiskers.mjs.",
               );
-            return response.text();
+            const text = await response.text();
+            const normal = (value) => value.replaceAll("\r\n", "\n");
+            if (canonical?.ok && normal(await canonical.text()) !== normal(text))
+              throw new Error(
+                "The packaged schema is out of date. Run node tools/build_whiskers.mjs, then reload Peep.",
+              );
+            return text;
           })
           .catch((error) => {
             schema = null;
