@@ -18,7 +18,7 @@ export function importWorker(serve) {
       .split('\n').filter(Boolean).map(line => line.split(' ')).filter(([, owner]) => owner === server).map(([id]) => id);
     if (stale.length) spawn('docker', ['rm', '-f', ...stale], { stdio:'ignore' }).unref();
   } catch { /* Docker unavailable: starting the importer reports it */ }
-  let job, child, listener, lastReport, status, revision = 0;
+  let job, child, listener, lastReport, status, revision = 0, reopenSince, lastRestart = 0;
   const token = randomUUID();
   const cookie = 'peepWorker=' + randomUUID();
   const failed = message => { status = { error: message }; };
@@ -28,15 +28,15 @@ export function importWorker(serve) {
       spawn('docker',['stop','--time=5','peep-import-' + job.id],{stdio:'ignore'}).unref();
     }
   }
-  async function start(path) {
-    if (job && job.path === path && !status?.error && Date.now()-lastReport < 90000) return;
+  async function start(path, force = false) {
+    if (!force && job && job.path === path && !status?.error && Date.now()-lastReport < 90000) return;
     if (job && job.path !== path && !status?.error && (!status?.paused || status.busy))
       throw Object.assign(new Error('Pause Hosted activity and wait for the current document before switching libraries.'), {status:409});
     stop();
     // Reserve two logical CPUs for the host and one GiB per active PDF worker.
     const workers = Math.max(1, Math.min(availableParallelism() - 2, Math.floor(totalmem() / 2**30) - 2));
     job = { path, id:randomUUID(), paused:false, scan:0, workers };
-    status = { starting:true }; lastReport = Date.now();
+    status = { starting:true }; lastReport = Date.now(); reopenSince = undefined;
     const current = job;
     listener = createServer((req,res) => {
       if (current !== job || !listener.listening || req.headers.host !== '127.0.0.1:' + listener.address().port) { res.writeHead(403).end(); return; }
@@ -64,20 +64,31 @@ export function importWorker(serve) {
     child.on('error', () => { if (current === job) failed('Cannot launch the Hosted worker. Check Docker.'); });
     child.on('exit', code => { if (current === job) failed('Hosted worker stopped (' + code + '). Refresh the import folder to restart.'); });
   }
-  // A hung importer page stops reporting without exiting; without an open tab
-  // nothing would replace it. Restart it after five silent minutes.
-  setInterval(() => {
-    if (!job || status?.error || Date.now() - lastReport < 300000) return;
-    const { path, priority, paused } = job;
-    console.error('Hosted importer stopped reporting; restarting it.');
-    start(path).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; },
+  // Nobody is at the importer's page to act on what it asks for. A hung page
+  // stops reporting without exiting: restart it after five silent minutes. A
+  // page that needs its library reopened (a publication it could not reload)
+  // is restarted after a minute, which reopens it, at most every ten minutes.
+  function restart(message) {
+    const { path, priority, paused, viewed } = job;
+    console.error(message);
+    lastRestart = Date.now();
+    start(path, true).then(() => { job.paused = paused; if (priority !== undefined) job.priority = priority; if (viewed) job.viewed = viewed; },
       () => failed('Hosted worker is not responding and could not be restarted.'));
+  }
+  setInterval(() => {
+    if (!job || status?.error) return;
+    if (Date.now() - lastReport >= 300000) restart('Hosted importer stopped reporting; restarting it.');
+    else if (reopenSince && Date.now() - reopenSince >= 60000 && Date.now() - lastRestart >= 600000)
+      restart('Hosted importer needs its library reopened; restarting it.');
   }, 60000).unref();
   process.once('SIGTERM', () => { stop(); process.exit(); });
   return {
     start,
     get job() { return job; },
-    report(value) { status = value; lastReport = Date.now(); },
+    report(value) {
+      status = value; lastReport = Date.now();
+      reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
+    },
     changed() { revision++; },
     state(path) {
       if (!job || path !== job.path) return { inactive:true };

@@ -156,13 +156,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
-    showRemoteRecordings(remoteState.recordings ?? []);
+    const recordings = remoteState.recordings ?? [];
+    showRemoteRecordings(recordings);
     const reported = remoteState?.hostedPriority;
+    const waiting = recordings.slice(0, 20).map((item) => ({ key: "confirm:" + item.path, name: item.path, note: item.message,
+      actions: [{ label: "Confirm", run: () => remote("confirm", [{ path: item.path, sha256: item.sha256 }]) },
+        { label: "Review", title: `Review recordings to confirm: ${item.path}`, run: () => { openActivity(false); openImport(); } }] }));
     activity.remote(remoteState, reported && priorityRowsFor(reported.chosen, reported.pending, (list) => {
       reported.chosen = list;
       showRemote();
       void remote("priority", list);
-    }));
+    }), waiting, recordings.length);
   }
   // Hosted: recordings waiting in the importer's review, confirmed from here.
   // The importer applies a confirmation only to the same path and bytes.
@@ -1647,7 +1651,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
           .map(item => ({ path: item.path, sha256: item.sha256, message: item.message }));
         const state = { ...snapshot, workers, output, queue, recordings, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
-          busy:Boolean(working || checking || streaming || maintenanceActive()),
+          busy:Boolean(working || checking || streaming || maintenanceActive()), reopen:reopenRequired,
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };

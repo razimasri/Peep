@@ -28,6 +28,11 @@ const updateLog = join(config, 'update.log'), updateClient = join(config, 'updat
 // Import priority per library path, kept across importer and server restarts.
 const priorityFile = join(config, 'priority.json');
 const savedPriority = async () => JSON.parse(await fs.readFile(priorityFile, 'utf8').catch(() => '{}'));
+// The library the importer works on, and whether it is paused, so a restart
+// (an update, a crash, a reboot) resumes it without waiting for a browser.
+const importerFile = join(config, 'importer.json');
+const rememberImporter = () => worker.job && fs.writeFile(importerFile, JSON.stringify({ path:worker.job.path, paused:worker.job.paused }), { mode:0o600 })
+  .catch(e => console.error('Could not remember the importer: ' + e.message));
 const started = Date.now();
 let updater, updateWatch;
 const updating = () => new Promise(done => execFile('systemctl', ['--user','is-active','--quiet','peep-update'], error => done(!error)));
@@ -226,8 +231,9 @@ async function api(req, res, url) {
           const saved = (await savedPriority())[rel];
           if (Array.isArray(saved)) worker.job.priority = saved;
         }
+        await rememberImporter();
       } else if (worker.job?.path === rel) {
-        if (action === 'pause') worker.job.paused = Boolean(paused);
+        if (action === 'pause') { worker.job.paused = Boolean(paused); await rememberImporter(); }
         if (action === 'scan') worker.job.scan++;
         // The paper being viewed is updated first; relayed to the importer with each report.
         if (action === 'viewed') {
@@ -434,3 +440,14 @@ async function serve(req, res) {
 const worker = importWorker(serve);
 const server = createServer({ key:await fs.readFile(join(config,'tls.key')), cert:await fs.readFile(join(config,'tls.crt')) }, serve);
 server.listen(Number(process.env.PEEP_PORT || 8000), process.env.PEEP_BIND || '0.0.0.0', () => console.log('Peep direct HTTPS UI ready.'));
+// An update restarts the importer itself once the server is back.
+if (!updater) try {
+  const saved = JSON.parse(await fs.readFile(importerFile, 'utf8').catch(() => 'null'));
+  if (typeof saved?.path === 'string' && (await fs.stat(await pathFor([saved.path, 'database/bank.sqlite'].filter(Boolean).join('/')))).isFile()) {
+    await worker.start(relative(saved.path));
+    worker.job.paused = Boolean(saved.paused);
+    const priority = (await savedPriority())[saved.path];
+    if (Array.isArray(priority)) worker.job.priority = priority;
+    console.log('Resumed the importer for the last library.');
+  }
+} catch (e) { console.error('Could not resume the importer: ' + e.message); }
