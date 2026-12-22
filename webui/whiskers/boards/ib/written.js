@@ -400,7 +400,20 @@ export function announcedParts(text) {
 // question's mark on that row: "Criterion D — A solution to … [8]", "Criterio
 // D: Una solución …" (to 2018 in Spanish).
 const criterion = /^(?:Criterion|Criterio)\s+\p{Lu}\s*[:—–]\s/u;
-const introduction = /^(?:(?:Extract|Extrait|Extracto|Fragmento)\s+\d{1,2}\.?$|(?:Option|Opción)\s+\p{Lu}(?:\s?[:—–]\s|$)|(?:Genre|Género)\s?:\s)/u;
+const introduction = /^(?:(?:Extract|Extrait|Extracto|Fragmento)\s+\d{1,2}\.?$|(?:Option|Opción)\s+\p{Lu}(?:\s?[:—–]\s|$)|(?:Genre|Género)\s?:\s|Answer either part \(a\) or part \(b\)\.$|Responda la parte \(a\) o bien la parte \(b\)\.$)/u;
+// From 2024 (Latin P2) the passage has a page of its own under a centred "Option
+// B", closed by "(Option B continues on the following page)", and the question
+// about it opens the next page: the heading holds the page for that question.
+// There "Answer either part (a) or part (b)." introduces the essay question.
+const optionPage = /^(?:Option|Opción) \p{Lu}$/u;
+const optionContinues = /^\((?:Option [A-Z] continues|La opción [A-Z] continúa)\b/;
+function holdsPage(line, text, shift, width, lines) {
+  if (!width || !optionPage.test(text) || !isBold(line) || Math.abs((line.bbox[0] + line.bbox[2]) / 2 - width / 2) > 12) return false;
+  const all = Object.values(lines), below = all.filter((other) => other.bbox[1] > line.bbox[1] + 4);
+  return below.some((other) => optionContinues.test(clean(other.text))) &&
+    !all.some((other) => Math.abs(other.bbox[0] - textEdge - shift) < 4 && /^[1-9]\d?\./.test(clean(other.text))) &&
+    !below.some((other) => /^\((?:[a-z]|[ivx]{2,4})\)|\[\d{1,2}\]$/.test(clean(other.text)));
+}
 function introduces(line, text, shift, lines) {
   const atEdge = (item) => Math.abs(item.bbox[0] - textEdge - shift) < 2;
   if (!atEdge(line) || !(introduction.test(text) || criterion.test(text)) || !isBold(line)) return false;
@@ -547,7 +560,8 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
     // A mark there reads mirrored: "]5[" is [5].
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
-    const introducing = introduces(line, text, shift, lines) || (paper && !paper.commentary && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true } : null;
+    const introducing = introduces(line, text, shift, lines) || (paper && !paper.commentary && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true }
+      : holdsPage(line, text, shift, width, lines) ? { introduces: true, holdsPage: true } : null;
     // A criterion's heading is its question's, never a section of its own.
     const heading = paper || (introducing && criterion.test(text)) ? null : textHeading(line, text, shift, width, lines);
     if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading, ...introducing }]];

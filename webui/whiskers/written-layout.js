@@ -561,6 +561,8 @@ export class WrittenLayout {
     this.optional = false;
     // Lines after EITHER/OR introduce the next question, if one follows.
     this.preface = false;
+    // A page a board gives to the next page's question (line.holdsPage).
+    this.heldPage = [];
     // A mark printed on a section's instruction, for the question after it.
     this.heldMark = null;
     // The first question after the last total or section heading.
@@ -718,7 +720,7 @@ export class WrittenLayout {
     // Lines after EITHER/OR on this page, kept for the question they introduce.
     const pending = [], orphans = [];
     // The top of the last heading that introduces a question (line.introduces).
-    let introduced = null;
+    let introduced = null, holds = Infinity;
     // A topic title stands alone on its row (in touching fragments where a
     // kanji has furigana), directly above a question number; a Latin title
     // starts at the number's edge.
@@ -860,6 +862,7 @@ export class WrittenLayout {
           this.heldMark = null;
         }
         boundaries.push([pending[0]?.top ?? top, this.current()]);
+        for (const item of this.heldPage.splice(0)) this.addText(item.page, ...item.text);
         for (const item of pending.splice(0)) {
           // The mark on an introducing heading's row is this question's.
           if (item.mark) {
@@ -895,6 +898,10 @@ export class WrittenLayout {
         this.preface = true;
         this.heading = null;
         introduced = top;
+        if (line.holdsPage) {
+          holds = top;
+          boundaries.push([top, null]);
+        }
       }
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
@@ -1024,6 +1031,9 @@ export class WrittenLayout {
         for (const path of line.display.formulas.flatMap((formula) => formula.source_paths)) displayPaints.add(path.seqno);
       this.addText(number, key, line, text, characters, rawText);
     }
+    // The board's heading keeps its page for the question that opens the next.
+    const held = pending.findIndex((item) => item.top >= holds);
+    if (held >= 0) this.heldPage.push(...pending.splice(held).map(({ text }) => ({ page: number, text })));
     // A preface no question claimed on this page stays with the open question.
     if (this.question !== null)
       for (const item of pending) this.addText(number, ...item.text);
