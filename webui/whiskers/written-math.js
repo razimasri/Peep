@@ -436,17 +436,26 @@ function rowValue(part, row, lines) {
     .join("")
     .replace(/\s+/g, "");
 }
-export function stackedNumericFractions(page, lines, parts, paths) {
+// A radical sign: "√", or an unread glyph of a maths extension font (where
+// the in-house fonts keep their sized radicals) until glyph identity reads it.
+const radicalSign = (glyph) => glyph.c === "√" || (glyph.c === "\uFFFD" && /extn/i.test(glyph.font ?? ""));
+export function stackedNumericFractions(page, lines, parts, paths, raw = {}) {
   const excluded = new Set();
   // Straight stroked or filled rules; curved bars need the full drawing adapter.
   // A rule of a ruled grid (a table's row rule) is never a bar.
   const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const signs = Object.values(raw).flat().filter((glyph) => glyph?.bbox && radicalSign(glyph)),
+    drawn = paths.filter((path) => path.bbox && (path.paint === "stroke" || path.paint === "fill"));
   for (const path of rules(paths)) {
     const box = path.box;
     if (gridRule(box)) continue;
     const width = box[2] - box[0],
       height = box[3] - box[1];
     if (width < 4 || height > 1.5 || width < 6 * Math.max(height, 0.1))
+      continue;
+    // A rule starting at a radical sign's top is its vinculum (the √3 of
+    // (2 − √3)/(1 − 2√3)), not a fraction bar.
+    if (signs.some((sign) => Math.abs(sign.bbox[2] - box[0]) <= 1.5 && sign.bbox[1] - 1 <= box[1] && box[1] <= sign.bbox[3] + 1))
       continue;
     if (proseFraction(parts, page, lines, path)) {
       excluded.add(path.seqno);
@@ -455,24 +464,55 @@ export function stackedNumericFractions(page, lines, parts, paths) {
     for (const part of parts) {
       const blocks = part.blocks.get(page) ?? [];
       const rows = [[], []];
+      // A letter over or under the bar (the d and y of d²y/dx², the x of
+      // 27/x²) makes it no numeric fraction: reading only its digits would
+      // print another value.
+      let letters = false;
       for (const block of blocks) {
         if (block.kind !== "text" || block.owner || block.lines.length !== 1)
           continue;
         const value = (part.text_overrides.get(block) ?? "").trim();
+        const span = lines[block.lines[0]].spans[0],
+          baseline = span.origin[1],
+          size = span.size,
+          row =
+            box[1] - size * 1.5 <= baseline && baseline < box[1]
+              ? 0
+              : box[3] < baseline && baseline <= box[3] + size * 1.5
+                ? 1
+                : -1;
+        if (row < 0) continue;
+        // Only text centred over the bar's span counts: the prose row beside
+        // a fraction shares the denominator's band, and a letter beside a
+        // fractional exponent (x^{2/3}) is not over it.
         if (
-          !/^[\d+\-−×÷().\s⁰¹²³⁴-⁹]+$/u.test(value) ||
           centre(block.box)[0] < box[0] - 1 ||
           centre(block.box)[0] > box[2] + 1
         )
           continue;
-        const span = lines[block.lines[0]].spans[0],
-          baseline = span.origin[1],
-          size = span.size;
-        if (box[1] - size * 1.5 <= baseline && baseline < box[1])
-          rows[0].push(block);
-        else if (box[3] < baseline && baseline <= box[3] + size * 1.5)
-          rows[1].push(block);
+        if (!/^[\d+\-−×÷().\s⁰¹²³⁴-⁹]+$/u.test(value)) {
+          if (value && block.box[2] - block.box[0] <= box[2] - box[0] + size) letters = true;
+          continue;
+        }
+        rows[row].push(block);
       }
+      if (letters) continue;
+      // Drawn ink among the parts (a radical drawn as strokes, another
+      // radical's vinculum, a bracket) is structure no numeric fraction holds:
+      // (5 + 6√5)/(6 + √5) read 5+65 over 6+5.
+      const em = Math.max(11, ...rows.flat().map((block) => lines[block.lines[0]].spans[0].size));
+      if (
+        rows.flat().length &&
+        drawn.some(
+          ({ seqno, bbox }) =>
+            seqno !== path.seqno &&
+            bbox[0] >= box[0] - em * 0.3 &&
+            bbox[2] <= box[2] + em * 0.3 &&
+            bbox[1] >= box[1] - em * 1.5 &&
+            bbox[3] <= box[3] + em * 1.5,
+        )
+      )
+        continue;
       for (const row of rows) row.sort((a, b) => a.box[0] - b.box[0]);
       const values = rows.map((row) => rowValue(part, row, lines));
       if (!values.every((value) => /\d/.test(value) && fractionTerm.test(value)))

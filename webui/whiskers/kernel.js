@@ -229,6 +229,7 @@ export async function reconstructDocument(
           lines,
           parts,
           paths,
+          data.raw,
         ))
           excluded.add(id);
         for (const path of registrationMarks(

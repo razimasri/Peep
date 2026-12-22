@@ -236,7 +236,10 @@ export const components = Object.freeze({
   // joins it ("One MnO₄" | "⁻ ion" → MnO₄⁻, the MCQ layout's rule); a
   // standard-state sign in prose is E^{\ominus}, \Delta S^{\ominus}.
   mcq_notation: { version: 28, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 21, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 22 (written-math.js): a bar with a letter centred over
+  // or under it, a radical's vinculum, or drawn ink among its parts is no
+  // numeric fraction (d²y/dx² was \frac{2}{2}, 27/x² \frac{27}{2}).
+  written_notation: { version: 22, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
