@@ -212,6 +212,8 @@ const blank = (c) => !c.trim();
 const prose = (text) =>
   (text.match(/\p{Ll}{3,}/gu) ?? []).some((word) => !/^(?:sin|cos|tan|sec|csc|cot|cosec|sinh|cosh|tanh|log|exp|lim|max|min|arg|det)$/.test(word));
 const width = (g) => g.x1 - g.x0;
+// The start of a part label as the written layout reads it (written-layout.js partPattern).
+const partLabel = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)/;
 
 // A line's characters one to one with its spans' text. A blank at either
 // end that the text leaves out (a stepped line's cut, splitSteppedSpans)
@@ -709,6 +711,12 @@ export function joinInterleavedLines(lines, raw) {
     }
     const built = rebuild(parts, ordered, union);
     if (!built) continue;
+    // A joined line never begins like a part label ("( )" and "x" of f(x)
+    // read "(x)") unless one of its lines did or words follow it ("(t) of X"):
+    // the layout would take it as one.
+    const label = partLabel.exec(built.line.text);
+    if (label && !/\p{Ll}{2}/u.test(built.line.text.slice(label[0].length)) && !parts.some((info) => partLabel.test(info.line.text)))
+      continue;
     indices.forEach((index, n) => replaced.set(index, n ? null : built));
   }
   if (!replaced.size) return lines;

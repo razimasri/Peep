@@ -4199,6 +4199,11 @@ Only explicit human review approves a snapshot.
     script) stays open between glyphs of different lines.
   - Lines printed twice over themselves, vertical lines and lines with Hebrew
     or Arabic text are never joined.
+  - A joined line that would begin like a part label with no words after it
+    ("(x)" from the "( )" and "x" of f(x)) is left as MuPDF gave it, unless
+    one of its lines began so: the written layout took it as part (x)
+    (Cambridge 0607 w23 Paper 41 Q2, PDF page 4; page_text 17). "(t) of X"
+    (9231 w21 Paper 43, PDF page 10) still joins.
   - Consecutive space glyphs that overlap, or together are no wider than 0.3
     em of the text beside them, are one space. Spaces set apart keep their
     count ("stage 2  A", 9701 s25 Paper 22, PDF page 12; "power =  ...").

@@ -82,7 +82,10 @@ export const components = Object.freeze({
   // only a script drawn before its base moves. Space glyphs drawn over one
   // another, or together no wider than a normal space (0.3 em), are one
   // space (singleSpaces).
-  page_text: { version: 16, dependencies: ["glyphs"] },
+  // page_text 17: a line joined by page text never begins like a part label
+  // ("(x)" from the "( )" and "x" of f(x)) unless one of its lines did or
+  // words follow the label ("(t) of X").
+  page_text: { version: 17, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
