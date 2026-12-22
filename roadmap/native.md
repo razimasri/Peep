@@ -48,6 +48,10 @@ whose shown revision is at `written_artwork` 4 or 6 (1842) have no fully read
 object; at 10–16 (1431), 110 do. Maintenance works newest first: share at 14+
 is 100% for 2025, 56% for 2024, 4–23% for 2019–2023. Take proof-bank cases
 only from papers whose shown revision is current.
+Later: add an edition breakdown to `coverage` once syllabus editions are
+recorded (2026-12-22: 451 of 452 are one-year `unverified` placeholders; only
+0654 2025–2027 is real). Until then, recent years within a syllabus stand in
+for the current style (D12).
 Proof-bank rules: an entry is (question id, checked revision id, format,
 paper code); it holds only while the shown revision is the checked one or a
 re-extraction carried the check forward; a revision change without a
