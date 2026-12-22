@@ -57,7 +57,7 @@ for (const required of ["js-extraction-bootstrap.js", "js-extraction-worker.js",
   "vendor/pdfjs-6.5.438/pdf.worker.min.mjs", "vendor/pdfjs-6.5.438/LICENSE",
   "vendor/fflate-0.8.2/LICENSE", "vendor/lucide-1.94.0/LICENSE", "vendor/mathjax-4.1.3/LICENSE", "vendor/mathjax-4.1.3/tex-svg-nofont.js", "vendor/stix-two/OFL.txt",
   "vendor/nimbus-mono-ps/LICENSE", "vendor/nimbus-mono-ps/COPYING",
-  "vendor/peep-exam-sans/Licence.txt", "whiskers/cambridge_syllabi.json"]) {
+  "vendor/peep-exam-sans/Licence.txt", "whiskers/cambridge_syllabi.json", "whiskers/board_syllabi.json"]) {
   if (!(await stat(join(dest, required))).isFile()) throw new Error("Missing required alpha asset: " + required);
 }
 await writeFile(join(dest, "alpha-build.json"), JSON.stringify({ version: "0.6.0-alpha", commit, release, engine: "javascript",

@@ -8,7 +8,7 @@ import { fileSource, openSqlite } from "./sqlite.js";
 const readCover = async (data, page) =>
   (await import("./whiskers/pdfjs-source.js")).readCover(data, page);
 
-let index;
+let index, boardIndex;
 let schema;
 // At most one unpublished paper per worker. Its records never leave this worker.
 let pendingAppend, pendingRevision;
@@ -27,6 +27,13 @@ async function references() {
       });
   }
   return index;
+}
+// Syllabus references for other boards (catalogue only); missing means none.
+async function boardReferences() {
+  boardIndex ??= fetch(new URL("./whiskers/board_syllabi.json", import.meta.url))
+    .then((response) => (response.ok ? response.json() : {}))
+    .catch(() => ({}));
+  return boardIndex;
 }
 self.onmessage = ({ data: request }) => {
   queue = queue.then(async () => {
@@ -47,10 +54,10 @@ self.onmessage = ({ data: request }) => {
           },
         };
       } else if (type === "catalogue_references") {
-        const index = await references();
+        const index = await references(), boards = await boardReferences();
         const codes = new Set(request.placements.filter(([board, code]) => board === "Cambridge" && code).map(([, code]) => code));
         result = {
-          references: request.placements.map(placement => catalogueReference(placement, index)),
+          references: request.placements.map(placement => catalogueReference(placement, index, boards)),
           timetables: Object.fromEntries([...codes].map(code => [code, index[code]?.timetable_observations ?? []])),
         };
       } else if (type === "inspect" || type === "expand") {

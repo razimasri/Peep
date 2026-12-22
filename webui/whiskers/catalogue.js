@@ -59,13 +59,19 @@ export async function digest(data) {
 
 // The catalogue's reference for any board: Cambridge from its syllabus index; IB
 // as the Middle Years Programme for its on-screen examination codes, otherwise
-// the Diploma Programme, with subjects named in IB identification. Kept out of
-// inspection, whose Cambridge-only reference chooses repository paths.
+// the Diploma Programme, with subjects named in IB identification; other boards
+// (Pearson, AQA, OCR) from board_syllabi.json, keyed by board then code. Kept out
+// of inspection, whose Cambridge-only reference chooses repository paths.
 const named = (subjects) => Object.fromEntries(Object.entries(subjects).map(([name, code]) => [code, name]));
 const ibSubjectNames = named(ibSubjects), mypSubjectNames = named(mypSubjects);
-export function catalogueReference(placement, index) {
+const boardAliases = { Edexcel: "Pearson", "Pearson Edexcel": "Pearson" };
+export function catalogueReference(placement, index, boards = {}) {
   const [board, code] = placement;
-  if (board !== "IB" || !code) return syllabusReference(placement, index);
+  if (board === "Cambridge" || !code) return syllabusReference(placement, index);
+  if (board !== "IB") {
+    const record = boards[boardAliases[board] ?? board]?.[code];
+    return record ? { subject: record.subject, qualification: record.qualification } : {};
+  }
   const myp = mypSubjectNames[code], name = myp ?? ibSubjectNames[code];
   return { qualification: myp ? "IB_MYP" : "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
 }
@@ -191,7 +197,7 @@ export async function inspectDocument(
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "Cambridge" && result.metadata?.type === "in") {
-    result.capability.reason = "Insert for its paper; it is not extracted. Keeping inserts is not available yet.";
+    result.capability.reason = "Insert for its paper; it is kept, not extracted.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
       "IB documents are identified only; extraction is not available yet.";
