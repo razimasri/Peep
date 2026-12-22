@@ -418,11 +418,25 @@ export function outlineFingerprint(outline) {
 // A round letter (C, e, o, s) has no stems, and even its italic keeps
 // vertical tangents at its sides; its whole contour leans instead: x varies
 // with y by 0.08 or more (length-weighted regression), against ±0.03 upright.
-export function outlineItalic({ ends, points }, round = false) {
+// A crossed letter (x, X) has diagonals that cancel, an upright Z or z leans
+// by its diagonal ("zigzag": its edges never tell), and a y's tail reaches
+// left at its foot. Their whole outline leans instead: its top tenth starts
+// and ends 0.1 of its height or more right of its bottom tenth (only starts,
+// for a y), against at most 0.11 and 0.04 upright.
+// shape: "round", "crossed", "zigzag" or "tailed".
+export function outlineItalic({ ends, points }, shape = null) {
   const ys = points.map((point) => point[1]),
-    height = Math.max(...ys) - Math.min(...ys);
+    low = Math.min(...ys),
+    height = Math.max(...ys) - low;
   if (!(height > 0)) return null;
-  if (round) {
+  if (shape === "crossed" || shape === "zigzag" || shape === "tailed") {
+    const band = (top) => points.filter(([, y]) => (top ? y >= low + height * 0.9 : y <= low + height * 0.1)).map(([x]) => x),
+      head = band(true), foot = band(false);
+    if (Math.min(...head) - Math.min(...foot) >= height * 0.1 &&
+        (shape === "tailed" || Math.max(...head) - Math.max(...foot) >= height * 0.1)) return true;
+    if (shape === "zigzag") return null;
+  }
+  if (shape === "round") {
     const pieces = [];
     let start = 0;
     for (const end of ends) {
@@ -531,12 +545,12 @@ export function fontProgram({ kind, bytes, symbolic }) {
   }
   return {
     // Whether a glyph's outline is drawn italic (outlineItalic), or null.
-    italic(gid, round = false) {
+    italic(gid, shape = null) {
       let outline = null;
       try {
         outline = kind === "truetype" ? trueTypeOutline(bytes, tables, gid) : charstrings?.(gid) ?? null;
       } catch {}
-      return outline && !outline.empty ? outlineItalic(outline, round) : null;
+      return outline && !outline.empty ? outlineItalic(outline, shape) : null;
     },
     // font: the font name without its subset prefix, for glyph-name keys.
     // assignments: confirmed human readings by key (see assignmentKey).

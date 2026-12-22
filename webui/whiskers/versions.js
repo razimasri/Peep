@@ -60,8 +60,10 @@ export const components = Object.freeze({
   // and only the line's last drawing takes a space after it; a drawing splits
   // a span when its characters' middles lie either side (their boxes may
   // reach under it). Merged-font outlines read as ′ and the ratio colon; a
-  // thinner drawn exponent minus.
-  glyphs: { version: 18, dependencies: [] },
+  // thinner drawn exponent minus. glyphs 19: an outline's x, X, z, Z or y is italic when
+  // its top tenth lies right of its foot (glyph-identity.js outlineItalic):
+  // merged-font variables x, y, z.
+  glyphs: { version: 19, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -97,7 +99,10 @@ export const components = Object.freeze({
   // own script, continues it on its baseline, prose lines included (E⦵ and
   // a lowered "cell", ΔH⦵ and "f", HCO₃ and "⁻ (aq)"); a raised and a
   // lowered script with no base before them stay a case fraction.
-  page_text: { version: 18, dependencies: ["glyphs"] },
+  // page_text 19: spans of one font and size, split only by a leaning
+  // letter and drawn out of reading order side by side, read left to right
+  // (an italic x painted after the ")" to its right: "x)", not ")x").
+  page_text: { version: 19, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

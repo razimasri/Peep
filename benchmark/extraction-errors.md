@@ -4516,3 +4516,43 @@ Only explicit human review approves a snapshot.
 - **Remaining:** "360◦about" in prose (9709_s09_qp_1) keeps the ring in the
   text route; Q6(ii) "cos 2θ + 3 sin 2θ = 2, for 0◦ < θ < 90◦" is not read
   (a prose row whose formula starts with a function name).
+
+### Merged-font x, y and z read upright beside italic variables
+
+- **Status:** fixed, awaiting review (branch `night-glyphs3`, second commit;
+  glyphs 18 with the entry above, page_text 17 → 18)
+- **Category and first failing stage:** glyph identity (italic from
+  outlines); page text (span order)
+- **Source:** Cambridge 0580 w24 Paper 42 Q4(a), PDF page 8 ("$w$°, x°, y°
+  and z°"); 0580 s25 Paper 22, PDF pages 4, 5, 13 and 15–17; 9709 s25 Paper
+  12 and w24 Paper 32; 0606 s25 Paper 12; 9702 w24 Paper 42, PDF pages 6
+  and 12–14 ("a distance x"). Night report `chem2.md`.
+- **Symptoms and causes:**
+  - The merged AllAndNone fonts keep no italic style, so each letter's
+    outline decides (outlineItalic). An italic x's diagonals cancel, an
+    upright Z or z leans by its diagonal (Z and z were left undecided), and
+    an italic y's tail pulls its edges back: x, y and z read upright while
+    P, h and w beside them read italic.
+  - An italic letter takes a span of its own. A line drawn out of reading
+    order (9709 w24 Paper 32, PDF page 2, the x of "(9 − 3x)²" painted after
+    ")") then read ")x", since spans keep their drawing order.
+- **Rules:**
+  - x, X, z, Z and y are italic when the top tenth of the outline lies 0.1
+    of its height or more right of its bottom tenth, at both extremes (x, X,
+    z, Z) or at the left one (y). x, X and y keep the edge rule too; Z and z
+    take only this one. Over the corpus, crossed letters measure at least
+    0.163 and 0.115 italic, at most 0.110 and 0.035 upright; y measures at
+    least 0.125 italic, at most −0.029 upright.
+  - Spans of one font and size, split only by a leaning letter and drawn
+    out of reading order side by side, are read left to right.
+- **Checked:** whole night corpus against out/int-19 (run glyphs3-8b, and
+  glyphs3-7b for the first commit alone): ten papers change, every changed
+  line a lone x, y or z now set as a variable (and 9709 w24 Paper 32, PDF
+  page 8, "for tan x ≠ 0." joined into one formula). Golden 623/627: the four
+  lines lost record x or y upright in prose ("Find the value of x when
+  $y=e^{25}$."), which the papers print italic. Held-out set against
+  out/held-int19 (run held-glyphs3-8b): 0580 s10 Paper 41, 0580 w24 Paper 32
+  and 9709 s13 Paper 33 change in the same way.
+- **Remaining:** Q is not decided this way: an italic sans Q (9702 w24 Paper
+  42 formulae page) measures like an upright one. A letter joined to a word
+  ("zis deﬁned by z=", 9709 s13 Paper 33) stays text.
