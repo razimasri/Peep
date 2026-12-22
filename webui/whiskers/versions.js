@@ -78,7 +78,8 @@ export const components = Object.freeze({
   // marked questions since the last total is theirs, not the last question's.
   // written_layout 33: "All questions in this paper carry 20 marks" on a cover
   // gives each unmarked question 20.
-  written_layout: { version: 33, dependencies: ["page_text", "classification"] },
+  // written_layout 34: a section heading with its marks ("SECTION A [16 marks]").
+  written_layout: { version: 34, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
