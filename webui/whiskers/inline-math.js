@@ -217,7 +217,7 @@ const equationLatex = (text) =>
     .replace(/\s+(?=\s)|\s+$/g, "");
 // Quantities already printed in order in their text: powers of ten, numbers
 // with units (with or without powers), money and percentages.
-function inlineQuantities(value, glyphs) {
+export function inlineQuantities(value, glyphs) {
   // Chemistry first, so a formula is never read as a quantity or a variable.
   const chemistry = chemicalSpans(value);
   const matches = [

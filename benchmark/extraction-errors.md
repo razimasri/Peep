@@ -3430,3 +3430,61 @@ Only explicit human review approves a snapshot.
   mcq_notation 26.
 - **Remaining:** "E o–" | "cell" split across MuPDF lines keeps "cell" apart
   (E⦵cell); the drawn bar is not checked.
+
+### Maths rows around brackets, bars, sums and arrows (E5 step 3)
+
+- **Status:** fixed, awaiting review (branch `night-structure`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9231_s25_qp_24 Q4 and Q6 (PDF pages 6 and 10),
+  9231_w24_qp_13 Q2 and Q4(a) (PDF pages 4 and 9), 9231_s22_qp_13 Q1(b) (PDF
+  page 3), 9231_w21_qp_11 Q2(a) (PDF page 3), 9702_w21_qp_22 Q1(c) (PDF page
+  4), 9702_s23_qp_33 Q2(d) (PDF page 11), 0606_s25_qp_12 Q11 (PDF page 14),
+  9709_w24_qp_32 Q9(a) (PDF page 12), 0580_s21_qp_41 (PDF page 4), IB Physics
+  HL Paper 2 November 2024 Q7 (PDF page 18).
+- **Symptoms and causes:**
+  - A row whose glyphs MuPDF gives as several lines set inside one another
+    ("( )" and the "x" of `y = f(x)`, s25_qp_24 Q6; Pₙ(x), w24_qp_13 Q2) was
+    refused, leaving a dozen loose blocks.
+  - A fraction in running text (½π) or with a part that runs on into the row
+    beside it ("1 π" in one line) was not read; physics displays such as
+    V = 4ρLI/πd² (9702_w21_qp_22 Q1(c)) and cA = hx²/2 + kx³
+    (9702_s23_qp_33 Q2(d)) fell apart into fragments.
+  - Modulus signs drawn as upright rules (|x| + 1 over |x| − 1,
+    s22_qp_13 Q1(b)) and vector arrows drawn over letters (OA, DC) were
+    not part of the row; the arrows were dropped or the row refused.
+  - ∑ took only single-piece limits; "r = 1" set as three pieces or ∞ in a
+    limit (w24_qp_13 Q4(a)) left the sum unread.
+  - Terms were joined without a space, so a Greek command ran into the next
+    letter (`\rhoAv`, `\pirl`).
+  - A trailing full stop or comma stayed inside the formula ("x = 1. Give").
+- **Rules:** pieces on one baseline that overlap are merged in glyph order
+  (a space under the other line's ink is dropped, a glyph both lines list at
+  one position is read once); a row grows from its anchor to pieces within
+  0.8 em of its furthest edge, scripts and bars bridging gaps; a fraction may
+  be set small (both parts 0.6–1.25 em, within 20% of each other) and a piece
+  straddling a bar's end is split there; a thin solid upright 0.8–1.6 em tall
+  crossing a row's baseline is a "|" when paired around ink; a drawn shape with
+  an arrowhead 0.55–1.1 em above letters is `\overrightarrow{…}` over them; ∑
+  limits are the small pieces centred on the sign, read as expressions; terms
+  are glued with a space after a command name; commas, semicolons and a
+  word-final full stop split off as prose; a word with a script, or a function
+  name set against a number or italic argument ("2sinx"), is maths; a row is
+  refused if an unread small drawn shape sits beside a formula, if a piece is
+  stacked between brackets (column vectors), or if its middle terms sit between
+  ratio colons.
+- **Checked:** whole night corpus (77 papers) against main 0515ae4: 24
+  papers changed (0580, 0606, 0607, 9231, 9702, 9709, IB Physics HL P2 Nov
+  2024), no failures. Every new block was rendered against the page: about
+  120 rows improved, six neutral (a full stop moved outside a formula in
+  9231_s18_qp_12 Q5, PDF page 8; a row split in two in 0606_s25_qp_12; a ratio
+  and a drawn-radical row left as fragments as before), none worse. Golden
+  lists kept apart from two lines replaced by verified better ones.
+- **Remaining:** ∫ with limits (s25_qp_24 Q2 and Q8(c)), drawn radicals in
+  displays (0606_s18_qp_11 "x + √2 = 4/x"), relations ⩽ ⩾ < > and fractions
+  in rows without "=" (inline ratios 9702_s25_qp_22 Q3(d), Q4(c)) wait for
+  step 4; matrices are refused; bold vectors are not marked. Glyph identity
+  outside this step: a prime read as "l" (0606_s25_qp_12, PDF page 7), λ as
+  "m" (0606_s25_qp_12 Q11), a ratio colon as "|" (0580_s25_qp_22, PDF page 7),
+  Π as P (9231_w24_qp_13). "Displayed equations split into fragments" stays
+  open for 8780.

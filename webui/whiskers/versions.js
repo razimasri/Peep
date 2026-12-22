@@ -164,7 +164,15 @@ export const components = Object.freeze({
   // written_layout 39 / written_artwork 17 / mcq_artwork 4 / mcq_chart 23 /
   // written_chart 16: quantities.js units read more (see mcq_notation 26) in
   // displays, answer-space units, "quantity / unit" headers and chart axes.
-  written_layout: { version: 39, dependencies: ["page_text", "classification"] },
+  // written_layout 40 (written-display.js, roadmap E5 step 3; 39 is main's
+  // quantities change): pieces of a row set inside one another (y = f(x),
+  // Pₙ(x)) merge in glyph order; small fractions (½π) and parts running into
+  // the row are read; drawn upright modulus signs are "|", drawn vector arrows
+  // \overrightarrow; ∑ limits may be several pieces (r = 1, ∞); a command
+  // name is spaced from the next letter (\rho A); a word-final full stop or
+  // comma is prose. A column vector, a ratio or unread drawn ink beside a
+  // formula is not read.
+  written_layout: { version: 40, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

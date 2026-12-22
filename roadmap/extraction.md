@@ -109,7 +109,11 @@ rows are split or rejected. Steps, each mergeable:
    holding two rows and several formulas per row; rows with unread ink beside
    them are refused. Pieces set around others ("( )" around the "x" of
    y = f(x), Pₙ(x)) are still refused; they move to step 3.
-3. Structure tokens: fraction parts from runs, radicals, |x|, ∑/∫ with limits.
+3. Structure tokens: partly done on branch `night-structure` (`written_layout`
+   40, awaiting review): rows across pieces set inside one another (y = f(x),
+   Pₙ(x)), small fractions and fraction parts from runs, drawn |x|, ∑ with
+   limits, drawn vector arrows. Still open: ∫ with limits and drawn radicals in
+   displays (radicals.js not yet used there).
 4. Displays without "=" (relations ⩽ ⩾ ≠ and structural anchors).
 
 Decisions taken (owner delegated, 22 Dec 2026): maths inside a sentence is one
