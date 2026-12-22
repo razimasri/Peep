@@ -2224,6 +2224,20 @@ this list says what is done and what comes next.
       languages ~1500 (growing with imports, not yet classified), 0654
       644, 9231 556, 0410 338 and 8780 320 (not yet re-extracted), 0262
       350 → 287. Re-rank again once maintenance has caught up.
+      Second sample (40, same method): **8291** (20): 9 maps, 5 charts
+      (2 pies, a 3-line graph, a climate graph of bars and two lines on
+      two y axes, a biome chart; 1 empty grid), 1 succession sketch, 1
+      pictorial cycle, 3 one-off schematics (circulation cycle,
+      hydrological cross-section, seismogram), 1 raster render; errors: a
+      box taking in the stem and answer lines (336962), the climate graph
+      and a map in one block (44386). Maps are the largest type and not
+      native; schematics are one-offs in both samples, so no schematic
+      format. **Languages** (20; 8681 Chinese, 8685 and 8665 Spanish, 8687
+      Hindi, 8689 Tamil, 8680 Arabic, 8682 French): none is a figure.
+      11 are boxed "Example / Answer" worked examples with a real text
+      layer, across 6 languages; 2 stray text; 6 Hindi, Tamil or Arabic
+      text drawn as outlines with no text layer (needs OCR or the AI
+      route); 1 Chinese composition grid (an answer space).
    2. *Undecoded notation glyphs* (run diagnostics): 57,634 glyphs in 167
       papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651.
    3. *Partial tables:* 481 of 616 tables. `table_reasons` are not
