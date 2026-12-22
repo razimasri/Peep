@@ -5,7 +5,7 @@ export const components = Object.freeze({
   // N" (2020 onwards, answered in a booklet) is a question paper.
   // metadata 4: a cover printing two syllabus codes (0580/0581) verifies when
   // the filename names one of them, which leads the syllabus list.
-  metadata: { version: 4, dependencies: [] },
+  metadata: { version: 5, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one

@@ -993,3 +993,15 @@ the paper may come before or after; the Original panel lists it beside its paper
 8 of 1,282 IB May 2025 PDFs changed, all of them these files (3 English now verify, 5
 translations wait for the language work); 0 of 1,000 Cambridge PDFs. Stored on a scratch
 bank in Node; intake not run in a browser.
+
+Two-variant files (metadata 5). Of 413 covers in the shared-cover census with no printed
+syllabus, 45 open with CIE's "Location Entry Codes" notice (2008–09 IGCSE 0580/0581/0500
+and others): the printed cover is page 2, and the file holds both variants, each with its
+own cover (0580_w08_qp_02: 0580/21 on pages 2–13, 0580/22 on pages 14–25). Read as one
+paper it would merge both (140 marks against 70). Identification now reads page 2 as the
+cover after the notice; such a file gets its series but no paper key and is kept, not
+extracted, "until variants can be split" (the extractor still refuses it). A/B on the
+4,596-file census: 45 changed, all notice files: 18 question papers and 12 mark schemes
+verified, 11 examiner reports and 4 "ms_11+12" files stay unverified; no paper key or
+route changed anywhere. The other no-syllabus covers: 21 image covers (OCR), 41 guides,
+FAQs and inserts, and ~300 older IB papers in the Cambridge import folder.

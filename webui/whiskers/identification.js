@@ -179,6 +179,10 @@ export function parseFirstPage(text) {
   }
   return result;
 }
+// Cambridge papers of 2008–09 with two variants open with a "Location Entry
+// Codes" notice explaining them (0580_w08_qp_02); the printed cover follows.
+export const isVariantNotice = (text) =>
+  /Location Entry Codes/.test(text) && /variant Question Paper/.test(text.replace(/\s+/g, " "));
 const cambridgeEvidence = (text) =>
   /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase());
 export function identifyDocument(filename, text) {

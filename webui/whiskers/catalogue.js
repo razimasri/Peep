@@ -1,4 +1,4 @@
-import { identifyDocument, resolveRoute } from "./identification.js";
+import { identifyDocument, isVariantNotice, resolveRoute } from "./identification.js";
 import { ibSourcePath, isIbLicencePage } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
 
@@ -133,6 +133,9 @@ export async function inspectDocument(
   let cover = await readCover(data, 1);
   // IB question papers carry a licence notice before the printed cover.
   if (isIbLicencePage(cover)) cover += "\n" + (await readCover(data, 2));
+  // Both variants of the paper follow the notice, each with its own cover.
+  const variants = !isIbLicencePage(cover) && isVariantNotice(cover);
+  if (variants) cover = await readCover(data, 2);
   Object.assign(result, identifyDocument(filename, cover), {
     media_type: "application/pdf",
   });
@@ -166,7 +169,12 @@ export async function inspectDocument(
     );
     if (Object.keys(reference).length) result.syllabus_reference = reference;
   }
-  if (board === "IB" && result.kind === "pre_release_material") {
+  if (variants) {
+    // Its cover names the first variant only; the file is not that paper alone.
+    delete result.paper;
+    result.capability.reason =
+      "This file holds both variants of the paper, each with its own cover; it is kept, not extracted, until variants can be split.";
+  } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
