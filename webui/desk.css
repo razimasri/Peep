@@ -1023,6 +1023,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflo
 .catalogue-overview tbody th > button { min-height: 1.7rem; padding: .05rem .4rem; text-align: start; }
 .catalogue-overview tbody th > .muted { display: block; padding-left: .45rem; font-size: .76rem; }
 .catalogue-overview tfoot :is(th, td) { font-weight: 700; border-bottom: 0; }
+.catalogue-overview .catalogue-group th { padding-top: .7rem; font-size: .8rem; font-weight: 700; color: var(--muted); background: transparent; }
 .catalogue-overview .num { text-align: end; white-space: nowrap; }
 .catalogue-overview td:has(> .completion-strip) { width: 55%; min-width: 16rem; }
 .catalogue-crosstab td button { min-height: 1.6rem; padding: 0 .4rem; }

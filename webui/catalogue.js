@@ -252,18 +252,29 @@ function matrixSections({ rows, visible, roles, kinds, selectedRole, status, sel
 // then one syllabus. Summaries describe recorded coverage only: percentages are
 // of recorded papers, and unknown coverage or gaps never count as incomplete.
 export const SERIES_THRESHOLD = 10;
-const qualificationLabels = { IGCSE: 'IGCSE', O_LEVEL: 'O Level', AS_A_LEVEL: 'International AS & A Level', IPQ: 'International Project Qualification' };
+// Qualification codes from syllabus references: a label and a stage, so series
+// list youngest first (Primary, Lower Secondary, GCSE level, A level). A code
+// without a label reads as words and sorts last; nothing is inferred from codes.
+const qualifications = {
+  PRIMARY: ['Primary', 1], LOWER_SECONDARY: ['Lower Secondary', 2],
+  GCSE: ['GCSE', 3], IGCSE: ['IGCSE', 3], INTERNATIONAL_GCSE: ['International GCSE', 3], O_LEVEL: ['O Level', 3],
+  AS_A_LEVEL: ['International AS & A Level', 4], A_LEVEL: ['A Level', 4], INTERNATIONAL_A_LEVEL: ['International A Level', 4],
+  IB_DP: ['Diploma Programme', 4], IPQ: ['International Project Qualification', 5],
+};
+const qualificationWords = code => String(code).split(/[_\s]+/).map(word =>
+  /^(GCSE|IGCSE|IB|DP|AS|IPQ)$/i.test(word) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ');
 const syllabusOf = row => scopeLabels(row.placement)[0];
-// Cambridge code ranges when the syllabus reference lacks a code: 0xxx IGCSE,
-// 1xxx–7xxx O Level, 8xxx–9xxx AS & A Level. The reference wins where it exists
-// (some 7xxx codes are IGCSE).
-const cambridgeQualification = code => /^0\d{3}$/.test(code) ? 'IGCSE' : /^[1-7]\d{3}$/.test(code) ? 'O_LEVEL' : /^[89]\d{3}$/.test(code) ? 'AS_A_LEVEL' : null;
-function seriesName(row, references) {
+function seriesOf(row, references) {
   const [board, code] = row.placement;
-  if (!code) return 'Unclassified';
-  const qualification = references.get(row.key)?.qualification ?? (board === 'Cambridge' ? cambridgeQualification(String(code)) : null);
-  return qualification ? `${board} ${qualificationLabels[qualification] ?? qualification}` : `${board ?? 'Unknown board'} · other syllabuses`;
+  if (!code) return { name: 'Unclassified', board: '', stage: 9, known: false };
+  const qualification = references.get(row.key)?.qualification;
+  const [label, stage] = qualification ? qualifications[qualification] ?? [qualificationWords(qualification), 8] : [];
+  return label ? { name: `${board} ${label}`, board, stage, known: true }
+    : { name: `${board ?? 'Unknown board'} · unclassified`, board: board ?? '', stage: 9, known: false };
 }
+// Boards, then stages, then names; under board headings when several boards show.
+const byName = (a, b) => a.name.localeCompare(b.name, undefined, {numeric: true});
+const boardOrder = (a, b) => a.board.localeCompare(b.board) || a.stage - b.stage;
 const countOf = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 const share = (part, whole) => whole ? `${Math.floor(part / whole * 100)}%` : '–';
 const BAD = ['failed', 'missing'], WARN = ['review', 'duplicated', 'pending', 'outdated', 'provenance'];
@@ -369,6 +380,14 @@ function completionKey() {
   }
   return key;
 }
+// A board heading before the first entry of each board, when several show.
+function groupRow(tbody, entries, entry, span) {
+  const index = entries.indexOf(entry);
+  if (new Set(entries.map(e => e.board)).size < 2 || (index && entries[index - 1].board === entry.board)) return;
+  const tr = element('tr', '', 'catalogue-group'), th = element('th', entry.board || 'Other');
+  th.colSpan = span; th.scope = 'rowgroup';
+  tr.append(th); tbody.append(tr);
+}
 function nameCell(entry, open) {
   const th = element('th'); th.scope = 'row';
   th.append(button(entry.name, () => open(entry.name)));
@@ -399,6 +418,7 @@ function stripsView(entries, open, worst, sortControl) {
   const thead = element('thead'); thead.append(head);
   const tbody = element('tbody');
   for (const entry of entries) {
+    groupRow(tbody, entries, entry, 6);
     const tr = element('tr'), cell = element('td');
     cell.append(strip(entry, axis, worst));
     tr.append(nameCell(entry, open), cell, element('td', String(entry.papers), 'num'),
@@ -467,6 +487,7 @@ function crosstabView(entries, open, filterStatus) {
   };
   const tbody = element('tbody');
   for (const entry of entries) {
+    groupRow(tbody, entries, entry, 5 + crossColumns.length);
     const tr = element('tr');
     tr.append(nameCell(entry, open), element('td', String(entry.docs.size), 'num'), element('td', String(entry.papers), 'num'),
       element('td', String(entry.originals), 'num'), element('td', String(entry.extracted), 'num'),
@@ -606,6 +627,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
   // chosen view per level kind, kept in browser storage.
   let stripSort = 'name';
   try { if (Object.hasOwn(stripSorts, localStorage.getItem('peep-catalogue-sort'))) stripSort = localStorage.getItem('peep-catalogue-sort'); } catch {}
+  let seriesInfo = new Map();
   let scope = {}, syllabusSeries = new Map(), levelKind = 'overview', shownView = '';
   const viewChoice = Object.fromEntries(Object.entries(VIEWS).map(([kind, views]) => {
     let chosen; try { chosen = localStorage.getItem(`peep-catalogue-view:${kind}`); } catch {}
@@ -994,10 +1016,11 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
     filters = Object.fromEntries(Object.entries(filters).map(([id, keys]) => [id, keys.filter(key => domains.get(id).has(key))])
       .filter(([, keys]) => keys.length));
     // Each syllabus's exam series, preferring a row whose reference records it.
-    syllabusSeries = new Map();
+    syllabusSeries = new Map(); seriesInfo = new Map();
     for (const row of allRows) {
-      const name = syllabusOf(row), series = seriesName(row, references);
-      if (!syllabusSeries.has(name) || syllabusSeries.get(name).endsWith('other syllabuses')) syllabusSeries.set(name, series);
+      const name = syllabusOf(row), series = seriesOf(row, references);
+      if (syllabusSeries.has(name) && (!series.known || seriesInfo.get(syllabusSeries.get(name)).known)) continue;
+      syllabusSeries.set(name, series.name); seriesInfo.set(series.name, series);
     }
     const seriesMode = syllabusSeries.size >= SERIES_THRESHOLD;
     if (scope.syllabus && !syllabusSeries.has(scope.syllabus)) scope = {};
@@ -1091,8 +1114,11 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       const entry = summarise(name, items);
       entry.detail = level === 'series' ? countOf(entry.syllabuses.size, 'syllabus', 'syllabuses')
         : items.map(({row}) => references.get(row.key)?.subject).find(Boolean) ?? '';
+      const series = level === 'series' ? seriesInfo.get(name) : null;
+      entry.board = series?.board ?? items[0].row.placement[0] ?? '';
+      entry.stage = series?.stage ?? 0;
       return entry;
-    }).sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true}));
+    }).sort((a, b) => boardOrder(a, b) || byName(a, b));
     const open = (name, state) => {
       scope = level === 'series' ? { series: name } : { ...scope, syllabus: name };
       if (state) filters = { ...filters, status: [state] };
@@ -1112,7 +1138,7 @@ export function createCatalogue({ getBank, getDocuments, sourceControl, discover
       $('catalogue-sort')?.focus();
     };
     label.append(sort);
-    entries.sort((a, b) => stripSorts[stripSort][1](a, b) || a.name.localeCompare(b.name, undefined, {numeric: true}));
+    entries.sort((a, b) => a.board.localeCompare(b.board) || stripSorts[stripSort][1](a, b) || a.stage - b.stage || byName(a, b));
     return stripsView(entries, open, level !== 'series', label);
   }
   function renderCrumbs(seriesMode) {

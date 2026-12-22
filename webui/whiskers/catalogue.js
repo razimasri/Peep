@@ -1,5 +1,5 @@
 import { identifyDocument, isVariantNotice, resolveRoute } from "./identification.js";
-import { ibSourcePath, isIbLicencePage } from "./ib-identification.js";
+import { ibSourcePath, isIbLicencePage, subjects as ibSubjects } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
 
 export function checkBasename(filename) {
@@ -55,6 +55,17 @@ export async function digest(data) {
     new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
+}
+
+// The catalogue's reference for any board: Cambridge from its syllabus index, IB
+// as the Diploma Programme with the subject named in IB identification. Kept out
+// of inspection, whose Cambridge-only reference chooses repository paths.
+const ibSubjectNames = Object.fromEntries(Object.entries(ibSubjects).map(([name, code]) => [code, name]));
+export function catalogueReference(placement, index) {
+  const [board, code] = placement;
+  if (board !== "IB" || !code) return syllabusReference(placement, index);
+  const name = ibSubjectNames[code];
+  return { qualification: "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
 }
 
 export function syllabusReference(placement, index) {

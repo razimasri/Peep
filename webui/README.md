@@ -580,9 +580,15 @@ is re-extracted.
 ## Catalogue coverage
 
 Catalogue opens on the archive and drills down by breadcrumb: exam series
-(awarding body and qualification from the syllabus reference, or for Cambridge
-codes it lacks, the code range: IGCSE, O Level, AS & A Level; shown once the
-library has ten or more syllabuses), then syllabuses, then one syllabus. The
+(awarding body and qualification from the syllabus reference, shown once the
+library has ten or more syllabuses), then syllabuses, then one syllabus. References come from the Cambridge syllabus
+index and, for IB, the Diploma Programme with subject names from IB
+identification (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
+the Cambridge-only reference that chooses repository paths). Known qualification
+codes have a label and stage, so series list Primary, Lower Secondary, GCSE level,
+then A level; other codes read as words and sort after them. A syllabus without a
+reference is shown as unclassified under its board; levels are never inferred
+from codes. Rows sit under board headings when more than one board shows. The
 **View** select offers per level kind, remembered in browser storage
 (`peep-catalogue-view:overview` and `:syllabus`): for the archive and series levels
 **Calendar strips** (a row per entry, a block per year and session: a syllabus
