@@ -82,11 +82,23 @@ See [SQLite's concurrency guidance](https://www.sqlite.org/whentouse.html).
 
 Start at [the planner](../webui/whiskers/maintenance.js) and
 [scheduler](../webui/whiskers.js). The run-by-document index already exists.
-Keep manual priority, newer-year/access ordering, question-before-scheme
+Keep manual priority, recently viewed papers (relayed from the Hosted viewer),
+then priority folders (from `import/` or the repository), then newer-year/access
+ordering, question-before-scheme
 dependencies, version and glyph inputs, reverts, failed signatures and
 protected revisions. Revalidate the selected job against the live bank before
 activation. Never queue patches against an old baseline. Coordinate with L1
 if changing the worker query API.
+
+**Next: narrower invalidation.** At ~20,000 questions any component bump
+queues the whole library (`metadata` 9, a transcript-only fix, re-extracts
+every question paper). Ordering only softens this. Assess whether a change can
+declare which documents it affects (for example by document role or a stored
+input) so unaffected runs stay current, without stamping old runs with new
+versions or weakening provenance. This changes the versioning contract in
+[schema/extraction-versioning.md](../schema/extraction-versioning.md): decide
+it there first. Also open: the viewed-papers list is lost when the Hosted
+importer or server restarts (priority folders persist).
 
 ## L3: Unattended Hosted imports
 
