@@ -419,7 +419,10 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         !glyphsOf(block).some((g) => own.has(key(g))),
       symbol = (block) => glyphsOf(block).filter((g) => !own.has(key(g)) && !(scripted(block) && g.size < size * 0.85)).map((g) => g.c).join("").trim(),
       // A change Δ before its letter is one symbol (ΔH =).
-      symbolTest = (block) => !block || /^(?:[Δ∆δ]?[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(symbol(block)),
+      // Italic letters set together are a product of variables (mgh, mv).
+      symbolTest = (block) => !block || /^(?:[Δ∆δ]?[A-Za-z\u0370-\u03ff](?![A-Za-z\u0370-\u03ff])|[\d.\s=+\-−–×])+$/u.test(symbol(block)) ||
+        (/^[A-Za-z\d.\s=+\-−–×]+$/.test(symbol(block)) && /[A-Za-z]/.test(symbol(block)) &&
+          glyphsOf(block).filter((g) => !own.has(key(g)) && /[A-Za-z]/.test(g.c) && !(scripted(block) && g.size < size * 0.85)).every(slanted)),
       // The nearest piece on the left; symbols and operators set as pieces
       // of their own ("g" | "=" before 4π²l over t²) join it while all are symbolic.
       // Bracket pieces (fences, read elsewhere) are passed over.
@@ -434,7 +437,17 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
     const left = chain.length > 1
         ? { kind: "text", box: union(chain.map((block) => block.box)), lines: chain.flatMap((block) => block.lines), choice, owner: null }
         : chain[0],
-      right = layout.find((block) => row(block) && block.box[0] >= box[2] - 1 && block.box[0] - box[2] <= height(block.box) * 1.5);
+      next = layout.find((block) => row(block) && block.box[0] >= box[2] - 1 && block.box[0] - box[2] <= height(block.box) * 1.5),
+      // A raised script printed against the end of the piece after the
+      // fraction is that piece's (½ mv²).
+      power = next && layout.find((block) => free(block) && !parts.includes(block) && block !== next &&
+        (block.choice ?? null) === choice && !choiceLetter(block, lines) &&
+        glyphsOf(block).every((g) => !g.c.trim() || g.size < size * 0.85) &&
+        Math.abs(block.box[0] - inkRight(next)) <= size * 0.3 &&
+        block.box[1] < next.box[1] + height(next.box) * 0.5 && block.box[3] < next.box[3] - size * 0.15 && block.box[3] > next.box[1]),
+      right = power
+        ? { kind: "text", box: union([next.box, power.box]), lines: [...next.lines, ...power.lines], choice, owner: null }
+        : next;
     const wrap = open && close,
       bracketed = wrap
         ? open[0] + top.text + "/" + bottom.text + close[0] + (script ? superscript(plain(script)) : "")
@@ -450,7 +463,7 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
       after = right ? (/^[.,;:?!]/.test(words(right)) ? "" : " ") + prose(right) : "",
       text = before + fraction + after,
       start = Array.from(before).length,
-      members = [...chain, ...parts, right].filter(Boolean),
+      members = [...chain, ...parts, ...(power ? [next, power] : [right])].filter(Boolean),
       side = (block, value) => (block && (scripted(block) || /[\u0370-\u03ff∆]/u.test(value)) ? value.replace(/\S.*\S|\S/u, () => part([block]).latex.replace(/ {2,}/g, " ")) : operatorLatex(value)),
       glyphs = (symbolic ? members : parts).flatMap(glyphsOf).filter((g) => g.c.trim()),
       body = wrap
@@ -497,22 +510,43 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
       continue;
     }
     for (const block of members) used.add(block);
-    const quantities = [];
-    for (const [offset, value, blocks] of symbolic ? [] : [[0, before, chain], [start + Array.from(fraction).length, after, [right].filter(Boolean)]]) {
+    const quantities = [],
+      formula = (start, end, latex, chosen) => ({
+        start,
+        end,
+        latex,
+        box: mathBounds(chosen),
+        font_family: chosen[0].font.split(",")[0],
+        font_size: Math.max(...chosen.map((g) => g.size)),
+        bounds_evidence: boundsEvidence(chosen),
+      });
+    for (const [offset, value, blocks] of symbolic ? [] : [[0, before, chain], [Array.from(before + fraction).length + (after.startsWith(" ") ? 1 : 0), after.trimStart(), [right].filter(Boolean)]]) {
       const anchors = blocks.flatMap(glyphsOf).filter((g) => g.c.trim() && !own.has(key(g)));
       for (const [a, b, unit] of value.trim() ? unitFormulas(value, anchors) : [])
         try {
-          const chosen = rowFragment(anchors, Array.from(value).slice(a, b).join(""), value, a);
-          quantities.push({
-            start: offset + a,
-            end: offset + b,
-            latex: unit,
-            box: mathBounds(chosen),
-            font_family: chosen[0].font.split(",")[0],
-            font_size: Math.max(...chosen.map((g) => g.size)),
-            bounds_evidence: boundsEvidence(chosen),
-          });
+          quantities.push(formula(offset + a, offset + b, unit, rowFragment(anchors, Array.from(value).slice(a, b).join(""), value, a)));
         } catch {}
+      // Variables in the prose keep their spans: "velocity $v$ to a velocity".
+      // A letter set against another line's letter is part of a word or
+      // function name (the l of l|n, ln A), not a variable.
+      const touching = (glyph, id) => blocks.some((block) => block.lines.some((other) => other !== id &&
+        blockGlyphs({ lines: [other] }, lines, raw).some((g) => /\p{L}/u.test(g.c) &&
+          Math.abs(g.origin[1] - glyph.origin[1]) <= glyph.size * 0.3 &&
+          (Math.abs(g.bbox[0] - glyph.bbox[2]) <= glyph.size * 0.2 || Math.abs(glyph.bbox[0] - g.bbox[2]) <= glyph.size * 0.2))));
+      let at = offset;
+      for (const block of blocks) {
+        const lineIds = glyphsOf(block).some((g) => own.has(key(g))) ? [] : block.lines;
+        if (!lineIds.length) at += Array.from(words(block)).length + 1;
+        for (const id of lineIds) {
+          const piece = scriptText(lines[id]).trim(),
+            ink = blockGlyphs({ lines: [id] }, lines, raw);
+          for (const [a, b, latex, chosen] of [...greekMatches(piece, ink), ...variableMatches(lines[id], piece, ink)])
+            if (chosen?.length && !quantities.some((other) => other.start < at + b && at + a < other.end) &&
+                !chosen.some((glyph) => /\p{L}/u.test(glyph.c) && touching(glyph, id)))
+              quantities.push(formula(at + a, at + b, latex, chosen));
+          at += Array.from(piece).length + 1;
+        }
+      }
     }
     yield [
       members,
@@ -941,6 +975,9 @@ function variableMatches(line, text, anchors) {
       }
     }
     if (/\p{L}/u.test(chars[start - 1] ?? "") || /\p{L}/u.test(chars[end] ?? "") || !glyphs.length || start < 0) continue;
+    // A Roman numeral in brackets against a word is an oxidation state,
+    // chlorate(I), copper(II): not a variable.
+    if (/[IVX]/.test(latex) && start === end - 1 && chars[start - 1] === "(" && chars[end] === ")" && /\p{L}/u.test(chars[start - 2] ?? "")) continue;
     found.push([start, end, latex, [...coefficient, ...glyphs]]);
   }
   return found;

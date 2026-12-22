@@ -296,7 +296,15 @@ export const components = Object.freeze({
   // nuclide; a nuclear equation takes whole-number coefficients and the bare
   // photon or neutrino ("4γ") as terms, and is joined on the written route
   // too (kernel.js), not only in MCQ stems and choices.
-  mcq_notation: { version: 31, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 32 (mcq-math.js): beside a stacked fraction, italic letters
+  // set together are a product of variables (mgh + ½mv² is one formula), a
+  // raised script against the piece after the fraction is its power (mv²),
+  // and the italic variables and Greek of prose either side keep their
+  // formula spans (velocity $v$ to a velocity v/2, a distance $d$) unless set
+  // against another piece's letter (the l of l|n). A Roman numeral in
+  // brackets against a word is an oxidation state, not a variable
+  // (chlorate(I)).
+  mcq_notation: { version: 32, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 25, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

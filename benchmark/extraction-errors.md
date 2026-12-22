@@ -3429,6 +3429,47 @@ Only explicit human review approves a snapshot.
   The drawn "=" and "+" of IB Chemistry HL P1 Nov 2024 Q20 are still unread.
   Not verified: the PDF.js provider.
 
+### MCQ prose around a stacked fraction lost its variables; oxidation states read as variables
+
+- **Status:** fixed, awaiting review (branch `night-mcq3`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** MCQ notation (`stackedFractions`
+  sides, `variableMatches`)
+- **Source:** night run held-out validation of the first MCQ wave (42abf7d):
+  IB Physics SL Paper 1A TZ3 May 2025 Q1 (PDF page 3); IB Physics SL Paper 1
+  TZ1 May 2012 Q6 B/C (PDF page 6). chem2 note: 9701 s13 Paper 11 Q1 (PDF
+  page 2) "chlorate($I$)".
+- **Symptoms and causes:**
+  - "velocity v to a velocity v/2, it covers a distance d": joining the prose
+    around the fraction rebuilt it as plain text, so the italic v and d lost
+    the formula spans they had as separate lines.
+  - "mgh + ½mv²": "mgh" and "mv" are italic products, not single letters, so
+    the row was prose (`$mgh$`, `+ $\frac{1}{2}$ mv`) and the ² stayed loose.
+  - "chlorate(I)", "vanadium(V)": the bracketed numeral is set in a font
+    flagged italic, so it was read as a variable.
+- **Rules (mcq-math.js):**
+  - Beside a stacked fraction, a piece of italic letters (with digits and
+    operators) is symbolic like a single letter, so `mgh + \frac{1}{2} mv^{2}`
+    is one formula; a script-size piece raised against the end of the piece
+    after the fraction is its power.
+  - Prose either side keeps the variables and Greek of its lines
+    (`variableMatches`, `greekMatches` per line), except a letter set within
+    0.2 em of another line's letter on its baseline (the "l" of "l|n" in
+    ln A, set in another font).
+  - A lone I, V or X in brackets directly after a word is an oxidation state.
+- **Checked:** whole night corpus (77 papers) against main d79b628
+  (`out/int-10`): 5 papers changed, all improvements (9701 s13 P11 Q1
+  chlorate(I); IB Physics HL P1 TZ2 May 2012 Q13 "5 $V$"; IB Physics HL P1
+  Nov 2024 Q27 "$\frac{1}{6}$ $b$"; x-ichem Q22 "ln $k$"; x-Physics paper 1 HL
+  Q2 "$g$ ="), golden 627/627. Held-out set (48 papers) against the same main
+  code: 4 papers changed, all improvements (the two validator cases; IB
+  Physics SL P1 Nov 2011 Q13 A/D `$t$`, Q27 `$P$`, `$2v$`, `$r$`; 0654 s21
+  P21 "vanadium(V) oxide").
+- **Remaining:** the serif upright I of iodine in "from Cl to I" (9701 s25
+  P12 Q33 B) is still `$I$`: the font is flagged italic and only the glyph
+  shape says otherwise. "l n A" beside Eₐ/RT (x-ichem Q22) stays plain, A
+  included, as on main.
+
 ### Italic script l of Cl and Al broke written formulas
 
 - **Status:** fixed, awaiting review (branch `night-chem`)
