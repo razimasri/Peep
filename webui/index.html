@@ -45,6 +45,8 @@
         <a href="#questions" data-view="questions" aria-current="page"><svg class="icon" data-icon="questions" aria-hidden="true"></svg><span class="nav-label">Questions</span></a>
         <a href="#sources" data-view="sources"><svg class="icon" data-icon="catalogue" aria-hidden="true"></svg><span class="nav-label">Catalogue</span></a>
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
+        <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
+        <a href="#thresholds" data-view="thresholds"><svg class="icon" data-icon="grade_threshold" aria-hidden="true"></svg><span class="nav-label">Grade thresholds</span></a>
       </nav>
       <div class="sidebar-bottom">
         <header class="toolbar">
@@ -216,6 +218,23 @@
           </div>
         </section>
 
+        <section id="reports" class="work-view" data-workspace-view="reports" aria-labelledby="reports-title" hidden>
+          <header class="view-heading"><h1 id="reports-title" tabindex="-1">Examiner reports</h1><div class="actions"><span id="reports-count" class="muted" role="status"></span></div></header>
+          <div class="filters"><label class="search-field">Search examiner reports<input id="reports-search" type="search" placeholder="Syllabus, subject, year, series or filename"></label></div>
+          <p class="empty-state" id="reports-empty" data-none="Examiner reports kept in this library appear here. Add them to the import folder.">Examiner reports kept in this library appear here. Add them to the import folder.</p>
+          <div class="table-scroll" id="reports-table" hidden>
+            <table aria-label="Examiner reports"><thead><tr><th scope="col">Syllabus</th><th scope="col">Year</th><th scope="col">Series</th><th scope="col">File</th><th scope="col">Original</th></tr></thead><tbody id="reports-list"></tbody></table>
+          </div>
+        </section>
+        <section id="thresholds" class="work-view" data-workspace-view="thresholds" aria-labelledby="thresholds-title" hidden>
+          <header class="view-heading"><h1 id="thresholds-title" tabindex="-1">Grade thresholds</h1><div class="actions"><span id="thresholds-count" class="muted" role="status"></span></div></header>
+          <div class="filters"><label class="search-field">Search grade thresholds<input id="thresholds-search" type="search" placeholder="Syllabus, subject, year, series or filename"></label></div>
+          <p class="muted">Peep keeps each sheet as its original. It does not read the tables yet.</p>
+          <p class="empty-state" id="thresholds-empty" data-none="Grade threshold sheets kept in this library appear here. Add them to the import folder.">Grade threshold sheets kept in this library appear here. Add them to the import folder.</p>
+          <div class="table-scroll" id="thresholds-table" hidden>
+            <table aria-label="Grade thresholds"><thead><tr><th scope="col">Syllabus</th><th scope="col">Year</th><th scope="col">Series</th><th scope="col">File</th><th scope="col">Original</th></tr></thead><tbody id="thresholds-list"></tbody></table>
+          </div>
+        </section>
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>
           <header class="view-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
           <div class="settings-list">

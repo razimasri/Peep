@@ -430,8 +430,8 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
 export async function publishMaterialIntake(bank, file, intakePath, identified, slot) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
   const m = identified.metadata, insert = identified.kind === "resource" && cambridgeMaterialTypes.includes(m?.type);
-  // A Cambridge grade threshold sheet serves its whole series, under each printed syllabus.
-  const threshold = identified.kind === "grade_threshold" && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
+  // A Cambridge examiner report or grade threshold sheet serves its whole series, under each printed syllabus.
+  const threshold = ["examiner_report", "grade_threshold"].includes(identified.kind) && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
   // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
   const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
     identified.evidence === "filename" && Boolean(identified.confirmation?.at);

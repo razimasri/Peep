@@ -30,7 +30,10 @@ copy keeps its draft only in this tab until you change libraries or reload.
 ## Application architecture
 
 `index.html` hosts the shared navigation, toolbar and workspace regions. Hash links
-switch between Questions, Catalogue, Assessments and Settings. `app.js`
+switch between Questions, Catalogue, Assessments, Examiner reports, Grade
+thresholds and Settings. Examiner reports and Grade thresholds (`series-documents.js`)
+list the library's documents of that kind by syllabus and series, each with its
+original; the threshold tables are not read yet. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
 Links from a source or a completed import intentionally focus the relevant paper or
