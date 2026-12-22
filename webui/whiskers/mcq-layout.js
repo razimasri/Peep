@@ -10,7 +10,7 @@ import {
 import { contentLines } from "./written-layout.js";
 import {
   choiceTable,
-  numberedTable,
+  stemTable,
   illustratedChoiceTable,
   tableDrawing,
 } from "./mcq-tables.js";
@@ -156,7 +156,7 @@ export function questionLayout(
     if (table.cells.length < 2) continue;
     const tableLayout = choiceTable(table, printed, lines, raw);
     if (!tableLayout) {
-      const data = numberedTable(table, printed, lines, raw);
+      const data = stemTable(table, printed, lines, raw);
       if (
         data &&
         !illustratedChoiceTable(table, printed, lines, available, images)

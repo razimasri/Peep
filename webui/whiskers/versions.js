@@ -49,7 +49,12 @@ export const components = Object.freeze({
   // (tables.js): a rule painted as an image (a one-pixel mask stretched to a
   // strip at most 2 pt thick, 9231 2018-19) is a table rule; thin images along
   // cell edges (the strips and their square joins) are ruling, not a picture.
-  mcq_layout: { version: 29, dependencies: ["page_text", "classification"] },
+  // mcq_layout 30 (mcq-tables.js stemTable): a ruled table in the stem, above
+  // every choice, is a table whatever its first column holds (no longer only
+  // numbered statements); an unruled body splits at the first column's lines
+  // when every other line is level with one (blanks stay blank), else each
+  // ruled row keeps its cells' lines.
+  mcq_layout: { version: 30, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
