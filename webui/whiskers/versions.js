@@ -76,7 +76,9 @@ export const components = Object.freeze({
   // alone on such a page, counts from 80% of the width.
   // written_layout 32: a total ("[Jumla: 8]") that is exactly the sum of the
   // marked questions since the last total is theirs, not the last question's.
-  written_layout: { version: 32, dependencies: ["page_text", "classification"] },
+  // written_layout 33: "All questions in this paper carry 20 marks" on a cover
+  // gives each unmarked question 20.
+  written_layout: { version: 33, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },

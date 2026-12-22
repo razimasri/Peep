@@ -630,8 +630,14 @@ export async function reconstructDocument(
     : null;
   const essayTotal = answered ? flatCover.match(/total mark for this paper is\s+(\d+)|essay will be marked out of\s+(\d+)/i) : null;
   const share = essayTotal ? Number(essayTotal[1] ?? essayTotal[2]) / (essayTotal[2] ? 1 : answered) : null;
-  if (Number.isInteger(share) && parts.every((part) => part.marks == null))
-    for (const root of parts.filter((part) => !part.path)) root.marks = share;
+  // "All questions in this paper carry 20 marks" (9014, 8058 Paper 1) gives
+  // each question its mark directly.
+  const carried = route.path === "cambridge/written"
+    ? flatCover.match(/\b(?:All|Each) questions? (?:in this paper )?carr(?:y|ies) (\d+) marks\b/i)
+    : null;
+  const each = Number.isInteger(share) ? share : carried ? Number(carried[1]) : null;
+  if (each && parts.every((part) => part.marks == null))
+    for (const root of parts.filter((part) => !part.path)) root.marks = each;
   const actualParts = [...written.parts.values()];
   for (let index = 0; index < parts.length; index++) {
     const part = parts[index];
