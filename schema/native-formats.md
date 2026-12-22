@@ -2239,7 +2239,16 @@ this list says what is done and what comes next.
       text drawn as outlines with no text layer (needs OCR or the AI
       route); 1 Chinese composition grid (an answer space).
    2. *Undecoded notation glyphs* (run diagnostics): 57,634 glyphs in 167
-      papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651.
+      papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651. **Corrected
+      (2026-12-22):** 85% of these (52,783 of 62,227 in the later snapshot)
+      are the 5 pt `AllAndNone2` page barcode, not maths. The real 9231
+      notation fault is silent: MathType glyphs decode to wrong printable
+      characters (θ→"i" ×600, ∑→"/", ≠→"!"; 3160 glyphs, 53 font/character
+      pairs in 108 papers) and are never counted as undecoded. Formula
+      reading plan: four steps (MathType glyph identity; formula rows from
+      glyph runs in `displayRows`; fractions, radicals, |x| and limits as
+      structure; displays without "="), about 4–6 sessions, awaiting the
+      owner.
    3. *Partial tables:* 481 of 616 tables. `table_reasons` are not
       persisted (native `evidence_json` is `{}`), so they cannot be ranked
       from the bank.
