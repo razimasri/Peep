@@ -1124,7 +1124,7 @@ of interpretation heads. **Decided (D2):**
 | Molecules, reactions | RDKit.js MinimalLib, lazy-loaded | BSD-3-Clause | alternatives: OpenChemLib JS (BSD-3), SmilesDrawer (MIT, display only) |
 | Molecule drawing in the debugger (later) | Ketcher | Apache-2.0 | large; only if humans draw structures |
 | Dot-and-cross and shell diagrams | own SVG from `electron_diagram` + layout | n/a | no library draws them; chemfig `\charge` for print export only |
-| Charts, number lines | own SVG from `chart` + layout | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily |
+| Charts, number lines | own SVG from `chart` + layout (level 2); a charting library for the live chart (level 3, D11) | n/a | Vega-Lite (BSD-3) is general but cannot match exam conventions easily, so not for level 2 |
 | Circuits, logic, optics, forces, graphs | own SVG symbol set + layout hint | n/a | avoid GPL (Falstad CircuitJS); CircuiTikZ is LaTeX-only |
 | Flowcharts (optional) | Mermaid | MIT | heavy; own SVG preferred |
 | Geometry (optional) | JSXGraph | LGPL-3.0 / MIT dual | confirm terms at adoption |
@@ -2344,6 +2344,26 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   rebuilt as now under the same banner, print warning and Ctrl+P prompt.
   Every partial table carries it, with or without recorded reasons
   (`unrepresented`): a table no check confirmed may not match the paper.
+
+- **D11. Three rendering levels (owner, 2026-12-22).** The aim is that a graph
+  is an actual graph and a table an actual table, not a picture restyled.
+  Every native object can be shown at three levels, all from the one stored
+  object:
+  1. **Source SVG**: the captured picture, the evidence (Paper view).
+  2. **Native SVG**: Peep's own drawing in a style sheet, the paper house
+     sheet by default (today's `webui/native/chart.js` and flow graphs).
+  3. **Live construct**: the real thing in the browser, built by Peep or a
+     web library: an HTML `<table>`, a chart from its data, a circuit, a
+     molecule (RDKit.js), a score (Verovio or OSMD), geometry (JSXGraph).
+     A student can work with it, not only look at it.
+
+  Level 3 is the target for each format; level 2 remains where the paper's
+  exact look matters (the house sheet, `measurable` content, checking against
+  the paper). For more unusual formats a web library is the expected route at
+  level 3. The §8.2 Vega-Lite note now applies to level 2 only. Still to
+  decide: how the viewer offers the third level (a third Paper | Native
+  position or a control on the object), and which format reaches level 3
+  first. Tables already render at level 3 (`question-layout.js`).
 
 ## 13. Risks
 
