@@ -3343,8 +3343,8 @@ Only explicit human review approves a snapshot.
   question papers, unverified; none was in this set).
 - **Open:**
   - French B N13 P1 question booklets: inner pages are full-page images (OCR).
-  - Physics P2 Section B questions "in two parts" restart (a) under "Part 2";
-    not checked.
+  - Physics P2 Section B questions "in two parts": see "IB Physics P2 questions in
+    two parts".
 
 ### IB markschemes to 2015: read as question papers, running-text science schemes
 
@@ -3379,7 +3379,8 @@ Only explicit human review approves a snapshot.
   - "One mark is allocated per question unless otherwise indicated" gives one mark to
     each unmarked question. Each text's printed total checks the sum; where they
     differ the assumed marks are withdrawn.
-  - "B1. Part 1 … Part 2" restarts its labels: the question's answers are not given.
+  - "B1. Part 1 … Part 2" restarts its labels: the question's answers were not given
+    (superseded by the next entry).
   - A question total alone on its row, after parts with no margin mark (Latin P2), is
     not the last part's mark. A table row that reprints its label after a page break
     ("continued …") continues the part.
@@ -3411,11 +3412,67 @@ Only explicit human review approves a snapshot.
     question papers do not verify either (about 460 schemes).
   - A1 and A2 question papers do not verify; A1 P1 would read glossary notes as
     questions (Italian A1 P1 SL M12), so only the schemes are identified.
-  - Physics P2 question papers merge the parts of Part 1 and Part 2 (B1 of SL TZ1 M13
-    has a(i) with 4 marks, two answers of 2); fix the paper reader first.
+  - Physics P2 two-part questions: read since `ib_text_markscheme_layout` 9 (next entry).
   - Right-to-left P1 schemes (".1" at the right edge), Philosophy P3, Latin P1 and
     A1/A2 P1 commentary notes: no numbered answers; kept as sources.
   - Essay and language P2 notes, Philosophy, Psychology P2 and Latin P2 have text but
     no mark per question.
   - History P3 regions already share one paper key in 2018 and 2025 papers.
   - Translated markschemes (Spanish) are identified and stay unverified.
+
+### IB Physics P2 questions in two parts (2010–2015)
+
+- **Status:** fixed, awaiting review (branch `attention-physics`; ib_written_layout
+  25 → 27, ib_text_markscheme_layout 8 → 9); how to label the parts is an open owner question
+- **Category and first failing stage:** segmentation; IB written layout and IB text
+  markscheme layout
+- **Source:** Physics P2 HL and SL, May 2010–November 2015, English, French and Spanish;
+  example SL TZ1 M13 B1
+- **Symptom:** Section B questions are "in two parts" (once three, HL TZ1 M12 B4), each
+  under a bold heading, "Part 1", "Partie 2", "Parte 1". To May 2013 each part starts
+  again at (a), so B1 a(i) held two questions and 4 marks for two answers of 2, and the
+  run still `succeeded`. From November 2013 the labels run on (Part 2 opens at (d)), and
+  the title and introduction of Part 2 went to the last part of Part 1. The
+  markscheme reader withheld all answers to such questions.
+- **Second cause, same papers:** "(f)" and "(j)" are printed with a hair or thin space
+  inside the brackets ("(f\u200a)"); the label was not read and its text and marks went
+  to the part before.
+- **General rule:** a bold "Part N" at the part margin, alone or before a title,
+  opens part N of the question when it follows part N−1 (Part 1: before
+  any label). It is stored as an ordinary part, `part-N`, with its printed label
+  ("Part 1", "Partie 1") and the labels below it: `part-2/a/i`. The opening sentence
+  "Part 2 is about …" is text. A markscheme entry is "B1 Part 2(a)(i)", which `labelPath`
+  maps to the same path. "(Question B1, part 2 continued)" is furniture. A
+  question that announces two or three parts of which fewer were found adds a diagnostic to the run.
+- **Must not change:** papers without such headings; Cambridge; the schema (unchanged).
+- **Scope checked:** 29 Physics P2 papers (27 of the import archive, N10 HP2 and SP2); 28
+  are read, one is a scan. In all 28 every Section B question adds up to 25 and every
+  announced part was found (before, no paper had parts). Their 26 English markschemes
+  give 1,595 answers for these papers and the two translations; 1,593 have their part
+  in the paper. All marks agree but for the five papers under Open. The answers of 24
+  schemes were saved in an in-memory bank through `saveSchemeEntries`: 1,383 of 1,385 linked.
+  The heading was in none of 9 other papers scanned (Physics P2 M16 and P3 M13, Chemistry
+  P2 M10 and M13, Biology, Design technology and Sports science P2 M13, Computer
+  science P2 M14, Geography P1 M13).
+  Controls before/after: 25 of 26 papers identical but for versions and times (Physics
+  2016–2024, other IB sciences, language and humanities papers, 5 Cambridge). Physics
+  P3 M13 changed: only "(Question E2 continued)" lines left its text. 24 other
+  markschemes to 2015 (sciences, Economics, ESS, Geography, Computer science): unchanged.
+- **Change:** `division` and `spacedLabel` in `boards/ib/written.js`; the `division` hook in
+  `written-layout.js` (silent without a board); `divide` in
+  `boards/ib/maths-markscheme.js`; `labelPath` in `scheme-links.js`; the part's label in
+  `records.js`; its display in `webui/app.js`, `exam-parts.js` and `desk.css`.
+- **Not verified:** the PDF.js adapter, a browser (display of the "Part 1" headings, part
+  picker and exam maker), publication into a library file, and wording beyond the
+  comparison of marks and labels.
+- **Open:**
+  - Papers already in a library (Physics P2 N10) keep their merged reading: automatic
+    maintenance holds a changed part hierarchy for review, so they need an explicit Re-extract.
+  - HL TZ1 M11 B4 Part 2 (a)(ii): its "[2]" stands 2 pt above its label's row and is added
+    to (a)(i).
+  - N13 HL 7 and SL 4, Part 1: the line that opens (e)(ii) or (f)(ii) is absent from the page
+    text MuPDF gives, so the part joins the one before and its answer stays unlinked.
+  - SL TZ2 M13 B3: the scheme prints no mark for Part 1 (b)(iii), 3 in the paper.
+  - SL N10 B2: the scheme misprints Part 1 (c)(iv) as a second "(iii)", so (c)(iii)
+    holds both answers with the 4 marks of (iv).
+  - SL TZ2 M13 in Spanish is a scan without text; it is not identified.
