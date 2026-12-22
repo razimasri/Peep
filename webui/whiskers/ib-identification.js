@@ -3,7 +3,9 @@
 // 10: case studies and pre-released statements (pre_release_material).
 // 11: translated papers (German, Spanish, French); Spanish markschemes are
 // identified but left unverified.
-export const IB_IDENTIFICATION_REVISION = 11;
+// 12: covers to 2015: answer-box labels and digits around the level, a
+// language subject's own reference, a translation printing TZ0.
+export const IB_IDENTIFICATION_REVISION = 12;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -249,12 +251,25 @@ function trilingualHeading(lines) {
   return paper ? [name, level[1], /^Paper/.test(paper) ? paper : "Paper " + paper] : null;
 }
 
+// Covers to 2015 with answer boxes print the box label between the subject and
+// the level, and the boxes' digits around the paper line: "CHEMISTRY / Candidate
+// session number / HIGHER LEVEL / 0 / 0 / PAPER 2" (M11), "BIOLOGÍA / Número de
+// convocatoria del alumno / NIVEL SUPERIOR / …", "CHIMIE / Numéro de session du
+// candidat / …", "BIOLOGIE / Prüfungsnummer des Kandidaten / LEISTUNGSSTUFE / …".
+// The examination code's boxes print one digit or the dash per line.
+const boxFurniture = /^(?:\d|[–-]|Candidate session number|Número de convocatoria del alumno|Numéro de session du candidat|Prüfungsnummer des Kandidaten)$/i;
+// A name printed in capitals ("LATIN", "ESTONIAN A: LITERATURE") is kept as later
+// covers print it: "Latin", "Estonian A: literature" (a lone A or B stays).
+const printedName = (name) => /\p{Ll}/u.test(name) ? name
+  : name.toLowerCase().replace(/^\p{L}|(?<=\s)[ab](?=$|[\s:])/gu, (letter) => letter.toUpperCase());
+
 export function parseIbCover(text) {
-  const lines = text
+  const all = text
     .split(/\r?\n/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
-  const flat = lines.join(" ");
+  const flat = all.join(" ");
+  const lines = all.filter((line) => !boxFurniture.test(line));
   const result = metadata({});
   const heading = trilingualHeading(lines);
   if (heading) lines.unshift(...heading);
@@ -282,7 +297,7 @@ export function parseIbCover(text) {
     if (!result.syllabus.length && joined) result.syllabus = [subjects[joined]];
     if (!result.syllabus.length && subjectName(lines[at - 1])) {
       result.syllabus = [subjectCode(lines[at - 1])];
-      result.subject_name = lines[at - 1];
+      result.subject_name = printedName(lines[at - 1]);
     }
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
@@ -329,7 +344,7 @@ export function parseIbCover(text) {
     if (subjects[name]) result.syllabus = [subjects[name]];
     else if (subjectName(lines[material - 1])) {
       result.syllabus = [subjectCode(lines[material - 1])];
-      result.subject_name = lines[material - 1];
+      result.subject_name = printedName(lines[material - 1]);
     }
     const served = [...(flat.match(/\brequired for (.+?)(?:\.|$)/i)?.[1] ?? "")
       .matchAll(/\b(higher|standard) level paper (\d[AB]?)\b/gi)];
@@ -391,11 +406,18 @@ export function identifyIbDocument(filename, text) {
   }
   if (!printed.syllabus.length && readLevel(text))
     issues.push("IB subject not in the supported scope yet.");
+  // A language subject's reference names it by group and language, then repeats
+  // the language: "M13/1/AXEST/HP1/EST/TZ0/XX" (Estonian A: literature), "N13/2/
+  // ABFRE/HP1/FRE/TZ0/XX" (French B). That code is not the name code the subject
+  // gets here, and the language is the subject's own, as its printed name begins.
+  const own = printed.reference_claims, ownLanguage = Boolean(own && printed.subject_name &&
+    own.syllabus[0].slice(2) === own.language && printed.subject_name.slice(0, 3).toUpperCase() === own.language);
   for (const [source, values] of [
     ["reference", printed.reference_claims],
     ["document number", printed.number_claims],
   ]) {
     for (const field of ["session", "year", "syllabus", "paper"]) {
+      if (ownLanguage && source === "reference" && field === "syllabus") continue;
       const value = printed[field];
       if (values?.[field] && value?.length &&
           JSON.stringify(values[field]) !== JSON.stringify(value))
@@ -405,7 +427,7 @@ export function identifyIbDocument(filename, text) {
   // Only the M is a claim: some markschemes print the number without it.
   if (printed.number_claims?.markscheme && printed.type !== "ms")
     issues.push("Printed document number disagrees with the document type.");
-  if (printed.reference_claims && printed.reference_claims.language !== (translations[printed.language]?.reference ?? "ENG"))
+  if (printed.reference_claims && !ownLanguage && printed.reference_claims.language !== (translations[printed.language]?.reference ?? "ENG"))
     issues.push(printed.language ? "Printed reference language disagrees with the cover." : "Only English IB documents are supported yet.");
   // A cover may shorten the language, "Eng A: language and literature" (English
   // A P1 TZ2 M25 markscheme); the filename spells it out.
@@ -439,7 +461,13 @@ export function identifyIbDocument(filename, text) {
           JSON.stringify(value) !== JSON.stringify(printed[field]))
         issues.push("Filename " + field + " disagrees with the printed cover.");
     }
-    if (printed.reference && claims.timezone !== printed.timezone)
+    // A translation printing TZ0 is one zone's paper: the French and Spanish
+    // Psychology P1 SL of May 2010 print TZ0 and set the questions of the English
+    // TZ2 paper (its markscheme's, not TZ1's). The filename's zone is the claim.
+    if (printed.reference && printed.language && !printed.timezone && claims.timezone) {
+      printed.timezone = claims.timezone;
+      variantEvidence = "filename";
+    } else if (printed.reference && claims.timezone !== printed.timezone)
       issues.push("Filename timezone disagrees with the printed cover.");
     else if (!printed.reference && claims.timezone) {
       printed.timezone = claims.timezone;
