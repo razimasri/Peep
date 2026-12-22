@@ -1032,3 +1032,39 @@ markschemes (identified, unverified: the scheme readers know English headings on
 translated case studies and statements, option continuation notes and "O bien"/"Soit".
 Known, older: private-append writes document_identity.awarding_body 'Cambridge' for IB
 papers (schema/ib-groundwork.md).
+
+### Census suspects: marks faults (written_layout 29–35, page_text 12)
+
+The census suspects were checked one by one. Not faults: 0410 P1's 86 of 70 (Section D
+offers two 16-mark set works), 9231_w19_qp_12's 114 (an alternative of Q11), 0408_w19_qp_23
+("Both questions carry equal marks", no number), and the unmarked parts of 0654 P3 and 8780
+P3 (census artefact: paths use "/"). Fixed, one cause each:
+- Wrapped range (0410 P1): a margin line that is only a range ("16 to 18.") opened question
+  16. Such a line now opens no question (written_layout 29).
+- Unprinted white text (8681 P2 from 2015): every answer line but a part's last ends with a
+  white "[3]", so papers summed 107–157 of 70. The mupdf provider now drops a glyph painted
+  in paper white or alpha 0 over blank paper, unless the same character is printed within
+  1 pt (map-label halos) (page_text 12). Also drops white leaders in 8291/8001 and the white
+  original under 8673 s13 P43's copyright notice.
+- Chinese and composite totals: "[总分：5]", "[总 5 分]" and "[Total: 15 + 5 = 20]" close
+  questions; the colon stays required (a bare "[Total 30]" is not one). Language P2 8682–8684
+  now read 70/80 (written_layout 30).
+- Framed and indented pages (0262 P1 notebook frame, 8681 P2 2021–23 Q5 set 12 pt in): when
+  the standard edge lacks the next question, a page is read from a line 5–14 pt in that
+  holds it, as "N text" or a bold "N"; a lone mark there counts from 80% of the width
+  (written_layout 31).
+- Exercise totals ("[Jumla: N]" in 0262, depth-study "[Total: 45]" in 0409 P2, the paper's
+  "[Total: 30]" in 8987/9239 P1) are left to the questions they sum (written_layout 32).
+- Cover-stated marks: "All questions in this paper carry N marks", "Each/Every question/essay
+  is marked out of N" and "Your essay will be marked out of 40 …" are read by one reader,
+  cover-marks.js, used by the layout (unmarked questions) and records.js (paper maximum)
+  (written_layout 33, 35).
+- "SECTION A [16 marks]" is a section heading (0410 P1 gains Sections A–D) (written_layout 34).
+A/B against 920452e over all 1,838 library question papers: 190 structural and 16 text-only
+changes, all in these classes; IB May 2025 (552 compared) unchanged at every step. Of 305
+papers whose cover now yields a total, extract gives 298 a paper maximum and nothing else
+(7 have no text layer). Merged onto main without conflicts; spot checks on main: 0262_s23
+P1 60, 8681_w22 P2 70, 8682_s19 P2 70, 0410_s21 P12 86 with 4 sections, and the 0580/0581
+shared-cover publication re-run unchanged. Open: 8281 w10–12 and 8681 w10 (no text layer,
+OCR); 8681_w16_22 Q4 total below the 788 pt page limit; 9231 EITHER/OR inside a question and
+"(i) (a)" nesting; 8780 P4 phantom question 3.
