@@ -423,19 +423,23 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
   return removeIntakeCopy(bank, saved, intakePath);
 }
 
-// Keep verified source material (an IB case study or pre-released statement)
-// from the import folder, linked by identity to its paper in every session it
-// serves, then remove the import copy. identified: its intake check.
+// Keep verified source material (an IB case study or pre-released statement,
+// a Cambridge insert) from the import folder, linked by identity to the papers
+// it serves, then remove the import copy. identified: its intake check.
 export async function publishMaterialIntake(bank, file, intakePath, identified, slot) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
-  if (identified.kind !== "pre_release_material" || identified.validation?.state !== "verified" || !identified.paper)
+  const m = identified.metadata, insert = identified.kind === "resource" && m?.type === "in";
+  if ((identified.kind !== "pre_release_material" && !insert) || identified.validation?.state !== "verified" || !identified.paper)
     throw new Error("Only verified source material can be kept here.");
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
-  const m = identified.metadata, [board, code, year, , component] = identified.paper;
-  const source = { sha256: identified.sha256, size: file.size, path: repositoryPath(m), kind: identified.kind, filename: file.name,
-    metadata: m, identification: identified, sourcePath: intakePath, paper: identified.paper,
-    // One material serves every time zone, and a case study both sessions of its year.
-    identities: (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };
+  const [board, code, year, series, component, variant] = identified.paper;
+  const source = { sha256: identified.sha256, size: file.size, path: repositoryPath(m, identified.syllabus_reference?.qualification),
+    kind: identified.kind, filename: file.name, metadata: m, identification: identified, sourcePath: intakePath, paper: identified.paper,
+    identities: insert
+      // An insert serves exactly the paper its cover prints, under each printed syllabus.
+      ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? ""])
+      // One IB material serves every time zone, and a case study both sessions of its year.
+      : (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };
   stage("link");
   let saved;
   try { saved = await keepSource(bank, file, source, slot, "Reloading source material"); }

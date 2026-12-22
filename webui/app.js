@@ -1866,9 +1866,12 @@ function renderMaterial(kind) {
     if (sources.length) showSources(sources, original ? detail.page : null, false, original ? question : null);
     else panel.append(element("p", "No original is linked to this question.", "muted"));
     // Source material (IB case studies, pre-released statements) serves every
-    // time zone of its paper: its identity has no variant.
+    // time zone of its paper: its identity has no variant. A Cambridge insert
+    // serves exactly the paper its cover prints.
     const anyZone = question.entries.map(({ paper }) => paperKey([...paper.slice(0, 5), ""]));
-    showSources(documents.filter((source) => source.kind === "pre_release_material" && source.papers.some((key) => anyZone.includes(key))));
+    const exact = question.entries.map(({ paper }) => paperKey(paper));
+    showSources(documents.filter((source) => (source.kind === "pre_release_material" && source.papers.some((key) => anyZone.includes(key))) ||
+      (source.kind === "resource" && source.papers.some((key) => exact.includes(key)))));
     if (detail.run) {
       const { profile_key, importer_version, components_json, diagnostics_json } = detail.run;
       const recordReport = {

@@ -448,8 +448,16 @@ code.
   imported. **Fixed in metadata 7:** printed type `in` → kind `resource`, and
   the filename role `in` is parsed. Seven of the eight now verify with their
   paper key. `9708_m21_in_22` stays unverified because the filename and cover
-  types disagree. Intake still does not keep inserts; that is the next P1
-  step.
+  types disagree.
+- **Intake keeps verified inserts** through the IB material path, using
+  existing tables only. It writes `document` kind `resource` (with the printed
+  type `in` in `metadata_json`), an occurrence, and one `document_identity`
+  per printed syllabus with the exact variant. It writes no `paper_document`.
+  The materials panel shows an insert for the exact paper key.
+  `document_material` and `material_link` are deferred until audience
+  filtering or audio needs them, so P1 has no schema change. Known limit: a
+  second insert with different bytes at the same repository path is refused
+  rather than given a hash suffix.
 - **P1 rule.** Print decides the role:
   - The insert evidence above gives role `insert`, at paper scope, from the
     printed code and session.

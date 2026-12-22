@@ -281,15 +281,15 @@ const operations = {
   // A verified source document kept without extraction: a mark scheme or the
   // other original of a paper whose cover two syllabi share, attached to its
   // paper already in the library, or source material (IB case studies,
-  // pre-released statements) linked only by its identities, so its paper may be
+  // pre-released statements, Cambridge inserts) linked only by its identities, so its paper may be
   // imported before or after. One transaction; it refuses an original already
   // in the library and a mark scheme or original whose paper the library does not hold.
   async catalogueSource({ file, schema, source }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
     let summary = null, documentId, foreignKeyMs;
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
-    const material = kind === "pre_release_material";
-    if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals and source material can be kept as sources here.");
+    const material = kind === "pre_release_material" || (kind === "resource" && metadata?.type === "in");
+    if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals, inserts and source material can be kept as sources here.");
     if (material && !(source.identities?.length && source.identities.every((identity) => Array.isArray(identity) && identity.length === 6)))
       throw new Error("Source material needs the identity of its paper.");
     if (!/^[0-9a-f]{64}$/.test(sha256 ?? "") || !Number.isSafeInteger(size) || size < 0) throw new Error("Invalid original.");

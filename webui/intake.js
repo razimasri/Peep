@@ -61,11 +61,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return c?.identification_engine === "whiskers-js" && c.kind === "mark_scheme" && ["cambridge/scheme", "ib/scheme"].includes(c.route) &&
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
-  // Verified IB source material (case studies, pre-released statements) is kept
-  // unextracted, linked by identity to its paper whether or not that is imported.
+  // Verified source material (IB case studies and pre-released statements,
+  // Cambridge inserts) is kept unextracted, linked by identity to its paper
+  // whether or not that is imported.
   function supportedMaterial(item) {
     const c = item.classification;
-    return c?.identification_engine === "whiskers-js" && c.board === "IB" && c.kind === "pre_release_material" &&
+    const material = (c?.board === "IB" && c.kind === "pre_release_material") ||
+      ((c?.board ?? "Cambridge") === "Cambridge" && c?.kind === "resource" && c.metadata?.type === "in");
+    return c?.identification_engine === "whiskers-js" && material &&
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
   const dialog = $("import-dialog");
@@ -472,7 +475,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       item.include = false;
       if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
         item.unsupported = true;
-        item.message = "Not importable yet: only verified standalone question papers, mark schemes and IB source material are supported.";
+        item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts and IB source material are supported.";
       }
     }
     const groups = new Map();
