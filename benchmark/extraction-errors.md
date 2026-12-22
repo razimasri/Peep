@@ -3191,9 +3191,10 @@ Only explicit human review approves a snapshot.
     suffix are the bracket, fixed names for ∑ ° ≡ ∫ ℝ √ • z. `mapsto` (a
     zero-width bar before a separate →) and `vecarrow` stay unread.
   - Every leading `XXXXXX+` subset prefix is removed from a font name.
-  - A glyph without Unicode reads as the drawn glyph of a same-named font on
-    the page whose outline is identical; an outline that reads two ways is
-    left alone.
+  - A glyph whose own text is unreadable reads as the drawn glyph of a
+    same-named font on the page whose outline is identical, taking that
+    glyph's identified or normalised reading (a SymbolMT sibling's "q" is θ);
+    an outline that reads two ways is left alone.
   - Drawn shapes up to 3 em wide are looked up against reviewed `path:`
     entries; a drawn + − × centred on the line's maths axis (0.25 em above
     the baseline, ±0.15 em; 0.21–0.26 em measured) sits on the line, one
