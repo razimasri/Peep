@@ -94,6 +94,19 @@ export function addMissingTables(db, reference) {
       db.run(index.sql);
   }
   addLanguageColumns(db, reference);
+  repairIbIdentities(db);
+}
+// Appends before IB identification recorded every paper's document identity as
+// Cambridge, filing IB papers under a Cambridge key. Such a row is corrected when
+// its document belongs to an IB paper entered under the same syllabus code.
+function repairIbIdentities(db) {
+  const misfiled = `awarding_body='Cambridge' AND EXISTS (SELECT 1 FROM paper_document pd
+    JOIN paper_entry pe ON pe.paper_id=pd.paper_id JOIN syllabus_edition se ON se.id=pe.edition_id
+    JOIN syllabus s ON s.id=se.syllabus_id
+    WHERE pd.document_id=document_identity.document_id AND s.awarding_body='IB' AND s.code=document_identity.syllabus_code)`;
+  db.run(`UPDATE OR IGNORE document_identity SET awarding_body='IB' WHERE ${misfiled}`);
+  // A row the IB identity already covers is a duplicate.
+  db.run(`DELETE FROM document_identity WHERE ${misfiled}`);
 }
 // Banks made before translated papers lack the language column (in both primary
 // keys) of these tables. SQLite cannot change a primary key in place, so each is
@@ -435,7 +448,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
     db.run("INSERT OR IGNORE INTO document_identity " +
       "(document_id,awarding_body,syllabus_code,exam_year,series_code,component,variant,language) VALUES (?,?,?,?,?,?,?,?)", [
       documentId,
-      "Cambridge",
+      records.syllabus[0].awarding_body,
       code,
       2000 + Number(metadata.year),
       metadata.session,
