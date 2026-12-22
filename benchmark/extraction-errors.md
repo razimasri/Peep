@@ -3223,3 +3223,76 @@ Only explicit human review approves a snapshot.
   - French B N13 P1 question booklets: inner pages are full-page images (OCR).
   - Physics P2 Section B questions "in two parts" restart (a) under "Part 2";
     not checked.
+
+### IB markschemes to 2015: read as question papers, running-text science schemes
+
+- **Status:** fixed, awaiting review (branch `attention-schemes`); Physics P2 two-part
+  questions, right-to-left P1 schemes and the subjects below open
+- **Category and first failing stage:** identification (`ib_metadata`); IB scheme
+  layouts (`ib_markscheme_layout`, `ib_text_markscheme_layout`); saving and linking labels
+- **Source:** `*_markscheme*.pdf`, May 2010–November 2015, in the old archive (2,294
+  files; not in the attention register yet)
+- **Symptoms and causes:**
+  - Covers to 2014 print "MARKSCHEME" or "MARKING NOTES" in capitals; only the
+    mixed-case heading was known, so the file was a question paper and its filename
+    disagreed ("The filename and cover do not match.").
+  - Language covers print the name over one to four lines in three languages ("CHINESE
+    / CHINOIS / CHINO A: | LITERATURE / LITTÉRATURE / | LITERATURA"). Only the first
+    line was read: 2015–16 English and Icelandic A literature were verified as "ENGLISH"
+    and "ICELANDIC", keys no question paper has.
+  - Science schemes printed no table before Sports science M14 and up to N15 in the other
+    sciences: numbered text, each mark at the right margin. The table reader found nothing.
+  - Economics, Geography, Computer science and others print "[6 marks]"; no mark was read.
+  - Language P1 schemes print a mark only where it is not one.
+  - Questions lettered by section ("A1(a)") were dropped when saving, and could not link.
+- **General rules:**
+  - The heading is read in any case. A trilingual name is the first language's, with its
+    A1/A2/A/B/ab initio and English subtitle. An unlisted name over two lines, between
+    the date and the level, is joined. Japanese, Mandarin and Malay go by two codes
+    (JAP/JPN, MAN/MND, MAL/MAY); a misprinted subject ("PORTUGESE") does not verify.
+  - A markscheme whose reference names an option or region instead of XX
+    (`M22/3/HISTX/HP3/ENG/TZ0/AM/M`) stays unverified: the paper key holds only "HP3".
+  - A science scheme without tables is read as labelled text, with lettered questions.
+    The last margin mark of a part is the part's ("[3 max]" … "[9]").
+  - "One mark is allocated per question unless otherwise indicated" gives one mark to
+    each unmarked question. Each text's printed total checks the sum; where they
+    differ the assumed marks are withdrawn.
+  - "B1. Part 1 … Part 2" restarts its labels: the question's answers are not given.
+  - A question total alone on its row, after parts with no margin mark (Latin P2), is
+    not the last part's mark. A table row that reprints its label after a page break
+    ("continued …") continues the part.
+- **Must not change:** IB 2016–2025 markschemes; question papers; Cambridge.
+- **Scope checked:** 275 files identified (247 verified); 155 of them reconstructed: 128
+  give entries, 8 none, 19 stay unverified.
+  Against the extracted question papers, 1,551 part marks agree in 50 schemes (sciences,
+  Computer science, ESS, Economics, Geography, World religions, Global politics) and
+  one differs (Sports science P3 SL N15 7(a), where the scheme prints 2). Of 26 language
+  P1 schemes, 16 add up to every printed text total, 7 have a text whose marks are partly
+  withdrawn (misprinted totals, or a writing task marked by bands) and 3 (Arabic, Hebrew)
+  read nothing. 23 schemes were saved in an in-memory bank with their papers through
+  `saveSchemeEntries` (all entries linked but 11, whose parts the paper lacks): answer keys `succeeded`, all others `needs_review`.
+  Controls before/after: 110 markschemes of 2021–2025, unchanged (92 read, 18
+  not verified before or after); identification of 212 files (IB 2010–2025, 12
+  Cambridge) changed only for Icelandic A literature P1 M16.
+- **Change:** `ib-identification.js` (`ib_metadata` 13); `boards/ib/markscheme.js`
+  (`ib_markscheme_layout` 7); `boards/ib/maths-markscheme.js`
+  (`ib_text_markscheme_layout` 8; Mathematics output unchanged, so not bumped);
+  `kernel.js`; `labelPath` in `scheme-links.js`, used by `library-storage.js`.
+- **Not verified:** the PDF.js adapter, browser intake, publication into a library file,
+  and wording: the marks and labels were compared, the answer text only sampled.
+  Formulas over several rows are kept as loose rows, as in the other IB schemes.
+- **Open:**
+  - Subjects whose cover name and reference code differ: Mathematics, Mathematical
+    studies, Further mathematics, History (routes 1 and 2), Business and management,
+    ITGS, Classical Greek, Literature and performance, Music and small subjects. Their
+    question papers do not verify either (about 460 schemes).
+  - A1 and A2 question papers do not verify; A1 P1 would read glossary notes as
+    questions (Italian A1 P1 SL M12), so only the schemes are identified.
+  - Physics P2 question papers merge the parts of Part 1 and Part 2 (B1 of SL TZ1 M13
+    has a(i) with 4 marks, two answers of 2); fix the paper reader first.
+  - Right-to-left P1 schemes (".1" at the right edge), Philosophy P3, Latin P1 and
+    A1/A2 P1 commentary notes: no numbered answers; kept as sources.
+  - Essay and language P2 notes, Philosophy, Psychology P2 and Latin P2 have text but
+    no mark per question.
+  - History P3 regions already share one paper key in 2018 and 2025 papers.
+  - Translated markschemes (Spanish) are identified and stay unverified.

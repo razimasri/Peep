@@ -4,6 +4,7 @@
 // component in versions.js; entries have the shared scheme-entry shape of
 // mark-scheme.js. Evidence: benchmark/ib-development.md.
 import { componentSnapshot } from "../../versions.js";
+import { readTextMarkscheme } from "./maths-markscheme.js";
 
 // Subjects whose written markschemes use the table (Paper 1 of these is
 // multiple choice, read by scheme.js).
@@ -99,7 +100,10 @@ export function readMarkscheme(pages) {
         // "2", "[2]", "2 max", "2 Max.", "Max 2".
         const total = /^(?:\[?(\d{1,2})\]?(?:\s*max\.?)?|max\.?\s*(\d{1,2}))$/i.exec(printed.trim());
         const marks = total?.[1] ?? total?.[2];
-        if (label) {
+        // A part split by a page break ("continued …") reprints its label with no
+        // mark of its own (Sports science P2 M14 4(c)).
+        const continued = label && !marks && label === current?.printed_label && !current.pages.includes(page_index);
+        if (label && !continued) {
           current = {
             printed_label: label,
             maximum_marks: marks ? Number(marks) : null,
@@ -110,7 +114,7 @@ export function readMarkscheme(pages) {
             pages: [page_index],
           };
           entries.push(current);
-        } else if (current && !column.question.length && (answer || guidance || printed)) {
+        } else if (current && (continued || !column.question.length) && (answer || guidance || printed)) {
           if (answer) current.answer_text = [current.answer_text, answer].filter(Boolean).join("\n");
           if (guidance) current.guidance_text = [current.guidance_text, guidance].filter(Boolean).join("\n");
           if (current.maximum_marks == null && marks) {
@@ -148,4 +152,14 @@ export function readMarkscheme(pages) {
     issues.push({ reason: "Some rows have no readable total" });
   return { schema_version: 2, variant: "ib_markscheme_table", route: "ib/scheme",
     components: componentSnapshot("ib_markscheme"), entries, levels: [], page_kinds: [], issues };
+}
+
+// Science markschemes to 2015 print no table (it starts with Sports science
+// M14): numbered running text with each part's mark at the right margin, read
+// as the text markschemes are. A scheme whose tables are ruled but unread stays
+// unread; an answer may hold a small table of its own (Chemistry).
+export function readWrittenMarkscheme(pages) {
+  const table = readMarkscheme(pages);
+  const ruled = pages.filter(({ tables }) => (tables?.tables ?? []).some((item) => item.rows.length > 1 && item.rows[0].cells.length > 2)).length;
+  return table.entries.length || ruled > pages.length / 2 ? table : readTextMarkscheme(pages, null, null, true);
 }

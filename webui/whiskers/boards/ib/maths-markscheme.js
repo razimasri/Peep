@@ -23,6 +23,8 @@ const romans = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 const nextLetter = (letter) => letter ? String.fromCharCode(letter.charCodeAt(0) + 1) : "a";
 const nextRoman = (roman) => romans[roman ? romans.indexOf(roman) + 1 : 0];
 const furniture = /^(?:– \d+ –|\d{4} ?[–-] ?\d{4}M|Section [AB])$/;
+// Headings between the lettered or numbered questions of a science scheme.
+const sectionHeading = /^(?:SECTION [A-K]|Section [A-K]|Option [A-K]\s*[–—-].*)$/;
 // "[4 marks]", "[1 mark]", "[3marks]"; question totals "Total [5 marks]",
 // "[Total: 28 marks]".
 const partTotal = /^\[\s*(\d{1,3})\s*marks?\s*\]$/i;
@@ -40,6 +42,12 @@ function pageRows(pageText) {
     const row = rows.find((item) => Math.abs(item.y - span.y) < 3);
     if (row) row.spans.push(span);
     else rows.push({ y: span.y, spans: [span] });
+  }
+  // A question number set a little off the row of its first part, "1." 3.1pt
+  // below "(a) autumn 2008 …" (Biology P2 SL N15), belongs to that row.
+  for (const row of rows.filter((item) => item.spans.length <= 2 && /^[A-K]?\d{1,2}\.$/.test(item.spans.map((span) => span.text).join("").trim()))) {
+    const part = rows.find((item) => item !== row && Math.abs(item.y - row.y) < 4 && item.spans.some((span) => /^\s*\([a-z]\)/.test(span.text)));
+    if (part) part.spans.push(...rows.splice(rows.indexOf(row), 1)[0].spans);
   }
   for (const row of rows) {
     row.spans.sort((a, b) => a.box[0] - b.box[0]);
@@ -59,8 +67,10 @@ function pageRows(pageText) {
 // "(ii)", possibly in one span with
 // the text that follows; "(c)." with a full stop, "(c)Award" without a space.
 // Sub-parts answered together are joined: "(a) (i)&(ii)" (AI HL P1 M24 15).
-function leadingLabels(text) {
-  const match = /^(?:(\d{1,2})[.)](?=\s|\(|$))?((?:\s*(?:(?:&|and)\s*)?\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]|&))*)\s*/.exec(text);
+// Papers to May 2013 letter their questions by section or option: "A1." "B2."
+// (Physics P2, science P3), read only where asked for.
+function leadingLabels(text, lettered) {
+  const match = /^(?:([A-K]?\d{1,2})[.)](?=\s|\(|$))?((?:\s*(?:(?:&|and)\s*)?\([a-z]{1,4}\)\.?(?=\s|\(|$|[A-Z]|&))*)\s*/.exec(!lettered && /^[A-K]/.test(text) ? "" : text);
   const found = [...match[2].matchAll(/(&|and)?\s*\(([a-z]{1,4})\)/g)];
   return { number: match[1] ?? null, tokens: found.map((m) => m[2]), joined: found.map((m) => !!m[1]),
     rest: text.slice(match[0].length) };
@@ -98,9 +108,25 @@ function markColumnOf(row) {
 }
 const inColumn = (span, column) => /^\d{1,2}$/.test(span.text.trim()) && (span.box[0] + span.box[2]) / 2 > column[0] && (span.box[0] + span.box[2]) / 2 < column[1];
 // Geography prints a two-point part as "[2+2]" (P2 M25): the mark is the sum.
-const marginMark = /\s*\[(\d{1,2}(?:\s*\+\s*\d{1,2})*)(?:\s*max)?\]$/i;
-const sum = (value) => value.split("+").reduce((total, item) => total + Number(item), 0);
+// To 2015 most subjects print "[6 marks]", and "[3×2 marks]" for three points of
+// two (Geography P1).
+const marginMark = /\s*\[(\d{1,2}(?:\s*[+×]\s*\d{1,2})*)(?:\s*marks?)?(?:\s*max)?\]$/i;
+// Computer science to 2015 ends a part with "[3 marks]" or "[3]" at the margin.
+const endMark = /\s*\[(\d{1,2})(?:\s*marks?)?\]$/i;
+// Language P1 schemes to 2015 say "One mark is allocated per question unless
+// otherwise indicated." and print the others in the paper's language: "[3
+// puntos]", "[2 poin]". Each text ends with its total, "TEXTO B: [11 puntos]".
+const oneMarkEach = /^\W*One mark is allocated per question unless otherwise indicated/i;
+const languageMark = /\s*\[\s*(\d{1,2})\s*[\p{L}\p{M}.]*\s*\]$/u;
+const textTotal = /^.{0,60}?[:：]\s*\[\s*(\d{1,2})\s*[\p{L}\p{M}.]*\s*\]$/u;
+const sum = (value) => value.split("+").reduce((total, item) => total + item.split("×").reduce((product, factor) => product * Number(factor), 1), 0);
 const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\d{1,2})\]|\[(\d{1,2})\]\s*max\b)/i;
+// The question number after this one: "3" after "2", "A3" after "A2", and "B1"
+// after any question of an earlier letter.
+const follows = (number, question) => {
+  const [, letter, value] = /^([A-K]?)(\d+)$/.exec(number), [, last, previous] = /^([A-K]?)(\d+)$/.exec(question ?? "0");
+  return letter === last || !question ? Number(value) === Number(previous) + 1 : !!last && letter > last && value === "1";
+};
 
 // pages: [{ pageText }]. Returns scheme entries for the smallest labelled
 // parts. marks: "totals" (Mathematics) — a part ends with "[N marks]", and a
@@ -109,9 +135,12 @@ const awardMark = /\bAward\s+(?:up\s*to\s+)?(?:\[(\d{1,2})\s*max\.?\]|max\s*\[(\
 // closes only parts of its own letter: a letter printed without one (AA HL P2
 // N22 7(a)) takes what the question total leaves. "margin" or
 // "award" — each part prints its own mark.
-function readLabelled(pages, marks, zone = null) {
+// lettered: questions may be numbered "A1" (legacy science schemes).
+function readLabelled(pages, marks, zone = null, lettered = false) {
   let entries = [], issues = [], closed = false, markColumn = null, skipping = false, styles = [];
   let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
+  const single = marks === "margin" && pages.some(({ pageText }) => Object.values(pageText.lines).some((line) => oneMarkEach.test(line.text.trim())));
+  let textStart = 0, twoParts = false;
   const label = () => question + (letter ? "(" + letter + ")" : "") + (roman ? "(" + roman + ")" : "");
   const open = (page_index) => {
     current = { printed_label: label(), maximum_marks: null, answer_text: "", guidance_text: null,
@@ -122,6 +151,11 @@ function readLabelled(pages, marks, zone = null) {
     }
     entries.push(current);
     group.push(current);
+  };
+  const withhold = () => {
+    issues.push({ reason: "Question in two parts whose labels repeat; its answers are not read", label: question });
+    closed = true;
+    current = null;
   };
   const openPart = (page_index) => {
     // A question's own entry is replaced by its first part when it holds
@@ -144,7 +178,7 @@ function readLabelled(pages, marks, zone = null) {
   };
   pages.forEach(({ pageText }, page_index) => {
     for (const row of pageRows(pageText)) {
-      if (furniture.test(row.text)) continue;
+      if (furniture.test(row.text) || (lettered && sectionHeading.test(row.text))) continue;
       const column = marks === "margin" && markColumnOf(row);
       if (column) { markColumn = column; continue; }
       const totalMatch = marks === "totals" && questionTotal.exec(row.text);
@@ -168,6 +202,17 @@ function readLabelled(pages, marks, zone = null) {
         current = null;
         continue;
       }
+      // Latin P2 to 2015 marks its parts in the text and ends each question with
+      // its total alone on a row, "[10 marks]" or "Total [10 marks]": with other
+      // parts before it and none marked, that is not the last part's mark.
+      if (marks === "margin" && !single && current?.letter && (partTotal.test(row.text) || questionTotal.test(row.text))) {
+        const others = entries.filter((entry) => entry.question === question && entry !== current && entry.letter && entry.letter !== current.letter);
+        if (others.length && others.every((entry) => entry.maximum_marks == null) && current.maximum_marks == null) {
+          closed = true;
+          current = null;
+          continue;
+        }
+      }
       const partMatch = marks === "totals" && partTotal.exec(row.text);
       if (partMatch && current) {
         closeGroup(Number(partMatch[1]), row.text);
@@ -179,7 +224,33 @@ function readLabelled(pages, marks, zone = null) {
       // passed over up to the next question; this zone's reads as "11.".
       const tag = /^(\d{1,2})\.?\s*TZ\s*(\d(?:\s*&\s*(?:TZ\s*)?\d)*)\.\s*/.exec(row.text);
       if (tag && zone && !tag[2].match(/\d/g).includes(zone)) { skipping = true; continue; }
-      const { number, tokens, joined, rest } = leadingLabels(tag ? tag[1] + ". " + row.text.slice(tag[0].length) : row.text);
+      // A text's total is checked against its questions; when they differ, the
+      // assumed single marks are not kept.
+      const total = single && question && textTotal.exec(row.text);
+      if (total) {
+        const own = entries.slice(textStart);
+        const sum = own.reduce((value, entry) => value + (entry.maximum_marks ?? 1), 0);
+        // With no questions since the last total, it is a section's or the paper's.
+        if (own.length && sum !== Number(total[1])) {
+          issues.push({ reason: "Question marks do not add up to the text total", label: own.map((entry) => entry.printed_label).join(", "), total: Number(total[1]), sum });
+          for (const entry of own) entry.disputed = entry.maximum_marks == null;
+        }
+        textStart = entries.length;
+        current = null;
+        continue;
+      }
+      const { number, tokens: found, joined, rest } = leadingLabels(tag ? tag[1] + ". " + row.text.slice(tag[0].length) : row.text, lettered);
+      // Where every question has one mark, "(a)" lists the answer's points.
+      const tokens = single ? [] : found;
+      // "B1. Part 1 Impulse and momentum … Part 2 Nuclear fusion" (Physics P2)
+      // starts its labels again in part 2: its answers cannot be told apart by
+      // label, so none is given.
+      if (lettered && !twoParts && question && /^Part [12]\b/.test(row.text)) {
+        entries = entries.filter((entry) => entry.question !== question);
+        twoParts = true;
+        withhold();
+      }
+      if (twoParts && !number) continue;
       let labelled = false;
       // A question number in sequence; "1." restarts the reading until the
       // first question total, which passes over the numbered instructions.
@@ -187,7 +258,9 @@ function readLabelled(pages, marks, zone = null) {
       // in the answer ("2. Zero Hunger", Economics P2 N24) has neither. Either
       // alone varies (History P1 M24 edges; AI SL P2 TZ2 4 not bold).
       const { font, box } = row.spans[0];
-      const restart = number === "1" && !closed;
+      // An instruction may end in a mark ("Section B [20 marks]"); "1. (a)" still
+      // opens the questions when no part has been read (Biology P2 N15).
+      const restart = /^[A-K]?1$/.test(number ?? "") && (!closed || (tokens[0] === "a" && !entries.some((entry) => entry.letter)));
       // A zone-tagged number is a question wherever it stands; it is set in
       // the body font at the margin (History P3 M25 from 11), which then also
       // marks the untagged numbers among them ("13.").
@@ -195,12 +268,17 @@ function readLabelled(pages, marks, zone = null) {
       // A tagged number may follow a gap: History P3 the Americas M25 has no
       // question 32 for TZ3 ("32 TZ1.", "32 TZ2.", then "33 TZ3.").
       const ahead = tag && question && Number(number) > Number(question) + 1;
-      if (number && (restart || ahead || (Number(number) === Number(question ?? 0) + 1 && aligned))) {
+      if (number && (restart || ahead || (follows(number, question) && aligned))) {
         if (restart) { entries = []; issues = []; first = { font, x: box[0] }; styles = []; }
         if (ahead) for (let missing = Number(question) + 1; missing < Number(number); missing++)
           issues.push({ reason: "Question missing from the scheme", label: String(missing) });
         if (tag) styles.push({ font, x: box[0] });
         question = number; letter = null; roman = null; group = []; pending = []; labelled = true;
+        twoParts = lettered && /^Part 1\b/.test(rest);
+        if (twoParts) {
+          withhold();
+          continue;
+        }
       }
       if (labelled) skipping = false;
       else if (skipping) continue;
@@ -225,7 +303,7 @@ function readLabelled(pages, marks, zone = null) {
       if (!question) continue;
       if (labelled) openPart(page_index);
       else if (!current) continue;
-      let text = labelled ? rest : row.text;
+      let text = labelled ? (single && found.length ? row.text.slice(row.text.indexOf("(")) : rest) : row.text;
       // The restated question is the paragraph the label opens; a mark ending
       // one of its rows is the part's (Business management P1 M25 6: "…
       // (line 21). [6]"). The answer starts after a paragraph gap.
@@ -233,15 +311,24 @@ function readLabelled(pages, marks, zone = null) {
       else if (question_rows) question_rows = { y: row.y, open: question_rows.open && row.y - question_rows.y < 18 };
       // Not after a heading: "(b) Keystone species: [1 max]" starts an answer
       // that awards its points (ESS P1 M22).
-      const margin = marks === "margin" && marginMark.exec(text);
+      const margin = marks === "margin" && (marginMark.exec(text) ?? (single ? languageMark.exec(text) : null));
       const cell = marks === "margin" && markColumn && inColumn(row.spans.at(-1), markColumn) && /\s*(\d{1,2})\s*$/.exec(text);
       const own = marks === "margin" ? (margin && (marginSpan(row) || (question_rows?.open && !/:$/.test(text.slice(0, margin.index).trim()))) && margin) || cell
-        : marks === "award" ? awardMark.exec(text) : null;
-      if (own && current.maximum_marks == null) {
+        : marks === "award" ? (marginSpan(row) ? endMark.exec(text) : null) ?? awardMark.exec(text) : null;
+      // A part marked in stages prints each stage's mark, then its own: "[2 max]"
+      // … "[2 max] [6 max]" (Biology P3 M14 12), "[3 max]" … "[9]" (Design
+      // technology). In a science scheme, and where Computer science ends a part
+      // after "Award up to [2 max]", the last one is the part's.
+      const ending = marks === "award" ? own && endMark.test(own[0]) : lettered;
+      if (own && (current.maximum_marks == null || ending)) {
+        if (current.staged) current.lines[current.staged.line] += current.staged.text;
         current.maximum_marks = sum(own[1] ?? own[2] ?? own[3]);
         current.printed_total = own[0].trim();
         closed = true;
-        if (marks === "margin") text = text.slice(0, own.index);
+        if (marks === "margin" || ending) {
+          text = text.slice(0, own.index);
+          current.staged = text ? { line: current.lines.length, text: own[0] } : null;
+        }
       }
       if (text) current.lines.push(text);
       if (!current.pages.includes(page_index)) current.pages.push(page_index);
@@ -255,6 +342,13 @@ function readLabelled(pages, marks, zone = null) {
       entry.printed_label = question;
       entry.lines[0] = "(a) " + (entry.lines[0] ?? "");
     }
+  }
+  for (const entry of single ? entries : []) {
+    if (entry.maximum_marks == null && !entry.disputed) {
+      entry.maximum_marks = 1;
+      entry.printed_total = "One mark per question";
+    }
+    delete entry.disputed;
   }
   return { entries, issues };
 }
@@ -286,8 +380,8 @@ function markbandTop(pages) {
 
 // Computer science, Environmental systems and societies and every other
 // subject without its own reader.
-export function readTextMarkscheme(pages, subject, timezone = null) {
-  const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin", timezone?.match(/\d/)?.[0] ?? null);
+export function readTextMarkscheme(pages, subject, timezone = null, lettered = false) {
+  const { entries, issues } = readLabelled(pages, textMarks[subject] ?? "margin", timezone?.match(/\d/)?.[0] ?? null, lettered);
   const top = entries.length && entries.every((entry) => entry.maximum_marks == null && !entry.printed_label.includes("(")) && markbandTop(pages);
   if (top) for (const entry of entries) {
     entry.maximum_marks = Number(top[2]);
@@ -316,6 +410,7 @@ function finish(entries, issues, model, pipeline, noun) {
     delete entry.question;
     delete entry.letter;
     delete entry.shared_total;
+    delete entry.staged;
   }
   if (!entries.length) issues.push({ reason: "No " + noun + " found" });
   if (entries.some((entry) => entry.rules.unresolved.length)) issues.push({ reason: "Some parts have no readable mark total" });

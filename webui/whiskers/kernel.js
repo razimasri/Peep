@@ -34,7 +34,7 @@ function answerGrid(data) {
 }
 import { readAnswerKey } from "./boards/ib/scheme.js";
 import { readMathsMarkscheme, readTextMarkscheme } from "./boards/ib/maths-markscheme.js";
-import { readMarkscheme } from "./boards/ib/markscheme.js";
+import { readWrittenMarkscheme } from "./boards/ib/markscheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
@@ -144,7 +144,7 @@ export async function reconstructDocument(
       questions: [],
       assets: [],
       references: [],
-      mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readMarkscheme(evidence)
+      mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readWrittenMarkscheme(evidence)
         : route.scheme === "maths" ? readMathsMarkscheme(evidence)
         : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject, route.timezone) : readAnswerKey(evidence))
         : readScheme(evidence, options.question_structure ?? []),
