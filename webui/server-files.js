@@ -27,7 +27,15 @@ export async function request(operation, path = '', options = {}) {
     const error = await response.json().catch(() => ({ message:'Server unavailable.', name:'NetworkError' }));
     throw Object.assign(new Error(error.message), { name:error.name });
   }
-  if (operation !== "config" && !heartbeat) heartbeat = setInterval(() => request("heartbeat", "", { method:"POST" }).catch(() => {}), 30000);
+  if (operation !== "config" && !heartbeat) heartbeat = setInterval(() => send("heartbeat", "", { method:"POST" }).catch(() => {}), 30000);
+  return response;
+}
+// A request whose reply body is not read. Chromium keeps an unread fetch body's
+// 2 MiB shared-memory buffer open until the page closes, even after garbage
+// collection: the Hosted importer ran out of file descriptors this way.
+async function send(operation, path = '', options = {}) {
+  const response = await request(operation, path, options);
+  await response.body?.cancel();
   return response;
 }
 // Settings: update the server checkout and restart, then reload once the new server answers.
@@ -42,7 +50,7 @@ export function installHostedUpdate() {
     status.textContent = "Starting the update…";
     try {
       const { started } = await state();
-      await request("update", "", { method:"POST" });
+      await send("update", "", { method:"POST" });
       for (;;) {
         await new Promise(resolve => setTimeout(resolve, 2000));
         let current;
@@ -194,7 +202,7 @@ class ServerHandle {
   async child(name,kind,options) {
     this.check();
     const path=childPath(this.path,name);
-    await request('handle',path,{ method:'POST', body:JSON.stringify({ kind, create:!!options.create }) });
+    await send('handle',path,{ method:'POST', body:JSON.stringify({ kind, create:!!options.create }) });
     return new ServerHandle(path,kind,this.namespace);
   }
   async *entries() {
@@ -205,13 +213,14 @@ class ServerHandle {
   }
   async *values() { for await (const [,handle] of this.entries()) yield handle; }
   [Symbol.asyncIterator]() { return this.entries(); }
-  async removeEntry(name) { this.check(); await request('entry',childPath(this.path,name),{ method:'DELETE' }); }
+  async removeEntry(name) { this.check(); await send('entry',childPath(this.path,name),{ method:'DELETE' }); }
   async snapshot() {
     this.check();
     const database = this.name === 'bank.sqlite';
     const response=await request('file',this.path,{ headers:{ ...(this.cached ? {'X-Peep-Cached':this.cached.version} : {}), ...(database ? {'X-Peep-Stat':'1'} : {}) } });
     if (response.status === 204) return this.cached;
     if (database) {
+      await response.body?.cancel();
       const version = response.headers.get('X-Peep-Version');
       this.cached = { file:new RemoteFile(this.path, version, Number(response.headers.get('X-Peep-Modified')), this.name, 0, Number(response.headers.get('X-Peep-Size'))), version };
       return this.cached;
@@ -242,7 +251,7 @@ class ServerHandle {
           if (closed) throw new Error('Writer closed.');
           closed = true;
           const native = globalThis.PEEP_WORKER?.nativeSQLite && handle.name === "bank.sqlite";
-          const response = await request('file',handle.path,{method:'PUT',
+          const response = await send('file',handle.path,{method:'PUT',
             headers:{'X-Peep-Version':snapshot.version,'X-Peep-Patch':native ? 'sqlite-v1' : '1'},
             body:databasePatch(native, size, ranges, chunks)});
           handle.cached = null;
@@ -267,7 +276,7 @@ class ServerHandle {
       },
       async seek(offset) { active(); position=offset; },
       async truncate(size) { active(); const resized=new Uint8Array(size); resized.set(data.subarray(0,size)); data=resized; position=Math.min(position,size); },
-      async close() { active(); await request('file',handle.path,{ method:'PUT',headers:{ 'X-Peep-Version':snapshot.version },body:data }); closed=true; data=null; },
+      async close() { active(); await send('file',handle.path,{ method:'PUT',headers:{ 'X-Peep-Version':snapshot.version },body:data }); closed=true; data=null; },
       async abort() { closed=true; data=null; }
     };
   }
@@ -288,7 +297,7 @@ async function chooseServerFolder(options={}) {
   const cancel=()=>{finish();reject(new DOMException('Folder selection cancelled.','AbortError'));};
   const choose=button('Use this folder',()=>{
     clearInterval(heartbeat);
-    heartbeat=setInterval(()=>request('heartbeat','',{method:'POST'}).catch(()=>{}),30000);
+    heartbeat=setInterval(()=>send('heartbeat','',{method:'POST'}).catch(()=>{}),30000);
     finish(); accept(new ServerHandle(path,'directory',config.namespace,path.split('/').pop()||config.name));
   });
   async function show() {
@@ -302,7 +311,7 @@ async function chooseServerFolder(options={}) {
     choose.disabled=false;
   }
   const name=document.createElement('input'); name.placeholder='New folder name'; name.setAttribute('aria-label','New folder name');
-  const create=button('Create folder',async()=>{const child=childPath(path,name.value.trim());await request('handle',child,{method:'POST',body:JSON.stringify({kind:'directory',create:true})});path=child;name.value='';await show();});
+  const create=button('Create folder',async()=>{const child=childPath(path,name.value.trim());await send('handle',child,{method:'POST',body:JSON.stringify({kind:'directory',create:true})});path=child;name.value='';await show();});
   actions.append(button('Cancel',cancel),choose);
   dialog.append(title,location,list,status,name,create,actions);
   dialog.addEventListener('cancel',event=>{event.preventDefault();cancel();});
