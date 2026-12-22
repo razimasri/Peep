@@ -3,7 +3,7 @@
 import { chemicalSpans, isElement, mhchemSource } from "./chemistry.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
 import { centre, gridRuleTest, union } from "./geometry.js";
-import { nuclides } from "./nuclides.js";
+import { nuclides, nuclearEquation } from "./nuclides.js";
 import {
   blockGlyphs,
   glyphBox,
@@ -1037,28 +1037,6 @@ function proseGreek(replacement, inputs, glyphsOf) {
   }
   formulas.sort((a, b) => a.start - b.start);
 }
-// Glyphs that are only nuclides joined by "+" and one "→", alternating in
-// printed order, as one mhchem equation; else null.
-function nuclideEquation(glyphs) {
-  const found = [],
-    members = new Set();
-  for (const item of nuclides(glyphs))
-    if (![...item.group].some((glyph) => members.has(glyph))) {
-      found.push(item);
-      for (const glyph of item.group) members.add(glyph);
-    }
-  const operators = glyphs.filter((glyph) => !members.has(glyph));
-  if (found.length < 2 || found.some((item) => !item.latex.startsWith("\\ce{")) ||
-    operators.some((glyph) => !/^[+→]$/.test(glyph.c)) || operators.filter((glyph) => glyph.c === "→").length !== 1)
-    return null;
-  const left = (item) => (item.group ? Math.min(...[...item.group].map((glyph) => glyph.bbox[0])) : item.bbox[0]),
-    items = [...found, ...operators].sort((a, b) => left(a) - left(b));
-  if (items.length % 2 === 0 || !items.every((item, index) => Boolean(item.group) === (index % 2 === 0))) return null;
-  return {
-    text: items.map((item) => (item.group ? item.text : item.c)).join(" "),
-    latex: "\\ce{" + items.map((item) => (item.group ? item.latex.slice(4, -1) : item.c === "→" ? "->" : "+")).join(" ") + "}",
-  };
-}
 export function mcqExpressions(layout, lines, raw, paths) {
   const sources = new Map(
     layout
@@ -1117,7 +1095,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
       used = new Set();
     // A choice made only of nuclides, "+" and one arrow is one nuclear
     // equation in printed order: \ce{^{238}_{92}U -> ^{234}_{90}Th + ^{4}_{2}\alpha}.
-    const equation = nuclideEquation(anchors);
+    const equation = nuclearEquation(anchors);
     if (equation) {
       for (const block of blocks) consumed.add(block);
       const result = formulaBlock(choice, blocks.flatMap((block) => block.lines),

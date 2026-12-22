@@ -291,8 +291,13 @@ export const components = Object.freeze({
   // upright function name or an italic symbol starting with a capital takes
   // the word as its base (\cos^{n-1}, \sec^{n}, the allele Hb^{A}). Script
   // runs are read in labels a figure owns too (S_{2n} over S_{2n+1}).
-  mcq_notation: { version: 30, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 24, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 31 / written_notation 25 (nuclides.js): the neutrino ⁰₀νₑ
+  // (ν, or an italic v with both scripts 0, and its low flavour letter) is a
+  // nuclide; a nuclear equation takes whole-number coefficients and the bare
+  // photon or neutrino ("4γ") as terms, and is joined on the written route
+  // too (kernel.js), not only in MCQ stems and choices.
+  mcq_notation: { version: 31, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 25, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

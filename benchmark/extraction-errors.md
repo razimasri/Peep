@@ -3871,3 +3871,43 @@ Only explicit human review approves a snapshot.
   are not read. Integral limits stay in pieces. Allele symbols with a
   one-letter base (I^A, X^h) are inline notation's (`lineScripts`); none was
   found in the corpus.
+
+### Nuclear equations with coefficients, the neutrino and a bare photon left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-physics3`)
+- **Category and first failing stage:** notation; nuclides (`nuclides.js`
+  `nuclides`, `nuclearEquation`; joined by `inline-math.js`
+  `joinNuclideEquations`, now also on the written route in `kernel.js`, and
+  by `mcq-math.js` for MCQ choices)
+- **Source:** night run 2026-12-23 findings. IB Physics May 2025 HL Paper 2
+  TZ1 Q8(d), PDF page 19; Cambridge 9702 w11 Paper 21 Q7(b)(ii), PDF page
+  15. Follows "Particle nuclides, signed scripts and nuclear-equation
+  choices" (its Remaining).
+- **Symptoms and causes:**
+  - "4 ¹₁p + 2 ⁰₋₁e → ⁴₂He + 2 ⁰₀νₑ + 4γ" was thirteen blocks: the neutrino
+    is set as a Times italic v with scripts 0 and 0 and a small low "e",
+    and only upright p, n, e, β, γ were particles; the coefficients and the
+    bare γ were not terms, so the row could not be an equation.
+  - Rows of written nuclear equations were never joined: the equation join
+    ran only for MCQ stems and choices. "²³⁵₉₂U + ᵃ_b n → ¹⁴¹ₓBa + ʸ₃₆Kr +
+    3 ᵃ_b n" stayed three blocks with its coefficient as text.
+- **Rules:**
+  - The neutrino base is ν, or an italic v whose mass and atomic numbers
+    are both 0. A smaller letter e, μ or τ set 0.1–0.5 em low within 0.2 em
+    of its right edge is its flavour: `\ce{^{0}_{0}\nu_{e}}`.
+  - A term of a nuclear equation is a nuclide, or a bare γ or ν at full
+    size. A whole number at full size on the term's baseline, ending within
+    0.5 em before it (its digits touching), is its coefficient.
+  - The row is one `\ce` equation only when every glyph is a term's or a
+    "+" and there is exactly one "→", alternating in printed order, with at
+    least two nuclides. One builder serves the written and MCQ routes.
+- **Checked:** full night corpus against int-10 (main d79b628); the
+  held-out IB and 9702 dumps (held-int8) hold no other nuclear-equation
+  rows. Both equations compared with rendered crops.
+- **Remaining:** no antineutrino with an overbar occurs in the corpus or the
+  held-out papers, so a bar over ν is not read. The text keeps the italic
+  v's meaning as ν only inside a nuclide. Fill-in equations whose scripts
+  are answer boxes (9702 s25 Paper 22 Q7(b)(ii), PDF page 17) stay pieces.
+- **Change:** `nuclides.js`, `inline-math.js`, `mcq-math.js` (shared
+  builder), `kernel.js` (written route); mcq_notation 31, written_notation
+  25.

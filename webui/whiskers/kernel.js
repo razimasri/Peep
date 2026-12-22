@@ -242,6 +242,7 @@ export async function reconstructDocument(
         splitArithmetic(number, lines, parts, data.raw);
         applyWrittenScripts(number, lines, data.raw, parts);
         joinNuclides(number, data.raw, parts);
+        joinNuclideEquations(number, data.raw, parts);
         excludedPaints[number] = [...excluded];
         const windows = new Map(
           parts.map((part) => [part, figureWindows(part, number)]),
