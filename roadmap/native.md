@@ -42,6 +42,12 @@ before maintenance reached them; 6939 figures in 3800 questions; fully read /
 partial / not drawn): table 661 = 135/526/0; chart 97 = 21/43/33; flow_graph
 56 = 22/0/34; sketch 25 = 4/6/15; bar 8 = 1/7/0; not read 6092. Checked 0,
 flagged 2. Growth since the morning is imports, almost all "not read".
+By year, 2025 has 79 fully read figures, 2024 27, 2019–2023 almost none
+(0–3). Cause: revision age, not paper style. Written questions with figures
+whose shown revision is at `written_artwork` 4 or 6 (1842) have no fully read
+object; at 10–16 (1431), 110 do. Maintenance works newest first: share at 14+
+is 100% for 2025, 56% for 2024, 4–23% for 2019–2023. Take proof-bank cases
+only from papers whose shown revision is current.
 Proof-bank rules: an entry is (question id, checked revision id, format,
 paper code); it holds only while the shown revision is the checked one or a
 re-extraction carried the check forward; a revision change without a
