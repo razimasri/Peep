@@ -15,6 +15,12 @@ if (globalThis.PEEP_SERVER) {
   });
 }
 export const serverFiles = !!globalThis.PEEP_SERVER;
+// A ranged URL for a media original (server.mjs media): <audio> sends no Peep
+// headers, so this browser session's client and namespace travel in the query.
+export function serverMediaURL(library, relativePath) {
+  const path = (library.path ? library.path + "/" : "") + "repository/" + relativePath;
+  return `/api/media?${new URLSearchParams({ path, client, namespace })}`;
+}
 export async function request(operation, path = '', options = {}) {
   const response = await fetch(`/api/${operation}?path=${encodeURIComponent(path)}`, { ...options, headers:{ 'X-Peep-Client':client, 'X-Peep-Namespace':namespace ?? '', ...options.headers } });
   if (!response.ok) {

@@ -139,8 +139,42 @@ function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':
 // Only one filesystem mutation is in flight, including compare-and-replace.
 let tail = Promise.resolve();
 function serial(operation) { const result = tail.then(operation); tail = result.catch(() => {}); return result; }
+// Media originals for <audio>, which cannot send Peep's headers: the browser's
+// own Sec-Fetch-Site must say same-origin, and the client and namespace come in
+// the query. Read-only, a repository media file only, with standard ranges so
+// the player seeks without reading the whole file.
+const mediaTypes = { '.mp3':'audio/mpeg' };
+async function media(req, res, url) {
+  if (req.headers['sec-fetch-site'] !== 'same-origin') throw fail(403, 'Cross-site media request refused.');
+  if (url.searchParams.get('namespace') !== namespace) throw fail(409, 'Server library root changed. Reload Peep.');
+  claim({ headers:{ 'x-peep-client':url.searchParams.get('client') } });
+  const rel = relative(url.searchParams.get('path') ?? '');
+  const type = mediaTypes[extname(rel).toLowerCase()];
+  if (!type || !/(^|\/)repository\//.test(rel)) throw fail(403, 'Only media originals in a library repository can be played.');
+  const h = await fs.open(await pathFor(rel), constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const s = await h.stat();
+    if (!s.isFile()) throw fail(400, 'Not a file.');
+    const headers = { 'Content-Type':type, 'Accept-Ranges':'bytes', 'Content-Disposition':'inline', 'Content-Security-Policy':"sandbox; default-src 'none'" };
+    let start = 0, end = s.size - 1, status = 200;
+    // One range; any other form is ignored and the whole file is sent.
+    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+    if (range && (range[1] || range[2])) {
+      if (range[1]) { start = Number(range[1]); if (range[2]) end = Math.min(end, Number(range[2])); }
+      else start = Math.max(0, s.size - Number(range[2]));
+      if (start > end) { res.writeHead(416, { 'Content-Range':`bytes */${s.size}` }).end(); return; }
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${s.size}`;
+    }
+    headers['Content-Length'] = String(Math.max(0, end - start + 1));
+    res.writeHead(status, headers);
+    if (end < start) { res.end(); return; }
+    await pipeline(h.createReadStream({ start, end, autoClose:false }), res);
+  } finally { await h.close(); }
+}
 async function api(req, res, url) {
   if (url.pathname === '/api/config' && req.method === 'GET') return json(res, { namespace, name:basename(root) });
+  if (!req.worker && url.pathname === '/api/media' && req.method === 'GET') return media(req, res, url);
   // Custom header plus strict Origin validation prevent cross-site filesystem requests.
   const origin = req.headers.origin;
   if (!req.worker && origin && origin !== `https://${req.headers.host}`) throw fail(403, 'Cross-origin request refused.');

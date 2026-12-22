@@ -6,7 +6,7 @@ import { renderScopePreview } from "./scope-preview.js";
 import { appendTextFlow } from "./text-flow.js?v=choice-columns";
 import { appendResponseRow, appendResponseParagraph, appendPartMarks } from "./response-flow.js";
 import { appendBlockRuns, groupCodeParagraphs } from "./question-typography.js";
-import { hostedViewer, withHostedWriter, installHostedUpdate } from "./server-files.js";
+import { hostedViewer, withHostedWriter, installHostedUpdate, serverFiles, serverMediaURL } from "./server-files.js";
 import { setPreviewFont } from "./preview-font.js";
 import { appendFigureRow } from "./figure-flow.js";
 import { compositionContext, planContent } from "./question-composition.js";
@@ -1857,9 +1857,42 @@ function renderMaterials() {
   for (const kind of materialKinds) if (dock.isVisible(kind)) renderMaterial(kind);
 }
 
+// A recording plays from its repository original without being read whole: Web
+// through a File-backed object URL (released when the panel is drawn again),
+// Hosted through ranged requests. "Open resource" still saves the original.
+const playerURLs = new Map();
+function recordingPlayer(kind, source) {
+  const wrap = element("div", "", "material-player");
+  const audio = document.createElement("audio");
+  const note = element("p", "", "muted");
+  if (!audio.canPlayType(source.media_type)) {
+    wrap.append(element("p", "This browser cannot play this recording. Use Open resource to save the original.", "muted"));
+    return wrap;
+  }
+  audio.controls = true;
+  audio.preload = "metadata";
+  audio.onerror = () => { note.textContent = "The recording could not be played. Use Open resource to save the original."; };
+  wrap.append(audio, note);
+  const bank = saved;
+  void (async () => {
+    if (serverFiles) return serverMediaURL(bank.handle, source.path);
+    const file = await bank?.files.repositoryFile(source.path);
+    if (!file || file.size !== source.size) return null;
+    const url = URL.createObjectURL(file);
+    playerURLs.get(kind)?.push(url) ?? playerURLs.set(kind, [url]);
+    return url;
+  })().then((url) => {
+    if (url) audio.src = url;
+    else note.textContent = "Original unavailable or changed. Use Find missing originals in the catalogue.";
+  }, (error) => { note.textContent = `Could not open the recording: ${error.message}`; });
+  return wrap;
+}
+
 function renderMaterial(kind) {
   const panel = materialBox(kind).querySelector(".material-content");
   panel.replaceChildren();
+  for (const url of playerURLs.get(kind) ?? []) URL.revokeObjectURL(url);
+  playerURLs.delete(kind);
   if (!questionDetail) {
     panel.append(element("p", "Select a question to see its study aids.", "muted"));
     return;
@@ -1877,6 +1910,7 @@ function renderMaterial(kind) {
       const item = element("div", "", "material-source");
       item.append(element("p", source.name));
       if (includeState) item.append(element("p", sourceState(source), "muted"));
+      if (source.media_type?.startsWith("audio/")) item.append(recordingPlayer(kind, source));
       const tools = element("div", "", "source-name-row");
       tools.append(sourceControl(source, page, debugQuestion));
       const extraction = extractionControl(source) ?? schemeExtractionControl(source);

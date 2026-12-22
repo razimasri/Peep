@@ -506,10 +506,23 @@ The set is `0510_m24_qp_22.pdf` (verified question paper),
      different bytes are rivals. Neither is offered; both need attention.
    - A second recording for a paper already in the library is refused at the
      repository path.
-2. **Play.** In Web, play through a File-backed object URL. In Hosted, add
-   `GET /api/media` with `Range` support (agree with the L3 owner). Show an
-   `<audio>` player in the materials panel for the exact paper key, and offer
-   the original file if the browser cannot play it.
+2. **Play (done).** The materials panel shows an `<audio>` player for each
+   recording kept for the question's exact paper.
+   - **Web:** plays a File-backed object URL from `repository/`. It checks the
+     size against `byte_count` and releases the URL when the panel is drawn
+     again.
+   - **Hosted:** plays from `GET /api/media` (`tools/hosted/server.mjs`).
+     - Reads are single-range (206 or 416) on `.mp3` files under a
+       `repository/` folder, opened with `O_NOFOLLOW`.
+     - The response carries `nosniff` and `Content-Security-Policy: sandbox`.
+     - `<audio>` cannot send Peep's headers, so the browser-set
+       `Sec-Fetch-Site: same-origin` replaces the custom-header CSRF guard.
+       The client and namespace come in the query, and the session ownership
+       check still applies.
+   - If `canPlayType` fails or playback errors, the panel points to "Open
+     resource", which saves the original.
+   - Not yet done: a size check in Hosted, labelling the source as "Recording"
+     rather than "Resource", and the PDF-style name link in the import review.
 
 **Acceptance:**
 - `0510_m24` paper 22 shows its transcript and plays and seeks in Web and
