@@ -94,13 +94,15 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   const follow = file => { current = file; return reader.ask("rebase", { file }); };
   let generation = 0;
   let closed = false;
-  // A sync client can replace the file between reads. Look again before failing.
+  // A sync client, or a Hosted server's own importer publishing every few
+  // seconds, can change the file between reads. Look again before failing:
+  // soon, since a change has just landed and the next is likeliest later.
   async function settled(operation) {
     for (let attempt = 0; ; attempt++) {
       try { return await operation(); }
       catch (error) {
-        if (error.name !== "LibraryChanged" || !dbHandle || closed || attempt === 4) throw error;
-        await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+        if (error.name !== "LibraryChanged" || !dbHandle || closed || attempt === 11) throw error;
+        await new Promise(resolve => setTimeout(resolve, Math.min(150 * (attempt + 1), 600)));
       }
     }
   }

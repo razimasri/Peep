@@ -139,6 +139,25 @@ function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':
 // Only one filesystem mutation is in flight, including compare-and-replace.
 let tail = Promise.resolve();
 function serial(operation) { const result = tail.then(operation); tail = result.catch(() => {}); return result; }
+// A viewer reads the library database in pieces of one version, so the importer
+// must not publish under it. Each viewer range read extends a short lease;
+// importer publication waits for the lease to lapse (up to a bound, so a viewer
+// cannot stall imports indefinitely) and rechecks it inside the gate.
+const READ_LEASE = 5000, READ_LEASE_LIMIT = 120000;
+let readLease = 0;
+const publishesBank = (req, url) => req.worker && req.method === 'PUT' && url.pathname === '/api/file' && basename(url.searchParams.get('path') ?? '') === 'bank.sqlite';
+async function publication(req, res, url) {
+  const deadline = Date.now() + READ_LEASE_LIMIT;
+  for (;;) {
+    while (Date.now() < Math.min(readLease, deadline)) await new Promise(resolve => setTimeout(resolve, Math.min(readLease, deadline) - Date.now()));
+    const done = await serial(async () => {
+      if (Date.now() < readLease && Date.now() < deadline) return false;
+      await api(req, res, url);
+      return true;
+    });
+    if (done) return;
+  }
+}
 // Media originals for <audio>, which cannot send Peep's headers: the browser's
 // own Sec-Fetch-Site must say same-origin, and the client and namespace come in
 // the query. Read-only, a repository media file only, with standard ranges so
@@ -261,6 +280,7 @@ async function api(req, res, url) {
       }
       const range = /^(\d+)-(\d+)$/.exec(req.headers['x-peep-range'] ?? '');
       if (req.headers['x-peep-range'] !== undefined) {
+        if (!req.worker && basename(file) === 'bank.sqlite') readLease = Date.now() + READ_LEASE;
         if (req.headers['x-peep-version'] !== version(s)) throw fail(409, 'The library changed. Reopen it.', 'NotReadableError');
         const start = Number(range?.[1]), end = Number(range?.[2]);
         if (!range || end < start || end - start > 64 * 1024 * 1024 || BigInt(end) > s.size) throw fail(400, 'Invalid range.');
@@ -377,6 +397,7 @@ async function serve(req, res) {
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
       if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report'].includes(url.pathname)) await api(req,res,url);
+      else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;
     }
