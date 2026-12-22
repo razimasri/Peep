@@ -236,9 +236,15 @@ export const components = Object.freeze({
   // joins it ("One MnO₄" | "⁻ ion" → MnO₄⁻, the MCQ layout's rule); a
   // standard-state sign in prose is E^{\ominus}, \Delta S^{\ominus}.
   mcq_notation: { version: 28, dependencies: ["mcq_layout", "glyphs"] },
-  // written_notation 22 (written-math.js): a bar with a letter centred over
-  // or under it, a radical's vinculum, or drawn ink among its parts is no
-  // numeric fraction (d²y/dx² was \frac{2}{2}, 27/x² \frac{27}{2}).
+  // written_notation 22 (written-math.js, scripts.js): a bar with a letter
+  // centred over or under it, a radical's vinculum, or drawn ink among its
+  // parts is no numeric fraction (d²y/dx² was \frac{2}{2}); a case fraction
+  // (a small digit over a short bar over a small digit, ⅙π) inside a prose
+  // row is \frac and joins the row's two blocks, binding a letter set
+  // against it, or is the exponent of the letter before it when set above
+  // the baseline (x^{-\frac{2}{3}}); a script in several pieces on one raised
+  // or lowered baseline is one script (e^{2t}, 4^{n+2}, x_{n+1}, 800e^{kt});
+  // Greek in these spans is LaTeX commands.
   written_notation: { version: 22, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

@@ -2,6 +2,7 @@
 // and written_notation.join_raised_powers at 1ba451e.
 import { union } from "./geometry.js";
 import { isElement, mhchem } from "./chemistry.js";
+import { greekLatex } from "./greek.js";
 
 const normalDigits = "0123456789+-";
 export const superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
@@ -386,4 +387,131 @@ export function scriptClusters(line) {
     index = last;
   }
   return found;
+}
+// A script printed in pieces (e^{2t}, 4^{n+2}, 3^{−x}, x_{n+1}, 800e^{kt}):
+// smaller glyphs on one raised or lowered baseline, each set against the last,
+// are one script whatever they hold. The base is the full-size glyph they are
+// set against: a letter that does not end a word, or a number. Digit and sign
+// scripts have Unicode forms (scriptText) and a lone letter is a variable's
+// script (inline-math.js lineScripts), so only runs mixing letters with
+// digits or signs, or raised letters, are returned; raised letters must be
+// italic, so ordinals ("1st") stay text. glyphs are the line's raw glyphs;
+// first and last are ink glyph indices (base start, script end).
+const runLatex = (glyphs) =>
+  glyphs
+    .map((glyph) =>
+      /[A-Za-z]/.test(glyph.c) && !/italic|oblique|slant/i.test(glyph.font ?? "")
+        ? "\\mathrm{" + glyph.c + "}"
+        : /[–−-]/.test(glyph.c) ? "-" : glyph.c,
+    )
+    .join("")
+    .replace(/\}\\mathrm\{/g, "");
+export function scriptRuns(glyphs) {
+  const ink = (glyphs ?? []).filter((glyph) => glyph.c.trim()),
+    runs = [],
+    letter = (glyph) => /^\p{L}$/u.test(glyph?.c ?? "");
+  for (let index = 0; index + 2 < ink.length; index++) {
+    const base = ink[index],
+      size = base.size,
+      first = ink[index + 1],
+      shift = (base.origin[1] - first.origin[1]) / size;
+    if (
+      first.size >= size * 0.85 ||
+      !(shift >= 0.2 && shift <= 0.75) && !(shift <= -0.1 && shift >= -0.6) ||
+      Math.abs(first.bbox[0] - base.bbox[2]) > size * 0.25
+    )
+      continue;
+    let last = index + 1;
+    while (
+      last + 1 < ink.length &&
+      Math.abs(ink[last + 1].origin[1] - first.origin[1]) <= size * 0.12 &&
+      Math.abs(ink[last + 1].size - first.size) <= first.size * 0.2 &&
+      ink[last + 1].bbox[0] - ink[last].bbox[2] >= -size * 0.2 &&
+      ink[last + 1].bbox[0] - ink[last].bbox[2] <= size * 0.25
+    )
+      last++;
+    const at = index,
+      script = ink.slice(at + 1, last + 1),
+      value = script.map((glyph) => glyph.c).join(""),
+      raisedRun = shift > 0;
+    index = last - 1;
+    if (
+      script.length < 2 ||
+      !/^[\p{L}\d+\-–−]+$/u.test(value) ||
+      !/\p{L}/u.test(value) ||
+      (!raisedRun && !/[\d+\-–−]/.test(value)) ||
+      (raisedRun && script.some((glyph) => /[A-Za-z]/.test(glyph.c) && !/italic|oblique|slant/i.test(glyph.font ?? "")))
+    )
+      continue;
+    // The base: a number, or a letter that is not the end of a word.
+    let from = at;
+    const touching = (a, b) =>
+      b.bbox[0] - a.bbox[2] < size * 0.15 && Math.abs(a.origin[1] - b.origin[1]) < size * 0.05 && a.size >= size * 0.85;
+    if (/^\d$/.test(base.c))
+      while (from > 0 && /^[\d.]$/.test(ink[from - 1].c) && touching(ink[from - 1], ink[from])) from--;
+    else if (!letter(base) || (from > 0 && letter(ink[from - 1]) && touching(ink[from - 1], base))) continue;
+    const head = ink.slice(from, at + 1);
+    if (head[0].c === ".") continue;
+    runs.push({
+      first: from,
+      last,
+      latex: greekLatex(runLatex(head) + (raisedRun ? "^{" : "_{") + runLatex(script) + "}"),
+      box: union([...head, ...script].map((glyph) => glyph.bbox)),
+      font_family: base.font,
+      font_size: size,
+      bounds_evidence: "glyph_boxes",
+    });
+  }
+  return runs;
+}
+// Script runs in written text blocks, after inline notation. A run replaces
+// the formulas inside it (4^{n} of 4^{n+2}) and gives way to one that covers
+// or crosses it. Characters are matched to glyphs as inline notation does,
+// ignoring spacing and scripts already written in Unicode.
+const plainScript = (char) => {
+  if (/[–−]/.test(char)) return "-";
+  const index = Math.max(superscripts.indexOf(char), subscripts.indexOf(char));
+  return index < 0 ? char : normalDigits[index];
+};
+export function writtenScriptRuns(page, raw, parts) {
+  for (const part of parts)
+    for (const block of part.blocks.get(page) ?? []) {
+      const value = part.text_overrides.get(block);
+      if (block.kind !== "text" || block.owner || !value) continue;
+      const source = [],
+        found = [];
+      for (const id of block.lines) {
+        const ink = (raw[id] ?? []).filter((glyph) => glyph.c.trim()),
+          starts = [];
+        for (const glyph of ink) {
+          starts.push(source.length);
+          for (const char of Array.from(glyph.c)) source.push(plainScript(char));
+        }
+        for (const run of scriptRuns(raw[id]))
+          found.push({
+            ...run,
+            from: starts[run.first],
+            to: starts[run.last] + Array.from(ink[run.last].c).length - 1,
+          });
+      }
+      if (!found.length) continue;
+      const places = Array.from(value)
+          .map((char, index) => [plainScript(char), index])
+          .filter(([char]) => char.trim()),
+        stored = places.map(([char]) => char).join(""),
+        whole = source.join(""),
+        at = whole.indexOf(stored);
+      if (!stored || at < 0 || whole.indexOf(stored, at + 1) >= 0) continue;
+      let formulas = [...(part.formulas.get(block) ?? [])];
+      for (const { first, last, from, to, ...run } of found) {
+        if (from - at < 0 || to - at >= places.length) continue;
+        const start = places[from - at][1],
+          end = places[to - at][1] + 1;
+        if (formulas.some((span) => span.start < end && start < span.end && (span.start < start || span.end > end)))
+          continue;
+        formulas = formulas.filter((span) => span.end <= start || span.start >= end);
+        formulas.push({ start, end, ...run });
+      }
+      if (formulas.length) part.formulas.set(block, formulas.sort((a, b) => a.start - b.start));
+    }
 }

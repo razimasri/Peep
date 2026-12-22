@@ -9,6 +9,7 @@ import {
   columnArithmetic,
   stackedNumericFractions,
   splitArithmetic,
+  caseFractions,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -38,7 +39,7 @@ import { readMarkscheme } from "./boards/ib/markscheme.js";
 import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
-import { applyWrittenScripts } from "./scripts.js";
+import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
 import { inlineNotation, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
@@ -285,6 +286,11 @@ export async function reconstructDocument(
               "Some subscripted variables could not be placed in their text",
             );
         }
+        // Scripts in several pieces and case fractions (⅙π), which join the
+        // blocks of their row (written-math.js, scripts.js).
+        writtenScriptRuns(number, data.raw, parts);
+        for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
+          excludedPaints[number].push(id);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

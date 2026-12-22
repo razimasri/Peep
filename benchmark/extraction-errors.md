@@ -3488,3 +3488,72 @@ Only explicit human review approves a snapshot.
   "m" (0606_s25_qp_12 Q11), a ratio colon as "|" (0580_s25_qp_22, PDF page 7),
   Π as P (9231_w24_qp_13). "Displayed equations split into fragments" stays
   open for 8780.
+
+### Letters dropped from numeric fractions; case fractions and pieced scripts in prose
+
+- **Status:** fixed, awaiting review (branch `night-writtenmath`)
+- **Category and first failing stage:** written notation (written-math.js,
+  scripts.js); for case fractions the row is already split by page text
+- **Source:** Cambridge 9231 s25 Paper 24 Q3, PDF page 4 and 9231 s24 Paper 23
+  Q5(a), PDF page 10 (d²y/dx²); 0606 s18 Paper 11 Q11, PDF pages 14–15
+  (27/x²); 9231 s19 Paper 21 Q1(i), PDF page 3 (t = ⅙π); 9231 s16 Paper 11
+  Q3 and Q11, PDF pages 2 and 4 (4ⁿ⁺², e^{2t}); 0606 s18 Paper 11 Q5, PDF page
+  7 (800e^{kt}); 9709 w19 Paper 33 Q3 and Q5(iii), PDF pages 5 and 9.
+- **Symptoms and causes:**
+  - `stackedNumericFractions` built a fraction from the digit blocks over and
+    under a bar and skipped the letter blocks beside them: d²y/dx² became
+    `\frac{2}{2}`, 27/x² `\frac{27}{2}`, 1/r³ `\frac{1}{3}`, 4r/3
+    `\frac{4}{3}`, (x + 8)/(x − 1) `\frac{+8}{-1}`; silent wrong values.
+  - Case fractions of the in-house maths fonts (a small numerator over a
+    one-pixel image-mask bar over a small denominator; a drawn path in Word
+    papers) end one MuPDF line at the numerator and start the next at the
+    denominator. The halves became a digit of the prose and a subscript
+    starting the next block, and inline notation closed a formula on the
+    numerator: "when $t = 1$" / "₆π is" for t = ⅙π. In a script place the
+    halves read as an exponent and a stray digit (y = x⁻² / ³ ln x).
+  - Scripts printed in several pieces (a digit span then an italic letter, a
+    sign then a letter, "n", "+", "2") were read piece by piece: digits and
+    signs as Unicode scripts, a lone letter as a variable's script, anything
+    longer as plain text: "e²t", `$4^{n}$⁺²`, "3⁻x", `$x_{n}$₊₁`, "800ekt".
+- **Rules:**
+  - A bar with a text block centred over its span in the numerator or
+    denominator band that is not numeric (and no wider than the bar plus
+    1 em) is no numeric fraction; nor is a rule starting at a radical sign's
+    top (the vinculum of √3 in (2 − √3)/(1 − 2√3), Cambridge 9709 s21 Paper 31
+    Q3(a), PDF page 4), nor a bar with drawn ink among its parts (a radical
+    drawn as strokes: (5 + 6√5)/(6 + √5) read `\frac{5+65}{6+5}`, 0606 s18
+    Paper 11 Q10(a), PDF page 13). The bar is left to the other readers.
+  - A thin rule (path or image, at most 1.5 pt tall, 2–30 pt wide) with only
+    small digits (under 0.85 of their line's size) centred over it, standing
+    on it, and only small digits under it, is a case fraction `\frac{a}{b}`
+    when one half ends a block and the other starts the next block of the same
+    part. The blocks join with "a/b" between them. A full-size letter set
+    against the fraction and not starting a word is what it multiplies
+    (`\frac{4}{3}u`); a formula that ended on the numerator continues through
+    the fraction (`t = \frac{1}{6}\pi`). A fraction wholly above the row's
+    baseline is the exponent of the letter before it, past a raised sign
+    (`x^{-\frac{2}{3}}`). Stacked digits without a bar (the nuclide ¹₁p) are
+    not touched.
+  - Smaller glyphs on one raised or lowered baseline, each set against the
+    last, are one script after a full-size letter that does not end a word, or
+    a number (scripts.js `scriptRuns`). Only runs mixing letters with digits
+    or signs, or raised italic letters, are added; digit-only runs keep their
+    Unicode form and lone letters stay with inline notation. Raised upright
+    letters (ordinals) are left alone. The run's span replaces the formulas
+    inside it and gives way to one that covers or crosses it.
+  - Greek letters in these spans are LaTeX commands (greek.js).
+- **Checked:** full-corpus CLI extraction (77 papers) against main 0515ae4;
+  every changed line compared with a cropped render (report
+  `night/reports/writtenmath.md`). All 628 golden lines kept. The two radical
+  cases appear only once raised numerators keep their part (branch
+  `night-ownership`); checked on a scratch merge of the two branches. Counterexamples
+  checked: ¹₁p and ¹₀n in 9702 s19 Paper 42 (no bar, unchanged); x^{2/3} in
+  0580 s16 Paper 22 Q6 keeps its `\frac{2}{3}`; IB Chemistry nuclides with
+  stacked numbers unchanged.
+- **Remaining:** a vetoed bar is left in pieces (27 / bar figure / x²) until
+  fraction parts with letters are read (roadmap E5 step 3). Case fractions
+  whose halves land in different parts, inside one MuPDF line or inside a
+  display are not read. Scripts after a word-final letter (cos^{n−1} x) and
+  scripts in fraction parts and displays (written-display.js reads
+  `scriptText`, which still gives "3²x") are not covered. Bold vectors and
+  column vectors are not addressed.
