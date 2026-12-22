@@ -3,7 +3,8 @@ import { centre, union, within } from "./geometry.js";
 import { choiceFor } from "./mcq-boundaries.js";
 import { boldCells } from "./text-styles.js";
 import { tableScripts } from "./inline-math.js";
-import { ionCharges } from "./scripts.js";
+import { ionCharges, superscript } from "./scripts.js";
+import { unitOnly } from "./quantities.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -14,6 +15,71 @@ const normalize = (line) =>
 // be read with certainty (tableScripts).
 function unclaimed(box, lines, claimed) {
   return Object.keys(lines).some((number) => !claimed.has(number) && within(box, lines[number].bbox));
+}
+// A thin rule inside a cell with a text line just above and just below it,
+// over the rule: the bar of a stacked heading or fraction, not a picture.
+function cellBar(cell, drawings, lines) {
+  return drawings.find((path) => {
+    const [x0, y0, x1, y1] = path.bbox;
+    if (y1 - y0 > 1.2 || x1 - x0 < 3 || x0 < cell[0] || x1 > cell[2] || y0 < cell[1] || y1 > cell[3]) return false;
+    // By baselines: a font's box can reach past the bar.
+    const near = Object.values(lines).filter((line) =>
+        within(cell, line.bbox) && line.bbox[0] < x1 + 1 && line.bbox[2] > x0 - 1),
+      base = (line) => line.spans[0].origin[1],
+      size = (line) => line.spans[0].size;
+    return near.some((line) => base(line) < y0 && y0 - base(line) <= 0.8 * size(line)) &&
+      near.some((line) => base(line) > y1 && base(line) - y1 <= 1.6 * size(line));
+  }) ?? null;
+}
+// A cell's stacked "quantity / unit" heading (barHeading), or null; with the
+// bar drawn, so callers can leave it out of the table's picture ink.
+export function stackedHeading(cell, drawings, lines) {
+  const bar = cellBar(cell, drawings, lines);
+  if (!bar) return null;
+  const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id])),
+    text = barHeading(ids, bar, lines);
+  return text ? { text, bar } : null;
+}
+// The drawings that are bars inside a table's cells (see cellBar).
+export const tableBars = (table, drawings, lines) =>
+  drawings.filter((path) => table.cell_boxes.flat().some((cell) => cell && cellBar(cell, [path], lines) === path));
+// A heading printed as a quantity over a bar over its unit (IGCSE "change of
+// momentum" over "kg m/s") means "quantity / unit": the quantity's rows joined
+// by "\n" (same-row lines by a space), then "/ " and the unit in reading
+// order, a smaller raised piece as a superscript ("N/cm²") and a space only at
+// a word gap. Null unless every line is above or below the bar, the quantity
+// has a word and the lower part is wholly a unit (a fraction stays one).
+function barHeading(ids, bar, lines) {
+  const above = ids.filter((id) => lines[id].spans[0].origin[1] < bar.bbox[1]),
+    below = ids.filter((id) => lines[id].spans[0].origin[1] > bar.bbox[3]);
+  if (!above.length || !below.length || above.length + below.length !== ids.length) return null;
+  const rows = [];
+  for (const id of [...above].sort((a, b) => centre(lines[a].bbox)[1] - centre(lines[b].bbox)[1])) {
+    const box = lines[id].bbox, row = rows.at(-1);
+    if (row && Math.abs(centre(box)[1] - row.middle) <= 0.5 * Math.min(row.height, box[3] - box[1])) row.ids.push(id);
+    else rows.push({ middle: centre(box)[1], height: box[3] - box[1], ids: [id] });
+  }
+  const quantity = rows.map((row) => row.ids.sort((a, b) => lines[a].bbox[0] - lines[b].bbox[0]).map((id) => normalize(lines[id])).join(" ")).join("\n");
+  // Each piece by its first printed span (a line can open with a space).
+  const printed = (id) => lines[id].spans.find((span) => String(span.decoded_text ?? span.text).trim()) ?? lines[id].spans[0];
+  let unit = "", previous = null;
+  for (const id of [...below].sort((a, b) => printed(a).bbox[0] - printed(b).bbox[0])) {
+    const text = normalize(lines[id]), span = printed(id);
+    if (previous) {
+      const raised = span.size < 0.85 * previous.size && span.origin[1] < previous.origin[1] - 0.2 * previous.size;
+      if (raised && /^[\d−–-]+$/.test(text)) {
+        unit += superscript(text.replace(/[−–]/g, "-"));
+        continue;
+      }
+      if (span.bbox[0] - previous.right > 0.13 * previous.size) unit += " ";
+    }
+    unit += text;
+    previous = { size: span.size, origin: span.origin, right: lines[id].bbox[2] };
+  }
+  unit = unit.replace(/ ?\/ ?/g, "/");
+  // A count per unit ("counts/s") is a unit too.
+  const unitLike = unitOnly(unit) || (/^\p{L}+\//u.test(unit) && unitOnly(unit.replace(/^\p{L}+\//u, "")));
+  return /\p{L}{2}/u.test(quantity) && unitLike ? quantity + "\n/ " + unit : null;
 }
 function mixedSizes(ids, lines) {
   const sizes = ids.flatMap((number) => lines[number].spans)
@@ -38,7 +104,7 @@ const block = (
   owner = null,
   extra = {},
 ) => ({ kind, box, lines, choice, owner, ...extra });
-function tableHeaders(cellBoxes, columns, bodyTop, lines) {
+function tableHeaders(cellBoxes, columns, bodyTop, lines, drawings = []) {
   const boxes = [
     ...new Map(
       cellBoxes
@@ -63,7 +129,9 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
     const ids = Object.keys(lines).filter((number) =>
       within(cell, lines[number].bbox),
     );
-    const text = ids.map((number) => normalize(lines[number])).join("\n"),
+    const bar = cellBar(cell, drawings, lines),
+      heading = bar && barHeading(ids, bar, lines),
+      text = heading ?? ids.map((number) => normalize(lines[number])).join("\n"),
       column = covered[0],
       entry = {
         column,
@@ -74,7 +142,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
         text,
       };
     rows.get(cell[1]).push(entry);
-    entries.push({ entry, ids });
+    entries.push({ entry, ids, heading: Boolean(heading) });
     anchors.push(...ids);
     if (text) {
       leaf[column] = text;
@@ -93,7 +161,7 @@ function tableHeaders(cellBoxes, columns, bodyTop, lines) {
     entries,
   };
 }
-export function choiceTable(table, markers, lines, raw = {}) {
+export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
   const box = table.bbox;
   if (
     Object.keys(markers).length !== 4 ||
@@ -154,10 +222,11 @@ export function choiceTable(table, markers, lines, raw = {}) {
     )
   )
     return null;
-  const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines),
+  const header = tableHeaders(table.cell_boxes, columns, bodyTop, lines, drawings),
     // Header cells read with their scripts; the leaf row is the matrix's
-    // first row, so only its runs have a place (cell_runs).
-    scripts = cellScripts([header.entries.map(({ ids }) => ids)], lines, raw),
+    // first row, so only its runs have a place (cell_runs). A stacked
+    // "quantity / unit" heading keeps its own reading.
+    scripts = cellScripts([header.entries.map(({ ids, heading }) => (heading ? [] : ids))], lines, raw),
     leafRuns = header.leaf.map(() => null);
   let headerScripts = scripts.unsure[0].some(Boolean);
   header.entries.forEach(({ entry, ids }, index) => {
@@ -228,7 +297,7 @@ export function choiceTable(table, markers, lines, raw = {}) {
 }
 // A ruled data table in the stem, above every choice: numbered statements or
 // any other grid whose cells all hold text (not a choice table).
-export function stemTable(table, markers, lines, raw = {}) {
+export function stemTable(table, markers, lines, raw = {}, drawings = []) {
   const box = table.bbox,
     rows = table.cell_boxes;
   if (
@@ -247,7 +316,8 @@ export function stemTable(table, markers, lines, raw = {}) {
     return null;
   const matrix = [],
     matrixLines = [],
-    ids = [];
+    ids = [],
+    headings = new Set();
   for (let index = 0; index < rows.length; index++) {
     const columns = rows[index].map((cell) =>
       Object.keys(lines)
@@ -257,9 +327,12 @@ export function stemTable(table, markers, lines, raw = {}) {
     ids.push(...columns.flat());
     if (!index) {
       matrix.push(
-        columns.map((column) =>
-          column.map((number) => normalize(lines[number])).join("\n"),
-        ),
+        columns.map((column, j) => {
+          const bar = cellBar(rows[0][j], drawings, lines),
+            heading = bar && barHeading(column, bar, lines);
+          if (heading) headings.add(j);
+          return heading ?? column.map((number) => normalize(lines[number])).join("\n");
+        }),
       );
       matrixLines.push(columns);
       continue;
@@ -299,7 +372,7 @@ export function stemTable(table, markers, lines, raw = {}) {
   }
   if (new Set(ids).size !== ids.length) return null;
   const bold = boldCells(matrixLines, lines),
-    scripts = cellScripts(matrixLines, lines, raw);
+    scripts = cellScripts(matrixLines.map((row, i) => (i ? row : row.map((ids, j) => (headings.has(j) ? [] : ids)))), lines, raw);
   scripts.texts.forEach((row, i) => row.forEach((text, j) => {
     if (text != null) matrix[i][j] = text;
   }));
@@ -331,10 +404,11 @@ export function illustratedChoiceTable(
       cell[1] + 1 < box[1] &&
       box[2] < cell[2] - 1 &&
       box[3] < cell[3] - 1;
+  // A stacked heading's or fraction's bar is not a picture.
   if (
     !drawings.some(
       (path) =>
-        cells.some((cell) => inside(path.bbox, cell)) &&
+        cells.some((cell) => inside(path.bbox, cell) && cellBar(cell, [path], lines) !== path) &&
         Math.max(path.bbox[2] - path.bbox[0], path.bbox[3] - path.bbox[1]) > 3,
     ) &&
     !images.some((image) => cells.some((cell) => inside(image.bbox, cell)))

@@ -110,7 +110,11 @@ export const components = Object.freeze({
   // beside a formula joins that formula's label ("VO₄" | "³⁻" → VO₄³⁻), which
   // keeps the formula line's top for reading order (scripts.js ionCharges,
   // shared with the stem's charge joins).
-  mcq_layout: { version: 33, dependencies: ["page_text", "classification"] },
+  // mcq_layout 34 (mcq-tables.js): a thin rule inside a table cell with text
+  // just above and below it is a stacked heading's or fraction's bar, not a
+  // picture, so the grid stays a choice or stem table; a heading printed as
+  // quantity over a bar over unit reads "quantity\n/ unit" (IGCSE).
+  mcq_layout: { version: 34, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
@@ -172,7 +176,10 @@ export const components = Object.freeze({
   // name is spaced from the next letter (\rho A); a word-final full stop or
   // comma is prose. A column vector, a ratio or unread drawn ink beside a
   // formula is not read.
-  written_layout: { version: 40, dependencies: ["page_text", "classification"] },
+  // written_layout 41: the same stacked "quantity / unit" headings in ruled
+  // tables (written-tables.js), and a word over a bar over a unit (an axis
+  // label) is that heading, not \frac (written-layout.js stackFractions).
+  written_layout: { version: 41, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -235,7 +242,6 @@ export const components = Object.freeze({
   // charge stacked over a closing subscript that MuPDF set as the next line
   // joins it ("One MnO₄" | "⁻ ion" → MnO₄⁻, the MCQ layout's rule); a
   // standard-state sign in prose is E^{\ominus}, \Delta S^{\ominus}.
-  mcq_notation: { version: 28, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 22 (written-math.js, scripts.js): a bar with a letter
   // centred over or under it, a radical's vinculum, or drawn ink among its
   // parts is no numeric fraction (d²y/dx² was \frac{2}{2}); a case fraction
@@ -245,7 +251,11 @@ export const components = Object.freeze({
   // the baseline (x^{-\frac{2}{3}}); a script in several pieces on one raised
   // or lowered baseline is one script (e^{2t}, 4^{n+2}, x_{n+1}, 800e^{kt});
   // Greek in these spans is LaTeX commands.
-  written_notation: { version: 22, dependencies: ["written_layout", "glyphs"] },
+  // mcq_notation 29 / written_notation 23 (quantities.js): a narrow no-break
+  // space may separate number and unit; a value with its uncertainty is one
+  // quantity, \pu{(0.80 \pm 0.02) mm}.
+  mcq_notation: { version: 29, dependencies: ["mcq_layout", "glyphs"] },
+  written_notation: { version: 23, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

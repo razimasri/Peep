@@ -3558,3 +3558,82 @@ Only explicit human review approves a snapshot.
   scripts in fraction parts and displays (written-display.js reads
   `scriptText`, which still gives "3²x") are not covered. Bold vectors and
   column vectors are not addressed.
+
+### Stacked "quantity / unit" table headings read as words or a picture
+
+- **Status:** fixed, awaiting review (branch `night-physics2`)
+- **Category and first failing stage:** tables; MCQ choice and stem tables
+  (`mcq-tables.js`, `mcq-layout.js`), written ruled tables
+  (`written-tables.js`), stacked fractions (`written-layout.js`
+  `stackFractions`)
+- **Source:** night run 2026-12-23 findings (camphys). Cambridge 0625 s25
+  Paper 22 Q7, PDF page 4, and Q17, PDF page 9; 0625 w23 Paper 12 Q13, PDF
+  page 6, and Q36, PDF page 15; 0625 s25 Paper 42 Q10, PDF page 19; 0625 s19
+  Paper 42 Q1, PDF page 2.
+- **Symptoms and causes:**
+  - IGCSE prints a column heading as the quantity, a short rule, then the
+    unit ("change of momentum" over a bar over "kg m/s"). In a choice or
+    stem table, the bar inside the cell counted as a drawing, so the whole
+    table became a figure with its words as loose text ("change" | "of" |
+    "momentum" | "kg" | "m" | "/" | "s"), or a graph.
+  - In a written table the bar was left over as unread ink, and the unit
+    read "N / kg" without the heading's slash.
+  - An axis label "speed" over a bar over "km/h" was `\frac{speed}{km/h}`.
+- **Rules:**
+  - A thin rule (at most 1.2 pt high, at least 3 pt wide) inside a cell, with
+    a line whose baseline sits within 0.8 em above it and a line whose
+    baseline sits within 1.6 em below it, is a heading's bar, not a picture.
+  - The heading reads "quantity\n/ unit": the quantity row by row, the unit
+    in printed order, a raised smaller digit as a superscript, spaces only
+    for gaps over 0.13 em. It is accepted only when the quantity has a word
+    and the unit is a unit (`unitOnly`) or a count per unit ("counts/s").
+  - The bar and the heading's lines are left out of the cell's script and
+    unread-ink checks.
+  - Two short stacked lines whose top is words and bottom a unit (not "%")
+    are that heading ("speed / km/h"), not a fraction.
+- **Checked:** whole night corpus (78 papers) against int-5: six tables and
+  one label changed, each compared with a rendered crop; all better.
+  Golden lines 627/627 kept.
+- **Remaining:** a heading whose quantity is a symbol only ("x" over "cm")
+  is left to the existing reading. The table JSON keeps the printed lines in
+  page order in its `printed` text.
+- **Change:** `mcq-tables.js` `cellBar`, `barHeading`, `stackedHeading`,
+  `tableBars`; `mcq-layout.js`; `written-tables.js`; `written-layout.js`
+  `stackFractions`; mcq_layout 34, written_layout 41.
+
+### Uncertainties and a narrow no-break space kept numbers outside \pu
+
+- **Status:** fixed, awaiting review (branch `night-physics2`)
+- **Category and first failing stage:** notation; quantities
+  (`quantities.js`, both routes)
+- **Source:** night run 2026-12-23 findings. IB Chemistry May 2011 HL Paper 1
+  TZ2 Q2 and Q3, PDF page 3; Q28 A–D, PDF page 12; Q29, PDF page 13; Q36,
+  PDF page 15. Cambridge 9702 s23 Paper 12 Q3, PDF page 3; 9702 s15 Paper 12
+  Q6, PDF page 7; 9709 s09 Paper 1 Q10(v), PDF page 4.
+- **Symptoms and causes:**
+  - IB 2011 sets number and unit apart with U+202F (narrow no-break space),
+    which the pattern did not accept: "10.0 $\pu{cm3}$ of 0.200
+    $\pu{mol dm-3}$".
+  - A value with its uncertainty, "(32.5 ± 0.1) g" or "(−0.20 ± 0.02) mm",
+    was left as text.
+  - The inverse function g⁻¹(x) was the bare unit `\pu{g-1}`.
+- **Rules:**
+  - A space, thin space, hair space or narrow no-break space may separate
+    number and unit; U+202F may also group digits.
+  - A value ± its uncertainty, bracketed (with an optional sign inside) or
+    not, before a unit is one quantity: `\pu{(0.80 \pm 0.02) mm}`. Not when
+    a power of ten follows (\pu cannot write it).
+  - A bare unit directly followed by "(" is a function, not a unit.
+- **Checked:** whole night corpus against int-5; the ± papers (8780 w17
+  Paper 3, 9702 s15/s23/s25 Paper 12, 9702 w21 Paper 22, IB Biology May
+  2025 HL Paper 1B TZ2) and 9709 s09 Paper 1 rerun after the last change;
+  golden lines kept.
+- **Remaining:** "650 ± 10" without a unit and "± 3.0%" stay text. A value ±
+  uncertainty × 10ⁿ keeps only the power of ten as `\pu`. "975 g ± 10 g"
+  stays two quantities. An italic variable with a power alone ("s²", a
+  variance, 9700 w24 Paper 42 Q5(b)(ii), PDF page 12) still reads as a unit
+  wherever its font gives no italic evidence; the merged-font italic flag
+  (`glyph.italic`) must be honoured by the callers' upright tests
+  (`inline-math.js` `inlineQuantities`, `written-display.js` `mathPiece`,
+  `mcq-math.js` `uprightQuantities`).
+- **Change:** `quantities.js`; mcq_notation 29, written_notation 22.

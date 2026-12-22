@@ -4,6 +4,7 @@ import { centre, union, within, transformPoint } from "./geometry.js";
 import { boldCells } from "./text-styles.js";
 import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
+import { stackedHeading } from "./mcq-tables.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -275,12 +276,13 @@ function decodedCellText(cell, inside) {
 // completeness): a merged or unruled cell, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
 // glyph read only on the page), or a cell set in more than one size (scripts).
-function gridReasons(table, rows, lines, paths, excluded, images, scripts) {
+function gridReasons(table, rows, lines, paths, excluded, images, scripts, headings = new Map()) {
   const reasons = new Set(),
     cells = table.cell_boxes.flat().filter(Boolean),
     inside = Object.values(lines).filter((line) => within(table.bbox, line.bbox));
   if (table.cell_boxes.some((row) => row.includes(null))) reasons.add("merged_cell");
-  if (tableInk(table.cell_boxes, paths.filter((path) => !excluded.has(path.seqno)), images))
+  const bars = new Set(headings.values());
+  if (tableInk(table.cell_boxes, paths.filter((path) => !excluded.has(path.seqno) && !bars.has(path)), images))
     reasons.add("picture");
   if (inside.some((line) => !cells.some((cell) => within(cell, line.bbox))))
     reasons.add("unclaimed_text");
@@ -291,7 +293,7 @@ function gridReasons(table, rows, lines, paths, excluded, images, scripts) {
       .sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
     // A cell read with its scripts (tableScripts) was checked against its
     // decoded lines there; an unsure one keeps its flat text and `scripts`.
-    if (scripts.texts[i][j] != null) return;
+    if (scripts.texts[i][j] != null || headings.has(i + ":" + j)) return;
     if (bare(own.map(normalize).join("")) !== bare(rows[i][j])) reasons.add("unread_text");
     if (mixedSizes(own)) reasons.add("scripts");
   }));
@@ -364,6 +366,15 @@ export function placeTables(
     );
     scripts.texts.forEach((row, i) => row.forEach((text, j) => {
       if (text != null) rows[i][j] = text;
+    }));
+    // A heading printed as quantity over a bar over unit reads "quantity / unit".
+    const loose = paths.filter((path) => path.bbox && !excluded.has(path.seqno)),
+      headings = new Map();
+    table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      const heading = cell && stackedHeading(cell, loose, lines);
+      if (!heading) return;
+      rows[i][j] = heading.text;
+      headings.set(i + ":" + j, heading.bar);
     }));
     const previous = part.blocks.get(page) ?? [],
       smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
@@ -446,7 +457,7 @@ export function placeTables(
       if (bold) block.cell_bold = bold;
     }
     if (!graph)
-      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts);
+      block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts, headings);
     if (!graph && scripts.runs) block.cell_runs = scripts.runs;
     if (graph) {
       const labels = previous.filter(

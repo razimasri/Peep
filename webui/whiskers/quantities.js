@@ -42,10 +42,15 @@ const power = "[" + superscripts + "]+",
   // typesetters print it inside units, never between a unit and a label.
   thinToken = "[\\u2009\\u200a\\u202f]" + unitToken + tokenPower,
   joined = "(?:" + groupToken + "| ?/ ?" + unitToken + tokenPower + "| " + laterToken + "|[\\u2009\\u200a\\u202f]" + laterToken + "|" + thinToken + "|" + singleToken + ")*",
+  number = "(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?",
+  // A value with its uncertainty, bracketed or not: "(0.80 ± 0.02) mm",
+  // "1.50 ± 0.05 m" (\pu{(0.80 \pm 0.02) mm}); \pu cannot add a power of ten.
+  uncertain = "\\([+–−-]?" + number + " ?± ?" + number + "\\)(?!\\s*×)|" + number + " ?± ?" + number + "(?!\\s*×)",
   pattern = new RegExp(
     "(?<![\\p{L}\\p{N}.,])" +
-      "(?:((?:[+–−-]|(?<=[=≈≤≥<>] ?)[+–−-] )?(?:\\d{1,3}(?:[ \\u2009\\u202f]\\d{3})+|\\d+)(?:\\.\\d+)?)(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
-      "[ \\u2009\\u200a]?" +
+      "(?:(" + uncertain + "|(?:[+–−-]|(?<=[=≈≤≥<>] ?)[+–−-] )?" + number + ")(?:\\s*×\\s*10(" + power + "))?|10(" + power + "))" +
+      // A space, thin space or narrow no-break space before the unit.
+      "[ \\u2009\\u200a\\u202f]?" +
       "(" + unitToken + tokenPower + joined + ")" +
       "(?![\\p{L}\\p{N}(" + superscripts + "])",
     "gu",
@@ -53,10 +58,11 @@ const power = "[" + superscripts + "]+",
 // An electron orbital: one digit printed tight against s, with an optional
 // electron count ("4s", "1s²"), not seconds.
 const orbital = new RegExp("^[1-7]s[" + superscripts.slice(0, 10) + "]*$", "u");
-// A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power.
+// A unit printed alone ("speed / m s⁻¹", "cm³") is notation when it has a power;
+// one directly followed by a bracket is a function ("g⁻¹(x)", an inverse).
 const bareUnit = new RegExp(
   "(?<![\\p{L}\\p{N}" + superscripts + "])" + unitToken + tokenPower + joined +
-    "(?![\\p{L}\\p{N}" + superscripts + "])",
+    "(?![\\p{L}\\p{N}(" + superscripts + "])",
   "gu",
 );
 const unitLatex = (unit) =>
@@ -82,7 +88,7 @@ export function unitOnly(text) {
 export function quantitySpans(text) {
   const quantities = [...text.matchAll(pattern)].filter((match) => !orbital.test(match[0])).map((match) => {
     const [, number, exponent, bare, unit] = match,
-      value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^[–−]/, "-") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
+      value = number ? number.replace(/[ \u2009\u202f]/g, "").replace(/^(\(?)[–−]/, "$1-").replace("±", " \\pm ") + (exponent ? "E" + plain(exponent) : "") : "10^{" + plain(bare) + "}",
       start = Array.from(text.slice(0, match.index)).length;
     return [start, start + Array.from(match[0]).length, "\\pu{" + value + " " + unitLatex(unit) + "}"];
   });

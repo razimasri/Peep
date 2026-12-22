@@ -167,7 +167,10 @@ export function stackFractions(lines, bars = []) {
     const [numerator, numeratorLatex] = fractionPiece(top),
       [denominator, denominatorLatex] = fractionPiece(bottom);
     if (!numeratorLatex || !denominatorLatex) continue;
-    const text = numerator + "/" + denominator,
+    // A word over a bar over a unit is a heading, "quantity / unit" (an
+    // IGCSE axis or column label), not a fraction.
+    const heading = /^\p{L}{2,}(?: \p{L}+)*$/u.test(numerator.trim()) && answerUnit(denominator) && denominator !== "%";
+    const text = heading ? numerator.trim() + " / " + denominator.trim() : numerator + "/" + denominator,
       rowBox = row[1].bbox,
       span = mainSpan(top);
     lines[topKey] = {
@@ -176,12 +179,12 @@ export function stackFractions(lines, bars = []) {
       bbox: [box[0], rowBox[1], box[2], rowBox[3]],
       spans: [{ ...span, text, decoded_text: text,
         origin: [box[0], mainSpan(row[1]).origin[1]], bbox: box }],
-      fraction: {
+      ...(heading ? {} : { fraction: {
         latex: "\\frac{" + numeratorLatex + "}{" + denominatorLatex + "}",
         box,
         font_family: span.font,
         font_size: span.size,
-      },
+      } }),
     };
     delete lines[bottomKey];
     used.add(topKey).add(bottomKey);

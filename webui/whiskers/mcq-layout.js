@@ -13,6 +13,7 @@ import {
   stemTable,
   illustratedChoiceTable,
   tableDrawing,
+  tableBars,
 } from "./mcq-tables.js";
 import {
   graphicBlocks,
@@ -132,14 +133,15 @@ export function questionLayout(
   for (const table of tables) {
     const box = table.bbox;
     if (table.cells.length < 2) continue;
-    const tableLayout = choiceTable(table, printed, lines, raw);
+    const tableLayout = choiceTable(table, printed, lines, raw, available);
     if (!tableLayout) {
-      const data = stemTable(table, printed, lines, raw);
+      const data = stemTable(table, printed, lines, raw, available);
       if (
         data &&
         !illustratedChoiceTable(table, printed, lines, available, images)
       ) {
-        if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing)), images))
+        const bars = tableBars(table, available, lines);
+        if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing) && !bars.includes(drawing)), images))
           data.table_reasons.push("picture");
         layout.push(data);
         for (const id of data.lines) assigned.add(id);
@@ -164,8 +166,9 @@ export function questionLayout(
       images = images.filter((image) => !within(box, image.bbox, 1));
       continue;
     }
-    const [header, cells] = tableLayout;
-    if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing)), images))
+    const [header, cells] = tableLayout,
+      bars = tableBars(table, available, lines);
+    if (tableInk(table.cell_boxes, available.filter((drawing) => tableDrawing(box, drawing) && !bars.includes(drawing)), images))
       header.table_reasons.push("picture");
     layout.push(header, ...cells);
     for (const block of [header, ...cells])
