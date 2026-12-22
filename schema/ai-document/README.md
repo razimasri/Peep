@@ -197,9 +197,11 @@ scratch in-memory banks only, not yet in a browser or on a real library.
 Getting a reading (2026-12-22): the dialog builds the AI's instructions from
 `prompt.txt`, a source manifest for the chosen PDF (filename, SHA-256, page count)
 and `response.schema.json`, to copy into a chat AI or send to the default AI
-endpoint (`webui/syllabus-ai.js`). An endpoint reading gets the chosen pages as
-text (pictures optional) and its producer is set by the host: `api_ai`, endpoint
-host, model, prompt template and prompt hash.
+endpoint (`webui/syllabus-ai.js`). An endpoint reading sends three pages per
+request (text, pictures optional) with the identity, content sets and nodes read
+so far, renames each request's node IDs (`b<n>.<id>`), drops repeats of earlier
+nodes, renumbers positions and combines the replies into one reading. Its producer
+is set by the host: `api_ai`, endpoint host, model, prompt template and prompt hash.
 
 Remaining steps, in order:
 

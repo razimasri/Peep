@@ -4,7 +4,7 @@
 // default AI endpoint (syllabus-ai.js); only then are the chosen pages sent.
 import { digest, element } from "./ui.js";
 import { defaultEndpoint, isLocalUrl } from "./llm-endpoints.js";
-import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readWithEndpoint } from "./syllabus-ai.js";
+import { SCHEMA_URL, describeSource, instructions, loadContract, parsePages, readInBatches } from "./syllabus-ai.js";
 import { importEntries } from "./peep-folders.js";
 import { readSyllabusReading } from "./syllabus-projection.js";
 import { publishSyllabusReading } from "./library-storage.js";
@@ -29,11 +29,11 @@ export function installSyllabusDialog(currentBank, onSaved) {
 
   function reset() {
     text = ""; plan = null; verified = {}; generation++;
-    $("syllabus-text").value = "";
     $("syllabus-file").value = "";
     $("syllabus-source").value = "";
     $("syllabus-source-status").textContent = "";
     sourceFile = null; source = null;
+    keep(null);
     $("syllabus-review").replaceChildren();
     aiReady();
     say("");
@@ -98,11 +98,10 @@ export function installSyllabusDialog(currentBank, onSaved) {
   async function check() {
     const bank = currentBank();
     const run = ++generation;
-    text = $("syllabus-text").value.trim();
     plan = null; verified = {};
     $("syllabus-review").replaceChildren();
     ready();
-    if (!text) { say("Paste or choose a reading first."); return; }
+    if (!text) { say("Choose a reading first."); return; }
     const result = readSyllabusReading(text);
     if (!result.plan) { say("This reading cannot be saved. " + result.errors.slice(0, 8).join(" ") + (result.errors.length > 8 ? ` (${result.errors.length - 8} more)` : "")); return; }
     plan = result.plan;
@@ -119,12 +118,9 @@ export function installSyllabusDialog(currentBank, onSaved) {
   $("syllabus-file").onchange = async () => {
     const file = $("syllabus-file").files[0];
     if (!file) return;
-    $("syllabus-text").value = await file.text();
+    text = (await file.text()).trim();
     await check();
   };
-  $("syllabus-check").onclick = check;
-  // A changed reading must be checked again before it can be saved.
-  $("syllabus-text").oninput = () => { if (plan) { plan = null; generation++; $("syllabus-review").replaceChildren(); say(""); ready(); } };
   $("syllabus-pdf").onchange = async () => {
     const file = $("syllabus-pdf").files[0];
     $("syllabus-pdf").value = "";
@@ -191,7 +187,7 @@ export function installSyllabusDialog(currentBank, onSaved) {
       const text = instructions(await loadContract(), source);
       try {
         await navigator.clipboard.writeText(text);
-        say("Instructions copied. Paste them into the AI with the PDF attached, then paste its reply below.");
+        say("Instructions copied. Paste them into the AI with the PDF attached, save its reply as a .json file and choose it below.");
       } catch {
         const link = element("a");
         link.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -212,29 +208,36 @@ export function installSyllabusDialog(currentBank, onSaved) {
     controller = new AbortController();
     const run = ++generation;
     plan = null; $("syllabus-review").replaceChildren(); ready(); aiReady();
-    let shown = 0;
     try {
-      const result = await readWithEndpoint(endpoint, {
+      const result = await readInBatches(endpoint, {
         file: sourceFile, source, pages, images: $("syllabus-images").checked, signal: controller.signal,
-        onPage: (index) => say(`Preparing page ${index + 1}…`),
-        onToken: (partial) => {
-          if (partial.length - shown < 400) return;
-          shown = partial.length;
-          $("syllabus-text").value = partial;
-          say(`${endpoint.model} is writing the reading… ${partial.length.toLocaleString()} characters`);
+        onProgress: ({ label, done, total, characters }) => {
+          if (run === generation && label) say(`Reading ${label} (${done} of ${total} pages done)` + (characters ? ` · ${characters.toLocaleString()} characters` : "") + "…");
         },
       });
       if (run !== generation) return;
-      $("syllabus-text").value = result.text;
       controller = null; aiReady();
-      if (!result.parsed) { say("The reply is not valid JSON, so it cannot be checked. It may have been cut off: try fewer pages."); return; }
+      text = result.text;
+      keep(result.text);
       await check();
+      if (result.failed.length && plan) say(`Read ${result.nodes} entries. Pages ${result.failed.join(", ")} could not be read; they are recorded as failed in the coverage. ` + $("syllabus-status").textContent);
     } catch (error) {
       if (run === generation) say("The AI reading did not finish. " + error.message);
     } finally {
       controller = null; aiReady();
     }
   };
+  // A finished AI reading can be kept as a file, so a long run is not lost if
+  // it fails a check; it can be chosen again as a reading file.
+  function keep(json) {
+    const link = $("syllabus-download-link");
+    if (link.href) URL.revokeObjectURL(link.href);
+    link.removeAttribute("href");
+    $("syllabus-download").hidden = !json;
+    if (!json) return;
+    link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+    link.download = source.filename.replace(/\.pdf$/i, "") + "-reading.json";
+  }
   $("syllabus-stop").onclick = () => controller?.abort();
 
   $("add-syllabus").onclick = () => {

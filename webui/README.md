@@ -608,9 +608,14 @@ against its PDF by SHA-256. Choose the syllabus PDF under **Get a reading from a
 AI**: **Copy instructions for an AI** copies the contract prompt, the PDF's source
 manifest and the JSON schema for a chat AI (the files are served from
 `schema/ai-document` as `/ai-document/prompt.txt` and `/ai-document/response.schema.json`).
-**Read with AI endpoint** sends the chosen pages' text, and pictures if ticked, to the
-default endpoint and checks the reply like a pasted one; Peep records the endpoint's
-host, model and prompt hash as provenance, not the model's own claims. See
+**Read with AI endpoint** sends the chosen pages (all by default) to the default
+endpoint three at a time, as text and, if ticked, pictures. Each request is told the
+identity, content sets and nodes already read, so a topic continues across requests;
+a reply cut off by the output limit is read again in halves, and a page that still
+fails is recorded as failed in the coverage. Peep combines the replies into one
+reading, offers it as a download, and checks it like a reading file. Peep records
+the endpoint's host, model and prompt hash as provenance, not the model's own
+claims. Readings come as JSON files; there is no paste box. See
 [Syllabus projection](../schema/ai-document/README.md#syllabus-projection-first-slice).
 Saved readings are listed under **Saved syllabus readings**, one entry per
 edition; choose one to see its tree in the inspector. Only the projected kinds

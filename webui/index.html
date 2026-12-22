@@ -331,21 +331,20 @@
         <legend>Get a reading from an AI</legend>
         <label>Syllabus PDF<input id="syllabus-source" type="file" accept=".pdf,application/pdf"></label>
         <p id="syllabus-source-status" class="muted" role="status"></p>
-        <p class="muted">For a chat AI: copy the instructions, paste them with the PDF attached, then paste its reply below. The instructions hold Peep's reading format (<a id="syllabus-schema-link" download="response.schema.json">JSON schema</a>) and this PDF's identity.</p>
+        <p class="muted">For a chat AI: copy the instructions, paste them with the PDF attached, then choose its reply (saved as a .json file) below. The instructions hold Peep's reading format (<a id="syllabus-schema-link" download="response.schema.json">JSON schema</a>) and this PDF's identity.</p>
         <div class="actions"><button type="button" id="syllabus-copy" disabled>Copy instructions for an AI</button></div>
         <p id="syllabus-endpoint" class="muted"></p>
         <div id="syllabus-endpoint-form" class="syllabus-endpoint-form" hidden>
           <label>Pages<input id="syllabus-pages" type="text" inputmode="numeric" placeholder="All, or e.g. 12-20, 34"></label>
           <label class="check"><input id="syllabus-images" type="checkbox"> Send page pictures (models that read images)</label>
           <div class="actions"><button type="button" id="syllabus-read" disabled>Read with AI endpoint</button><button type="button" id="syllabus-stop" hidden>Stop</button></div>
-          <p class="muted">Long syllabuses: read a few pages at a time. Readings of the same edition add up.</p>
+          <p class="muted">Peep sends a few pages per request and combines the replies into one reading for you to check.</p>
         </div>
       </fieldset>
       <label>Reading file (JSON)<input id="syllabus-file" type="file" accept=".json,application/json"></label>
-      <label>Or paste the reading<textarea id="syllabus-text" rows="5" spellcheck="false"></textarea></label>
-      <div class="actions"><button type="button" id="syllabus-check">Check reading</button></div>
       <p id="syllabus-pdf-row" hidden><label id="syllabus-pdf-label">Choose the syllabus PDF <input id="syllabus-pdf" type="file" accept=".pdf,application/pdf"></label></p>
       <p id="syllabus-status" role="status"></p>
+      <p id="syllabus-download" hidden><a id="syllabus-download-link">Download the AI reading (.json)</a></p>
       <div id="syllabus-review"></div>
     </div>
   </dialog>
