@@ -5,7 +5,8 @@
 // identified but left unverified.
 // 12: covers to 2015: answer-box labels and digits around the level, a
 // language subject's own reference, a translation printing TZ0.
-export const IB_IDENTIFICATION_REVISION = 12;
+// 13: Classical Greek's reference code (GREEK); Latin's French name.
+export const IB_IDENTIFICATION_REVISION = 13;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -57,6 +58,9 @@ export const mypSubjects = Object.fromEntries([
   "geography", "history", "integrated humanities",
   "interdisciplinary learning",
 ].map((name) => [name, subjectCode("MYP " + name)]));
+// The code in a subject's printed reference where its name gives another here:
+// "M12/2/GREEK/HP1/ENG/TZ0/XX" on a "CLASSICAL GREEK" cover.
+const referenceCodes = { CLASSICALGREEK: "GREEK" };
 // A printed subject name: letters, spaces and ":,'-&()", no digits or box labels.
 const subjectName = (line) =>
   line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*$/u.test(line) &&
@@ -131,7 +135,7 @@ const translations = {
       "mathématiques: applications et interprétation": "mathematics: applications and interpretation",
       "gestion des entreprises": "business management", "économie": "economics", "géographie": "geography",
       "politique mondiale": "global politics", "histoire": "history", "philosophie": "philosophy", "psychologie": "psychology",
-      "religions du monde": "world religions" },
+      "religions du monde": "world religions", "latin": "Latin" },
   },
 };
 // The filename's language word ("[German]", "_Spanish") for each translation.
@@ -418,7 +422,7 @@ export function identifyIbDocument(filename, text) {
   ]) {
     for (const field of ["session", "year", "syllabus", "paper"]) {
       if (ownLanguage && source === "reference" && field === "syllabus") continue;
-      const value = printed[field];
+      const value = field === "syllabus" ? printed.syllabus.map((code) => referenceCodes[code] ?? code) : printed[field];
       if (values?.[field] && value?.length &&
           JSON.stringify(values[field]) !== JSON.stringify(value))
         issues.push("Printed " + source + " " + field + " disagrees with the cover.");

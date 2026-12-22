@@ -216,7 +216,13 @@ export const components = Object.freeze({
   // ib_written_layout 24: a footnote figure at the text edge is known by its
   // smaller size and raised baseline, also when it stands on its own line beside
   // its note (Latin P1 2012–2014 glossaries, read as questions before).
-  ib_written_layout: { version: 24, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 25: "Question 1.\t Horace Odes …" opens question 1 (Latin and
+  // Classical Greek P2 to 2015); "Extract 1", "Option A: Vergil" and "Genre: epic"
+  // introduce the question below them, with the passage between; "[3 marks]" at
+  // the mark edge is a mark; "Translate one text" gives each text the maximum.
+  // The shared layout gained the hook (`introduces`), which changes nothing
+  // without a board, so written_layout is not bumped (Cambridge output unchanged).
+  ib_written_layout: { version: 25, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

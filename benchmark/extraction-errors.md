@@ -3180,9 +3180,95 @@ Only explicit human review approves a snapshot.
   - The box "Please do not write on this page" on blank closing pages is kept as
     a figure of the last question (3 in each of these papers; also Latin P1
     2015–2016, Classical Greek P1 2015, Physics P3 HL 2012 and 2015).
-  - Latin P2 N15 ("Question 1.\tHorace Odes 3.24.25–54") reads as one question
-    with every extract's parts merged (status succeeded, wrong tree).
-  - Latin P1 2016 gives questions 1 and 2 without marks; cause not examined.
+
+### IB passages above their questions (Latin and Classical Greek P2)
+
+- **Status:** fixed, awaiting review (branch `attention-latin2`, ib_written_layout
+  24 → 25, ib_metadata 12 → 13); M25 layout and 2019–2020 covers open
+- **Category and first failing stage:** segmentation and content ownership; IB
+  pre-pass and written layout. Identification for Classical Greek.
+- **Source:** IB Latin P2 HL and SL N15–N18 (English, Spanish), SL French M11;
+  Classical Greek P1 and P2 M10–M14 and M16–M18; Latin P1 2016–2018. Found as
+  controls, not in the register snapshot.
+- **Symptoms:**
+  - To 2015 every question is headed "Question 1.\tHorace Odes 3.24.25–54". None
+    opened, so the first "(a)" opened one question holding all ten extracts
+    (status succeeded, wrong tree).
+  - From 2016 the passage stands above "1.", under "Option A: Vergil" and "Extract
+    1". Each passage was read as the last part of the question before it, and
+    the first was lost (status succeeded, wrong content).
+  - Marks printed "[3 marks]" or "[3 points]" (to 2014) stayed in the text.
+  - Latin P1 from 2016 ("Translate one text in the box provided.") had no marks.
+  - Classical Greek covers to 2018 failed "The filename and cover do not match.":
+    the reference says GREEK (M12/2/GREEK/HP1), the name gives CLASSICALGREEK.
+- **General rules:**
+  - A bold "Question N." ("Pregunta", "Frage") at the text edge, with or without
+    a title, numbers question N under the rule for text headings.
+  - A bold "Extract N", "Option X: …" or "Genre: …" at the text edge introduces the
+    next question when that opens below it on the same page with no part label
+    or mark between; heading and passage become that question's.
+  - "[N marks]" alone, ending at the mark edge, is a mark of N.
+  - "Translate one text" and "Traduzca un texto" offer a choice, so each text takes
+    the paper's maximum.
+  - A subject's reference code may differ from the code its name gives
+    (`referenceCodes`).
+- **Must not change:** Cambridge papers; option headings that open a section
+  (science P3); a heading whose passage is followed by a part label or mark.
+- **Change:** `textNumber`, `introduces`, `offersChoice`, unit marks in
+  `boards/ib/written.js`; `introduces` in `written-layout.js`; `referenceCodes`,
+  the check in `identifyIbDocument` and French "latin" in `ib-identification.js`.
+- **Scope checked:** CLI: 14 Latin P2 (2011, N15, 2016–2018) and 16 Classical
+  Greek P2 papers give 10 questions (15 for HL from 2016), each with its passage; part
+  marks add up to 10 or 12 (HL) and 15 (SL) in every one. 18 Latin P1 2016–2018 give two
+  texts of 180 or 90. 62 controls: 50 unchanged, 9 are the Latin papers above, 3
+  older papers (Economics P3 M10, Geography P2 M11, English B P1 M13) only gain marks
+  printed "[N marks]".
+- **Not verified:** the PDF.js adapter and the browser intake; publication.
+- **Open:**
+  - Latin P2 M25 prints the passage on the page before its question, under a
+    centred "Option B"; it is still read with the previous question.
+  - Section B of HL P2 from 2016 (questions 11–15): the cover's "[12 marks]" is not
+    given to them.
+  - Classical Greek M10 sets its Greek as images: kept as figures, not text.
+  - Classical Greek P1 M10 and M11 print no maximum, so have no mark.
+
+### IB covers of 2019 and 2020 behind a new licence page
+
+- **Status:** open; cause known, not enabled
+- **Category and first failing stage:** identification
+- **Source:** May 2019, November 2019 and November 2020: 1,281 papers in the
+  old archive that are not markschemes. All 30 checked fail.
+- **Cause:** their licence page says "without written permission from the IB" and
+  has neither "© International Baccalaureate Organization" nor "All rights
+  reserved", so `isIbLicencePage` is false and the cover on page 2 is not read.
+- **Evidence:** with that wording accepted in a scratch copy, 18 of 18 Latin P1, P2
+  and Classical Greek P2 papers identify and extract correctly.
+- **Next:** accept the wording after checking a sample of each subject; it opens
+  over a thousand unreviewed papers at once.
+
+### IB History by route (2010–2016): booklets that share one identity
+
+- **Status:** open; needs an owner decision on identity
+- **Category and first failing stage:** identification
+- **Source:** History route 1 and route 2 P1 May 2013; 305 files in the old
+  archive are named by route (P1–P3).
+- **Cause:** the cover prints "ROUTE 1" between "HISTORY" and the level, so the name
+  read is "ROUTE 1". Route 1's code is HISTI and route 2's HISTX. Route 2 P1 is three
+  booklets of one session, level and paper, told apart only by title and by S1, S2, S3
+  in the reference; P3 has AF, AO, EM and AM.
+- **Why not fixed:** a paper's identity has no field for the booklet, so the three
+  would share one entry.
+
+### IB scans with a poor OCR text layer (Biology Spanish M15)
+
+- **Status:** open
+- **Category and first failing stage:** identification (source text)
+- **Source:** Biology P1–P3, HL and SL, Spanish, May 2015 (6 files).
+- **Cause:** checked on P2 HL: the text is an OCR layer ("Nivel super¡or",
+  "M 1 5 I 4 I BIOLO/H P 2/S PA"), wrong in the figures too ("c¡E", "6q"). The other five
+  fail with the same message; their text was not read.
+- **Next:** OCR or a clean source; loosening the cover rules would publish
+  misread text.
 
 ### IB papers to 2015: covers with answer boxes, lettered questions
 

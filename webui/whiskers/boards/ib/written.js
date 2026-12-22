@@ -124,10 +124,11 @@ const translatedMaximum = /^(?:Die\s+Höchstpunktzahl\s+für\s+diese\s+Prüfungs
 // "Complete one task." (English B P1), "Write a guided analysis of text 1 or
 // text 2." (English A SL P1); M15 Language A: "Answer one essay question
 // only.", "Write a literary commentary on one passage only.", "Write an
-// analysis on one text only.". Only a line that opens so: "Section B: answer
+// analysis on one text only."; Latin P1 from 2016: "Translate one text in the
+// box provided.", "Traduzca un texto…". Only a line that opens so: "Section B: answer
 // one question." (sciences) is not one.
 export function offersChoice(lines) {
-  return Object.values(lines).some((line) => /^(?:Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
+  return Object.values(lines).some((line) => /^(?:Translate\s+one\s+text\b|Traduzca\s+un\s+texto\b|Answer\s+one\s+(?:essay\s+)?question(?:\s+only)?\.|Complete\s+one\s+task\.|Write\s+a\s+guided\s+analysis\s+of\s+(?:text\s+1\s+or\s+text\s+2|one\s+of\s+the\s+following\s+texts)\.|Write\s+an?\s+(?:guided\s+)?(?:literary\s+)?(?:analysis|commentary)\s+on\s+one\s+(?:passage|text)\s+only\.)/.test(instruction(line.text)) ||
     /^(?:Beantworten\s+Sie\s+eine\s+Frage|Répondez\s+à\s+une\s+question|Conteste\s+(?:a\s+)?una\s+pregunta)\./.test(instruction(line.text)));
 }
 export function markStatements(lines) {
@@ -254,15 +255,36 @@ function textHeading(line, text, shift, width, lines) {
 // The shared layout opens the question only while every question so far
 // opened by such a heading, so "Figure 1" after numbered questions (Economics
 // P2 2010) stays text.
+// "Question 1.\t Horace Odes 3.24.25–54" (Latin and Classical Greek P2 to 2015)
+// numbers its question likewise; the author and work may stand beside it.
+const questionWord = /^(?:Question|Pregunta|Frage)\s+([1-9]\d?)\.(?:\s|$)/;
 const ordinals = { "الأول": 1, "األول": 1, "الثاني": 2, "الثالث": 3 };
+const isBold = (line) => line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold|gothic|heiti/i.test(span.font ?? "")));
 function textNumber(line, text, shift, width, lines) {
   const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2;
-  if (!line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold|gothic|heiti/i.test(span.font ?? ""))) ||
-    Object.values(lines).some((other) => other !== line && clean(other.text) && Math.abs(middle(other) - middle(line)) < 4)) return null;
+  if (!isBold(line)) return null;
+  const worded = Math.abs(line.bbox[0] - textEdge - shift) < 2 && questionWord.exec(text);
+  if (worded) return Number(worded[1]);
+  if (Object.values(lines).some((other) => other !== line && clean(other.text) && Math.abs(middle(other) - middle(line)) < 4)) return null;
   const latin = Math.abs(line.bbox[0] - textEdge - shift) < 2 && /^(?:\p{L}[\p{L}\p{M}]{1,13}\s*([1-9])|第\s*([1-9])\s*篇)$/u.exec(text);
   if (latin) return Number(latin[1] ?? latin[2]);
   const arabic = width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^النص\s+(\S+)$/u.exec(text);
   return arabic ? ordinals[arabic[1]] ?? null : null;
+}
+// Latin and Classical Greek P2 print the passage above the question about it,
+// under bold headings at the text edge: "Option A: Vergil" and "Extract 1"
+// (from 2016), "Genre: epic" (to 2015). Such a heading introduces the next
+// question when that question opens below it on the page with no part label or
+// mark between; the shared layout then gives it the heading and the passage.
+const introduction = /^(?:(?:Extract|Extrait|Extracto|Fragmento)\s+\d{1,2}\.?$|(?:Option|Opción)\s+\p{Lu}(?:\s?[:—–]\s|$)|(?:Genre|Género)\s?:\s)/u;
+function introduces(line, text, shift, lines) {
+  const atEdge = (item) => Math.abs(item.bbox[0] - textEdge - shift) < 2;
+  if (!atEdge(line) || !introduction.test(text) || !isBold(line)) return false;
+  const below = Object.values(lines).filter((other) => other.bbox[1] > line.bbox[1] + 4);
+  const opening = Math.min(...below.filter((other) => atEdge(other) &&
+    (/^[1-9]\d?(?:\.\s|\.?$)/.test(clean(other.text)) || questionWord.test(clean(other.text)))).map((other) => other.bbox[1]));
+  return opening < Infinity && !below.some((other) => other.bbox[1] < opening - 4 &&
+    /^\((?:[a-z]|[ivx]{2,4})\)|\[\d{1,2}(?:\s*(?:marks?|points?|puntos?|Punkte))?\]$/.test(clean(other.text)));
 }
 // Chinese set with pinyin over each character comes one character a line
 // (Mandarin ab initio M25: "选", "出", "五"…). Characters touching on one row
@@ -362,8 +384,10 @@ export function pageLines(lines, shift = 0, width = null) {
     // A mark there reads mirrored: "]5[" is [5].
     const mirroredMark = width && /^\]\s*(\d{1,2})\s*\[$/.exec(text);
     if (mirroredMark) return [[key, rewrite(line, "[" + mirroredMark[1] + "]")]];
+    const introducing = introduces(line, text, shift, lines) ? { introduces: true } : null;
     const heading = textHeading(line, text, shift, width, lines);
-    if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading }]];
+    if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading, ...introducing }]];
+    if (introducing) return [[key, { ...line, ...introducing }]];
     const numbered = textNumber(line, text, shift, width, lines);
     if (numbered) return [[key, { ...line, textNumber: numbered }]];
     if (mirrored.has(key)) {
@@ -394,6 +418,9 @@ export function pageLines(lines, shift = 0, width = null) {
     if (marker) return [[key, rewrite(line, marker)]];
     const leader = unmappedLeader.exec(text);
     if (leader) return [[key, rewrite(line, (leader[1] ? leader[1].trim() + " " : "") + ".".repeat(20) + (leader[2].trim() ? " " + leader[2].trim() : ""))]];
+    // Papers to 2014 print the unit in a part's mark: "[3 marks]", "[3 points]".
+    const unitMark = /^\[(\d{1,2})\s*(?:marks?|points?|puntos?|Punkte)\]$/.exec(text);
+    if (unitMark && line.bbox[2] - shift >= markEdge) return [[key, rewrite(line, "[" + unitMark[1] + "]")]];
     // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
     const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
     if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];

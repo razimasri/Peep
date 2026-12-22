@@ -795,6 +795,12 @@ export class WrittenLayout {
         boundaries.push([held[0]?.top ?? top, this.current()]);
         for (const item of held) this.addText(number, ...item.text);
       }
+      // A board may mark a heading over the passage a question is about (IB
+      // Latin P2: "Extract 1"): it and the passage introduce that question.
+      if (!opens && line.introduces) {
+        this.preface = true;
+        this.heading = null;
+      }
       if (!opens && this.preface) {
         // A part marker shows the lines belonged to the open question after all.
         if (this.question !== null && left < this.partMargin && partPattern.test(text)) {
