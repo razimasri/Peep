@@ -225,7 +225,9 @@ export function choiceTable(table, markers, lines, raw = {}) {
     tableBlock.cell_runs = matrix.map((row, index) => (index ? row.map(() => null) : leafRuns));
   return [tableBlock, owned];
 }
-export function numberedTable(table, markers, lines, raw = {}) {
+// A ruled data table in the stem, above every choice: numbered statements or
+// any other grid whose cells all hold text (not a choice table).
+export function stemTable(table, markers, lines, raw = {}) {
   const box = table.bbox,
     rows = table.cell_boxes;
   if (
@@ -261,25 +263,37 @@ export function numberedTable(table, markers, lines, raw = {}) {
       matrixLines.push(columns);
       continue;
     }
-    if (
-      !columns[0].length ||
-      columns.some((column) => column.length !== columns[0].length)
-    )
-      return null;
-    for (let row = 0; row < columns[0].length; row++) {
-      const entries = columns.map((column) => column[row]),
-        boxes = entries.map((number) => lines[number].bbox),
-        centers = boxes.map((box) => centre(box)[1]);
-      if (
-        Math.max(...centers) - Math.min(...centers) >
-        0.35 * Math.min(...boxes.map((box) => box[3] - box[1]))
-      )
-        return null;
-      const values = entries.map((number) => normalize(lines[number]));
-      if (values[0] !== String(matrix.length) || !values.every(Boolean))
-        return null;
+    if (columns.some((column) => !column.length)) return null;
+    // Some grids rule only below the heading: each line of the first column
+    // starts a table row when every other line of the ruled row is level with
+    // exactly one of them (a cell with no line there is blank). Otherwise the
+    // ruled row is one table row whose cells keep their lines, as written
+    // tables do.
+    const level = (a, b) => {
+      const one = lines[a].bbox,
+        other = lines[b].bbox;
+      return (
+        Math.abs(centre(one)[1] - centre(other)[1]) <=
+        0.35 * Math.min(one[3] - one[1], other[3] - other[1])
+      );
+    };
+    const split = columns[0].map((anchor) =>
+        columns.map((column, index) =>
+          index ? column.filter((number) => level(anchor, number)) : [anchor],
+        ),
+      ),
+      placed = split.flat(2),
+      aligned =
+        split.every((cells) => cells.every((cell) => cell.length <= 1)) &&
+        new Set(placed).size === placed.length &&
+        placed.length === columns.flat().length;
+    for (const cells of aligned ? split : [columns]) {
+      const values = cells.map((cell) =>
+        cell.map((number) => normalize(lines[number])).join("\n"),
+      );
+      if (!values[0] || (!aligned && !values.every(Boolean))) return null;
       matrix.push(values);
-      matrixLines.push(entries.map((number) => [number]));
+      matrixLines.push(cells);
     }
   }
   if (new Set(ids).size !== ids.length) return null;

@@ -2731,18 +2731,46 @@ Only explicit human review approves a snapshot.
 
 ### Unnumbered stem data table in a multiple-choice question stored as a figure
 
-- **Status:** open
+- **Status:** fixed, awaiting review (mcq_layout 29 → 30)
+- **Category and first failing stage:** MCQ layout; tables (`stemTable`,
+  formerly `numberedTable`, `mcq-tables.js`)
 - **Source:** 0654_s18_qp_11 Q3 p2 (test / colour obtained; also s18_qp_12 Q5,
   s18_qp_13 Q3), 0654_s18_qp_12 Q19 p7 (test-tube 1–4 / size of calcium
-  carbonate).
-- **Cause:** the MCQ layout keeps a ruled table only as a choice table
-  (`choiceTable`) or a numbered statement table (`numberedTable`, which needs
-  "1", "2", … in the first column, `mcq-tables.js`); any other stem table is
-  left to the artwork. The first example also has no rules between data rows,
-  so its body is one cell per column holding three lines.
-- **Missing evidence:** a rule for stem tables whose body rows are unruled
-  (split by aligned lines, as `numberedTable` does) and a check against
-  illustrated and choice tables.
+  carbonate; also s18_qp_22 Q21). Found with the fix: 0654_s18_qp_22 Q23
+  (Group VII melting/boiling points, one colour), 8780_w11_qp_1 Q14
+  (compound / Mr / ΔH⦵c); both were a `graph` block with loose labels.
+- **Cause:** the MCQ layout kept a ruled table only as a choice table
+  (`choiceTable`) or a numbered statement table, which needed "1", "2", … in
+  the first column; any other stem table was left to the artwork. The numbering
+  test came with the first port (Python 2cbbc1e) without a recorded
+  counterexample; the other guards already exclude choice tables (letters
+  inside), option grids (a choice not below the table), illustrated grids and
+  answer spaces (an empty ruled cell). Its unruled body also had to have the
+  same number of lines in every column.
+- **General rule:** a ruled table above every choice, rectangular, with text in
+  every ruled cell and no drawing inside a cell, is a table whatever its first
+  column holds. A ruled body row splits at its first column's lines when every
+  other line in it is level with exactly one of them (centres within 0.35 of
+  the smaller line height; a cell with no level line is blank); otherwise the
+  ruled row is one table row whose cells keep their lines, as written tables
+  do.
+- **Must not change:** A–D choice tables (143 in the sample), numbered
+  statement tables (6), illustrated choice tables, figures.
+- **Scope checked:** CLI `extract` against main a7bfce8 on every 0654 paper
+  1/2 in the repository (s18 11–13, 21–23; w18 12, 13, 21–23; m25 12, 22;
+  w02 1, 2 (written profile); y17 2) and 8780_w11–w17_qp_1: changed only the
+  seven tables above (figure or graph → `table`), all complete except 8780
+  Q14 (partial, `scripts`: the ΔH⦵c heading, previously an equation, keeps
+  flat "mol–1"). Diagnostics and all other blocks identical. 0610, 0620, 0625
+  and 9700 are not in the repository.
+- **Not verified:** the PDF.js provider; transposed tables (0654 Q19/Q21) store
+  the first row as the header, not the first column.
+- **Remaining (other causes):** 0654_s18_qp_13 Q23 (merged header with an
+  arrow) and 0654_m25_qp_22 Q21 ("boiling point / °C") are A–D choice tables
+  that `illustratedChoiceTable` keeps as figures: the arrow is a drawing in
+  the merged header cell; in m25 Q21 two 6 × 12 pt paths inside the
+  boiling-point cells (x ≈ 133, probably drawn minus signs) count as
+  illustrations.
 
 ### Ruled grid captioned "Fig." stored as a figure
 
