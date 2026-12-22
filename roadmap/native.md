@@ -1,0 +1,98 @@
+# Native content and review
+
+[Thread index and model choices](../ROADMAP.md#4-native-content-and-review) ·
+[Format priorities](../schema/native-formats.md#51-priorities) ·
+[Owner decisions](../schema/native-formats.md#12-owner-decisions-2026-12-19) ·
+[Recurring structures](../schema/format-catalogue.md)
+
+The owner's order is **prove the reading first, translate it second**.
+Separate errors in the underlying object from errors in the renderer.
+A convincing picture is not proof that Peep knows the scale, units or values.
+
+## N1: Proof bank
+
+> Read AGENTS.md and N1 in roadmap/native.md. From existing reviewer records
+> only, list which chart kinds, tables and diagrams have a human-confirmed
+> Paper/Native match. Identify the most useful missing case for the owner
+> to inspect. Return a short coverage table; do not award approval, move
+> questions or perform AI visual verification.
+
+Build a curated **private** proof bank across boards, subjects and figure
+types. Record stable question and checked-revision identity, format, evidence
+and unresolved flags. The owner compares Paper and Native side by side;
+only complete readings enter the proof set. Failures go to the flag list.
+Recheck a changed revision before treating it as proven. The same cases
+evaluate extraction, rendering and, later, exports.
+
+**Baseline (2026-12-22, Peep Full, shown revisions, 15,878 questions, all
+draft).** `question_check`: 0 rows, so nothing is proven. `question_flag`: 2
+(native; error bars, key and data points). Peep Proof has no bank yet, only
+`import/`. Native objects (complete/partial): chart 26/104, flow_graph 22/34,
+table 135/291, labelled_figure 0/2127, response 0/48,801. Figure and graph
+blocks with no native object: 3680 in 2217 questions (8291, 9231, 868x
+languages, 8780, 0262, 0410 lead). Table blocks with no object: 230. No
+format exists yet for circuits, logic gates, molecules, maps, music or
+geometry; chemistry is `\ce` (982 spans), quantities `\pu` (2018 spans).
+`tools/whiskers.mjs coverage` failed on this bank ("reading 'blocks'").
+Proof-bank rules: an entry is (question id, checked revision id, format,
+paper code); it holds only while the shown revision is the checked one or a
+re-extraction carried the check forward; a revision change without a
+carried check sends the entry back to "needs recheck", never to "proven".
+
+## N2: Figures and diagrams
+
+> Read AGENTS.md and N2 in roadmap/native.md. Use the latest available
+> coverage and flags to choose one recurring false figure or incomplete
+> native object. Check whether the affected revisions are current. Trace
+> ownership, labels and geometry before proposing one general fix. Report
+> what remains partial. Do not run an archive-wide pass.
+
+[Stage 9 evidence](../schema/native-formats.md#11-staged-plan) includes tick
+boxes, worked examples, inline maths and tables captured as figures. Route
+them to their actual owners. For genuine figures, distinguish axes, scales,
+series, label anchors and captions. Preserve uncertain objects and original
+art; do not create a format for each one-off schematic. Use
+[chart rendering](../webui/native/chart.js) only for presentation defects.
+Collect recurring circuits, maps, graph structures, music and subject-specific
+diagrams in the format catalogue before designing shared producers.
+
+## N3: Tables
+
+> Read AGENTS.md and N3 in roadmap/native.md. Trace one partial table from
+> cell detection through native evidence into the debugger. Identify where
+> the reason for a partial reading disappears. Make that reason inspectable
+> using the existing evidence path, or document the precise missing contract.
+> Preserve blanks, merged cells, headings, units and source regions.
+
+Start with [table reconstruction](../webui/whiskers/tables.js) and
+[native formats](../schema/native-formats.md#11-staged-plan). Distinguish
+a real table from an answer grid. Do not label a partial table complete
+because it renders, or convert it to spreadsheet data in this thread.
+
+## N4: Review and corrections
+
+> Read AGENTS.md and N4 in roadmap/native.md. Follow one human correction
+> after its original revision is superseded. Design the smallest reviewable
+> way to compare and reapply a stale hint. Specify what can be proposed,
+> what needs confirmation, and when the source no longer matches. Never
+> retarget an approval automatically.
+
+[Debugger workflow](../webui/README.md#debugger-and-re-extraction) ·
+[human hints](../webui/human-hints.js) · [reconciliation](../webui/whiskers/reconciliation.js).
+Keep human, machine and AI readings distinguishable. Retain checked revisions
+and evidence, one version back, stable question IDs and visible pins.
+Keep split/merge and protected-content holds intact.
+
+## N5: Native exports
+
+> Read AGENTS.md and N5 in roadmap/native.md. Select one N1-proven scaled
+> chart or table. If none is proven, report the missing evidence and stop.
+> Implement a single CSV export from stored native values with labels, printed
+> units and provenance. Mark partial data explicitly and never invent values
+> from a sketch. Do not change the extractor.
+
+Later outputs: spreadsheets, Vega-Lite/Chart.js/Plotly, pgfplots/TikZ
+(including sketches), Desmos/GeoGebra and matplotlib. Preserve printed text,
+word units and warnings in every output. Keep any later
+[style-training export](../schema/native-formats.md#101-style-training-export-later)
+separate from teacher exports, with its own source-rights review.
