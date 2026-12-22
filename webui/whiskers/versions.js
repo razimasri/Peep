@@ -11,7 +11,12 @@ export const components = Object.freeze({
   // metadata 7: a Cambridge insert or resource booklet ("INSERT", "READING
   // BOOKLET INSERT", "INSTRUCTIONS (Resource Booklet)"; filename role `in`) is
   // identified as a resource of its paper, never as a question paper.
-  metadata: { version: 7, dependencies: [] },
+  // metadata 8: a Cambridge listening transcript (heading "TRANSCRIPT";
+  // filename role `qr`, older `ts`) is a resource of its paper. Recordings
+  // (`sf`, `su`) parse from the filename as an unverified claim.
+  metadata: { version: 8, dependencies: [] },
+  // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
+  media_probe: { version: 1, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one

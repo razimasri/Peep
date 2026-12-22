@@ -467,6 +467,53 @@ code.
     review. It must not become an insert, nor be imported silently as a
     question paper under an insert filename.
 
+## P2 audio: first listening set (0510 March 2024, paper 22)
+
+The set is `0510_m24_qp_22.pdf` (verified question paper),
+`0510_m24_qr_22.pdf` (cover headed `TRANSCRIPT`) and `0510_m24_sf_22.mp3`
+(129 MB, no ID3 tag, LAME `Info` header).
+
+**Corpus:** filename patterns only, not verified roles.
+- 805 of 1,324 MP3s follow `code_series_sf|su_componentvariant`.
+- Some names cover two variants (`0530_w15_su_12_13`) or one track of several
+  (`0525_s14_su_11-3`). Older names are free text (`jun2002.mp3`), and IB
+  uses its own codes. These stay unmatched for review.
+- Transcripts are `qr` (about 500 PDFs), or `ts` in older series.
+
+**Step 1 (done, metadata 8 and media_probe 1):**
+- **Transcripts** are verified from the printed `TRANSCRIPT` heading and
+  kept like inserts, through the same path and exact paper key.
+- **Recordings** are read by `whiskers/media.js`, which parses the MPEG
+  Layer III frame header and reads the frame count from a
+  Xing/Info/VBRI header. With no such header the duration is null; it is never
+  estimated from the bitrate. A strict filename gives the claimed paper key,
+  but the recording stays **unverified**, with evidence `filename`. Other
+  names claim nothing.
+- `0510_m24_sf_22.mp3` claims `["Cambridge","0510",2024,"m","2","2"]`, the
+  verified paper's key. Its duration is 3,230,929 ms, mono, 44.1 kHz.
+
+**Remaining steps:**
+1. **Confirm recordings.** A review action keeps a recording whose
+   filename-claimed paper key has no rival. The paper does not need to be in
+   the library. A rival is another recording or role for the same key with
+   different bytes. The action stores the person and time in `metadata_json`,
+   then publishes through the material path. That path needs the media type
+   and the `.mp3` extension in `sourcePath`. Unmatched and rival recordings
+   stay held.
+2. **Play.** In Web, play through a File-backed object URL. In Hosted, add
+   `GET /api/media` with `Range` support (agree with the L3 owner). Show an
+   `<audio>` player in the materials panel for the exact paper key, and offer
+   the original file if the browser cannot play it.
+
+**Acceptance:**
+- `0510_m24` paper 22 shows its transcript and plays and seeks in Web and
+  Hosted.
+- `sf_22` never attaches to paper 12.
+- `0530_w15_su_12_13` stays held.
+- A paper without a recording shows none; a missing recording is a coverage
+  gap, not an error.
+- A recording kept before its paper appears when the paper is imported.
+
 ## Not checked
 
 - Only eight insert covers were read, and they lean towards older papers and

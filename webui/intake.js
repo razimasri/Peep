@@ -12,6 +12,7 @@ import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriori
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
+import { cambridgeMaterialTypes } from "./whiskers/identification.js";
 import { button, digest, documentTypes, element, paperKey, seriesKey } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -62,12 +63,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
   // Verified source material (IB case studies and pre-released statements,
-  // Cambridge inserts) is kept unextracted, linked by identity to its paper
+  // Cambridge inserts and transcripts) is kept unextracted, linked by identity to its paper
   // whether or not that is imported.
   function supportedMaterial(item) {
     const c = item.classification;
     const material = (c?.board === "IB" && c.kind === "pre_release_material") ||
-      ((c?.board ?? "Cambridge") === "Cambridge" && c?.kind === "resource" && c.metadata?.type === "in");
+      ((c?.board ?? "Cambridge") === "Cambridge" && c?.kind === "resource" && cambridgeMaterialTypes.includes(c.metadata?.type));
     return c?.identification_engine === "whiskers-js" && material &&
       c.validation?.state === "verified" && c.paper && !item.containers?.length && !item.provenanceOnly;
   }
@@ -475,7 +476,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       item.include = false;
       if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
         item.unsupported = true;
-        item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts and IB source material are supported.";
+        item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts and transcripts, and IB source material are supported.";
       }
     }
     const groups = new Map();

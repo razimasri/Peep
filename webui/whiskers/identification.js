@@ -13,11 +13,18 @@ const kinds = {
   pm: "pre_release_material",
   notice: "administrative_notice",
   sy: "syllabus",
-  // An insert or resource booklet: kept as a resource of its paper, not extracted.
+  // An insert or resource booklet, a listening transcript: kept as resources
+  // of their paper, not extracted.
   in: "resource",
+  qr: "resource",
 };
-const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci" };
-const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy|in";
+// Printed Cambridge types kept unextracted as material of exactly one paper.
+export const cambridgeMaterialTypes = Object.freeze(["in", "qr"]);
+// Filename roles of Cambridge recordings: no printed identity, so the filename
+// is a claim to confirm, never verification.
+export const cambridgeRecordingTypes = Object.freeze(["sf", "su"]);
+const aliases = { pre: "pm", spm: "pm", sp: "qp", sm: "ms", ir: "ci", ts: "qr" };
+const roles = "qp|ms|er|gt|ci|eq|pm|pre|spm|sp|sm|ir|sy|in|qr|ts|sf|su";
 const metadata = (values) => ({
   syllabus: [],
   session: null,
@@ -129,6 +136,8 @@ export function parseFirstPage(text) {
       flat.includes("FOR EXAMINATION")
     )
       result.type = "sy";
+    // A listening transcript repeats its paper's cover under its own heading.
+    else if (/^[ \t]*TRANSCRIPT[ \t\x08]*$/m.test(text)) result.type = "qr";
     // An insert or resource booklet repeats its paper's cover, instructions
     // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
     // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists
@@ -209,7 +218,7 @@ export function identifyDocument(filename, text) {
     )
       issues.push("Missing printed " + field + ".");
   }
-  if (["qp", "pm", "ci", "notice", "in"].includes(printed.type) && !printed.paper)
+  if (["qp", "pm", "ci", "notice", "in", "qr"].includes(printed.type) && !printed.paper)
     issues.push("Missing or ambiguous printed component.");
   // A cover shared by two syllabi ("0580/04 0581/04") names the filename's
   // code among its own; that code is the paper's primary syllabus.

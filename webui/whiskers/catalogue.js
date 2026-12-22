@@ -1,4 +1,6 @@
-import { identifyDocument, isVariantNotice, resolveRoute } from "./identification.js";
+import { cambridgeMaterialTypes, cambridgeRecordingTypes, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
+import { probeMp3 } from "./media.js";
+import { components } from "./versions.js";
 import { ibSourcePath, isIbLicencePage, mypSubjects, subjects as ibSubjects } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
 
@@ -131,6 +133,33 @@ export function syllabusReference(placement, index) {
   return info;
 }
 
+// A recording prints nothing: a strict Cambridge filename (0510_m24_sf_22)
+// names the paper it claims, and stays unverified until a person confirms it.
+function identifyRecording(result, filename, media, syllabusIndex) {
+  const claims = parseFileName(filename);
+  const named = claims && cambridgeRecordingTypes.includes(claims.type) && claims.syllabus.length === 1 &&
+    claims.year && claims.paper;
+  const issue = named
+    ? "A recording prints no identity; only its filename names the paper. Confirm it before keeping it."
+    : "The filename does not name the paper this recording belongs to.";
+  const recording = {
+    ...result, kind: "resource", media_type: "audio/mpeg",
+    media: { ...media, prober: "whiskers-js/media", prober_version: components.media_probe.version },
+    identification_components: { ...boardIdentification.Cambridge ?? { metadata: 1 } },
+    identification_engine: "whiskers-js",
+    metadata: claims, filename_metadata: claims, evidence: named ? "filename" : null,
+    validation: { state: "unverified", issues: [issue] }, issue,
+  };
+  if (named) {
+    recording.series = ["Cambridge", claims.syllabus[0], 2000 + Number(claims.year), claims.session];
+    recording.paper = [...recording.series, claims.paper, claims.timezone ?? ""];
+    const reference = syllabusReference(recording.paper, syllabusIndex);
+    if (Object.keys(reference).length) recording.syllabus_reference = reference;
+    recording.capability.reason = "Recording for its paper, named by its filename only; confirming recordings is not available yet.";
+  }
+  return recording;
+}
+
 export async function inspectDocument(
   data,
   filename,
@@ -151,6 +180,8 @@ export async function inspectDocument(
     !/\.pdf$/i.test(filename) &&
     new TextDecoder().decode(data.subarray(0, 5)) !== "%PDF-"
   ) {
+    const media = /\.mp3$/i.test(filename) ? probeMp3(data) : null;
+    if (media) return identifyRecording(result, filename, media, syllabusIndex);
     return {
       ...result,
       kind: "resource",
@@ -204,8 +235,8 @@ export async function inspectDocument(
       "This file holds both variants of the paper, each with its own cover; it is kept, not extracted, until variants can be split.";
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
-  } else if (board === "Cambridge" && result.metadata?.type === "in") {
-    result.capability.reason = "Insert for its paper; it is kept, not extracted.";
+  } else if (board === "Cambridge" && cambridgeMaterialTypes.includes(result.metadata?.type)) {
+    result.capability.reason = (result.metadata.type === "in" ? "Insert" : "Transcript") + " for its paper; it is kept, not extracted.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
       "IB documents are identified only; extraction is not available yet.";
