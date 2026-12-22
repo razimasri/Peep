@@ -87,6 +87,9 @@ export function importWorker(serve) {
     get job() { return job; },
     report(value) {
       status = value; lastReport = Date.now();
+      // Logged once per stall: why the page stopped (intake.js stopForReopen).
+      if (value?.reopen && !reopenSince)
+        console.error('Hosted importer stopped for a reopen: ' + String(value.reopenReason ?? 'no reason reported').slice(0, 2000));
       reopenSince = value?.reopen ? reopenSince ?? Date.now() : undefined;
     },
     changed() { revision++; },

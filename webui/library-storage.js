@@ -132,10 +132,12 @@ async function initialAppend(bank, client, source, options, signal) {
     const saved = { status: "saved", documentId: candidate.documentId, extractionStatus: candidate.extractionStatus,
       verification: proof, reloaded: false };
     try {
-      if (!sameBank() || !await bank.reload(undefined, published,
-          Number.isSafeInteger(candidate.documentId) ? { documents: [candidate.documentId] } : undefined) || !sameBank()) {
-        throw new Error("Library closed, changed or reload superseded.");
-      }
+      // Each way the reload can be refused says which, for the reopen it causes.
+      if (!sameBank()) throw new Error("Reload skipped: the library was closed or switched before it.");
+      if (!await bank.reload(undefined, published,
+          Number.isSafeInteger(candidate.documentId) ? { documents: [candidate.documentId] } : undefined))
+        throw new Error("Reload did not apply: the library was closed or a newer reload superseded it.");
+      if (!sameBank()) throw new Error("Reload discarded: the library was closed or switched during it.");
       saved.reloaded = true;
       stage("cleanup");
       publicationStage = "Checking stored PDF and cleaning up";
@@ -147,8 +149,9 @@ async function initialAppend(bank, client, source, options, signal) {
       await cleanupSelectedIntake({ handle }, path => files.read("repository/" + path),
         [{ sha256, intake_path: intakePath }], candidate.paths, checkSelection);
     } catch (error) {
-      saved.warning = "Library saved. " + (saved.reloaded ? "" : "Reopen the library to refresh the view. ") +
-        "Intake cleanup incomplete: " + (error?.message ?? String(error));
+      saved.warning = "Library saved. " + (saved.reloaded ? "Intake cleanup incomplete: "
+        : "Reopen the library to refresh the view. Reload failed: ") +
+        (error?.name && error.name !== "Error" ? error.name + ": " : "") + (error?.message ?? String(error));
     }
     return saved;
   });

@@ -50,7 +50,9 @@ function alreadyHasSource(item, bank) {
 }
 
 export function installImport({ bank: getBank, existing, refresh, reload, openActivity, showPaper, showSources, blocked, maintenanceActive = () => false }) {
-  let appendController, reopenRequired = false;
+  // reopenReason: the document and message that stopped the import, reported
+  // by Hosted's importer so its server can log why it needed a reopen.
+  let appendController, reopenRequired = false, reopenReason;
   function supportedPaper(item) {
     const c = item.classification;
     return c?.identification_engine === "whiskers-js" && c.kind === "question_paper" &&
@@ -1195,7 +1197,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     catch (error) {
       job.state = "partial";
       job.message += " Reopen the library to refresh the view. " + error.message;
-      stopForReopen();
+      stopForReopen(job);
     }
   }
 
@@ -1210,7 +1212,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     catch (error) {
       job.state = "partial";
       job.message += " Reopen the library to refresh the view. " + error.message;
-      stopForReopen();
+      stopForReopen(job);
     }
   }
 
@@ -1238,7 +1240,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     catch (error) {
       job.state = "partial";
       job.message += " Reopen the library to refresh the view. " + error.message;
-      stopForReopen();
+      stopForReopen(job);
     }
   }
 
@@ -1270,20 +1272,21 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       job.appended = saved.reloaded;
       job.state = saved.warning || saved.extractionStatus === "needs_review" ? "partial" : "saved";
       job.message = `${saved.verification.questionCount} questions saved.` + (saved.warning ? " " + saved.warning : "");
-      if (!saved.reloaded) stopForReopen();
+      if (!saved.reloaded) stopForReopen(job);
       else {
         try { stage("refresh"); await refresh(); }
         catch (error) {
           job.state = "partial";
           job.message += " Reopen the library to refresh the view. " + error.message;
-          stopForReopen();
+          stopForReopen(job);
         }
       }
     } finally { appendController = undefined; }
   }
 
-  function stopForReopen() {
+  function stopForReopen(job) {
     reopenRequired = interrupted = true;
+    reopenReason = `${job.document.path}: ${job.state}: ${job.message}`;
     importRequested = false;
     cancelWorkers();
   }
@@ -1406,7 +1409,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         if (error.name === "PublicationUnknown") {
           job.state = "unknown";
           job.message = error.message;
-          stopForReopen();
+          stopForReopen(job);
         } else if (error.name === "AppendHeld") {
           job.state = "held";
           job.message = error.message;
@@ -1673,7 +1676,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
           .map(item => ({ path: item.path, sha256: item.sha256, message: item.message }));
         const state = { ...snapshot, workers, output, queue, recordings, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
-          busy:Boolean(working || checking || streaming || maintenanceActive()), reopen:reopenRequired,
+          busy:Boolean(working || checking || streaming || maintenanceActive()), reopen:reopenRequired, reopenReason,
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
           hostedPriority:ready ? { chosen:readPriority(getBank().id), pending:pendingFolders().slice(0, 500) } : undefined };
@@ -1717,6 +1720,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       savedCounts.papers = savedCounts.schemes = savedCounts.updates = recentSaves.length = 0;
       lastSave = undefined;
       reopenRequired = false;
+      reopenReason = undefined;
       clearTimeout(timer);
       cancelWorkers();
       discovery = undefined;
