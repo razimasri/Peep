@@ -240,8 +240,10 @@ export const components = Object.freeze({
   // 14: a chart's tick-label row may centre up to 1 pt past the figure's edges
   // (end labels centred on the axis ends); a "+2" counts towards the scale
   // down a chart's left edge, as "−2" does.
+  // 15: printed tick boxes (empty ruled squares in a row or column, each beside
+  // a line of text) are box answer spaces, not figures.
   written_artwork: {
-    version: 14,
+    version: 15,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

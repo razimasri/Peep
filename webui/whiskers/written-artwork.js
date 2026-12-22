@@ -485,6 +485,81 @@ function axesPastMargin(paths) {
   }
   return out;
 }
+// The box of a path drawn as one closed, axis-aligned rectangle; else null.
+function ruledRectangle(path) {
+  const segments = path.segments ?? [];
+  if (path.paint !== "stroke" || segments[0]?.[0] !== "M") return null;
+  const body = segments.at(-1)?.[0] === "Z" ? segments.slice(1, -1) : segments.slice(1);
+  if (!body.every((segment) => segment[0] === "L")) return null;
+  const points = [segments[0], ...body].map((segment) => transformPoint(segment.slice(1), path.matrix));
+  // A fourth side drawn back to the start rather than closed.
+  const last = points.at(-1);
+  if (points.length === 5 && Math.abs(last[0] - points[0][0]) < 0.1 && Math.abs(last[1] - points[0][1]) < 0.1) points.pop();
+  if (points.length !== 4) return null;
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [points[i], points[(i + 1) % 4]];
+    if (Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) > 0.1) return null;
+  }
+  const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+// Printed tick boxes (0262 listening, 0410 Music): empty ruled squares, each
+// with a line of text the nearest thing beside it on its row (an option letter,
+// an option's words, or options whose boxes are ruled in a column at the
+// right), set in a row or column of two or more of one size, are answer
+// spaces, not artwork. Squares 8–30 pt across (the sampled boxes are 17 and
+// 22 pt); no ink or text may lie inside a box (a ticked example keeps its
+// figure) and no other drawing may cross or touch it (grid cells, parts of
+// diagrams). Table cells are left to their table. The boxes' seqnos join
+// `excluded`.
+function answerBoxes(page, paths, images, boundaries, tables, excluded) {
+  const candidates = [];
+  for (const path of paths) {
+    if (excluded.has(path.seqno)) continue;
+    const box = ruledRectangle(path);
+    if (!box) continue;
+    const [w, h] = [box[2] - box[0], box[3] - box[1]];
+    if (Math.min(w, h) < 8 || Math.max(w, h) > 30 || Math.abs(w - h) > 0.15 * Math.max(w, h)) continue;
+    if (tables.some((table) => within(table.box, box, 1))) continue;
+    const part = ownedAt(boundaries, centre(box)[1]);
+    if (part) candidates.push({ path, box, part });
+  }
+  if (candidates.length < 2) return;
+  const touches = (a, b) => a[0] <= b[2] + 1 && b[0] <= a[2] + 1 && a[1] <= b[3] + 1 && b[1] <= a[3] + 1;
+  const encloses = (outer, inner) => outer[0] <= inner[0] - 1 && outer[1] <= inner[1] - 1 && inner[2] + 1 <= outer[2] && inner[3] + 1 <= outer[3];
+  const allBlocks = [...new Set(boundaries.map(([, part]) => part).filter(Boolean))]
+    .flatMap((part) => (part.blocks.get(page) ?? []).map((block) => [part, block]));
+  const labelled = candidates.filter(({ path, box, part }) => {
+    const h = box[3] - box[1];
+    // Empty and standing alone: other drawings may only enclose it (a frame).
+    if (paths.some((other) => other !== path && other.paint !== "endPath" && !excluded.has(other.seqno) &&
+      (other.visibleBox ?? other.bbox) && touches(other.visibleBox ?? other.bbox, box) && !encloses(other.visibleBox ?? other.bbox, box)))
+      return false;
+    if (images.some((image) => image.visibleBox !== null && touches(image.visibleBox ?? image.bbox ?? [0, 0, 0, 0], box) &&
+      !encloses(image.visibleBox ?? image.bbox, box)))
+      return false;
+    if (allBlocks.some(([, block]) => block.kind !== "response_space" && touches(block.box, [box[0] + 1, box[1] + 1, box[2] - 1, box[3] - 1]) &&
+      !encloses(block.box, box)))
+      return false;
+    // The nearest block on the box's row, to its left or right, is a line of text.
+    const y = centre(box)[1],
+      row = (part.blocks.get(page) ?? []).filter((block) => block.box[1] <= y && y <= block.box[3]),
+      nearest = (gap) => row.filter((block) => gap(block) >= 0).sort((a, b) => gap(a) - gap(b))[0];
+    return [(block) => box[0] - block.box[2], (block) => block.box[0] - box[2]]
+      .map(nearest)
+      .some((block) => block?.kind === "text" && block.box[3] - block.box[1] <= 2 * h);
+  });
+  // A row or column of boxes of one size within one part.
+  const aligned = (a, b) => a.part === b.part &&
+    Math.abs(a.box[2] - a.box[0] - (b.box[2] - b.box[0])) <= 1 &&
+    Math.abs(a.box[3] - a.box[1] - (b.box[3] - b.box[1])) <= 1 &&
+    (Math.abs(a.box[0] - b.box[0]) <= 1 || Math.abs(a.box[1] - b.box[1]) <= 1);
+  for (const item of labelled) {
+    if (!labelled.some((other) => other !== item && aligned(item, other))) continue;
+    item.part.blocks.get(page).push(newBlock("response_space", item.box, { response_shape: "box" }));
+    excluded.add(item.path.seqno);
+  }
+}
 export function placeArtwork(
   page,
   evidence,
@@ -502,6 +577,7 @@ export function placeArtwork(
   windows ??= new Map(parts.map((part) => [part, figureWindows(part, page)]));
   excluded = new Set(excluded);
   inlineArrows(page, evidence.paths, boundaries, excluded);
+  answerBoxes(page, evidence.paths, evidence.images, boundaries, tables, excluded);
   const pastMargin = axesPastMargin(evidence.paths);
   const graphics = new Map(parts.map((part) => [part, []])),
     leaders = new Map(parts.map((part) => [part, []]));

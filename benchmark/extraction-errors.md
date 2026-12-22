@@ -2656,3 +2656,43 @@ Only explicit human review approves a snapshot.
   paper showed no detector change; the English HP1B TZ3 paper was not found.
 - **Not verified:** a mixed-size or straddling written cell, or an MCQ table
   cell, that loses a glyph this way (none in the sample); the PDF.js provider.
+
+### Printed tick boxes stored as figures
+
+- **Status:** fixed, awaiting review (written_artwork 14 → 15)
+- **Category and first failing stage:** response spaces; artwork
+- **Source:** a sampled classification of figures in a full Cambridge bank:
+  0262 (Swahili listening, ~350 unread figures) and 0410 (Music, ~338), e.g.
+  0262_s22_qp_1 Q13 p5, 0262_s23_qp_2 Q12 p5 and Q18 p7, 0410_w18_qp_11 Q8 p5.
+- **Symptom:** a small empty square printed beside each option (0262: one per
+  option letter, or a column at the right of the options; 0410: a column of four
+  boxes beside options A–D) was stored as a figure, one per box or one for the
+  column, so the question had artwork and no answer space.
+- **Cause:** the written layout had no recogniser for box answer spaces. The
+  retired Python engine recognised them only under a "Tick" instruction
+  (`tick_options`, `python-final`), and that was not ported.
+- **General rule:** a path drawn as one closed, axis-aligned stroked square
+  8–30 pt across, with no ink, image or text inside it and no other drawing
+  touching it (only enclosing it), whose nearest block on its row, to the left
+  or right, is a line of text no taller than twice the box, and which shares a
+  row or column with another such box of the same size in the same part, is a
+  `response_space` with `response_shape: "box"` (response form `box`), not
+  artwork. Boxes inside a placed table stay with the table.
+- **Must not change:** ticked worked examples (0262 "Mfano": the box with ✓
+  inside keeps its figure); diagrams containing squares (0654_m25_qp_32 p9,
+  0654_s18_qp_31 p12, 0654_s18_qp_41, 8291_w23_qp_21 p12, 8291_w24_qp_13 p4).
+- **Change:** `ruledRectangle` and `answerBoxes` in `written-artwork.js`, called
+  at the start of `placeArtwork`.
+- **Scope checked:** several syllabuses. CLI `extract` against main on
+  0262_s22_qp_1, 0262_s23_qp_2, 0262_s24_qp_1, 0262_s25_qp_2, 0410_w18_qp_11,
+  0410_w20_qp_12, 0410_w22_qp_12, 0410_s22_qp_11 (figures 179 → 31, 213 box
+  responses, no other block changed) and 0654_m25_qp_42 (Q1(d) and Q5(c)(ii)
+  "Tick (✓) the box" columns: 2 figures → 7 box responses). Unchanged apart
+  from timestamps: 0654_m25_qp_32/62, 0654_s18_qp_31/41/61, 8291_s23_qp_22,
+  8291_s24_qp_11, 8291_w23_qp_21, 8291_w24_qp_13, 8291_w24_qp_21,
+  9231_s24_qp_11, 0409_s18_qp_1, 0400_w19_qp_1.
+- **Not verified:** boxes drawn as four separate rules, filled frames or
+  rectangle pairs; a single box on its own; MCQ papers (mcq_artwork untouched);
+  the PDF.js provider. Boxes are not linked to their option text (no
+  `prompt`/choice link); a ticked example box stays a figure rather than a
+  filled-in example.
