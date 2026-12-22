@@ -19,7 +19,9 @@ A convincing picture is not proof that Peep knows the scale, units or values.
 
 Build a curated **private** proof bank across boards, subjects and figure
 types. Record stable question and checked-revision identity, format, evidence
-and unresolved flags. The owner compares Paper and Native side by side;
+and unresolved flags. Choose cases from Cambridge IGCSE and IB DP first,
+in their current style (current syllabus edition, recent series), then
+other boards and older styles (owner, 2026-12-22, D12). The owner compares Paper and Native side by side;
 only complete readings enter the proof set. Failures go to the flag list.
 Recheck a changed revision before treating it as proven. The same cases
 evaluate extraction, rendering and, later, exports.
@@ -33,7 +35,13 @@ blocks with no native object: 3680 in 2217 questions (8291, 9231, 868x
 languages, 8780, 0262, 0410 lead). Table blocks with no object: 230. No
 format exists yet for circuits, logic gates, molecules, maps, music or
 geometry; chemistry is `\ce` (982 spans), quantities `\pu` (2018 spans).
-`tools/whiskers.mjs coverage` failed on this bank ("reading 'blocks'").
+`tools/whiskers.mjs coverage` failed on this bank ("reading 'blocks'"): a
+read overlapping a library save, fixed by retrying (`d143b6b`).
+Coverage re-run (2026-12-22, after merging `mcq_layout` 30 and Live charts,
+before maintenance reached them; 6939 figures in 3800 questions; fully read /
+partial / not drawn): table 661 = 135/526/0; chart 97 = 21/43/33; flow_graph
+56 = 22/0/34; sketch 25 = 4/6/15; bar 8 = 1/7/0; not read 6092. Checked 0,
+flagged 2. Growth since the morning is imports, almost all "not read".
 Proof-bank rules: an entry is (question id, checked revision id, format,
 paper code); it holds only while the shown revision is the checked one or a
 re-extraction carried the check forward; a revision change without a

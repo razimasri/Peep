@@ -2438,6 +2438,20 @@ scheme mappings follow a re-extraction once their holds are lifted (§7.4).
   already render at level 3 (`question-layout.js`). Manager, 2026-12-22
   (to confirm with the owner): charts reach level 3 first, offered as a
   third position, Paper | Native | Live (§8.3), with Observable Plot (§8.2).
+- **D12. Interpreters know the board and specification (owner, 2026-12-22).**
+  Native producers read with the paper's awarding body and syllabus (from
+  `paper_entry`), because every board draws charts, tables, circuits and
+  answer spaces in its own house style. Cambridge IGCSE and IB DP come first:
+  their conventions are the starting point, kept as named per-board data
+  beside the shared producer (like `intent_cues`), never as unconditional
+  rules. Another board's drawing is a variant added from its own examples,
+  not a reason to loosen the starting rules; a board with no variant yet
+  reads as partial rather than borrowing another board's assumptions. The
+  proof bank and coverage report break results down by board and syllabus.
+  Within a board, the current style comes first: papers of the current
+  syllabus edition and recent series set the starting rules. Older styles
+  failing is expected and lower priority; they become variants later and
+  must not bend the current rules.
 
 ## 13. Risks
 
