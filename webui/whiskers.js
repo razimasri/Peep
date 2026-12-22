@@ -1,9 +1,10 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
-import { withHostedWriter } from "./server-files.js";
+import { hostedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
 import { publishMaintenanceFailure, publishSchemeExtraction } from './library-storage.js';
 import { publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
+import { noteViewed, readPriority, setUpdateFolders, viewedDocuments } from './intake-order.js';
 
 // Attempts in progress, per library. Saving these in the library would rewrite
 // the whole file each time. An entry left behind means the tab stopped mid-update.
@@ -105,12 +106,16 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     render();
     if (!held()) schedule(0);
   }
-  function originalFile(id) {
-    const source = bank?.documents.find(doc => doc.id === id);
-    return source && bank.files.repositoryFile(source.path);
+  function sourceById(id) {
+    return bank?.window ? bank.source(id) : bank?.documents.find(doc => doc.id === id);
   }
-  function retry(id) {
-    const source = bank?.documents.find(doc => doc.id === id);
+  async function originalFile(id) {
+    const owner = bank, source = await sourceById(id);
+    return source && owner.files.repositoryFile(source.path);
+  }
+  async function retry(id) {
+    const owner = bank, source = await sourceById(id);
+    if (owner !== bank) return;
     const message = source ? request(source) : 'This document is no longer in the library.';
     if (message) throw new Error(message);
   }
@@ -126,8 +131,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     render();
     let stage = 'Checking the saved document';
     try {
-      const source = bank.documents.find(d => d.id === candidate.document_id && d.sha256 === candidate.sha256);
-      if (!source) throw new Error('This document changed. Refresh the catalogue and try again.');
+      const source = await sourceById(candidate.document_id);
+      if (!source || source.sha256 !== candidate.sha256) throw new Error('This document changed. Refresh the catalogue and try again.');
       if (slot?.ready) {
         phaseLabel = 'Waiting for PDF preparation';
         render();
@@ -212,15 +217,16 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     const file = await bank.dbHandle.getFile();
     const ids = jobs.map(job => job.id);
     // Access order only matters while there is work to prioritise.
-    const signature = () => JSON.stringify([file.size, file.lastModified, ids]);
+    const signature = () => JSON.stringify([file.size, file.lastModified, ids, readPriority(bank.id), viewedDocuments()]);
     if (!ids.length && signature() === planKey && (plannedClock === clock || !candidates.some(c => !c.failure))) {
       return candidates;
     }
     const observed = clock;
-    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id) });
+    const planned = await bank.plan(file, { accessed, requested: ids, attempts: readAttempts(bank.id), priority: readPriority(bank.id), viewed: viewedDocuments() });
     reverted = planned.reverted;
     planKey = ids.length ? undefined : signature();
     plannedClock = observed;
+    setUpdateFolders(planned.candidates.filter(c => !c.failure).map(c => c.path));
     return planned.candidates;
   }
   async function tick() {
@@ -367,7 +373,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     }
   }
   function request(source) {
-    const current = bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
+    // In paged mode the panel already fetched this document. The planner
+    // checks the requested hash and run against the current bank before use.
+    const current = bank?.window ? source : bank?.documents.find(doc => doc.id === source.id && doc.sha256 === source.sha256);
     if (!bank?.dbHandle || !current) {
       return 'Refresh the catalogue and reopen the document before requesting an extraction.';
     }
@@ -398,9 +406,14 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       render(); schedule(0);
     },
     request,
-    observe(question) {
-      const source = bank?.documents.find(d => d.sha256 === question.original);
+    observe(question, source) {
+      source ??= bank?.documents?.find(d => d.sha256 === question.original);
       if (source) accessed[source.id] = ++clock;
+      const sha256 = source?.sha256 ?? question?.original;
+      if (!sha256) return;
+      noteViewed(sha256);
+      if (hostedViewer && bank?.handle?.path != null) void hostedRequest('jobs', bank.handle.path,
+        { method: 'POST', body: JSON.stringify({ action: 'viewed', sha256 }) }).catch(() => {});
     },
     canSwitch: () => !running || (skippable && !interruption),
     // Stops background work at a safe point: an extraction is abandoned and

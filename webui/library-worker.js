@@ -1,7 +1,7 @@
 // The only holder of the open library database. Pages ask it questions; small
 // edits are prepared here and returned as changed pages for the host to save.
 import { fileSource, openSqlite } from "./sqlite.js";
-import { readBank, readContentFacts, readQuestion } from "./browse-questions.js";
+import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestion, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readListing, saveListing, trackListing } from "./library-listing.js";
 import { glyphAssignments, recordFailure, revertedUpdate, scan } from "./whiskers/maintenance.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -107,29 +107,61 @@ async function edit(file, change) {
   } finally { db.close(); }
 }
 
+// Staged until accepted, so the previous view keeps answering meanwhile.
+async function stageReader(file, read) {
+  staged?.db.close();
+  staged = undefined;
+  const next = await openReader(file);
+  try {
+    if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
+      throw new Error("This library uses an older format. Create a new library and re-import the sources.");
+    const result = read(next);
+    staged = next;
+    return result;
+  } catch (error) { next.db.close(); throw error; }
+}
+
 const operations = {
-  // Staged until accepted, so the previous view keeps answering meanwhile.
   // A full open uses the library's stored list when it is current.
   async open({ file, scope }, report) {
-    staged?.db.close();
-    staged = undefined;
     const started = performance.now();
-    const next = await openReader(file);
-    try {
-      if (!rows(next.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='file_content'").length)
-        throw new Error("This library uses an older format. Create a new library and re-import the sources.");
+    return stageReader(file, next => {
       const stored = scope ? null : readListing(next.db);
       const contents = stored?.contents ?? readBank(next.db, scope, report);
       console.log(`Peep library opened${stored ? " from its stored list" : ""} in ${((performance.now() - started) / 1000).toFixed(1)} s (${contents.questions.length} questions)`);
       // listing: what the page needs to decide whether to store the list again.
       // A list read in full is held for that save, until another file is accepted.
       if (!scope) contents.listing = { stored: Boolean(stored), deltas: stored?.deltas ?? 0 };
-      staged = Object.assign(next, { held: !scope && !stored ? contents : undefined });
+      if (!scope && !stored) next.held = contents;
       return contents;
-    } catch (error) { next.db.close(); throw error; }
+    });
   },
-  accept({ pin }) {
-    if (!staged) throw new Error("Reload superseded.");
+  // Each token belongs to exactly one opened File/RemoteFile, including
+  // across worker restarts. Rebase and ordinary open never inherit it.
+  openPaged({ file, limit, aroundId, explorer, ...unsupported }) {
+    if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
+    return stageReader(file, next => {
+      next.snapshot = "paper-v1:" + crypto.getRandomValues(new Uint32Array(4)).join("-");
+      const page = readQuestionPage(next.db, next.snapshot, { limit, aroundId });
+      if (!explorer) return { ...page, capabilities: { sort: "paper", forward: true, backward: true, maxLimit: 100 } };
+      next.explorer = true;
+      const total = rows(next.db, "SELECT count(*) FROM question")[0][0];
+      const start = page.prev ? rows(next.db, "SELECT count(*) FROM question WHERE id < ?", [page.rows[0].id])[0][0] : 0;
+      return { window: { ...enrichQuestionPage(next.db, page), total, start } };
+    });
+  },
+  page({ snapshot, after, before, last, limit, ...unsupported }) {
+    if (!snapshot || snapshot !== current?.snapshot)
+      throw Object.assign(new Error("Question snapshot is no longer current. Reopen the library."), { name: "LibraryChanged" });
+    if (Object.keys(unsupported).length) throw new Error("Only unfiltered paper order is supported.");
+    const page = readQuestionPage(current.db, snapshot, { after, before, last, limit });
+    return current.explorer ? enrichQuestionPage(current.db, page) : page;
+  },
+  relatedSources: request => readRelatedSources(current.db, request),
+  lookupSources: request => lookupSources(current.db, request),
+  source: ({ document }) => readSources(current.db, { documents: [document], exact: true }).contents.documents[0],
+  accept({ pin, snapshot }) {
+    if (!staged || staged.snapshot !== snapshot) throw new Error("Reload superseded.");
     if (pin) {
       const owner = rows(staged.db, "SELECT question_id FROM question_revision WHERE id=?", [pin.revision])[0]?.[0];
       if (owner == null || pin.key !== "saved:" + owner)

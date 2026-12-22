@@ -71,7 +71,7 @@ function chooseDatabase(entries) {
 }
 
 // progress: told { label, value, max } while the library is read in full.
-async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress }) {
+async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging }) {
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -114,17 +114,24 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
     }
   });
   try {
-    let first;
-    const contents = await settled(async () => library.ask("open", { file: first = dbHandle ? await dbHandle.getFile() : file }, progress));
-    await library.ask("accept");
-    await follow(first);
     let id;
     let storageIssue;
-    if (handle) {
+    async function identify() {
       try { id = await browserLibrary(handle); }
       catch (error) { id = crypto.randomUUID(); storageIssue = "Could not remember this library. " + error.message; }
-      removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     }
+    if (handle && paging) await identify();
+    let first;
+    const initial = paging?.start(id);
+    const contents = await settled(async () => {
+      first = dbHandle ? await dbHandle.getFile() : file;
+      return initial ? library.ask("openPaged", { file: first, explorer: true, ...initial })
+        : library.ask("open", { file: first }, progress);
+    });
+    await library.ask("accept", { snapshot: contents.window?.snapshot });
+    await follow(first);
+    if (handle && !paging) await identify();
+    if (handle) removeStaleSwaps(dbDirectory, filename, id).catch(() => {});
     return {
       id, name, handle, dbDirectory, dbHandle, storageIssue, databaseClient,
       get closed() { return closed; },
@@ -133,21 +140,43 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // scope: { documents } when only those documents changed; their papers'
       // rows are read again and merged into the current view.
       // progress: as for prepareBank, for a reload that reads the library in full.
-      async reload(visibleQuestion, published, scope, progress) {
-        if (!dbHandle) return;
+      async reload(visibleQuestion, published, scope, progress, full = false) {
+        if (!dbHandle && !full) return;
         const requested = ++generation;
-        await checkSidecars(dbDirectory, filename);
+        if (dbHandle) await checkSidecars(dbDirectory, filename);
         let opened;
-        let contents = await settled(async () => library.ask("open", { file: opened = published ?? await dbHandle.getFile(), scope }, progress));
+        const previous = this.window;
+        const paged = previous && !full;
+        const visible = visibleQuestion ?? (this.window && paging.visible);
+        let contents = await settled(async () => {
+          opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
+          if (!paged) return library.ask("open", { file: opened, scope }, progress);
+          const anchor = paging.anchor();
+          return library.ask("openPaged", { file: opened, explorer: true,
+            aroundId: previous.rows.some(row => row.id === anchor) ? anchor : previous.rows[0]?.id });
+        });
         if (requested !== generation || closed) return;
         // Sample after the slow read so intervening navigation wins.
-        const pin = visibleQuestion?.();
+        const pin = visible?.();
         if (pin && pin.bank !== this) throw new Error("The visible question revision no longer matches this library.");
-        await library.ask("accept", { pin: pin && { key: pin.key, revision: pin.revision } });
+        await library.ask("accept", { snapshot: contents.window?.snapshot, pin: pin && { key: pin.key, revision: pin.revision } });
         await follow(opened);
         if (contents.scope) contents = mergeBank(this, contents);
+        if (full) delete this.window;
         Object.assign(this, contents);
         return true;
+      },
+      async page(direction) {
+        const previous = this.window, version = generation;
+        const position = direction === "next" ? { after: previous.next } :
+          direction === "prev" ? { before: previous.prev } : { last: direction === "last" };
+        const page = await library.ask("page", { snapshot: previous.snapshot, ...position });
+        if (closed || previous !== this.window || version !== generation) return;
+        const start = direction === "next" ? previous.start + previous.rows.length :
+          direction === "prev" ? previous.start - page.rows.length :
+          direction === "last" ? previous.total - page.rows.length : 0;
+        this.window = { ...page, start, total: previous.total };
+        return this.window;
       },
       // A save that changed nothing on view.
       rebase: async file => { await library.ask("rebase", { file }); await follow(file); },
@@ -180,6 +209,12 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
       correction: (ids) => view("correction", { ids }),
+      relatedSources: ({ paper, document, entries }) => view("relatedSources", { paper, document, entries }),
+      source: document => view("source", { document }),
+      lookupSources: items => view("lookupSources", {
+        hashes: [...new Set(items.map(item => item.sha256).filter(Boolean))],
+        papers: items.map(item => item.classification?.paper).filter(Boolean),
+      }),
       pdfs: entries.map((entry) => entry.file).filter(isPdf), matches: new Map(),
       readQuestion: (revision) => view("question", { revision }),
       readDebugRevision: (documentId, revision) => view("question", { revision, document: documentId }),
@@ -343,7 +378,7 @@ async function initializeFolder(folder) {
   return savedFile;
 }
 
-export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () => {}, returnToBank, notify }) {
+export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () => {}, returnToBank, notify, paging }) {
   const launcher = $("bank-start");
   const controls = [...launcher.querySelectorAll("button")];
   const canPick = window.self === window.top && typeof window.showDirectoryPicker === "function";
@@ -395,7 +430,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     // A library opened without a current stored list, or with a long tail of
     // additions to it, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    if (!hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30))
+    if (!bank.window && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30))
       void publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message));
     changed(bank, false);
     previous?.close();
@@ -415,7 +450,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       for await (const entry of folderFiles(handle)) entries.push(entry);
       file = chooseDatabase(entries);
     }
-    show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading }));
+    show(await prepareBank({ name: handle.name, handle, entries, file, progress: reading, paging }));
   }
 
   function showOpenOptions() {
@@ -480,7 +515,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     const name = files[0].webkitRelativePath.split("/")[0];
     const entries = files.map((file) => ({ file, path: file.webkitRelativePath.slice(name.length + 1) }));
     void run("Reading library folder…", async () => {
-      show(await prepareBank({ name, entries, progress: reading }));
+      show(await prepareBank({ name, entries, progress: reading, paging }));
       notify("This folder is open for browsing. To import, open it with direct folder access in a supported browser.");
     });
   };

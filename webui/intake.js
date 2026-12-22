@@ -8,7 +8,7 @@ import { developerMode } from "./development-engine.js";
 import { databaseWriting, publicationStage, prepareSchemeAhead, publishInitialJsAppend, publishMaterialIntake, publishSchemeIntake, publishSharedOriginal } from "./library-storage.js";
 import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree } from "./import-tree.js";
-import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority } from "./intake-order.js";
+import { addPriority, newestFirst, priorityChanges, prioritisedOrder, readPriority, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
 import { versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
@@ -461,7 +461,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       row.append(nameLink(item), element("p", item.message, "muted"));
       const original = review.find(other => other !== item && other.sha256 === item.sha256 &&
         other.path?.startsWith("import/") && !other.path.includes("!/") && !other.blocked);
-      const savedOriginal = getBank()?.documents?.find(source => source.sha256 === item.sha256);
+      const savedOriginal = getBank()?.window ? item.savedOriginal :
+        getBank()?.documents?.find(source => source.sha256 === item.sha256);
       if (item.sha256 && (original || savedOriginal) && item.path?.startsWith("import/") && !item.path.includes("!/") && !working && !checking) {
         const remove = button("Remove this copy", () => void removeCopy(item, original, savedOriginal, remove));
         row.append(remove);
@@ -481,8 +482,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     reportActivity();
   }
 
-  async function prepareReview(eligible, previous, defaultScheme) {
-    const bank = existing();
+  async function prepareReview(eligible, previous, defaultScheme, bank) {
     const preferredOriginals = new Map();
     for (const item of eligible) {
       if (!item.classification) continue;
@@ -500,6 +500,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     for (const item of eligible) {
       if (!item.classification) continue;
       const { route, kind, issue, paper } = item.classification;
+      if (getBank().window) {
+        const original = bank.originals.get(item.sha256);
+        item.savedOriginal = original && { name: original.name, path: original.path, sha256: original.sha256 };
+      }
       const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
       item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
       const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
@@ -707,8 +711,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         const finished = !discovery && end >= eligible.length;
         if (importRequested || streaming || finished) {
           const approved = importRequested || streaming;
-          const ready = approved ? schemes.take(pending, existing().keys, finished) : pending;
-          await prepareReview(ready, previous, defaultScheme);
+          let index = await existing(pending);
+          const ready = approved ? schemes.take(pending, index.keys, finished) : pending;
+          // A newly available paper can release schemes from an earlier batch.
+          if (getBank().window && ready !== pending) {
+            const checked = new Set(pending);
+            if (ready.some(item => !checked.has(item))) index = await existing(ready);
+          }
+          await prepareReview(ready, previous, defaultScheme, index);
           if (interrupted) break;
           // The summary covers the whole scan so far, not just this batch.
           if (approved) review = [...deferred, ...review];
@@ -817,6 +827,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       const folder = path.slice(0, slash);
       counts.set(folder, (counts.get(folder) ?? 0) + 1);
     }
+    for (const [folder, count] of updateFolders()) counts.set(folder, (counts.get(folder) ?? 0) + count);
     folders = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     return folders;
   }
@@ -833,14 +844,14 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     if (!bank?.handle || !window.showDirectoryPicker) return priorityNote("This browser cannot choose a folder here. Use Find a folder.");
     priorityNote("");
     try {
-      const importHandle = await bank.handle.getDirectoryHandle("import");
+      const importHandle = await bank.handle.getDirectoryHandle("import").catch(() => bank.handle);
       const picked = await window.showDirectoryPicker({ startIn: importHandle, id: "peep-priority" });
-      const segments = await importHandle.resolve(picked);
-      if (!segments?.length) return priorityNote("Choose a folder inside import/.");
-      addPriority(bank.id, "import/" + segments.join("/"));
+      const segments = await bank.handle.resolve(picked);
+      if (!segments?.length) return priorityNote("Choose a folder inside this library.");
+      addPriority(bank.id, segments.join("/"));
       renderActivity();
     } catch (error) {
-      if (error?.name !== "AbortError") priorityNote(error?.name === "NotFoundError" ? "This library has no import folder yet." : "Could not use that folder.");
+      if (error?.name !== "AbortError") priorityNote("Could not use that folder.");
     }
   });
   function priorityRows() {
@@ -851,10 +862,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function priorityRowsFor(chosen, folders, set) {
     const pending = folders.filter(([folder]) => !chosen.includes(folder) && folder.toLowerCase().includes(priorityQuery));
     return [
-      ...chosen.map(path => ({ key: "priority:" + path, name: path, note: "Prioritised: its files import first.",
+      ...chosen.map(path => ({ key: "priority:" + path, name: path, note: "Prioritised: its files import and update first.",
         actions: [{ label: "Clear", title: `Clear priority for ${path}`, run: () => set(chosen.filter(other => other !== path)) }] })),
       ...pending.slice(0, priorityQuery ? 20 : 8).map(([folder, count]) => ({ key: "folder:" + folder, name: folder,
-        note: `${count.toLocaleString()} ${count === 1 ? "file" : "files"} waiting`,
+        note: `${count.toLocaleString()} ${count === 1 ? "file" : "files"} waiting to import or update`,
         actions: [{ label: "Prioritise", title: `Prioritise ${folder}`, run: () => set([folder, ...chosen.filter(other => other !== folder)]) }] })),
     ];
   }
@@ -1107,7 +1118,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function runSchemeJob(job) {
     const { document } = job;
-    const bank = existing();
+    const bank = await existing([document]);
     if (alreadyHasSource(document, bank)) {
       job.state = "held";
       job.message = "This source is already in the library.";
@@ -1154,7 +1165,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
 
   async function runMaterialJob(job) {
     const { document } = job;
-    if (alreadyHasSource(document, existing())) {
+    if (alreadyHasSource(document, await existing([document]))) {
       job.state = "held";
       job.message = "This source is already in the library.";
       return;
@@ -1187,7 +1198,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       return;
     }
     const source = catalogueRecord(document);
-    const bank = existing();
+    const bank = await existing([document]);
     // Its twin may have been saved earlier in this batch.
     if (sharedOriginal(document, bank)) return runSharedJob(job);
     const key = paperKey(document.classification.paper);
@@ -1279,12 +1290,19 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     function prepareAhead(job) {
       if (!job || interrupted) return;
       const scheme = globalThis.PEEP_WORKER && supportedScheme(job.document) && !job.scheme;
-      if (!scheme && (!glyphs || !supportedPaper(job.document) || sharedOriginal(job.document, existing()))) return;
+      if (!scheme && (!glyphs || !supportedPaper(job.document))) return;
       const started = performance.now();
       preparing.add(job);
-      job.slot.ready = (scheme ? prepareSchemeAhead(job.document.file, job.slot)
-        : job.slot.client.preExtractAppend(job.document.file, job.options, glyphs))
-        .then(() => { job.slot.prepared = true; })
+      async function prepare() {
+        if (scheme) await prepareSchemeAhead(job.document.file, job.slot);
+        else {
+          const index = getBank().window ? await existing([job.document]) : existing();
+          if (sharedOriginal(job.document, index) || interrupted) return;
+          await job.slot.client.preExtractAppend(job.document.file, job.options, glyphs);
+        }
+        job.slot.prepared = true;
+      }
+      job.slot.ready = prepare()
         // A stale File or failed worker isn't an import failure. Retry from
         // the verified intake copy during this paper's normal turn.
         .catch(() => job.slot.client.cancel())
@@ -1609,6 +1627,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           activity.setPaused(command.paused);
           const id = getBank().id;
           if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
+          if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
           if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
         }
       } catch (error) { console.warn(error.message); }

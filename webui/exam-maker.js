@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 
 const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 
-export function createExamMaker({ inspect, reading, renderItem, bank }) {
+export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
   const preview = createExamPreview();
@@ -132,7 +132,11 @@ export function createExamMaker({ inspect, reading, renderItem, bank }) {
   $("question-detail").addEventListener("dragend", () => { dragging = null; });
   previewAdd.ondragstart = event => drag(event, choice);
   previewAdd.title = "Add the whole question or selected parts. In Assessments, drag to choose a position.";
-  add.onclick = previewAdd.onclick = () => insert(selected, items.length, choice);
+  add.onclick = previewAdd.onclick = async () => {
+    const key = selected, selection = choice;
+    if (bank()?.window && !await fullIndex()) return;
+    if (key === selected && selection) insert(key, items.length, selection);
+  };
   open.onclick = () => preview.open(title.value.trim(), items, renderItem);
 
   return {
@@ -144,6 +148,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank }) {
     },
     openBank(id) {
       preview.close();
+      questions.clear();
       paces.clear();
       storageKey = id ? "peep:exam:" + id : null;
       storage.textContent = id ? "Browser draft" : "This tab only";

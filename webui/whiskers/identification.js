@@ -136,8 +136,9 @@ export function parseFirstPage(text) {
       flat.includes("FOR EXAMINATION")
     )
       result.type = "sy";
-    // A listening transcript repeats its paper's cover under its own heading.
-    else if (/^[ \t]*TRANSCRIPT[ \t\x08]*$/m.test(text)) result.type = "qr";
+    // A listening transcript repeats its paper's cover under its own heading, in
+    // capitals at the start of a line (pdf.js may join the duration onto it).
+    else if (/^[ \t]*TRANSCRIPT\b/m.test(text)) result.type = "qr";
     // An insert or resource booklet repeats its paper's cover, instructions
     // included. Its own heading is in capitals ("INSERT", "READING BOOKLET
     // INSERT", "INSTRUCTIONS (Resource Booklet)"); a question paper lists

@@ -18,6 +18,57 @@ export const CONTENT = { table: 1, response: 2 };
 // libraries store its result (library-listing.js) and reuse it only at this number.
 export const LIST_VERSION = 1;
 
+// Unfiltered paper order only. Seek before reading any text, placements or
+// paper-wide facts. Separate probes use (question_id, revision_number) in
+// reverse order and preserve readBank's approved-before-draft fallback.
+export function readQuestionPage(database, snapshot, { after, before, last = false, aroundId, limit = 50 } = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+    throw new RangeError("Question page size must be between 1 and 100.");
+  if ([after, before, aroundId, last || null].filter(value => value != null).length > 1 ||
+      (aroundId != null && !Number.isSafeInteger(aroundId)) || typeof last !== "boolean")
+    throw new Error("Invalid question page position.");
+  const cursor = after ?? before;
+  if (cursor != null && (cursor.snapshot !== snapshot || !Number.isSafeInteger(cursor.id)))
+    throw new Error("Invalid or stale question cursor. Restart from the first page.");
+  const reverse = before != null || last;
+  const boundary = cursor?.id ?? aroundId;
+  const comparison = reverse ? "<" : aroundId != null ? ">=" : ">";
+
+  // Bound even a malformed printed label before it crosses into JS. The
+  // extra character signals truncation; the extra row signals another page.
+  const found = rows(database, `
+    SELECT q.id, q.paper_id, substr(q.printed_label, 1, 257), r.id,
+           r.review_state, er.document_id, er.state
+    FROM question q
+    LEFT JOIN question_revision r ON r.id = coalesce(
+      q.active_revision_id,
+      (SELECT id FROM question_revision WHERE question_id=q.id
+       AND review_state='approved' ORDER BY revision_number DESC LIMIT 1),
+      (SELECT id FROM question_revision WHERE question_id=q.id
+       AND review_state='draft' ORDER BY revision_number DESC LIMIT 1)
+    )
+    LEFT JOIN extraction_run er ON er.id=r.extraction_run_id
+    ${boundary == null ? "" : `WHERE q.id ${comparison} ?`}
+    ORDER BY q.id ${reverse ? "DESC" : "ASC"} LIMIT ?
+  `, boundary == null ? [limit + 1] : [boundary, limit + 1]);
+  if (!found.length && aroundId != null) return readQuestionPage(database, snapshot, { last: true, limit });
+  const more = found.length > limit;
+  if (more) found.pop();
+  if (reverse) found.reverse();
+  const page = found.map(([id, paper, label, revision, reviewState, document, runState]) => {
+    const characters = Array.from(label ?? "");
+    const truncated = characters.length > 256;
+    return { id, key: `saved:${id}`, paper, revision, reviewState, document, runState,
+      label: truncated ? characters.slice(0, 256).join("") : label ?? id,
+      ...(truncated ? { labelTruncated: true } : {}) };
+  });
+  const earlier = reverse ? more : after != null || (aroundId != null &&
+    rows(database, "SELECT 1 FROM question WHERE id < ? LIMIT 1", [aroundId]).length > 0);
+  return { snapshot, rows: page,
+    prev: page.length && earlier ? { snapshot, id: page[0].id } : null,
+    next: page.length && (reverse ? before != null : more) ? { snapshot, id: page.at(-1).id } : null };
+}
+
 // A scoped read (readBank with a scope) laid over a full view.
 export function mergeBank(view, scoped) {
   const documents = new Set(scoped.scope.documents), papers = new Set(scoped.scope.papers);
@@ -40,6 +91,36 @@ export function readBank(database, scope, report) {
   const mark = step => { const now = performance.now(); timings.push(`${step} ${((now - last) / 1000).toFixed(1)} s`); last = now; };
   let reported = 0;
   const starting = label => { if (!scope) report?.({ label, value: reported++, max: 5 }); };
+  const sources = readSources(database, scope, starting);
+  mark("documents and runs");
+  const questions = readQuestions(database, sources, starting, mark);
+  console.log(`Peep library read${scope ? " (changed papers)" : ""}: ${timings.join(", ")}`);
+  return { ...sources.contents, questions: [...questions.values()] };
+}
+
+function language(database, table, column) {
+  return rows(database, `PRAGMA table_info(${table})`).some(row => row[1] === "language") ? column : "''";
+}
+
+function paperEntries(database, labelled) {
+  const identities = new Map();
+  // Banks made before translated papers have no language column: all originals.
+  for (const [id, board, code, title, year, series, component, variant, qualification, format, paperLanguage] of rows(database, `
+    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key,
+      ${language(database, "paper_entry", "pe.language")}
+    FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
+    LEFT JOIN assessment_format a ON a.id = pe.assessment_format_id
+    ${labelled ? `WHERE pe.paper_id IN (${labelled})` : ""}
+    ORDER BY pe.paper_id, s.code
+  `)) {
+    if (!identities.has(id)) identities.set(id, []);
+    // A translation's identity adds its language, so an original's key is unchanged.
+    identities.get(id).push({ paper: [board, code, year, series, component, variant, ...(paperLanguage ? [paperLanguage] : [])], title, qualification, format });
+  }
+  return identities;
+}
+
+export function readSources(database, scope, starting = () => {}) {
   starting("documents");
   let docs, papers, labelled;
   if (scope) {
@@ -47,27 +128,12 @@ export function readBank(database, scope, report) {
       `SELECT DISTINCT ${column} FROM paper_document WHERE ${other} IN (${list})`).map(([id]) => id);
     const first = idList(scope.documents);
     papers = idList(linked("paper_id", "document_id", first));
-    docs = idList([...scope.documents, ...linked("document_id", "paper_id", papers)]);
+    docs = scope.exact ? first : idList([...scope.documents, ...linked("document_id", "paper_id", papers)]);
     // Every paper a read document belongs to, for its labels only.
-    labelled = idList(linked("paper_id", "document_id", docs));
+    labelled = scope.exact ? papers : idList(linked("paper_id", "document_id", docs));
   }
   const within = (column, keyword = "WHERE", list = docs) => scope ? ` ${keyword} ${column} IN (${list})` : "";
-  const identities = new Map();
-  // Banks made before translated papers have no language column: all originals.
-  const language = (table, column) => rows(database, `PRAGMA table_info(${table})`).some(row => row[1] === "language") ? column : "''";
-  for (const [id, board, code, title, year, series, component, variant, qualification, format, paperLanguage] of rows(database, `
-    SELECT pe.paper_id, s.awarding_body, s.code, s.title, pe.exam_year, pe.series_code, pe.component_code, pe.variant_code, s.qualification, a.format_key,
-      ${language("paper_entry", "pe.language")}
-    FROM paper_entry pe JOIN syllabus_edition se ON se.id = pe.edition_id JOIN syllabus s ON s.id = se.syllabus_id
-    LEFT JOIN assessment_format a ON a.id = pe.assessment_format_id
-    ${within("pe.paper_id", "WHERE", labelled)}
-    ORDER BY pe.paper_id, s.code
-  `)) {
-    if (!identities.has(id)) identities.set(id, []);
-    // A translation's identity adds its language, so an original's key is unchanged.
-    identities.get(id).push({ paper: [board, code, year, series, component, variant, ...(paperLanguage ? [paperLanguage] : [])], title, qualification, format });
-  }
-
+  const identities = paperEntries(database, labelled);
   const documents = new Map(rows(database, `
     SELECT d.id, d.kind, d.original_filename, f.sha256, f.byte_count, f.relative_path, f.media_type, d.metadata_json
     FROM document d JOIN local_file f ON f.id = d.file_id${within("d.id")}
@@ -99,7 +165,7 @@ export function readBank(database, scope, report) {
   const tables = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name));
   if (tables.has("document_identity")) {
     for (const [id, board, code, year, series, component, variant, identityLanguage] of rows(database, `SELECT document_id, awarding_body,
-        syllabus_code, exam_year, series_code, component, variant, ${language("document_identity", "language")} FROM document_identity${within("document_id")}`)) {
+        syllabus_code, exam_year, series_code, component, variant, ${language(database, "document_identity", "language")} FROM document_identity${within("document_id")}`)) {
       const source = documents.get(id);
       if (!source) continue;
       source.series.push(seriesKey([board, code, year, series]));
@@ -155,15 +221,135 @@ export function readBank(database, scope, report) {
     }
   }
 
-  mark("documents and runs");
+  const ids = list => list === "NULL" ? [] : list.split(",").map(Number);
+  const contents = {
+    documents: [...documents.values()],
+    identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
+    ...(scope && { scope: { documents: ids(docs), papers: ids(papers) } }),
+  };
+  return { contents, identities, paperOriginals, tables, papers,
+    originals: new Map(contents.documents.filter(d => d.kind === "question_paper").map(d => [d.id, d.sha256])) };
+}
+
+// Include sibling parts for shared marks and section counts, but fetch text
+// only for displayed revisions. Never pass this subset to search or facets.
+export function enrichQuestionPage(database, page) {
+  if (!page.rows.length) return page;
+  const papers = idList(new Set(page.rows.map(row => row.paper)));
+  const direct = idList(new Set(page.rows.map(row => row.document)));
+  const originals = new Map(), paperOriginals = new Map(), names = new Map();
+  // Both a revision's original and the first question paper linked to its
+  // paper are possible. Do not fetch metadata, origins or run JSON here.
+  for (const [paper, id, hash, name] of rows(database, `
+    SELECT pd.paper_id, d.id, f.sha256, d.original_filename FROM paper_document pd
+    JOIN document d ON d.id=pd.document_id JOIN local_file f ON f.id=d.file_id
+    WHERE pd.paper_id IN (${papers}) AND d.kind='question_paper'
+    UNION ALL
+    SELECT NULL, d.id, f.sha256, d.original_filename FROM document d
+    JOIN local_file f ON f.id=d.file_id WHERE d.id IN (${direct}) AND d.kind='question_paper'
+    ORDER BY 2`)) {
+    originals.set(id, hash);
+    names.set(hash, name);
+    if (paper != null && !paperOriginals.has(paper)) paperOriginals.set(paper, hash);
+  }
+  const sources = { identities: paperEntries(database, papers), originals, paperOriginals,
+    tables: new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='table'").map(([name]) => name)) };
+  const questions = readQuestions(database, sources, () => {}, () => {}, page.rows);
+  const counts = new Map();
+  for (const { section } of questions.values())
+    if (section) counts.set(section.key, (counts.get(section.key) ?? 0) + 1);
+  for (const row of page.rows) {
+    const question = questions.get(row.id);
+    question.name = names.get(question.original) ?? "";
+    if (question.section) question.section.count = counts.get(question.section.key);
+    question.snippet = readSnippet(database, row.revision);
+    delete question.text;
+    Object.assign(row, question, { label: row.label });
+  }
+  return page;
+}
+
+// A selection can have resources outside paper_document: series reports,
+// source-only identities and IB statements shared across variants. Resolve
+// candidates first; the materials panel applies its exact identity rules.
+export function readRelatedSources(db, { paper, document, entries }) {
+  const ids = new Set([document].filter(Number.isSafeInteger));
+  const add = (sql, params) => {
+    for (const [id] of rows(db, sql, params)) ids.add(id);
+  };
+  if (paper != null) add("SELECT document_id FROM paper_document WHERE paper_id=?", [paper]);
+  const hasIdentity = rows(db, "SELECT 1 FROM sqlite_schema WHERE name='document_identity'").length;
+  for (const { paper: [board, code, year, series, component, variant] } of entries) {
+    if (!board || !code) continue;
+    const seriesKey = [board, code, year, series];
+    const editions = `SELECT e.id FROM syllabus_edition e JOIN syllabus s ON s.id=e.syllabus_id
+      WHERE s.awarding_body=? AND s.code=?`;
+    add(`SELECT sd.document_id FROM series_document sd JOIN document d ON d.id=sd.document_id
+      WHERE sd.edition_id IN (${editions}) AND sd.exam_year=? AND sd.series_code=?
+      AND d.kind='examiner_report'`, seriesKey);
+    add(`SELECT pd.document_id FROM paper_entry pe JOIN paper_document pd ON pd.paper_id=pe.paper_id
+      WHERE pe.edition_id IN (${editions}) AND pe.exam_year=? AND pe.series_code=?
+      AND pe.component_code=? AND pe.variant_code IN (?, '')`, [...seriesKey, component, variant]);
+    if (hasIdentity) add(`SELECT i.document_id FROM document_identity i JOIN document d ON d.id=i.document_id
+      WHERE i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?
+      AND (d.kind='examiner_report' OR (i.component=? AND i.variant IN (?, '')))`,
+      [...seriesKey, component, variant]);
+  }
+  return ids.size ? readSources(db, { documents: [...ids], exact: true }).contents.documents : [];
+}
+
+// Duplicate checks cover the input batch, not the current result window.
+// Include the matched originals' own keys for the failed-run reuse rule.
+export function lookupSources(db, { hashes, papers }) {
+  const ids = rows(db, `SELECT d.id FROM json_each(?) h
+    JOIN local_file f ON f.sha256=h.value JOIN document d ON d.file_id=f.id`,
+    [JSON.stringify(hashes)]).map(([id]) => id);
+  const documents = ids.length ? readSources(db, { documents: ids, exact: true }).contents.documents : [];
+  const wanted = new Set([...papers.map(paperKey), ...documents.flatMap(d => d.papers)]);
+  const keys = new Set(rows(db, `SELECT DISTINCT k.value FROM json_each(?) k
+    JOIN syllabus s ON s.awarding_body=json_extract(k.value,'$[0]') AND s.code=json_extract(k.value,'$[1]')
+    JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id
+    AND pe.exam_year=json_extract(k.value,'$[2]') AND pe.series_code=json_extract(k.value,'$[3]')
+    AND pe.component_code=json_extract(k.value,'$[4]') AND pe.variant_code=json_extract(k.value,'$[5]')
+    AND ${language(db, "paper_entry", "pe.language")}=coalesce(json_extract(k.value,'$[6]'),'')`,
+    [JSON.stringify([...wanted])]).map(([key]) => key));
+  return { documents, identities: keys };
+}
+
+// Stop stepping the covering block index as soon as the preview is complete.
+// Whitespace between two nonempty blocks collapses to a single space.
+function readSnippet(database, revision) {
+  if (revision == null) return "";
+  let text = "";
+  database.execute({
+    sql: `SELECT b.plain_text FROM question_part p JOIN content_block b ON b.part_id=p.id
+      WHERE p.revision_id=? ORDER BY p.id, b.choice_id, b.position, b.id`,
+    bind: [revision], rowMode: "array",
+    callback([block]) {
+      const part = block?.replace(/\s+/g, " ").trim();
+      if (part) text += (text ? " " : "") + part;
+      return text.length <= 165;
+    },
+  });
+  return text.length > 165 ? text.slice(0, 165).trimEnd() + "…" : text;
+}
+
+function readQuestions(database, { identities, originals, paperOriginals, tables, papers }, starting, mark, page) {
+  let where = papers ? `WHERE q.paper_id IN (${papers})` : "";
+  if (page) {
+    const paperIds = new Set(page.map(row => row.paper).filter(id => id != null));
+    const authored = page.filter(row => row.paper == null).map(row => row.id);
+    where = "WHERE " + [paperIds.size && `q.paper_id IN (${idList(paperIds)})`,
+      authored.length && `q.id IN (${idList(authored)})`].filter(Boolean).join(" OR ");
+  }
   starting("questions");
   // An LLM reading: a current revision from an AI derivation run, as the
   // Peep / LLM / Human switch offers it (library-worker.js interpretations).
-  const llm = tables.has("derivation_run") ? `EXISTS (SELECT 1 FROM question_revision c
+  const llm = !page && tables.has("derivation_run") ? `EXISTS (SELECT 1 FROM question_revision c
       JOIN derivation_run d ON d.id = c.derivation_run_id WHERE c.question_id = q.id
       AND d.producer_kind = 'ai' AND c.review_state NOT IN ('rejected', 'superseded'))` : "0";
   const questions = new Map(rows(database, `
-    SELECT q.id, q.printed_label, q.paper_id, r.id, r.review_state, er.document_id, er.state,
+    SELECT q.id, ${page ? "NULL" : "q.printed_label"}, q.paper_id, r.id, r.review_state, er.document_id, er.state,
            p.exam_year, p.series_code, p.maximum_marks, ${llm}
     FROM question q
     LEFT JOIN paper p ON p.id = q.paper_id
@@ -172,14 +358,13 @@ export function readBank(database, scope, report) {
       WHERE candidate.question_id = q.id AND candidate.review_state IN ('approved', 'draft')
       ORDER BY candidate.review_state = 'approved' DESC, candidate.revision_number DESC LIMIT 1
     )) LEFT JOIN extraction_run er ON er.id = r.extraction_run_id
-    ${within("q.paper_id", "WHERE", papers)}
+    ${where}
     ORDER BY q.id
   `).map(([id, label, paper, revision, reviewState, document, runState, year, session, paperMarks, hasLlm]) => {
-    const source = documents.get(document);
     return [id, {
       key: `saved:${id}`, label: label ?? id, paper, paperMarks, revision, document, reviewState, runState, flags: hasLlm ? FLAGS.llm : 0,
       entries: identities.get(paper) ?? (paper == null ? [] : [{ paper: [null, null, year, session, null, null] }]),
-      origin: "saved", original: source?.kind === "question_paper" ? source.sha256 : paperOriginals.get(paper),
+      origin: "saved", original: originals.get(document) ?? paperOriginals.get(paper),
     }];
   }));
   mark("questions and readings");
@@ -187,28 +372,7 @@ export function readBank(database, scope, report) {
   const activeRevisions = new Set([...questions.values()].map(({ revision }) => revision));
   // Read only the shown revisions, not every revision ever saved.
   const shown = JSON.stringify([...activeRevisions].filter(id => id != null));
-  // Content facts ride on the same walk of block_part, so content_block rows
-  // (and their large payloads) are never read: a captured figure is a block
-  // with an asset (block_asset index), notation is content_math by block, read
-  // by its canonical marker (native/formats.js), a chart is its native object.
-  const indexes = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
-  const figure = indexes.has("block_asset") ? "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)" : "0";
-  const notation = tables.has("content_math") ? String.raw`(SELECT sum(DISTINCT CASE substr(ltrim(m.latex), 1, 4)
-      WHEN '\ce{' THEN 2 WHEN '\pu{' THEN 0 ELSE 1 END) FROM content_math m WHERE m.block_id = b.id)` : "0";
-  const chart = tables.has("native_object") ? "b.id IN (SELECT block_id FROM native_object WHERE format = 'chart')" : "0";
-  const textByRevision = new Map();
-  for (const [revision, text, hasFigure, maths, chemistry, hasChart] of rows(database, `
-    SELECT revision_id, group_concat(plain_text, ' '), max(figure), max(notation & 1), max(notation & 2), max(chart) FROM (
-      SELECT p.revision_id, b.plain_text, ${figure} AS figure, ${notation} AS notation, ${chart} AS chart
-      FROM json_each(?) a
-      JOIN question_part p ON p.revision_id = a.value
-      JOIN content_block b ON b.part_id = p.id
-      ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
-    ) GROUP BY revision_id
-  `, [shown])) {
-    textByRevision.set(revision, { text, flags: (hasFigure ? FLAGS.figure : 0) | (maths ? FLAGS.maths : 0) |
-      (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) });
-  }
+  const textByRevision = page ? new Map() : readQuestionText(database, tables, shown);
   mark("text and content");
   starting("parts and marks");
   const parts = new Map();
@@ -233,7 +397,7 @@ export function readBank(database, scope, report) {
     JOIN paper_resource r ON r.id = x.resource_id AND r.kind = 'section'
     JOIN question_part p ON p.id = x.part_id AND p.parent_id IS NULL
     JOIN question_revision qr ON qr.id = p.revision_id JOIN question q ON q.id = qr.question_id
-    ${within("q.paper_id", "WHERE", papers)}
+    ${where}
   `).filter(([revision]) => activeRevisions.has(revision)).map(([revision, paper, id, title, instruction]) =>
     [revision, { key: `${paper}:${title}`, id, title, instruction }]));
   // Parts answered on their own: those without subparts.
@@ -263,6 +427,7 @@ export function readBank(database, scope, report) {
     if (share != null) for (const question of paperQuestions) question.marks ??= share;
   }
   mark("parts and sections");
+  if (page) return questions;
   // A paper with right-to-left script in its stored question text, by the test
   // Whiskers uses to order such lines (bidi.js); scoped reads hold whole papers.
   const rightToLeft = new Set();
@@ -272,13 +437,33 @@ export function readBank(database, scope, report) {
   }
   for (const question of questions.values()) if (rightToLeft.has(question.paper ?? question)) question.flags |= FLAGS.rightToLeft;
   mark("right-to-left script");
-  console.log(`Peep library read${scope ? " (changed papers)" : ""}: ${timings.join(", ")}`);
-  const ids = list => list === "NULL" ? [] : list.split(",").map(Number);
-  return {
-    documents: [...documents.values()], questions: [...questions.values()],
-    identities: new Set([...identities.values()].flat().map(({ paper }) => paperKey(paper))),
-    ...(scope && { scope: { documents: ids(docs), papers: ids(papers) } }),
-  };
+  return questions;
+}
+
+function readQuestionText(database, tables, shown) {
+  // Content facts ride on the same walk of block_part, so content_block rows
+  // (and their large payloads) are never read: a captured figure is a block
+  // with an asset (block_asset index), notation is content_math by block, read
+  // by its canonical marker (native/formats.js), a chart is its native object.
+  const indexes = new Set(rows(database, "SELECT name FROM sqlite_schema WHERE type='index'").map(([name]) => name));
+  const figure = indexes.has("block_asset") ? "b.id IN (SELECT id FROM content_block WHERE asset_file_id IS NOT NULL)" : "0";
+  const notation = tables.has("content_math") ? String.raw`(SELECT sum(DISTINCT CASE substr(ltrim(m.latex), 1, 4)
+      WHEN '\ce{' THEN 2 WHEN '\pu{' THEN 0 ELSE 1 END) FROM content_math m WHERE m.block_id = b.id)` : "0";
+  const chart = tables.has("native_object") ? "b.id IN (SELECT block_id FROM native_object WHERE format = 'chart')" : "0";
+  const textByRevision = new Map();
+  for (const [revision, text, hasFigure, maths, chemistry, hasChart] of rows(database, `
+    SELECT revision_id, group_concat(plain_text, ' '), max(figure), max(notation & 1), max(notation & 2), max(chart) FROM (
+      SELECT p.revision_id, b.plain_text, ${figure} AS figure, ${notation} AS notation, ${chart} AS chart
+      FROM json_each(?) a
+      JOIN question_part p ON p.revision_id = a.value
+      JOIN content_block b ON b.part_id = p.id
+      ORDER BY p.revision_id, p.id, b.choice_id, b.position, b.id
+    ) GROUP BY revision_id
+  `, [shown])) {
+    textByRevision.set(revision, { text, flags: (hasFigure ? FLAGS.figure : 0) | (maths ? FLAGS.maths : 0) |
+      (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) });
+  }
+  return textByRevision;
 }
 
 // Tables and answer spaces the preview draws, for the given revisions: [[revision,

@@ -37,6 +37,30 @@ export const removePriority = (id, path) => writePriority(id, readPriority(id).f
 export const clearPriority = (id) => writePriority(id, []);
 export const setPriority = (id, list) => writePriority(id, list);
 
+// Library folders (and their parents) holding papers that automatic updates
+// still have to process, with counts; set by the update planner.
+let updateFolderList = [];
+export const updateFolders = () => updateFolderList;
+export function setUpdateFolders(paths) {
+  const counts = new Map();
+  for (const path of paths) {
+    const parts = (path ?? "").split("/").slice(0, -1);
+    for (let i = 1; i <= parts.length; i++) {
+      const folder = parts.slice(0, i).join("/");
+      counts.set(folder, (counts.get(folder) ?? 0) + 1);
+    }
+  }
+  updateFolderList = [...counts];
+  priorityVersion++;
+}
+
+// Documents (sha256) opened most recently first; automatic updates take them
+// before everything else. In Hosted the viewer relays them to the importer.
+let viewedList = [];
+export const viewedDocuments = () => viewedList;
+export function setViewed(list) { viewedList = list.slice(0, 20); priorityVersion++; }
+export const noteViewed = (sha256) => setViewed([sha256, ...viewedList.filter(other => other !== sha256)]);
+
 export const underPath = (path, prefix) => path === prefix || path.startsWith(prefix + "/");
 
 // Prioritised entries first (latest choice first), then the default order.

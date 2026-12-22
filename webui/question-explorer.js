@@ -59,7 +59,20 @@ function preferences(key) {
 
 // facts: name → async (questions) → one value per question, for filters over
 // facts read on first use (question-filters.js fact); see need().
-export function createQuestionExplorer({ preview, previewScope, clearPreview, showResults, facts: loaders = {} }) {
+function questionId(key) {
+  const id = key?.startsWith("saved:") ? Number(key.slice(6)) : undefined;
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
+// Never interpret a saved scope, filter or different sort over one window.
+export function initialPage(id) {
+  const state = preferences(id && "peep:explorer:" + id);
+  if (state.scope.length || state.search.trim() || state.sort !== "paper" ||
+      Object.keys(state.filters).length || state.collapsedSections.size) return null;
+  return { aroundId: questionId(state.question) };
+}
+
+export function createQuestionExplorer({ preview, previewScope, clearPreview, showResults, fullIndex, fetchPage, facts: loaders = {} }) {
   const grouping = $("question-grouping");
   const tree = $("question-tree");
   const results = $("question-list");
@@ -74,6 +87,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   let storageKey;
   let state = preferences();
   let model = createQuestionIndex([]);
+  let windowPage;
+  let moving = false;
   let selectedNode;
   let treeItems = [];
   // Rows in the results list: questions, and a breaker before each printed section.
@@ -224,8 +239,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     row.dataset.active = index === resultIndex;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", index === resultIndex);
-    row.setAttribute("aria-posinset", ordinals.get(question) + 1);
-    row.setAttribute("aria-setsize", matches.length);
+    row.setAttribute("aria-posinset", (windowPage?.start ?? 0) + ordinals.get(question) + 1);
+    row.setAttribute("aria-setsize", windowPage?.total ?? matches.length);
     if (index === resultIndex) row.setAttribute("aria-current", "true");
 
     const source = element("span", reference, "result-reference");
@@ -268,7 +283,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     return row;
   }
 
-  function toggleSection(key) {
+  async function toggleSection(key) {
+    if (windowPage && !await fullIndex()) return;
     if (state.collapsedSections.has(key)) state.collapsedSections.delete(key);
     else state.collapsedSections.add(key);
     renderResults({ reveal: false });
@@ -358,11 +374,14 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     } else if (displayedScope !== scoped) {
       displayedScope = scoped;
       clearPreview();
-      previewScope(state.scope, scoped, model.questions);
+      if (windowPage) $("scope-preview").replaceChildren(element("h2", "All questions"),
+        element("p", countLabel(windowPage.total), "muted"));
+      else previewScope(state.scope, scoped, model.questions);
     }
   }
 
   function renderResults({ start = false, reveal = true } = {}) {
+    if (windowPage) return renderPage();
     const term = state.search.trim().toLocaleLowerCase();
     const base = state.entireBank ? model.root(state.grouping).members : scoped;
     // An active filter over a fact still being read matches only questions that have it.
@@ -424,6 +443,58 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     changePreview(hidden ?? resultItems[resultIndex]);
     filterBar.render();
   }
+
+  function pageMode(page) {
+    windowPage = page;
+    $("question-pages").hidden = $("paged-explorer").hidden = !page;
+    tree.hidden = $("question-filters").hidden = Boolean(page);
+  }
+
+  function renderPage() {
+    const { rows, total, start, prev, next } = windowPage;
+    matches = rows;
+    ordinals = new Map(rows.map((row, i) => [row, i]));
+    resultItems = [];
+    let section;
+    for (const row of rows) {
+      if (row.section && section !== row.section.key)
+        resultItems.push({ breaker: true, section: row.section, count: row.section.count, collapsed: false });
+      section = row.section?.key;
+      resultItems.push(row);
+    }
+    $("question-count").textContent = countLabel(total);
+    $("questions-in-scope").textContent = total ? `${(start + 1).toLocaleString()}–${(start + rows.length).toLocaleString()} of ${total.toLocaleString()}` : "";
+    $("previous-questions").disabled = !prev;
+    $("next-questions").disabled = !next;
+    $("no-matches").hidden = true;
+    results.hidden = !total;
+    resultIndex = resultItems.findIndex(item => !item.breaker && item.key === state.question);
+    resultWindow.set(resultItems, resultIndex, { start: true, reveal: true });
+    // A page change alone does not deselect an off-page preview.
+    changePreview(resultItems[resultIndex] ?? currentQuestion);
+  }
+
+  async function move(direction, target) {
+    if (moving || !windowPage) return;
+    moving = true;
+    const previous = windowPage;
+    try {
+      const page = await fetchPage(direction);
+      if (!page || windowPage !== previous) return;
+      windowPage = page;
+      renderPage();
+      if (target != null) {
+        const index = target < 0 ? resultItems.length + target : target;
+        selectResult(questionRow(index, target < 0 ? -1 : 1));
+      }
+    } finally { moving = false; }
+  }
+  $("previous-questions").onclick = () => move("prev");
+  $("next-questions").onclick = () => move("next");
+  $("load-explorer").onclick = () => fullIndex();
+  $("paged-filter").onclick = async () => {
+    if (await fullIndex()) $("question-filters").querySelector(".filter-add")?.click();
+  };
 
   function selectScope(path, reveal = false) {
     state.scope = path;
@@ -487,11 +558,25 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       PageDown: [resultIndex + page, 1], PageUp: [resultIndex - page, -1],
     };
     if (!Object.hasOwn(targets, event.key)) return;
+    if (windowPage) {
+      const [index] = targets[event.key];
+      let direction, target;
+      if (event.key === "Home" && windowPage.prev) { direction = "first"; target = 0; }
+      else if (event.key === "End" && windowPage.next) { direction = "last"; target = -1; }
+      else if (index >= resultItems.length && windowPage.next) { direction = "next"; target = index - resultItems.length; }
+      else if (index < 0 && resultIndex >= 0 && windowPage.prev) { direction = "prev"; target = index; }
+      if (direction) {
+        event.preventDefault();
+        void move(direction, target);
+        return;
+      }
+    }
     selectResult(questionRow(...targets[event.key]));
     event.preventDefault();
   };
 
-  grouping.onchange = () => {
+  grouping.onchange = async () => {
+    if (windowPage && !await fullIndex()) { grouping.value = state.grouping; return; }
     state.grouping = grouping.value;
     const projected = model.findPath(state.scope, state.grouping).at(-1);
     if (projected) state.scope = projected.path;
@@ -500,7 +585,9 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     renderTree(branch ?? rootKey, { start: !branch, reveal: true });
     remember();
   };
-  search.oninput = () => {
+  search.oninput = async () => {
+    if (windowPage && !await fullIndex()) { search.value = state.search; return; }
+    if (state.search === search.value) return;
     state.search = search.value;
     renderResults({ start: true });
     remember();
@@ -510,7 +597,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
     renderResults({ start: true });
     remember();
   };
-  sort.onchange = () => {
+  sort.onchange = async () => {
+    if (windowPage && !await fullIndex()) { sort.value = state.sort; return; }
     state.sort = sort.value;
     renderResults();
     remember();
@@ -523,6 +611,7 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
   };
 
   return {
+    anchor: () => questionId(state.question),
     setPlanning(active) {
       planning = active;
       resultWindow.set(resultItems, resultIndex);
@@ -537,6 +626,8 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       changePreview(question);
     },
     openBank(id) {
+      pageMode(null);
+      factStatus.clear();
       storageKey = id ? "peep:explorer:" + id : null;
       state = preferences(storageKey);
       displayedScope = null;
@@ -552,7 +643,21 @@ export function createQuestionExplorer({ preview, previewScope, clearPreview, sh
       tree.scrollTop = 0;
       results.scrollTop = 0;
     },
+    loadPage(page) {
+      pageMode(page);
+      model = createQuestionIndex([]);
+      sortKeys = {};
+      scoped = [];
+      searched = [];
+      domains = new Map();
+      treeItems = [];
+      treeWindow.set([], -1);
+      $("scope-carried").hidden = true;
+      renderBreadcrumbs();
+      renderPage();
+    },
     load(questions) {
+      pageMode(null);
       model = createQuestionIndex(questions);
       sortKeys = {};
       for (const status of factStatus.values()) status.recheck = true;

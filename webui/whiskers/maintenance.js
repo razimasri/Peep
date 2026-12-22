@@ -55,7 +55,7 @@ export function revertedUpdate(db) {
 // requested: document IDs to include even when current (explicit re-extraction).
 // attempts: the host's unfinished attempts, by document ID. Older libraries may
 // also hold them as 'running' rows.
-export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) {
+export function scan(db, { accessed = {}, requested = [], attempts = {}, priority = [], viewed = [] } = {}) {
   const jobs = new Map(hasTable(db, "whiskers_job")
     ? rows(db, "SELECT * FROM whiskers_job").map(j => [j.document_id, j]) : []);
   const engine = versions(), evidence = provider(), assignments = glyphAssignments(db);
@@ -103,7 +103,20 @@ export function scan(db, { accessed = {}, requested = [], attempts = {} } = {}) 
       engine: config.engine ?? "python", options, signature, failure, exam_year: year, manual });
   }
   const recency = c => accessed[String(c.document_id)] ?? 0;
-  const order = (a, b) => b.exam_year - a.exam_year || recency(b) - recency(a) || a.document_id - b.document_id;
+  // Prioritised folders (Activity's import priority, latest choice first) match
+  // a document's library path or any path it was imported from.
+  const ranks = new Map();
+  if (priority.length) for (const { id, path } of rows(db, `SELECT d.id, f.relative_path AS path FROM document d
+      JOIN local_file f ON f.id=d.file_id UNION SELECT document_id, source_path FROM document_occurrence`)) {
+    const index = priority.findIndex(prefix => path === prefix || path?.startsWith(prefix + "/"));
+    if (index >= 0 && index < (ranks.get(id) ?? Infinity)) ranks.set(id, index);
+  }
+  // Recently viewed papers come before prioritised folders.
+  const rank = c => {
+    const seen = viewed.indexOf(c.sha256);
+    return seen >= 0 ? seen - viewed.length : ranks.get(c.document_id) ?? priority.length;
+  };
+  const order = (a, b) => rank(a) - rank(b) || b.exam_year - a.exam_year || recency(b) - recency(a) || a.document_id - b.document_id;
   // Mark schemes follow every question paper: a scheme links to its paper's
   // current parts, so it is read again after them.
   return [...candidates.sort(order), ...staleSchemes(db, { jobs, attempts, requested, evidence, assignments }).sort(order)];

@@ -217,7 +217,7 @@ async function api(req, res, url) {
   const rel = relative(url.searchParams.get('path') ?? '');
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
-      const { action, paused, priority } = JSON.parse((await body(req,256 * 1024)).toString());
+      const { action, paused, priority, sha256 } = JSON.parse((await body(req,256 * 1024)).toString());
       if (action === 'watch') {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
@@ -229,6 +229,11 @@ async function api(req, res, url) {
       } else if (worker.job?.path === rel) {
         if (action === 'pause') worker.job.paused = Boolean(paused);
         if (action === 'scan') worker.job.scan++;
+        // The paper being viewed is updated first; relayed to the importer with each report.
+        if (action === 'viewed') {
+          if (!/^[0-9a-f]{64}$/.test(sha256 ?? '')) throw fail(400, 'Invalid document.');
+          worker.job.viewed = [sha256, ...(worker.job.viewed ?? []).filter(other => other !== sha256)].slice(0, 20);
+        }
         // Import priority lives in the importer's browser; the viewer's choice is relayed with each report.
         if (action === 'priority') {
           if (!Array.isArray(priority) || priority.length > 100 || priority.some(p => typeof p !== 'string' || p.length > 1024)) throw fail(400, 'Invalid import priority.');

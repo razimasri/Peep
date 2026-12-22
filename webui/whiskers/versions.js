@@ -14,7 +14,9 @@ export const components = Object.freeze({
   // metadata 8: a Cambridge listening transcript (heading "TRANSCRIPT";
   // filename role `qr`, older `ts`) is a resource of its paper. Recordings
   // (`sf`, `su`) parse from the filename as an unverified claim.
-  metadata: { version: 8, dependencies: [] },
+  // metadata 9: the transcript heading may share its line (pdf.js joins
+  // "TRANSCRIPT   Approximately 50 minutes"), so browsers identify it too.
+  metadata: { version: 9, dependencies: [] },
   // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
   media_probe: { version: 1, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },

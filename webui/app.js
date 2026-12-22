@@ -18,7 +18,7 @@ import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
-﻿import { createQuestionExplorer } from "./question-explorer.js";
+﻿import { createQuestionExplorer, initialPage } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
@@ -64,6 +64,15 @@ function navigate(view) {
 }
 
 function showView(view, focus = false) {
+  if (saved?.window && (view === "assessments" || view === "sources")) {
+    void fullIndex().then(ready => {
+      if (location.hash === "#" + view) {
+        if (ready) showView(view, focus);
+        else navigate("questions");
+      }
+    });
+    return;
+  }
   const planning = view === "assessments";
   const active = planning ? $("questions") : views.find((section) => section.dataset.workspaceView === view) ?? views[0];
   const name = planning ? view : active.dataset.workspaceView;
@@ -112,9 +121,11 @@ function notify(message) {
 }
 
 function rebuildBank() {
-  const savedSources = new Map(saved.documents.map((source) => [source.sha256, source]));
-  documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
-  questions = saved.questions;
+  const savedSources = new Map(saved.documents?.map(source => [source.sha256, source]));
+  if (!saved.window) documents = [...savedSources.values()].sort((a, b) => a.name.localeCompare(b.name));
+  $("source-tools").hidden = !savedSources.size;
+  questions = saved.questions ?? [];
+  const total = saved.window?.total ?? questions.length;
   for (const question of questions) {
     const source = savedSources.get(question.original);
     question.name = source?.name ?? "";
@@ -124,37 +135,40 @@ function rebuildBank() {
       ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
-  linkStudyAids(questions, documents);
-  exam.load(questions);
+  if (!saved.window) {
+    linkStudyAids(questions, documents);
+    exam.load(questions);
+  }
   $("bank-name").textContent = saved?.name ?? "";
-  $("bank-loading").hidden = loaded || questions.length > 0;
-  $("bank-empty").hidden = !loaded || questions.length > 0;
+  $("bank-loading").hidden = loaded || total > 0;
+  $("bank-empty").hidden = !loaded || total > 0;
   $("empty-title").textContent = storageError ? "Library access issue" : "Your library is empty";
   $("empty-copy").textContent = storageError ? "See the library status above."
     : saved?.id ? `Copy your source folders or PDFs into ${saved.name}/import. Peep imports them automatically.`
     : "This library is open for browsing. Open it with direct folder access to import questions.";
-  $("question-workbench").hidden = $("layout-menu").hidden = !questions.length;
-  explorer.load(questions);
-  if (!loaded && !questions.length) $("question-count").textContent = "";
-  if (!$("sources").hidden) renderSources();
+  $("question-workbench").hidden = $("layout-menu").hidden = !total;
+  if (saved.window) explorer.loadPage(saved.window);
+  else explorer.load(questions);
+  if (!loaded && !total) $("question-count").textContent = "";
+  if (!saved.window && !$("sources").hidden) renderSources();
 }
 
-async function refreshLibrary() {
+async function refreshLibrary(full = false) {
   // The questions already shown stay, dimmed, under a line that is indeterminate
   // unless the library is read in full (no current stored list), which reports its steps.
   const work = busy($("question-results"), { label: "Reloading the library…", dim: true });
   try {
-    return await reloadLibrary(({ label, value, max }) => work.update({ label: `Reloading the library: ${label}…`, value, max }));
+    return await reloadLibrary(({ label, value, max }) => work.update({ label: `Reloading the library: ${label}…`, value, max }), full);
   } finally {
     work.done();
   }
 }
 
-async function reloadLibrary(progress) {
+async function reloadLibrary(progress, full) {
   const sequence = ++refreshSequence;
   const bank = saved;
   try {
-    await bank.reload(undefined, undefined, undefined, progress);
+    await bank.reload(undefined, undefined, undefined, progress, full);
     if (sequence !== refreshSequence || bank !== saved) return;
     storageError = bank.storageIssue ?? "";
   } catch (error) {
@@ -167,37 +181,64 @@ async function reloadLibrary(progress) {
   return !storageError;
 }
 
-let indexedBank, indexedDocuments, sourceIndex;
-function existing() {
+// A partial page must never supply filter domains, placements or exam drafts.
+// Coalesce typing and navigation while switching to the complete reader.
+let expanding;
+async function fullIndex() {
   const bank = saved;
+  if (!bank?.window) return Boolean(bank);
+  if (expanding?.bank !== bank) {
+    expanding = { bank, ready: refreshLibrary(true).finally(() => {
+      if (expanding?.bank === bank) expanding = null;
+    }) };
+  }
+  await expanding.ready;
+  return bank === saved && !bank.window;
+}
+
+async function fetchPage(direction) {
+  const bank = saved;
+  const work = busy($("question-results"), { label: "Loading questions…" });
+  try {
+    const page = await bank.page(direction);
+    if (page && bank === saved) return page;
+  } catch (error) {
+    if (bank !== saved) return;
+    if (error.name === "LibraryChanged" && bank.dbHandle) await refreshLibrary();
+    else notify("Could not load questions. " + error.message);
+  } finally { work.done(); }
+}
+
+let indexedBank, indexedDocuments, sourceIndex;
+function existing(items) {
+  const bank = saved;
+  if (bank.window) return bank.lookupSources(items).then(indexSources);
   if (indexedBank === bank && indexedDocuments === bank.documents) return sourceIndex;
   indexedBank = bank;
   indexedDocuments = bank.documents;
-  const documents = bank.documents;
-  const schemesByPaper = new Map();
-  for (const doc of documents) {
-    if (doc.kind !== "mark_scheme") continue;
-    for (const key of doc.papers) {
-      if (!schemesByPaper.has(key)) schemesByPaper.set(key, []);
-      schemesByPaper.get(key).push(doc);
-    }
-  }
-  return sourceIndex = {
+  return sourceIndex = indexSources(bank);
+}
+
+function indexSources({ documents, identities }) {
+  return {
+    originals: new Map(documents.map(source => [source.sha256, source])),
     hashes: new Set(documents.map((source) => source.sha256)),
     origins: new Map(documents.map((source) => [source.sha256, source.origins ?? []])),
     reusable: new Set(documents.filter((source) => (!source.state || source.state === "failed") && !source.papers.some((key) =>
-      source.kind === "question_paper" && bank.identities.has(key))).map((source) => source.sha256)),
-    keys: bank.identities,
+      source.kind === "question_paper" && identities.has(key))).map((source) => source.sha256)),
+    keys: identities,
   };
 }
 
 
-function showPaper(key) {
+async function showPaper(key) {
+  if (saved?.window && !await fullIndex()) return;
   navigate("questions");
   if (!explorer.showPaper(key)) notify("This paper has no questions in the current library.");
 }
 
-function showSources(name) {
+async function showSources(name) {
+  if (saved?.window && !await fullIndex()) return;
   catalogue?.clearFilters();
   $("source-search").value = name;
   $("catalogue-view").value = "list";
@@ -589,7 +630,7 @@ function schemeFinder(papers, paperKeys) {
       if (!found) { result = `Not found: no ${names.join(" or ")} in this library's folder.`; return; }
       if (bank !== saved) return;
       const hash = await digest(found);
-      if (documents.some((source) => source.sha256 === hash)) {
+      if ((await existing([{ sha256: hash }])).hashes.has(hash)) {
         result = `${path} is already in the library but is not linked to this paper. Check its identity in the catalogue.`;
         return;
       }
@@ -1682,8 +1723,6 @@ async function renderPreview(question) {
   showExamParts = null;
   if (requestedItem?.question.key !== question.key) requestedItem = null;
   exam.select(question.key);
-  // Viewing promotes a paper's update only once imports are done: import first.
-  if (!intake.hasWork()) whiskers.observe(question);
   // Keep the visible revision pinned until another question is selected.
   if (questionDetail?.question.key === question.key) question = questionDetail.question;
   if (selected !== question.key) focusedPart = "";
@@ -1720,8 +1759,7 @@ async function renderPreview(question) {
   $("question-versions").hidden = true;
   $("question-view").hidden = true;
   $("question-copy-llm").hidden = $("question-copy-html").hidden = true;
-  $("question-reextract").hidden = !(saved?.dbHandle &&
-    documents.some(doc => doc.kind === "question_paper" && doc.sha256 === question.original));
+  $("question-reextract").hidden = true;
   // In developer mode the debugger holds the flag controls; the Flagged mark stays.
   const flaggable = saved?.dbHandle && Number.isInteger(savedQuestionId(question));
   $("question-flag").hidden = developerMode || !flaggable;
@@ -1731,6 +1769,14 @@ async function renderPreview(question) {
   showChecks([], null);
   try {
     const bank = saved;
+    if (bank.window) {
+      const related = await bank.relatedSources(question);
+      if (sequence !== renderSequence || bank !== saved) return;
+      if (bank.window) documents = related.sort((a, b) => a.name.localeCompare(b.name));
+    }
+    const original = documents.find(doc => doc.kind === "question_paper" && doc.sha256 === question.original);
+    $("question-reextract").hidden = !(bank.dbHandle && original);
+    whiskers.observe(question, original);
     const versions = question.revision == null ? [] : await bank.interpretations(question.revision).catch(() => []);
     if (sequence !== renderSequence || bank !== saved) return;
     const chosen = versions.find(version => version.kind === shownVersion.get(question.key)) ?? versions[0];
@@ -2121,7 +2167,7 @@ function previewScope(path, ordinals, list) {
   renderScopePreview($("scope-preview"), saved, path, ordinals, list, sourceControl, scopeWork.signal);
 }
 
-const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, showResults: () => dock.open("results"), facts: {
+const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, fullIndex, fetchPage, showResults: () => dock.open("results"), facts: {
   async content(list) {
     const bits = new Map(await bankWith("contentFacts").contentFacts(revisionsOf(list)));
     return list.map(({ revision }) => bits.get(revision) ?? 0);
@@ -2146,6 +2192,7 @@ const explorer = createQuestionExplorer({ preview, previewScope, clearPreview, s
   },
 } });
 const exam = createExamMaker({
+  fullIndex,
   bank: () => saved,
   renderItem: renderExamItem,
   reading: id => shownVersion.get(id),
@@ -2173,15 +2220,18 @@ installSyllabusDialog(() => saved, () => catalogue?.refresh());
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;
 let maintenanceTurnAt = 0;
+const visibleQuestion = () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
+  revision: questionDetail.question.revision } : null;
 const whiskers = installWhiskers({
   busy: manual => (!manual && intake.hasWork()), refresh: publishChange, pool: intake.maintenancePool,
   turn: { due: () => intake.hasWork() && intake.documentsFinished() - maintenanceTurnAt >= MAINTENANCE_TURN,
     take: () => { maintenanceTurnAt = intake.documentsFinished(); } },
-  visible: () => questionDetail?.question.origin === "saved" ? { bank: saved, key: questionDetail.question.key,
-    revision: questionDetail.question.revision } : null,
+  visible: visibleQuestion,
 });
 manageSavedBank({
   notify,
+  paging: !globalThis.PEEP_WORKER && new URLSearchParams(location.search).get("paged") === "1"
+    ? { start: initialPage, anchor: explorer.anchor, visible: visibleQuestion } : null,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => { await endDebugger(); await whiskers.prepareSwitch(); },
@@ -2193,6 +2243,8 @@ manageSavedBank({
       intake.reset();
       if (!$("activity").hidden) setActivity(false);
       selected = undefined;
+      documents = [];
+      indexedBank = indexedDocuments = sourceIndex = undefined;
       $("source-search").value = "";
       catalogue?.clearFilters("type");
       exam.openBank(bank.id);
@@ -2208,7 +2260,6 @@ manageSavedBank({
     if (!keepSelection) whiskers.open(bank);
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
-    $("source-tools").hidden = !saved.documents.length;
     $("add-syllabus").hidden = !bank.handle;
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
