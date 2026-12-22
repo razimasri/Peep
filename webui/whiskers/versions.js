@@ -54,7 +54,14 @@ export const components = Object.freeze({
   // of its own flagged italic. Every engine test of italic glyphs and spans
   // reads text-styles.js isItalic. A traced glyph is found a thousandth away
   // from its text origin (MuPDF rounds the two apart); a third merged-font λ.
-  glyphs: { version: 17, dependencies: [] },
+  // glyphs 18: a filled path whose subpaths stand apart, each a reviewed
+  // shape, is several glyphs (a "−" and a "×" painted as one path); drawn
+  // glyphs with printed text between them fill separate gaps of their line,
+  // and only the line's last drawing takes a space after it; a drawing splits
+  // a span when its characters' middles lie either side (their boxes may
+  // reach under it). Merged-font outlines read as ′ and the ratio colon; a
+  // thinner drawn exponent minus.
+  glyphs: { version: 18, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -235,7 +242,10 @@ export const components = Object.freeze({
   // is \frac inside a formula (λ ≠ −\frac{3}{2}, \frac{1}{6}n(n+1)); a row
   // holding one outside its formulas ("is ½") stays with the text route,
   // which joins it as \frac. Its digits are never written as scripts.
-  written_layout: { version: 45, dependencies: ["page_text", "classification"] },
+  // written_layout 46 (written-display.js): a display row reads a prime
+  // after a letter or bracket (p′(−1) as p'(-1)) and a colon set alone
+  // between two terms as a ratio's (AP : PB = 1 : 3).
+  written_layout: { version: 46, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

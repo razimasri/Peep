@@ -117,7 +117,9 @@ function expression(glyphs, base) {
     }
     // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
     const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
-    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°-]$/u.test(g.c) ||
+    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(g.c) ||
+        // A prime follows its function's letter or bracket (p′(x), (f g)′).
+        (g.c === "′" && !/[\p{L})]/u.test(previous?.c ?? "")) ||
         // A symbol font's box may reach past its advance (ρ, ε before L, ₀):
         // a glyph set well after the last one's origin is in order.
         (distance < -0.18 && g.origin[0] - previous.origin[0] < 0.3 * base.size) ||
@@ -146,7 +148,7 @@ function expression(glyphs, base) {
     }
     text += op ? (op === "_" ? subscript : superscript)(c) : g.c;
     latex += operatorLatex(c).replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ")
-      .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}");
+      .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
     previous = g;
   }
   if (overArrow.get(previous)) latex += "}";
@@ -456,6 +458,10 @@ function algebra(row) {
     const value = mathPiece(row[i]), list = words(row[i]) ?? [];
     const operand = list.length === 1 && /^[A-Za-z]{2}$/.test(list[0].text) &&
       (/[+\-−=×÷⩽⩾≤≥<>≠≈≡]$/.test(row[i - 1]?.text ?? "") || /^[+\-−=×÷⩽⩾≤≥<>≠≈≡]/.test(row[i + 1]?.text ?? ""));
+    // A colon set alone between two terms is a ratio's (AP : PB = 1 : 3).
+    const ratio = list.length === 1 && list[0].text === ":" &&
+      [row[i - 1], row[i + 1]].every((p) => p && mathPiece(p) && !(words(p) ?? []).some(proseWord));
+    if (value && ratio) return value;
     return value && (operand || !list.some(proseWord)) ? value : null;
   };
   let lo = anchor, hi = anchor;

@@ -4300,3 +4300,50 @@ Only explicit human review approves a snapshot.
 - **Checked:** night corpus against int-17 and the held-out set against
   held-int16.
 - **Change:** `inline-math.js`; written_notation 28.
+
+### Primes, ratio colons and combined drawn operators unread or splitting rows
+
+- **Status:** fixed, awaiting review (branch `night-glyphs3`, glyphs 17 → 18,
+  written_layout 44 → 45); the new outline and drawn-shape readings await
+  the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text); display
+  rows (written layout)
+- **Source:** Cambridge 0606 s25 Paper 12, PDF page 7 (`pl(-1)=21` for
+  p′(−1) = 21); 0580 s25 Paper 22, PDF page 7 (`AP|PB=1|3`); 9709 w24 Paper 32
+  Q11(a), PDF page 16 (f′(x)); IB Chemistry HL Paper 1 Nov 2024 Q4 D, PDF
+  page 4 (the exponent minus of 10⁻³) and Q18 B, PDF page 10 (−50.0 × …);
+  IB Chemistry HL Paper 1A TZ1 May 2025 Q31 A and C, PDF page 17. Night
+  reports `glyphs2.md` (withheld entries) and `mcq2.md` (open items).
+- **Symptoms and causes:**
+  - The merged font's prime and ratio colon print as "l" and "|". Read
+    correctly, they split their rows into fragments: written display rows
+    accepted neither ′ nor a colon.
+  - A thinner exponent minus had no reviewed shape; the MCQ fraction guard
+    refused Q4 D.
+  - A "−" and a "×" painted as one filled path (Q18 B, Q31) were wider than
+    a glyph and matched no shape, so they stayed a drawing (a figure in Q31
+    A). Drawn glyphs read on one line were set as one run at its first gap,
+    and a span was not split when a character box reached under the drawing
+    or a blank followed the span.
+- **Rules:**
+  - Outline entries read the merged font's prime (′) and ratio colon (:),
+    and a path entry the thinner minus.
+  - A filled path whose subpaths stand apart (gap at least a fifth of their
+    height), each group a reviewed shape, is those glyphs; otherwise it stays
+    one path.
+  - Drawn glyphs with printed text between them fill separate gaps; only the
+    line's last drawing takes a space after it. A span splits around a
+    drawing by its characters' middles, and a blank starting where it ends is
+    not its own.
+  - A display row reads a prime after a letter or ")" (LaTeX `'`), and a
+    colon set alone between two maths terms as a ratio.
+- **Checked:** whole night corpus (78 dumps) against main 5ce481d
+  (out/int-19, run glyphs3-7b): five papers change, every line an
+  improvement; golden 627/627. Held-out set against out/held-int19 (run
+  held-glyphs3-7b): only 9702 w16 Paper 13, PDF page 20, changes; it reads
+  the decay chain's drawn arrows in their gaps ("→Q →", was "→→ Q"). See
+  `reports/glyphs3.md`.
+- **Remaining:** a ratio inside one prose line (0580 s16 Paper 22 "AP : PB =
+  2 : 1") stays prose. ν printed as Times italic "v" (IB Physics) is the v
+  glyph itself, so outline evidence cannot settle it; nuclide context reads it
+  (physics3).
