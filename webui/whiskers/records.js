@@ -709,6 +709,10 @@ export async function projectRecords(
           ]),
         ),
       });
+      const positions = new Map();
+      // Figures printed once for several questions head each of them.
+      for (const { page, blocks } of question.shared ?? [])
+        storeBlocks(database, document, part, page - 1, blocks, new Map(), assets, positions, null);
       storeBlocks(
         database,
         document,
@@ -717,7 +721,7 @@ export async function projectRecords(
         question.blocks,
         choices,
         assets,
-        new Map(),
+        positions,
         question.choices,
       );
     }
@@ -847,11 +851,12 @@ export async function projectRecords(
       title: section.title ? `${section.label}: ${section.title}` : section.label,
       plain_text: section.instruction || null,
     });
-    insert(database, "resource_source", {
-      resource_id: id,
-      position: 0,
-      region_id: region(database, document, section.page - 1, section.box),
-    });
+    for (const [position, { page, box }] of [section, ...(section.continued ?? [])].entries())
+      insert(database, "resource_source", {
+        resource_id: id,
+        position,
+        region_id: region(database, document, page - 1, box),
+      });
     for (const question of section.questions) {
       const part = partIds.get(JSON.stringify([question, ""]));
       if (part) insert(database, "part_resource", { part_id: part, resource_id: id });

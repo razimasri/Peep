@@ -55,3 +55,34 @@ export function contentEnd(lines) {
 }
 
 export const label = (text) => text.trim().replace(/\.$/, "");
+
+// Text and figures several questions share stand above the first of them, at the
+// number's edge, and name them: "Questions 13 and 14 are about an experiment …"
+// (Chemistry), "Questions 27–30 relate to the following case study." (every
+// Design technology paper), "Las preguntas de la 36 a la 40 están …", "Les
+// questions 16 et 17 se rapportent …", "Die Fragen 2 und 3 beziehen …". They run
+// to the first question named, sometimes over two or three pages.
+const sharedRange = /^(?:[^\d.?]{0,90}\s)?((?:questions?|preguntas?|Fragen)\s+(?:de\s+(?:la\s+)?)?(\d{1,2})(?:\s*,\s*\d{1,2})*\s*(?:,?\s*(?:and|to|et|à|y|a|und|bis)\s+(?:la\s+)?|[-–—]\s*)(\d{1,2}))(?!\d)/i;
+
+// The shared material opening on a page: [{ label, first, last, line }] in
+// reading order. The next number below must be the first question named; with
+// none below, it must come after the questions already read (`previous`).
+export function sharedStems(lines, markers, previous, shift = 0) {
+  return Object.values(lines).flatMap((line) => {
+    if (Math.abs(line.bbox[0] - 42.5 - shift) > 3) return [];
+    const match = sharedRange.exec(line.text.trim());
+    if (!match) return [];
+    const first = Number(match[2]), last = Number(match[3]);
+    const above = markers.filter((marker) => marker.bbox[1] < line.bbox[1]).at(-1),
+      below = markers.find((marker) => marker.bbox[1] > line.bbox[1]);
+    if (last <= first || last - first > 15) return [];
+    if (below ? Number(label(below.text)) !== first : first <= (above ? Number(label(above.text)) : previous)) return [];
+    const printed = match[1].replace(/\s+/g, " ");
+    return [{ label: printed[0].toUpperCase() + printed.slice(1), first, last, line }];
+  }).sort((a, b) => a.line.bbox[1] - b.line.bbox[1]);
+}
+
+// In shared material, prose starts at the number's edge; figures, captions,
+// source notes and equations are centred or indented.
+export const sharedProse = (block, shift = 0) =>
+  block.kind === "text" && !block.owner && block.box[0] < 48 + shift;
