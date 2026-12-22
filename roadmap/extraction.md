@@ -1,0 +1,86 @@
+# Whiskers extraction
+
+[Thread index and model choices](../ROADMAP.md#3-whiskers-extraction) ·
+[Review workflow](../benchmark/DEVELOPMENT.md) · [Error register](../benchmark/extraction-errors.md) ·
+[Versioning and revision safety](../schema/extraction-versioning.md)
+
+Work from real evidence for one failure category. Separate identification,
+source evidence, reconstruction, storage and rendering. Prefer current MCQ,
+theory and alternative-to-practical coverage, then practical and earlier
+layouts. Compare both sides of a suspected layout change, including around
+2016 where relevant. A date or paper code is not a production rule. Keep
+the [component registry](../webui/whiskers/versions.js) authoritative.
+
+## E1: Cambridge papers
+
+> Read AGENTS.md and E1 in roadmap/extraction.md. Pick one evidenced Cambridge
+> boundary or mark-allocation failure, trace the first incorrect stage and
+> implement a general correction if supported. Account for optional questions,
+> section totals and alternative branches. Report affected components, directly
+> checked cases and missing evidence. Leave OCR and native drawing to other threads.
+
+Start with the [review log](../benchmark/ib-development.md), which also
+records Cambridge findings, and [written layout](../webui/whiskers/written-layout.js).
+Examples to check for continued relevance: EITHER/OR inside a question,
+nested labels, and a total below the usual page boundary. Never force the
+sum to match the cover. For an absent text layer, hand off to E4.
+
+## E2: IB papers
+
+> Read AGENTS.md and E2 in roadmap/extraction.md. Compare the latest IB
+> development log with the current board adapter. Choose one unresolved
+> reference, language or booklet layout. Fix only the evidenced board-specific
+> gap, or explain why it belongs in the shared layer. State whether any
+> Cambridge output would change. Do not start another board or subject rollout.
+
+[IB stages](../schema/ib-groundwork.md#stages) are history as well as plans;
+consult [later sessions](../benchmark/ib-development.md) and the
+[board implementation](../webui/whiskers/boards/ib/). Preserve printed versus
+filename-only variant evidence. MCQ, written papers, several scheme readers and
+some material intake exist. Hand audio to M2 and subject-guide mapping to C4.
+Keep genuinely shared semantic reconstruction in Whiskers.
+
+## E3: Mark schemes
+
+> Read AGENTS.md and E3 in roadmap/extraction.md. Select one real mismatch
+> between a captured answer group and a question part. Trace capture, variant
+> scope, proposed link and review state separately. Correct the earliest
+> supported cause. Demonstrate why a neighbouring part cannot inherit the
+> wrong marks; retain unresolved associations rather than guessing.
+
+[Scheme reader and limits](../schema/mark-schemes.md#known-limits-and-next-steps) ·
+[linking](../webui/whiskers/scheme-links.js). Separate answer keys, written
+points and level descriptors. A linked row is not an executable scoring rule.
+Handle grouped allocations, alternatives, caps and dependencies only on
+independent evidence. Preserve reviewed links and holds across re-extraction;
+a scheme awaiting its paper stays in intake without failure. Older benchmark
+sessions are examples, not commands for the retired engine.
+
+## E4: Scans and independent readings
+
+> Read AGENTS.md and E4 in roadmap/extraction.md. Triage one known missing-text
+> case: scanned page, outlined text, unmapped glyph or ordinary layout error?
+> Specify the evidence and smallest opt-in recovery step. Define how reviewers
+> can compare the draft with the original. Do not send files to an external
+> service or silently substitute a reading.
+
+Possible starting evidence: older 8281 papers flagged in the development log.
+Preserve page coordinates, crop, source hash, method and version. Treat
+low-confidence or missing evidence as unresolved. For independent maths or
+chemistry readings follow [double entry](../benchmark/DEVELOPMENT.md#double-entry-maths-and-chemistry);
+agreement is not approval. C3 owns draft validation, not this diagnosis.
+
+## E5: Formula fidelity
+
+> Read AGENTS.md and E5 in roadmap/extraction.md. For the owner's formula
+> work, isolate one silent misreading where an embedded glyph became a
+> plausible but wrong character. Identify the glyph evidence and competing
+> contexts; propose a general correction before changing structure. Do not
+> solve or normalise the printed question. Stop after glyph identity.
+
+Use [native step 9](../schema/native-formats.md#11-staged-plan) and
+[glyph identity](../webui/whiskers/glyph-identity.js). Separate barcodes from
+mathematical symbols and respect library assignments. The later sequence is
+formula rows, structural fractions/radicals/absolute values/limits, then
+displays without an equals sign. Preserve LaTeX and chemistry semantics;
+rendered output is not the source of truth.
