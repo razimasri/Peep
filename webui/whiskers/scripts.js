@@ -45,7 +45,8 @@ export function scriptFragments(line) {
 // A space before a script is padding (the italic l of Cl prints one that the
 // subscript overlaps, or sets it small), except a word gap before a script
 // that opens a symbol: a prescript ("atom of ₉F", "ion of ⁵⁶Fe", "as ⁹⁰₃₈Sr",
-// or a mass number ending its line, its symbol set as the next). A word gap
+// or a mass number ending its line after an upright word, its symbol set as
+// the next line; after an italic symbol a raised number is its power). A word gap
 // is set at the line's size and ends before the script starts. Kept gaps are
 // marked "\u0000" here, one per character, so positions stay aligned.
 // Chemistry papers print the l of Cl and Al as an italic script l followed by
@@ -72,7 +73,8 @@ function markedScriptText(line) {
       gap = fragments[index - 1].match(/\s+$/)?.[0];
     const rest = fragments.slice(index + 1).join("");
     if (!gap || !/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) ||
-        !(/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]*\p{L}/u.test(rest) || (!rest.trim() && /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]))))
+        !(/^[₀₁₂₃₄₅₆₇₈₉⁰¹²³⁴⁵⁶⁷⁸⁹]*\p{L}/u.test(rest) ||
+          (!rest.trim() && /^[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/.test(fragments[index]) && !italicSpan(before))))
       continue;
     if (before.bbox && span.bbox && before.size >= normal.size * 0.85 && span.bbox[0] >= before.bbox[2] - 0.1)
       fragments[index - 1] = fragments[index - 1].slice(0, -gap.length) + "\u0000".repeat(gap.length);

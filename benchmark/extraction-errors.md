@@ -3315,3 +3315,118 @@ Only explicit human review approves a snapshot.
   without readable brackets (IB Physics May 2012 Q39 B/D) stay open; IB
   Chemistry 1A TZ1 May 2025 Q31 A/D keep their pieces until drawn operators
   are read (branch `night-glyphs`). Not verified: the PDF.js provider.
+
+### Italic script l of Cl and Al broke written formulas
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** written notation (scripts, chemistry);
+  MCQ notation for the padding space
+- **Source:** Cambridge 9701 w20 Paper 22 Q2–Q4, PDF pages 5–10; 9701 s18
+  Paper 42 Q1, Q2, Q5, PDF pages 2–9; 9701 w24 Paper 42 Q2(b), Q6, PDF pages
+  4–13; 9701 s22 Paper 12 Q17, Q35; 9701 s25 Paper 12 Q34, Q35 (diagnosis
+  `diag-camchem`, 2026-12-22).
+- **Symptoms and causes:**
+  - Cambridge chemistry prints the l of Cl and Al as an italic script l
+    (BookmanOldStyle-Italic 2013–2025, TrebuchetMS in IB) followed by a space
+    glyph that is set small (half or 0.71 of the text) or that the next glyph
+    overlaps (0.55 of its width). In the written route `scriptText` dropped
+    that space before a script, the line's length changed, and
+    `applyWrittenScripts` then abandoned every script on the line: "PCl 5,
+    PCl 3 and NCl 3", "800 cm3", "J K–1 mol–1", "ΔHlatt MgCl 2(s)" (the w24
+    merged AllAndNone font, where the l is not italic by name).
+  - `inline-math.js` rejected any formula with an italic glyph, so Al₂O₃, HCl,
+    HOCl, ICl and SiCl₄ were never `\ce` in written papers.
+  - Before a capital or a state the padding stayed a word gap: "LiAl H₄",
+    "CH₂Cl CH₂Cl", "NaCl (aq)".
+  - The same alignment loss hid prescripts and dropped their word gap:
+    "atom of 9F" became `\pu{9 F}`, "of₁₄Si", "with³²P".
+- **Rules:** scripts are placed character for character (padding removed
+  before a script is marked, not cut, so positions stay aligned). A space
+  directly after an italic l that completes an element symbol with the
+  upright capital before it, set below 0.85 of the l's size or overlapped by
+  the next glyph by more than 0.4 of its width, is padding. A full-size space
+  that ends before the script starts is a word gap when the script opens a
+  symbol (a prescript, or a mass number ending its line). In a formula an
+  italic l after an upright capital that forms an element is part of the
+  symbol, not a variable.
+- **Must not change:** a variable l before a word ("length l of a wire",
+  0625_s14_qp_31, full-size space, no overlap); nuclide spacing in physics.
+- **Checked:** full corpus before/after (77 papers, `$N/out/base` against the
+  branch); every changed line compared against the page; golden lines kept.
+- **Change:** `scripts.js` (markedScriptText, scriptLPadding,
+  applyWrittenScripts), `inline-math.js`; written_notation 20, mcq_notation 26.
+- **Remaining:** a padding space merged into the next span ("2ICl (g)",
+  9701 s18 Paper 42 Q2, PDF page 4) stays; "Cl –N–Cl" keeps its gap; the
+  stray space in "[Ni(NH₃)₆ ]²⁺" (9701 w24 Paper 42 Q5(b)(i)) still splits
+  the complex ion.
+
+### Repeated formula dropped; cell-cycle phases read as chemistry (MCQ)
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** MCQ notation
+- **Source:** Cambridge 9701 s25 Paper 12 Q4 and Q37, PDF pages 3 and 14;
+  9701 s13 Paper 11 Q11, PDF page 5; 9700 s25 Paper 12 Q22, PDF page 11.
+- **Symptoms and causes:** `rowFragment` threw when a formula's text occurred
+  twice in the row's glyphs ("O₂" also inside "SO₂", "Sn²⁺ … Sn²⁺", "10 N 10
+  N"), and the span was silently dropped. Four options G₁, G₂, M, S matched
+  the "chemical options" pattern (symbols and digits, one subscript) and all
+  became `\ce`.
+- **Rules:** a repeated fragment is the occurrence of the same rank in the
+  glyphs as in the row text (counts must agree). Options are formulas only
+  when every symbol names an element.
+- **Checked:** full corpus; side effects are repeated quantities and formulas
+  now marked (0625_w23_qp_12, 0654_s25_qp_22, 8780_w12_qp_1, IB Chemistry).
+- **Change:** `mcq-math.js`; mcq_notation 26.
+
+### Complex ions and charges stacked over subscripts split from their formula
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** chemistry (both routes); written
+  notation; MCQ layout (illustrated choice tables)
+- **Source:** Cambridge 9701 w24 Paper 42 Q1(c), Q4, Q5, PDF pages 3, 10–13;
+  9701 s18 Paper 42 Q5, PDF page 9; 9701 s22 Paper 12 Q12, PDF page 5; IB
+  Chemistry HL paper 2 TZ1 May 2025 and paper 1 November 2024.
+- **Symptoms and causes:** the formula pattern allowed only parenthesised
+  groups, so `[$\ce{Co(H2O)6}$]²⁺` and `[Ni(en)₃]²⁺` lost their brackets and
+  charge. MuPDF ends a line where a charge stacks over a subscript; the MCQ
+  layout joins such pieces but the written route did not ("One $\ce{MnO4}$" |
+  "⁻ ion reacts …"), and a choice table read as a figure with labels kept
+  "VO₄" and "³⁻" as separate labels, out of order.
+- **Rules:** a formula in square brackets followed by a signed charge is one
+  complex ion; inside, a bracketed lowercase ligand abbreviation (en, edta,
+  ox, py, bpy, bipy, phen) is a group; a bracket without a signed charge is a
+  concentration and stays. In the written route two touching pieces of one
+  row, the left ending lowered and the right opening with a raised charge,
+  join without a space (`rowScripts`, shared with `mcq-layout.js` joins). In
+  an illustrated choice table a charge line beside a formula (`ionCharges`,
+  shared with the stem) joins that label, which keeps the formula line's top.
+- **Must not change:** rate expressions k[NO₂]²[CO]; [H₃O⁺]; a stacked
+  fraction ⅓ beside prose (9709_s24_qp_52: a raised digit is no charge).
+- **Checked:** full corpus.
+- **Change:** `chemistry.js`, `scripts.js` (joinStackedCharges, rowScripts,
+  ionCharges), `mcq-tables.js`, `mcq-layout.js`; mcq_layout 32,
+  mcq_notation 26, written_notation 20.
+- **Remaining:** neutral complexes ([Co(NH₃)₃(NO₂)₃]) keep their brackets
+  outside; a charge alone on its own line in written prose; "VO²⁺" in 9701
+  s22 Paper 12 Q12 C/D still reads before its row neighbours (pre-existing).
+
+### Standard-state sign as an overstruck o– or a raised o in written prose
+
+- **Status:** fixed, awaiting review (branch `night-chem`)
+- **Category and first failing stage:** written notation; scripts
+- **Source:** Cambridge 9701 w24 Paper 42 Q1(c), PDF page 3 ("E o– =
+  +0.17 V", AllAndNone: o and – overprinted at script size); 9701 s18 Paper
+  42 Q1(c), PDF page 3 ("ΔS o =", "S o Cl₂(g)": a raised ArialMT o after an
+  italic S, the bar drawn).
+- **Symptom:** "E o– value", "ΔS o =" stayed text; the earlier rule (raised
+  o, ° or θ on ΔH, ΔG, ΔS; the ChemTimes ⦵ outlines) covered MCQ lines only.
+- **Rules:** `standardState` (scripts.js) extends that rule: the sign may be
+  an o overstruck by a dash no wider than one glyph, and may stand on a bare
+  E, H, G or S. In written prose (`standardStates`, inline-math.js) the sign
+  sits against the symbol or inside the space after it (padding it
+  overlaps) and reads `E^{\ominus}`, `\Delta S^{\ominus}`.
+- **Checked:** full corpus; only 9701 w24 Paper 42 and s18 Paper 42 changed.
+- **Change:** `scripts.js`, `inline-math.js`; written_notation 20,
+  mcq_notation 26.
+- **Remaining:** "E o–" | "cell" split across MuPDF lines keeps "cell" apart
+  (E⦵cell); the drawn bar is not checked.
