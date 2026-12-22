@@ -9,6 +9,9 @@ const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // Left edge of the standard text block, where question numbers stand.
 const textEdge = 49.6;
 const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
+// The end of a wrapped range at the margin ("… read through questions" / "16 to 18.")
+// names questions; it opens none.
+const wrappedRange = /^[1-9]\d?\s*(?:to|and|[\u2013-])\s*[1-9]\d?\s*[.:]?$/;
 // One letter, a Roman numeral or a number: "(bpm)" or "(cm)" beside a graph is not a part,
 // nor is the start of a range of parts: "(a)～(e)のことばは…", "(a)–(e) refer to…".
 const partPattern = /^\s*\(([a-z]|[ivx]{2,4}|\d{1,2})\)(?!\s*[~～〜\u2013\u2014-]\s*\()\s*/;
@@ -678,7 +681,7 @@ export class WrittenLayout {
       }
       const root =
         (48 <= left && left <= 53) || connector
-          ? text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
+          ? wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
       const opens = root && Number(root[1]) === this.lastQuestion + 1;

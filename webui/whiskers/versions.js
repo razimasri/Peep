@@ -67,7 +67,8 @@ export const components = Object.freeze({
   // when that question offers at least as many options.
   // written_layout 28: a Cambridge essay paper answering N questions ("Answer
   // three questions in total", 75) gives each question an equal share.
-  written_layout: { version: 28, dependencies: ["page_text", "classification"] },
+  // written_layout 29: a wrapped range at the margin ("16 to 18.") opens no question.
+  written_layout: { version: 29, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 24, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 18, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
