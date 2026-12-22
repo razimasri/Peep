@@ -377,7 +377,10 @@ function comparedSection(line, text, width) {
 // that question, not the one before.
 function genreHeading(line, text, shift, width, lines, numbered) {
   // Korean papers print it in the text's own face.
-  if (/^\.?\d/.test(text) || !(isBold(line) || /^[\p{Script=Hangul}\s]{1,16}$/u.test(text))) return false;
+  // The instruction above question 1 may hold one bold word ("Svör sem eru ekki
+  // byggð á …"): a heading is bold throughout.
+  const bold = line.spans.every((span) => !clean(span.text) || isBold({ spans: [span] }));
+  if (/^\.?\d/.test(text) || !(bold || /^[\p{Script=Hangul}\s]{1,16}$/u.test(text))) return false;
   const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2, rest = Object.values(lines).filter((other) => other !== line && clean(other.text));
   const right = width && Math.abs(width - textEdge - line.bbox[2]) < 4;
   if (!right && Math.abs(line.bbox[0] - textEdge - shift) > 2) return false;

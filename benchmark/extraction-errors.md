@@ -3147,7 +3147,8 @@ Only explicit human review approves a snapshot.
 ### IB Language A1 and A2 question papers (2010–2012)
 
 - **Status:** fixed, awaiting review (branch `attention-a1`, ib_metadata 16,
-  ib_written_layout 27; lower numbers are other branches'); the families under Open fail with their reason
+  ib_written_layout 28; 26 and 27 are other branches'); the families under Open fail
+  with their reason
 - **Category and first failing stage:** identification; IB pre-pass and written
   layout (question roots, headings); text fidelity
 - **Source:** all 1,063 `*_A1_*` and `*_A2_*` question papers of May 2010 to
@@ -3171,7 +3172,7 @@ Only explicit human review approves a snapshot.
   - A2 P1: the centred section headings number the two questions (1 and 2); the
     texts and the task are their content. "Choose either Section A or Section B.
     Write one comparative commentary." is a choice, so each takes the maximum.
-  - A bold heading alone at the text edge over a question number introduces that
+  - A heading bold throughout, alone at the text edge over a question number introduces that
     question (in Korean papers also when not bold).
   - A question number carries a full stop, so a bare number at the edge is text.
     There are no parts: "(1)" at the edge is text.
@@ -3188,17 +3189,30 @@ Only explicit human review approves a snapshot.
   `languageFault`, `comparedSection`, `genreHeading`, `offersChoice` and `pageLines`
   in `boards/ib/written.js`; `kernel.js`; `line.bare` and `textNumber` before the
   centred section in `written-layout.js`.
-- **Scope checked:** CLI extraction of all 1,063 papers: @OK@ succeed. A1 P1 gives 2
+- **Scope checked:** CLI extraction of all 1,063 papers: 798 succeed. A1 P1 gives 2
   questions, A2 P1 2, A1 P2 5, 12, 14 or 16 and A2 P2 10, without gaps, each with the
   cover's maximum where it prints one (2012: 25 or 30; 2010–2011 covers print none).
   In every success the words of the PDF's own text layer from question 1 on were
-  looked up in the extraction: @MISS@. 31 papers were compared with the rendered page.
-  All 264 markschemes have a question paper with the same subject, session, paper
-  and zone. 45 controls (Language A 2013–2025, Latin, Classical Greek, Chinese B,
-  French B, Economics, 4 Cambridge) are identical before and after.
+  looked up in the extraction (Chinese and Japanese: the ends of each line): 310 of
+  302,808 are absent, mostly furigana, page counts and small "© …" credit lines. Some
+  30 papers were compared with the rendered page; that found the last line of the
+  instruction in question 1 of 29 five-question papers (one bold word), now fixed.
+  Paper 2 was extracted again after that fix, Paper 1 was not (the rule is not used
+  there). All 264 markschemes have a question paper with the same subject, session,
+  paper and zone; 236 of those papers are read. 60 controls are identical before and
+  after: 43 IB (Language A 2013–2025, Latin P1, Classical Greek, Chinese B, French B,
+  Economics) and 17 Cambridge files, of which 10 question papers extract (written and
+  multiple choice) and 7 (markschemes, a report, 0544 P2) fail alike both ways.
 - **Not verified:** PDF.js adapter; browser intake; publication; linking in a bank.
 - **Open:**
-@OPEN@
+  - 265 papers fail with a reason: text as images 123; fonts without a character map 65
+    (Hindi, Nepali, Punjabi, Georgian, Khmer, Burmese, Sinhalese, most Macedonian, some
+    Mongolian and Amharic); unmapped characters 21 (Thai, Lao, Japanese P1 M10);
+    unchecked scripts 22; vertical Japanese P1 8; withheld passages 8; Dzongkha
+    (Tibetan digits) 6; Japanese at another margin or layout 4; Chinese A2 P1 SL M11
+    (passage around two tables lost) 1; covers that contradict their file 7 (Arabic HL
+    M11: the paper and markscheme files are swapped in the archive).
+  - Small "© …" credit lines are sometimes absent (shared layout).
   - Arabic lam-alef ligatures read reversed ("األقل" for "الأقل"), also in Arabic A
     papers of later years, which are saved so.
   - Genre headings of Literature P2 2013–2015 have the same fault; left unchanged here.
