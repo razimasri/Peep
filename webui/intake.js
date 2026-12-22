@@ -386,7 +386,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   function nameLink(item) {
     const name = element("strong");
     const label = item.path ?? item.file?.name ?? "Unnamed file";
-    name.append(item.file ? pdfNameLink(label, async () => item.file) : label);
+    name.append(item.file ? pdfNameLink(label, async () => item.file, item.classification?.media_type === "audio/mpeg" ? "audio/mpeg" : undefined) : label);
     return name;
   }
 
@@ -546,6 +546,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     }
     for (const item of eligible) {
       item.awaiting = false;
+      // A rescan rebuilds the items: keep a confirmation of the same bytes even
+      // when browser storage could not record it.
+      const prior = previous.get(item.path);
+      if (!item.confirmed && prior?.confirmed && prior.sha256 === item.sha256) item.confirmed = prior.confirmed;
       item.rival = recordingClaim(item) && !item.blocked && claims.get(paperKey(item.classification.paper)).size > 1;
       if (recordingClaim(item) && !item.blocked && !confirmedRecording(item)) {
         item.include = false;
@@ -1641,7 +1645,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
         }));
         if (!queue.length) queue.push(...updates);
         const recordings = review.filter(item => item.awaiting).slice(0, 200)
-          .map(item => ({ path: item.path, sha256: item.sha256, paper: paperKey(item.classification.paper), message: item.message }));
+          .map(item => ({ path: item.path, sha256: item.sha256, message: item.message }));
         const state = { ...snapshot, workers, output, queue, recordings, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
           busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),

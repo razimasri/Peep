@@ -217,7 +217,7 @@ async function api(req, res, url) {
   const rel = relative(url.searchParams.get('path') ?? '');
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
-      const { action, paused, priority, sha256 } = JSON.parse((await body(req,256 * 1024)).toString());
+      const { action, paused, priority, sha256, recordings } = JSON.parse((await body(req,256 * 1024)).toString());
       if (action === 'watch') {
         const db = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
         if (!(await fs.stat(db)).isFile()) throw fail(400,'Choose a Peep library.');
@@ -239,6 +239,14 @@ async function api(req, res, url) {
           if (!Array.isArray(priority) || priority.length > 100 || priority.some(p => typeof p !== 'string' || p.length > 1024)) throw fail(400, 'Invalid import priority.');
           worker.job.priority = priority;
           await fs.writeFile(priorityFile, JSON.stringify({ ...await savedPriority(), [rel]:priority }), { mode:0o600 });
+        }
+        // Recording confirmations are relayed to the importer, which applies each only to
+        // a waiting recording with the same import path and bytes.
+        if (action === 'confirm') {
+          if (!Array.isArray(recordings) || !recordings.length || recordings.length > 200
+            || recordings.some(r => typeof r?.path !== 'string' || !r.path.startsWith('import/') || r.path.length > 1024 || !/^[0-9a-f]{64}$/.test(r.sha256 ?? ''))) throw fail(400, 'Invalid recordings.');
+          const at = new Date().toISOString(), chosen = recordings.map(({ path, sha256 }) => ({ path, sha256, at }));
+          worker.job.confirm = [...chosen, ...(worker.job.confirm ?? []).filter(old => !chosen.some(c => c.path === old.path))].slice(0, 200);
         }
       }
     }

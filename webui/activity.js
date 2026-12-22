@@ -322,24 +322,24 @@ export const activity = {
 };
 
 // Call from a click: browsers only allow new tabs shortly after one.
-export async function openPdf(read) {
+export async function openPdf(read, type = "application/pdf") {
   const file = await read();
-  if (!file) throw new Error("The PDF could not be found.");
+  if (!file) throw new Error("The file could not be found.");
   // A hosted import file is not a Blob until read.
-  const blob = file instanceof Blob ? file.slice(0, file.size, "application/pdf") : new Blob([await file.arrayBuffer()], { type: "application/pdf" });
+  const blob = file instanceof Blob ? file.slice(0, file.size, type) : new Blob([await file.arrayBuffer()], { type });
   const url = URL.createObjectURL(blob);
   window.open(url, "_blank", "noopener");
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-// A file name that opens its PDF when clicked, wherever a decision names a file.
-export function pdfNameLink(name, read) {
+// A file name that opens its PDF (or recording) when clicked, wherever a decision names a file.
+export function pdfNameLink(name, read, type) {
   const link = element("a", name, "pdf-name-link");
   link.href = "#";
   link.title = `Open ${name}`;
   link.onclick = (event) => {
     event.preventDefault();
-    openPdf(read).catch(error => { link.title = `Could not open ${name}: ${error.message}`; });
+    openPdf(read, type).catch(error => { link.title = `Could not open ${name}: ${error.message}`; });
   };
   return link;
 }

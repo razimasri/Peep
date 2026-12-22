@@ -95,6 +95,27 @@ Other observations:
 - **The `sf` code is overloaded.** It names listening audio in 0547 and
   practical data in 9713 and 9626. A code suggests a role; the media type and
   printed evidence decide it.
+- **MP3 names (all 1,324, counted 22 December 2026).** P2 recognizes only the
+  first shape. The others are evidence for `position` and for sharing across
+  variants, both of which wait for `document_material`:
+
+  | Shape | Files | Example |
+  | --- | --- | --- |
+  | `{syl}_{ser}{yy}_{sf\|su}_{cv}` (recognized) | 805 | `0510_m24_sf_22.mp3` |
+  | IB language listening, session code plus language and level | 336 | `m242abswehliswetz0xxl.mp3` |
+  | IB Group 6 `Track N` in a session's `audio/` folder | 82 | `…/November 2010…/Group 6 - The Arts/audio/Track 3.mp3` |
+  | Free-text specimen | 55 | `665563-2025-specimen-audio-2.mp3` |
+  | Component and variant split, role last (2018 only: 0511, 0520, 0530) | 14 | `0520_s18_1_3_sf.mp3` |
+  | Variant plus track number | 5 | `0520_s14_su_11-2.mp3` |
+  | Board's long name with variant | 3 | `0544 … June 2026 Supporting File 13.mp3` |
+  | One recording for two variants | 1 | `0530_w15_su_12_13.mp3` |
+  | Other (`jun2002.mp3`, copies, `IGCSE_French_Specimen.mp3`, …) | 23 | |
+
+  `0520_s18_1_3_sf` is read as component 1, variant 3 (paper 13), going by its
+  siblings `_1_1` and `_1_2`. This is not confirmed from a question paper.
+  Recognizing it would change identification and bump `metadata`, which
+  re-extracts every Cambridge paper, for 14 files. It waits for the next
+  `metadata` change.
 
 ## Data model
 
@@ -543,11 +564,21 @@ the live library was only read.
 - **Found and fixed:** pdf.js joins `TRANSCRIPT` with the duration line, so
   browsers never verified a transcript. The heading now matches at the start
   of a line (metadata 9); the Hosted importer then kept `0510_m24_qr_22`.
+- **Hosted confirmation (added after the test):** the importer reports up to
+  200 waiting recordings (`path`, `sha256`, message) with its state. The
+  viewer lists them in the import dialog and posts `{action:"confirm",
+  recordings:[{path, sha256}]}` to `/api/jobs`. The server validates the
+  list, stamps the time and relays it with the importer's next report. The
+  importer confirms only a waiting recording with the same path and bytes.
+  Checked on `0510_m24_sf_22.mp3`: saved as `audio/mpeg`, 3,230,929 ms,
+  `confirmation.at` from the server.
 - **Open:**
-  - The **Hosted viewer cannot confirm recordings**: the review runs in the
-    importer, and the viewer can only pause, scan and set priority.
+  - Hosted shows waiting recordings only inside the import dialog. Activity
+    does not mention them.
   - A confirmation was lost once after switching libraries within one page
-    session.
+    session. Not reproduced. One cause was found and fixed: a rescan rebuilt
+    the review, so a confirmation survived only in browser storage. It now
+    carries over from the previous review item with the same bytes.
   - `0510_m24_qp_22` fails extraction ("No multiple-choice questions found").
   - A stale `webui/runtime/whiskers/schema.sql` (made before the language
     columns) makes Web refuse question papers as a "legacy bank schema";
@@ -568,5 +599,7 @@ the live library was only read.
   languages. Covers dated before 2004 and science practical inserts are
   unsampled.
 - The meanings of `rp`, `ab`, `cs` and `su` come from names only.
-- MP3 internals (ID3 tags, VBR headers) were not read.
+- MP3 internals were read only by the P2 probe (ID3v2 skip, frame header,
+  Xing/Info/VBRI count) on the few files listed above; no survey of the
+  corpus's encoders.
 - No archive was opened and no file was executed.
