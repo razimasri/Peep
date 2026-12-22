@@ -9,6 +9,10 @@ const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // Left edge of the standard text block, where question numbers stand.
 const textEdge = 49.6;
 const labelledQuestionPattern = /^(?:Question|もんだい)\s*([1-9]\d?)$/u;
+// A question labelled by its section's letter: "A1." under "SECTION A" or
+// "Option A — …", numbered afresh in each section (IB to 2015). Read only for a
+// board that asks for it (letteredQuestions).
+const letteredQuestionPattern = /^([A-Z])([1-9]\d?)\.(?=\s|$)/;
 // The end of a wrapped range at the margin ("… read through questions" / "16 to 18.")
 // names questions; it opens none.
 const wrappedRange = /^[1-9]\d?\s*(?:to|and|[\u2013-])\s*[1-9]\d?\s*[.:]?$/;
@@ -449,10 +453,11 @@ export class WrittenLayout {
   // width. A board whose marks end on its text edge sets it nearer.
   // joinedReferences: a line opening "(a) and (b)" or "(a), (b)" refers to
   // parts rather than labelling one (a board option; Cambridge is unchanged).
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false } = {}) {
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false } = {}) {
     this.partMargin = partMargin;
     this.markEdge = markEdge;
     this.joinedReferences = joinedReferences;
+    this.letteredQuestions = letteredQuestions;
     this.parts = new Map();
     this.question = null;
     this.path = "";
@@ -691,7 +696,10 @@ export class WrittenLayout {
       // elsewhere ("Stimulus A" after a question) it is the question's text.
       // The first is the first letter: "Text A", "Текст А", "पाठांश क", "النص «أ»".
       const marked = line.textHeading && (this.section?.marked ||
-        (this.lastQuestion === 0 && /(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading)));
+        (this.lastQuestion === 0 && (/(?:[AАक]|«أ»|א['’])$/u.test(line.textHeading) ||
+          // Lettered questions name their section, which may be any option
+          // ("Option D — Evolution" opens Biology HL Paper 3 to 2015).
+          (this.letteredQuestions && /^\S+\s+\p{Lu}$/u.test(line.textHeading)))));
       const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred ? text.match(sectionPattern) : null;
       // The section's marks are not its title: "SECTION A [16 marks]" (0410 P1).
       if (section && !marked) section[2] = section[2].replace(/\s*\[\s*\d{1,3}\s*marks?\s*\]\s*$/i, "");
@@ -726,19 +734,26 @@ export class WrittenLayout {
           ? wrappedRange.test(text.trim()) ? null : text.match(questionPattern) ?? text.trim().match(labelledQuestionPattern)
           : null;
       const characters = source.raw?.[key];
-      const opens = root && Number(root[1]) === this.lastQuestion + 1;
+      const lettered = !root && this.letteredQuestions && this.section && 48 <= left && left <= 53
+        ? text.trim().match(letteredQuestionPattern) : null;
+      // A lettered question may follow a gap: an archive copy can lose a whole
+      // question to "Content removed for copyright reasons." (F1, Biology HL P3 M12).
+      const opens = root ? Number(root[1]) === this.lastQuestion + 1
+        : Boolean(lettered) && lettered[1] === this.section.label.slice(-1) &&
+          Number(lettered[2]) > Number(String(this.section.questions.at(-1) ?? "0").replace(/^\D+/, ""));
       if (opens) {
+        const [printed, label] = root ?? [lettered[0], lettered[1] + lettered[2]];
         this.lastQuestion++;
-        this.question = root[1];
+        this.question = label;
         this.path = "";
         this.romanParts = false;
         this.heading = null;
         this.preface = false;
-        this.section?.questions.push(root[1]);
-        text = text.trimStart().slice(root[0].length).trimStart();
+        this.section?.questions.push(label);
+        text = text.trimStart().slice(printed.length).trimStart();
         this.part("").printed_at.push([
           number,
-          glyphFragment(line, characters, root[0] === root[1] ? root[1] : root[0]),
+          glyphFragment(line, characters, printed),
         ]);
         if (this.heldMark) {
           this.part("").held = this.heldMark;

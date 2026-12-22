@@ -1068,3 +1068,18 @@ P1 60, 8681_w22 P2 70, 8682_s19 P2 70, 0410_s21 P12 86 with 4 sections, and the 
 shared-cover publication re-run unchanged. Open: 8281 w10–12 and 8681 w10 (no text layer,
 OCR); 8681_w16_22 Q4 total below the 788 pt page limit; 9231 EITHER/OR inside a question and
 "(i) (a)" nesting; 8780 P4 phantom question 3.
+
+## Session 25: 22 December 2026, papers to 2015 (attention register)
+
+163 old-archive papers (May 2010–May 2015) failed "The filename and cover do not match."
+Covers with answer boxes print the box label between subject and level and the boxes'
+digits around the paper line; language A/B references name the subject by group and
+language (AXEST, ABFRE); translations print TZ0 where the archive names a zone. All 163
+now identify (`ib_metadata` 12). Paper 3 option booklets and Physics P2 to May 2013 label
+questions "A1." by option or section; they now open as lettered questions
+(`ib_written_layout` 23), from November 2013 they are numbered 1, 2, 3… as before. 159
+extract; legacy Latin P1 (translation of Text 1 or Text 2, glossary notes read as
+questions) and French B N13 question booklets (page images) stay open. Details, rules and
+checks: [extraction errors](extraction-errors.md#ib-papers-to-2015-covers-with-answer-boxes-lettered-questions).
+Legacy markschemes print "MARKSCHEME" in capitals and are read as question papers
+(unverified); none was in this set.

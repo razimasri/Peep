@@ -3038,3 +3038,83 @@ Only explicit human review approves a snapshot.
   s25_qp_24; Pₙ(x), w24_qp_13); `y = te^t.` (s25_qp_24) is blocked by its
   mixed neighbour line; modulus fractions drawn with bars (s22_qp_13 Q1(b))
   wait for step 3.
+
+### IB papers to 2015: covers with answer boxes, lettered questions
+
+- **Status:** fixed, awaiting review (branch `attention-ident`); legacy Latin P1 and
+  French B N13 open
+- **Category and first failing stage:** identification (`ib_metadata`); IB written
+  layout (question roots)
+- **Source:** IB question papers May 2010–May 2015 from the old archive
+  (`import/IB PAST PAPERS - YEAR/<year>/…`): 163 entries of attention register
+  snapshot 7dc6d5f28da7, "The filename and cover do not match." Biology,
+  Chemistry, Physics, Design technology, ESS and SEHS P1–P3, Latin P1, Economics
+  P3, Geography P1, World religions P1, Psychology P1 SL (French, Spanish),
+  Estonian and Macedonian A literature P1, French B P1; English, Spanish, French
+  and German.
+- **Symptoms and causes:**
+  - Covers with answer boxes print the box label between the subject and the
+    level, and the boxes' digits between the level and the paper: "CHEMISTRY /
+    Candidate session number / HIGHER LEVEL / 0 / 0 / PAPER 2" (also "Número de
+    convocatoria del alumno", "Numéro de session du candidat", "Prüfungsnummer des
+    Kandidaten"). The subject was read only from directly above the level and the
+    paper from directly below it, so neither was found (157 files).
+  - Language A and B covers print a reference whose code is the group and the
+    language and whose language field repeats it (`M13/1/AXEST/HP1/EST`,
+    `N13/2/ABFRE/HP1/FRE`): it was compared with the subject's name code and read
+    as a non-English document (4 files).
+  - A translation printing `TZ0` while the archive names a zone (Psychology P1 SL
+    French and Spanish M10) failed the time-zone check. Its questions are the
+    English TZ2 paper's (TZ2, not TZ1, markscheme; likewise Chemistry P1 SL Spanish
+    M14 against the English TZ1/TZ2 papers) (2 files).
+  - Once identified, Paper 3 option booklets and Physics P2 to May 2013 label
+    questions by option or section: "A1." under "Option A — Modern analytical
+    chemistry", "B1." under "SECTION B". Only numbered questions opened, so the
+    first "(a)" opened one question 1 holding every option (status succeeded,
+    wrong tree). From November 2013 the questions are numbered 1, 2, 3… across
+    options and read as before.
+- **General rules:**
+  - Answer-box labels and single-digit lines are not cover heading lines.
+  - A reference whose subject code ends in its language code, when the printed
+    subject name begins with those three letters, belongs to that language subject:
+    its language is the subject's own and its code is not compared with the name code.
+  - A translation printing `TZ0` takes the filename's zone (variant evidence
+    `filename`); an English cover keeps the check.
+  - A subject name printed in capitals is stored as later covers print it
+    ("Latin", "Estonian A: literature"); codes are unchanged.
+  - For a board that asks for it (IB), a question labelled with its section's
+    letter and a higher number opens within that section (a question withheld
+    from the archive copy, "Content removed for copyright reasons" for Biology HL
+    P3 M12 F1, is passed over, not merged); an option heading of
+    any letter may open the first section; "SECCIÓN A" and "Sección a" read as
+    Section A; a titled heading's word may have up to 18 letters
+    ("Wahlpflichtbereich D — Evolution").
+- **Must not change:** Cambridge papers (lettered labels are read only for the IB
+  board); IB 2021–2025 papers and markschemes; legacy papers numbered 1, 2, 3.
+- **Scope checked:** CLI `inspect` and `extract` on all 163 register files: all
+  identify as verified question papers with the filename's subject, level, paper,
+  zone and language; 159 extract (option booklets give per-option totals, e.g.
+  Chemistry HL P3 M11 A1–G5 = 175, Biology HL P3 D1–H3 = 100, Physics HL P3 E1–J5
+  = 180), 4 fail (below). Controls, before/after: identification of 40 files
+  (IB 2011–2015 papers and markschemes, IB 2021–2025, 4 Cambridge) changed only
+  for legacy language papers (Dutch B, Italian B, French ab initio, Bemba A,
+  German B text booklet now verified: same cause) and Chemistry P1 SL Spanish M14
+  (TZ0 translation); question trees of 23 control papers unchanged (see the
+  attention ledger record for the list). Several subjects, one board.
+- **Change:** `parseIbCover` and `identifyIbDocument` in `ib-identification.js`
+  (`ib_metadata` 11 → 12); `letteredQuestions` in `boards/ib/written.js`, read by
+  `WrittenLayout` (`written-layout.js`, passed by `kernel.js`); translated section
+  and titled-heading patterns in `boards/ib/written.js` (`ib_written_layout`
+  21 → 23; 22 is taken by branch `attention-noq`, which edits the same
+  question-opening lines of `written-layout.js` and `kernel.js`). `written_layout` is not bumped: Cambridge output is unchanged.
+- **Not verified:** the PDF.js adapter and the browser intake; publication into a
+  library; legacy markschemes (they print "MARKSCHEME" in capitals and are read as
+  question papers, unverified; none was in this set).
+- **Open:**
+  - Latin P1 to 2015 ("Translate Text 1 or Text 2"): no numbered questions; the
+    glossary notes beside the passage ("1 Gigas, antis: giant"), set 14 pt in, are
+    read as questions 1–6 by the set-in page rule, and two papers find nothing.
+    Needs a rule for translation papers (one question per text).
+  - French B N13 P1 question booklets: inner pages are full-page images (OCR).
+  - Physics P2 Section B questions "in two parts" restart (a) under "Part 2";
+    not checked.

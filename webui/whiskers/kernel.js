@@ -86,7 +86,7 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],

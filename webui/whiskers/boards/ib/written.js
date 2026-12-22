@@ -17,6 +17,9 @@ export const markEdge = 550;
 // "(a) and (b)." opening a line continues a sentence (Computer science P1 SL
 // M21 13(d)); it does not return to part (a).
 export const joinedReferences = true;
+// Papers to 2015 label questions by their section or option: "A1." under
+// "SECTION A" (Physics P2), "D1." under "Option D — Evolution" (Paper 3).
+export const letteredQuestions = true;
 // Some papers centre the A4 text block on a larger page (Mathematics AA SL P2
 // N21: 637 pt wide, numbers at 63.5 pt); its edges move by half the difference.
 export const pageShift = (width) => Math.max(0, (width - 595.3) / 2);
@@ -52,7 +55,8 @@ const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s\\d+\\]$|" +
 const blankPage = /^(?:Please do not write on this page|Bitte schreiben Sie nicht auf dieser Seite|Veuillez ne pas écrire sur cette page|No escriba en esta página)\.?$/i;
 // A centred section heading in German or Spanish ("Teil A", "Sección A") reads
 // as the English heading; French prints "Section A".
-const translatedSection = /^(?:Teil|Sección) ([A-Z])$/;
+// Papers to 2015 print it in capitals or small capitals: "SECCIÓN A", "Sección a".
+const translatedSection = /^(?:Teil|Sección) ([A-Z])$/i;
 // A question number printed with its full stop: "1.".
 const number = /^([1-9]\d?)\.$/;
 // Dotted answer lines whose glyphs carry no Unicode mapping read as "�…",
@@ -186,7 +190,8 @@ function textHeading(line, text, shift, width, lines) {
   if (Math.abs(line.bbox[0] - textEdge - shift) < 2 &&
     /^(?:\S{2,12}\s+|[\p{Script=Han}\p{Script=Hangul}]{1,4})(?:\p{Lu}|[\u0915-\u0939])$/u.test(text)) return text;
   // With its title: "Text B — Es wird etwas geschehen".
-  const titled = Math.abs(line.bbox[0] - textEdge - shift) < 2 && /^(\S{2,12}\s+\p{Lu})\s+—\s+\S/u.exec(text);
+  // "Wahlpflichtbereich D — Evolution" (German Paper 3 options to 2015).
+  const titled = Math.abs(line.bbox[0] - textEdge - shift) < 2 && /^(\S{2,18}\s+\p{Lu})\s+—\s+\S/u.exec(text);
   if (titled) return titled[1];
   if (width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^(?:«\S»|['’]\S)\s+\S{2,8}$/u.test(text))
     return [...text].reverse().join("").replace(/[«»]/g, (mark) => (mark === "«" ? "»" : "«"));
@@ -270,7 +275,7 @@ export function pageLines(lines, shift = 0, width = null) {
     if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
     if (options.has(key)) return [[key, rewrite(line, options.get(key))]];
     const section = translatedSection.exec(text);
-    if (section) return [[key, rewrite(line, "Section " + section[1])]];
+    if (section) return [[key, rewrite(line, "Section " + section[1].toUpperCase())]];
     // هـ is tabbed to its text, reversed: ".ـه\tيتمنى…".
     const tabbed = width && /^\.([\p{Script=Arabic}\p{Script=Hebrew}\u0640]{1,2})\t\s*(\S.*)$/u.exec(text);
     if (tabbed) return [[key, rewrite(line, [...tabbed[1]].reverse().join("") + ". " + tabbed[2])]];
