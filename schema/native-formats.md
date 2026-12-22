@@ -2216,6 +2216,14 @@ this list says what is done and what comes next.
       proportional, so shares do not scale to all 5150. Next: keep tick
       boxes (as `response`), maths fragments and tables out of figures,
       then re-rank.
+      Re-run (2026-12-22, 10:06): the bank had grown to 2102 papers and
+      15,776 questions; maintenance had re-extracted 196 papers with the
+      tick-box rule (`written_artwork` 15) and none with the table-rule fix
+      (16), so totals do not compare (5687 unread figures, 3367
+      questions). By subject: 8291 1176 (161 papers, unchanged), the 868x
+      languages ~1500 (growing with imports, not yet classified), 0654
+      644, 9231 556, 0410 338 and 8780 320 (not yet re-extracted), 0262
+      350 → 287. Re-rank again once maintenance has caught up.
    2. *Undecoded notation glyphs* (run diagnostics): 57,634 glyphs in 167
       papers; 9231 22,777, 8291 12,850, 8021 3745, 0654 3651.
    3. *Partial tables:* 481 of 616 tables. `table_reasons` are not
