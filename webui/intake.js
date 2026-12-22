@@ -156,6 +156,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   // Hosted: the importer reports its priority and waiting folders; choices are sent back to it.
   function showRemote() {
     if (!remoteState) return;
+    showRemoteRecordings(remoteState.recordings ?? []);
     const reported = remoteState?.hostedPriority;
     activity.remote(remoteState, reported && priorityRowsFor(reported.chosen, reported.pending, (list) => {
       reported.chosen = list;
@@ -163,11 +164,26 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       void remote("priority", list);
     }));
   }
+  // Hosted: recordings waiting in the importer's review, confirmed from here.
+  // The importer applies a confirmation only to the same path and bytes.
+  function showRemoteRecordings(list) {
+    const send = (items) => void remote("confirm", items.map(({ path, sha256 }) => ({ path, sha256 })));
+    renderRows("import-confirm", "Recordings to confirm", list.slice(0, listLimit), list.length, (item) => {
+      const row = element("li", "", "import-row");
+      row.append(element("strong", item.path), element("p", item.message, "muted"), button("Confirm", () => send([item])));
+      return row;
+    });
+    const all = $("import-confirm-all");
+    all.hidden = list.length < 2;
+    all.textContent = `Confirm all ${list.length.toLocaleString()}`;
+    all.onclick = () => send(list);
+  }
   async function remote(action, value) {
     const bank = getBank(), sequence = generation;
     if (!bank?.handle) return;
     try {
-      const options = action ? { method:"POST", body:JSON.stringify(action === "priority" ? { action, priority:value } : { action, paused:value }) } : {};
+      const body = action === "priority" ? { action, priority:value } : action === "confirm" ? { action, recordings:value } : { action, paused:value };
+      const options = action ? { method:"POST", body:JSON.stringify(body) } : {};
       const state = await (await request("jobs",bank.handle.path,options)).json();
       if (sequence !== generation) return;
       if (state.inactive) state.error = "Hosted is not watching this library. Pause any other library, then refresh the import folder.";
@@ -352,12 +368,12 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     return `Filename claims ${code} · ${series}${String(year).slice(-2)} · paper ${component}${variant} · ${length}. Confirm only if this recording belongs to that paper.`;
   }
 
-  // Remember the confirmation with this file's check, then import it.
-  async function confirmRecordings(items) {
-    const at = new Date().toISOString();
+  // Remember the confirmation with this file's check, then import it. atFor:
+  // when the person decided (Hosted relays the time the server received it).
+  async function confirmRecordings(items, atFor = () => new Date().toISOString()) {
     for (const item of items) {
       if (!recordingClaim(item) || item.rival) continue;
-      const confirmed = { paper: paperKey(item.classification.paper), at };
+      const confirmed = { paper: paperKey(item.classification.paper), at: atFor(item) };
       item.confirmed = confirmed;
       for (const record of [inventory?.rows.get(item.path), item.record]) if (record) record.confirmed = confirmed;
     }
@@ -437,16 +453,18 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       summary.append(cell);
     }
     const idle = !working && !checking;
-    renderRows("import-confirm", "Recordings to confirm", lists.confirm, counts.confirm, (item) => {
+    if (!hostedViewer) renderRows("import-confirm", "Recordings to confirm", lists.confirm, counts.confirm, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message, "muted"));
       if (idle) row.append(button("Confirm", () => void confirmRecordings([item])));
       return row;
     });
     const all = $("import-confirm-all");
-    all.hidden = !idle || counts.confirm < 2;
-    all.textContent = `Confirm all ${counts.confirm.toLocaleString()}`;
-    all.onclick = () => void confirmRecordings(review.filter((item) => item.awaiting));
+    if (!hostedViewer) {
+      all.hidden = !idle || counts.confirm < 2;
+      all.textContent = `Confirm all ${counts.confirm.toLocaleString()}`;
+      all.onclick = () => void confirmRecordings(review.filter((item) => item.awaiting));
+    }
     renderRows("import-attention", "Needs attention", lists.attention, counts.attention, (item) => {
       const row = element("li", "", "import-row");
       row.append(nameLink(item), element("p", item.message ?? "Could not identify this file.", "muted"));
@@ -1616,7 +1634,9 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           note: job.slot.prepared ? "Ready to save" : preparing.has(job) ? "Preparing" : "Waiting"
         }));
         if (!queue.length) queue.push(...updates);
-        const state = { ...snapshot, workers, output, queue, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
+        const recordings = review.filter(item => item.awaiting).slice(0, 200)
+          .map(item => ({ path: item.path, sha256: item.sha256, paper: paperKey(item.classification.paper), message: item.message }));
+        const state = { ...snapshot, workers, output, queue, recordings, timings:timingReports, timingSession:globalThis.PEEP_WORKER.id,
           busy:Boolean(working || checking || streaming || maintenanceActive()),
           starting:!ready, summary:[$("activity-headline").textContent, $("activity-note").textContent].join(" · "),
           error:!ready && !$("load-bank").disabled ? $("folder-status").textContent : "",
@@ -1629,6 +1649,11 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (Array.isArray(command.priority) && JSON.stringify(command.priority) !== JSON.stringify(readPriority(id))) setPriority(id, command.priority);
           if (Array.isArray(command.viewed) && JSON.stringify(command.viewed) !== JSON.stringify(viewedDocuments())) setViewed(command.viewed);
           if (command.scan !== scan && !working && !checking && !paused) { scan = command.scan; scheduleCheck(0); }
+          // Confirmations from the viewer: only a waiting recording with the same path and bytes.
+          const decided = Array.isArray(command.confirm) ? command.confirm : [];
+          const match = (item) => decided.find(c => c.path === item.path && c.sha256 === item.sha256);
+          const confirming = review.filter(item => item.awaiting && !item.confirmed && match(item));
+          if (confirming.length && !working && !checking) void confirmRecordings(confirming, item => match(item).at);
         }
       } catch (error) { console.warn(error.message); }
       finally { setTimeout(report,1500); }

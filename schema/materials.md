@@ -524,6 +524,35 @@ The set is `0510_m24_qp_22.pdf` (verified question paper),
    - Not yet done: a size check in Hosted, labelling the source as "Recording"
      rather than "Resource", and the PDF-style name link in the import review.
 
+**Scratch-library test (22 December 2026).** This was headless Chromium
+156 against copies of `0510_m23_{qp,qr}_42.pdf` and `0510_m23_sf_42.mp3`;
+the live library was only read.
+
+- **Web:** OPFS stood in for the folder picker, on committed code with the
+  packaged schema rebuilt. The recording was listed to confirm ("49:45"),
+  **Confirm** saved it as `audio/mpeg` linked to the exact paper key, and the
+  intake copy was removed. The Source box plays it from a `blob:` URL:
+  duration 2,985.1 s (the probe said 2,985,143 ms); it plays, seeks to the
+  last 30 s and back to 10:00.
+- **Hosted:** the same library was opened in the viewer. It plays from
+  `/api/media` with the browser's cached login; seeking issued 206 ranges near
+  the end and the middle. `curl` checks: full read 200; ranges 206 with
+  matching bytes; suffix ranges; 416 past the end; 403 for cross-site, for no
+  fetch metadata, outside `repository/` and for non-MP3; 409 for a wrong
+  namespace; 401 without the password.
+- **Found and fixed:** pdf.js joins `TRANSCRIPT` with the duration line, so
+  browsers never verified a transcript. The heading now matches at the start
+  of a line (metadata 9); the Hosted importer then kept `0510_m24_qr_22`.
+- **Open:**
+  - The **Hosted viewer cannot confirm recordings**: the review runs in the
+    importer, and the viewer can only pause, scan and set priority.
+  - A confirmation was lost once after switching libraries within one page
+    session.
+  - `0510_m24_qp_22` fails extraction ("No multiple-choice questions found").
+  - A stale `webui/runtime/whiskers/schema.sql` (made before the language
+    columns) makes Web refuse question papers as a "legacy bank schema";
+    `node tools/build_whiskers.mjs` fixes it.
+
 **Acceptance:**
 - `0510_m24` paper 22 shows its transcript and plays and seeks in Web and
   Hosted.
