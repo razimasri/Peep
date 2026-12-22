@@ -94,9 +94,9 @@
       "8062": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Religious Studies A"
@@ -104,9 +104,9 @@
       "8063": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Religious Studies B"
@@ -114,9 +114,9 @@
       "8100": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Citizenship Studies"
@@ -124,9 +124,9 @@
       "8132": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Business"
@@ -134,9 +134,9 @@
       "8136": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Economics"
@@ -154,9 +154,9 @@
       "8182": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Psychology"
@@ -164,9 +164,9 @@
       "8192": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Sociology"
@@ -174,9 +174,9 @@
       "8261": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Drama"
@@ -184,9 +184,9 @@
       "8271": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Music"
@@ -244,9 +244,9 @@
       "8465": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Combined Science: Synergy"
@@ -264,9 +264,9 @@
       "8552": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Design and Technology"
@@ -274,9 +274,9 @@
       "8572": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Media Studies"
@@ -284,9 +284,9 @@
       "8582": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Physical Education"
@@ -294,9 +294,9 @@
       "8585": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Food Preparation and Nutrition"
@@ -304,9 +304,9 @@
       "8658": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "French"
@@ -314,9 +314,9 @@
       "8668": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "German"
@@ -324,9 +324,9 @@
       "8698": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Spanish"
@@ -354,9 +354,9 @@
       "8852": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://filestore.aqa.org.uk/admin/library/AQA-ENTRY-CODES.PDF"
         },
         "qualification": "GCSE",
         "subject": "Engineering"
@@ -1020,9 +1020,9 @@
       "J198": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Ancient History"
@@ -1030,9 +1030,9 @@
       "J199": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Classical Civilisation"
@@ -1040,9 +1040,9 @@
       "J200": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Media Studies"
@@ -1050,9 +1050,9 @@
       "J203": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Psychology"
@@ -1060,9 +1060,9 @@
       "J204": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Business"
@@ -1070,9 +1070,9 @@
       "J205": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Economics"
@@ -1120,9 +1120,9 @@
       "J257": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Biology B (Twenty First Century Science)"
@@ -1130,9 +1130,9 @@
       "J258": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Chemistry B (Twenty First Century Science)"
@@ -1140,9 +1140,9 @@
       "J259": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Physics B (Twenty First Century Science)"
@@ -1150,9 +1150,9 @@
       "J260": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Combined Science B (Twenty First Century Science)"
@@ -1160,9 +1160,9 @@
       "J270": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Citizenship Studies"
@@ -1180,9 +1180,9 @@
       "J282": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Latin"
@@ -1190,9 +1190,9 @@
       "J292": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Classical Greek"
@@ -1200,9 +1200,9 @@
       "J309": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Food Preparation and Nutrition"
@@ -1210,9 +1210,9 @@
       "J310": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Design and Technology"
@@ -1220,9 +1220,9 @@
       "J316": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Drama"
@@ -1260,9 +1260,9 @@
       "J384": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Geography B (Geography for Enquiring Minds)"
@@ -1280,9 +1280,9 @@
       "J411": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "History B (Schools History Project)"
@@ -1290,9 +1290,9 @@
       "J536": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Music"
@@ -1310,9 +1310,9 @@
       "J587": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://www.ocr.org.uk/Images/715928-general-qualification-entry-codes-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Physical Education"
@@ -1326,45 +1326,15 @@
         },
         "qualification": "GCSE",
         "subject": "Religious Studies"
-      },
-      "J730": {
-        "category": "Languages",
-        "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
-        },
-        "qualification": "GCSE",
-        "subject": "French"
-      },
-      "J731": {
-        "category": "Languages",
-        "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
-        },
-        "qualification": "GCSE",
-        "subject": "German"
-      },
-      "J732": {
-        "category": "Languages",
-        "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
-        },
-        "qualification": "GCSE",
-        "subject": "Spanish"
       }
     },
     "Pearson": {
       "1AA0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Arabic"
@@ -1372,9 +1342,9 @@
       "1AS0": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Astronomy"
@@ -1392,9 +1362,9 @@
       "1BS0": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Business"
@@ -1412,9 +1382,9 @@
       "1CN0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Chinese"
@@ -1432,9 +1402,9 @@
       "1DR0": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Drama"
@@ -1462,9 +1432,9 @@
       "1FR0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "French"
@@ -1482,9 +1452,9 @@
       "1GB0": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Geography B"
@@ -1492,9 +1462,9 @@
       "1GN0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "German"
@@ -1522,9 +1492,9 @@
       "1MU0": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Music"
@@ -1532,9 +1502,9 @@
       "1PE0": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Physical Education"
@@ -1552,9 +1522,9 @@
       "1PS0": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Psychology"
@@ -1562,9 +1532,9 @@
       "1RA0": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Religious Studies A"
@@ -1572,9 +1542,9 @@
       "1RB0": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Religious Studies B"
@@ -1592,9 +1562,9 @@
       "1SP0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Spanish"
@@ -1602,9 +1572,9 @@
       "1ST0": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Statistics"
@@ -1612,9 +1582,9 @@
       "1UR0": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/5-gcse-2024-25.pdf"
         },
         "qualification": "GCSE",
         "subject": "Urdu"
@@ -1629,6 +1599,16 @@
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Accounting"
       },
+      "4BA0": {
+        "category": "Languages",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Bangla"
+      },
       "4BI1": {
         "category": "Sciences",
         "identity_source": {
@@ -1640,14 +1620,14 @@
         "subject": "Biology"
       },
       "4BN1": {
-        "category": "Languages",
+        "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
-        "subject": "Bangla"
+        "subject": "Bangladesh Studies"
       },
       "4BS1": {
         "category": "Humanities and social sciences",
@@ -1672,9 +1652,9 @@
       "4CM1": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Commerce"
@@ -1682,9 +1662,9 @@
       "4CN1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Chinese"
@@ -1692,9 +1672,9 @@
       "4CP0": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Computer Science"
@@ -1712,9 +1692,9 @@
       "4EB1": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "English Language B"
@@ -1729,22 +1709,12 @@
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Economics"
       },
-      "4ES1": {
-        "category": "Languages",
-        "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
-        },
-        "qualification": "INTERNATIONAL_GCSE",
-        "subject": "English as a Second Language"
-      },
       "4ET1": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "English Literature"
@@ -1752,39 +1722,39 @@
       "4FR1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "French"
       },
-      "4GC1": {
-        "category": "Humanities and social sciences",
-        "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
-        },
-        "qualification": "INTERNATIONAL_GCSE",
-        "subject": "Global Citizenship"
-      },
       "4GE1": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Geography"
       },
+      "4GL1": {
+        "category": "Humanities and social sciences",
+        "identity_source": {
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
+        },
+        "qualification": "INTERNATIONAL_GCSE",
+        "subject": "Global Citizenship"
+      },
       "4GN1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "German"
@@ -1792,9 +1762,9 @@
       "4HB1": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Human Biology"
@@ -1802,9 +1772,9 @@
       "4HI1": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "History"
@@ -1812,9 +1782,9 @@
       "4IS1": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Islamic Studies"
@@ -1822,9 +1792,9 @@
       "4IT1": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Information and Communication Technology"
@@ -1842,9 +1812,9 @@
       "4MB1": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Mathematics B"
@@ -1862,9 +1832,9 @@
       "4PM1": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Further Pure Mathematics"
@@ -1872,9 +1842,9 @@
       "4RS1": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Religious Studies"
@@ -1882,9 +1852,9 @@
       "4SD0": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Science (Double Award)"
@@ -1892,9 +1862,9 @@
       "4SI1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Sinhala"
@@ -1902,9 +1872,9 @@
       "4SP1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Spanish"
@@ -1912,9 +1882,9 @@
       "4SS0": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Science (Single Award)"
@@ -1922,29 +1892,29 @@
       "4TA1": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
         "subject": "Tamil"
       },
-      "4UR1": {
+      "4XES2": {
         "category": "Languages",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/6-international-gcse-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_GCSE",
-        "subject": "Urdu"
+        "subject": "English as a Second Language"
       },
       "XAC11": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Accounting (AS)"
@@ -1952,9 +1922,9 @@
       "XBI11": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Biology (AS)"
@@ -1962,9 +1932,9 @@
       "XBS11": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Business (AS)"
@@ -1972,9 +1942,9 @@
       "XCH11": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Chemistry (AS)"
@@ -1982,9 +1952,9 @@
       "XEC11": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Economics (AS)"
@@ -1992,9 +1962,9 @@
       "XEN01": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "English Language (AS)"
@@ -2002,9 +1972,9 @@
       "XET01": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "English Literature (AS)"
@@ -2012,9 +1982,9 @@
       "XFM01": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Further Mathematics (AS)"
@@ -2022,9 +1992,9 @@
       "XGE01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Geography (AS)"
@@ -2032,9 +2002,9 @@
       "XHI01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "History (AS)"
@@ -2042,9 +2012,9 @@
       "XIT11": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Information Technology (AS)"
@@ -2062,9 +2032,9 @@
       "XPH11": {
         "category": "Sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Physics (AS)"
@@ -2072,9 +2042,9 @@
       "XPM01": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Pure Mathematics (AS)"
@@ -2082,9 +2052,9 @@
       "XPS01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Psychology (AS)"
@@ -2092,9 +2062,9 @@
       "YAC11": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Accounting"
@@ -2112,9 +2082,9 @@
       "YBS11": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Business"
@@ -2142,9 +2112,9 @@
       "YEN01": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "English Language"
@@ -2152,9 +2122,9 @@
       "YET01": {
         "category": "English language and literature",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "English Literature"
@@ -2162,9 +2132,9 @@
       "YFM01": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Further Mathematics"
@@ -2172,9 +2142,9 @@
       "YGE01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Geography"
@@ -2182,9 +2152,9 @@
       "YHI01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "History"
@@ -2192,9 +2162,9 @@
       "YIT11": {
         "category": "Creative and professional",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Information Technology"
@@ -2222,9 +2192,9 @@
       "YPM01": {
         "category": "Mathematics",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Pure Mathematics"
@@ -2232,9 +2202,9 @@
       "YPS01": {
         "category": "Humanities and social sciences",
         "identity_source": {
-          "checked_on": null,
-          "kind": "unverified_lookup",
-          "url": null
+          "checked_on": "2026-12-22",
+          "kind": "official_code_table",
+          "url": "https://qualifications.pearson.com/content/dam/pdf/Support/Information-manual/4-international-a-level-2026-2027.pdf"
         },
         "qualification": "INTERNATIONAL_A_LEVEL",
         "subject": "Psychology"
