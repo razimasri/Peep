@@ -3274,7 +3274,8 @@ Only explicit human review approves a snapshot.
   Controls before/after: 110 markschemes of 2021–2025, unchanged (92 read, 18
   not verified before or after); identification of 212 files (IB 2010–2025, 12
   Cambridge) changed only for Icelandic A literature P1 M16.
-- **Change:** `ib-identification.js` (`ib_metadata` 13); `boards/ib/markscheme.js`
+- **Change:** `ib-identification.js` (`ib_metadata` 14; 13 is
+  taken by branch `attention-night`); `boards/ib/markscheme.js`
   (`ib_markscheme_layout` 7); `boards/ib/maths-markscheme.js`
   (`ib_text_markscheme_layout` 8; Mathematics output unchanged, so not bumped);
   `kernel.js`; `labelPath` in `scheme-links.js`, used by `library-storage.js`.
@@ -3284,7 +3285,7 @@ Only explicit human review approves a snapshot.
 - **Open:**
   - Subjects whose cover name and reference code differ: Mathematics, Mathematical
     studies, Further mathematics, History (routes 1 and 2), Business and management,
-    ITGS, Classical Greek, Literature and performance, Music and small subjects. Their
+    ITGS, Classical Greek (accepted on `attention-night`), Literature and performance, Music and small subjects. Their
     question papers do not verify either (about 460 schemes).
   - A1 and A2 question papers do not verify; A1 P1 would read glossary notes as
     questions (Italian A1 P1 SL M12), so only the schemes are identified.

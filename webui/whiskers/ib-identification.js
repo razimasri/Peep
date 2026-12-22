@@ -5,10 +5,10 @@
 // identified but left unverified.
 // 12: covers to 2015: answer-box labels and digits around the level, a
 // language subject's own reference, a translation printing TZ0.
-// 13: markschemes to 2015: "MARKSCHEME" and "MARKING NOTES" in capitals, a
+// 14 (13 is on branch attention-night): markschemes to 2015: "MARKSCHEME" and "MARKING NOTES" in capitals, a
 // name printed over several lines in three languages, references of A1 and A2
 // subjects and of paper options.
-export const IB_IDENTIFICATION_REVISION = 13;
+export const IB_IDENTIFICATION_REVISION = 14;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -185,9 +185,9 @@ export function isIbLicencePage(text) {
 const numberDash = " ?(?:[–-]|[^\\dA-Za-z\\s]{1,3}) ?";
 // A printed reference: M21/4/PHYSI/HPM/ENG/TZ1/XX/M; A1 and A2 subjects
 // "M12/1/A1ENG/SP1/ENG/TZ1/XX/M"; a paper's option or region in place of XX,
-// "M10/5/MATHL/HP3/ENG/TZ0/DM/M", "N13/3/HISTX/HP3/SPA/TZ0/AM/M" (to 2015).
+// "M10/5/MATHL/HP3/ENG/TZ0/DM/M", "N13/3/HISTX/HP3/SPA/TZ0/AM/M", or a booklet "S1" (History route 2 P1).
 const printedReference =
-  /\b([MN])(\d{2})\/\d\/([A-Z][A-Z\d][A-Z]{3})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/([A-Z]{2})(?:\/M)?\b/;
+  /\b([MN])(\d{2})\/\d\/([A-Z][A-Z\d][A-Z]{3})\/([HSB])P([0-9M][AB]?)\/([A-Z]{3})\/(TZ\d)\/([A-Z][A-Z\d])(?:\/M)?\b/;
 // Markscheme covers name no publisher; their IB reference or document number does.
 // Some May 2025 Biology markschemes print the number without M ("2225 – 6014").
 export function hasIbEvidence(text) {

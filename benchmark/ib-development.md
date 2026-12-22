@@ -1101,7 +1101,7 @@ Legacy markschemes print "MARKSCHEME" in capitals and are read as question paper
 
 ## Session 27: 22 December 2026, markschemes to 2015
 
-2,294 old-archive markschemes (May 2010–November 2015). `ib_metadata` 13 identifies them;
+2,294 old-archive markschemes (May 2010–November 2015). `ib_metadata` 14 identifies them;
 science schemes without a table are read as labelled text (`ib_markscheme_layout` 7),
 and `ib_text_markscheme_layout` 8 reads "[6 marks]" and the one-mark rule of language P1.
 Lettered labels ("A2(b)") are now saved and linked. The CLI reads schemes with `reconstruct`;
