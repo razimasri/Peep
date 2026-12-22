@@ -487,7 +487,39 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
       trace.get(key).push(glyph);
       if (!glyph.unprinted) (printed.get(glyph.text) ?? printed.set(glyph.text, []).get(glyph.text)).push(glyph.origin);
     }
-  let line, chars;
+  let line, chars, expanded;
+  // MuPDF may list the vowel sign that ends a right-to-left line first on the
+  // line it read before. No glyph is drawn there: the sign goes to the last
+  // letter of the line it is drawn on, once that line is read.
+  let carried = [];
+  const carrySigns = () => {
+    const size = line.spans[0].size;
+    const first = chars[0], base = chars.find((char) => !/^\p{M}$/u.test(char.c));
+    const last = chars.filter((char) => /\p{L}/u.test(char.c)).sort((a, b) => a.bbox[0] - b.bbox[0])[0];
+    if (/^\p{M}$/u.test(first.c) && expanded.has(first) && base && last && chars[1]) {
+      const at = (glyph, x, y) => Math.abs(glyph.origin[0] - x) < 0.5 && Math.abs(glyph.origin[1] - y) < 0.5;
+      const own = evidence.textRuns.some((run) => run.glyphs.some((glyph) =>
+        glyph.text === first.c && at(glyph, base.bbox[0], base.origin[1])));
+      const span = line.spans[0];
+      if (!own && span.text.startsWith(first.c) && printed.has(first.c)) {
+        carried.push(first);
+        chars.shift();
+        if (span.text === first.c) line.spans.shift();
+        else span.text = span.text.slice(first.c.length);
+      }
+    }
+    if (!last) return;
+    carried = carried.filter((char) => {
+      const drawn = printed.get(char.c).find(([x, top]) =>
+        x >= last.bbox[0] - 2 && x <= last.bbox[2] && Math.abs(last.origin[1] - top) < size / 2 &&
+        !chars.some((other) => other.c === char.c && Math.abs(other.bbox[0] - x) < 2));
+      if (!drawn) return true;
+      const span = owner.get(last), placed = { ...char, origin: [...drawn], bbox: [drawn[0], last.bbox[1], drawn[0], last.bbox[3]] };
+      chars.splice(chars.indexOf(last) + 1, 0, placed);
+      owner.set(placed, span);
+      return false;
+    });
+  };
   try {
     structured.walk({
       beginLine(bbox, wmode, direction) {
@@ -498,6 +530,7 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           spans: [],
         };
         chars = [];
+        expanded = new Set();
       },
       onChar(c, origin, font, size, quad) {
         const id = String(font.pointer);
@@ -591,6 +624,10 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
             : {}),
         };
         owner.set(char, line.spans.at(-1));
+        // A character without width that no widthless glyph drew: the rest of
+        // a ligature's text (bidi.js ligatureTails).
+        if (bbox[2] - bbox[0] < 0.05 && !positioned.some((glyph) => glyph.gid >= 0 && glyph.text === c && Math.abs(glyph.intrinsicAdvance ?? 0) < 0.001))
+          expanded.add(char);
         if (odd && !identity?.text && gid > 0 && !identity?.empty)
           unresolved.set(char, { id, gid, identity });
         chars.push(char);
@@ -601,7 +638,8 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
         if (hasRightToLeft(line.spans.map((span) => span.text).join(""))) {
           // Right-to-left script: the reading order comes from glyph positions,
           // and the spans are rebuilt in that order from the drawn ones.
-          const ordered = logicalOrder(chars),
+          carrySigns();
+          const ordered = logicalOrder(chars, expanded),
             rebuilt = [];
           for (const char of ordered) {
             const drawn = owner.get(char),

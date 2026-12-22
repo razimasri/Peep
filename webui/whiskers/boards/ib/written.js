@@ -57,10 +57,10 @@ const scripts = Object.fromEntries(Object.entries({
   Telugu: "telugu", Kannada: "kannada", Malayalam: "malayalam", Sinhala: "sinhalese", Thai: "thai", Lao: "lao",
   Tibetan: "dzongkha tibetan", Myanmar: "burmese", Khmer: "khmer", Ethiopic: "amharic tigrinya",
 }).flatMap(([script, names]) => (script === "Greek" ? [names] : names.split(/[ ,]/)).map((name) => [name, script])));
-// Scripts whose text was compared with the page and reads right. Arabic reads its
-// lam-alef ligatures reversed ("األقل" for "الأقل"), Marathi and Thai lose or
-// repeat signs; the others have no paper with readable text yet.
-const checkedScripts = new Set(["Latin", "Cyrillic", "Greek", "Hebrew", "Han", "Hangul", "Tibetan"]);
+// Scripts whose text was compared with the page and reads right (Arabic script:
+// Arabic, Kurdish and Pashto; Persian and Urdu A1 papers are images). Marathi and Thai
+// lose or repeat signs; the others have no paper with readable text yet.
+const checkedScripts = new Set(["Latin", "Cyrillic", "Greek", "Hebrew", "Han", "Hangul", "Tibetan", "Arabic"]);
 // What the stages below need to know of an A1 or A2 paper; null for any other.
 export function languagePaper({ subject_name: name, paper } = {}) {
   const [, language, group] = /^(.+) (A[12])$/i.exec(name ?? "") ?? [];
@@ -88,6 +88,7 @@ export function tracedText(path, lines) {
   return Boolean(box) && box[3] - box[1] > 2 && Object.values(lines).some((line) => line.text.trim() && line.bbox[3] - line.bbox[1] < 32 &&
     box[0] >= line.bbox[0] - 2 && box[2] <= line.bbox[2] + 2 && box[1] >= line.bbox[1] - 2 && box[3] <= line.bbox[3] + 2);
 }
+const easternDigits = "٠١٢٣٤٥٦٧٨٩";
 // Why an A1 or A2 paper must not be saved as read, or null.
 export function languageFault(paper, parts) {
   const count = (text, pattern) => text.match(pattern)?.length ?? 0;
@@ -107,12 +108,13 @@ export function languageFault(paper, parts) {
   if (roots.some((root) => count(text(root), paper.letters) < (paper.commentary ? 60 : 12))) return "A question of the paper has no readable text.";
   // Text lost between the page and the questions (a passage around ruled tables,
   // Chinese A2 P1 SL M11). What stands above the first question is not theirs.
-  const opening = paper.body.search(paper.compares ? /^.{0,10}(?:[AΑ]|甲[组部])\s*$/mu : /^\.?(?:1|一)(?:[.、]|\s*$)/mu);
+  const opening = paper.body.search(paper.compares ? /^.{0,10}(?:[AΑ]|甲[组部])\s*$/mu : /^\.?(?:1|١|一)(?:[.、]|\s*$)/mu);
   const printed = count(paper.body.slice(Math.max(0, opening)), /\p{L}/gu);
   const kept = roots.reduce((total, root) => total + count(text(root), /\p{L}/gu), 0);
   if (roots.length && opening >= 0 && kept < 0.95 * printed) return "Part of the paper's text was not placed in its questions.";
   // A number that opened nothing: "10. …" or "10" alone after question 9.
-  const next = new RegExp("^" + (roots.length + 1) + "(?:\\.\\s|\\.?$)", "m");
+  const eastern = [...String(roots.length + 1)].map((digit) => easternDigits[digit]).join("");
+  const next = new RegExp("^(?:" + (roots.length + 1) + "|" + eastern + ")(?:\\.\\s|\\.?$)", "m");
   if (roots.length && !paper.commentary && next.test(text(roots.at(-1)))) return "The paper's questions were not all found (" + roots.length + " read).";
   return null;
 }
@@ -349,14 +351,14 @@ function textHeading(line, text, shift, width, lines) {
 // word and its number, bold and alone on its row at the text edge, where
 // Literature Paper 1 prints "1.": "Teks 1", "Текст 1", "Tekst 1", "テキスト 1",
 // "第1 篇" (Chinese, in a Heiti face); Arabic sets an ordinal at the right
-// edge, "النص األول" (the first text, its lam-alef split). Returns the number.
+// edge, "النص الأول" (the first text). Returns the number.
 // The shared layout opens the question only while every question so far
 // opened by such a heading, so "Figure 1" after numbered questions (Economics
 // P2 2010) stays text.
 // "Question 1.\t Horace Odes 3.24.25–54" (Latin and Classical Greek P2 to 2015)
 // numbers its question likewise; the author and work may stand beside it.
 const questionWord = /^(?:Question|Pregunta|Frage)\s+([1-9]\d?)\.(?:\s|$)/;
-const ordinals = { "الأول": 1, "األول": 1, "الثاني": 2, "الثالث": 3 };
+const ordinals = { "الأول": 1, "الثاني": 2, "الثالث": 3 };
 const isBold = (line) => line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold|gothic|heiti/i.test(span.font ?? "")));
 function textNumber(line, text, shift, width, lines) {
   const middle = (item) => (item.bbox[1] + item.bbox[3]) / 2;
@@ -519,7 +521,13 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
   }
   // The line opens with a question number, at the left or (mirrored) right.
   const keys = new Map(Object.entries(lines).map(([key, line]) => [line, key]));
-  const numbers = (line) => mirrored.has(keys.get(line)) ||
+  // Arabic A2 Paper 2 numbers with its own digits, on the question's
+  // line ("١. \t ناقشوا …") or beside it ("٨\t.").
+  const easternNumber = (line) => {
+    const [, digits, rest] = (paper && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 && /^([١-٩][٠-٩]?)\s*\.(?:\s+(\S.*))?$/.exec(clean(line.text))) || [];
+    return digits ? { number: [...digits].map((digit) => easternDigits.indexOf(digit)).join(""), rest: rest ?? "" } : null;
+  };
+  const numbers = (line) => mirrored.has(keys.get(line)) || easternNumber(line) !== null ||
     (Math.abs(line.bbox[0] - textEdge - shift) < 4 && /^(?:[1-9]\d?\.(?:\s|$)|[一二三四五六七八九十]{1,2}、)/.test(clean(line.text)));
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
@@ -566,6 +574,12 @@ export function pageLines(lines, shift = 0, width = null, paper = null) {
     if (counted) {
       const value = [...counted[1]].reduce((total, digit) => total + ("一二三四五六七八九十".indexOf(digit) + 1), 0);
       return [[key, rewrite(line, value + " " + counted[2])]];
+    }
+    const eastern = easternNumber(line);
+    if (eastern) {
+      const placed = rewrite(line, (eastern.number + " " + eastern.rest).trim());
+      placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
+      return [[key, placed]];
     }
     // A number tabbed to its text on one line, as Chinese and Japanese
     // booklets set it from 10 on: "10.\t 左边水槽里的水…" (Chinese B P2 M25).

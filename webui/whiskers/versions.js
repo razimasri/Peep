@@ -82,7 +82,12 @@ export const components = Object.freeze({
   // only a script drawn before its base moves. Space glyphs drawn over one
   // another, or together no wider than a normal space (0.3 em), are one
   // space (singleSpaces).
-  page_text: { version: 16, dependencies: ["glyphs"] },
+  // page_text 18 (bidi.js ligatureTails; 17 is another branch's): on a line
+  // with right-to-left letters, the letters one ligature glyph stands for keep
+  // their order ("الأقل", read "األقل" before; Urdu کے, Kurdish ڵا), and a vowel
+  // sign MuPDF lists on the line before goes to the letter it is drawn on. Lines
+  // without such letters are read as before.
+  page_text: { version: 18, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -456,7 +461,9 @@ export const components = Object.freeze({
   // papers read as before; written_layout is not bumped (Cambridge unchanged).
   // ib_written_layout 29: "Criterion D — A solution to … [8]" (ITGS P2) introduces the
   // question below it, and a mark on such a heading's row is that question's.
-  ib_written_layout: { version: 29, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 30: A1 and A2 papers in Arabic script are read (languageFault
+  // failed them); "١. ناقشوا …" and "٨ ." at the right edge number questions.
+  ib_written_layout: { version: 30, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

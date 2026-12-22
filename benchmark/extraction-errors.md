@@ -2717,6 +2717,52 @@ Only explicit human review approves a snapshot.
   99.5%; the trial entry was not kept.
 - **Not verified:** other Arabic papers; Hebrew.
 
+### Ligatures in right-to-left text read backwards
+
+- **Status:** fixed, awaiting review (branch `attention-text`, page_text 16 → 18, 17 is
+  another branch's; ib_written_layout 29 → 30)
+- **Category and first failing stage:** text order; page text
+- **Source:** every Arabic paper checked, IB A, B and ab initio 2013–2025 and Cambridge
+  8680 (status succeeded, wrong words); Kurdish, Persian, Pashto, Urdu (IB and 8686).
+  Follows "Right-to-left papers: reading order and mirrored layout".
+- **Symptoms:**
+  - "األقل" for "الأقل", "ال" for "لا", "الهل" for "الله"; Kurdish "واڵمەكەت" for
+    "وڵامەكەت"; Urdu "وسال ےک وجاب" for "سوال کے جواب".
+  - In densely vocalised texts the vowel sign ending a line stood on the first
+    letter of another line ("أًدركنا"; 14 of some 1,160 signs in four A1/A2 papers).
+- **Cause:** a ligature glyph maps to several letters. MuPDF gives the first the
+  glyph's width and puts the others, without width, at its right edge, and turns a
+  run drawn left to right around. Ordered by position, they came before the first.
+- **General rule:** on a line with right-to-left letters, characters without width
+  that no glyph of their own drew stay with the letter whose right edge they stand
+  on, in the order of the font's character map (always reading order in the 50 papers
+  whose maps were listed). A letter whose own glyph has no width (Nastaliq) is still
+  placed by position. A vowel sign listed first on a line where it is not drawn goes
+  to the last letter of the line it is drawn on.
+- **Must not change:** lines without right-to-left letters (the code is not reached).
+- **Change:** `ligatureTails` in `bidi.js`; `expanded` and `carrySigns` in
+  `mupdf-evidence.js`. In `boards/ib/written.js`, Arabic script is checked for A1 and
+  A2 papers, and `easternNumber` reads "١. ناقشوا …" and "٨ ." as question numbers.
+- **Scope checked:** CLI before and after. 34 Arabic papers (27 IB 2013–2025, 7 of 8680):
+  32 change, all with the same letters, questions, parts and marks, in 3 to 52
+  words each; 1 has no such ligature, 1 fails both ways. 22 Kurdish, Persian, Pashto, Urdu,
+  Hebrew and Dhivehi: 8 change, again only in order. No vowel sign is lost in these
+  or the A1/A2 papers. 41 papers without right-to-left text are identical (29 IB, 12
+  Cambridge; 3 of them fail both ways). The 16 A1/A2 papers of 2011–2012 with an
+  Arabic-script text layer (12 Arabic, 2 Kurdish, 2 Pashto), held before, now succeed: P1 2
+  questions, P2 5, 10 or 12. A page of each of the 16 and of six others (Arabic A, B and
+  ab initio 2012–2025, 8680, Urdu) were compared with the rendered page.
+- **Not verified:** the PDF.js adapter (its lines are not reordered); browser intake;
+  the other pages; mark schemes (they share page_text; a few were run, not compared).
+- **Open:**
+  - A tanwin over lam-alef is kept on the lam ("بدلًا"); the page does not tell it
+    from "بدلاً".
+  - Urdu keeps unmapped glyphs, and letters whose glyphs overlap can still swap
+    ("یم" for "میں").
+  - "[…]" alone on a line of a right-to-left page reads "]...[".
+  - Arabic A Literature P2 HL M18 gives 3 of its 15 questions, before and after
+    (status succeeded): "7." stands on its question's line, other numbers apart.
+
 ### A full-size glyph set below its line joined the line
 
 - **Status:** fixed (page_text 8 → 9)
@@ -3263,8 +3309,8 @@ Only explicit human review approves a snapshot.
     (passage around two tables lost) 1; covers that contradict their file 7 (Arabic HL
     M11: the paper and markscheme files are swapped in the archive).
   - Small "© …" credit lines are sometimes absent (shared layout).
-  - Arabic lam-alef ligatures read reversed ("األقل" for "الأقل"), also in Arabic A
-    papers of later years, which are saved so.
+  - Arabic script was held for its reversed ligatures; since ib_written_layout 30 its 16
+    papers are read (see "Ligatures in right-to-left text read backwards").
   - Genre headings of Literature P2 2013–2015 have the same fault; left unchanged here.
   - Furigana is not kept. Passages with line numbers are two-column tables, as in
     Language A.

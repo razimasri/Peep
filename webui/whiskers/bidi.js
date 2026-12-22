@@ -15,11 +15,34 @@ export const hasRightToLeft = (text) => /[\p{Script=Arabic}\p{Script=Hebrew}\p{S
 const kind = (c) =>
   /\p{N}/u.test(c) ? "N" : rightToLeftLetter.test(c) && /\p{L}/u.test(c) ? "R" : /\p{L}/u.test(c) ? "L" : "O";
 
+// A ligature glyph gives its letters in reading order (lam then alef for "لا"),
+// but only the first has the glyph's width; the others are blank-width at its
+// right edge, where position alone would read them before it ("األقل" for
+// "الأقل"). They stay with the letter whose right edge they stand on. MuPDF
+// lists them after it, or, where it turned a run drawn left to right around,
+// before it in reverse. Returns letter -> the rest of its ligature, in order.
+// `expanded` holds the characters no glyph of their own was drawn for: in
+// Nastaliq a letter's own glyph may also have no width.
+function ligatureTails(bases, read, expanded) {
+  const tails = new Map();
+  const blank = (char) => expanded.has(char);
+  const heads = (base, x, font) => base && base.font === font && kind(read(base)) === "R" && base.bbox[2] - base.bbox[0] > 0.05 && Math.abs(base.bbox[2] - x) < 0.05;
+  for (let index = 0; index < bases.length; index++) {
+    if (!blank(bases[index])) continue;
+    const start = index, { bbox: [x], font } = bases[index];
+    while (index + 1 < bases.length && blank(bases[index + 1]) && bases[index + 1].font === font && Math.abs(bases[index + 1].bbox[0] - x) < 0.05) index++;
+    const letters = bases.slice(start, index + 1);
+    if (heads(bases[start - 1], x, font)) tails.set(bases[start - 1], letters);
+    else if (heads(bases[index + 1], x, font)) tails.set(bases[index + 1], letters.reverse());
+  }
+  return tails;
+}
+
 // Characters ({c, bbox}) in drawing order to characters in logical order.
 // Levels are resolved on the visual sequence; rule L2 (reverse every run at or
 // above each odd level, highest first) is its own inverse, so applying it to
 // the visual order yields the logical order.
-export function logicalOrder(chars) {
+export function logicalOrder(chars, expanded = new Set()) {
   // A reviewed reading (char.decoded) says what a glyph is: a mark mapped to a
   // letter is still a mark.
   const read = (char) => char.decoded ?? char.c;
@@ -44,7 +67,9 @@ export function logicalOrder(chars) {
           Math.abs(centre(other) - x) < Math.abs(centre(best) - x) ? other : best);
     clusters.get(base).push(char);
   });
+  const tails = ligatureTails(bases, read, expanded), tail = new Set([...tails.values()].flat());
   const visual = bases
+    .filter((base) => !tail.has(base))
     .map((base) => ({ base, kind: kind(base.c), x: (base.bbox[0] + base.bbox[2]) / 2 }))
     .sort((a, b) => a.x - b.x);
   const count = (type) => visual.filter((item) => item.kind === type).length;
@@ -104,5 +129,5 @@ export function logicalOrder(chars) {
     const pair = /[()]/.test(base.c) ? "()" : /[[\]]/.test(base.c) ? "[]" : /[{}]/.test(base.c) ? "{}" : /[<>]/.test(base.c) ? "<>" : "«»";
     base.c = pair[opens ? 0 : 1];
   });
-  return order.flatMap(({ base }) => clusters.get(base));
+  return order.flatMap(({ base }) => [base, ...(tails.get(base) ?? [])].flatMap((char) => clusters.get(char)));
 }
