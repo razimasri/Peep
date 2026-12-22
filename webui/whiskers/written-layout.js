@@ -470,6 +470,9 @@ export class WrittenLayout {
     this.parts = new Map();
     this.question = null;
     this.path = "";
+    // The open question's printed part ("Part 1"), which holds the labels under
+    // it: { number, path }. `path` above is relative to it (see within()).
+    this.division = null;
     this.lastQuestion = 0;
     // Offset of the text block from the standard 49.6 pt edge (see page()).
     this.indent = 0;
@@ -548,8 +551,12 @@ export class WrittenLayout {
       });
     return this.parts.get(key);
   }
+  // The path of a label within the printed part, if any: "part-2/a/i".
+  within(path) {
+    return [this.division?.path, path].filter(Boolean).join("/");
+  }
   current() {
-    return this.parts.get(JSON.stringify([this.question, this.path]));
+    return this.parts.get(JSON.stringify([this.question, this.within(this.path)]));
   }
   page(number, source, margin = null) {
     const data = { ...source, lines: contentLines(source.lines) };
@@ -761,6 +768,7 @@ export class WrittenLayout {
         this.question = label;
         this.headed = Boolean(headed);
         this.path = "";
+        this.division = null;
         this.romanParts = false;
         this.heading = null;
         this.preface = false;
@@ -789,6 +797,7 @@ export class WrittenLayout {
         this.lastQuestion = 1;
         this.question = "1";
         this.path = "";
+        this.division = null;
         this.part("");
         this.preface = false;
         const held = [...orphans.splice(0), ...pending.splice(0)].sort((a, b) => a.top - b.top);
@@ -829,6 +838,20 @@ export class WrittenLayout {
         } else orphans.push({ top, text: [key, line, text, characters, rawText] });
         continue;
       }
+      // A board may mark the heading of a question's printed part (IB Physics
+      // P2 to 2015: "Part 1", "Part 2"), under which the labels may start again
+      // at (a). The first comes before any label; the others follow in order.
+      const division = line.division;
+      if (division && !opens && division.number === (this.division?.number ?? 0) + 1 && (this.division || !this.path)) {
+        this.division = { number: division.number, path: "part-" + division.number };
+        this.path = "";
+        this.romanParts = false;
+        const part = this.part(this.within(""));
+        part.label = division.label;
+        part.printed_at.push([number, glyphFragment(line, characters, division.label)]);
+        boundaries.push([top, part]);
+        text = text.replace(/^\s*\S+\s*\d/, "").trimStart();
+      }
       if (left < this.partMargin) {
         let marker;
         while ((marker = text.match(partPattern)) && !(this.joinedReferences && joinedReference.test(text))) {
@@ -855,7 +878,7 @@ export class WrittenLayout {
             this.path = label;
             this.romanParts = false;
           }
-          this.part(this.path).printed_at.push([
+          this.part(this.within(this.path)).printed_at.push([
             number,
             glyphFragment(line, characters, "(" + label + ")"),
           ]);
@@ -963,6 +986,7 @@ export class WrittenLayout {
       return {
         question: part.question,
         path: part.path,
+        ...(part.label ? { label: part.label } : {}),
         marks: held ? held.marks : part.marks,
         printed_at: held ? [...part.printed_at, held.printed] : part.printed_at,
         pages: Object.fromEntries(

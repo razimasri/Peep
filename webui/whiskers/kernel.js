@@ -639,6 +639,13 @@ export async function reconstructDocument(
     const root = own.find((part) => !part.path);
     if (root && own.every((part) => part.marks == null)) root.marks = marks;
   }
+  // A question that announces parts whose headings were not all read may give
+  // one label two questions' text and marks; the run says so.
+  for (const root of writtenBoard ? parts.filter((part) => !part.path) : []) {
+    const announced = writtenBoard.announcedParts(Object.values(root.pages).flat().map((block) => block.text).join(" "));
+    if (parts.filter((part) => part.question === root.question && /^part-\d$/.test(part.path)).length < announced)
+      missing.add(`Question ${root.question} is printed in parts that were not all told apart`);
+  }
   // A question that prints no mark at all takes the last "Each question is
   // worth" statement before it.
   for (const root of markStatements.length ? parts.filter((part) => !part.path) : []) {

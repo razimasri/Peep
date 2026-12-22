@@ -10,6 +10,7 @@ export const textEdge = 42.5;
 // Part labels: "(a)" at 70.9 pt and "(i)" at 99.2 pt, which measured from the
 // Cambridge edge (+7.1 pt) is 106.3 pt; the shared layout's limit is 105 pt.
 export const partMargin = 112;
+const partEdge = 70.9;
 // Marks "[4]" are right-aligned on the text block's right edge, 552.8 pt; a
 // bracketed number ending short of it is figure text, such as array indices
 // "[23] [24]" (Computer science P1 HL M25).
@@ -44,7 +45,7 @@ export function versionPage(lines) {
 // French sets a no-break space before the colon: "[Note maximale : 5]".
 const maximumMark = "(?:Maximum mark|Maximale Punktzahl|Note maximale|Puntuación máxima)\\s?:";
 const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s\\d+\\]$|" +
-  "\\((?:Question \\d+ continued|Fortsetzung Frage \\d+|Suite de la question \\d+|Pregunta \\d+: continuación)\\)$|" +
+  "\\((?:Question [A-K]?\\d+(?:, part \\d)? continued|Fortsetzung Frage \\d+|Suite de la question [A-K]?\\d+(?:, partie \\d)?|Pregunta [A-K]?\\d+(?:, parte \\d)?: continuación)\\)$|" +
   "\\((?:This question continues on (?:the following page|page \\d+)|Auf die vorliegende Frage wird auf (?:der nächsten Seite|Seite \\d+) weiter eingegangen|" +
   "Suite de la question à la page (?:suivante|\\d+)|Esta pregunta continúa en la página (?:siguiente|\\d+))\\)$|" +
   "(?:Turn over|Bitte umblättern|Tournez la page|Véase al dorso)$|Turn over \\/ Tournez la page \\/ Véase al dorso$|Notes\\/Notas:?$|" +
@@ -76,7 +77,17 @@ const controls = /[\x00-\x08\x0b\x0c\x0e-\x1f]/g;
 const edgeControls = /^[\x00-\x08\x0b\x0c\x0e-\x1f]+|[\x00-\x08\x0b\x0c\x0e-\x1f]+$/g;
 const inner = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
 const labelOnly = /^(?:\((?:[a-z]|[ivx]{2,4})\)|[1-9]\d?\.)$/;
+// Parts (f) and (j) are set with a hair or thin space, "(f\u200a)", "(\u2009j)"
+// (Physics P2 M10–M14), which the shared layout does not read as a label: their
+// text and marks went to the part before.
+const spacedLabel = /^(\s*\()(?:[\u2009\u200a]+([a-z]|[ivx]{2,4})[\u2009\u200a]*|([a-z]|[ivx]{2,4})[\u2009\u200a]+)\)/;
 function trimControls(line) {
+  if (spacedLabel.test(line.text)) {
+    const close = (value) => typeof value === "string" ? value.replace(spacedLabel, "$1$2$3)") : value;
+    const at = line.spans.findIndex((span) => span.text.trim());
+    line = { ...line, text: close(line.text), spans: line.spans.map((span, index) =>
+      index === at ? { ...span, text: close(span.text), decoded_text: close(span.decoded_text) } : span) };
+  }
   const all = labelOnly.test(line.text.trim().replace(controls, ""));
   const pattern = all ? controls : edgeControls;
   const text = line.text.trim().replace(pattern, "");
@@ -271,6 +282,26 @@ function textNumber(line, text, shift, width, lines) {
   const arabic = width && Math.abs(width - textEdge - line.bbox[2]) < 2 && /^النص\s+(\S+)$/u.exec(text);
   return arabic ? ordinals[arabic[1]] ?? null : null;
 }
+// Physics P2 to 2015 sets Section B questions "in two parts" (once three), each
+// under a bold heading on the part margin. To May 2013 each starts again at (a);
+// later the labels run on, "Part 2" opening at (d). The heading is "Part 1", its
+// title beside it or on the same line ("Part 2\t Transformers"), in French
+// "Partie 1", in Spanish "Parte 1". The question's opening names them in a
+// sentence, also with a bold label: "Part 2 is about nuclear fusion."
+function division(line, text, shift) {
+  if (Math.abs(line.bbox[0] - partEdge - shift) >= 2) return null;
+  const match = /^(Part(?:ie|e)?)\s*([1-9])(?=\s|$)/.exec(text);
+  const [label, next] = line.spans.filter((span) => clean(span.text));
+  if (!match || !isBold({ spans: [label] })) return null;
+  if (clean(label.text) === match[0] && next && !isBold({ spans: [next] }) && /^(?:is|are|porte|portent|trata|tratan)\b/.test(clean(next.text))) return null;
+  return { number: Number(match[2]), label: match[1] + " " + match[2] };
+}
+// How many parts the question's opening announces: "This question is in two
+// parts.", "Cette question est en deux parties.", "Esta pregunta tiene dos partes."
+export function announcedParts(text) {
+  const match = /\bquestion is in (two|three) parts\b|\bquestion est en (deux|trois) parties\b|\bpregunta (?:tiene|consta de) (dos|tres) partes\b/i.exec(text.replace(/\s+/g, " "));
+  return match ? (/^(?:two|deux|dos)$/i.test(match[1] ?? match[2] ?? match[3]) ? 2 : 3) : 0;
+}
 // Latin and Classical Greek P2 print the passage above the question about it,
 // under bold headings at the text edge: "Option A: Vergil" and "Extract 1"
 // (from 2016), "Genre: epic" (to 2015). Such a heading introduces the next
@@ -390,6 +421,8 @@ export function pageLines(lines, shift = 0, width = null) {
     if (introducing) return [[key, { ...line, ...introducing }]];
     const numbered = textNumber(line, text, shift, width, lines);
     if (numbered) return [[key, { ...line, textNumber: numbered }]];
+    const divided = division(line, text, shift);
+    if (divided) return [[key, { ...trimControls(line), division: divided }]];
     if (mirrored.has(key)) {
       const placed = rewrite(line, mirrored.get(key));
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
