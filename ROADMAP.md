@@ -1,91 +1,117 @@
 # Peep roadmap
 
-Peep is a set of modules over one library. The library, a faithful,
-source-linked record of examination papers built by extraction, is the core;
-every other module reads it and none replaces it. A module waits until the
-extraction it depends on is trustworthy.
+**One roadmap · six areas · 29 independent thread briefs.** Pick a row and
+paste its quoted prompt into a new Claude or GPT thread in this repository.
+Use the ID as the thread title. The prompts are small assignments, not a request
+to implement an entire area.
 
-| Module | What it does | Status |
+**Where to start:** [L1](roadmap/library.md#l1-library-size-and-opening)
+for the large bank, [M1](roadmap/materials.md#m1-supporting-document-identity)
+for supporting materials, and [N1](roadmap/native.md#n1-proof-bank) for
+the owner's proof-bank priority. These first assignments can run independently.
+For the first listening workflow, follow **M1 → M2**. For responsive browsing,
+follow **L1 → C2**. Prove figures **before** starting export work.
+
+## Running a thread
+
+- The model column is a suggested starting point, not a capability requirement.
+  Claude and GPT can swap roles. Use **low** for bounded documentation or
+  inventory, **medium** for a local change with a known contract, **high** for
+  ambiguous evidence, data integrity, concurrency or several interacting modules.
+  If the chosen app has no effort setting, use the prompt as written.
+- **Now** means ready to start, **Next** means check the stated inputs first,
+  and **Later** records a dependency or an owner deferral. A design or audit
+  prompt produces a decision, not an implicit migration or deployment.
+- Follow [AGENTS.md](AGENTS.md). Use the brief's linked references, not the
+  whole roadmap. Check existing work first; dated logs are evidence, not current
+  instructions. Keep the live importer and private library out of development.
+- Own one outcome. Coordinate edits to shared files, especially the schema,
+  component registry, intake, publisher and application shell. If two threads
+  need the same change, designate one to land it and pass the other its interface.
+- End with **result · evidence/what wasn't checked · remaining blocker · next
+  small step**. Continue that ID in the same thread or paste the handoff with
+  its prompt. When scope changes, update the relevant brief; keep detailed
+  decisions and examples in their existing contracts and review logs.
+
+## 1. Library and operations
+
+| Thread | Start | Suggested model |
 | --- | --- | --- |
-| Library and extraction | Intake, Whiskers extraction, review, the SQLite library | in progress |
-| Corpus explorer | Browse, search and filter questions across sessions (the Question bank) | in progress |
-| Syllabus explorer | Browse a syllabus point by point, each with its linked questions, mark-scheme answers and examiner comments; compare syllabus editions (depends on syllabus mapping) | planned |
-| Exam maker | Assemble papers and worksheets from library questions, with their mark schemes | [in progress](webui/README.md#exam-maker) |
-| Explainer and remixer | Explain questions and remix their content from native objects (native formats §10) | planned |
-| Answering | Students answer questions in Peep (below) | planned, far off |
-| Marking and feedback | Teachers mark students' answers (given in Peep or scanned scripts) against the mark scheme, annotate them, give feedback and track marks over time | planned |
-| Statistics and analysis | Trends and paper make-up by syllabus point, question type and other markers (below) | planned |
+| [L1 · Library size and opening](roadmap/library.md#l1-library-size-and-opening) | Now · bound the single-row listing cache | GPT high |
+| [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · stop repeatedly looking up every run | Claude high |
+| [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work | GPT high |
+| [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
 
-Detailed roadmaps for the core:
+## 2. Supporting materials and intake
 
-- [Extraction](benchmark/DEVELOPMENT.md#roadmap): paper coverage, mark
-  schemes, double-entry notation.
-- [Native formats](schema/native-formats.md#11-staged-plan): charts, graphs,
-  task forms and other content stored as meaning rather than pictures.
-- [Library and catalogue map](schema/library.md#roadmap-catalogue-map).
-- [Web UI](webui/README.md#roadmap): the browser shell, intake and Activity.
+| Thread | Start | Suggested model |
+| --- | --- | --- |
+| [M1 · Supporting document identity](roadmap/materials.md#m1-supporting-document-identity) | Now · inserts, booklets, practicals and notices | Claude high |
+| [M2 · Listening and video](roadmap/materials.md#m2-listening-and-video) | Next · match one listening set, then playback | GPT high |
+| [M3 · Data files and archives](roadmap/materials.md#m3-data-files-and-archives) | Now · classify before opening anything | GPT medium |
+| [M4 · Source texts and lines](roadmap/materials.md#m4-source-texts-and-lines) | Next · exact, revision-safe citations | Claude high |
+| [M5 · Examiner reports](roadmap/materials.md#m5-examiner-reports) | Next · comments with verifiable scope | Claude high |
+| [M6 · Grade thresholds](roadmap/materials.md#m6-grade-thresholds) | Next · distinguish components from options | GPT medium |
 
-## Proof bank, then native exports
+## 3. Whiskers extraction
 
-Owner's order (2026-12-21): first prove that Peep understands figures, then
-translate them.
+| Thread | Start | Suggested model |
+| --- | --- | --- |
+| [E1 · Cambridge papers](roadmap/extraction.md#e1-cambridge-papers) | Now · one recurring structure or marks error | Claude high |
+| [E2 · IB papers](roadmap/extraction.md#e2-ib-papers) | Now · one board-specific coverage gap | GPT high |
+| [E3 · Mark schemes](roadmap/extraction.md#e3-mark-schemes) | Now · capture, linking and scoring are distinct | Claude high |
+| [E4 · Scans and independent readings](roadmap/extraction.md#e4-scans-and-independent-readings) | Next · separate missing evidence from bad layout | GPT high |
+| [E5 · Formula fidelity](roadmap/extraction.md#e5-formula-fidelity) | Later · owner-gated glyph and structure work | Claude high |
 
-1. **Proof bank (next).** A curated bank of real questions whose graphs,
-   charts, tables and diagrams Peep has read completely. Each is checked by
-   eye in Native beside Paper, covering every chart kind and the main
-   boards and subjects. It shows what Peep understands, and it is the
-   evaluation set for extraction and the native renderers. Questions are
-   added only when their Native view is right; failures go to the flag list.
-2. **Native exports (later).** Translate stored native objects into other
-   formats: CSV or spreadsheet for scaled graphs and tables; Vega-Lite,
-   Chart.js or Plotly for web charts; pgfplots/TikZ for worksheets (sketches
-   included); Desmos or GeoGebra for exploration; matplotlib for data
-   lessons. Partial objects carry their warning into every export; printed
-   text and word units stay as printed. An export can only be as good as the
-   reading, which is why the proof bank comes first.
+## 4. Native content and review
 
-## Answering questions
+| Thread | Start | Suggested model |
+| --- | --- | --- |
+| [N1 · Proof bank](roadmap/native.md#n1-proof-bank) | Now · catalogue human-checked evidence | Claude low |
+| [N2 · Figures and diagrams](roadmap/native.md#n2-figures-and-diagrams) | Now · rank false figures before new formats | GPT high |
+| [N3 · Tables](roadmap/native.md#n3-tables) | Now · explain partial readings | Claude medium |
+| [N4 · Review and corrections](roadmap/native.md#n4-review-and-corrections) | Next · preserve human evidence across revisions | GPT high |
+| [N5 · Native exports](roadmap/native.md#n5-native-exports) | Later · only after N1 proves the format | GPT medium |
 
-Planned, far from current work. A module in which students answer questions
-in Peep instead of on paper.
+## 5. Discovery and curriculum
 
-- Native task forms (matching, labelling a diagram, gap filling, ordering,
-  sorting, choosing in place, completing a structure; see native formats
-  §11 item 7) and `response` objects become interactive: draw the matching
-  line, drag the label, fill the gap, tick the cell, plot the point.
-- Construct-irrelevant variance (D6 in native formats) is the guiding
-  principle. An accommodation changes how a student gives an answer, never
-  what the question assesses. Answering can look like the paper.
-- Marking uses the aligned mark scheme where the answer can be checked
-  (choices, keys, values with units, orderings, pairings). Free-text answers
-  are shown beside the mark scheme for self-marking, or go to the marking and
-  feedback module for a teacher.
-  Nothing is marked automatically without a key.
-- Attempts, answers and marks belong to the user, not the library's extracted
-  content. Their storage and privacy are decided when this area is designed.
+| Thread | Start | Suggested model |
+| --- | --- | --- |
+| [C1 · Catalogue and discovery](roadmap/discovery.md#c1-catalogue-and-discovery) | Now · expected versus observed coverage | Claude medium |
+| [C2 · Question bank search](roadmap/discovery.md#c2-question-bank-search) | Next · paged results with stable selection | GPT high |
+| [C3 · AI document review](roadmap/discovery.md#c3-ai-document-review) | Now · validated drafts, evidence and coverage | GPT high |
+| [C4 · Syllabus explorer](roadmap/discovery.md#c4-syllabus-explorer) | Next · edition-specific links and crosswalks | Claude high |
+| [C5 · Statistics and analysis](roadmap/discovery.md#c5-statistics-and-analysis) | Later · show denominators and unknowns | Claude medium |
 
-## Statistics and analysis
+## 6. Teaching and assessment
 
-Planned. A module in which teachers and students analyse a syllabus's papers
-across sessions.
+| Thread | Start | Suggested model |
+| --- | --- | --- |
+| [T1 · Exam maker](roadmap/teaching.md#t1-exam-maker) | Now · complete one assembly workflow | GPT medium |
+| [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects | Claude high |
+| [T3 · Answering questions](roadmap/teaching.md#t3-answering-questions) | Later · accessible responses, separate attempts | GPT high |
+| [T4 · Marking and feedback](roadmap/teaching.md#t4-marking-and-feedback) | Later · teacher review before scoring | Claude high |
 
-- **Trends:** how often each syllabus point, topic, question type or task form
-  appears, by year, session, component and variant; when a point was last
-  assessed and which points have not appeared recently.
-- **Make-up of papers:** the share of marks by question type (multiple choice,
-  short answer, calculation, extended writing, practical), task form, command
-  word, syllabus point, assessment objective, and maths or practical skill.
-- **Other markers:** mark allocation, figures and data (charts, tables),
-  grade thresholds, and examiner-report comments on how candidates performed.
-- **Own markers:** users add their own tags for their syllabus (for example
-  difficulty, a school's scheme of work, common mistakes) and analyse by them
-  like any built-in marker.
-- Filters match the question bank: board, syllabus, component, session and
-  the user's own selection. Results link back to the questions they count.
-- Figures are computed from the library's SQLite tables. Indexes and paged
-  queries are planned before any whole-library scan. Derived counts are not
-  stored as a second source of truth.
-- Depends on syllabus mapping (questions linked to syllabus points), the
-  catalogue map, mark-scheme alignment and `intent_cues` command words. Each
-  marker shows only once its producer is reliable, with coverage reported
-  (for example "syllabus points known for 82% of questions").
+## Previous roadmap links
+
+The original index described eight product modules, four linked core plans
+and three in-page topics. The modules are outcomes, not eight extra roadmaps.
+The [extraction workflow](benchmark/DEVELOPMENT.md#roadmap),
+[native stages and decisions](schema/native-formats.md#11-staged-plan),
+[catalogue specification](schema/library.md#roadmap-catalogue-map) and
+[Web UI guide](webui/README.md#roadmap) retain their technical detail.
+This index owns work selection; the briefs own the next assignments.
+
+### Proof bank, then native exports
+
+[N1 proof bank](roadmap/native.md#n1-proof-bank) precedes
+[N5 exports](roadmap/native.md#n5-native-exports).
+
+### Answering questions
+
+[T3 student responses](roadmap/teaching.md#t3-answering-questions) and
+[T4 teacher feedback](roadmap/teaching.md#t4-marking-and-feedback).
+
+### Statistics and analysis
+
+[C5 statistics](roadmap/discovery.md#c5-statistics-and-analysis).

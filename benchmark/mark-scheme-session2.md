@@ -155,6 +155,9 @@ test cycle was undertaken after the user's compute feedback.
 
 ## Resume commands and remaining work
 
+Historical Python session only. Use [E3](../roadmap/extraction.md#e3-mark-schemes)
+for current work; the commands below are not the Whiskers workflow.
+
 `tools/review_mark_schemes.py select` is now duplicate-aware. Its `complete`
 command accepts a complete v2 reference plus optional independent QP structure:
 

@@ -1,13 +1,11 @@
 IB Diploma examinations: groundwork
 ==================================
 
-Status, 2026-12-20: **stages 3 and 4 built**: IB multiple-choice papers import through
-`ib/mcq` (with their answer keys through `ib/scheme`) and other IB question papers through
-`ib/written`; other IB documents are identified only. See the development log, sessions 3 and 4.
-The corpus is `\\192.168.1.202\examarchive\IBO\` (2010–2025); the current scope is
-2021–2025. Observed evidence is recorded in the [IB development log](../benchmark/ib-development.md),
-which supersedes the expectations below wherever they differ. Nothing has been identified
-or extracted. `repository/IBO/` is still empty.
+Use [E2](../roadmap/extraction.md#e2-ib-papers) for new IB work. The stages
+below record the original scope and decisions at each milestone, not today's
+coverage. The corpus is `\\192.168.1.202\examarchive\IBO\` (2010–2025);
+the initial focus was 2021–2025. The [IB development log](../benchmark/ib-development.md)
+and current board adapters supersede earlier coverage assumptions.
 
 Cambridge work keeps priority. Cambridge syllabi still receive substantial
 corrections, so IB proceeds one gated stage at a time, each started explicitly.

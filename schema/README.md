@@ -2,20 +2,16 @@
 
 [SQLite question bank schema](question_bank.sql). The Whiskers engine publishes to this library. See the [library architecture, identity and recovery contract](library.md). The published browser copy is checked against it before deployment.
 
-See [AI-assisted document and syllabus storage](ai-document/README.md) for the
-newer cross-subject design, external-AI interchange contract and proposed staging
-tables. These proposals do not change the live bank schema yet.
-
-See [native formats](native-formats.md) for the proposed design for storing
-question content as meaning (LaTeX, mhchem, SMILES, netlists, charts) with
-pictures kept as evidence. It is a proposal only.
-
-See [IB Diploma groundwork](ib-groundwork.md) for the staged plan to support IB
-examinations. It is planning only, with no IB extraction yet.
+Use the [thread index](../ROADMAP.md) to choose work. The design documents
+mix shipped features and proposals. Check the live schema and code first:
+[AI-assisted storage](ai-document/README.md) includes a reviewed syllabus path,
+[native formats](native-formats.md) has implemented producers, and
+[IB groundwork](ib-groundwork.md) has progressed beyond identification.
 
 ## Source texts and line references
 
-**Schema roadmap, not part of the live schema.** A passage, poem, transcript
+**[M4 design](../roadmap/materials.md#m4-source-texts-and-lines).** Resource
+links exist; the versioned line model below is proposed. A passage, poem, transcript
 or source in a separate insert may serve several questions. A reference to
 “Source B, lines 12–16” must retrieve the same words on paper and on a phone.
 

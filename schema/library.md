@@ -14,7 +14,7 @@ Deterministic extraction is the routine path at corpus scale.
 | `import/` | Managed intake. A failed import can be retried from these copies. Verified intake copies are removed after the library commit. |
 | `database/bank.sqlite` | Catalogue, extracted content, figures, diagnostics, maintenance failures and revision history. Figure bytes are keyed by `local_file` and stored in `file_content`, so the database alone carries every question; originals can be located again. |
 | `repository/` | Original source documents. Libraries saved between 17 and 18 December 2026 may also hold figures in `assets/figures/`; these stay readable and move into the database when a paper is extracted again. |
-| Worker memory | Whiskers builds each document in a private SQLite image. Closing a tab abandons unfinished work. |
+| Worker memory | Whiskers prepares private changes. Closing Web abandons unfinished work; closing a Hosted viewer leaves the Ubuntu importer running. |
 | Browser profile | Reconnect handles, view preferences and the disposable intake check cache. |
 | Static website cache | Application code, fonts and vendored runtimes. Local documents stay on the device. |
 
@@ -50,15 +50,16 @@ Each follows the same steps:
    before further writes.
 
 Peep uses a user-selected folder as the durable location. `library-worker.js`
-holds the only open view and answers questions from the page; `sqlite.js` reads
-4 KB pages from the saved file as SQLite asks for them, with a small cache, so
-memory does not grow with the library. During intake each extraction worker
+answers questions from the page; `sqlite.js` reads pieces of the saved file
+on demand. The page cache is bounded, but the decoded catalogue and question
+list still grow with the library. See [L1](../roadmap/library.md#l1-library-size-and-opening).
+During intake each extraction worker
 can hold one private paper snapshot, not a set of library changes. Only the
 current paper opens the latest baseline under the document lock. Its worker
 reuses the snapshot only if the PDF hash, filename, options and confirmed
 glyph assignments still match; otherwise it extracts from the verified copy.
 Browsing never sees an unpublished candidate.
-The File System Access API stages replacement writes until close.
+Web's File System Access API stages replacement writes until close.
 [Writable file handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable)
 
 ### Operating limits
@@ -70,8 +71,12 @@ The File System Access API stages replacement writes until close.
 - Writing requires a secure browser with directory-picker and write access. A
   read-only selection can browse a copy. Remembered permission may expire;
   reopen the library to grant it again.
-- The browser copies the database file on disk for each save, so save time still
-  grows with its size. Saves check only what they change: rows are written with
+- Web's selected-folder writer can copy the database on each save. The
+  [Hosted importer](../tools/hosted/server.mjs) can instead commit changed
+  pages through [native SQLite](../tools/hosted/sqlite-writer.c); its readers
+  request ranges of a specific version. Keep those paths distinct in
+  [performance work](../roadmap/library.md).
+  Saves check only what they change: rows are written with
   foreign-key enforcement on, and removing old revisions checks that nothing
   still refers to what it deleted. A whole-library integrity check is not run on
   each save.
@@ -113,9 +118,9 @@ rights to its input documents. A shared catalogue of stable identifiers is plann
 
 ## Roadmap: catalogue map
 
-Today the catalogue is inferred from whatever a library holds and grows as
-documents arrive, so Peep cannot say what is expected, missing or a new
-edition until it has seen it. Instead, ship a complete catalogue map with the
+Use [C1](../roadmap/discovery.md#c1-catalogue-and-discovery) for the current
+assignment. This is the target design: distinguish library observations
+from expectations by shipping a complete catalogue map with the
 repository as reviewed, versioned data (for example `catalogue/cambridge.json`,
 later `catalogue/ib.json`).
 

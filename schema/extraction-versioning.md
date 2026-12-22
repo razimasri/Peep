@@ -29,10 +29,10 @@ engine (tag `python-final`).
 | mcq_chart | `mcq-chart.js`: MCQ chart axes and series; `chart-axes.js` and `chart-series.js` (shared with `written_chart` and `chart_series`) also feed it |
 | scheme_layout | `scheme-layout.js`, `mark-scheme.js` (with the ported `scheme-*.js` fallbacks): ruled-grid mark-scheme reading, marking points, level descriptors |
 
-Published pipelines are `mcq` and `written` (question papers). The `scheme`
-pipeline (`scheme_layout`) is registered for capture provenance only: scheme
-output is not yet stored or published, and `verifiedPipeline` does not accept
-it. There is no alignment pipeline yet. Register a component, its dependencies
+The registry covers Cambridge and IB question papers and scheme readers.
+`verifiedPipeline` checks paper routes; the maintenance planner checks scheme
+readings against their own components. [Scheme capture and proposed links](mark-schemes.md)
+do not imply full scoring semantics. Register a component, its dependencies
 and its pipeline membership before its output is stored.
 
 Increment a component when its output changes meaningfully; pure refactoring
@@ -78,7 +78,7 @@ reconciliation. A version bump alone never rewrites stored provenance.
 ## Automatic maintenance
 
 Opening a writable library starts `webui/whiskers.js`. It processes one
-question paper at a time, yields to foreground imports, and holds the Web Lock
+document at a time for publication, yields to foreground imports, and holds the Web Lock
 `peep-whiskers:<bank>` so only one tab maintains a library. The sidebar shows
 activity, updates this session, failures and pause/resume; Activity lists
 failure reasons and the explicit request queue. Read-only libraries never run
@@ -106,7 +106,7 @@ maintenance.
   signature or an explicit request permits a new attempt. Bumping
   `ACTIVATION_REVISION` permits one new attempt after a publisher fix.
 
-Each job re-extracts the original through `publishJsRevision`
+Each question-paper job re-extracts the original through `publishJsRevision`
 (`webui/revision-preflight.js`). It extracts into a private image, checks it
 with `webui/whiskers/reconciliation.js`, and publishes under the library lock
 with an exclusive writer, sidecar checks, a check that the library is still the
@@ -121,11 +121,13 @@ Activation is withheld, and the job recorded as failed with the reason, when:
 - question identities changed (split/merge) or the paper has competing originals;
 - any revision is approved, manual, derived, pinned or not a draft;
 - questions carry annotations, syllabus tags, exemplars or approved scheme mappings;
-- the paper has linked mark schemes or alignments (until JS alignment exists);
+- the paper has protected scheme work (other importers, reviewed mappings or
+  alignments); proposed Whiskers links can be rebuilt;
 - the run is not `succeeded`.
 
 Question IDs stay stable by source key. Saving a replacement keeps the revision
-it replaces, and any revision that saved debugger corrections
+it replaces, revisions anchored by standing checks (`question_check`),
+and any revision that saved debugger corrections
 (`human_correction.question_revision_id`) were made against, and prunes older
 ones, with the regions and captured figures only they used. Corrections never
 block re-extraction ([native formats](native-formats.md), D1). Run records are kept. Papers with protected work are held before this
@@ -154,7 +156,7 @@ explicitly re-extracted. How the interface presents this is undecided.
 
 ## Limits
 
-Maintenance re-extracts whole documents; there is no per-stage rerun. Mark
-schemes are not maintained. Publication copies the database
-file on disk, so very large libraries save more slowly. Browser locks coordinate one
-browser profile, not other browsers or external writers.
+Maintenance re-extracts whole documents; there is no per-stage rerun.
+Eligible mark schemes follow question papers. Web folder replacement and
+Hosted native commits have different costs; see [library operations](../roadmap/library.md).
+Browser locks coordinate one browser profile, not other browsers or external writers.

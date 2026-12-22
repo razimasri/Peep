@@ -1,5 +1,9 @@
 # Extraction review and roadmap
 
+Choose one [Whiskers thread](../roadmap/extraction.md) or
+[native review thread](../roadmap/native.md). This file owns the review
+workflow and technical notes, not a separate work queue.
+
 Peep's priority is faithful, deterministic capture of examination content.
 Source PDFs are the evidence. The question bank stores extracted semantics
 linked to source geometry. The debugger shows what Whiskers captured at the
@@ -75,9 +79,10 @@ and technical documentation only.
   designations, numbering, structure, typography, layout, notation, tables,
   diagrams and PDF construction; examine sessions around 2016 on both sides of
   each change before adding a separate format handler.
-- Port the mark-scheme pipeline and scheme alignment (capture rules already
-  exist in `mark-scheme.js` and `scheme-*.js`), then extend review to schemes,
-  syllabuses, examiner reports and thresholds, each with its own checks.
+- Mark-scheme capture, storage and proposed links exist. Continue
+  [alignment and scoring review](../roadmap/extraction.md#e3-mark-schemes);
+  [supporting documents](../roadmap/materials.md) have separate evidence
+  and review requirements.
 - Keep LaTeX canonical; PDF, HTML, MathML, SVG and OMML are output formats.
   Build substantial presentation features after extraction fidelity is approved.
 - [Double-entry maths and chemistry](#double-entry-maths-and-chemistry):
@@ -126,5 +131,5 @@ whether the equation is true. Preserve deliberately wrong distractors.
 
 The proposed [AI document contract](../schema/ai-document/README.md) covers
 external-AI interpretation now and a future API provider through the same
-format. The JSON schema, prompt, example and staging SQL exist; validation
-tooling, review UI and projection into the bank are future work.
+format. Validation and reviewed syllabus projection exist. See
+[C3](../roadmap/discovery.md#c3-ai-document-review) for the next profile.

@@ -1,5 +1,7 @@
 # Examiner reports
 
+Current assignment: [M5 · Examiner reports](../roadmap/materials.md#m5-examiner-reports).
+
 ## Status
 
 **Reading only (20 December 2026, branch `examiner-reports`).** Cambridge Principal

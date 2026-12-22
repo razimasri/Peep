@@ -5,7 +5,7 @@ Teachers create, update and browse a library in the browser; the library is a
 folder holding one SQLite database plus the original PDFs and extracted assets.
 Assessments and revision tools are downstream consumers.
 [Library architecture and responsibilities](schema/library.md) ·
-[Roadmap: modules](ROADMAP.md)
+[Roadmap: choose a Claude or GPT thread](ROADMAP.md)
 
 Peep **alpha 0.6** is deployed from `main` to
 [GitHub Pages](https://razimasri.github.io/Peep/).
@@ -70,7 +70,8 @@ Reopen the same library for progress and Pause/Resume. Pause and let the current
 document finish before changing libraries. Stopping the service or rebooting
 ends the worker; reopen the library to resume from saved results. One browser session can access the server library tree
 at a time, with a two-minute expiry after losing its connection. Writes are
-serialized, checked against their original file version, and atomically replaced.
+serialized and version-checked. The native Hosted importer commits changed
+SQLite pages in a transaction; ordinary file publication uses atomic replacement.
 Each upload or batch of changed SQLite pages is limited to 512 MiB.
 Do not simultaneously open these libraries in another application or the legacy
 remote desktop. The original desktop launcher remains available as

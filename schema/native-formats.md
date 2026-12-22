@@ -1,7 +1,8 @@
 # Native formats: storing what content is, not what it looks like
 
-Status: **proposal, not implemented; owner decisions D1–D3 recorded in §12.** No
-schema, engine or viewer change has been made. This document says how Peep should store question content in formats a
+**Partly implemented.** Use [native thread briefs](../roadmap/native.md) for
+current assignments. §11 records the staged design and dated findings; §12
+records owner decisions. This document says how Peep should store question content in formats a
 machine understands, so that a future explainer or remixer LLM can tell what
 each piece *is*. It builds on the existing bank (`question_bank.sql`), the
 Whiskers versioning contract (`extraction-versioning.md`) and the AI-document
@@ -1623,7 +1624,7 @@ this list says what is done and what comes next.
   written library once. Checked with `tools/whiskers.mjs extract` on six
   written papers; not yet seen in a browser.
 
-**Next, in order:**
+**Original follow-ups (2026-12-20):**
 1. **Stage 2 remainder:** label → element keys is done for written charts
    (tick and axis keys); other figure formats follow with stage 5.
 2. ~~**Paper | Native switch**~~ — done with the chart renderer (stage 5 above).
@@ -2201,7 +2202,7 @@ this list says what is done and what comes next.
    21; see the extraction error register). Written cells already took this
    text from the decoded page lines, so it matters only where the detector
    text is kept: mixed-size or straddling written cells and MCQ table cells.
-9. **Measure before fixing (added 2026-12-22, not started).** The 2026-12-21
+9. **Measure before fixing (2026-12-22, first ranking below).** The 2026-12-21
    debugger-report work drifted into one question's follow-ups (sketch
    curves, dashed and dotted lines, ticks), each fixing 1–7 questions, with
    thresholds resting on one or two papers. Before more figure work:

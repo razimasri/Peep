@@ -140,6 +140,9 @@ development tooling, not a production AI route or an exhaustive equivalence metr
 
 ## Next session
 
+Historical research notes. For current JavaScript work use
+[E3](../roadmap/extraction.md#e3-mark-schemes).
+
 Start with a full independent reference for a historical outline, then develop a
 geometry-backed question/subpart state machine with explicit variant scope for
 combined papers. Recheck 2007/2010/2016 and an unseen older mathematics paper.

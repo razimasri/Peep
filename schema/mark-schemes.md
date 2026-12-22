@@ -5,8 +5,9 @@
 **v0.1 capture (18 December 2026); stored from 19 December.** Whiskers reads mark
 schemes with the geometry-first `scheme_layout` component
 (`webui/whiskers/scheme-layout.js`, entry point `readScheme` in
-`mark-scheme.js`). The library stores them through two explicit actions, not
-intake (which still holds schemes): the Mark scheme tab's **find and import**
+`mark-scheme.js`). See [E3](../roadmap/extraction.md#e3-mark-schemes) for
+current work. Intake accepts verified standalone schemes after their paper.
+The explicit actions are the Mark scheme tab's **find and import**
 (magnifier) and **Extract answers** (re-extract). Both run the capture,
 save the original in the repository and one `whiskers-js-scheme` extraction run
 with a `mark_scheme` and one `mark_entry` per printed group (answer keys and

@@ -348,7 +348,7 @@ has no classification evidence.
 4. The import dialog summarises the folder rather than listing it:
    **Imported**, **Importing**, **Needs attention** (failed or unreadable files,
    several copies of one paper), **Already in library** and **Not importable yet**
-   (counts by document type, for files such as mark schemes that the current
+   (counts by document type, for files such as ZIP archives that the current
    engine cannot import; they stay in `import/` and are never counted as
    remaining work). Each attention row has **Try again** or **Import this copy**.
    When a cover names no component, **Assign component** asks for the printed
@@ -362,10 +362,11 @@ has no classification evidence.
    **Partial · Review required**. Originals kept for reference appear in the catalogue.
 
 Exact source duplicates are recognised by SHA-256. A second original for an
-existing paper identity is held. Only verified standalone question papers are
-extracted; mark schemes, ZIP archives, reports, thresholds and syllabuses are
-held in `import/` until their pipelines exist. Pre-release material, notices
-and specimens are recognised as sources. See
+existing paper identity is held. Verified standalone papers and schemes can
+import; a scheme without its paper waits in `import/` without a failure.
+Verified IB case studies and pre-released statements can be kept as sources.
+Recognising another kind does not automatically enable publication. See
+[supporting materials](../roadmap/materials.md) and
 [identification and ingestion](../schema/cambridge-identification.md).
 Associated PDFs appear next to the question when the library has a matching
 paper or series link.
@@ -477,8 +478,8 @@ runs from the retired Python engine). The active document has a processing phase
 but no reliable percentage yet. Requesting another document leaves the active one
 running and joins the document lock at the next opportunity. Removed and skipped
 files are excluded from automatic updates until the library is reopened;
-requesting one again makes it eligible immediately. Mark schemes are not
-maintained yet.
+requesting one again makes it eligible immediately. Eligible scheme readings
+follow question papers; reviewed links are protected.
 
 `activity.js` owns the Activity panel. `intake.js` and `whiskers.js` report plain
 state to it and never write to the panel themselves. It shows one status line,
@@ -655,6 +656,11 @@ available. The document list is a secondary view using the same filters.
 
 ## Roadmap
 
+Choose a thread in [library operations](../roadmap/library.md),
+[supporting materials](../roadmap/materials.md), [discovery](../roadmap/discovery.md)
+or [teaching](../roadmap/teaching.md). The notes here describe the UI those
+threads extend. Web and the Hosted viewer have different Activity controls.
+
 ### Public source discovery
 
 Open a missing Catalogue cell and choose **Find missing sources**. The local
@@ -682,9 +688,10 @@ files are discovered first (`importEntries`), checked first, and ordered first i
 each import batch, including batches already waiting; the next document picked
 honours a change. It never cancels the current document, never changes
 identification or what is published, and publication stays one at a time.
-Maintenance already yields to any import work, so prioritised imports go ahead of
-it too. The tree below is still planned. The import dialog and Activity summarise counts and a flat list of
-recent documents, which hides where work is in a large `import/` folder.
+Maintenance takes turns at document boundaries. The Web tree has a first
+implementation; Hosted receives status from the importer and separates Live,
+Queue, Issues and History. Track responsiveness and recovery under
+[L3](../roadmap/library.md#l3-unattended-hosted-imports).
 
 - Show `import/` as a collapsible folder tree mirroring the copied hierarchy.
   Each folder carries rolled-up counts (imported, importing, queued, needs
