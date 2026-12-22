@@ -231,24 +231,26 @@ function coverageTable(questions) {
   const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
   return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
 }
-// The same coverage grouped by an entry field: syllabus (board, qualification
-// and code; D12), most figures first, or exam year, newest first. Figures by
-// how Native draws them, questions by proof.
-function groupTable(questions, key, byName) {
+// The same coverage grouped by keyOf(entry), a list of values shown joined:
+// syllabus (board, qualification and code; D12), exam year, or both. compare
+// orders the keys; rows tie on most figures first. Figures by how Native
+// draws them, questions by proof.
+function groupTable(questions, label, keyOf, compare = () => 0) {
   const rows = new Map();
   for (const entry of questions) {
-    const name = entry[key] ?? "unknown";
-    const row = rows.get(name) ?? rows.set(name, { figures: 0, fully_read: 0, partial: 0, not_drawn: 0, questions: 0, checked: 0, flagged: 0 }).get(name);
+    const key = keyOf(entry).map((value) => value ?? "unknown"), name = key.join(" ");
+    const row = rows.get(name) ?? rows.set(name, { key, figures: 0, fully_read: 0, partial: 0, not_drawn: 0, questions: 0, checked: 0, flagged: 0 }).get(name);
     row.questions++;
     if (entry.proof === "checked" || entry.proof === "flagged") row[entry.proof]++;
     for (const { drawn } of entry.figures) row.figures++, row[drawn]++;
   }
-  const header = [key, "figures", "fully read", "partial", "not drawn", "questions", "checked", "flagged"];
-  const lines = [header, ...[...rows].sort(byName ? (a, b) => String(b[0]).localeCompare(String(a[0])) : (a, b) => b[1].figures - a[1].figures)
+  const header = [label, "figures", "fully read", "partial", "not drawn", "questions", "checked", "flagged"];
+  const lines = [header, ...[...rows].sort((a, b) => compare(a[1].key, b[1].key) || b[1].figures - a[1].figures)
     .map(([name, r]) => [name, r.figures, r.fully_read, r.partial, r.not_drawn, r.questions, r.checked, r.flagged])];
   const widths = header.map((_, i) => Math.max(...lines.map((line) => String(line[i]).length)));
   return lines.map((line) => line.map((cell, i) => (i ? String(cell).padStart(widths[i]) : String(cell).padEnd(widths[i]))).join("  ")).join("\n") + "\n";
 }
+const newestFirst = (a, b) => String(b).localeCompare(String(a));
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -267,7 +269,10 @@ if (
     } else if (command === "coverage") {
       const questions = await proofCoverage(source);
       if (json) for (const entry of questions) process.stdout.write(JSON.stringify(entry) + "\n");
-      else process.stdout.write(coverageTable(questions) + "\n" + groupTable(questions, "syllabus") + "\n" + groupTable(questions, "year", true));
+      else process.stdout.write(coverageTable(questions) + "\n" + groupTable(questions, "syllabus", (e) => [e.syllabus])
+        + "\n" + groupTable(questions, "year", (e) => [e.year], (a, b) => newestFirst(a[0], b[0]))
+        + "\n" + groupTable(questions, "syllabus and year", (e) => [e.syllabus, e.year],
+          (a, b) => String(a[0]).localeCompare(String(b[0])) || newestFirst(a[1], b[1])));
     } else {
       const result = await runDocument(await readFile(source), basename(source), {
         command,
