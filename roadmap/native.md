@@ -72,6 +72,11 @@ question paper stale by maintenance's test, so re-extraction restarts from
 (`verifiedPipeline`, without glyph assignments); at noon it was 0 for every
 row. Whether identity-only bumps should invalidate semantic extraction is
 for the owner or the extraction thread.
+Rate (12:03 → 13:03, latest run per question paper at the newest
+`written_artwork` / `mcq_layout` seen): written 183/2193 → 222/2227, MCQ
+2/27 → 13/32. About 40 written papers an hour, so about 50 hours for the
+rest, longer with imports or further bumps. Re-run `coverage` when the
+written share passes about 90%.
 Peep Proof holds 21 staged papers (0478 1, 0580 6, 0625 7, 0654 4, IB 3)
 and no bank; opening it would add IGCSE Maths, Physics and CS cases.
 Later: add an edition breakdown to `coverage` once syllabus editions are
