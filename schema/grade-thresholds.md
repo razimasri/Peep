@@ -143,6 +143,18 @@ reading page-text lines only (no layout engine):
 
 1. Keep verified threshold sheets as sources at `series` scope in intake (the
    materials P3 step, coordinated with that thread).
+   **Done (22 December 2026).** Intake keeps a verified Cambridge `gt` sheet as
+   a `grade_threshold` document, not read, at
+   `repository/Cambridge/<qualification>/<code>/<year>/<name>_gt.pdf`. It has
+   one `document_identity` per printed syllabus `[board, code, year, series]`,
+   with blank component and variant, so the sheet may arrive before or after
+   the series' papers. Identical bytes are duplicates. A sheet with different
+   bytes for a series that already holds one fails with "Compare the two
+   before keeping this one" and stays in `import/`. Unverified sheets
+   (`0580_s08_gt`) stay unsupported. Checked on a scratch Hosted library:
+   `0580_s24`, `0580_s10` (plus its same-bytes copy `_gt (1)`), `9702_w19`
+   and `0580_s08`. The different-bytes refusal was not exercised; no
+   real reissue with different bytes was found.
 2. Add the three tables and `threshold_layout`; read the component and option
    tables on a 300-sheet A/B, recording every sheet that fails validation.
 3. Show a series' thresholds in the question materials panel, beside its

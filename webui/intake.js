@@ -64,13 +64,17 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   }
   // Verified source material (IB case studies and pre-released statements,
   // Cambridge inserts and transcripts) is kept unextracted, linked by identity to its paper
-  // whether or not that is imported.
+  // whether or not that is imported. A Cambridge grade threshold sheet serves its
+  // series: it is kept, not read yet (schema/grade-thresholds.md).
   function supportedMaterial(item) {
     const c = item.classification;
+    const cambridge = (c?.board ?? "Cambridge") === "Cambridge";
+    const threshold = cambridge && c?.kind === "grade_threshold" && c.series?.length === 4;
     const material = (c?.board === "IB" && c.kind === "pre_release_material") ||
-      ((c?.board ?? "Cambridge") === "Cambridge" && c?.kind === "resource" && cambridgeMaterialTypes.includes(c.metadata?.type));
-    return c?.identification_engine === "whiskers-js" && ((material && c.validation?.state === "verified") || confirmedRecording(item)) &&
-      c.paper && !item.containers?.length && !item.provenanceOnly;
+      (cambridge && c?.kind === "resource" && cambridgeMaterialTypes.includes(c.metadata?.type));
+    return c?.identification_engine === "whiskers-js" && ((material && c.validation?.state === "verified" && c.paper) ||
+      (threshold && c.validation?.state === "verified") || confirmedRecording(item)) &&
+      !item.containers?.length && !item.provenanceOnly;
   }
   // A recording prints no identity; its strict filename names the paper it
   // claims (whiskers/catalogue.js). It is kept only once a person confirms that
@@ -570,7 +574,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       item.include = false;
       if (!item.duplicate && !item.record?.failure && item.classification.readable !== false) {
         item.unsupported = true;
-        item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts and transcripts, and IB source material are supported.";
+        item.message = "Not importable yet: only verified standalone question papers, mark schemes, Cambridge inserts, transcripts and grade thresholds, and IB source material are supported.";
       }
     }
     const groups = new Map();
@@ -1224,7 +1228,8 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const saved = await publishMaterialIntake(getBank(), document.file, document.path, identified,
       globalThis.PEEP_WORKER ? job.slot : undefined);
     job.state = saved.warning ? "partial" : "saved";
-    job.message = "Source material saved for its paper." + (saved.warning ? " " + saved.warning : "");
+    job.message = (document.classification.kind === "grade_threshold" ? "Grade thresholds saved for their series." : "Source material saved for its paper.")
+      + (saved.warning ? " " + saved.warning : "");
     try { stage("refresh"); await refresh(); }
     catch (error) {
       job.state = "partial";

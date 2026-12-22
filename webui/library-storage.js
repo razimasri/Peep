@@ -430,21 +430,24 @@ export async function publishSchemeIntake(bank, file, intakePath, slot) {
 export async function publishMaterialIntake(bank, file, intakePath, identified, slot) {
   if (!bank.dbHandle || !bank.handle) throw new Error("Open the library folder with write access to import.");
   const m = identified.metadata, insert = identified.kind === "resource" && cambridgeMaterialTypes.includes(m?.type);
+  // A Cambridge grade threshold sheet serves its whole series, under each printed syllabus.
+  const threshold = identified.kind === "grade_threshold" && (identified.board ?? "Cambridge") === "Cambridge" && identified.series?.length === 4;
   // A recording prints no identity: its filename's claim is kept only once a person confirmed it.
   const recording = identified.kind === "resource" && cambridgeRecordingTypes.includes(m?.type) && identified.media_type === "audio/mpeg" &&
     identified.evidence === "filename" && Boolean(identified.confirmation?.at);
-  if ((identified.kind !== "pre_release_material" && !insert && !recording) || (!recording && identified.validation?.state !== "verified") || !identified.paper)
+  if ((identified.kind !== "pre_release_material" && !insert && !recording && !threshold) || (!recording && identified.validation?.state !== "verified") || !(identified.paper || threshold))
     throw new Error("Only verified source material or a confirmed recording can be kept here.");
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
-  const [board, code, year, series, component, variant] = identified.paper;
+  const [board, code, year, series, component, variant] = threshold ? [...identified.series, "", ""] : identified.paper;
   const source = { sha256: identified.sha256, size: file.size,
     path: repositoryPath(m, identified.syllabus_reference?.qualification, recording ? ".mp3" : undefined),
-    kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: identified.paper, identification: identified,
+    kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
     metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : m,
     ...(recording && { mediaType: "audio/mpeg" }),
-    identities: insert || recording
+    identities: insert || recording || threshold
       // An insert or transcript serves exactly the paper its cover prints, under each
-      // printed syllabus; a recording, the paper its confirmed filename names.
+      // printed syllabus; a recording, the paper its confirmed filename names;
+      // a threshold sheet, its series (component and variant blank).
       ? [...new Set(m.syllabus)].map((each) => [board, each, year, series, component, variant ?? ""])
       // One IB material serves every time zone, and a case study both sessions of its year.
       : (m.sessions ?? [m.session]).map((series) => [board, code, year, series, component, ""]) };

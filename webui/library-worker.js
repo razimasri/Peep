@@ -323,7 +323,8 @@ const operations = {
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
     // A recording is material only once a person confirmed its filename's claim.
     const recording = kind === "resource" && cambridgeRecordingTypes.includes(metadata?.type) && Boolean(metadata?.confirmation?.at);
-    const material = kind === "pre_release_material" || recording || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
+    const threshold = kind === "grade_threshold";
+    const material = kind === "pre_release_material" || recording || threshold || (kind === "resource" && cambridgeMaterialTypes.includes(metadata?.type));
     const mediaType = recording ? "audio/mpeg" : "application/pdf";
     if ((source.mediaType ?? "application/pdf") !== mediaType) throw new Error("Unexpected media type for this source.");
     if (kind !== "mark_scheme" && !shared && !material) throw new Error("Only mark schemes, shared originals, inserts and source material can be kept as sources here.");
@@ -342,6 +343,10 @@ const operations = {
         if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
           throw new Error("Another original is already stored at " + path + ".");
         const [board, code, year, series, component, variant, language = ""] = paper;
+        // A reissued sheet with different bytes is held for review, not kept beside the first.
+        if (threshold && source.identities.some(([b, c, y, s]) => rows(db, `SELECT 1 FROM document_identity i JOIN document d ON d.id=i.document_id
+            WHERE d.kind='grade_threshold' AND i.awarding_body=? AND i.syllabus_code=? AND i.exam_year=? AND i.series_code=?`, [b, c, y, s]).length))
+          throw new Error("The library already holds a different grade threshold sheet for this series. Compare the two before keeping this one.");
         const papers = material ? [] : rows(db, `SELECT DISTINCT pe.paper_id FROM paper_entry pe
           JOIN syllabus_edition se ON se.id=pe.edition_id JOIN syllabus s ON s.id=se.syllabus_id
           WHERE s.awarding_body=? AND s.code=? AND pe.exam_year=? AND pe.series_code=? AND pe.component_code=? AND pe.variant_code=? AND pe.language=?`,
