@@ -45,6 +45,16 @@ const fileLevels = { HL: "H", SL: "S", HLSL: "B" };
 // punctuation ignored: "Digital society", "Digital Society" → DIGITALSOCIETY.
 export const subjectCode = (name) =>
   name.normalize("NFD").toUpperCase().replace(/[^A-Z0-9]/g, "");
+// MYP on-screen examinations (eAssessment). The IB prints no syllabus codes for
+// them: Peep's codes are subjectCode("MYP " + name). Identification does not
+// recognise MYP papers yet; the catalogue uses this list to name them.
+export const mypSubjects = Object.fromEntries([
+  "language and literature", "language acquisition",
+  "biology", "chemistry", "physics", "integrated sciences",
+  "mathematics", "extended mathematics",
+  "geography", "history", "integrated humanities",
+  "interdisciplinary learning",
+].map((name) => [name, subjectCode("MYP " + name)]));
 // A printed subject name: letters, spaces and ":,'-&()", no digits or box labels.
 const subjectName = (line) =>
   line && line.length <= 60 && /^\p{Lu}[\p{L} :,'’&()-]*$/u.test(line) &&

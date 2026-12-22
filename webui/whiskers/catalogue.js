@@ -1,5 +1,5 @@
 import { identifyDocument, isVariantNotice, resolveRoute } from "./identification.js";
-import { ibSourcePath, isIbLicencePage, subjects as ibSubjects } from "./ib-identification.js";
+import { ibSourcePath, isIbLicencePage, mypSubjects, subjects as ibSubjects } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
 
 export function checkBasename(filename) {
@@ -57,15 +57,17 @@ export async function digest(data) {
   ).join("");
 }
 
-// The catalogue's reference for any board: Cambridge from its syllabus index, IB
-// as the Diploma Programme with the subject named in IB identification. Kept out
-// of inspection, whose Cambridge-only reference chooses repository paths.
-const ibSubjectNames = Object.fromEntries(Object.entries(ibSubjects).map(([name, code]) => [code, name]));
+// The catalogue's reference for any board: Cambridge from its syllabus index; IB
+// as the Middle Years Programme for its on-screen examination codes, otherwise
+// the Diploma Programme, with subjects named in IB identification. Kept out of
+// inspection, whose Cambridge-only reference chooses repository paths.
+const named = (subjects) => Object.fromEntries(Object.entries(subjects).map(([name, code]) => [code, name]));
+const ibSubjectNames = named(ibSubjects), mypSubjectNames = named(mypSubjects);
 export function catalogueReference(placement, index) {
   const [board, code] = placement;
   if (board !== "IB" || !code) return syllabusReference(placement, index);
-  const name = ibSubjectNames[code];
-  return { qualification: "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
+  const myp = mypSubjectNames[code], name = myp ?? ibSubjectNames[code];
+  return { qualification: myp ? "IB_MYP" : "IB_DP", ...(name && { subject: name[0].toUpperCase() + name.slice(1) }) };
 }
 
 export function syllabusReference(placement, index) {

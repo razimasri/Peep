@@ -1,4 +1,60 @@
 {
+  "0057": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "English as a Second Language",
+    "timetable_observations": []
+  },
+  "0058": {
+    "category": "English language and literature",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "English",
+    "timetable_observations": []
+  },
+  "0096": {
+    "category": "Mathematics",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "Mathematics",
+    "timetable_observations": []
+  },
+  "0097": {
+    "category": "Sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "Science",
+    "timetable_observations": []
+  },
   "0262": {
     "category": "Languages",
     "editions": [],
@@ -39688,6 +39744,132 @@
       }
     ]
   },
+  "0837": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "English as a Second Language",
+    "timetable_observations": []
+  },
+  "0838": {
+    "category": "Humanities and social sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "Global Perspectives",
+    "timetable_observations": []
+  },
+  "0844": {
+    "category": "English language and literature",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "English",
+    "timetable_observations": []
+  },
+  "0845": {
+    "category": "Mathematics",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "Mathematics",
+    "timetable_observations": []
+  },
+  "0846": {
+    "category": "Sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "PRIMARY",
+    "subject": "Science",
+    "timetable_observations": []
+  },
+  "0861": {
+    "category": "English language and literature",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "English",
+    "timetable_observations": []
+  },
+  "0862": {
+    "category": "Mathematics",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "Mathematics",
+    "timetable_observations": []
+  },
+  "0876": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "English as a Second Language",
+    "timetable_observations": []
+  },
+  "0893": {
+    "category": "Sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "Science",
+    "timetable_observations": []
+  },
   "0970": {
     "category": "Sciences",
     "editions": [],
@@ -45124,6 +45306,62 @@
       }
     ]
   },
+  "1110": {
+    "category": "Languages",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "English as a Second Language",
+    "timetable_observations": []
+  },
+  "1111": {
+    "category": "English language and literature",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "English",
+    "timetable_observations": []
+  },
+  "1112": {
+    "category": "Mathematics",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "Mathematics",
+    "timetable_observations": []
+  },
+  "1113": {
+    "category": "Sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "legacy_lookup",
+      "url": null
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "Science",
+    "timetable_observations": []
+  },
   "1123": {
     "category": "English language and literature",
     "editions": [],
@@ -45442,6 +45680,20 @@
         "zone": "5"
       }
     ]
+  },
+  "1129": {
+    "category": "Humanities and social sciences",
+    "editions": [],
+    "identity_source": {
+      "checked_on": "2026-12-22",
+      "kind": "official_subject_directory",
+      "url": "https://www.cambridgeinternational.org/checkpoint-changes-2026"
+    },
+    "june": false,
+    "november": false,
+    "qualification": "LOWER_SECONDARY",
+    "subject": "Global Perspectives",
+    "timetable_observations": []
   },
   "2010": {
     "category": "English language and literature",

@@ -582,8 +582,11 @@ is re-extracted.
 Catalogue opens on the archive and drills down by breadcrumb: exam series
 (awarding body and qualification from the syllabus reference, shown once the
 library has ten or more syllabuses), then syllabuses, then one syllabus. References come from the Cambridge syllabus
-index and, for IB, the Diploma Programme with subject names from IB
-identification (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
+index (including Cambridge Primary and Lower Secondary Checkpoint subjects,
+current and legacy codes) and, for IB, the Middle Years Programme for its
+on-screen examination codes (`mypSubjects` in `whiskers/ib-identification.js`,
+Peep's own codes; MYP papers are not identified yet) or else the Diploma
+Programme, with subject names from IB identification (`catalogueReference` in `whiskers/catalogue.js`; inspection keeps
 the Cambridge-only reference that chooses repository paths). Known qualification
 codes have a label and stage, so series list Primary, Lower Secondary, GCSE level,
 then A level; other codes read as words and sort after them. A syllabus without a

@@ -259,7 +259,7 @@ const qualifications = {
   PRIMARY: ['Primary', 1], LOWER_SECONDARY: ['Lower Secondary', 2],
   GCSE: ['GCSE', 3], IGCSE: ['IGCSE', 3], INTERNATIONAL_GCSE: ['International GCSE', 3], O_LEVEL: ['O Level', 3],
   AS_A_LEVEL: ['International AS & A Level', 4], A_LEVEL: ['A Level', 4], INTERNATIONAL_A_LEVEL: ['International A Level', 4],
-  IB_DP: ['Diploma Programme', 4], IPQ: ['International Project Qualification', 5],
+  IB_MYP: ['Middle Years Programme', 3], IB_DP: ['Diploma Programme', 4], IPQ: ['International Project Qualification', 5],
 };
 const qualificationWords = code => String(code).split(/[_\s]+/).map(word =>
   /^(GCSE|IGCSE|IB|DP|AS|IPQ)$/i.test(word) ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1).toLowerCase()).join(' ');
