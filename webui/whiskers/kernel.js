@@ -86,7 +86,7 @@ export async function reconstructDocument(
   const route = resolveRoute(filename, cover, options);
   // A board module supplies its written stages; Cambridge uses the defaults.
   const writtenBoard = route.path === "ib/written" ? ibWritten : null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, unnumbered: Boolean(options.unnumbered) } : {}),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     questions = [],
@@ -102,6 +102,11 @@ export async function reconstructDocument(
     // "Each question is worth [N marks]" statements, in reading order (IB essays).
     markStatements = [];
   let assetMs = 0;
+  // IB, for the unnumbered reading below: the mark of a paper that is one
+  // task, whether a source was withheld, the letters on the pages after the
+  // cover (a paper drawn as images, Pashto A1 M10, has only line numbers) and
+  // whether the cover offers a choice.
+  let taskMark = null, removedContent = false, bodyLetters = 0, choice = false;
   // Margins are measured from the board's text edge (no Cambridge imprint).
   if (writtenBoard) written.indent = writtenBoard.textEdge - 49.6;
   if (route.path === "cambridge/report") {
@@ -176,7 +181,16 @@ export async function reconstructDocument(
       if (writtenBoard?.versionPage?.(data.lines) && versionPages++) repeated = true;
       if (repeated || writtenBoard?.versionPage?.(data.lines)) continue;
       if (writtenBoard) markStatements.push(...writtenBoard.markStatements(data.lines).map((item) => ({ ...item, page: number })));
+      if (writtenBoard) {
+        taskMark ??= writtenBoard.taskMarks(data.lines);
+        removedContent ||= writtenBoard.removedContent(data.lines);
+        choice ||= writtenBoard.offersChoice(data.lines);
+        if (!writtenBoard.coverPage(data.lines))
+          for (const line of Object.values(data.lines))
+            if (line.bbox[1] >= 60 && line.bbox[1] < 780) bodyLetters += line.text.match(/\p{L}/gu)?.length ?? 0;
+      }
       if (writtenBoard?.frontPage(data.lines)) continue;
+      if (options.unnumbered && !written.lastQuestion && writtenBoard?.coverPage(data.lines)) continue;
       const reference = referencePage(data);
       if (reference) {
         references.push({
@@ -604,6 +618,21 @@ export async function reconstructDocument(
     }
   }
   const parts = written.snapshot();
+  // An IB paper that is one task (Philosophy P3 to 2015: an unseen text and one
+  // response; Classical Greek P1: one translation) prints no question number
+  // or part label anywhere. It is read again as one question, after its cover,
+  // with the paper's maximum. A paper with a number or label that opened
+  // nothing, one offering a choice of texts or questions, one with a withheld
+  // source, or one with under 200 letters of text after its cover (some 40
+  // words; a task's passage runs to hundreds) still finds no questions.
+  if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice &&
+      !removedContent && bodyLetters >= 200)
+    return reconstructDocument(document, filename, onProgress, { ...options, unnumbered: true });
+  if (options.unnumbered) {
+    const root = parts.find((part) => !part.path);
+    if (root && taskMark != null && parts.every((part) => part.marks == null)) root.marks = taskMark;
+    if (root) missing.add("The paper prints no question number; its body was read as one question");
+  }
   // A question none of whose parts prints a mark takes its printed total.
   for (const [question, marks] of maxima) {
     const own = parts.filter((part) => String(part.question) === question);

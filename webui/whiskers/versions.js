@@ -195,7 +195,19 @@ export const components = Object.freeze({
   // ib_written_layout 21: translated papers (German, French, Spanish, M25):
   // furniture, blank pages, closing references, question totals, "Teil A" and
   // "Sección A" headings, and mark statements ("Cada pregunta vale [15 puntos]").
-  ib_written_layout: { version: 21, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 22 (M10–M15 papers that found no questions): a
+  // right-to-left number set as one run ".1" at the right edge; a text heading
+  // with a number ("Teks 1", "Текст 1", "テキスト 1", "第1 篇", "النص األول") opens
+  // that question when every question so far opened so; a paper with no
+  // number or part label anywhere (Philosophy P3, Classical Greek P1) is read
+  // again as one question after its cover, with the paper's maximum; choice
+  // covers "Answer one essay question only", "… commentary/analysis on one
+  // passage/text only" and bulleted maximum lines mark each question; "Each
+  // text is worth"; kana join like Han; "1." up to 4 pt left of the edge is
+  // placed at the margin. The shared written layout gained the hooks
+  // (`unnumbered`, `textNumber`, `numbered`), which change nothing without a
+  // board, so written_layout is not bumped (Cambridge output unchanged).
+  ib_written_layout: { version: 22, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

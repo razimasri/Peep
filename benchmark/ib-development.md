@@ -1068,3 +1068,18 @@ P1 60, 8681_w22 P2 70, 8682_s19 P2 70, 0410_s21 P12 86 with 4 sections, and the 
 shared-cover publication re-run unchanged. Open: 8281 w10–12 and 8681 w10 (no text layer,
 OCR); 8681_w16_22 Q4 total below the 788 pt page limit; 9231 EITHER/OR inside a question and
 "(i) (a)" nesting; 8780 P4 phantom question 3.
+
+## Session 25: 22 December 2026, older papers that found no questions (attention register)
+
+Attention register snapshot 7dc6d5f28da7: 37 IB papers (M10–M15) with "No written questions
+found." Three causes, fixed in `ib_written_layout` 22 (entries in the extraction error
+register): right-to-left numbers set as one run ".1" (16: Hebrew, Persian, Urdu, Kurdish A,
+Arabic ab initio); text headings that number the questions, "Teks 1", "Текст 1",
+"テキスト 1", "النص األول" (6, with Japanese A Literature P1 HL numbers 1.5–3.4 pt left of the
+edge); papers that are one unnumbered task, Philosophy P3 2010–2015 and Classical Greek P1
+(12), read again as one question with the paper's maximum. Choice covers of the period
+("Answer one essay question only", "… commentary on one passage only") now give each question
+the paper's maximum. Not fixed: Pashto A1 M10 (text as images; deferred with
+source:question-text-as-images) and Psychology P3 M12 (questions removed for copyright).
+Checked by CLI against attention-night 6f47180 on the 37 papers, 9 more M15 papers of the same
+causes and 40 control papers; no browser or PDF.js run.
