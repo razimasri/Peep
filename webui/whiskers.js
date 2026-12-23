@@ -55,6 +55,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   const stopped = [];
   const requests = new Map();
   const skipped = new Set();
+  const withoutOriginal = new Set();
   const problems = new Map();
   const accessed = {};
   let controller;
@@ -95,7 +96,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length,
       checking: running && !planned, blocked: stalled || !!blockedBy,
-      status: blockedBy || (reverted ? `Automatic updates are off because ${reverted} was reverted.` : ''),
+      status: blockedBy || (reverted ? `Automatic updates are off because ${reverted} was reverted.`
+        : withoutOriginal.size ? `Not updated, because the original isn’t included in this library: ${withoutOriginal.size} ${withoutOriginal.size === 1 ? 'document' : 'documents'}.` : ''),
     });
   }
   const held = () => paused || stalled || switchSuspended;
@@ -151,7 +153,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         phaseLabel = 'Reading marking information';
         render();
         const file = await bank.files.repositoryFile(candidate.path);
-        if (!file) throw new Error('The original PDF is missing from the repository.');
+        if (!file) throw new Error('The original isn’t included in this library.');
         const saved = await publishSchemeExtraction(bank, source, file, slot);
         problems.delete(candidate.document_id);
         panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name,
@@ -288,7 +290,14 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         let candidate;
         let request = pending.values().next().value;
         if (request) candidate = byId.get(request.id);
-        if (!reverted) candidate ??= candidates.find(c => !c.manual && !skipped.has(c.document_id) && !c.failure);
+        // A paper whose original is not in the folder (an exported library may
+        // leave originals out) cannot be read again: passed over, not failed.
+        if (!reverted && !candidate) for (const c of candidates) {
+          if (c.manual || skipped.has(c.document_id) || c.failure) continue;
+          if (await bank.files.hasOriginal(c.path)) { candidate = c; break; }
+          skipped.add(c.document_id);
+          withoutOriginal.add(c.document_id);
+        }
         if (!candidate) { pool?.releaseIdle(); return; }
         if (request) request.state = 'Running';
         activeRequested = Boolean(request);
@@ -306,6 +315,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             const limit = Math.min(pool.clients.length - 1, busy(false) ? 1 : Infinity);
             if (!reverted && limit) for (const item of candidates) {
               if (item === candidate || item.manual || item.failure || skipped.has(item.document_id)) continue;
+              if (!await bank.files.hasOriginal(item.path)) continue;
               next.push(item);
               if (next.length === limit) break;
             }
@@ -399,6 +409,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     if (source.id === activeId) return 'Extraction is already running. See Activity for progress.';
     if (queuedRequests().some(job => job.id === source.id)) return '';
     skipped.delete(source.id);
+    withoutOriginal.delete(source.id);
     problems.delete(source.id);
     requests.set(source.id, { id: source.id, name: source.name, sha256: source.sha256,
       runId: current.runs?.at(-1)?.id ?? null, state: 'Queued', note: 'Requested by you' });
@@ -417,7 +428,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       reverted = '';
       planKey = undefined;
       requests.clear(); problems.clear();
-      skipped.clear(); interruption = '';
+      skipped.clear(); withoutOriginal.clear(); interruption = '';
       issue = ''; blockedBy = '';
       for (const key of Object.keys(accessed)) delete accessed[key];
       render(); schedule(0);
