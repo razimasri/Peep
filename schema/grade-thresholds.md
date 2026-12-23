@@ -1,7 +1,17 @@
 # Grade thresholds (M6)
 
-Status: design, 22 December 2026. Nothing is implemented. The schema below is
-a proposal awaiting a decision.
+Status, 23 December 2026: sheets are read and shown (Grade thresholds
+workspace). The tables proposed below still await a decision and do not exist.
+
+**As built.** `whiskers/threshold-layout.js` (component `threshold_layout`) reads a
+sheet's tables when intake keeps it. The reading is stored with the sheet, in
+`document.metadata_json.thresholds`:
+`{ reader, version, printed, tables: [{ kind, grades, rows: [{ label, max, values, components? }] }], issues }`.
+A `null` value is a grade the sheet prints as unavailable or leaves empty. A row that
+does not fit its columns or its own order is dropped and named in `issues`. Sheets kept
+without a reading, or read by an older version, are read from their original when
+viewed, and that reading is not written back. Library listings leave `thresholds` out.
+A later move to tables can be filled from these readings.
 
 Thresholds describe one examination series: the raw mark needed for each grade
 on each component, and the weighted total needed for each grade on each option

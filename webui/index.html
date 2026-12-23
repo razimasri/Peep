@@ -47,6 +47,7 @@
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
         <a href="#thresholds" data-view="thresholds"><svg class="icon" data-icon="grade_threshold" aria-hidden="true"></svg><span class="nav-label">Grade thresholds</span></a>
+        <a href="#review" data-view="review" id="review-link" hidden><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span class="nav-label">Review</span></a>
       </nav>
       <div class="sidebar-bottom">
         <header class="toolbar">
@@ -216,19 +217,71 @@
 
         <section id="reports" class="work-view" data-workspace-view="reports" aria-labelledby="reports-title" hidden>
           <header class="view-heading"><h1 id="reports-title" tabindex="-1">Examiner reports</h1><div class="actions"><span id="reports-count" class="muted" role="status"></span></div></header>
-          <div class="filters"><label class="search-field">Search examiner reports<input id="reports-search" type="search" placeholder="Syllabus, subject, year, series or filename"></label></div>
-          <p class="empty-state" id="reports-empty" data-none="Examiner reports kept in this library appear here. Add them to the import folder.">Examiner reports kept in this library appear here. Add them to the import folder.</p>
-          <div class="table-scroll" id="reports-table" hidden>
-            <table aria-label="Examiner reports"><thead><tr><th scope="col">Syllabus</th><th scope="col">Year</th><th scope="col">Series</th><th scope="col">File</th><th scope="col">Original</th></tr></thead><tbody id="reports-list"></tbody></table>
+          <div id="reports-content">
+            <div id="reports-subject" class="filters" hidden></div>
+            <p class="empty-state" id="reports-empty" data-none="Examiner reports kept in this library appear here. Add them to the import folder." hidden></p>
+            <div id="reports-body" hidden>
+              <form id="reports-find-form" class="filters">
+                <label>Paper<select id="reports-paper"><option value="">All papers</option></select></label>
+                <label>Show<select id="reports-part"><option value="">Everything</option><option value="summary">Key messages and general comments</option><option value="questions">Comments on questions</option></select></label>
+                <label class="search-field">Find in every report<input id="reports-find" type="search" placeholder="Words in one paragraph, such as vectors"></label>
+                <button type="submit">Find</button>
+                <button id="reports-expand" type="button">Open all sections</button>
+              </form>
+              <details id="reports-trends" class="report-trends">
+                <summary>Trends across years, summarised by AI</summary>
+                <p class="muted">Uses the paper and sections chosen above. <span id="reports-trends-where"></span></p>
+                <div id="reports-trends-actions" class="actions">
+                  <label>Past <input id="reports-trends-years" type="number" min="1" max="50" value="5"> years</label>
+                  <button id="reports-trends-start" class="primary" type="button">Summarise trends</button>
+                  <button id="reports-trends-stop" type="button" hidden>Stop</button>
+                </div>
+                <p id="reports-trends-size" class="muted"></p>
+                <p id="reports-trends-status" role="status"></p>
+                <div id="reports-trends-result"></div>
+                <p id="reports-trends-note" class="muted"></p>
+              </details>
+              <p id="reports-found" class="muted" role="status"></p>
+              <div id="reports-list"></div>
+            </div>
           </div>
+        </section>
+        <section id="review" class="work-view" data-workspace-view="review" aria-labelledby="review-title" hidden>
+          <header class="view-heading"><h1 id="review-title" tabindex="-1">Review</h1><div class="actions"><span id="review-count" class="muted" role="status"></span></div></header>
+          <p class="muted">Developer mode. Questions waiting for a person to compare Paper and Native. Open one, then use <strong>Everything right ✓</strong> or <strong>Save note</strong> in the debugger.</p>
+          <div id="review-lists"></div>
         </section>
         <section id="thresholds" class="work-view" data-workspace-view="thresholds" aria-labelledby="thresholds-title" hidden>
           <header class="view-heading"><h1 id="thresholds-title" tabindex="-1">Grade thresholds</h1><div class="actions"><span id="thresholds-count" class="muted" role="status"></span></div></header>
-          <div class="filters"><label class="search-field">Search grade thresholds<input id="thresholds-search" type="search" placeholder="Syllabus, subject, year, series or filename"></label></div>
-          <p class="muted">Peep keeps each sheet as its original. It does not read the tables yet.</p>
-          <p class="empty-state" id="thresholds-empty" data-none="Grade threshold sheets kept in this library appear here. Add them to the import folder.">Grade threshold sheets kept in this library appear here. Add them to the import folder.</p>
-          <div class="table-scroll" id="thresholds-table" hidden>
-            <table aria-label="Grade thresholds"><thead><tr><th scope="col">Syllabus</th><th scope="col">Year</th><th scope="col">Series</th><th scope="col">File</th><th scope="col">Original</th></tr></thead><tbody id="thresholds-list"></tbody></table>
+          <div id="thresholds-content">
+            <div id="thresholds-subject" class="filters" hidden></div>
+            <p class="empty-state" id="thresholds-empty" data-none="Grade threshold sheets kept in this library appear here. Add them to the import folder." hidden></p>
+            <div id="thresholds-body" hidden>
+              <div class="filters">
+                <label>Years<select id="thresholds-years"><option value="all">All years</option><option value="5">Last 5 years</option><option value="3">Last 3 years</option><option value="format">Since the total last changed</option></select></label>
+                <label>Paper or overall grade<select id="thresholds-group"></select></label>
+                <label>Series<select id="thresholds-series"><option value="">All series</option><option value="m">February/March</option><option value="s">May/June</option><option value="w">October/November</option></select></label>
+                <label>Show<select id="thresholds-unit"><option value="percent">Percentages</option><option value="marks">Marks</option></select></label>
+              </div>
+              <p id="thresholds-format"></p>
+              <p id="thresholds-unread" class="muted" hidden></p>
+              <p id="thresholds-none" class="empty-state" hidden>No thresholds in the chosen years and series.</p>
+              <div id="thresholds-results">
+                <div class="threshold-overview">
+                  <section aria-labelledby="thresholds-trend-title"><h2 id="thresholds-trend-title">Trend</h2><div id="thresholds-chart" class="threshold-chart"></div></section>
+                  <section aria-labelledby="thresholds-averages-title"><h2 id="thresholds-averages-title">Averages</h2><div id="thresholds-averages"></div><p id="thresholds-averages-note" class="muted"></p></section>
+                </div>
+              </div>
+              <section class="threshold-test" aria-labelledby="thresholds-test-title">
+                <h2 id="thresholds-test-title">Boundaries for your test</h2>
+                <p>Enter how many marks your test takes from each paper. Peep starts from the average threshold in the years and series chosen above and adds a margin for safety, but never goes above the highest on record. These are Peep’s estimates to inform your judgement, not Cambridge boundaries.</p>
+                <div class="filters"><div id="thresholds-test-papers" class="threshold-inputs"></div><label>Margin (× spread)<input id="thresholds-deviations" type="number" min="-3" max="3" step="0.25"></label><button type="button" id="thresholds-copy" hidden>Copy table</button></div>
+                <p id="thresholds-test-empty" class="muted">No marks entered yet.</p>
+                <p id="thresholds-test-note" class="muted" role="status"></p>
+                <div id="thresholds-test-result" hidden></div>
+              </section>
+              <section aria-labelledby="thresholds-history-title"><h2 id="thresholds-history-title">Published thresholds</h2><div id="thresholds-history"></div></section>
+            </div>
           </div>
         </section>
         <section id="settings" class="work-view" data-workspace-view="settings" aria-labelledby="settings-title" hidden>

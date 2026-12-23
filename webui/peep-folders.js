@@ -204,7 +204,10 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       glyphAssignments: () => view("glyphAssignments", {}),
       questionFlags: (question) => view("questionFlags", { question }),
       questionChecks: (question) => view("questionChecks", { question }),
+      reviewQueue: () => view("reviewQueue", {}),
       interpretations: (revision) => view("interpretations", { revision }),
+      seriesSubjects: () => view("seriesSubjects", {}),
+      seriesDocuments: (syllabus) => view("seriesDocuments", syllabus),
       syllabusTrees: () => view("syllabusTrees", {}),
       contentFacts: (revisions) => view("contentFacts", { revisions }),
       humanReadings: (revisions) => view("humanReadings", { revisions }),
@@ -255,7 +258,8 @@ export async function findOriginal(bank, source) {
 
 // onSkip: called when an entry vanished mid-walk, so the listing is incomplete.
 // known: paths already discovered, skipped before they are opened.
-export async function* importEntries(bank, onSkip = () => {}, known = () => false) {
+// first: names walked before the rest, such as small files a workspace needs.
+export async function* importEntries(bank, onSkip = () => {}, known = () => false, first) {
   let folder;
   try {
     folder = await bank.handle.getDirectoryHandle("import");
@@ -271,13 +275,15 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
   // normal walk then skips what they covered.
   const covered = [];
   const isCovered = path => covered.some(prefix => underPath(path, prefix));
-  async function* walk(directory, prefix) {
+  const early = new Set();
+  async function* walk(directory, prefix, only) {
     try {
       for await (const entry of directory.values()) {
         const path = prefix + entry.name;
         if (isCovered(path)) continue;
-        if (entry.kind === "directory") { yield* walk(entry, path + "/"); continue; }
-        if (known(path)) continue;
+        if (entry.kind === "directory") { yield* walk(entry, path + "/", only); continue; }
+        if (known(path) || early.has(path) || (only && !only.test(entry.name))) continue;
+        if (only) early.add(path);
         let file;
         // Hosted lists files without downloading them; their bytes are read when checked.
         try { file = entry.lazyFile ? await entry.lazyFile() : await entry.getFile(); }
@@ -306,6 +312,7 @@ export async function* importEntries(bank, onSkip = () => {}, known = () => fals
     }
     covered.push(prefix);
   }
+  if (first) yield* walk(folder, "import/", first);
   yield* walk(folder, "import/");
 }
 

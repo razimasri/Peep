@@ -449,10 +449,19 @@ export async function publishMaterialIntake(bank, file, intakePath, identified, 
     throw new Error("Only verified source material or a confirmed recording can be kept here.");
   const { sourcePath: repositoryPath } = await import("./whiskers/catalogue.js");
   const [board, code, year, series, component, variant] = threshold ? [...identified.series, "", ""] : identified.paper;
+  // The sheet's printed tables are kept with it (schema/grade-thresholds.md).
+  // A sheet that cannot be read is still kept; its workspace reads it again.
+  let thresholds;
+  if (identified.kind === "grade_threshold") {
+    const client = slot?.client ?? new ExtractionClient();
+    try { thresholds = await client.readSeries(file, identified.kind); }
+    catch (error) { console.warn(`${file.name}: thresholds not read. ${error.message}`); }
+    finally { if (!slot?.client) client.cancel(); }
+  }
   const source = { sha256: identified.sha256, size: file.size,
     path: repositoryPath(m, identified.syllabus_reference?.qualification, recording ? ".mp3" : undefined),
     kind: identified.kind, filename: file.name, sourcePath: intakePath, paper: threshold ? [board, code, year, series, "", ""] : identified.paper, identification: identified,
-    metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : m,
+    metadata: recording ? { ...m, media: identified.media, confirmation: identified.confirmation } : thresholds ? { ...m, thresholds } : m,
     ...(recording && { mediaType: "audio/mpeg" }),
     identities: insert || recording || threshold
       // An insert or transcript serves exactly the paper its cover prints, under each
