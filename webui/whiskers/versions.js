@@ -776,6 +776,9 @@ export const components = Object.freeze({
   // written_notation 59 (written-math.js inlineRows): a set sign (∪, ∩) makes
   // runs side by side a formula's row and has a space before it however
   // close it is set ("A′ ∪ B′", each glyph a line of its own).
+  // Also 59 (written-math.js inlineRows): a bracket opened at the end of one
+  // run and closed in the next joins their row ("in the form (" /
+  // "2x − 1)q(x)").
   // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
   // mcq_notation 38).
   written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },

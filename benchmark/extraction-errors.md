@@ -8081,3 +8081,41 @@ Only explicit human review approves a snapshot.
   PDF sets a space glyph there with the C drawn 1.3 pt after it (a 2 pt gap
   after "Cl", 0.18 em); telling that from a word gap needs a spacing rule of
   its own. Not attempted. An R inside a formula (CH₃COOR) is not covered.
+
+### A bracketed expression cut from its opening bracket: "in the form (" / "$2x-1$)q($x$)" (written_notation 59)
+
+- **Status:** fixed for the shape found, awaiting review (branch
+  `night-tail`). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, the row's test).
+- **Reported (file not available to this work):** a 0606 paper of 2021:
+  "$10x-1$)⁶" for (10x − 1)⁶; "c(2" / "$x^{3}+5$)²" for c(2x³ + 5)²; "f⁻¹"
+  twice in a sentence, the second left "f⁻ .".
+- **Example found (PDF pages 1-based):** Cambridge 0606 m21 Paper 12 Q9(a),
+  p14: "Find $p(x)$" / "in the form (" / "$2x-1$)q($x$)" / ", where $q(x)$"
+  / "is a quadratic factor.", five page lines on one baseline.
+- **Cause:** a row of runs joins only when one of them is short maths (six
+  characters at most), holds a tucked script or is an interleaved group.
+  "2x − 1)q(x)" is longer and the runs beside it are prose, so the row
+  stayed in blocks, the bracket apart from what it encloses.
+- **Rule:** a run that leaves a round bracket open, followed by a run that
+  closes one it did not open, joins the row like a short maths run.
+- **Checked:** the example: "Find $p(x)$ in the form $(2x-1)q(x)$, where
+  $q(x)$ is a quadratic factor." (rendered). Runs tail-1 / held-tail1
+  against int-76 / held-int76 and thirteen further papers, every changed
+  line read; none rendered beyond the example:
+  - Corpus: 9231 s24 Paper 23, PDF p16: "… The line $l$ intersects Π₁ at the
+    point (1,6,0) and intersects Π₂ at the point (3, - 6,0)." (four blocks
+    before); 9231 w24 Paper 13, PDF p14: "The plane Π₂ contains $l_{2}$ and
+    the point with coordinates (2, - 1, 7)." (three blocks).
+  - Held-out: no change.
+  - Further papers: 0580 s22 Paper 21, PDF p9: "Simplify fully
+    ($216y^{216}$)³."; 0580 w21 Paper 42, PDF p8: "… centre (-5, - 2)."; 0606
+    s21 Paper 22, PDF p7: "The points $A$(5, -4) and $C$(11, 6) are …".
+  - Golden: 627/627.
+- **Remaining:** the three reported shapes were not reproduced: no paper of
+  the corpus, the held-out set or the thirteen further papers shows
+  "…$)⁶", "c(2" or "f⁻ .". "$10x-1$)⁶" has the shape fixed here if its "("
+  ends the run before it; "c(2" / "$x^{3}+5$)²" and the second "f⁻¹" are
+  unexplained and unverified.

@@ -1493,6 +1493,14 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       }
     }
     const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length <= 6;
+    // A bracket opened in one run and closed in the next ("in the form (" /
+    // "2x − 1)q(x)") is cut by the line break between them.
+    const depth = (value, open, close) => Array.from(value).reduce((least, c) => {
+      least.at += c === open ? 1 : c === close ? -1 : 0;
+      least.low = Math.min(least.low, least.at);
+      return least;
+    }, { at: 0, low: 0 });
+    const cut = (before, after) => !before.bar && !after.bar && depth(textOf(before), "(", ")").at > 0 && depth(textOf(after), "(", ")").low < 0;
     for (const first of [...groups].sort((a, b) => a.box[0] - b.box[0])) {
       if (used.has(first)) continue;
       const { size, baseline } = first.row;
@@ -1621,7 +1629,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       // Labels side by side (C, B) are no formula: it holds an operator (a
       // set sign among them: A′ ∪ B′), a bracket or prose.
       if (chain.length < 2 ? !(orders[0] && (/[()]/.test(whole) || first.members.length > 1)) && !first.members.some((m) => tucked.has(m))
-        : !chain.some((g) => maths(g) || g.members.some((m) => tucked.has(m)) ||
+        : !chain.some((g, i) => maths(g) || g.members.some((m) => tucked.has(m)) || (i && cut(chain[i - 1], g)) ||
             (g.members.length > 1 && g.members.some((m) => maths({ members: [m] })))) || !(/[=+\-−–×÷<>≤≥⩽⩾()∪∩]/.test(whole) || proseRun(whole) || signs.length)) continue;
       // A group read out of order whose runs cannot be put in order stops it.
       if (chain.some((g, i) => g.members.length > 1 && !g.frac && !orders[i])) continue;
