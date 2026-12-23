@@ -21,7 +21,7 @@ import {
   referencePage,
   responseKind,
 } from "./written-layout.js";
-import { questionMarkers } from "./mcq-boundaries.js";
+import { joinNumbers, questionMarkers, runningMarkers } from "./mcq-boundaries.js";
 import * as ibMcq from "./boards/ib/mcq.js";
 import * as ibWritten from "./boards/ib/written.js";
 
@@ -390,10 +390,12 @@ export async function reconstructDocument(
         // A board module supplies its own stages; Cambridge uses the defaults.
         const board = route.path === "ib/mcq" ? ibMcq : null;
         let lines = contentLines(data.lines);
-        if (board) lines = board.optionLines(lines);
+        lines = board ? board.optionLines(lines) : joinNumbers(lines);
         const end = board ? board.contentEnd(lines) : Infinity;
         const shift = board ? board.pageShift(data.width) : 0;
-        const markers = (board ? board.questionMarkers(lines, shift) : questionMarkers(lines))
+        const standard = board ? board.questionMarkers(lines, shift) : questionMarkers(lines);
+        const running = board ? [] : runningMarkers(lines, Number(questions.at(-1)?.label ?? 0));
+        const markers = (running.length > standard.length ? running : standard)
           .filter((marker) => marker.bbox[1] < end);
         const preamble = sectionPreamble(lines, markers.length ? markers[0].bbox[1] : Infinity);
         if (preamble?.heading)

@@ -188,7 +188,10 @@ export const components = Object.freeze({
   // mcq_layout 35 / written_layout 47 (paragraphs.js): a span in a
   // Monotype font (SymbolMonotype) is not fixed pitch, so a wrapped line
   // holding one still joins its paragraph.
-  mcq_layout: { version: 35, dependencies: ["page_text", "classification"] },
+  // mcq_layout 36 (mcq-boundaries.js): question numbers printed off the standard
+  // edge (43 to 57 pt, 2002-2004) are read when they carry on from the last
+  // question, bold or not; a number typed in two pieces ("1" | "2") is one.
+  mcq_layout: { version: 36, dependencies: ["page_text", "classification"] },
   // written_layout 19: a line fragment whose glyphs cannot be found (unmapped
   // dots) spans only the line between the fragments found beside it, so an
   // answer space no longer covers its unit (records.js links the unit).
