@@ -7612,3 +7612,88 @@ Only explicit human review approves a snapshot.
   "sec² ACB" is read as "2" but set as a line of its own (layout, not glyphs).
   The mapping "f : x ↦ e^3x" of 0606 s19 Q8 still falls into pieces, now with
   the right signs.
+
+### Small fractions inside a sentence, a unit or a table heading left in pieces (written_layout 75)
+
+- **Status:** fixed, awaiting review (branch `night-prosefrac`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `straddling`, the stage for fractions in a sentence, the unread-ink check
+  of a row), full-size line-pair fractions (written-layout.js
+  `stackFractions`), table headings (written-tables.js).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w24 Paper 22 Q5(c), p9: "p(₂¹ cosec θ) = 0".
+  - Cambridge 9231 s23 Paper 31 Q5, p8: "speed¹ v in a horizontal / 2 /
+    circle … radius ³x. / 4"; Q4, p7: "sin θ =", `\frac{1}{6}` and "." as
+    three blocks; Q2, p3 likewise; Q1, p2: "a distance ³a below O. / 4".
+  - Cambridge 0625 s22 Paper 62 Q3(a)(iii), p9: "uv / f = / . / D".
+  - Cambridge 9702 w24 Paper 53 Q2(b), p6: "1 / Include the absolute
+    uncertainties in / . / I"; Table 2.1 heading "1 / A–1 I".
+  - Cambridge 0625 w17 Paper 61 Q4(b), p11: "against (x-axis)" with 1, 1, Q,
+    N apart; Table 4.1 heading "1 1 / Q N", p10.
+- **Causes:**
+  - One MuPDF line held both parts of a small fraction and the ink before
+    them ("p(21"); a line was split at a bar only when its glyphs over the
+    bar were all above or all below it.
+  - The row's line ran on past the bar (the "v" of "speed ½v" after a gap in
+    its line; the 3 of "radius ¾x." inside the line), so no piece stood
+    beside the bar and the fraction had no host.
+  - With lines 13 pt apart, the next sentence line lay under the fraction's
+    bar and was taken for an unread denominator, so the row was refused.
+  - `stackFractions` refused a full-size pair when another short line
+    overlapped the bar's span; a row's own line ending exactly at the bar
+    ("f =", the full stop) compared as overlapping by rounding.
+  - "1 1" over two bars was one line, 1/N has no italic, Greek or small
+    glyph, and the solidus between the fractions is a drawn stroke.
+  - A table cell with a bar and a unit beside it kept the detector's text.
+- **Rules:**
+  - A line is split at a bar's ends when its glyphs over the bar are each
+    above or below it; the two parts become pieces of their own. Glyphs
+    beside the bar may stand over or under another bar at the same level.
+  - A piece spanning the bar, with baseline ink beside the bar and none
+    under it, hosts the fraction and is split there once the fraction reads.
+  - Only bars the row did not read make the line below a denominator.
+  - A slanted stroke 0.8–2.5 em tall between two fractions read in a
+    sentence is their "/". A part that is one letter is maths evidence.
+  - In `stackFractions`, a line whose baseline runs between the parts and
+    which only touches the bar's end (within 1 pt) does not refuse the pair,
+    unless it holds a radical sign (the bar is then its vinculum:
+    9709 s21 Paper 31 Q3(a), p4, must stay unread rather than "3/3").
+  - A heading cell whose bars each take the full-size glyphs centred just
+    over and under them (or a fraction `stackFractions` already joined),
+    with every other glyph on one baseline between the parts or a drawn
+    solidus between two fractions, reads along its row: "1/I / A⁻¹",
+    "1/Q / 1/N". A fraction alone in a cell is left as it was.
+  - A space glyph set inside the glyph before it parts no word (9702 w10
+    Paper 36, "Include").
+- **Checked:** runs pf-3 / pf-h3 against int-73 / held-int73 (main 3765dcb).
+  - The five example papers (not in the corpus), rendered and compared:
+    "Solve the equation $p(\frac{1}{2}\operatorname{cosec}\theta)=0$ for …";
+    "speed $\frac{1}{2}v$ in a horizontal circle with centre $O$ and radius
+    $\frac{3}{4}x$."; "where $\sin \theta=\frac{1}{6}$."; "where
+    $\tan \theta=\frac{1}{2}$ (see diagram)."; "a distance $\frac{3}{4}a$
+    below $O$."; "$f=\frac{uv}{D}$."; "Include the absolute uncertainties in
+    $\frac{1}{I}$."; heading "1/I / A⁻¹"; "against
+    $\frac{1}{Q}/\frac{1}{N}$ ($x$-axis)."; heading "1/Q / 1/N".
+  - Corpus: three papers change. 0606 s18 Paper 11 Q12, PDF p16: "at the
+    point ($\frac{9}{2}$, $\frac{2}{3}$)," is one line (rendered). 0606 s25
+    Paper 12, PDF p16: `\frac{32}{5}` joins its ")." (not rendered; still
+    apart from "(2,"). 9231 s16 Paper 11, PDF p2: "$1+\frac{1}{\alpha}$,
+    $1+\frac{1}{\beta}$" (not rendered; the third root already read so).
+  - Held-out: 9702 s10 Paper 51, PDF p6: "$X_{\mathrm{c}}$ =
+    $\frac{1}{2�fC}$" (not rendered; its π is unread as before). 9702 w10
+    Paper 36, PDF p4: "values for θ and $\frac{1}{\tan \theta}$." and "Plot
+    a graph of $\frac{1}{\tan \theta}$ on the $y$-axis" (not rendered).
+  - Fourteen further papers of 2019–2024 (9709, 0580, 0625, 9702), main
+    against the branch: unchanged.
+  - Golden: 627/627.
+- **Remaining:**
+  - The unit N of 1/N is written inside the formula, `\frac{1}{N}`, so it
+    renders italic.
+  - 9231 s23 Paper 31 Q3, PDF p4, a root over ⅘ag: the fraction reads but
+    the root does not, so the line stays "√⁴ag. / 5", as on main.
+  - 0606 s25 Paper 12, PDF p16: "(2," and "32/5)." are still two blocks.
+  - A fraction alone in a table cell is not joined.
+  - "work out 1 5/6 ÷ 2/5" (a 0580 paper of 2016, not seen in these runs):
+    numeric fractions without maths evidence stay with the text route;
+    not examined.

@@ -427,20 +427,24 @@ function interleave(row, em) {
 // "1" of ½ and the π after it, "1 π"). A piece whose glyphs over a bar sit
 // off the row's baseline, above or below the bar, while those beside it sit
 // on the baseline, is split at the bar's ends.
-function straddling(pieces, rule, base) {
+function straddling(pieces, rule, base, others = []) {
   const [left, y, right] = rule.box, em = base.size, row = base.origin[1];
+  // Glyphs beside the bar may be another fraction's, over or under its bar
+  // at the same level (the "1 1" of 1/Q and 1/N across a solidus).
+  const apart = (g) => others.some(({ box }) => Math.abs(box[1] - y) < 1 && (g.bbox[0] + g.bbox[2]) / 2 >= box[0] && (g.bbox[0] + g.bbox[2]) / 2 <= box[2]);
   const over = (g) => (g.bbox[0] + g.bbox[2]) / 2 >= left && (g.bbox[0] + g.bbox[2]) / 2 <= right;
   return pieces.flatMap((piece) => {
     if (piece.latex || !piece.glyphs) return [piece];
     const ink = piece.glyphs.filter((g) => g.c.trim()), inside = ink.filter(over), outside = ink.filter((g) => !over(g));
     if (!inside.length || !outside.length ||
-        !outside.every((g) => Math.abs(g.origin[1] - row) <= em * 0.18) ||
+        !outside.every((g) => Math.abs(g.origin[1] - row) <= em * 0.18 || apart(g)) ||
         !inside.every((g) => Math.abs(g.origin[1] - row) >= em * 0.2) ||
-        !(inside.every((g) => g.origin[1] < y) || inside.every((g) => g.bbox[1] > y - em * 0.1))) return [piece];
+        !inside.every((g) => g.origin[1] < y || g.bbox[1] > y - em * 0.1)) return [piece];
+    // One line may hold both parts ("p(21" of p(½ cosec θ)): each is a piece.
     const parts = [];
     for (const g of piece.glyphs) {
-      const side = g.c.trim() ? over(g) : parts.at(-1)?.side;
-      if (parts.at(-1)?.side === side) parts.at(-1).list.push(g);
+      const side = g.c.trim() ? (over(g) ? (g.origin[1] < y ? 1 : 2) : 0) : parts.at(-1)?.side;
+      if (parts.length && parts.at(-1).side === side) parts.at(-1).list.push(g);
       else parts.push({ side, list: [g] });
     }
     return parts.filter(({ list }) => list.some((g) => g.c.trim())).map(({ list }) => glyphPiece(piece.ids[0], list, piece.base));
@@ -780,7 +784,8 @@ function glyphPiece(id, list, base, lead) {
   let text = "", last = null;
   for (const g of list) {
     if (!g.c.trim()) {
-      if (last) text = text.replace(/ ?$/, " ");
+      // A space set inside the glyph before it parts no word.
+      if (last && g.bbox[2] > last.bbox[2] + 0.05 * lead.size) text = text.replace(/ ?$/, " ");
       continue;
     }
     const shift = (g.origin[1] - lead.origin[1]) / lead.size;
@@ -1405,10 +1410,18 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   for (const rule of bars) {
     if (stacks.some((s) => s.rule === rule) || limitRules.has(rule)) continue;
     const [left, y, right] = rule.box;
+    // The row's line may run on past the bar ("speed ½v in", the "v" after
+    // a gap in its line; "radius ¾x." with the 3 in the line): its ink on
+    // the baseline stands beside the bar and none of it under the bar.
+    const around = (p) => {
+      const em = p.base.size, on = p.glyphs.filter((g) => g.c.trim() && Math.abs(g.origin[1] - p.base.origin[1]) <= 0.18 * em);
+      return p.box[0] < left && p.box[2] > right && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
+        on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
+    };
     const host = pieces.filter((p) => p.glyphs && !p.latex && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
       (p.base.origin[1] - y) / p.base.size <= 0.55 &&
-      Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 0.8 * p.base.size &&
-      (p.box[2] <= left + 0.1 * p.base.size || p.box[0] >= right - 0.1 * p.base.size))[0];
+      ((Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 0.8 * p.base.size &&
+        (p.box[2] <= left + 0.1 * p.base.size || p.box[0] >= right - 0.1 * p.base.size)) || around(p)))[0];
     // A fraction alone on its row ("Simplify. (x² − 25)/(x² − x − 20)"):
     // nothing beside the bar, the row's baseline under the bar as set for
     // its numerator, and at least two glyphs in each part (not an axis label).
@@ -1423,17 +1436,40 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
     // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
     // is split at the bar's ends, as for a fraction in a relation's row.
-    const split = straddling(pieces, rule, base).sort(byX),
+    const split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
       term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
     if (alone && (ink.length < 5 || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         [0, 1].some((side) => term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()).length < 2)))
       continue;
-    if (term && ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
-        (/[A-Za-z]/.test(g.c) && isItalic(g)))) {
+    // A part that is one letter is a symbol, upright in some papers (1/I).
+    const letter = term && [0, 1].some((side) => {
+      const part = term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim());
+      return part.length === 1 && /[A-Za-z]/.test(part[0].c);
+    });
+    if (term && (letter || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
+        (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
       if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      // A line running on past the bar is the row before and after it.
+      for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && around(p))) {
+        const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)];
+        pieces.splice(pieces.indexOf(p), 1, ...sides.filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base)));
+      }
       stacks.push({ ...term, bare: true });
     }
+  }
+  // A solidus drawn as a slanted stroke between two fractions in a sentence
+  // ((1/Q)/(1/N), a quantity over its unit) is the "/" of their row.
+  for (const path of drawn.filter((p) => p.paint === "stroke" && p.segments?.length === 2)) {
+    const [x0, y0, x1, y1] = path.bbox;
+    const gap = (s, before) => (before ? x0 - s.box[2] : s.box[0] - x1) / s.base.size;
+    const [left, right] = [true, false].map((before) => stacks.find((s) => s.bare && s.rule && s.rule.box[1] > y0 && s.rule.box[1] < y1 &&
+      gap(s, before) > -0.15 && gap(s, before) < 0.5));
+    if (!left || !right) continue;
+    const em = left.base.size;
+    if (x1 - x0 < 0.1 * em || x1 - x0 > 0.6 * em || y1 - y0 < 0.8 * em || y1 - y0 > 2.5 * em) continue;
+    const glyph = { c: "/", origin: [x0, left.base.origin[1]], bbox: path.bbox, size: em, font: "drawn solidus", paints: [path.seqno] };
+    pieces.push({ ids: [], base: { ...left.base, origin: glyph.origin, bbox: path.bbox }, box: path.bbox, text: "/", glyphs: [glyph], path });
   }
   // "lim" with its limit set small under it (n → ∞) is \lim_{n\to\infty},
   // split from the words of its line and standing on that line's baseline.
@@ -1521,8 +1557,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       // sentence after it.
       const ids = new Set(idsOf(row)), [x0, , x1] = boxOf(row), y = base.origin[1];
       const signs = new Set(row.flatMap((p) => p.path ? [p.path] : []));
+      // The bar of a fraction the row read has its denominator already.
+      const own = new Set(row.flatMap((p) => [p.rule, ...(p.rules ?? []), ...(p.members ?? []).map((m) => m.rule)]));
       const after = (p) => p.base.origin[1] - y >= em &&
-        !bars.some(({ box }) => box[0] < p.box[2] && box[2] > p.box[0] && box[1] > y - em && box[3] < p.box[1] + 0.3 * em);
+        !bars.some((bar) => !own.has(bar) && bar.box[0] < p.box[2] && bar.box[2] > p.box[0] && bar.box[1] > y - em && bar.box[3] < p.box[1] + 0.3 * em);
       if (items.some((p) => available(p) && !p.ids.some((id) => ids.has(id)) && !signs.has(p.path) &&
           p.box[2] > x0 - em * 0.8 && p.box[0] < x1 + em * 0.8 &&
           p.box[3] > y - em && p.box[1] < y + em * 0.3 &&

@@ -179,6 +179,12 @@ export function stackFractions(lines, bars = []) {
         ([key, line]) =>
           key !== topKey && key !== bottomKey &&
           line.bbox[0] < bar[2] && line.bbox[2] > bar[0] &&
+          // The row's own line may touch the bar's end ("f =" before uv/D,
+          // the full stop after it): its baseline runs between the parts.
+          // A bar starting at a radical sign is that sign's.
+          !(!/√/.test(line.spans.map((span) => span.decoded_text ?? span.text).join("")) &&
+            mainSpan(line).origin[1] > topBase + size * 0.2 && mainSpan(line).origin[1] < bottomBase - size * 0.2 &&
+            (line.bbox[0] >= bar[2] - 1 || line.bbox[2] <= bar[0] + 1)) &&
           line.bbox[1] < box[3] && line.bbox[3] > box[1] &&
           (line.bbox[2] - line.bbox[0]) < (bar[2] - bar[0]) + 4,
       )

@@ -412,7 +412,17 @@ export const components = Object.freeze({
   // three letters making a word ("nIₙ₋₁").
   // written_layout 74 (written-display.js): an ellipsis is a character of a
   // display row ("(r+1)(r+2)\ldots (r+9)" beside a sum with limits).
-  written_layout: { version: 74, dependencies: ["page_text", "classification"] },
+  // written_layout 75 (written-display.js, written-layout.js stackFractions,
+  // written-tables.js fractionHeading): fractions set inside a sentence or a
+  // table heading. One line holding both parts of a small fraction is split
+  // into them ("p(21" of p(½ cosec θ)); a row whose line runs on past the bar
+  // hosts the fraction ("speed ½v in"); the bar of a fraction the row read
+  // does not make the next line a denominator; a drawn solidus between two
+  // fractions is their "/" ((1/Q)/(1/N)), a part that is one upright letter
+  // a symbol. A row's own line may touch the end of a full-size fraction's
+  // bar (f = uv/D.), a radical's vinculum excepted. A heading cell with a
+  // fraction beside its unit or across a solidus reads "1/I / A⁻¹".
+  written_layout: { version: 75, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
