@@ -6317,7 +6317,8 @@ Only explicit human review approves a snapshot.
   placed ("(x) f = 2 ln(3x − 4)" before it reads f(x), 0606 s25 Paper 12,
   PDF page 10), the upright f stops the reading and f($x$) keeps its wrap.
   Expressions are left plain rather than built whole; that waits for the
-  maths rows.
+  maths rows (built in one source run since "Expressions in prose left as
+  plain text").
 
 ### Function names in stacked fraction parts written as letters
 
@@ -6665,3 +6666,54 @@ Only explicit human review approves a snapshot.
   the stray "−−→" line gone; held-out unchanged; golden 627/627.
 - **Remaining:** arrows drawn as paths over prose letters, and bars
   (overlines), are not handled here.
+
+### Expressions in prose left as plain text
+
+- **Status:** fixed, awaiting review (branch `night-vars2`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `inlineExpressions`, after `inlineRowOrder` in `kernel.js`)
+- **Source:** night run 2026-12-23. Cambridge 9709 w22 Paper 12, PDF page 7
+  ("Hence solve the equation 4x² + 20x + 6 = 45."); 9709 s09 Paper 1, PDF
+  page 1 ("the line y = kx −4 intersects the curve y = x² −2x"); 0606 s18
+  Paper 11 ("8x - 4y - 5 = 0"); 9231 s16 Paper 11 ("x⁶ −21x⁴ + 35x² −7 =
+  0"); 0580 w24 Paper 42 ("3m - 5n - 4m + 8n").
+- **Symptoms and causes:** a lone italic letter is a variable, and since
+  "Terms of one expression wrapped one at a time" every term of an
+  expression is left plain. Nothing set the expression itself, so an
+  equation in a sentence was plain text while MathType rows beside it were
+  formulas.
+- **Rules:** on the stored text in its final order, a run is the longest
+  stretch of the block's symbols (italic letter runs and Greek letters of
+  its source lines, placed like the variables, and variables already set),
+  numbers, signs and relations, balanced brackets, Unicode scripts,
+  degrees, a letter before its bracket (f(x)), function names (sin, cot x
+  set tight as cotx) and a root over a number alone (√3). A word, a comma, a
+  full stop or a bracket left open ends it. It becomes one formula when it
+  holds a symbol and an operator after its first term, starts with a term,
+  a bracket, a function or (after punctuation) a sign, and ends with a term,
+  bracket or script. The join is not certain, and the run is left as it
+  was, when something it cannot read touches it: a built-up formula, a root
+  over more, a slash, a prime, a ratio's colon, a comma before a number, a
+  single upright letter (i, j, k), a word set tight against it (θfor,
+  gf(x)) except after its closing bracket, or a number set small as plain
+  text (the 9 of a stacked fraction). Between two relations, terms side by
+  side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12), and
+  two numbers side by side across a space end the run. A dash tight between
+  letters, a hyphen tight after a letter (I-123) or two letters joined by a
+  dash alone (the x – y plane) are not a formula. Scripts become ^{…}/_{…},
+  ° ^{\circ}, ≤ ≥ \le \ge, ⩽ ⩾ \leqslant \geqslant, function names
+  \sin and \operatorname{cosec}; variable spans inside the run are taken
+  into it.
+- **Checked:** whole night corpus against out/int-39 (run v3-r4): 39
+  papers, 196 lines change, 169 formulas added; every changed line keeps
+  its letters and digits (census with $, braces, ^, _, \, spaces, operator
+  commands and Greek spelling stripped, scripts normalised). Golden 595/627:
+  the 32 changes are the new formulas (listed for review). Held-out set
+  against out/held-int39 (run held-v3-r4): 24 papers, 142 lines, census
+  clean.
+- **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
+  5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
+  and stay plain; expressions joined to a built-up fraction (y = 18 − ⅜x^{5/2})
+  or a root over more than a number are left as they were; a misread
+  relation glyph read as a letter ("x + 5yY60", 0580 s10 Paper 41) is set
+  as it reads; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.

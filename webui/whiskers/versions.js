@@ -570,7 +570,15 @@ export const components = Object.freeze({
   // script; a source line that begins with the script of the base before
   // it, and a script run right after a formula ending in a script on that
   // side, continue that script (u₁ = 1 and u_{n+1} = 2uₙ + 1).
-  written_notation: { version: 41, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 42 (inline-math.js inlineExpressions; kernel.js): an
+  // expression in prose is one formula ($x^{2}-2x=6$, $y=3x-1$,
+  // $f(x)=2\ln (3x-4)$): the longest run of the block's italic symbols,
+  // numbers, signs and relations, balanced brackets, Unicode scripts and
+  // function names, with a symbol and an operator after its first term; a
+  // word, comma or full stop ends it, and a run touching what it cannot
+  // read (a built-up formula, a root over more than a number, a slash, a
+  // ratio's colon, a word set tight against it) is left as it was.
+  written_notation: { version: 42, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

@@ -43,7 +43,7 @@ import { isIbLicencePage } from "./ib-identification.js";
 import { questionLines, questionLayout } from "./mcq-layout.js";
 import { layoutDrawings } from "./layout-drawings.js";
 import { applyWrittenScripts, writtenScriptRuns } from "./scripts.js";
-import { inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
+import { inlineExpressions, inlineNotation, inlineVariables, joinNuclides, joinNuclideEquations } from "./inline-math.js";
 import { joinParagraphs } from "./paragraphs.js";
 import { captureTypography, textRuns } from "./text-styles.js";
 import { vectorAsset } from "./assets.js";
@@ -331,6 +331,9 @@ export async function reconstructDocument(
         for (const part of parts)
           inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
         inlineRowOrder(number, parts);
+        // Expressions in prose as one formula, on the text in its final order.
+        for (const part of parts)
+          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

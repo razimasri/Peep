@@ -3,7 +3,7 @@
 // says how those characters are typeset.
 import { union, within } from "./geometry.js";
 import { nuclides, nuclearEquation } from "./nuclides.js";
-import { superscripts, subscripts, scriptText, scriptClusters, standardState } from "./scripts.js";
+import { superscripts, subscripts, scriptText, scriptClusters, standardState, mathFunctions, functionLatex } from "./scripts.js";
 import { chemicalSpans, isElement, mhchem } from "./chemistry.js";
 import { textRuns, isItalic } from "./text-styles.js";
 import { quantitySpans, unitOnly } from "./quantities.js";
@@ -544,11 +544,13 @@ function italicVariables(line, glyphs) {
   }
   // Its symbols, by their places without spaces, so that the line's
   // neighbours can see them (placeLineItems).
+  const owner = texts.flatMap((text, index) => Array.from({ length: text.length }, () => line.spans[index]));
   for (let i = 0, place = 0; i < all.length; i++) {
-    if (symbol[i] && !symbol[i - 1]) found.push({ start: place, end: place, mark: true });
+    if (symbol[i] && !symbol[i - 1])
+      found.push({ start: place, end: place, mark: true, box: owner[i].bbox, font_family: owner[i].font, font_size: owner[i].size });
     if (!/\s/u.test(all[i])) {
       place++;
-      if (symbol[i]) found.at(-1).end = place;
+      if (symbol[i]) Object.assign(found.at(-1), { end: place, box: union([found.at(-1).box, owner[i].bbox]) });
     }
   }
   return found;
@@ -590,9 +592,214 @@ export function inlineVariables(blocks, lines, raw, text, formulas) {
   for (const block of blocks)
     if (block.kind === "text") placeLineItems(block, lines, raw, text, formulas, italicVariables);
 }
-// Place what detect finds on each source line of a block into the block's
-// stored text; returns how many non-variable items could not be placed.
-function placeLineItems(block, lines, raw, text, formulas, detect) {
+// An expression in prose is one formula: "the equation x² − 2x = 6",
+// "y = 3x − 1", "6 + 4x − x²". Read on the text as it is stored, after the
+// row order (written-math.js inlineRowOrder). A run is the longest stretch of
+// the block's symbols (italic letter runs and Greek letters of its source
+// lines, the variables already set), numbers, signs and relations, balanced
+// brackets, Unicode scripts, a letter before its bracket (f(x)) and function
+// names. A word, a comma, a full stop or a bracket left open ends it. It is a
+// formula when it holds a symbol and an operator after its first term, and
+// when nothing mathematical it cannot read (a built-up formula, a root over
+// more than a number, a slash, a prime) touches either end: then the join is
+// not certain and the run is left as it was.
+export function inlineExpressions(blocks, lines, raw, text, formulas) {
+  for (const block of blocks) {
+    if (block.kind !== "text") continue;
+    const { located, places } = locateLineItems(block, lines, raw, text, formulas, italicVariables);
+    if (!located?.length) continue;
+    const marks = located.filter(({ item }) => item.mark)
+      .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
+    const spans = formulas.get(block) ?? [],
+      made = expressionSpans(text.get(block) ?? "", marks, spans, block.lines.flatMap((id) => raw[id] ?? []));
+    if (!made.length) continue;
+    const swallowed = new Set(made.flatMap((span) => span.swallowed));
+    formulas.set(block, [...spans.filter((span) => !swallowed.has(span)), ...made.map(({ swallowed, ...span }) => span)]
+      .sort((a, b) => a.start - b.start));
+  }
+}
+const functionStart = new RegExp("^(?:" + functions.source.slice(4, -2).split("|").sort((a, b) => b.length - a.length).join("|") + ")"),
+  nameLatex = (name) => (mathFunctions.includes(name) ? functionLatex(name) : "\\operatorname{" + name + "}");
+const expressionOperators = {
+  "+": "+", "-": "-", "−": "-", "–": "-", "=": "=", "<": "<", ">": ">", "×": "\\times ", "÷": "\\div ",
+  "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ",
+};
+// A span already set for one variable (x, 2t, x^{2}, R_{\text{f}}).
+const termSpan = /^(?:\d+)?[A-Za-z](?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+function expressionSpans(value, marks, spans, glyphs) {
+  const chars = Array.from(value), n = chars.length,
+    symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
+    starts = new Map(spans.map((span) => [span.start, span])),
+    covered = new Uint8Array(n);
+  for (const span of spans) covered.fill(1, span.start, span.end);
+  const tokens = [];
+  for (let i = 0; i < n;) {
+    const span = starts.get(i), c = chars[i];
+    let j = i + 1, token;
+    const take = (test) => {
+      while (j < n && !covered[j] && test(chars[j], j)) j++;
+      return chars.slice(i, j).join("");
+    };
+    if (span) {
+      j = span.end;
+      token = termSpan.test(span.latex) ? { kind: "term", latex: span.latex, symbol: true, span } : { kind: "unread" };
+    } else if (covered[i]) token = { kind: "unread" };
+    else if (/\s/u.test(c)) token = { kind: "space" };
+    else if (/\d/.test(c))
+      token = { kind: "term", latex: take((d, k) => /\d/.test(d) || (d === "." && /\d/.test(chars[k + 1] ?? ""))) };
+    else if (/\p{L}/u.test(c)) {
+      const word = take((d) => /\p{L}/u.test(d)),
+        name = word.match(functionStart)?.[0];
+      if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: word, symbol: true };
+      else if (name === word) token = { kind: "function", latex: nameLatex(word) };
+      else if (word.length === 1 && chars[j] === "(") token = { kind: "term", latex: word };
+      // A function name set tight against its symbol (cotx). One against a
+      // letter that is not a symbol, or a word applied to a bracket (gf(x)),
+      // is not read.
+      else if (name && symbol.subarray(i + name.length, j).every(Boolean)) {
+        tokens.push({ kind: "function", latex: nameLatex(name), start: i, end: i + name.length });
+        token = { kind: "term", latex: word.slice(name.length), symbol: true };
+        i += name.length;
+      } else if ((name && word.length === name.length + 1) || chars[j] === "(" || word.length === 1) token = { kind: "unread" };
+      else token = { kind: "word" };
+    } else if (superscripts.includes(c) || subscripts.includes(c)) {
+      const set = superscripts.includes(c) ? superscripts : subscripts;
+      token = { kind: "script", latex: (set === superscripts ? "^{" : "_{") + Array.from(take((d) => set.includes(d)), plain).join("") + "}" };
+    } else if (c === "°") token = { kind: "script", latex: "^{\\circ}" };
+    else if (c in expressionOperators)
+      token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
+    else if ("([".includes(c)) token = { kind: "open", latex: c };
+    else if (")]".includes(c)) token = { kind: "close", latex: c };
+    else if (c === "√") {
+      // A root over a number alone (√3); any other extent is not certain.
+      const digits = take((d) => /\d/.test(d)).slice(1);
+      token = digits && !/[\p{L}\d.(]/u.test(chars[j] ?? "") ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
+    } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) token = { kind: "unread" };
+    else token = { kind: /[,.;?"“”‘’]/.test(c) ? "stop" : "unread" };
+    tokens.push({ ...token, start: i, end: j });
+    i = j;
+  }
+  const made = [], runs = [];
+  // Runs between the words and marks that end them, then cut where a
+  // bracket does not balance inside the run. A bracket closing a prose
+  // aside ends the run before it; one set tight against what follows it,
+  // or an opening one tight against either side, may belong to more maths.
+  const tight = (token) => (token && token.kind !== "space" ? "unread" : "stop");
+  const balanced = (run, left, right) => {
+    const open = [];
+    for (let k = 0; k < run.length; k++) {
+      if (run[k].kind === "open") open.push(k);
+      else if (run[k].kind === "close") {
+        if (open.length && "([".indexOf(run[open.at(-1)].latex) === ")]".indexOf(run[k].latex)) open.pop();
+        else return (balanced(run.slice(0, k), left, "stop"), balanced(run.slice(k + 1), tight(run[k + 1]), right));
+      }
+    }
+    if (open.length)
+      return (balanced(run.slice(0, open[0]), left, tight(run[open[0] - 1])), balanced(run.slice(open[0] + 1), tight(run[open[0] + 1]), right));
+    // Numbers side by side across a space are two numbers (which 4 4x + 5),
+    // unless the second is a group of three digits (10 000).
+    for (let k = 1; k < run.length - 1; k++) {
+      if (run[k].kind !== "space") continue;
+      let m = k;
+      while (run[m]?.kind === "space") m++;
+      if (run[m] && /^\d[\d.]*$/.test(run[k - 1].latex ?? "") && /^\d/.test(run[m].latex ?? "") && run[m].kind === "term" && !run[m].span) {
+        if (/^\d+$/.test(run[k - 1].latex) && /^\d{3}$/.test(run[m].latex) && run[m + 1]?.kind !== "term") {
+          run = [...run.slice(0, k - 1), { ...run[k - 1], latex: run[k - 1].latex + "\\," + run[m].latex, end: run[m].end }, ...run.slice(m + 1)];
+          k -= 1;
+          continue;
+        }
+        return (balanced(run.slice(0, k), left, "unread"), balanced(run.slice(m), "unread", right));
+      }
+    }
+    // Two statements on one row (f(x) = 2x − 5   g(x) = x²): between two
+    // relations, terms set side by side across a space are not a product.
+    const relations = run.flatMap((token, k) => (token.relation ? [k] : []));
+    for (let depth = 0, k = relations[0] + 1; relations.length > 1 && k < relations.at(-1); k++) {
+      depth += run[k].kind === "open" ? 1 : run[k].kind === "close" ? -1 : 0;
+      if (depth || run[k].kind !== "space" || !["term", "close", "script"].includes(run[k - 1].kind)) continue;
+      let m = k;
+      while (run[m].kind === "space") m++;
+      if (["term", "open", "function"].includes(run[m].kind))
+        return (balanced(run.slice(0, k), left, "stop"), balanced(run.slice(m), "stop", right));
+    }
+    runs.push({ run, left, right });
+  };
+  // A word set tight against a run (θfor, 2eθ, gf(x)) may belong to it,
+  // except after its closing bracket ((2x + 1)is).
+  const edge = (k, side) => {
+    const token = tokens[k];
+    if (!token) return "stop";
+    if (token.kind !== "word") return token.kind;
+    const beside = tokens[side === "left" ? k + 1 : k - 1];
+    return beside && beside.kind !== "space" && !(side === "right" && beside.kind === "close") ? "unread" : "word";
+  };
+  let begin = 0;
+  tokens.forEach((token, k) => {
+    if (!["word", "stop", "unread"].includes(token.kind)) return;
+    balanced(tokens.slice(begin, k), edge(begin - 1, "left"), edge(k, "right"));
+    begin = k + 1;
+  });
+  balanced(tokens.slice(begin), edge(begin - 1, "left"), "stop");
+  for (const { run, left, right } of runs) {
+    let a = 0, b = run.length;
+    while (a < b && run[a].kind === "space") a++;
+    while (b > a && run[b - 1].kind === "space") b--;
+    const body = run.slice(a, b), ink = body.filter((token) => token.kind !== "space");
+    // It must start with a term, a bracket, a function or a sign before
+    // one, end with a term, bracket or script, and set each script on
+    // something; otherwise the expression runs on past what was read.
+    if (!ink.length || ["operator", "function"].includes(ink.at(-1).kind) || ink[0].kind === "script" ||
+        (ink[0].kind === "operator" && !(/^[+-]$/.test(ink[0].latex) && body[1] && body[1].kind !== "space" && left === "stop")))
+      continue;
+    if (ink.some((token, k) => token.kind === "script" && !["term", "close", "function", "script"].includes(ink[k - 1]?.kind))) continue;
+    if (!ink.some((token) => token.symbol) || !ink.slice(1).some((token) => token.kind === "operator")) continue;
+    // A dash tight between letters joins words (the x-y plane), and a
+    // hyphen tight after a letter a name (I-123), unless another operator
+    // makes the run a formula.
+    const hyphen = (k) => body[k].dash && /\p{L}$/u.test(body[k - 1]?.latex ?? "") &&
+      (/^\p{L}/u.test(body[k + 1]?.latex ?? "") || (body[k].char === "-" && /^\d/.test(body[k + 1]?.latex ?? "")));
+    if (body.every((token, k) => token.kind !== "operator" || hyphen(k))) continue;
+    // Two letters joined by a dash alone name a range or a pair (the x – y
+    // plane, A–B).
+    if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;
+    // Something unread touching it: the join is not certain.
+    if (left === "unread" || right === "unread") continue;
+    const start = body[0].start, end = body.at(-1).end,
+      latex = ink.map((token) => token.latex).join("").trim();
+    // Bounds: the run's glyphs where they occur once in the block, else
+    // its symbols'.
+    const wanted = Array.from(chars.slice(start, end).join("").replace(/\s/gu, ""), plain).join(""),
+      ink2 = glyphs.filter((glyph) => glyph.c.trim()),
+      flat = ink2.flatMap((glyph) => Array.from(glyph.c, (c) => [plain(c), glyph])),
+      string = flat.map(([c]) => c).join(""),
+      found = string.indexOf(wanted);
+    const own = found >= 0 && string.indexOf(wanted, found + 1) < 0 ? flat.slice(found, found + wanted.length).map(([, glyph]) => glyph) : [];
+    // A small number set as plain text is a piece of something built up (the
+    // 9 of a stacked ⁹⁄₄ beside y =).
+    const printed = Array.from(chars.slice(start, end).join("").replace(/\s/gu, "")),
+      size = Math.max(0, ...own.map((glyph) => glyph.size));
+    if (own.some((glyph, k) => glyph.size < size * 0.85 && /\d/.test(printed[k]))) continue;
+    const boxes = own.length ? own.map((glyph) => glyph.bbox)
+      : [...marks.filter((mark) => mark.start >= start && mark.end <= end), ...body.filter((token) => token.span).map((token) => token.span)]
+        .map((item) => item.box).filter(Boolean);
+    if (!boxes.length) continue;
+    const font = own.at(-1) ?? marks.find((mark) => mark.start >= start && mark.end <= end) ?? body.find((token) => token.span)?.span;
+    made.push({
+      start, end, latex,
+      box: union(boxes),
+      font_family: font.font ?? font.font_family,
+      font_size: own.length ? Math.max(...own.map((glyph) => glyph.size)) : font.font_size,
+      bounds_evidence: "glyph_boxes",
+      swallowed: body.filter((token) => token.span).map((token) => token.span),
+    });
+  }
+  return made;
+}
+// Where what detect finds on each source line of a block falls in the
+// block's stored text: {located: [{item, first, last}] by the stored text's
+// printed characters, places: [character, index in the text]}, or
+// {unplaced} with how many non-variable items could not be placed.
+function locateLineItems(block, lines, raw, text, formulas, detect) {
   const found = [];
   let source = "";
   for (const id of block.lines) {
@@ -600,7 +807,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     for (const item of detect(lines[id], raw[id] ?? [])) {
       // A built-up expression already owns its scripts. Its reading order
       // need not match concatenated source lines (e.g. summation limits).
-      if (item.box && formulas.get(block)?.some((span) => within(span.box, item.box))) continue;
+      if (!item.mark && formulas.get(block)?.some((span) => within(span.box, item.box))) continue;
       found.push({
         ...item,
         start: item.start + source.length,
@@ -613,7 +820,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
       .replace(/\s/gu, "")
       .replace(/[–−]/g, "-");
   }
-  if (!found.length) return 0;
+  if (!found.length) return { unplaced: 0 };
   // Match the stored text to its source exactly, ignoring only spacing and
   // scripts already converted to Unicode.
   const places = Array.from(text.get(block) ?? "")
@@ -622,7 +829,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   const stored = places.map(([char]) => char).join(""),
     at = source.indexOf(stored);
   if (!stored || (at >= 0 && source.indexOf(stored, at + 1) >= 0))
-    return found.filter((item) => !item.variable && !item.mark).length;
+    return { unplaced: found.filter((item) => !item.variable && !item.mark).length };
   // Where structure rewrote part of the text (a stacked fraction set as π/4,
   // a display drawn from several source lines), each item is found by its
   // source neighbours instead: the shortest stretch around it that occurs
@@ -644,15 +851,32 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     return -1;
   };
   let unplaced = 0;
-  const placed = [], variables = new Set(), marks = [];
+  const located = [];
   for (const item of found) {
     const first = at >= 0 ? item.start - at : locate(item),
       last = first + item.end - item.start - 1;
     // A variable outside the stored text belongs to another block.
-    if (first < 0 || last >= places.length) {
-      if (at < 0 && !item.variable && !item.mark) unplaced++;
-      continue;
-    }
+    if (first >= 0 && last < places.length) located.push({ item, first, last });
+    else if (at < 0 && !item.variable && !item.mark) unplaced++;
+  }
+  return { located, places, unplaced };
+}
+// The symbols of a block's stored text: its italic letter runs (marks) and
+// variables, and Greek letters.
+function symbolMask(value, ranges) {
+  const symbol = new Uint8Array(value.length);
+  for (const [from, to] of ranges) symbol.fill(1, from, to);
+  for (let i = 0; i < value.length; i++)
+    if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(value[i])) symbol[i] = 1;
+  return symbol;
+}
+// Place what detect finds on each source line of a block into the block's
+// stored text; returns how many non-variable items could not be placed.
+function placeLineItems(block, lines, raw, text, formulas, detect) {
+  const { located, places, unplaced } = locateLineItems(block, lines, raw, text, formulas, detect);
+  if (!located) return unplaced;
+  const placed = [], variables = new Set(), marks = [];
+  for (const { item, first, last } of located) {
     if (item.mark) {
       marks.push([places[first][1], places[last][1] + 1]);
       continue;
@@ -680,11 +904,8 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   // them in the stored text, a variable joined to a number, a function name
   // or another variable is a term of the expression there too and stays
   // plain like its siblings ("x − 2 is a factor", "2x − 5", "arg v").
-  const value = text.get(block) ?? "", symbol = new Uint8Array(value.length);
-  for (const span of variables) symbol.fill(1, span.start, span.end);
-  for (const [from, to] of marks) symbol.fill(1, from, to);
-  for (let i = 0; i < value.length; i++)
-    if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(value[i])) symbol[i] = 1;
+  const value = text.get(block) ?? "",
+    symbol = symbolMask(value, [...[...variables].map((span) => [span.start, span.end]), ...marks]);
   const labelled = (span) => /^[\s)]*\//.test(value.slice(span.end));
   addSpans(formulas, block, placed.filter((span) => !variables.has(span) ||
     !(joinedTerm(value, symbol, span.start - 1, -1, labelled(span)) || joinedTerm(value, symbol, span.end, 1, labelled(span)))));
