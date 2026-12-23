@@ -7901,3 +7901,91 @@ Only explicit human review approves a snapshot.
 - **Checked:** corpus and held-out as in the entry above: only 0580 w13
   Paper 41 changes by this rule (the part now opens Q8; not rendered).
   Golden 627/627.
+
+### Scripts set as lines of their own inside a run left apart: "n" / "2⁴ + 31ⁿ − 2", "Π contains … / 1", "ti / + and is parallel … / j" (written_notation 58)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`: the `tucked` scripts, `script`, `build`,
+  the chain's test; `glyphOrder`).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9231 s21 Paper 12 Q1, p3: "n" / "… that 2⁴ + $31^{n}$ − 2 is
+    divisible …" (printed 2^{4n} + 31^n − 2). Q6, p12–13: "The plane / Π
+    contains $l_{1}$ … / 1"; "… position vector ti / + and is parallel to
+    the vector / j / −2i − j. The".
+  - Cambridge 0606 w22 Paper 13 Q2(a), p4: "2 / 15 / can be written in the
+    form / 2 / ( / x / + / a / )² / + b, where …".
+- **Causes:**
+  - A letter drawn on a run's space was a script only after a full-size
+    base; after a script digit written in Unicode ("2⁴ +") it had none.
+  - Digits on a run's space were taken only to continue a Unicode script,
+    so the 1 of Π₁, drawn on the space after Π, stayed apart.
+  - A row was joined only when one of its runs was short maths by itself;
+    "+ and is parallel to the vector" with "j" inside it, or "Π contains …"
+    with its 1, did not count, and a row of words stayed in blocks.
+  - Runs whose boxes overlap by a hair ("a" and ")²") make a group, which
+    `glyphOrder` returned unread when its glyphs were already in order, and
+    an unread group stops its row.
+- **Rules:**
+  - Letters on the space after a Unicode script on their side and baseline
+    continue it as a span on that script's base: `2^{4n}`. The word gap
+    after them stays when 0.15 em or more remains.
+  - Digits on the space right after an italic or Greek letter standing
+    alone (within 0.25 em, no other small glyph stacked on them) are its
+    index or power, written in Unicode: Π₁, α³. Letters right after such
+    digits on the same base make one script with them: `x^{2n}`.
+  - Digits tucked after a script that opens a run continue it where the run
+    joins the base before it ("Find f" / "⁻ and state …" / "1" is f⁻¹);
+    other tucked scripts of such a run keep their places.
+  - A group of runs already in glyph order is read as it stands.
+  - A row joins when a run is short maths, holds a tucked script, or is a
+    group with a short maths run in it.
+  - A sign alone between two runs is no script unless the next run opens
+    with its digits; a script's right edge is its ink's, not a space set
+    after it; a small run over or under a script blocks it only within
+    1.2 em of the row's baseline (not the scripts of the row above).
+- **Checked:** runs sc-4 / held-sc4 against int-75 / held-int75.
+  - The examples: "Prove by mathematical induction that $2^{4n}$ +
+    $31^{n}$ - 2 is divisible by 15 for all positive integers $n$."; "The
+    line $l_{1}$ passes through the point with position vector
+    $t\mathbf{i}+\mathbf{j}$ and is parallel to the vector
+    $-2\mathbf{i}-\mathbf{j}$. The line $l_{2}$ …"; "The plane Π₁ contains
+    $l_{1}$ and is parallel to $l_{2}$."; "Find the acute angle between Π₁
+    and Π₂."; also "roots are α³, β³, γ³, δ³" (p6) and "√x²+y²" (p11, was
+    "√x+y²" with a stray 2; the root is still flat). "Show that
+    $2x^{2}+x-15$ can be written in the form $2(x+a)^{2}+b$, where $a$ and
+    $b$ are exact constants to be found."
+  - Corpus: Π₁ and Π₂ in 9231 s22 Paper 13 (PDF p15, p16), 9231 s24 Paper
+    23 (p16, with "perpendicular to $\mathbf{i}+2\mathbf{j}+3\mathbf{k}$"
+    in one block), 9231 w23 Paper 12 (p8, p9), 9231 w24 Paper 13 (p14; "δ⁴"
+    p6); 9709 s24 Paper 52, PDF p9: "Find the value of
+    $\operatorname{Var}(X)$." None rendered.
+  - Held-out: 0606 s22 Paper 11, PDF p10: "… are lg 3, 3 lg 3, 5 lg 3."
+    (checked against the glyph positions: the 3 and the 5 stand before
+    their "lg"); p3: "(pq⁻¹)²r" (was "(pq⁻)²r" with a stray 1). 0607 w23
+    Paper 41, PDF p8: "Find h(2) - j(2)."
+  - Twenty further papers of 2019–2024, main against the branch, every
+    changed line read. Rendered: 9231 w20 Paper 12 Q3, PDF p5, x^{2n} (was
+    x^{n} with a stray 2); 0606 w20 Paper 11 Q3, PDF p4, "(q³p)⁻¹r³".
+    Not rendered: Π₁, Π₂ in 9231 s23 Papers 11 and 12; "α³, β³, γ³" in 9231
+    w20 Paper 11; "f′($x$)" in 0606 s23 Paper 22; "$p(x)-5$" in 0606 s24
+    Paper 11; "3 sin 2x, 5 sin 2x, 7 sin 2x" in 0606 s24 Paper 12; "Find
+    f⁻¹ and state its domain." in 0606 w20 Paper 11; "g(x) = √8x³+3" in 0606
+    s23 Paper 21 (the 3 stands after the x, by its glyphs); "($81x^{12}$)⁴."
+    in 0580 s23 Paper 21.
+  - Golden: 627/627.
+- **Remaining:**
+  - A row joined from a group of runs in order keeps its letters plain:
+    "ℰ = {x: 1 ⩽ x ⩽ 20}" (0580 s23 Paper 22, PDF p3) and "- (x cos x +
+    (2n - 1) sin x)." (9231 w20 Paper 11, PDF p10) were pieces with `$x$`
+    marked; they are one line now, without the italic spans.
+  - 9231 w20 Paper 12 Q3, PDF p5: the "+2" of x^{2n+2} is still a block of
+    its own beside "√$x^{2n}$+1"; the roots there are flat.
+  - "(pqr)⁻² r³" with its scripts in one line "−2 3" (0606 s21 Paper 12,
+    PDF p3) and an integral's limits beside a sentence (9709 s22 Paper 32,
+    PDF p13) stay in pieces, as on main.
+  - Nested roots, √(6+√(6+…)) (0607 s19 Paper 52, PDF p2 and p6), come out
+    flat, "√6+√6+√6": radicals.js marks the glyphs under a bar but keeps no
+    extent per sign, so no reader can nest them. Not attempted.
+

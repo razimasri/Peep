@@ -750,7 +750,17 @@ export const components = Object.freeze({
   // drawn bar before a term span takes only its number (\sqrt{3}W).
   // written_notation 57 (inline-math.js): an ellipsis is a term of an inline
   // expression ("$w_{r}=r(r+1)(r+2)\ldots (r+9)$").
-  written_notation: { version: 57, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 58 (written-math.js inlineRows, glyphOrder): scripts
+  // set as lines of their own inside a run. Letters after a script written
+  // in Unicode continue it on its base (2^{4n} from "2⁴ +" and "n"); digits
+  // on the space after a variable standing alone are its index (Π₁, α³),
+  // and letters right after them one script with them (x^{2n}); digits after
+  // a script that opens a run continue it (f⁻¹). Runs that only touch are
+  // read in order ("a" and ")²" of (x + a)²), and a row joins on an
+  // interleaved or tucked maths run ("ti" / "+ and is parallel …" / "j").
+  // A sign alone between runs is no script; a script's own trailing space
+  // and the scripts of the row above do not keep it from its row.
+  written_notation: { version: 58, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
