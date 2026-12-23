@@ -1,10 +1,11 @@
 // Table/grid ownership rules ported from written_layout.py at 1ba451e.
 // Candidates come from the ported detector, never a second PDF parser.
 import { centre, union, within, transformPoint } from "./geometry.js";
-import { boldCells } from "./text-styles.js";
+import { boldCells, textRuns } from "./text-styles.js";
 import { tableInk } from "./tables.js";
 import { tableScripts } from "./inline-math.js";
 import { stackedHeading } from "./mcq-tables.js";
+import { superscript } from "./scripts.js";
 const normalize = (line) =>
   line.spans
     .map((span) => span.decoded_text ?? span.text)
@@ -272,6 +273,71 @@ function decodedCellText(cell, inside) {
     .map((row) => row.lines.sort((a, b) => a.bbox[0] - b.bbox[0]).map(normalize).join(" "))
     .join("\n");
 }
+// A heading holding a built fraction beside its unit (1 over a bar over I,
+// then "/ A⁻¹") or beside another across a drawn solidus (1/Q, a slanted
+// stroke, 1/N) reads in place along its row: "1/I / A⁻¹", "1/Q / 1/N". Each
+// bar takes the full-size glyphs centred just over and under it; every other
+// glyph of the cell stands on one baseline between the two parts. Null
+// otherwise, and for a fraction alone. `bar` holds the drawings read.
+function fractionHeading(cell, drawings, lines, raw) {
+  const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id])),
+    drawn = drawings.filter((path) => within(cell, path.bbox)),
+    bars = drawn.filter(({ bbox }) => bbox[3] - bbox[1] <= 1.2 && bbox[2] - bbox[0] >= 3 && bbox[2] - bbox[0] <= 30),
+    // A fraction beside its row was already joined (stackFractions): one line.
+    stacked = ids.filter((id) => lines[id].fraction && lines[id].bar),
+    ink = ids.filter((id) => !stacked.includes(id))
+      .flatMap((id) => (raw[id] ?? []).filter((glyph) => glyph.c.trim()).map((glyph) => ({ glyph, id })));
+  if (!bars.length || !ink.length) return null;
+  const em = Math.max(...ink.map(({ glyph }) => glyph.size)), taken = new Set(), items = [], levels = [];
+  for (const bar of bars) {
+    const [x0, y0, x1, y1] = bar.bbox;
+    const joined = stacked.find((id) => Math.abs(lines[id].bar[1] - y0) < 1 && lines[id].bar[0] < x1 && lines[id].bar[2] > x0);
+    if (joined) {
+      const y = lines[joined].spans[0].origin[1];
+      items.push({ x: x0, text: normalize(lines[joined]) });
+      levels.push([y - 0.18 * em, y + 0.18 * em]);
+      continue;
+    }
+    const sides = [[], []];
+    for (const item of ink) {
+      const { glyph } = item, x = (glyph.bbox[0] + glyph.bbox[2]) / 2, y = glyph.origin[1];
+      if (x < x0 - 0.5 || x > x1 + 0.5 || taken.has(item)) continue;
+      if (y < y0 && y0 - y <= 0.8 * em) sides[0].push(item);
+      else if (y > y1 && y - y1 <= 1.6 * em) sides[1].push(item);
+    }
+    if (sides.some((side) => !side.length || side.length > 3 ||
+        side.some(({ glyph }) => !/^[A-Za-z0-9]$/.test(glyph.c) || glyph.size < 0.85 * em || glyph.origin[1] !== side[0].glyph.origin[1])))
+      return null;
+    for (const item of sides.flat()) taken.add(item);
+    const part = (side) => side.sort((a, b) => a.glyph.bbox[0] - b.glyph.bbox[0]).map(({ glyph }) => glyph.c).join("");
+    items.push({ x: x0, text: part(sides[0]) + "/" + part(sides[1]) });
+    levels.push([sides[0][0].glyph.origin[1], sides[1][0].glyph.origin[1]]);
+  }
+  // The row beside the fractions: whole lines, a raised small number a power.
+  if (items.length < stacked.length) return null;
+  const rest = ids.filter((id) => !stacked.includes(id) && !ink.some((item) => item.id === id && taken.has(item)));
+  if (ink.some((item) => taken.has(item) !== !rest.includes(item.id))) return null;
+  const base = (id) => lines[id].spans.reduce((a, b) => (b.size > a.size ? b : a));
+  for (const id of rest) {
+    const main = base(id), y = main.origin[1];
+    if (main.size < 0.85 * em || Math.abs(y - base(rest[0]).origin[1]) > 0.18 * em || levels.some(([over, under]) => y <= over || y >= under)) return null;
+    const text = lines[id].spans.map((span) => {
+      const value = String(span.decoded_text ?? span.text);
+      return span.size < 0.85 * main.size && span.origin[1] < y - 0.2 * main.size && /^[\d−–-]+$/.test(value.trim())
+        ? superscript(value.trim().replace(/[−–]/g, "-")) : value;
+    }).join("").trim();
+    items.push({ x: lines[id].bbox[0], text });
+  }
+  const strokes = drawn.filter(({ bbox, paint, segments }) => paint === "stroke" && segments?.length === 2 &&
+    bbox[3] - bbox[1] >= 0.8 * em && bbox[3] - bbox[1] <= 2.5 * em && bbox[2] - bbox[0] >= 0.1 * em && bbox[2] - bbox[0] <= 0.6 * em);
+  for (const { bbox } of strokes) items.push({ x: (bbox[0] + bbox[2]) / 2, text: "/" });
+  if (items.length < 2) return null;
+  items.sort((a, b) => a.x - b.x);
+  // A solidus stands between two terms; fractions side by side need one.
+  const fraction = (item) => bars.some((bar) => bar.bbox[0] === item.x);
+  if (items[0].text === "/" || items.at(-1).text === "/" || items.some((item, k) => k && fraction(item) && fraction(items[k - 1]))) return null;
+  return { text: items.map((item) => item.text).join(" "), bar: [...bars, ...strokes] };
+}
 // Why a ruled table's cells may not be the whole printed table (native table
 // completeness): a merged or unruled cell, ink that is not ruling, text outside
 // every cell, a cell whose detector text differs from its decoded lines (a
@@ -281,7 +347,7 @@ function gridReasons(table, rows, lines, paths, excluded, images, scripts, headi
     cells = table.cell_boxes.flat().filter(Boolean),
     inside = Object.values(lines).filter((line) => within(table.bbox, line.bbox));
   if (table.cell_boxes.some((row) => row.includes(null))) reasons.add("merged_cell");
-  const bars = new Set(headings.values());
+  const bars = new Set([...headings.values()].flat());
   if (tableInk(table.cell_boxes, paths.filter((path) => !excluded.has(path.seqno) && !bars.has(path)), images))
     reasons.add("picture");
   if (inside.some((line) => !cells.some((cell) => within(cell, line.bbox))))
@@ -371,10 +437,27 @@ export function placeTables(
     const loose = paths.filter((path) => path.bbox && !excluded.has(path.seqno)),
       headings = new Map();
     table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
-      const heading = cell && stackedHeading(cell, loose, lines);
+      const heading = cell && (stackedHeading(cell, loose, lines) ?? fractionHeading(cell, loose, lines, raw));
       if (!heading) return;
       rows[i][j] = heading.text;
       headings.set(i + ":" + j, heading.bar);
+    }));
+    // A built fraction alone in a cell (3 over a bar over 2), already read
+    // as one formula from all the cell's lines (stackedNumericFractions), is
+    // stored as it was read: "3/2", with its formula in the cell's runs.
+    let cellRuns = scripts.runs;
+    const equations = (part.blocks.get(page) ?? []).filter((b) => b.kind === "equation" && !b.owner);
+    table.cell_boxes.forEach((row, i) => row.forEach((cell, j) => {
+      if (!cell || headings.has(i + ":" + j) || scripts.texts[i][j] != null) return;
+      const ids = Object.keys(lines).filter((id) => within(cell, lines[id].bbox) && normalize(lines[id]));
+      const built = ids.length > 1 && equations.find((b) => b.lines.length === ids.length && ids.every((id) => b.lines.includes(id)));
+      const text = built && part.text_overrides.get(built), formulas = built && part.formulas.get(built);
+      if (!text || formulas?.length !== 1 || formulas[0].start !== 0 || formulas[0].end !== Array.from(text).length ||
+          !formulas[0].latex.startsWith("\\frac{")) return;
+      rows[i][j] = text;
+      headings.set(i + ":" + j, []);
+      cellRuns ??= rows.map((cells) => cells.map(() => null));
+      cellRuns[i][j] = textRuns(text, formulas);
     }));
     const previous = part.blocks.get(page) ?? [],
       smallGraph = coordinateGrid(box, rows, previous, part.text_overrides);
@@ -458,7 +541,7 @@ export function placeTables(
     }
     if (!graph)
       block.table_reasons = gridReasons(table, rows, lines, paths, excluded, images, scripts, headings);
-    if (!graph && scripts.runs) block.cell_runs = scripts.runs;
+    if (!graph && cellRuns) block.cell_runs = cellRuns;
     if (graph) {
       const labels = previous.filter(
         (b) =>

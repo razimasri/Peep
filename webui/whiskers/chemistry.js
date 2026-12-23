@@ -73,9 +73,11 @@ const electron = /(?<![\p{L}\p{N}_])\d*e⁻(?![\p{L}\p{N}_])/gu;
 // Whether a token names only real elements, and whether it is clearly chemistry.
 // Whether a symbol names an element (a mass number before it is a nuclide).
 export const isElement = (symbol) => ELEMENTS.has(symbol);
-const real = (text) => { const symbols = text.match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
+// An R opening a formula is its alkyl group (RCOOH, RCOONa): the rest decides.
+const alkyl = (text) => text.replace(/^(\d*)R(?=[A-Z])/, "$1");
+const real = (text) => { const symbols = alkyl(text).match(/[A-Z][a-z]?/g) ?? []; return symbols.length > 0 && symbols.every((s) => ELEMENTS.has(s)); };
 function chemical(text) {
-  const body = text.replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
+  const body = alkyl(text).replace(/^\d+/, "").replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "");
   const symbols = body.match(/[A-Z][a-z]?/g) ?? [];
   if (!real(body)) return false;
   if (/^[A-Z]{2,}s$/.test(text)) return false; // CDs, PCs, CFCs: plural abbreviations

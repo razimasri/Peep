@@ -219,6 +219,9 @@ positions. Both choices are remembered in this browser. A question with a chart 
 **Live**: Native with each chart built as a working chart (`native/live-chart.js`, Observable
 Plot from `vendor/`, loaded on first use) with hover and arrow-key read-outs in the printed
 units, a legend that shows or hides series, and **Show data**; sketches show their shape only.
+**Live** is also offered for a complete flow graph (flowcharts, food webs, cycles;
+`native/live-flow-graph.js`): select a box or name to mark its arrows, solid out and dashed in,
+and read what they join; **Show links** lists every arrow. The printed arrangement stays.
 
 When a question has more than one reading, the **Peep / LLM / Human** switch
 chooses between them. It opens the LLM reading first, then Peep's. Human is a

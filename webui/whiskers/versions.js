@@ -83,7 +83,17 @@ export const components = Object.freeze({
   // like a drawn arrow; letters of Word's ToUnicode-less ArialMT subsets read
   // from reviewed shapes when no sibling on the page shows them (blankOutlines).
   // glyphs 24: AllAndNone's recurring-decimal dot (U+0307) by reviewed outline.
-  glyphs: { version: 24, dependencies: [] },
+  // glyphs 25: more MathMagic symbols by reviewed outline: ∩ (MMBinary "+" and
+  // "k"), ° (MMEtc "c"), ÷ (MMBinary "'"), the mapping colon, ↦ and ∈ of
+  // "f : x ↦ ..., x ∈ ℝ", AllAndNone's ellipsis ("f"), MathematicalPi-Two's ℰ;
+  // Times New Roman's full stop where ToUnicode maps it to U+FFFD
+  // (blankOutlines).
+  // glyphs 26 (mupdf-evidence.js): same-named subsets that number their
+  // glyphs differently and so disagree on a glyph id (one MMBinary holds only
+  // ∪ as ",", the other ∩ as "+" and ∪ as ",") are settled by the program
+  // that names the glyph for the character printed, so the ∪ of "A′ ∪ B′" is
+  // no longer left a comma.
+  glyphs: { version: 26, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -143,7 +153,11 @@ export const components = Object.freeze({
   // page_text 25 (radicals.js): a glyph whose font box reaches past a sign
   // drawn just over it is under the sign when its baseline is at the foot
   // (√2); a sign placed in a line has a box to the top of its rise.
-  page_text: { version: 25, dependencies: ["glyphs"] },
+  // page_text 26 (page-text.js marksOverGlyphs): combining marks that lead a
+  // line but are drawn over glyphs of another (the dots of a recurring
+  // decimal, "0.27" then "̇ ̇ as a fraction.") go after the glyphs they are
+  // over, and the rest of their line, set on from that line's end, joins it.
+  page_text: { version: 26, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -400,7 +414,48 @@ export const components = Object.freeze({
   // written_layout 72 (written-display.js): prose beside a formula set in
   // pieces of brackets, digits, signs and commas is joined without spaces
   // inside a point ("at the point (-2, -1).").
-  written_layout: { version: 72, dependencies: ["page_text", "classification"] },
+  // written_layout 73 (written-display.js, written-layout.js fractionPiece):
+  // a radical sign with no drawn bar covers only the digits set right after
+  // it at full size (√3, (√2)ⁿ⁻², 7√3 over 9); a word with a letter
+  // subscript is not prose ("1)Iₙ"), and a subscript letter is not one of
+  // three letters making a word ("nIₙ₋₁").
+  // written_layout 74 (written-display.js): an ellipsis is a character of a
+  // display row ("(r+1)(r+2)\ldots (r+9)" beside a sum with limits).
+  // written_layout 75 (written-display.js, written-layout.js stackFractions,
+  // written-tables.js fractionHeading): fractions set inside a sentence or a
+  // table heading. One line holding both parts of a small fraction is split
+  // into them ("p(21" of p(½ cosec θ)); a row whose line runs on past the bar
+  // hosts the fraction ("speed ½v in"); the bar of a fraction the row read
+  // does not make the next line a denominator; a drawn solidus between two
+  // fractions is their "/" ((1/Q)/(1/N)), a part that is one upright letter
+  // a symbol. A row's own line may touch the end of a full-size fraction's
+  // bar (f = uv/D.), a radical's vinculum excepted. A heading cell with a
+  // fraction beside its unit or across a solidus reads "1/I / A⁻¹".
+  // written_layout 76 (written-display.js; written-math.js imageRules):
+  // limits and scripts of a formula in a sentence. A word of italic letters
+  // with a differential's upright d is maths ("3xdx" ends ∫₁³ x² ln 3x dx);
+  // an integral limit's fraction takes a bar under 4pt and a numerator set
+  // close over it (∫ from ½ to 1); brackets alone, enlarged up to 0.3 em off
+  // the baseline, are in their row ("((" of ∑((α² + r)² + …)); a script's
+  // own script is nested (x^{w_{r+1}}); a sentence's line up to a quarter em
+  // off a formula's baseline is in its row, and the drawn bar of a case
+  // fraction the formula read from its digits (q^⅓) is read.
+  // written_layout 77 (written-display.js): a case fraction set as an
+  // exponent in a formula of a sentence. Its numerator, a line of its own up
+  // to 1.5 em over the baseline on a short rule, joins the row
+  // ((3x + 2)^{−⅓}); a script joined to its host is one piece with the line
+  // whose head it stands over ((5x − 1)^½ then "− 2 passes", no longer read
+  // as a power of 2); a raised sign leads the fraction, and script glyphs
+  // after it continue its script (e^{−½π}). Enlarged brackets around a row,
+  // the closing one with a script, stand on the row's baseline and anchor
+  // it ((1 + (px − 2x²))⁶). Also 77 (written-layout.js markersFirst): a
+  // question number comes before a part's line on its baseline that sorts
+  // first, past a raised script between them ("2" beside "(a) Show that
+  // 2x² + …"), so the part is the new question's.
+  // written_layout 78 (written-tables.js placeTables): a built fraction alone
+  // in a table cell, already read as one formula from all the cell's lines,
+  // is stored as read ("3/2") with its \frac in `cell_runs`, not "3\n2".
+  written_layout: { version: 78, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -560,7 +615,12 @@ export const components = Object.freeze({
   // quantities.
   // mcq_notation 37 / written_notation 38 (chemistry.js): plural abbreviations
   // ("CDs", "PCs") are not formulas.
-  mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 38 / written_notation 59 (chemistry.js): an R opening a
+  // formula is its alkyl group, so "RCOOH(aq) + NaOH(aq) → RCOONa(aq) +
+  // H₂O(l)" is one \ce equation and the drawn arrow between its halves is
+  // read (written-display.js). R formulas alone in prose stay as they were
+  // unless they carry a state symbol or a charge.
+  mcq_notation: { version: 38, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -696,7 +756,32 @@ export const components = Object.freeze({
   // A drawn root over more than letters and digits whose radicand reads as
   // an expression is one term and maths by itself ("$\sqrt{1+x^{2}}$").
   // Upright Var set tight before its bracket heads it ("$\operatorname{Var}(X)$").
-  written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 56 (written-math.js inlineRows, inline-math.js
+  // inlineExpressions): a printed radical sign set as a line of its own,
+  // raised up to an em, is a run of the row beside it ("3√(30)", "(2√6)i");
+  // a root alone in prose is a term of its own, \sqrt{3}, and a sign with no
+  // drawn bar before a term span takes only its number (\sqrt{3}W).
+  // written_notation 57 (inline-math.js): an ellipsis is a term of an inline
+  // expression ("$w_{r}=r(r+1)(r+2)\ldots (r+9)$").
+  // written_notation 58 (written-math.js inlineRows, glyphOrder): scripts
+  // set as lines of their own inside a run. Letters after a script written
+  // in Unicode continue it on its base (2^{4n} from "2⁴ +" and "n"); digits
+  // on the space after a variable standing alone are its index (Π₁, α³),
+  // and letters right after them one script with them (x^{2n}); digits after
+  // a script that opens a run continue it (f⁻¹). Runs that only touch are
+  // read in order ("a" and ")²" of (x + a)²), and a row joins on an
+  // interleaved or tucked maths run ("ti" / "+ and is parallel …" / "j").
+  // A sign alone between runs is no script; a script's own trailing space
+  // and the scripts of the row above do not keep it from its row.
+  // written_notation 59 (written-math.js inlineRows): a set sign (∪, ∩) makes
+  // runs side by side a formula's row and has a space before it however
+  // close it is set ("A′ ∪ B′", each glyph a line of its own).
+  // Also 59 (written-math.js inlineRows): a bracket opened at the end of one
+  // run and closed in the next joins their row ("in the form (" /
+  // "2x − 1)q(x)").
+  // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
+  // mcq_notation 38).
+  written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

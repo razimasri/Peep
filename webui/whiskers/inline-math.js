@@ -915,6 +915,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       }
       if (kinds.has(mark)) token = { kind: "unread" };
     } else if (c === "°") token = { kind: "script", latex: "^{\\circ}" };
+    // An ellipsis stands for the terms left out: (r + 1)(r + 2)…(r + 9).
+    else if (c === "…") token = { kind: "term", latex: "\\ldots " };
     else if (c in expressionOperators)
       token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
     else if ("([".includes(c)) token = { kind: "open", latex: c };
@@ -929,6 +931,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       const drawn = placed?.[i]?.glyph?.font === "drawn outline",
         digits = take((d, k) => drawn ? Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1),
         alone = digits && (drawn ? !placed[j]?.glyph?.radical : !/[\p{L}\d.(]/u.test(chars[j] ?? ""));
+      // A term span set tight after a sign with no bar drawn (the 3W of
+      // √3W) has only its number under the sign.
+      const next = !drawn && !digits && starts.get(j), lead = next && termSpan.test(next.latex) && /^\d+(?=[A-Za-z\\])/.exec(next.latex);
       let under = null;
       if (drawn && !alone) {
         let end = i + 1;
@@ -940,8 +945,11 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         under = others.some((glyph) => glyph.c?.trim() && inside(glyph.bbox)) ? null : radicand(i + 1, end);
         if (under) j = end;
       }
-      token = under ? { kind: "term", latex: "\\sqrt{" + under.latex + "}", symbol: under.symbol, root: true }
-        : alone ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
+      if (lead) {
+        token = { kind: "term", latex: "\\sqrt{" + lead[0] + "}" + next.latex.slice(lead[0].length), symbol: true, root: true, span: next };
+        j = next.end;
+      } else token = under ? { kind: "term", latex: "\\sqrt{" + under.latex + "}", symbol: under.symbol, root: true }
+        : alone ? { kind: "term", latex: "\\sqrt{" + digits + "}", root: true } : { kind: "unread" };
     } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) token = { kind: "unread" };
     else token = { kind: /[,.;?"“”‘’]/.test(c) ? "stop" : "unread" };
     tokens.push({ ...token, start: i, end: j });
@@ -1046,9 +1054,11 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
         (ink[0].kind === "function" && ink[0].head)) &&
       ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
-    // A drawn root over an expression is maths by itself (√1 + x²).
+    // A root alone is maths by itself: a drawn one over an expression
+    // (√1 + x²), or one over a number (√3, √3W).
     const whole = applied || (ink.length === 1 && ink[0].root);
-    if (!ink.some((token) => token.symbol) || (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
+    if ((!ink.some((token) => token.symbol) && !(ink.length === 1 && ink[0].root)) ||
+        (!whole && !ink.slice(1).some((token) => token.kind === "operator"))) continue;
     // A dash tight between letters joins words (the x-y plane), and a
     // hyphen tight after a letter a name (I-123), unless another operator
     // makes the run a formula.

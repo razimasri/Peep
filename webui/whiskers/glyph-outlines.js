@@ -135,6 +135,21 @@ export default Object.freeze({
   "91adcc1be3087fb3af52d1eb10d90611f75dbb5b0b4554981192d8fb10deadea": "\u221d", // ∝ AllAndNone "\": 0580_s25_qp_22 p16
   "d117ccd10631ecd1515f739169bced8718ff8dd1e194472577f3850785175be3": "\u2130", // ℰ (universal set) AllAndNone "%": 0580_w24_qp_32 p14
   "5e053bf9860018e3e0a4830ce40f6fd2a00a0b9de64fc09cdf00982c9a8daf9f": "\u0307", // recurring-decimal dot (combining dot above) AllAndNone "o": 0580_s25_qp_22 p12 (0.25̇)
+  // MathMagic set signs, the degree ring, ÷ and the mapping signs printed as
+  // Latin codes ("+" and "k" for ∩, "c" for °, "'" for ÷, "|" for the colon of
+  // f : x ↦ ..., "7" for ↦, "d" for ∈), the ellipsis merged into AllAndNone as
+  // "f", and MathematicalPi-Two's universal-set ℰ, which carries no text.
+  // PDF pages are 1-based. Rendered and compared by Claude on 2026-12-23;
+  // awaiting the owner's confirmation.
+  "600821172309d8fa6642cb8fcaf461a24e2d85ca385217df435786e83edf4db4": "\u2229", // ∩ MMBinary "+": Cambridge 0607 w19 Paper 32 Q9(b), (d), PDF p12 (n(B ∩ C), C′ ∩ B); awaiting the owner's confirmation
+  "b76a3b0c77cae7c1022c95b4e5e12a34052431ba1d899f1beb860ec0927581f4": "\u2229", // ∩ MMBinary "k": Cambridge 0580 m23 Paper 22 Q3, PDF p2 (A ∩ B); awaiting the owner's confirmation
+  "7c8b2ca5934460801d5f7a16da1626aed18975ff44ede04a17d2190fa4248c05": "\u00b0", // ° MMEtc "c": Cambridge 0606 s19 Paper 13 Q7, PDF p8 (angle ABC = 90°; also Q6, PDF p7); awaiting the owner's confirmation
+  "d3894310b82c75e4efcac0d185ea3e71cd1fb088c7fd0699b297c7e15c6035eb": "\u00f7", // ÷ MMBinary "'": Cambridge 0607 m24 Paper 62 Q1, PDF p3 (0580 m23 Paper 22, PDF p3); awaiting the owner's confirmation
+  "98f93ca9bf97fcfb9073a58f2e2739eeccbf47aaa6ca0cd89426a34b1b25a694": "\u2026", // … AllAndNone "f": 9231_s25_qp_13 Q4, PDF pp8-9 ((r+2)…(r+9)); awaiting the owner's confirmation
+  "046c72f1adf3d8b9018d6b5ba254ec968a41d828d5f97df63c074385de07d3c1": ":", // mapping colon (f : x ↦ e^3x) MMBinary "|": Cambridge 0606 s19 Paper 13 Q8, PDF p10; awaiting the owner's confirmation
+  "95767bbef8770834943cd7ef5513d07f512d50dcf0d77c08ff00249fcb822e1a": "\u21a6", // ↦ MMArrow "7": Cambridge 0606 s19 Paper 13 Q8, PDF p10; awaiting the owner's confirmation
+  "8641bb0f4747d2edcad80e93bb104e704a99ad9426ab684dee2f2ae2b34fe252": "\u2208", // ∈ MMBinary "d": Cambridge 0606 s19 Paper 13 Q8, PDF p10 (x ∈ ℝ); awaiting the owner's confirmation
+  "28009f89afed216235bfe3ba2d10d99b210be538431a4e101657fd7af6a2e01b": "\u2130", // ℰ (universal set) MathematicalPi-Two, no text: Cambridge 0580 m23 Paper 22 Q3, PDF p2; awaiting the owner's confirmation
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",
@@ -239,4 +254,9 @@ export const blankOutlines = Object.freeze({
   "8b891b7c81a504f987cad1aefc6767f574bc0dd391da70085316a93d39d09933": "(",
   "5dc0650ca52c04888bade826aa2ed2486e97d0d67a850d7d03480bbb94055248": ")",
   "aacd9700faad3bf5cf5311af32b80f5f02267e1820c744e6d6a5d74b55b8e039": "+",
+  // Times New Roman's full stop where the subset's ToUnicode maps code 2E to
+  // U+FFFD (Cambridge 0580 m23 Paper 22, every sentence end; Q12, PDF p5 and
+  // Q19, PDF p8). Rendered and compared by Claude on 2026-12-23; awaiting the
+  // owner's confirmation.
+  "241355555058712a7315a41dd41b9ddbeca21a101f7a330e412bd8873d0a2e0a": ".",
 });
