@@ -445,7 +445,7 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
 // name is part of an expression ("y = kx − 4", "f(x)", "(3a + 2) cm",
 // "sin x"); the expression is left whole for the maths rows, not set one
 // letter at a time.
-function italicVariables(line, glyphs) {
+function italicVariables(line, glyphs, bars = new Map()) {
   const texts = line.spans.map((span) => span.decoded_text ?? span.text),
     ink = line.spans.filter((span, index) => texts[index].trim()),
     found = [];
@@ -477,6 +477,8 @@ function italicVariables(line, glyphs) {
     if (!/^[A-Za-z][.,;:]?$/.test(printed) || bold(span) || span.size < main.size * 0.85) continue;
     const own = glyphs.filter((glyph) => glyph.c === value && inside(span)(glyph));
     if (own.length !== 1 || !isItalic(own[0])) continue;
+    // A mean's bar over it (x̄, written-math.js meanBars) makes it maths.
+    const barred = bars.has(own[0]);
     const previous = before + texts[index].match(/^\s*/)[0],
       after = texts[index].slice(previous.length - before.length + 1) + texts.slice(index + 1).join("");
     // Emphasis or a label: an italic word beside it, across spaces and the
@@ -486,9 +488,9 @@ function italicVariables(line, glyphs) {
     while (k >= 0 && skip(texts[k])) k--;
     let m = index + 1;
     while (m < texts.length && skip(texts[m])) m++;
-    if (word(k) || word(m)) continue;
+    if (!barred && (word(k) || word(m))) continue;
     // Scripts set against it: digits and signs, smaller, raised or lowered.
-    let latex = value, scripts = "", last = index;
+    let latex = barred ? "\\bar{" + value + "}" : value, scripts = "", last = index;
     for (let next = index + 1; printed.length === 1 && next < texts.length; next++) {
       const script = line.spans[next], piece = texts[next].trim();
       const shift = (span.origin[1] - script.origin[1]) / span.size;
@@ -520,7 +522,7 @@ function italicVariables(line, glyphs) {
     // "$2x") a formula would set its delimiter against the sign.
     if (!lead && /(?:[\p{L}\p{N}]|\p{L}['’ʼ′])$/u.test(previous)) continue;
     if (/\$$/.test(previous.slice(0, previous.length - lead.length))) continue;
-    if (/^[aI]$/.test(value) && !scripts && !lead &&
+    if (/^[aI]$/.test(value) && !barred && !scripts && !lead &&
         !/[=+×÷<>≤≥⩽⩾\/(\-–−]\s*$/.test(previous) && !/^\s*(?:[=+×÷<>≤≥⩽⩾\/)\-–−,.;:]|(?:and|or)\b)/.test(scripts ? tail : after))
       continue;
     const first = before.length + texts[index].match(/^\s*/)[0].length;
@@ -588,9 +590,9 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
 }
 // Lone italic variables, last: script runs and case fractions (scripts.js,
 // written-math.js) claim their letters first (x^{\frac{1}{2}}, e^{2t}).
-export function inlineVariables(blocks, lines, raw, text, formulas) {
+export function inlineVariables(blocks, lines, raw, text, formulas, bars = new Map()) {
   for (const block of blocks)
-    if (block.kind === "text") placeLineItems(block, lines, raw, text, formulas, italicVariables);
+    if (block.kind === "text") placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars));
 }
 // An expression in prose is one formula: "the equation x² − 2x = 6",
 // "y = 3x − 1", "6 + 4x − x²". Read on the text as it is stored, after the

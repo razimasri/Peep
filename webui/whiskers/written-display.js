@@ -2,7 +2,7 @@
 // Build a display only around a confirmed operator. Keep the source lines
 // intact and fall back to ordinary layout unless the entire row can be read.
 import { centre, gridRuleTest, union, within } from "./geometry.js";
-import { rules, imageRules } from "./written-math.js";
+import { rules, imageRules, meanBars } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { isItalic } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
@@ -18,6 +18,8 @@ const byX = (a, b) => a.box[0] - b.box[0];
 // Glyphs under a drawn vector arrow (OA, DC with → above), set per page by
 // displayRows: glyph → its arrow path.
 let overArrow = new WeakMap();
+// Letters under a mean's bar (x̄), set per page by displayRows: glyph → bar.
+let overBar = new Map();
 const idsOf = (pieces) => pieces.flatMap((piece) => piece.ids);
 const boxOf = (pieces) => union(pieces.map((piece) => piece.box));
 const gap = (a, b) => b.box[0] - a.box[2];
@@ -159,6 +161,13 @@ function expression(glyphs, base) {
       latex += functionLatex(name);
       previous = ink[i + name.length - 1];
       i += name.length - 1;
+      continue;
+    }
+    // A mean's bar over the letter (written-math.js meanBars) is \bar{x}.
+    if (overBar.has(g) && /^\p{L}$/u.test(c)) {
+      text += (op ? (op === "_" ? subscript : superscript)(c) : c) + "\u0304";
+      latex += "\\bar{" + c + "}";
+      previous = g;
       continue;
     }
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
@@ -1119,6 +1128,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   // corners), under 0.35 em tall, set 0.55–1.1 em above the baseline of the
   // letters it spans.
   overArrow = new WeakMap();
+  overBar = meanBars(raw, paths, images);
   const arrows = new Set(), ink = Object.values(raw).flat().filter((g) => g.c.trim());
   for (const path of drawn) {
     const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
@@ -1434,7 +1444,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     // Drawn ink in a formula that nothing read (an arrow over OR, a minus
     // drawn as a rule) would be lost: the row stays with the text route.
     const read = new Set([...row.flatMap((p) => [p.rule?.seqno, ...(p.members ?? []).map((m) => m.rule?.seqno)]),
-      ...[...held].flatMap((g) => g.paints ?? []), ...[...owned].flatMap((g) => overArrow.get(g)?.seqno ?? [])]);
+      ...[...held].flatMap((g) => g.paints ?? []), ...[...owned].flatMap((g) => [overArrow.get(g)?.seqno ?? [], overBar.get(g)?.seqno ?? []].flat())]);
     const spans = segments.map((value) => value.box).filter(Boolean), y = base.origin[1];
     if (!reacting && drawn.some((path) => !read.has(path.seqno) && !modulus.has(path) && !bars.some((b) => b.seqno === path.seqno && read.has(b.seqno)) &&
         path.bbox[2] - path.bbox[0] < 3 * em && path.bbox[3] - path.bbox[1] < 1.2 * em &&
@@ -1495,7 +1505,9 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
             // An integral's limits may hold fractions with bars of their own.
             ...(members ?? []).flatMap((m) => m.rule ? [{ seqno: m.rule.seqno, role: "rule", box: m.rule.ink }] : [])]),
           ...[...new Set((value.terms ?? []).flatMap((t) => (t.glyphs ?? []).flatMap((g) => overArrow.get(g) ?? [])))]
-            .map((path) => ({ seqno: path.seqno, role: "rule", box: path.bbox }))],
+            .map((path) => ({ seqno: path.seqno, role: "rule", box: path.bbox })),
+          ...[...new Set((value.terms ?? []).flatMap((t) => (t.glyphs ?? []).flatMap((g) => overBar.get(g) ?? [])))]
+            .map((bar) => ({ seqno: bar.seqno, role: "rule", box: bar.box }))],
       };
     });
     prose(segments.at(-1).suffix);

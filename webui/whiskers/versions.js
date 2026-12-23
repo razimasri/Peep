@@ -363,7 +363,10 @@ export const components = Object.freeze({
   // fraction's part into the term beside it (split at the bar); small
   // digits raised one over the other against a glyph are its exponent
   // fraction, (4-x)^{\frac{1}{2}}.
-  written_layout: { version: 63, dependencies: ["page_text", "classification"] },
+  // written_layout 64 (written-display.js, written-math.js meanBars): a
+  // short bar drawn or painted over one italic letter, with no numerator
+  // over it, is a mean's bar: \bar{x} (text x̄), and the bar is read.
+  written_layout: { version: 64, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -587,7 +590,10 @@ export const components = Object.freeze({
   // not read, and no formula with two superscripts or two subscripts on one
   // symbol, or unbalanced braces, is set. A small digit inside a span taken
   // in is that span's script, not a stacked number ($u_{n+1}=2u_{n}+1$).
-  written_notation: { version: 42, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 43 (inline-math.js italicVariables, kernel.js): a lone
+  // italic letter under a mean's bar is \bar{x}, maths whatever the words
+  // beside it.
+  written_notation: { version: 43, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

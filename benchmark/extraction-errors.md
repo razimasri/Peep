@@ -6731,3 +6731,49 @@ Only explicit human review approves a snapshot.
   or a root over more than a number are left as they were; a misread
   relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
   stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.
+
+### Mean bars over letters lost (x̄ read as x)
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  63 → 64, written_notation 39 → 40). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js),
+  inline variables (inline-math.js `italicVariables`); the bar test is
+  written-math.js `meanBars`.
+- **Source:** the coordinator's unseen check ("Σ(t − t)² = 876" for
+  Σ(t − t̄)²). Cambridge 9231 w21 Paper 43 Q1, PDF page 3 (x̄ = 25.6, "where
+  x̄ is the sample mean"); extra archive papers, not in the night sets:
+  9231 s11 P22, s12 P21 (Σ(x − x̄)²), w08 P2, w14 P21, w15 P23, w16 P21,
+  s07 P2; 9709 m19 P72 PDF page 7 (P(X̄ > 5)), w11 P72, w23 P62 PDF page 7
+  (h̄, H̄), w24 P62 PDF page 5 (P(X̄ > 36), P(X̄ < a)).
+- **Symptoms and causes:** the bar of a sample mean is a short drawn rule or
+  a one-pixel image painted over the letter. No reader looked for it, so x̄
+  was read as x, both as a lone variable (`$x$`) and in displays
+  (`\Sigma(x-x)^{2}`); where the bar was a drawn path the display left the
+  row to the text route as unread ink.
+- **Rules:**
+  - A level rule or image bar 0.3–1.1 em wide over exactly one italic letter,
+    within a quarter em of its sides, its middle 0.45–1.05 em above the
+    letter's baseline, is that letter's bar, unless ink set just over it fits
+    within its span (a numerator: the bar is a fraction's, 1/n). A line of
+    text passing over it, which runs on beyond its ends letter by letter,
+    does not count.
+  - A display reads the letter as `\bar{x}` (its text x̄) and counts the bar
+    as read; a lone italic variable is `\bar{x}` and is maths whatever the
+    words beside it.
+- **Checked:** night corpus (run bar-f1 against `out/int-49`): only 9700 w24
+  Paper 42, PDF page 12, changes: the two x̄ of the t-test formula's
+  numerator, still fragmented as before, now read `\bar{x}`. Held-out set
+  (run bar-h1 against `out/held-int49`): only 9231 w21 Paper 43 Q1, now
+  `\bar{x}=25.6` and "where $\bar{x}$ is the sample mean". Extra archive
+  scan (30 + 30 papers of 9709 P5/P6/P7 and 9231 P2/P4, runs barx-base and
+  barx-new1): 13 papers change, all to `\bar{…}` at bars rendered and
+  compared. A scan of the night sets also finds bars over v̄ₑ (antineutrino)
+  in IB Physics nov24 HP1 figure labels, which no text route reads. Golden
+  627/627.
+- **Remaining:** "∑(x − x̄)² = 78.5" in 9231 w21 Paper 43 Q1 stays text: its
+  "∑" is the n-ary sum sign with no limits, which no display reads.
+  Σ(x − x̄)² with tall brackets set as lines of their own (9231 w16 P21,
+  PDF page 4) stays in pieces, and a table cell's x̄ (9231 s07 P2, PDF
+  page 4) is read as x. Bars over an upright letter (the anti-quark s̄)
+  and over several letters are not read.

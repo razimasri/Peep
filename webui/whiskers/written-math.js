@@ -117,6 +117,45 @@ export function imageRules(images = []) {
     return [{ seqno: image.seqno, box: [ink[0], middle, ink[2], middle], ink }];
   });
 }
+// A mean's bar (x̄, t̄, X̄): a short level rule, drawn or an image, over one
+// italic letter. It is 0.3–1.1 em wide, within a quarter em of the letter's sides,
+// its middle 0.45–1.05 em above the letter's baseline, with no other ink
+// under it. Ink set just over it that fits within its span is a numerator
+// (the bar is a fraction's); a line of text passing over it runs on beyond
+// its ends, letter by letter. Returns letter glyph → { seqno, box }.
+export function meanBars(raw = {}, paths = [], images = []) {
+  const ink = Object.values(raw).flat().filter((g) => g?.bbox && g.c?.trim()), found = new Map();
+  const candidates = [
+    ...rules(paths).map((rule) => ({ seqno: rule.seqno, box: rule.ink ?? rule.box })),
+    ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
+  ].filter(({ box }) => box[3] - box[1] <= 1.5 && box[2] - box[0] >= 1.5 && box[2] - box[0] >= 3 * (box[3] - box[1]));
+  const middle = (g) => (g.bbox[0] + g.bbox[2]) / 2;
+  for (const bar of candidates) {
+    const [x0, y0, x1, y1] = bar.box, y = (y0 + y1) / 2;
+    const under = ink.filter((g) => middle(g) > x0 && middle(g) < x1 && g.origin[1] > y && g.origin[1] - y <= 1.4 * g.size);
+    if (under.length !== 1) continue;
+    const [g] = under, em = g.size, rise = (g.origin[1] - y) / em;
+    if (!/^\p{L}$/u.test(g.c) || !isItalic(g) || rise < 0.45 || rise > 1.05 || x1 - x0 < 0.3 * em || x1 - x0 > 1.1 * em ||
+        x0 < g.bbox[0] - 0.25 * em || x1 > g.bbox[2] + 0.25 * em) continue;
+    const over = ink.filter((h) => h !== g && h.bbox[2] > x0 && h.bbox[0] < x1 && h.origin[1] <= y + 0.05 * em && h.origin[1] >= y - 0.6 * em);
+    const fits = (h) => {
+      const row = ink.filter((k) => /[\p{L}\p{N}]/u.test(k.c) && Math.abs(k.origin[1] - h.origin[1]) < 0.1 * em);
+      let [left, right] = [h.bbox[0], h.bbox[2]];
+      for (let grown = true; grown; ) {
+        grown = false;
+        for (const k of row)
+          if (k.bbox[2] >= left - 0.4 * em && k.bbox[0] <= right + 0.4 * em && (k.bbox[0] < left || k.bbox[2] > right)) {
+            [left, right] = [Math.min(left, k.bbox[0]), Math.max(right, k.bbox[2])];
+            grown = true;
+          }
+      }
+      return left >= x0 - 0.2 * em && right <= x1 + 0.2 * em;
+    };
+    if (over.some(fits)) continue;
+    found.set(g, bar);
+  }
+  return found;
+}
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {

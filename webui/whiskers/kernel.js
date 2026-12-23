@@ -13,6 +13,7 @@ import {
   inlineRows,
   inlineRowOrder,
   imageRules,
+  meanBars,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -328,8 +329,9 @@ export async function reconstructDocument(
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
         inlineRows(number, lines, parts, data.raw, paths);
+        const means = meanBars(data.raw, page.evidence.paths, page.evidence.images);
         for (const part of parts)
-          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
+          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means);
         inlineRowOrder(number, parts);
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
