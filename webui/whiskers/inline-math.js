@@ -627,6 +627,47 @@ const expressionOperators = {
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
 // R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}).
 const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\mathrm\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+// The scripts (^, _) set at the top level of a latex string: for a term
+// span, those already on its one symbol.
+const scriptKinds = (latex) => {
+  const kinds = new Set();
+  let depth = 0;
+  for (const c of latex) {
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+    else if (!depth && (c === "^" || c === "_")) kinds.add(c);
+  }
+  return kinds;
+};
+// Whether latex is sound to emit: balanced braces and no nucleus with two
+// superscripts or two subscripts (\mathrm{e}^{x}^{2}).
+function scriptsSound(latex) {
+  const stack = [{ kinds: new Set(), argument: false }];
+  let argument = false;
+  const atom = () => {
+    if (argument) argument = false;
+    else stack.at(-1).kinds.clear();
+  };
+  for (let i = 0; i < latex.length; i++) {
+    const c = latex[i];
+    if (c === "\\") {
+      const command = /^\\(?:[A-Za-z]+|.)/.exec(latex.slice(i))?.[0] ?? "\\";
+      i += command.length - 1;
+      atom();
+    } else if (c === "^" || c === "_") {
+      if (argument || stack.at(-1).kinds.has(c)) return false;
+      stack.at(-1).kinds.add(c);
+      argument = true;
+    } else if (c === "{") {
+      stack.push({ kinds: new Set(), argument });
+      argument = false;
+    } else if (c === "}") {
+      if (stack.length === 1) return false;
+      if (!stack.pop().argument) stack.at(-1).kinds.clear();
+    } else if (!/\s/u.test(c)) atom();
+  }
+  return stack.length === 1 && !argument;
+}
 function expressionSpans(value, marks, spans, glyphs) {
   const chars = Array.from(value), n = chars.length,
     symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
@@ -664,8 +705,20 @@ function expressionSpans(value, marks, spans, glyphs) {
       } else if ((name && word.length === name.length + 1) || chars[j] === "(" || word.length === 1) token = { kind: "unread" };
       else token = { kind: "word" };
     } else if (superscripts.includes(c) || subscripts.includes(c)) {
-      const set = superscripts.includes(c) ? superscripts : subscripts;
-      token = { kind: "script", latex: (set === superscripts ? "^{" : "_{") + Array.from(take((d) => set.includes(d)), plain).join("") + "}" };
+      const set = superscripts.includes(c) ? superscripts : subscripts, mark = set === superscripts ? "^" : "_";
+      token = { kind: "script", latex: mark + "{" + Array.from(take((d) => set.includes(d)), plain).join("") + "}" };
+      // A script on a symbol that already has one of its kind (the ² of e
+      // with its raised x, printed e^{x²}) is not read: whether it nests
+      // in the first is not certain.
+      const kinds = new Set();
+      for (let k = tokens.length - 1, at = i; k >= 0 && tokens[k].end === at; at = tokens[k--].start) {
+        if (tokens[k].kind === "script") kinds.add(tokens[k].latex[0]);
+        else {
+          if (tokens[k].span) for (const kind of scriptKinds(tokens[k].latex)) kinds.add(kind);
+          break;
+        }
+      }
+      if (kinds.has(mark)) token = { kind: "unread" };
     } else if (c === "°") token = { kind: "script", latex: "^{\\circ}" };
     else if (c in expressionOperators)
       token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
@@ -769,6 +822,7 @@ function expressionSpans(value, marks, spans, glyphs) {
     if (left === "unread" || right === "unread") continue;
     const start = body[0].start, end = body.at(-1).end,
       latex = ink.map((token) => token.latex).join("").trim();
+    if (!scriptsSound(latex)) continue;
     // Bounds: the run's glyphs where they occur once in the block, else
     // its symbols'.
     const wanted = Array.from(chars.slice(start, end).join("").replace(/\s/gu, ""), plain).join(""),

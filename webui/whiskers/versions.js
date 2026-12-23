@@ -582,7 +582,10 @@ export const components = Object.freeze({
   // symbol and its scripts, \mathrm{e}^{rx} too, are taken in
   // ($u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$). A
   // letter inside a formula already set no longer joins a variable beside
-  // it to the expression (the t of \mathrm{G}_{X}(t) stays $t$).
+  // it to the expression (the t of \mathrm{G}_{X}(t) stays $t$). A Unicode
+  // script on a symbol that already has one of its kind (e^{x} then ²) is
+  // not read, and no formula with two superscripts or two subscripts on one
+  // symbol, or unbalanced braces, is set.
   written_notation: { version: 42, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

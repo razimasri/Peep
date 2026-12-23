@@ -6707,7 +6707,11 @@ Only explicit human review approves a snapshot.
   \sin and \operatorname{cosec}; spans of one symbol and its scripts
   inside the run (variables, u_{r}, \mathrm{e}^{rx}) are taken into it
   ("Let $u_{r}=\mathrm{e}^{rx}(\mathrm{e}^{2x}-2\mathrm{e}^{x}+1)$", 9231
-  s22 Paper 13 Q4). In the variables' block-text check ("Terms of one expression
+  s22 Paper 13 Q4). A Unicode script after such a span that already has
+  a script of its kind (printed e^{x²}, stored as $\mathrm{e}^{x}$²) is
+  not read, since whether it nests is not certain, so the run is left as it
+  was; a formula with two superscripts or two subscripts on one symbol, or
+  unbalanced braces, is never set. In the variables' block-text check ("Terms of one expression
   wrapped one at a time"), a letter inside a formula already set is that
   formula's, so the t of $\mathrm{G}_{X}$(t) (9231 w21 Paper 43 Q5) is not
   joined to its script X through the bracket.
