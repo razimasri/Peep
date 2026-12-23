@@ -422,7 +422,16 @@ export const components = Object.freeze({
   // a symbol. A row's own line may touch the end of a full-size fraction's
   // bar (f = uv/D.), a radical's vinculum excepted. A heading cell with a
   // fraction beside its unit or across a solidus reads "1/I / A⁻¹".
-  written_layout: { version: 75, dependencies: ["page_text", "classification"] },
+  // written_layout 76 (written-display.js; written-math.js imageRules):
+  // limits and scripts of a formula in a sentence. A word of italic letters
+  // with a differential's upright d is maths ("3xdx" ends ∫₁³ x² ln 3x dx);
+  // an integral limit's fraction takes a bar under 4pt and a numerator set
+  // close over it (∫ from ½ to 1); brackets alone, enlarged up to 0.3 em off
+  // the baseline, are in their row ("((" of ∑((α² + r)² + …)); a script's
+  // own script is nested (x^{w_{r+1}}); a sentence's line up to a quarter em
+  // off a formula's baseline is in its row, and the drawn bar of a case
+  // fraction the formula read from its digits (q^⅓) is read.
+  written_layout: { version: 76, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

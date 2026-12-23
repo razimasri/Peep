@@ -7697,3 +7697,84 @@ Only explicit human review approves a snapshot.
   - "work out 1 5/6 ÷ 2/5" (a 0580 paper of 2016, not seen in these runs):
     numeric fractions without maths evidence stay with the text route;
     not examined.
+
+### Limits, nested scripts and enlarged brackets of a formula in a sentence left in pieces (written_layout 76)
+
+- **Status:** fixed, awaiting review (branch `night-limits`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `mathPiece`/`proseWord`, `integral`/`fraction`, `expression`, the row of an
+  anchor in `displayRows`); written-math.js `imageRules`.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 w24 Paper 31 Q2, p4: "3 / Find the exact value of / ∫ /
+    x² ln 3xdx. Give your answer … / 1".
+  - Cambridge 9231 w19 Paper 12 Q3, p4: "1 / I_n = ∫ / x⁻ⁿ sin πx dx. / 1 /
+    2" (lower limit ½).
+  - Cambridge 9231 s25 Paper 13 Q3(c), p7: the sum of four squared brackets
+    in twenty-five blocks; Q4(c), p9: "w / − x^w, find … / Given that v_r = x
+    / r+1 / r".
+  - Cambridge 0606 s19 Paper 13 Q2, p3: a fraction of surds and powers equal
+    to 1/(p^a q^b r^c), in eleven blocks.
+- **Causes and rules (one per shape, none per paper):**
+  - "3xdx" was a prose word: three letters not all italic (the d of a
+    differential is upright), so the integrand lost its dx and the integral
+    was refused. An upright d before an italic letter, where the font tells
+    them apart, is not counted among a word's letters (`differentialD`), in
+    `proseWord` and in `mathPiece`'s three-letter test.
+  - The bar of a limit's ½ is an image mask 3.5 pt wide and its numerator's
+    baseline 0.12 of its size over the bar. `imageRules` takes a least width
+    (2 pt for the display's thin rules; 4 pt elsewhere, as before) and
+    `fraction` a clearance, 0.1 for a limit's fraction, 0.2 for a row's.
+  - Brackets enlarged to enclose scripts stand 0.14–0.24 em off the row's
+    baseline, and a line holding only brackets took its baseline from the
+    outermost: it was unread ink beside the row. A piece of brackets alone, at
+    the row's size, within 0.3 em of its baseline and not over 1.5 em tall, is
+    in the row (`delimiters`). A tall bracket (a matrix's, one glyph three
+    lines high) is not: 9231 w21 Paper 22 Q6, p10, must stay unread rather
+    than "P = (0".
+  - A script's own script (the r+1 of x^{w_{r+1}}) was read as more of the
+    script, and its letters made a three-letter word. `expression` nests a
+    glyph under 0.85 of the script's first glyph and 0.12 of its size off
+    its baseline; `subscriptLetters` counts a letter lowered against the
+    largest script letter.
+  - A formula set in a sentence as one object stood 0.182 em under the
+    sentence's baseline (sameRow allows 0.18), so the sentence's lines were
+    unread ink beside it. A line with a prose word of three letters or more,
+    at the row's size and within 0.25 em of its baseline, is in the row
+    (`sentence`). The bar of a case fraction read from its digits (q^⅓: small
+    digits the formula owns over and under a level rule under 1 em wide) no
+    longer counts as unread drawn ink.
+- **Checked:** runs lim-2 / held-lim2 against int-74 / held-int74 (main
+  7b05be3).
+  - The examples, rendered and compared: "Find the exact value of
+    $\int_{1}^{3}x^{2}\ln 3x\,dx$. Give your answer in the form
+    $a\ln b+c$, where …"; `I_{n}=\int_{\frac{1}{2}}^{1}x^{-n}\sin \pi x\,dx.`;
+    `\sum_{r=1}^{10}((\alpha^{2}+r)^{2}+(\beta^{2}+r)^{2}+(\gamma^{2}+r)^{2}+(\delta ^{2}+r)^{2}).`;
+    "Given that $v_{r}=x^{w_{r+1}}-x^{w_{r}}$, find the set of values …";
+    "Given that
+    $\frac{\sqrt{p}(qr)^{-2}}{p^{2}q^{\frac{1}{3}}r}=\frac{1}{p^{a}q^{b}r^{c}}$,
+    find the value of each of the constants $a$, $b$ and $c$."
+  - Corpus: two papers change, both rendered. 0606 w23 Paper 22, PDF p11:
+    `\int_{0}^{\frac{\pi}{6}}2x\cos 2x\,dx.` (was "π / ∫⁶ / 2x cos 2xdx. /
+    0"). 9709 s25 Paper 12 Q9, PDF p7: "The diagram shows the curve with
+    equation $y=\frac{9}{(5x+4)^{\frac{1}{2}}}$ and the line $y=6-3x$."
+    (was seven blocks).
+  - Held-out: 9231 s11 Paper 11, PDF p3, rendered:
+    `I_{n}=\int_{0}^{\frac{1}{2}\pi}\cos ^{n}x\,dx`, and
+    `m=3a\int_{0}^{\frac{1}{2}\pi}(\cos ^{4}t-\cos ^{6}t)\,dt.`
+  - Twenty-six further papers of 2019–2025 (9709, 9231, 0606), main against
+    the branch: one changes, 9709 w19 Paper 21, PDF p6: "It is given that
+    $\int_{0}^{a}(3x^{2}+4\cos 2x-\sin x)\,dx=2$, where a is a constant."
+    (not rendered). 9231 w21 Paper 22 showed the tall-bracket false positive
+    above before `delimiters` was limited to 1.5 em.
+  - Golden: 627/627.
+- **Remaining (not fixed here; the text route's inline rows, written-math.js
+  `inlineRows`, not the display reader):**
+  - 0606 s19 Paper 13 Q7(iii), PDF p9: "sec² ACB" keeps its ² on a line of
+    its own.
+  - 9709 s25 Paper 13 Q2, PDF p3: "4 / sin² θ, 8 sin³ θ," (the 4 standing
+    before the line's first run is a block of its own; the row has no
+    relation, so no display reads it).
+  - 9709 w13 Paper 11 Q4(ii): "4 sin² / (½θ / ) / …" not examined.
+  - 9231 s25 Paper 13 Q4(c), PDF p9: the displayed "v₁ + v₂ + v₃ + …" stays
+    plain text (no relation to anchor a row).
