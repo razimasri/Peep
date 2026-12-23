@@ -7879,3 +7879,25 @@ Only explicit human review approves a snapshot.
   when the display refuses a row for another reason; no case seen in these
   runs.
 
+### Part filed under the previous question when its line carries a raised script beside the question number (written_layout 77)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Compared by
+  Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written structure (written-layout.js
+  `markersFirst`).
+- **Examples (PDF pages 1-based):** Cambridge 0606 w22 Paper 13 Q2(a), p4:
+  "(a) Show that x² + x −" was the last block of Q1(a), and Q2 began with
+  "2 / 15 / can be written …". Cambridge 0580 w13 Paper 41 Q8(a), p14
+  (held-out): "Solve the equation 8x² − 11x − 11 = 0." was under Q6(a).
+- **Cause:** a raised glyph makes a line's box start higher, so "(a) Show
+  that 2x² …" sorts before the question number on its own baseline.
+  `markersFirst` moves the number back over lines of its baseline, but
+  stopped at the first line of another baseline: here a small exponent, a
+  line of its own, sorted between the two.
+- **Rule:** the search goes on past a smaller line (under 0.85 of the
+  marker's size) raised up to 0.9 em over the marker's baseline; the marker
+  moves before the furthest line of its own baseline found. Left-to-right
+  pages only.
+- **Checked:** corpus and held-out as in the entry above: only 0580 w13
+  Paper 41 changes by this rule (the part now opens Q8; not rendered).
+  Golden 627/627.

@@ -443,7 +443,10 @@ export const components = Object.freeze({
   // as a power of 2); a raised sign leads the fraction, and script glyphs
   // after it continue its script (e^{−½π}). Enlarged brackets around a row,
   // the closing one with a script, stand on the row's baseline and anchor
-  // it ((1 + (px − 2x²))⁶).
+  // it ((1 + (px − 2x²))⁶). Also 77 (written-layout.js markersFirst): a
+  // question number comes before a part's line on its baseline that sorts
+  // first, past a raised script between them ("2" beside "(a) Show that
+  // 2x² + …"), so the part is the new question's.
   written_layout: { version: 77, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

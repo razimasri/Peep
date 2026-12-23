@@ -339,20 +339,22 @@ function markersFirst(entries, width = null) {
     const line = entries[index][1];
     if (!isMarker(line, width)) continue;
     const { origin, size } = mainSpan(line);
+    // A smaller piece raised on the row (the exponent of "(a) Show that
+    // 2x² + …" beside the question's number) lies between the marker and
+    // the row's lines sorted before it: the search goes on past it.
     let at = index;
-    while (at > 0) {
-      const before = entries[at - 1][1];
-      if (
-        inset(before, width) <= inset(line, width) ||
-        // Right-to-left scripts sit on their own baseline beside a Latin "(c)":
-        // the marker shares the row when it lies within the line's height.
-        (width
-          ? Math.min(before.bbox[3], line.bbox[3]) - Math.max(before.bbox[1], line.bbox[1]) <
-            0.6 * Math.min(before.bbox[3] - before.bbox[1], line.bbox[3] - line.bbox[1])
-          : Math.abs(mainSpan(before).origin[1] - origin[1]) > size * 0.15)
-      )
-        break;
-      at--;
+    for (let probe = index; probe > 0; probe--) {
+      const before = entries[probe - 1][1];
+      if (inset(before, width) <= inset(line, width)) break;
+      // Right-to-left scripts sit on their own baseline beside a Latin "(c)":
+      // the marker shares the row when it lies within the line's height.
+      const same = width
+        ? Math.min(before.bbox[3], line.bbox[3]) - Math.max(before.bbox[1], line.bbox[1]) >=
+          0.6 * Math.min(before.bbox[3] - before.bbox[1], line.bbox[3] - line.bbox[1])
+        : Math.abs(mainSpan(before).origin[1] - origin[1]) <= size * 0.15;
+      const lift = origin[1] - mainSpan(before).origin[1];
+      if (same) at = probe - 1;
+      else if (width || mainSpan(before).size >= size * 0.85 || lift <= 0 || lift > size * 0.9) break;
     }
     if (at < index) entries.splice(at, 0, ...entries.splice(index, 1));
   }
