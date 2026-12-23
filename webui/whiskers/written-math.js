@@ -1,6 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
-import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
+import { centre, gridRuleTest, union, transformPoint, within } from "./geometry.js";
+import { quantitySpans } from "./quantities.js";
 import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
@@ -1101,7 +1102,7 @@ export function splitArithmetic(page, lines, parts, raw) {
 // (inlineRowOrder), since they are matched to the text in source order.
 // Modulus signs drawn as rules on the row (drawnBars) are written there too.
 const proseRun = (text) => /[A-Za-z]{3}/.test(text.replace(new RegExp(mathFunctions.join("|"), "g"), ""));
-const pendingOrder = new WeakMap(), pendingBars = new WeakMap();
+const pendingOrder = new WeakMap(), pendingBars = new WeakMap(), joinedRows = new WeakMap();
 function rowOf(block, lines, raw) {
   const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
   if (!spans.length) return null;
@@ -1695,6 +1696,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       if (formulas.length) part.formulas.set(head, formulas);
       if (pending.length) pendingOrder.set(head, pending);
       head.lines = all.flatMap((b) => b.lines);
+      joinedRows.set(head, head.lines.flatMap((id) => raw[id] ?? []));
       head.box = union([...all.map((b) => b.box), ...chain.filter((g) => g.bar).map((g) => g.box)]);
       for (const block of all.slice(1)) consumed.add(block);
       for (const g of chain) for (const h of [g, ...(g.parts ?? [])]) used.add(h);
@@ -1705,6 +1707,28 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       if (edit.bar.key.every((bar) => placed.has(bar))) pendingBars.set(edit.block, [...(pendingBars.get(edit.block) ?? []), edit]);
     if (consumed.size) removeBlocks(part, blocks, [...consumed]);
   }
+}
+// Quantities a row's join completes ("24" / "ms⁻" / "1" read as 24 ms⁻¹):
+// a number with its unit, or a unit with a power, as quantities.js reads
+// them, outside the row's spans. They are placed on the row's glyphs in x
+// order, when its characters outside spans are those glyphs one for one
+// (past a label cut from its start). A unit is upright: an italic letter is
+// a variable (the m of 3m - 5n). A unit with no number is a compound of two
+// symbols or more (m s⁻¹, kg m⁻³): one symbol alone is a name (A⁻¹, g⁻¹).
+function rowQuantities(chars, spans, glyphs) {
+  const compound = (latex) => /^\\pu\{(?:[-+(]?\d|10\^)/.test(latex) || latex.slice(4, -1).split(/[ /]+/).filter(Boolean).length >= 2;
+  const found = quantitySpans(chars.join("")).filter(([a, b, latex]) => compound(latex) && !spans.some((span) => span.start < b && a < span.end));
+  if (!found.length) return [];
+  const printed = chars.flatMap((c, i) => (c.trim() && !spans.some((span) => span.start <= i && i < span.end) ? [i] : []));
+  const ink = glyphs.filter((g) => g.c.trim() && !spans.some((span) => span.box && within(span.box, g.bbox)))
+    .sort((a, b) => a.bbox[0] - b.bbox[0]).flatMap((g) => Array.from(g.c, (c) => [c, g])).slice(-printed.length);
+  if (printed.length !== ink.length || printed.some((i, k) => plainChar(chars[i]) !== plainChar(ink[k][0]))) return [];
+  const glyphAt = new Map(printed.map((i, k) => [i, ink[k][1]]));
+  return found.flatMap(([start, end, latex]) => {
+    const placed = [...new Set(printed.filter((i) => i >= start && i < end).map((i) => glyphAt.get(i)))];
+    return placed.some((g) => /\p{L}/u.test(g.c) && italicGlyph(g)) ? [] : [{ start, end, latex, box: union(placed.map((g) => g.bbox)),
+      font_family: placed.at(-1).font, font_size: Math.max(...placed.map((g) => g.size)), bounds_evidence: "glyph_boxes" }];
+  });
 }
 // After inline variables: interleaved runs of joined rows in glyph order,
 // with the spans inside them; a span across a run's edge keeps it as it was.
@@ -1718,10 +1742,11 @@ export function inlineRowOrder(page, parts) {
       for (const edit of pendingBars.get(block) ?? [])
         if ((part.formulas.get(block) ?? []).some((span) => span.start < edit.at + edit.remove && span.end > edit.at)) crossed.add(edit.bar.key);
     for (const block of blocks) {
-      const orders = pendingOrder.get(block), bars = pendingBars.get(block);
-      if (!orders && !bars) continue;
+      const orders = pendingOrder.get(block), bars = pendingBars.get(block), row = joinedRows.get(block);
+      if (!orders && !bars && !row) continue;
       pendingOrder.delete(block);
       pendingBars.delete(block);
+      joinedRows.delete(block);
       let chars = Array.from(part.text_overrides.get(block) ?? ""), spans = [...(part.formulas.get(block) ?? [])];
       for (const { start, length, text, map, glyphs, scripts } of [...(orders ?? [])].sort((a, b) => b.start - a.start)) {
         const end = start + length, target = Array.from(text);
@@ -1757,6 +1782,7 @@ export function inlineRowOrder(page, parts) {
         spans = spans.map((span) => (span.start >= at + remove ? { ...span, start: span.start + grown, end: span.end + grown } : span));
       }
       part.text_overrides.set(block, chars.join(""));
+      if (row) spans.push(...rowQuantities(chars, spans, row));
       if (spans.length) part.formulas.set(block, spans.sort((a, b) => a.start - b.start));
       else part.formulas.delete(block);
     }

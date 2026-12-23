@@ -6256,7 +6256,8 @@ Only explicit human review approves a snapshot.
   lines with a formula, which is not put in glyph order, so that row keeps
   "is ms⁻" / "$v$" / "1" (fixed: "Interleaved source lines holding a
   formula left out of glyph order"). A number before such a unit is not
-  joined into its \pu quantity (16 ms⁻¹ stays text).
+  joined into its \pu quantity (16 ms⁻¹ stays text; fixed: "Quantity
+  completed by joining a row left as text").
 
 ### Interleaved source lines holding a formula left out of glyph order: "Deduce that $u$ n" / "₂ is divisible by $u_{n}$"
 
@@ -6359,6 +6360,48 @@ Only explicit human review approves a snapshot.
 - **Remaining:** a space stays between a base and a script that had its
   span's space ("f ⁻¹", "$X$ ²"). The 1.15 pt gap after the first log_a
   is just over the 0.1 em word gap ("$\log_{a}$ 5").
+
+### Quantity completed by joining a row left as text: "speed of 24 ms⁻¹"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 51 → 52)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, `inlineRowOrder`)
+- **Source:** the Remaining of "Digit of a script drawn before its sign
+  left apart". Cambridge 9709 s24 Paper 42 Q1, PDF page 2, "from 8 m s⁻¹ to
+  16 m s⁻¹"; Q4(a), PDF page 5, "a constant speed of 24 m s⁻¹".
+- **Symptoms and causes:** quantities are read (quantities.js, through
+  inline-math.js `inlineQuantities`) on each block before the runs of a
+  row are joined. Where the number and its unit are runs of their own
+  ("24" / "ms⁻ up a hill"), or the unit is completed only by a script
+  drawn apart (the 1 of ⁻¹), the quantity is not there to read, so it
+  stayed text after the join: "speed of 24 ms⁻¹", "to 16 ms⁻¹ while",
+  "velocity $v$ ms⁻¹,", "working at 54 kW".
+- **Rules:**
+  - A row joined from several runs is read for quantities again once its
+    text is in order, with the rules of quantities.js and outside its spans:
+    a number with its unit is one \pu quantity, and so is a unit alone with
+    a power.
+  - They are placed on the row's glyphs in x order, and only when its
+    characters outside spans are those glyphs one for one (past a label cut
+    from its start); otherwise the row gets none.
+  - A unit is upright: a quantity whose letters are italic is not one (the
+    m of "3m - 5n - 4m + 8n").
+  - A unit with no number is a compound of two symbols or more (m s⁻¹,
+    cm s⁻¹, kg m⁻³). One symbol alone, with or without a power, is a name
+    ("Find A⁻¹.", "the matrix A⁻¹ = (", "Find g⁻¹, stating its domain."
+    were read as \pu{A-1} and \pu{g-1} on an unseen set before this).
+- **Checked:** whole night corpus against out/int-61 (main 02eb5ea with the
+  script fix; run qu-2): 9709 s24 Paper 42 "from $\pu{8 m s-1}$ to $\pu{16
+  m s-1}$", "velocity $v$ $\pu{m s-1}$,", "speed of the car is $v$ $\pu{m
+  s-1}$", "a constant speed of $\pu{24 m s-1}$", "working at $\pu{54 kW}$",
+  "$\pu{m s-1}$." Held-out set against out/held-int61 (run hqu-2): 0606
+  w17 Paper 23 Q7 "Its velocity, $v$ $\pu{m s-1}$,". No physics paper of
+  either set changes (Cambridge 9702 and 0625, IB Physics). Every changed
+  row was checked against its rendered page; letters and digits are the
+  same before and after. Golden keeps all but the 9709 s24 Paper 42
+  "velocity $v$ ms⁻¹," line, which gains its \pu unit (and the two lines
+  main itself loses).
 
 ### Decimal point drawn before its digit read ".9 78"
 

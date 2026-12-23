@@ -671,7 +671,13 @@ export const components = Object.freeze({
   // vectorArrows): capitals that are exactly the letters under one drawn
   // vector arrow, on a line no display takes, are a vector
   // ("$\overrightarrow{CB}$ =", "(d) $\overrightarrow{QP}$").
-  written_notation: { version: 51, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 52 (written-math.js inlineRowOrder): a row joined from
+  // several runs is read for quantities again (quantities.js), outside its
+  // spans, so a number and a unit in runs of their own, or a unit completed
+  // by a script drawn apart, are one \pu quantity: $\pu{24 m s-1}$. A unit
+  // with no number is a compound of two symbols or more (m s⁻¹): one symbol
+  // alone is a name (A⁻¹, g⁻¹).
+  written_notation: { version: 52, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
