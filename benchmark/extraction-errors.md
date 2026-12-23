@@ -5921,6 +5921,34 @@ Only explicit human review approves a snapshot.
   42 Q4(b), PDF page 5, stays text): reading them again took "5 g(x)" for five
   grams and set partial relations ("tan $\theta = 0$").
 
+### Bracket exponent read onto the letter before ")": "(1 + 2)$x^{20}$"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 33 → 34)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `glyphOrder`, `inlineRows`, `inlineRowOrder`)
+- **Source:** the coordinator's unseen paper, which prints (1 + 2x)²⁰: the
+  runs come as "(", "1", "+", "2", ")x²⁰", the x drawn after its bracket and
+  the 20 raised on ")". No line of this shape is in the night corpus or the
+  held-out set; the fix is general.
+- **Symptoms and causes:** a run whose glyphs step back was set in glyph
+  order only when joined with other runs and when it held no formula span,
+  so a single run ")x²⁰", whose x^{20} span was read in source order, kept
+  "(1 + 2)$x^{20}$". Glyph order also compared Unicode script digits with
+  their glyphs literally and failed on them.
+- **Rules:**
+  - A run alone whose glyphs step back round a bracket is set in glyph order
+    too, with its spans. A script digit written in Unicode matches its glyph.
+    Only Latin, Greek, digit, punctuation and symbol glyphs are reordered.
+  - A span the glyph order splits (x^{20}, whose script belongs to the
+    bracket) is dropped; a lone italic letter in it stays a variable:
+    (1 + 2$x$)²⁰.
+- **Checked:** whole night corpus against out/int-37 (run br-2, on main
+  253ee09): one paper changes, 9709 w24 Paper 32 Q11(a), PDF page 16, where
+  "f ($x$)" and a separate "′" now read f′($x$), as printed. Held-out set
+  against out/held-int37 (run hbr-2): no change. Letters and digits are the
+  same before and after. Golden 627/627.
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text

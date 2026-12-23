@@ -491,7 +491,12 @@ export const components = Object.freeze({
   // of digits or signs between two (the ⁻¹ of f⁻¹(x)) is a Unicode script;
   // runs set inside one another ("( )" round the x of f(x)) read in glyph
   // order after their variables are placed.
-  written_notation: { version: 33, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 34 (written-math.js inlineRows, inlineRowOrder): a
+  // run whose glyphs step back round a bracket is set in glyph order even
+  // when alone or already holding a script span; a span the order splits
+  // (x^{20} read from ")x²⁰" of (1 + 2x)²⁰) is dropped and its lone italic
+  // letter stays a variable, so a script right of ")" stays the bracket's.
+  written_notation: { version: 34, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

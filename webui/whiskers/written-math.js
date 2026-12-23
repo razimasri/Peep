@@ -1051,34 +1051,42 @@ function rowOf(block, lines) {
 }
 // The source text of interleaved runs (blocks whose spans overlap, or one
 // run whose glyphs step back) and the same in glyph order, with where each
-// source character goes. Each block is a single line whose ink is its text,
-// character for character.
+// source character goes and its glyph. Each block is a single line whose ink
+// is its text, character for character (a script digit written in Unicode
+// stands for its glyph), in Latin or Greek letters, digits and signs.
+const plainChar = (c) => {
+  const index = Math.max(raised.indexOf(c), lowered.indexOf(c));
+  return index < 0 ? c.replace(/[–−]/, "-") : "0123456789+-"[index];
+};
 function glyphOrder(members, raw, text) {
   const ink = [], chars = [];
   for (const block of members) {
     const value = text.get(block).trim(), glyphs = (raw[block.lines[0]] ?? []).filter((g) => g.c.trim());
-    if (block.lines.length !== 1 || glyphs.some((g) => Array.from(g.c).length !== 1) ||
-        glyphs.map((g) => g.c).join("") !== Array.from(value).filter((c) => c.trim()).join("")) return null;
-    if (chars.length) chars.push(" ");
+    const visible = Array.from(value).filter((c) => c.trim());
+    if (block.lines.length !== 1 || glyphs.length !== visible.length ||
+        glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(visible[k]) ||
+          !/^[\p{Script=Latin}\p{Script=Greek}\p{N}\p{P}\p{S}]$/u.test(g.c))) return null;
+    if (chars.length) chars.push([" ", null]);
     let k = 0;
-    for (const c of Array.from(value)) chars.push(c.trim() ? glyphs[k++] : c);
+    for (const c of Array.from(value)) chars.push([c, c.trim() ? glyphs[k++] : null]);
     ink.push(...glyphs);
   }
   const order = [...ink].sort((a, b) => a.origin[0] - b.origin[0]);
   if (order.every((g, i) => g === ink[i])) return null;
-  const em = Math.max(...ink.map((g) => g.size)), at = new Map();
+  const em = Math.max(...ink.map((g) => g.size)), at = new Map(), shown = new Map(chars.filter(([, g]) => g).map(([c, g]) => [g, c]));
   let target = "";
   for (const [i, g] of order.entries()) {
     const gap = i ? g.bbox[0] - order[i - 1].bbox[2] : 0;
-    if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′]/.test(g.c) &&
+    if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′]/.test(g.c) && g.size >= 0.85 * em &&
         !(g.c === "(" && /\p{L}/u.test(order[i - 1].c) && gap < 0.25 * em)) target += " ";
     at.set(g, Array.from(target).length);
-    target += g.c;
+    target += shown.get(g);
   }
   return {
-    source: chars.map((c) => (typeof c === "string" ? c : c.c)).join(""),
+    source: chars.map(([c]) => c).join(""),
     text: target,
-    map: chars.map((c) => (typeof c === "string" ? -1 : at.get(c))),
+    map: chars.map(([, g]) => (g ? at.get(g) : -1)),
+    glyphs: chars.map(([, g]) => g),
   };
 }
 export function inlineRows(page, lines, parts, raw) {
@@ -1134,8 +1142,12 @@ export function inlineRows(page, lines, parts, raw) {
       const whole = chain.map(textOf).join(" ");
       // Labels side by side (C, B) are no formula: it holds an operator, a
       // bracket or prose.
-      if (chain.length < 2 || !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole))) continue;
-      const orders = chain.map((g) => (g.members.some((m) => (part.formulas.get(m) ?? []).length) ? null : glyphOrder(g.members, raw, text)));
+      // A block alone whose glyphs step back round a bracket (")x²⁰" of
+      // (1 + 2x)²⁰, the x drawn after its bracket) is still set in order.
+      const orders = chain.map((g) => g.row.size < 0.85 * size ||
+        (g.members.length > 1 && g.members.some((m) => (part.formulas.get(m) ?? []).length)) ? null : glyphOrder(g.members, raw, text));
+      if (chain.length < 2 ? !orders[0] || !/[()]/.test(whole)
+        : !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole))) continue;
       // A group read out of order whose runs cannot be put in order stops it.
       if (chain.some((g, i) => g.members.length > 1 && !orders[i])) continue;
       let joined = "";
@@ -1155,7 +1167,7 @@ export function inlineRows(page, lines, parts, raw) {
             !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined))))) joined += " ";
         const offset = Array.from(joined).length;
         for (const span of own) formulas.push({ ...span, start: span.start - lead + offset, end: span.end - lead + offset });
-        if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, text: orders[i].text, map: orders[i].map });
+        if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, ...orders[i] });
         joined += value;
       }
       const head = chain[0].members[0], all = chain.flatMap((g) => g.members);
@@ -1172,6 +1184,8 @@ export function inlineRows(page, lines, parts, raw) {
 }
 // After inline variables: interleaved runs of joined rows in glyph order,
 // with the spans inside them; a span across a run's edge keeps it as it was.
+// A span the order splits (x^{20} read from ")x²⁰", whose script is the
+// bracket's) is dropped; a lone italic letter in it stays a variable.
 export function inlineRowOrder(page, parts) {
   for (const part of parts)
     for (const block of part.blocks.get(page) ?? []) {
@@ -1179,19 +1193,28 @@ export function inlineRowOrder(page, parts) {
       if (!orders) continue;
       pendingOrder.delete(block);
       let chars = Array.from(part.text_overrides.get(block) ?? ""), spans = [...(part.formulas.get(block) ?? [])];
-      for (const { start, length, text, map } of [...orders].sort((a, b) => b.start - a.start)) {
-        const end = start + length;
+      for (const { start, length, text, map, glyphs } of [...orders].sort((a, b) => b.start - a.start)) {
+        const end = start + length, target = Array.from(text);
         if (spans.some((span) => span.start < end && span.end > start && (span.start < start || span.end > end))) continue;
-        const grown = Array.from(text).length - length;
-        spans = spans.map((span) => {
-          if (span.start >= end) return { ...span, start: span.start + grown, end: span.end + grown };
-          if (span.end <= start) return span;
-          const inside = map.slice(span.start - start, span.end - start).filter((at) => at >= 0);
-          return { ...span, start: start + Math.min(...inside), end: start + Math.max(...inside) + 1 };
+        const grown = target.length - length;
+        spans = spans.flatMap((span) => {
+          if (span.start >= end) return [{ ...span, start: span.start + grown, end: span.end + grown }];
+          if (span.end <= start) return [span];
+          const inside = new Set(map.slice(span.start - start, span.end - start).filter((at) => at >= 0));
+          const from = Math.min(...inside), to = Math.max(...inside);
+          if (target.slice(from, to + 1).every((c, k) => inside.has(from + k) || !c.trim()))
+            return [{ ...span, start: start + from, end: start + to + 1 }];
+          return glyphs.slice(span.start - start, span.end - start).flatMap((g, k) => {
+            const at = map[span.start - start + k];
+            return g && /^[A-Za-z]$/.test(g.c) && isItalic(g) && !/\p{L}/u.test(target[at - 1] ?? "") && !/\p{L}/u.test(target[at + 1] ?? "")
+              ? [{ start: start + at, end: start + at + 1, latex: g.c, box: g.bbox, font_family: g.font, font_size: g.size, bounds_evidence: "glyph_boxes" }]
+              : [];
+          });
         });
-        chars = [...chars.slice(0, start), ...Array.from(text), ...chars.slice(end)];
+        chars = [...chars.slice(0, start), ...target, ...chars.slice(end)];
       }
       part.text_overrides.set(block, chars.join(""));
       if (spans.length) part.formulas.set(block, spans.sort((a, b) => a.start - b.start));
+      else part.formulas.delete(block);
     }
 }
