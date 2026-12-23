@@ -5925,7 +5925,8 @@ Only explicit human review approves a snapshot.
   fraction…" and "Modulus…": 35 present on main, 20 after.
 - **Remaining:** a letter exponent set as its own run (e^{rx}, e^{−θ}) cannot
   be written in Unicode and stops the row there (9231 s22 Paper 13 Q4, PDF
-  page 8; 9231 w23 Paper 12 Q6, PDF page 10). Joined rows are text with
+  page 8; 9231 w23 Paper 12 Q6, PDF page 10; fixed since, see "Letter
+  exponent set as its own run left apart"). Joined rows are text with
   italic variables, not one LaTeX formula: a row with a relation that display
   rows refuse (a script run starting a piece, "³x +") is joined as text. A script run
   inside another run's span ("γ⁻ ." with its "1" apart) is not merged.
@@ -6018,6 +6019,58 @@ Only explicit human review approves a snapshot.
 - **Remaining:** blocks of more than one row are not read for signs; the
   joined rows are text with italic variables, and the variables of a row
   with a term such as 2x stay plain (inline variables, written_notation 35).
+
+### Letter exponent set as its own run left apart: "rx" / "Let u = e (e²"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 37 → 38)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Inline formulas left one text block per
+  equation-editor run". Cambridge 9231 s22 Paper 13 Q4, PDF page 8 (Let u_r =
+  e^{rx}(e^{2x} − 2e^{x} + 1)); 9231 w23 Paper 12 Q6, PDF page 10 (r = e^{−θ}
+  − e^{−½π}).
+- **Symptoms and causes:** joining the runs of a row took only scripts of
+  digits and signs, which have Unicode forms, so a letter exponent stopped
+  the row and stayed a block of its own: "rx" / "$x$" / "$x$" / "Let $u$" /
+  "= e (e²" / "- 2e" / "+ 1)." / "$r$". The 2 of e^{2x} had already been
+  written "²" after its e, and the rx is drawn on the space between the e
+  and "(" of the run "e (e".
+- **Rules:**
+  - A smaller run (0.55–0.85 of the size) raised or lowered 0.12–0.9 em in
+    the gap after a run, holding Latin or Greek letters with digits or
+    signs, is a script when the run before it ends in a full-size base
+    outside its spans. Raised letters must be italic, so ordinals ("1st")
+    stay text. Scripts one after another on one side are one script.
+  - The base is a number with its digits and point (10^{n}), an upright
+    function name (log_{a}), an upright letter alone (e) or an italic letter
+    (the q of pq); an upright letter ending another word has none.
+  - It is written as text under a span base^{script} (an upright base is
+    \mathrm); Unicode script digits on the same side at the base's end are
+    part of the script: e² and x give $\mathrm{e}^{2x}$.
+  - A letter script drawn inside a run, on the spaces after its bases,
+    takes those spaces, each piece a span on its base:
+    $\mathrm{e}^{rx}$($\mathrm{e}^{2x}$; "b c" over "p q r" gives
+    $p^{a}$$q^{b}$$r^{c}$.
+- **Checked:** whole night corpus against out/int-44 (run le-2, on main
+  2e19d2b): six papers change. 9231 s22 Paper 13 Q4 reads "Let $u_{r}$ =
+  $\mathrm{e}^{rx}$($\mathrm{e}^{2x}$ − 2$\mathrm{e}^{x}$ + 1)."; 9231 w23
+  Paper 12 Q6 "$r$ = $\mathrm{e}^{-\theta}$ − e"; 0606 s18 Paper 11
+  Q6(b), PDF page 8, "4 $\log_{a}$5"; 9231 s20 Paper 13 Q2, PDF page 3,
+  "2$u_{n}$ +1"; 9231 s24 Paper 23 Q6(a), PDF page 12, $z^{4r}$; 9231 w21
+  Paper 11 Q3, PDF page 5, "$a_{n+1}$ = ($a_{n}$ +". Held-out set against
+  out/held-int44 (run hle-2): 0606 s22 Paper 11 Q1, PDF page 3, "=
+  $p^{a}$$q^{b}$$r^{c}$."; 0607 w23 Paper 41 Q6(c)(ii), PDF page 10,
+  $10^{n}$ and $10^{n-2}$; 9231 w21 Paper 13 Q3 as Paper 11; 9231 w21
+  Paper 43 Q5(a)–(b), PDF page 10, $\mathrm{G}_{X}$(t) and
+  $\mathrm{G}_{Y}$(t). Every changed row was checked against its rendered
+  page; letters and digits are the same before and after (θ is now
+  \theta in a span). Golden 627/627. In G_X(t) the t is now plain: inline
+  variables take the script X beside "(" as a sibling symbol.
+- **Remaining:** a script holding a stacked fraction (the ½ of e^{−½π}, its
+  digits half the size of the text, with a drawn bar) is not read, so that
+  exponent stays in pieces: "1" / "-" / "π" / "2" before the row in 9231 w23
+  Paper 12 Q6 and Q6(c).
 
 ### Decimal point drawn before its digit read ".9 78"
 

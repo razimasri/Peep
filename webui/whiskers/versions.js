@@ -555,7 +555,12 @@ export const components = Object.freeze({
   // a row of text, in pairs with ink between, are written "|" after the
   // variables are placed (y = |2x + 1|, 4|4x + 5| > 5|4 − 4x²|), all or none
   // on a row; a sign in the gap between runs joins them.
-  written_notation: { version: 38, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 39 (written-math.js inlineRows): a smaller run holding
+  // letters, raised (italic) or lowered beside a letter or a number, is a
+  // script span on its base (e^{−θ}, u_{r}); a Unicode script digit at the
+  // base's end joins it (e² and x: e^{2x}); one drawn on a space inside a
+  // run goes into that space (the rx of e (e²: e^{rx}(e^{2x})).
+  written_notation: { version: 39, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
