@@ -69,7 +69,9 @@ export const components = Object.freeze({
   // merged-font variables x, y, z.
   // glyphs 20: MathMagic's later fonts (MMaGreek, MMEtc, MMVariableA) read
   // by reviewed outline: α θ λ μ π, the prime and tall parentheses.
-  glyphs: { version: 20, dependencies: [] },
+  // glyphs 21: MMVariable's tall bracket and brace pieces read by reviewed
+  // outline (⎛ ⎜ ⎝ ⎞ ⎟ ⎠ ⎧ ⎨ ⎩ ⎪).
+  glyphs: { version: 21, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -113,7 +115,10 @@ export const components = Object.freeze({
   // their order ("الأقل", read "األقل" before; Urdu کے, Kurdish ڵا), and a vowel
   // sign MuPDF lists on the line before goes to the letter it is drawn on. Lines
   // without such letters are read as before.
-  page_text: { version: 20, dependencies: ["glyphs"] },
+  // page_text 21 (page-text.js stackedBrackets): bracket and brace pieces
+  // stacked at one x, a whole stack in runs of their own, are one tall
+  // bracket glyph with the stack's box.
+  page_text: { version: 21, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

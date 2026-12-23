@@ -512,6 +512,101 @@ function rebuild(members, order, union) {
 // of the text beside them (0.3 em), or that are drawn over one another, are
 // one space: a space set twice or in two halves is not a wider gap
 // ("2.5  A", "+87  cm³"). Spaces apart from each other keep their count.
+// A formula editor may build a tall bracket or brace from pieces stacked at
+// one x, each piece a run of its own (MathMagic: ⎛ ⎜ ⎝ for "(", ⎧ ⎪ ⎨ ⎪ ⎩
+// for "{"). A whole stack, top to bottom with its pieces touching, whose
+// runs hold nothing else, is one bracket glyph, as an editor's single tall
+// glyph is: the stack's box, its baseline a quarter em below the middle.
+// Only pieces read from reviewed outlines (an editor's font printing them as
+// letters) are joined; Symbol-font pieces, a known encoding, stay pieces,
+// which the multiple-choice layout assembles itself (mcq-math.js).
+const bracketPieces = [
+  ["⎛", "⎜", "⎝", "("], ["⎞", "⎟", "⎠", ")"], ["⎡", "⎢", "⎣", "["], ["⎤", "⎥", "⎦", "]"],
+  ["⎧", "⎪", "⎩", "{", "⎨"], ["⎫", "⎪", "⎭", "}", "⎬"],
+];
+export function stackedBrackets(lines, raw) {
+  const shown = (char) => char.decoded ?? char.c,
+    piece = (char) => char.decoded_by === "glyph-outline" && /^[\u239b-\u23ad]$/u.test(shown(char)),
+    holder = new Map();
+  for (const line of lines) {
+    const chars = raw.get(line) ?? [];
+    let at = 0;
+    const runs = line.spans.map((span) => {
+      const own = chars.slice(at, (at += Array.from(span.text).length));
+      return { span, own };
+    });
+    if (at !== chars.length || runs.some(({ span, own }) => own.map((char) => char.c).join("") !== span.text)) continue;
+    for (const run of runs) {
+      const ink = run.own.filter((char) => char.c.trim());
+      if (ink.length && ink.every(piece)) for (const char of ink) holder.set(char, { line, run, runs });
+    }
+  }
+  if (!holder.size) return lines;
+  let stacks = [];
+  const taken = new Set();
+  for (const [top, extension, bottom, bracket, middle] of bracketPieces)
+    for (const start of holder.keys()) {
+      if (shown(start) !== top || taken.has(start)) continue;
+      const stack = [start];
+      while (shown(stack.at(-1)) !== bottom) {
+        const last = stack.at(-1);
+        const next = [...holder.keys()]
+          .filter((char) => !taken.has(char) && Math.abs(char.bbox[0] - last.bbox[0]) < 0.5 &&
+            Math.abs(char.size - last.size) < 0.01 && char.origin[1] > last.origin[1] && char.bbox[1] <= last.bbox[3] + 0.3 * last.size)
+          .sort((a, b) => a.origin[1] - b.origin[1])[0];
+        if (!next || ![extension, bottom, middle].includes(shown(next))) break;
+        stack.push(next);
+      }
+      const kinds = stack.map(shown);
+      if (kinds.at(-1) !== bottom || (middle && kinds.filter((c) => c === middle).length !== 1)) continue;
+      for (const char of stack) taken.add(char);
+      stacks.push({ stack, bracket });
+    }
+  // A run is taken out only when every piece in it is in a whole stack.
+  for (let changed = true; changed; ) {
+    changed = false;
+    const used = new Set(stacks.flatMap(({ stack }) => stack));
+    const partial = new Set([...holder].filter(([char]) => !used.has(char)).map(([, { run }]) => run));
+    const kept = stacks.filter(({ stack }) => !stack.some((char) => partial.has(holder.get(char).run)));
+    if (kept.length !== stacks.length) [stacks, changed] = [kept, true];
+  }
+  if (!stacks.length) return lines;
+  const out = new Set(stacks.flatMap(({ stack }) => stack.map((char) => holder.get(char).run)));
+  const gone = new Set();
+  for (const { line, runs } of new Set([...holder.values()].filter(({ run }) => out.has(run)))) {
+    if (gone.has(line)) continue;
+    const left = runs.filter((run) => !out.has(run));
+    if (!left.some(({ own }) => own.some((char) => char.c.trim()))) {
+      gone.add(line);
+      continue;
+    }
+    line.spans = left.map(({ span }) => span);
+    line.text = line.spans.map((span) => span.text).join("").trim();
+    line.bbox = union(line.spans.map((span) => span.bbox));
+    raw.set(line, left.flatMap(({ own }) => own));
+  }
+  const result = lines.filter((line) => !gone.has(line));
+  for (const { stack, bracket } of stacks) {
+    const first = stack[0], { line, run } = holder.get(first), box = union(stack.map((char) => char.bbox));
+    const char = {
+      ...first,
+      origin: [first.origin[0], (box[1] + box[3]) / 2 + 0.25 * first.size],
+      bbox: box,
+      decoded: bracket,
+      decoded_by: "bracket-pieces",
+    };
+    const joined = {
+      text: first.c,
+      bbox: box,
+      direction: line.direction,
+      spans: [{ ...run.span, text: first.c, decoded_text: bracket, origin: [...char.origin], bbox: box }],
+    };
+    result.push(joined);
+    raw.set(joined, [char]);
+  }
+  return result;
+}
+
 export function singleSpaces(lines, raw) {
   for (const line of lines) {
     const all = raw.get(line);

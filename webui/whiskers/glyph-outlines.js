@@ -69,6 +69,18 @@ export default Object.freeze({
   "62d8b1304fec83b19e2652dee1036409d70a181c94911786e0d2c0a194c0a2d8": "\u2032", // ′ MMEtc "l": Cambridge 0606 s22 Paper 11 Q3(c), PDF p5 (0580 s21 Paper 41, PDF p8)
   "2ed5b53bbd09b8a4c17a8ea353ae5a765394f0f2915240e9647fe922fffccd2b": "\u0028", // ( MMVariableA "c": Cambridge 0606 w17 Paper 23 Q9(i), PDF p12
   "e3a61a58540ab9b4b71d903e1ef475c99df6531bb23dfe893966079da37b90dc": "\u0029", // ) MMVariableA "m": Cambridge 0606 w17 Paper 23 Q9(i), PDF p12
+  // MMVariable's tall bracket and brace pieces, stacked one per line
+  // (page-text.js stackedBrackets joins a whole stack into one bracket).
+  "d6ddda7cf0fd7d4ed899b08e0a0d32e03ca6967da6ca66cee3edeac5d79aae9a": "\u239b", // ⎛ MMVariable "J": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6 (0606 w17 Paper 23 Q9, PDF p13)
+  "07081029bc118e60f2855b15f0a9d3ab221e33e21ee189c96207ea54e5a0f0e8": "\u239c", // ⎜ MMVariable "K": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6
+  "50006dd066baf4eb1dbdc4c552c1c1403197ab652e48aa2f456df3f9b8e6192e": "\u239d", // ⎝ MMVariable "L": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6
+  "0ada5c4cfdeba2c8582ea6d8c8dffd66c9934c007d5f1be5725c85a73e0a5e0b": "\u239e", // ⎞ MMVariable "N": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6
+  "57ee6ed7c3ea83843afd9c14b5f2b95ad897467085002df31c410cd0279362a2": "\u239f", // ⎟ MMVariable "O": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6
+  "3232d3dec3bb3c3ba6b11dc86f279ea89e8f8e93612bf6288c7fecc0ae195281": "\u23a0", // ⎠ MMVariable "P": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6
+  "e9dc1f42d3607253bc7166e660f6b748062d9a7a2b3e2d896b6ca94be0cb7ada": "\u23a7", // ⎧ MMVariable "Z": Cambridge 9231 w21 Paper 43, PDF p4
+  "bd0a75cec2cf22a19d18435a87a40a519bff3f815947029200c1643f00cafc9f": "\u23a8", // ⎨ MMVariable "[": Cambridge 9231 w21 Paper 43, PDF p4
+  "7651f62f1c2fd9a330bf200a04477651e9fa5006eef1550c322142fd4e24e666": "\u23a9", // ⎩ MMVariable "\": Cambridge 9231 w21 Paper 43, PDF p4
+  "f7e5837fe0031dba1e4a9e6fc9f39740e0f8f059ee133ebeef38a20af144a42d": "\u23aa", // ⎪ MMVariable "]": Cambridge 9231 w21 Paper 43, PDF p4
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3

@@ -5519,3 +5519,43 @@ Only explicit human review approves a snapshot.
   raised −1 (9231 s22 Paper 13 Q5(b)), and brackets set from MathMagic
   pieces (J K L N O P) stay in pieces. In 0606 s22 Paper 11, PDF page 8, the
   sentence holding the vectors no longer sets a and b as variables.
+
+### Tall bracket and brace pieces read as letters J K L N O P, Z [ \ ] (MathMagic MMVariable)
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 20 → 21,
+  page_text 20 → 21); the new outline readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity; page text (piece
+  stacks)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Tall bracket pieces read as
+  letters"). Cambridge 0606 s18 Paper 11 Q4(i), PDF page 6 ("(π/12, 2)" as
+  `J | N | KK | OO | L | P`), Q7(i), PDF page 9 (a matrix), Q9(ii) and Q12,
+  PDF pages 12 and 16; 0606 w17 Paper 23 Q9(ii)–(iii), PDF page 13; 9231 w21
+  Paper 43, PDF page 4 (the brace of a piecewise F(x)).
+- **Symptoms and causes:** MathMagic's MMVariable font draws a tall bracket
+  or brace as pieces stacked at one x, each a run of its own, with letter
+  codes (J K L for ⎛ ⎜ ⎝, N O P for ⎞ ⎟ ⎠, Z [ \ ] for ⎧ ⎨ ⎩ ⎪). The letters
+  were read as text, one line per piece.
+- **Rules:**
+  - Outline entries read the ten pieces.
+  - A whole stack of pieces read from reviewed outlines (top, extensions,
+    middle for a brace, bottom; touching, at one x, in runs holding nothing
+    else) is one bracket glyph "(", ")", "[", "]", "{" or "}": the stack's
+    box, its baseline a quarter em below the middle, as a formula editor's
+    single tall glyph. Symbol-font pieces stay pieces: the multiple-choice
+    layout assembles those itself (mcq-math.js), and joining them broke IB
+    Physics Nov 2024 HL Paper 1 Q1 B and D in a trial.
+  - These brackets arrive at the written layout as ordinary "(" ")" "{"
+    glyphs, like MMVariableA's single tall glyphs, for matrices() in
+    written-display.js.
+- **Checked:** whole night corpus against out/int-28 (run g4-4b): only 0606
+  s18 Paper 11 changes. Its bracket letters are gone, and the first matrix
+  row now falls in its own question (Q7). Golden 627/627. Held-out set
+  against out/held-int28 (run held-g4-4b): 0606 w17 Paper 23 Q9(iii) reads
+  `\int(\frac{\ln x}{x^{4}})dx.`, and 9231 w21 Paper 43 reads the brace as
+  "{".
+- **Remaining:** what the brackets hold is still in pieces.
+  - The 0606 s18 Paper 11 Q7(i) matrix (PDF page 9; bracket baseline 83.8,
+    rows 76.3 and 91.2) never reaches matrices(), because no display is
+    found there.
+  - matrices() refuses "(π/12, 2)" on purpose (a bracket of its row).
+  - The 9231 w21 piecewise rows wait for a brace layout.
