@@ -10,6 +10,8 @@ import {
   stackedNumericFractions,
   splitArithmetic,
   caseFractions,
+  inlineRows,
+  inlineRowOrder,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -321,8 +323,10 @@ export async function reconstructDocument(
         writtenScriptRuns(number, data.raw, parts);
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
+        inlineRows(number, lines, parts, data.raw);
         for (const part of parts)
           inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
+        inlineRowOrder(number, parts);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

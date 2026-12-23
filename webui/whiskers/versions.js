@@ -472,7 +472,13 @@ export const components = Object.freeze({
   // exponent's last letter is its subscript (e^{-\frac{1}{2}x_{n}}); each
   // segment of a stroke drawn as a few level segments in one path is a rule
   // (the bars of 5/w = 3/(w + 1)), for display rows too (written_layout 51).
-  written_notation: { version: 32, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 33 (written-math.js inlineRows): blocks of one row an
+  // equation editor set run by run ("2", "tan", "x", "=") that touch, one of
+  // them maths alone, are one line of text with their formulas; a small run
+  // of digits or signs between two (the ⁻¹ of f⁻¹(x)) is a Unicode script;
+  // runs set inside one another ("( )" round the x of f(x)) read in glyph
+  // order after their variables are placed.
+  written_notation: { version: 33, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

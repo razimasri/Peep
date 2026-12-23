@@ -1,7 +1,7 @@
 // Numeric notation rules ported from written_notation.py at 1ba451e.
 // This is an executable subset, not a claim that page_notation is complete.
 import { centre, gridRuleTest, union, transformPoint } from "./geometry.js";
-import { superscripts as raised, subscripts as lowered, runLatex } from "./scripts.js";
+import { superscripts as raised, subscripts as lowered, runLatex, mathFunctions } from "./scripts.js";
 import { greekLatex } from "./greek.js";
 import { isItalic } from "./text-styles.js";
 const normalize = (line) =>
@@ -1019,4 +1019,169 @@ export function splitArithmetic(page, lines, parts, raw) {
       );
     }
   }
+}
+
+// An equation editor sets each run of an inline formula as a text object of
+// its own ("2", "tan", "x", "=", "( )x"), so the text route holds one block
+// per run. Blocks of one row (one baseline and size) that touch, under half
+// an em apart and none overlapping another, are one line of text when one of
+// them is maths alone (no word of three letters but a function name). Their
+// formulas move with their text. A run whose glyphs interleave, "( )" drawn
+// round the x of f(x), is set in glyph order after its variables are read
+// (inlineRowOrder), since they are matched to the text in source order.
+const proseRun = (text) => /[A-Za-z]{3}/.test(text.replace(new RegExp(mathFunctions.join("|"), "g"), ""));
+const pendingOrder = new WeakMap();
+function rowOf(block, lines) {
+  const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
+  if (!spans.length) return null;
+  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size, baseline = main.origin[1];
+  // Every run on that row: full-size runs on its baseline, scripts beside them.
+  if (spans.some((span) => span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size)) return null;
+  return { size, baseline };
+}
+// The source text of interleaved runs (blocks whose spans overlap, or one
+// run whose glyphs step back) and the same in glyph order, with where each
+// source character goes. Each block is a single line whose ink is its text,
+// character for character.
+function glyphOrder(members, raw, text) {
+  const ink = [], chars = [];
+  for (const block of members) {
+    const value = text.get(block).trim(), glyphs = (raw[block.lines[0]] ?? []).filter((g) => g.c.trim());
+    if (block.lines.length !== 1 || glyphs.some((g) => Array.from(g.c).length !== 1) ||
+        glyphs.map((g) => g.c).join("") !== Array.from(value).filter((c) => c.trim()).join("")) return null;
+    if (chars.length) chars.push(" ");
+    let k = 0;
+    for (const c of Array.from(value)) chars.push(c.trim() ? glyphs[k++] : c);
+    ink.push(...glyphs);
+  }
+  const order = [...ink].sort((a, b) => a.origin[0] - b.origin[0]);
+  if (order.every((g, i) => g === ink[i])) return null;
+  const em = Math.max(...ink.map((g) => g.size)), at = new Map();
+  let target = "";
+  for (const [i, g] of order.entries()) {
+    const gap = i ? g.bbox[0] - order[i - 1].bbox[2] : 0;
+    if (i && gap >= 0.1 * em && !/[([]/.test(order[i - 1].c) && !/[)\],.′]/.test(g.c) &&
+        !(g.c === "(" && /\p{L}/u.test(order[i - 1].c) && gap < 0.25 * em)) target += " ";
+    at.set(g, Array.from(target).length);
+    target += g.c;
+  }
+  return {
+    source: chars.map((c) => (typeof c === "string" ? c : c.c)).join(""),
+    text: target,
+    map: chars.map((c) => (typeof c === "string" ? -1 : at.get(c))),
+  };
+}
+export function inlineRows(page, lines, parts, raw) {
+  for (const part of parts) {
+    const blocks = part.blocks.get(page) ?? [], text = part.text_overrides;
+    const rows = new Map();
+    for (const block of blocks) {
+      if (block.kind !== "text" || block.owner || !text.get(block)?.trim()) continue;
+      const row = rowOf(block, lines);
+      if (row) rows.set(block, row);
+    }
+    const same = (a, b) => a.choice === b.choice && Math.abs(rows.get(a).baseline - rows.get(b).baseline) <= 0.15 * rows.get(a).size &&
+      Math.min(rows.get(a).size, rows.get(b).size) >= 0.85 * Math.max(rows.get(a).size, rows.get(b).size);
+    // Groups: blocks of one row whose spans overlap, read as one run.
+    const groups = [];
+    for (const block of [...rows.keys()].sort((a, b) => a.box[0] - b.box[0])) {
+      const em = rows.get(block).size;
+      const group = groups.find((g) => g.members.some((m) => same(m, block) &&
+        m.box[0] < block.box[2] - 0.05 * em && block.box[0] < m.box[2] - 0.05 * em));
+      if (group) {
+        group.members.push(block);
+        group.box = union([group.box, block.box]);
+      } else groups.push({ members: [block], box: block.box, row: rows.get(block) });
+    }
+    const consumed = new Set(), used = new Set();
+    const textOf = (g) => g.members.map((m) => text.get(m).trim()).join(" ");
+    const maths = (g) => !proseRun(textOf(g)) && Array.from(textOf(g)).length <= 6;
+    for (const first of [...groups].sort((a, b) => a.box[0] - b.box[0])) {
+      if (used.has(first)) continue;
+      const { size, baseline } = first.row, chain = [first];
+      const sameRow = (g) => same(g.members[0], first.members[0]);
+      // A smaller run raised or lowered in the gap (the ⁻¹ of f⁻¹(x)) is a
+      // script there, kept when it can be written in Unicode.
+      // Digits stacked over each other (a case fraction's, x^{3/2}) are not.
+      const script = (g, edge, next) => g.members.length === 1 && !used.has(g) && !chain.includes(g) &&
+        g.row.size < 0.85 * size && g.row.size >= 0.55 * size &&
+        Math.abs(g.row.baseline - baseline) >= 0.12 * size && Math.abs(g.row.baseline - baseline) <= 0.9 * size &&
+        g.box[0] >= edge - 0.15 * size && g.box[0] - edge < 0.25 * size && g.box[2] <= next.box[0] + 0.15 * size &&
+        /^[0-9+\-−–]+$/.test(textOf(g)) &&
+        !groups.some((h) => h !== g && h.row.size < 0.85 * size && h.box[0] < g.box[2] && g.box[0] < h.box[2] &&
+          Math.abs(h.row.baseline - g.row.baseline) > 0.2 * size);
+      for (let last = first; ; ) {
+        const next = groups.filter((g) => !used.has(g) && !chain.includes(g) && sameRow(g) && g.box[0] >= last.box[2] - 0.05 * size)
+          .sort((a, b) => a.box[0] - b.box[0])[0];
+        const between = [];
+        let edge = last.box[2];
+        for (let found; next && (found = groups.find((g) => !between.includes(g) && script(g, edge, next))); edge = found.box[2])
+          between.push(found);
+        if (!next || next.box[0] - edge >= 0.5 * size) break;
+        chain.push(...between, next);
+        last = next;
+      }
+      const whole = chain.map(textOf).join(" ");
+      // Labels side by side (C, B) are no formula: it holds an operator, a
+      // bracket or prose.
+      if (chain.length < 2 || !chain.some(maths) || !(/[=+\-−–×÷<>≤≥⩽⩾()]/.test(whole) || proseRun(whole))) continue;
+      const orders = chain.map((g) => (g.members.some((m) => (part.formulas.get(m) ?? []).length) ? null : glyphOrder(g.members, raw, text)));
+      // A group read out of order whose runs cannot be put in order stops it.
+      if (chain.some((g, i) => g.members.length > 1 && !orders[i])) continue;
+      let joined = "";
+      const formulas = [], pending = [];
+      for (const [i, group] of chain.entries()) {
+        if (group.row.size < 0.85 * size) {
+          const set = group.row.baseline < baseline ? raised : lowered;
+          joined += Array.from(textOf(group).replace(/[–−]/g, "-"), (c) => set["0123456789+-".indexOf(c)]).join("");
+          continue;
+        }
+        const [block] = group.members, own = group.members.length === 1 ? part.formulas.get(block) ?? [] : [];
+        const stored = text.get(block), value = orders[i]?.source ?? stored.trim();
+        const lead = Array.from(stored).length - Array.from(stored.trimStart()).length, previous = chain[i - 1];
+        // A word gap, but none inside brackets or before a function's
+        // argument (f(x), f⁻¹(x), not "f (x)").
+        if (i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
+            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined))))) joined += " ";
+        const offset = Array.from(joined).length;
+        for (const span of own) formulas.push({ ...span, start: span.start - lead + offset, end: span.end - lead + offset });
+        if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, text: orders[i].text, map: orders[i].map });
+        joined += value;
+      }
+      const head = chain[0].members[0], all = chain.flatMap((g) => g.members);
+      text.set(head, joined);
+      if (formulas.length) part.formulas.set(head, formulas);
+      if (pending.length) pendingOrder.set(head, pending);
+      head.lines = all.flatMap((b) => b.lines);
+      head.box = union(all.map((b) => b.box));
+      for (const block of all.slice(1)) consumed.add(block);
+      for (const g of chain) used.add(g);
+    }
+    if (consumed.size) removeBlocks(part, blocks, [...consumed]);
+  }
+}
+// After inline variables: interleaved runs of joined rows in glyph order,
+// with the spans inside them; a span across a run's edge keeps it as it was.
+export function inlineRowOrder(page, parts) {
+  for (const part of parts)
+    for (const block of part.blocks.get(page) ?? []) {
+      const orders = pendingOrder.get(block);
+      if (!orders) continue;
+      pendingOrder.delete(block);
+      let chars = Array.from(part.text_overrides.get(block) ?? ""), spans = [...(part.formulas.get(block) ?? [])];
+      for (const { start, length, text, map } of [...orders].sort((a, b) => b.start - a.start)) {
+        const end = start + length;
+        if (spans.some((span) => span.start < end && span.end > start && (span.start < start || span.end > end))) continue;
+        const grown = Array.from(text).length - length;
+        spans = spans.map((span) => {
+          if (span.start >= end) return { ...span, start: span.start + grown, end: span.end + grown };
+          if (span.end <= start) return span;
+          const inside = map.slice(span.start - start, span.end - start).filter((at) => at >= 0);
+          return { ...span, start: start + Math.min(...inside), end: start + Math.max(...inside) + 1 };
+        });
+        chars = [...chars.slice(0, start), ...Array.from(text), ...chars.slice(end)];
+      }
+      part.text_overrides.set(block, chars.join(""));
+      if (spans.length) part.formulas.set(block, spans.sort((a, b) => a.start - b.start));
+    }
 }

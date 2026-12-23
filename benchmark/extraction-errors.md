@@ -5854,3 +5854,69 @@ Only explicit human review approves a snapshot.
     without an outline, likely spaces.
   - Only shapes seen in these papers are listed. Other letters of the same
     subsets will need entries when they occur.
+
+### Inline formulas left one text block per equation-editor run
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 32 → 33)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, `inlineRowOrder`; kernel.js)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Inline formula split into
+  glyph blocks"). Cambridge 9709 w24 Paper 32 Q7(a)–(b), PDF pages 8–9
+  (tan³x + 2 tan 2x − tan x = 0, tan³2θ + 2 tan 4θ − tan 2θ = 0) and
+  Q11(b), PDF page 17 (∫ f(x) dx); 9709 s25 Paper 12 Q11(b)(i)–(ii), PDF
+  pages 16–17 (f⁻¹(x), (gf)⁻¹(x)); 0580 w24 Paper 42 Q9, PDF page 17
+  (f(x) = 2x − 5, g(x) = x² − 2x), Q3(a)(i), PDF page 6 (3m − 5n − 4m + 8n) and
+  Q10(a), PDF page 18 (x³ − 9x² − 48x); 9231 s20 Paper 13 Q1, PDF page 2
+  (α⁻¹, β⁻², α⁻³).
+- **Symptoms and causes:**
+  - MathType papers set each run of an inline formula as a text object of
+    its own. Where page text does not join them (no interleaving, or a run
+    that holds prose), and the row has no relation for a display row, or
+    its display row is refused, every run stayed a text block of its own:
+    "Hence solve the equation tan³2θ" / "+" / "2" / "tan" / "4" / "θ" / …
+  - "( )x": the bracket pair of f(x) is one span with the x drawn inside it
+    by another; page text leaves it alone so that "(x)" is not taken as a
+    part label.
+  - The script of f⁻¹ is a separate smaller run between "f" and "(".
+- **Rules:**
+  - After case fractions, blocks of one part on one baseline (within 0.15
+    em) and of one size (within 0.85), each a single row (every run within
+    0.9 em above and 0.5 em below the largest run's baseline), join left to
+    right when they are under 0.5 em apart. At least one must be maths alone
+    (at most six characters and no word of three letters but a function
+    name), and the row must hold an operator, a bracket or prose, so labels
+    side by side (C, B) stay apart. Owned blocks (figure labels) and other
+    kinds are never joined.
+  - A word space is written where the gap is at least 0.1 em, except inside
+    brackets, before ")" "," "." "′", and before the "(" of a function's
+    argument (f(x), f⁻¹(x)). Formula spans move with their text.
+  - A smaller run (0.55–0.85 of the size) raised or lowered 0.12–0.9 em in
+    the gap, of digits and signs only and with no other small run stacked
+    over it (a case fraction's digits, x^{3/2}), is a Unicode script: f⁻¹(x).
+  - Blocks of one row whose spans overlap are one group read in glyph order;
+    so is a run whose glyphs step back ("( )x"). The text keeps source order
+    until inline variables are placed (they are matched to the source), then
+    `inlineRowOrder` sets the group in glyph order and moves the spans inside
+    it: f($x$) d$x$.
+- **Checked:** whole night corpus against out/int-33 (run fr-8, on main
+  4280a21): 26 papers change; held-out set against out/held-int33 (run
+  hfr-8): 15 papers change. In every changed paper the letters and digits of
+  the text are the same before and after (only their blocks and order
+  change); joins never cross parts. Every new line was read against the old
+  fragments, and the doubtful rows against rendered crops (0580 w24 Paper 42
+  Q3(a)(i) and Q9, 9709 w24 Paper 32 Q11(b), 9231 s20 Paper 13 Q1(a), 9709 s25
+  Paper 12 Q11(b)(i)): all are improvements or neutral; chemistry (9701 w20
+  Paper 22 hydron ions), fractions and quantities already read keep their
+  spans. Golden 627/627. Audit flags of the class (corpus and held-out): 19
+  present, 32 gone on main; 5 present, 66 gone after. Those of "Stacked
+  fraction…" and "Modulus…": 35 present on main, 20 after.
+- **Remaining:** a letter exponent set as its own run (e^{rx}, e^{−θ}) cannot
+  be written in Unicode and stops the row there (9231 s22 Paper 13 Q4, PDF
+  page 8; 9231 w23 Paper 12 Q6, PDF page 10). Joined rows are text with
+  italic variables, not one LaTeX formula: a row with a relation that display
+  rows refuse (a script run starting a piece, "³x +") is joined as text. A script run
+  inside another run's span ("γ⁻ ." with its "1" apart) is not merged.
+  Quantities are not read again in a joined row ("54 kW" in 9709 s24 Paper
+  42 Q4(b), PDF page 5, stays text): reading them again took "5 g(x)" for five
+  grams and set partial relations ("tan $\theta = 0$").
