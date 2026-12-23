@@ -106,6 +106,16 @@ function filledRule(path) {
     return [];
   return [{ seqno: path.seqno, box: [ink[0], middle, ink[2], middle], ink }];
 }
+// A one-pixel image mask set as a rule (the fraction bars of some formula
+// editors are images): shaped as a filled rule, in the form rules() gives.
+export function imageRules(images = []) {
+  return images.flatMap((image) => {
+    const ink = image.kind !== "clipImageMask" && (image.visibleBox ?? image.bbox);
+    if (!ink || ink[3] - ink[1] > 1.5 || ink[2] - ink[0] < 4 || ink[2] - ink[0] < 6 * (ink[3] - ink[1])) return [];
+    const middle = (ink[1] + ink[3]) / 2;
+    return [{ seqno: image.seqno, box: [ink[0], middle, ink[2], middle], ink }];
+  });
+}
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {

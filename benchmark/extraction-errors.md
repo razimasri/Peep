@@ -5985,3 +5985,57 @@ Only explicit human review approves a snapshot.
 - **Checked:** with the decimal-point rule (run g4-9b against out/int-34):
   Q14 reads "Write 0.25̇ as a fraction."
 - **Remaining:** none known.
+
+### Fraction bars painted as images left derivatives and fractions in pieces
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  53 → 54, written_artwork 17 → 18). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+  and stacked fractions (written-layout.js `stackFractions`); bar candidates
+  (kernel.js); artwork (written-artwork.js).
+- **Source:** night vision audit (`cv/AUDIT.md`). Cambridge 9231 s18 Paper 12 Q7, PDF page 12 (49 d²y/dx² +
+  14 dy/dx + y = 49x + 735); 9231 w13 Paper 12 Q11, PDF page 4 (y² d²y/dx² −
+  6y² dy/dx + 2y(dy/dx)² + 3y³ = 25e^−2x); 9709 s21 Paper 31 Q7(a), PDF
+  page 10 (a = tan(2a/(1 + a²))); 9709 s22 Paper 43 Q7, PDF page 12 (v = 9/4
+  + b/(t + 1)² − ct², from the fractions agent's list).
+- **Symptoms and causes:**
+  - The typesetter of the x-font papers (9231 and 9709, 2009–2022 here)
+    paints each fraction bar
+    as a one-pixel image mask (`fillImageMask`) about 0.6 pt high. Display
+    rows and `stackFractions` took bars from drawn paths only, so every such
+    fraction (derivatives, rational functions, identities) fell apart into
+    numerator, denominator and a one-line figure for the bar.
+  - Tall brackets from an extension font (NewMathExtn `lparB`/`rparB`) have
+    their origin at the top and a box only an em high there, so they stood
+    as lines of their own, "(" and ")²", above the row they enclose.
+  - A bar on a relation's row that read no fraction (the ¼ of "0 ⩽ x ⩽ ¼π")
+    still split the pieces it straddled, so the row no longer read.
+- **Rules:**
+  - An image (not a clip mask) at most 1.5 pt high, at least 4 pt wide and
+    six times its height is a rule along its middle (`imageRules`, shaped as
+    a filled rule), for display rows and for the kernel's bar list; a bar
+    read with its fraction, by a display or by `stackFractions`, is neither
+    drawn nor a figure.
+  - A bar that reads no fraction leaves the row's pieces as they were.
+  - A "(" alone on its line (with any script of its own), set against a
+    fraction with its origin above the bar, and the ")" at the same height
+    on the other side, sit on the fraction's baseline and span its height;
+    without its partner neither moves. A script on a tall bracket may sit up
+    to half the bracket's height above the baseline.
+  - A script set in several spans is one group (S₂ₙ₊₁ is `S_{2n+1}`); a
+    minus in a stacked fraction's part is "-".
+- **Checked:** night corpus (run dx-f3 against main's `out/int-33`): 10
+  papers changed (9231 s16 P11, s18 P12, w13 P12; 9709 s09 P1, s14 P11,
+  s17 P31, s21 P31, w11 P32, w19 P33, w22 P12), about 54 new lines, 25
+  bar figures gone; every changed block rendered and compared: all better
+  or neutral. Held-out set (run dx-h3 against `out/held-int33`): 7 papers
+  (9231 s11 P11, w12 P12, w13 P23; 9709 s18 P52, s22 P43, w11 P23, w18
+  P53), 16 new lines, 9 bar figures gone, all better. Golden 627/627.
+- **Remaining:** 9709 s14 Paper 11 Q9(ii), PDF page 3: "4 tan θfor" has no
+  space after θ in the text layer, so the formula stops at `4\tan` and θ
+  stays with the prose. A bracket that shares its line with other ink (the
+  radical of 16π√(a/11g), 9231 w13 Paper 23, PDF page 5) is not moved.
+  `lim` with its limit below (9231 s18 Paper 12 Q5(ii)) and integrals with
+  limits in these papers (9709 s17 Paper 31 Q3(ii), PDF page 5,
+  ∫₀¹ y dx = ln(2e/(e + 1))) are still unread.

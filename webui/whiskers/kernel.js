@@ -12,6 +12,7 @@ import {
   caseFractions,
   inlineRows,
   inlineRowOrder,
+  imageRules,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -231,7 +232,10 @@ export async function reconstructDocument(
               path.bbox[2] - path.bbox[0] <= 80 &&
               !gridRule(path.bbox),
           )
-          .map((path) => path.bbox);
+          .map((path) => path.bbox)
+          // Bars some editors paint as one-pixel image masks.
+          .concat(imageRules(page.evidence.images).map((rule) => rule.ink)
+            .filter((box) => box[2] - box[0] <= 80 && !gridRule(box)));
         const tables = page.tables().tables;
         const shift = writtenBoard ? writtenBoard.pageShift(data.width) : 0;
         if (writtenBoard) { written.indent = writtenBoard.textEdge - 49.6 + shift; written.shift = shift; }

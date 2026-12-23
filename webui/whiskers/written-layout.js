@@ -93,16 +93,19 @@ function fractionPiece(line) {
   const base = mainSpan(line);
   let text = "", latex = "";
   for (const span of line.spans) {
-    const value = (span.decoded_text ?? span.text).trim();
+    const value = (span.decoded_text ?? span.text).trim(), tex = value.replace(/[−–]/g, "-");
     if (!value) continue;
     const drop = (span.origin[1] - base.origin[1]) / base.size;
     if (span.size < base.size * 0.85 && Math.abs(drop) >= 0.12) {
       text += drop > 0 && /^\d+$/.test(value)
         ? Array.from(value, (d) => subscriptDigits[d]).join("") : value;
-      latex += (drop > 0 ? "_{" : "^{") + value + "}";
+      // A script set in several spans (the 2, n and + 1 of S₂ₙ₊₁) is one.
+      const open = drop > 0 ? "_{" : "^{";
+      latex = latex.endsWith("}") && latex.lastIndexOf(open) > latex.lastIndexOf("}", latex.length - 2)
+        ? latex.slice(0, -1) + tex + "}" : latex + open + tex + "}";
     } else {
       text += value;
-      latex += value;
+      latex += tex;
     }
   }
   return [text, latex];
@@ -180,6 +183,7 @@ export function stackFractions(lines, bars = []) {
     lines[topKey] = {
       ...top,
       text,
+      bar,
       bbox: [box[0], rowBox[1], box[2], rowBox[3]],
       spans: [{ ...span, text, decoded_text: text,
         origin: [box[0], mainSpan(row[1]).origin[1]], bbox: box }],
@@ -700,6 +704,9 @@ export class WrittenLayout {
     const claimed = new Set(displays.flatMap((display) => display.ids));
     const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars);
     const entries = Object.entries(lines), displayPaints = new Set();
+    // A bar painted as an image is read with its fraction, not drawn
+    // (the kernel passes an image bar as the image's own box).
+    const imageBars = new Map((source.images ?? []).map((image) => [image.visibleBox ?? image.bbox, image.seqno]));
     for (const display of displays) {
       const { ids, base, text, box } = display;
       for (const id of ids) lines[id] = data.lines[id];
@@ -1029,6 +1036,7 @@ export class WrittenLayout {
       }
       if (line.display)
         for (const path of line.display.formulas.flatMap((formula) => formula.source_paths)) displayPaints.add(path.seqno);
+      if (imageBars.has(line.bar)) displayPaints.add(imageBars.get(line.bar));
       this.addText(number, key, line, text, characters, rawText);
     }
     // The board's heading keeps its page for the question that opens the next.

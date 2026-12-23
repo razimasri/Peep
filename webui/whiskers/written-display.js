@@ -2,7 +2,7 @@
 // Build a display only around a confirmed operator. Keep the source lines
 // intact and fall back to ordinary layout unless the entire row can be read.
 import { centre, gridRuleTest, union, within } from "./geometry.js";
-import { rules } from "./written-math.js";
+import { rules, imageRules } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { isItalic } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
@@ -77,7 +77,7 @@ function expression(glyphs, base) {
   }
   const fractionOf = new Map();
   for (const f of caseFractions(ink, base)) for (const g of [...f.over, ...f.under]) fractionOf.set(g, f);
-  let text = "", latex = "", previous = null, script = "";
+  let text = "", latex = "", previous = null, script = "", lift = 0.7;
   // A drawn radical (radicals.js) is a "√" glyph before the glyphs marked
   // `radical`; a script set on its last one (the x of √eˣ) is under it too.
   let root = null;
@@ -118,8 +118,10 @@ function expression(glyphs, base) {
       previous = [...fraction.over, ...fraction.under].sort((a, b) => b.bbox[2] - a.bbox[2])[0];
       continue;
     }
-    // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
-    const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
+    // A script on a tall bracket, (x² + y²)², sits higher than on a letter:
+    // up to half the bracket's height on one around a fraction, (dy/dx)².
+    if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
+    const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
     if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(c) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
         // set in a font of its own, it is a piece by itself (f′ in MMEtc).
@@ -1047,7 +1049,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   }
   pieces.sort(byX);
   const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
-  const thin = rules(paths).filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
+  const thin = [...rules(paths), ...imageRules(images)].filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
     bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
   // A modulus sign drawn as a thin upright rule (|x| + 1 over |x| − 1) is a
   // "|" glyph of the row whose baseline it crosses, 0.8–1.6 em tall.
@@ -1157,11 +1159,13 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     });
     const reached = reach(piece, pieces.filter((p) => sameRow(base, p.base)),
       [...pieces.filter((p) => scriptOf(p, base)), ...level]);
+    // A bar that reads no fraction (a case fraction's, whose numerator ends
+    // a line with scripts in it) leaves the pieces as they were.
     for (const rule of level.filter((rule) => reached.has(rule))) {
-      const split = straddling(pieces, rule, base);
-      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split.sort(byX));
-      const term = fraction(rule, pieces, base);
-      if (term) stacks.push(term);
+      const split = straddling(pieces, rule, base).sort(byX), term = fraction(rule, split, base);
+      if (!term) continue;
+      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      stacks.push(term);
     }
   }
   // A fraction in a sentence without a relation ("determine the ratio
@@ -1201,6 +1205,43 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const taken = new Set(stacks.flatMap((stack) => stack.members));
     const sum = summation(piece, [...pieces.filter((p) => !taken.has(p)), ...stacks].sort(byX));
     if (sum) stacks.push(sum);
+  }
+  // A tall bracket of an extension font (NewMathExtn's lparB) has its
+  // origin at its top and a box only one em high there. One alone on its
+  // line (with any script of its own), set against a fraction with its
+  // origin above the bar, and its partner at the same height on the other
+  // side, enclose the fraction (and what lies between them) on the
+  // fraction's baseline. Without its partner neither is moved.
+  const enclosed = new Set(stacks.flatMap((stack) => stack.members));
+  const bracketAt = (p, c) => {
+    const ink = p.latex || !p.glyphs || enclosed.has(p) ? [] : p.glyphs.filter((g) => g.c.trim());
+    return ink[0]?.c === c && ink.slice(1).every((g) => g.size < 0.85 * ink[0].size && g.bbox[0] >= ink[0].bbox[2] - 0.1 * ink[0].size) ? ink[0] : null;
+  };
+  for (const stack of stacks.filter((s) => s.rule && s.latex?.startsWith("\\frac"))) {
+    const em = stack.base.size, y = stack.base.origin[1], bar = stack.rule.box[1];
+    const tallAt = (g) => g.origin[1] < bar && g.origin[1] > stack.box[1] - 0.5 * em && y - g.origin[1] >= 0.5 * em;
+    const beside = (c, near) => pieces.find((p) => {
+      const g = bracketAt(p, c);
+      return g && near(g) >= -0.1 * em && near(g) < 0.6 * em && tallAt(g);
+    });
+    const partner = (c, mate, side) => {
+      const m = bracketAt(mate, c === "(" ? ")" : "(");
+      return pieces.filter((p) => {
+        const g = bracketAt(p, c);
+        return g && side(g) && Math.abs(g.origin[1] - m.origin[1]) < 0.1 * em && Math.abs(g.size - m.size) < 0.1 * em;
+      }).sort((a, b) => Math.abs(centre(a.box)[0] - centre(stack.box)[0]) - Math.abs(centre(b.box)[0] - centre(stack.box)[0]))[0];
+    };
+    let open = beside("(", (g) => stack.box[0] - g.bbox[2]), close = beside(")", (g) => g.bbox[0] - stack.box[2]);
+    if (open && !close) close = partner(")", open, (g) => g.bbox[0] >= stack.box[2] - 0.1 * em);
+    if (close && !open) open = partner("(", close, (g) => g.bbox[2] <= stack.box[0] + 0.1 * em);
+    if (!open || !close) continue;
+    for (const piece of [open, close]) {
+      const g = piece.glyphs.find((h) => h.c.trim());
+      const tall = { ...g, origin: [g.origin[0], y], bbox: [g.bbox[0], Math.min(g.bbox[1], stack.box[1]), g.bbox[2], stack.box[3]] };
+      const moved = { ...glyphPiece(piece.ids[0], piece.glyphs.map((h) => h === g ? tall : h), stack.base, tall), shadow: [g] };
+      pieces[pieces.indexOf(piece)] = moved;
+      enclosed.add(moved);
+    }
   }
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);

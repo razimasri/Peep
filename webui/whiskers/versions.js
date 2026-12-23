@@ -315,7 +315,15 @@ export const components = Object.freeze({
   // written_layout 53 (written-display.js): a function defined by cases, a
   // tall "{" after a relation with rows of expression and condition, is
   // \begin{cases}; a condition's words are text ("otherwise.").
-  written_layout: { version: 53, dependencies: ["page_text", "classification"] },
+  // written_layout 54 (written-display.js, written-layout.js, kernel.js): a
+  // fraction bar painted as a one-pixel image mask is a rule for displays
+  // and for stacked fractions (d²y/dx² and rational functions in the x-font
+  // papers); a bar that reads no fraction leaves the row's pieces whole; a
+  // pair of tall extension-font brackets around a fraction (origin at the
+  // top) sits on the fraction's baseline, and a script on a tall bracket may
+  // sit up to half its height high ((dy/dx)²); a script set in several spans
+  // is one group (S_{2n+1}); an image bar read is not drawn.
+  written_layout: { version: 54, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -764,8 +772,10 @@ export const components = Object.freeze({
   // a line of text) are box answer spaces, not figures.
   // 16: rules painted as images inside a placed table are its ruling, not
   // figures (see mcq_layout 29).
+  // 18: an image read with the text (an image-mask fraction bar, see
+  // written_layout 54) is no figure.
   written_artwork: {
-    version: 17,
+    version: 18,
     dependencies: ["written_notation", "figure_capture"],
   },
 });

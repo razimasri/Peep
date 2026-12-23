@@ -672,6 +672,9 @@ export function placeArtwork(
       box = image.bbox;
     if (answerTiles.has(index) || box[2] <= box[0] || box[3] <= box[1])
       continue;
+    // An image read with the text (a fraction bar painted as an image) is
+    // not drawn, so it is no figure either.
+    if (excluded.has(image.seqno)) continue;
     // A rule painted as an image is the ruling of the table it lies in.
     if (ruleImage(image, false) && tables.some((table) => within(table.box, box, 1)))
       continue;
