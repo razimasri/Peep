@@ -655,6 +655,9 @@ export const components = Object.freeze({
   // A block's symbols are located on its text as inline variables read it
   // and carried through the row order ("Differentiate $3x-x^{3}$"), and an
   // item is also found by the two characters on one side of it.
+  // A letter under a mean's bar keeps \bar in an expression
+  // ($\Sigma(t-\bar{t})^{2}=876$), and spans of one symbol set as \bar{x}
+  // or \mathbf{x} are taken in ($\bar{x}=6.246$).
   written_notation: { version: 50, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

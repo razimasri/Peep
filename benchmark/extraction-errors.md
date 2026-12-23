@@ -6922,7 +6922,10 @@ Only explicit human review approves a snapshot.
   s25 Paper 22 Q21(b)(i)); a letter whose count changed, or a symbol run
   no longer side by side, is dropped. An item may also be found by the two
   characters on one side of it (the x of "f⁻¹(x)", whose ¹ is a source line
-  of its own). Between two relations, terms side by
+  of its own). A letter under a mean's bar (written-math.js meanBars)
+  keeps its LaTeX as a symbol of the run ("Σ(t − t̄)² = 876" is
+  $\Sigma(t-\bar{t})^{2}=876$), and a span of one symbol set as \bar{x} or
+  \mathbf{x} is taken in like any other ("$\bar{x}=6.246$"). Between two relations, terms side by
   side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
   numbers side by side across a space, or a number after a letter across
   one (5y Y 60), end the run, except groups of three digits, which each keep

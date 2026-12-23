@@ -335,7 +335,7 @@ export async function reconstructDocument(
         inlineRowOrder(number, parts);
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
-          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
+          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

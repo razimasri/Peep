@@ -457,14 +457,19 @@ function italicVariables(line, glyphs, bars = new Map()) {
       Math.abs(glyph.origin[1] - span.origin[1]) < span.size * 0.2;
   // Symbols that make an expression: italic letter runs (y, kx) and Greek
   // letters other than the unit signs Ω and μ.
-  const all = texts.join(""), symbol = new Uint8Array(all.length);
+  // A letter under a mean's bar carries its LaTeX to the expression pass.
+  const all = texts.join(""), symbol = new Uint8Array(all.length), decor = [];
   let offset = 0;
   texts.forEach((text, index) => {
     const span = line.spans[index], value = text.trim().replace(/[.,;:]$/, ""), at = offset + text.indexOf(value);
     offset += text.length;
     if (/^[A-Za-z]{1,3}$/.test(value) && !bold(span) && span.size >= main.size * 0.85) {
       const own = glyphs.filter((glyph) => /[A-Za-z]/.test(glyph.c) && inside(span)(glyph));
-      if (italic(span) || (own.length && own.every(isItalic))) symbol.fill(1, at, at + value.length);
+      if (italic(span) || (own.length && own.every(isItalic))) {
+        symbol.fill(1, at, at + value.length);
+        if (own.length === value.length)
+          own.forEach((glyph, k) => { if (bars.has(glyph)) decor[at + k] = "\\bar{" + value[k] + "}"; });
+      }
     }
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
@@ -548,8 +553,9 @@ function italicVariables(line, glyphs, bars = new Map()) {
   // neighbours can see them (placeLineItems).
   const owner = texts.flatMap((text, index) => Array.from({ length: text.length }, () => line.spans[index]));
   for (let i = 0, place = 0; i < all.length; i++) {
-    if (symbol[i] && !symbol[i - 1])
-      found.push({ start: place, end: place, mark: true, box: owner[i].bbox, font_family: owner[i].font, font_size: owner[i].size });
+    if (symbol[i] && (!symbol[i - 1] || decor[i] || decor[i - 1]))
+      found.push({ start: place, end: place, mark: true, box: owner[i].bbox, font_family: owner[i].font, font_size: owner[i].size,
+        ...(decor[i] ? { latex: decor[i] } : {}) });
     if (!/\s/u.test(all[i])) {
       place++;
       if (symbol[i]) Object.assign(found.at(-1), { end: place, box: union([found.at(-1).box, owner[i].bbox]) });
@@ -610,13 +616,14 @@ const variableText = new WeakMap();
 // when nothing mathematical it cannot read (a built-up formula, a root over
 // more than a number, a slash, a prime) touches either end: then the join is
 // not certain and the run is left as it was.
-export function inlineExpressions(blocks, lines, raw, text, formulas) {
+export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map()) {
+  const detect = (line, glyphs) => italicVariables(line, glyphs, bars);
   for (const block of blocks) {
     if (block.kind !== "text") continue;
-    let { located, places } = locateLineItems(block, lines, raw, text, formulas, italicVariables);
+    let { located, places } = locateLineItems(block, lines, raw, text, formulas, detect);
     const read = variableText.get(block), value = text.get(block) ?? "";
     if (read !== undefined && read !== value) {
-      const carried = carryMarks(locateLineItems(block, lines, raw, new Map([[block, read]]), formulas, italicVariables), value),
+      const carried = carryMarks(locateLineItems(block, lines, raw, new Map([[block, read]]), formulas, detect), value),
         count = (list) => list?.filter(({ item }) => item.mark).length ?? 0;
       if (count(carried.located) >= count(located)) ({ located, places } = carried);
     }
@@ -665,8 +672,8 @@ const expressionOperators = {
   "±": "\\pm ", "≤": "\\le ", "≥": "\\ge ", "⩽": "\\leqslant ", "⩾": "\\geqslant ", "≠": "\\neq ",
 };
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
-// R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}).
-const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\mathrm\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+// R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}, \bar{x}).
+const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\(?:mathrm|bar|mathbf)\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
 // A span built up from a fraction or a root (\frac{1}{3}, \frac{dy}{dx},
 // \sqrt{3}) holding only notation a run can be joined to: its LaTeX, a √
 // over the digits after it in a fraction's part set as \sqrt, or null.
@@ -733,6 +740,9 @@ function expressionSpans(value, marks, spans, glyphs) {
     starts = new Map(spans.map((span) => [span.start, span])),
     covered = new Uint8Array(n);
   for (const span of spans) covered.fill(1, span.start, span.end);
+  // Letters whose symbol carries its own LaTeX (\bar{t}).
+  const decorated = new Map(marks.filter((mark) => mark.latex && mark.end === mark.start + 1).map((mark) => [mark.start, mark.latex])),
+    letters = (from, word) => Array.from(word, (c, k) => decorated.get(from + k) ?? c).join("");
   const tokens = [];
   for (let i = 0; i < n;) {
     const span = starts.get(i), c = chars[i];
@@ -757,7 +767,7 @@ function expressionSpans(value, marks, spans, glyphs) {
     else if (/\p{L}/u.test(c)) {
       const word = take((d) => /\p{L}/u.test(d)),
         name = word.match(functionStart)?.[0];
-      if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: word, symbol: true };
+      if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
       else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
       // A function name set tight against its symbol (cotx). One against a
@@ -765,7 +775,7 @@ function expressionSpans(value, marks, spans, glyphs) {
       // is not read.
       else if (name && symbol.subarray(i + name.length, j).every(Boolean)) {
         tokens.push({ kind: "function", latex: nameLatex(name), start: i, end: i + name.length });
-        token = { kind: "term", latex: word.slice(name.length), symbol: true };
+        token = { kind: "term", latex: letters(i + name.length, word.slice(name.length)), symbol: true };
         i += name.length;
       } else if ((name && word.length === name.length + 1) || chars[j] === "(" || word.length === 1) token = { kind: "unread" };
       else token = { kind: "word" };
