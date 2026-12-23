@@ -394,7 +394,10 @@ export const components = Object.freeze({
   // written_layout 71 (written-display.js): capitals under a vector arrow
   // drawn as a path in a line of prose are a vector term of their own,
   // \overrightarrow{OX}, as under an arrow of glyphs.
-  written_layout: { version: 71, dependencies: ["page_text", "classification"] },
+  // written_layout 72 (written-display.js): prose beside a formula set in
+  // pieces of brackets, digits, signs and commas is joined without spaces
+  // inside a point ("at the point (-2, -1).").
+  written_layout: { version: 72, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

@@ -565,13 +565,13 @@ function algebra(row, vector = false) {
       context.splice(at, 1, ...list.slice(cut).map((w) => w.box));
     }
   }
-  prefix = prefix.join(" ");
+  prefix = proseJoin(prefix);
   // A displayed formula keeps its full stop, as a whole-line display did.
   if (!prefix && rest.length === 1 && rest[0].text.trim() === ".") {
     terms.push(rest.pop());
     context.pop();
   }
-  const suffix = rest.map((p) => p.text).join(" ");
+  const suffix = proseJoin(rest.map((p) => p.text));
   // A ratio (w : (x + y + z) = 3 : 5) is not an equation of its middle terms.
   if (/:$/.test(prefix) || /^:/.test(suffix)) return null;
   // A relation inside a prose line ("for 0 ⩽ x ⩽ 2π.") is split from it on
@@ -605,6 +605,22 @@ function algebra(row, vector = false) {
   // ("+25x = …" lost its start, "z = cos θ +" its end).
   if (/^[+=×÷/⩽⩾≤≥<>≠≈≡]|[+\-−=×÷/⩽⩾≤≥<>≠≈≡]$/.test(text)) return null;
   return { prefix, suffix, text, latex: differentials(glue(values.map((term) => term.latex)), terms), box, terms, rest };
+}
+
+// Pieces of prose beside a formula are joined by spaces, but a point or an
+// interval set in pieces ("(", "-", "2", ",", "-", "1", ")") is not spaced
+// inside: among pieces that are only brackets, digits, signs and commas, no
+// space before , . ) (nor before the prose after them, when it starts so) or
+// after (, nor between a sign after a bracket or comma and its digit.
+function proseJoin(texts) {
+  const numeric = (text) => /^[()[\]\d.,+\-−–]+$/.test(text);
+  return texts.reduce((out, text, i) => {
+    if (!i) return text;
+    const a = texts[i - 1].trim(), b = text.trim(),
+      tight = (numeric(a) && /^[,.)\]]/.test(b)) || (numeric(b) && (/[([]$/.test(a) ||
+        (/^[+\-−–]$/.test(a) && /^\d/.test(b) && /[([,]$/.test(texts[i - 2]?.trim() ?? ""))));
+    return out + (tight ? "" : " ") + text;
+  }, "");
 }
 
 // The differential that ends an integrand (the dx of ∫ y dx, a dθ) is set

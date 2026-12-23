@@ -7186,6 +7186,7 @@ Only explicit human review approves a snapshot.
   - A join that left the space out wherever pieces touch was tried and
     dropped: where the PDF's space is narrow it also ran words together
     ("LetΠ₂", "planeΠ₁", "rate of40π").
+  - Addressed by the entry "Prose beside a formula spaced inside a point".
 
 ### A formula row followed closely by the next line, and √5x, left as text
 
@@ -7359,3 +7360,36 @@ Only explicit human review approves a snapshot.
 - **Remaining:** 0580 w24 P42 Q6(i)(b), PDF page 13, sets C and B of "CB" as two
   source lines, which read as "$C$" and "$B$" on lines of their own. The
   arrow's glyphs span two lines, so neither rule takes them.
+
+### Prose beside a formula spaced inside a point
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  71 → 72). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `algebra`)
+- **Source:** the Remaining note of "A fraction in prose whose numerator's
+  line runs into the row left unread", and the coordinator's request for a
+  narrow rule. Night corpus: Cambridge 9231 s24 Paper 23 Q3(b), PDF page 7
+  ("at the point (−2, −1).", each glyph a line of its own).
+- **Symptoms and causes:** a line holding a display formula is rebuilt from
+  its pieces, and the prose before and after the formula joined every piece
+  with a space: "at the point ( - 2 , - 1 ) .".
+- **Rules:**
+  - Pieces are still joined with a space, except among pieces made only of
+    brackets, digits, signs, commas and full stops:
+    - no space before , . ) or ] after such a piece, also when the prose
+      that follows starts with one ("2), find");
+    - no space after ( or [ before such a piece;
+    - no space between a sign and its digit when the sign follows a bracket
+      or a comma.
+  - Words are never joined: the earlier gap-based join stays dropped.
+- **Checked:** runs v2-f1 / v2-h1 / v2-x1 against v1-f1 / v1-h1 / v1-x1
+  (main e79cbb8).
+  - Corpus: two papers change, rendered and compared.
+    - 9231 s24 P23: "at the point (-2, -1)."
+    - 0606 s18 P11, PDF page 6: "through the point $(\frac{\pi}{12}$, 2),
+      find …". PDF page 13: "3⁰.⁵ ×(2)⁷" (its √ is unread; a later entry).
+  - Held-out: unchanged. Extras: unchanged. Golden: 627/627.
+- **Remaining:** in 0606 s18 P11, PDF page 6, the formula still takes the
+  point's opening bracket, "$(\frac{\pi}{12}$".
