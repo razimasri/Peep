@@ -516,7 +516,12 @@ export const components = Object.freeze({
   // source lines on one row is set in glyph order too ("2)" with its x drawn
   // between and ²⁰ on the bracket: (1 + 2x)²⁰); only full-size glyphs side
   // by side change places.
-  written_notation: { version: 36, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 37 (written-math.js drawnBars, inlineRows,
+  // inlineRowOrder; kernel.js): modulus signs drawn as thin upright rules on
+  // a row of text, in pairs with ink between, are written "|" after the
+  // variables are placed (y = |2x + 1|, 4|4x + 5| > 5|4 − 4x²|), all or none
+  // on a row; a sign in the gap between runs joins them.
+  written_notation: { version: 37, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

@@ -5962,6 +5962,52 @@ Only explicit human review approves a snapshot.
   of the unseen row ("Expand   (1", "+", and "2)x²⁰" of three lines) reads
   "Expand   (1 + 2)$x^{20}$" before and "Expand   (1 + 2$x$)²⁰" after.
 
+### Modulus signs drawn as rules in a line of text lost: "y =" / "2x + 1"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 36 → 37)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `drawnBars`, `inlineRows`, `inlineRowOrder`; kernel.js)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Modulus expression
+  fragmented"). Cambridge 0606 s22 Paper 11 Q4(a) and Q4(b)(i), PDF page 6
+  (y = |f(x)|; y = |2x + 1| and y = |4(x − 1)|); 9231 w21 Paper 11 and
+  Paper 13 Q7(d), PDF page 13 (4|4x + 5| > 5|4 − 4x²|).
+- **Symptoms and causes:** the formula editor draws each modulus sign as a
+  thin filled rule, not as text. Display rows read such rules, but on the
+  text route they were lost, and the gap each left (about half an em) broke
+  the row into pieces: "y =" / "2x + 1"; "which 4 4x + 5" / "> 5 4 − 4x² .",
+  where a space glyph stood under three of the signs.
+- **Rules:**
+  - A sign is a solid drawn rule at most 0.12 em wide and 0.8–1.6 em tall,
+    crossing a text row's baseline with its middle 0.3 em above it (within
+    0.25 em), clear of the row's ink and of blocks of other kinds, and with
+    no other path's outline within 0.15 em of either end (a table's or a
+    frame's rule; a frame or a shading round it does not count, a copy
+    painted over it is the same sign).
+  - The signs of a row pair off left to right, each pair under 8 em apart
+    with ink between; an odd count or a pair without ink leaves the row
+    unsigned.
+  - A sign in a gap between runs is a run of its own and joins them; one
+    under a space of a run takes that space. A word space is written
+    outside a sign where its gap is at least 0.2 em, none inside: y = |2x +
+    1|, 4|4x + 5|.
+  - A run takes its signs only when each sign's partner is in it and none
+    of its blocks is set in glyph order; otherwise it is joined as before,
+    without them. The "|" are written after the inline variables are placed
+    (the text they are matched against stays as it was). A row with a sign
+    left out, or with a sign inside a formula span, gets none.
+- **Checked:** whole night corpus against out/int-42 (run md-2, on main
+  a9ece96): one paper changes, 9231 w21 Paper 11 Q7(d), now "which 4|4x + 5|
+  > 5|4 − 4x²|." in one line. Held-out set against out/held-int42 (run
+  hmd-2): 9231 w21 Paper 13 Q7(d) the same, and 0606 s22 Paper 11 Q4(a) "y =
+  |f($x$)|, where f($x$) is a cubic…" and Q4(b)(i) "y = |2x + 1|", "y = |4(x −
+  1)|," (each checked against its rendered page). Letters and digits are the
+  same before and after; golden 627/627. In Q4(b)(i) the y of a row joined
+  with 2x is now plain, as inline variables leave such rows.
+- **Remaining:** blocks of more than one row are not read for signs; the
+  joined rows are text with italic variables, and the variables of a row
+  with a term such as 2x stay plain (inline variables, written_notation 35).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text

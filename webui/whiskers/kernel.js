@@ -327,7 +327,7 @@ export async function reconstructDocument(
         writtenScriptRuns(number, data.raw, parts);
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
-        inlineRows(number, lines, parts, data.raw);
+        inlineRows(number, lines, parts, data.raw, paths);
         for (const part of parts)
           inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas);
         inlineRowOrder(number, parts);
