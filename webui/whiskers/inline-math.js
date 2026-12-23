@@ -365,11 +365,17 @@ function standardStates(line, glyphs) {
       printed = symbol[0].length;
     const baseGlyphs = glyphs.filter((glyph) => glyph.c.trim() && Math.abs(glyph.origin[1] - base.origin[1]) < size * 0.05 &&
       glyph.origin[0] < span.origin[0]);
+    // A lowered label after the sign or under it is its subscript, upright
+    // as scriptClusters sets it: E⦵cell, ΔH⦵f.
+    const label = line.spans[index + 1], drop = label && (label.origin[1] - base.origin[1]) / size,
+      named = label && /^[A-Za-z0-9]{1,4}$/.test(texts[index + 1]) && label.size >= size * 0.5 && label.size < size * 0.85 &&
+        drop >= 0.12 && drop <= 0.6 && label.bbox[0] >= span.bbox[0] - size * 0.05 && label.bbox[0] <= span.bbox[2] + size * 0.15;
     found.push({
       start: end - printed,
-      end: end + texts[index].replace(/\s/gu, "").length,
-      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}",
-      box: union([...(baseGlyphs.length ? baseGlyphs.slice(-printed).map((glyph) => glyph.bbox) : [base.bbox]), span.bbox]),
+      end: end + texts[index].replace(/\s/gu, "").length + (named ? texts[index + 1].length : 0),
+      latex: (symbol[1] ? "\\Delta " : "") + symbol[2] + "^{\\ominus}" + (named ? "_{\\text{" + texts[index + 1] + "}}" : ""),
+      box: union([...(baseGlyphs.length ? baseGlyphs.slice(-printed).map((glyph) => glyph.bbox) : [base.bbox]), span.bbox,
+        ...(named ? [label.bbox] : [])]),
       font_family: base.font,
       font_size: size,
       bounds_evidence: "glyph_boxes",
@@ -385,10 +391,12 @@ function standardStates(line, glyphs) {
 // scripts (E₀, v²), a coefficient printed tight before it (2t) and a Δ or δ
 // tight before it (Δs) are part of it. A lone italic a or I may be the
 // article or pronoun in italic prose, so it needs maths beside it: a script,
-// a coefficient, Δ, an operator or bracket, or punctuation after it ("a, b
-// and c"). A letter joined by an operator to another italic letter is part
-// of an expression ("y = kx − 4", "f(x)", "D − R"); the expression is left
-// whole for the maths rows, not set one letter at a time.
+// a coefficient, Δ, an operator or bracket, or punctuation or a conjunction
+// after it ("a, b and c", "the constants a and b"). A letter joined by an
+// operator to another italic letter, by a sign to a number, or to a function
+// name is part of an expression ("y = kx − 4", "f(x)", "(3a + 2) cm",
+// "sin x"); the expression is left whole for the maths rows, not set one
+// letter at a time.
 function italicVariables(line, glyphs) {
   const texts = line.spans.map((span) => span.decoded_text ?? span.text),
     ink = line.spans.filter((span, index) => texts[index].trim()),
@@ -418,19 +426,34 @@ function italicVariables(line, glyphs) {
   // expression when they hold a symbol (iy, kx), not when they are a word.
   // Any maths sign is an operator, and so is an unread glyph (� or a
   // misread "!" for ±).
+  // Within one side of a relation, a sign joining it to a number ("(3a + 2)
+  // cm", "sin(x − 30°)") or a function name applied to it or beside it ("sin
+  // x", "R sin(x − α)") also makes it a term of an expression. A relation,
+  // comma, semicolon or full stop ends the side ("t = 0", "x ≥ 0" stay
+  // variables), and so does a slash, which sets a unit ("t / s", "x / 10⁻²
+  // m", whose raised −2 is not a sign and a number).
   const operator = /[\p{Sm}\-–()[\]\/|!\ufffd]/u,
+    sign = /[+\-–−×÷·*±∓\ufffd]/u,
+    side = /[=<>≤≥⩽⩾≠≈≡∝,;\/]/u,
     between = (char) => operator.test(char) || /[\s\d.,°]/.test(char) || superscripts.includes(char) || subscripts.includes(char),
     functions = /^(?:sin|cos|tan|sec|cosec|csc|cot|sinh|cosh|tanh|sech|cosech|coth|arcsin|arccos|arctan|arsinh|arcosh|artanh|ln|log|lg|exp)$/;
-  const joined = (from, step) => {
-    let i = from, crossed = false;
+  const joined = (from, step, labelled = false) => {
+    let i = from, crossed = false, signed = false, ended = false;
     for (;;) {
-      for (; i >= 0 && i < all.length && between(all[i]); i += step) crossed ||= operator.test(all[i]);
+      for (; i >= 0 && i < all.length && between(all[i]); i += step) {
+        const char = all[i];
+        crossed ||= operator.test(char);
+        if (side.test(char) || (char === "." && !/\d/.test(all[i + step] ?? ""))) ended = true;
+        else if (!ended && sign.test(char)) signed = true;
+        else if (!ended && signed && /\d/.test(char)) return true;
+      }
       if (i < 0 || i >= all.length) return false;
       let a = i, b = i;
       while (a > 0 && /\p{L}/u.test(all[a - 1])) a--;
       while (b + 1 < all.length && /\p{L}/u.test(all[b + 1])) b++;
       if (symbol.subarray(a, b + 1).includes(1)) return crossed;
       if (!functions.test(all.slice(a, b + 1))) return false;
+      if (!ended && !labelled) return true;
       i = step > 0 ? b + 1 : a - 1;
     }
   };
@@ -485,11 +508,14 @@ function italicVariables(line, glyphs) {
     if (!lead && /(?:[\p{L}\p{N}]|\p{L}['’ʼ′])$/u.test(previous)) continue;
     if (/\$$/.test(previous.slice(0, previous.length - lead.length))) continue;
     if (/^[aI]$/.test(value) && !scripts && !lead &&
-        !/[=+×÷<>≤≥⩽⩾\/(\-–−]\s*$/.test(previous) && !/^\s*[=+×÷<>≤≥⩽⩾\/)\-–−,.;:]/.test(scripts ? tail : after))
+        !/[=+×÷<>≤≥⩽⩾\/(\-–−]\s*$/.test(previous) && !/^\s*(?:[=+×÷<>≤≥⩽⩾\/)\-–−,.;:]|(?:and|or)\b)/.test(scripts ? tail : after))
       continue;
     const first = before.length + texts[index].match(/^\s*/)[0].length;
-    if (joined(first - lead.length - 1, -1) ||
-        joined(first + 1 + texts.slice(index + 1, last + 1).join("").length + state.length, 1))
+    // A quantity set over its unit keeps its variable inside a function: lg
+    // (L / 10³⁰ W).
+    const labelled = /^[\s)]*\//.test((scripts ? tail : after).slice(state.length));
+    if (joined(first - lead.length - 1, -1, labelled) ||
+        joined(first + 1 + texts.slice(index + 1, last + 1).join("").length + state.length, 1, labelled))
       continue;
     const end = before.replace(/\s/gu, "").length + 1 + scripts.length + (state ? 1 : 0);
     found.push({

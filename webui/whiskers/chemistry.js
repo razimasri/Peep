@@ -49,14 +49,22 @@ const unit = "(?:[A-Z][a-z]?|\\((?:[A-Z][a-z]?[₀-₉]*)+\\))[₀-₉]*";
 // Bonds join units inside a structural formula: CH₃CH=CHCH₃, HC≡CH.
 const formula = "\\d*(?:" + unit + ")+(?:[=≡](?:" + unit + ")+)*(?:[·•]\\d*(?:" + unit + ")+)*(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?(?:[\\u2009\\u202f]?\\((?:s|l|g|aq)\\))?";
 const token = new RegExp("(?<![\\p{L}\\p{N}_])" + formula + "(?![\\p{L}\\p{N}_])", "gu");
-// A complex ion: a formula in square brackets with its charge outside them,
+// A complex: a formula in square brackets with its charge outside them,
 // [Co(H₂O)₆]²⁺, [CoCl₄]²⁻(aq). Inside, a bracketed ligand may be one of the
 // usual lowercase abbreviations ([Ni(en)₃]²⁺). A bracket without a signed
-// charge after it is a concentration ([NO₂]², k[CO]) and stays as it is; a
-// space before the closing bracket is a typesetting gap.
+// charge after it is a concentration ([NO₂]², k[CO]) and stays as it is,
+// unless it holds a metal with a bracketed ligand: a neutral complex,
+// [Pt(NH₃)₂Cl₂], [Cr(H₂O)₃(OH)₃]. A space between the parts inside the
+// brackets or before the closing one is a typesetting gap.
 const LIGANDS = ["en", "edta", "ox", "py", "bpy", "bipy", "phen"];
-const complexIon = new RegExp("(?<![\\p{L}\\p{N}_\\]])\\d*\\[(?:" + unit + "|\\((?:" + LIGANDS.join("|") +
-  ")\\)[₀-₉]*)+[ \\u2009\\u200a\\u202f]?\\][⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻](?:\\((?:s|l|g|aq)\\))?(?![\\p{L}\\p{N}_])", "gu");
+const NONMETALS = new Set("H He B C N O F Ne Si P S Cl Ar As Se Br Kr Te I Xe At Rn".split(" "));
+const part = "(?:" + unit + "|\\((?:" + LIGANDS.join("|") + ")\\)[₀-₉]*)", gap = "[ \\u2009\\u200a\\u202f]?";
+const complexIon = new RegExp("(?<![\\p{L}\\p{N}_\\]])\\d*\\[" + part + "(?:" + gap + part + ")*" + gap +
+  "\\]((?:[⁰¹²³⁴⁵⁶⁷⁸⁹]*[⁺⁻])?)(?:\\((?:s|l|g|aq)\\))?(?![\\p{L}\\p{N}_])", "gu");
+const neutral = (inside) => {
+  const metal = inside.match(/^[A-Z][a-z]?/)?.[0];
+  return ELEMENTS.has(metal) && !NONMETALS.has(metal) && inside.includes("(");
+};
 const joiner = /^\s*(\+|→|⟶|⇌|⇄)\s*$/u;
 
 // Whether a token names only real elements, and whether it is clearly chemistry.
@@ -80,7 +88,8 @@ function chemical(text) {
 // so Fe + S → FeS counts although Fe and S alone would not.
 export function chemicalSpans(value) {
   const complexes = [...value.matchAll(complexIon)]
-    .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
+    .filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")) &&
+      (m[1] || neutral(m[0].slice(m[0].indexOf("[") + 1))))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: true }));
   const found = [...value.matchAll(token)].filter((m) => real(m[0].replace(/[\u2009\u202f]?\((?:s|l|g|aq)\)$/, "")))
     .map((m) => ({ index: m.index, end: m.index + m[0].length, strong: chemical(m[0]) }))
@@ -88,7 +97,7 @@ export function chemicalSpans(value) {
     .concat(complexes)
     .sort((a, b) => a.index - b.index);
   const spans = [], add = (start, end) => spans.push([Array.from(value.slice(0, start)).length,
-    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end).replace(/[ \u2009\u200a\u202f]+\]/g, "]")
+    Array.from(value.slice(0, end)).length, mhchem(value.slice(start, end).replace(/\[[^\]]*\]/g, (inside) => inside.replace(/[ \u2009\u200a\u202f]+/g, ""))
       .replace(/(?<=[^\s+→⟶⇌⇄])[\u2009\u202f]\((s|l|g|aq)\)/gu, "($1)"))]);
   for (let i = 0; i < found.length; i++) {
     let j = i, arrow = false;

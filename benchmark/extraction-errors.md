@@ -4347,3 +4347,103 @@ Only explicit human review approves a snapshot.
   2 : 1") stays prose. ν printed as Times italic "v" (IB Physics) is the v
   glyph itself, so outline evidence cannot settle it; nuclide context reads it
   (physics3).
+
+### Italic variables wrapped one at a time inside unformatted maths rows
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`)
+- **Source:** night run 2026-12-23. Cambridge 9709 s17 Paper 31, PDF page 13
+  ("2 sin($x$ −30°), … 2 sin(x −30°)−cos x … R sin(x −α)"); 0580 w24 Paper
+  42, PDF page 5 ("($3a$ + 2)cm" beside the label "a cm"); 9231 s18 Paper
+  12, PDF pages 2, 15, 20–21; 9709 s09 Paper 1, PDF page 1.
+- **Symptoms and causes:** a letter was left whole for the maths rows only
+  when an operator joined it to another italic letter. A letter whose
+  siblings were numbers or function names ("x − 30°", "3a + 2", "sin x")
+  was wrapped alone, so one line mixed one variable formula with plain
+  siblings.
+- **Rules:** within one side of a relation, a letter joined by a sign
+  (+ − × ÷ · ±) to a number, or a function name applied to it or beside it,
+  is a term of an expression and stays plain like its siblings. A relation,
+  comma, semicolon, full stop or slash ends the side (`$t$ = 0`, `$x$ ≥ 0`,
+  `$t$ / s`, `$x$ / 10⁻² m` stay variables; the raised −2 reads as a sign and
+  a number in the text). A quantity set over its unit keeps its variable
+  inside a function (`lg ($L$ / 10³⁰ W)`). A lone italic a or I followed by
+  "and" or "or" is a variable, not the article (`the constants $a$ and $b$`).
+- **Rejected:** treating a letter set tight against a bracket (the f of
+  f(x)) as a function made E(X) plain beside Var($X$) and B(n, $p$) in
+  9709 s23 Paper 62, so argument letters of upright function letters keep
+  their wrap.
+- **Must not change:** relations, axis labels with units, a sign before a
+  lone variable (`+$Q$`), hyphenated words (`$x$-axis`).
+- **Change:** `inline-math.js`; written_notation 29.
+- **Remaining:** the whole expression is not built as one formula; that
+  waits for the maths rows. "$I$-V" stays partial where the V is not read
+  as italic; "f($k$)+ f(k + 1)" (9231 s18 Paper 12, PDF page 2) keeps one
+  argument plain where a sign and number join it.
+
+### A standard-state sign's subscript set on a line of its own (E⦵cell, ΔH⦵f)
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** page text (`page-text.js`
+  `joinInterleavedLines`); written and MCQ notation
+- **Source:** Cambridge 9701 w24 Paper 42 Q1, PDF page 2 ("give the E⦵ /
+  cell value"); IB Chemistry May 2025 HL Paper 1A TZ1, PDF page 12 ("ΔH⦵ /
+  f, of a compound", "ΔH ⦵ / c , of its elements").
+- **Symptoms and causes:** MuPDF starts a new line at the lowered "cell" or
+  "f" under or after the raised ⦵, and the rest of the sentence on the
+  original baseline goes with it, so the label and the sentence's end
+  became a separate block. The continuation rule for script-led lines
+  applied only to formula-editor rows and only after a full-size glyph. In
+  the MCQ route, a padding space between ΔH and ⦵ kept `scriptClusters`
+  from reading "ΔH ⦵c".
+- **Rules:** a line that begins with the script of another line's last
+  full-size glyph, or with a script following or set under that glyph's own
+  script, continues it on its baseline, prose lines included. A raised and
+  a lowered script with no base glyph before them are a case fraction and
+  do not join (`\frac{1}{3}\pi`). A lowered label of up to four letters or
+  digits after or under the sign is its subscript, upright
+  (`E^{\ominus}_{\text{cell}}`, `\Delta H^{\ominus}_{\text{c}}`), also across a
+  padding space before the sign.
+- **Checked:** full night corpus against int-19 (main 5ce481d) and the
+  held-out set against held-int19. The join also turns many prose lines
+  whose formula row began with a script into one line that the written
+  layout then reads ("Solve $c^{2}-c-56=0$.", "solve $5x^{2}-4x-3=0$"), and it
+  completes chemistry lines whose charge started a line of its own
+  ("HCO₃" / "⁻ (aq)", "C₆H₅NH₃" / "⁺"); a reaction line read whole in the MCQ
+  route now joins a charge's number and sign drawn in two fonts
+  (`Mn^{2+}`, not `Mn^{2}^{+}`).
+  A script with a third line's small glyph over or under it, or digits
+  stacked over digits, are a case fraction and do not join (`x^{\frac{5}{2}}`,
+  "−³₂π"). Lines read whole exposed three habits, now fixed: a span in a
+  Monotype font (SymbolMonotype) counted as fixed pitch, so its line never
+  joined a paragraph; an element symbol set in italic (iodine's serif I) and
+  the l of (l) became `$\mathit{…}$` inside `\ce`; a label before an
+  equation ("Step II:", "vanadium:") went inside `\ce`.
+- **Change:** `page-text.js`, `inline-math.js` (`standardStates`),
+  `scripts.js` (`scriptClusters`), `mcq-math.js` (`reactionLatex` and the
+  reaction-line rule), `paragraphs.js`; page_text 18, mcq_layout 35,
+  written_layout 46, written_notation 29, mcq_notation 35.
+- **Remaining:** "∆Hr" with ⦵ as a separate script-only line (IB May 2025
+  HL Paper 1A, PDF page 16); the IB print "E⦵ cell" with "cell" on the
+  baseline is left as printed. A label stays inside `\ce` when the equation
+  after it does not read as one (x-ichem "Step I:", whose "(ag)" is a
+  misprint of "(aq)").
+
+### Neutral complexes and spaced complexes left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-chem3`)
+- **Category and first failing stage:** chemistry (`chemistry.js`)
+- **Source:** IB Chemistry specimen (night corpus `x-ichem`) Q10, PDF page
+  6: "[Cr (H₂O)₄ Cl₂ ]⁺", "[Cr (H₂O)₃ (OH)₃ ]", "[Cr (NH₃)₆ ]³⁺" became
+  `[Cr $\ce{(H2O)4}$ $\ce{Cl2}$ ]⁺`.
+- **Symptoms and causes:** the complex pattern needed a charge after the
+  bracket and no space between the parts inside it, so a neutral complex
+  and a complex typeset with gaps were read part by part.
+- **Rules:** a square bracket holding a metal with a bracketed ligand is a
+  neutral complex even without a charge (`\ce{[Pt(NH3)2Cl2]}`,
+  `\ce{[Cr(H2O)3(OH)3]}`); a bracket without a charge whose first element is
+  a non-metal stays a concentration (`[NO₂]²`, `k[CO]`, `[CH₃COOH]`). Spaces
+  between the parts of a complex, or before its closing bracket, are
+  padding.
+- **Change:** `chemistry.js`; written_notation 29, mcq_notation 35.

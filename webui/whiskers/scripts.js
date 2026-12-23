@@ -372,18 +372,23 @@ export function scriptClusters(line) {
     letters = (span) => script(span) && !/^[\d+\-–−]+$/.test(text(span).trim()),
     found = [];
   for (let index = 1; index < line.spans.length; index++) {
-    const before = line.spans[index - 1];
-    if (!letters(line.spans[index]) || script(before)) continue;
+    let at = index - 1, padding = "";
+    if (!letters(line.spans[index]) || script(line.spans[at])) continue;
+    // The standard-state sign may sit in a padding space after its symbol
+    // ("ΔH ⦵c" in one font, its space in another).
+    if (at > 0 && !text(line.spans[at]).trim() && standardState(line.spans[index], text(line.spans[at - 1])))
+      padding = text(line.spans[at--]);
+    const before = line.spans[at];
     let token = text(before).match(/[^\s,;:()]{1,3}$/)?.[0];
     if (!token || !/\p{L}/u.test(token)) continue;
     // A Δ printed tight before the symbol, in its own span, is part of it (∆Hf).
-    const delta = text(line.spans[index - 2] ?? { text: "" }).match(/[Δ∆δ]$/)?.[0];
+    const delta = text(line.spans[at - 1] ?? { text: "" }).match(/[Δ∆δ]$/)?.[0];
     if (delta && token === text(before)) token = delta + token;
     let last = index;
     while (last + 1 < line.spans.length && script(line.spans[last + 1])) last++;
     const scripts = line.spans.slice(index, last + 1),
       latex = scriptLineLatex({ spans: [{ ...before, text: token, decoded_text: undefined }, ...scripts] });
-    if (latex) found.push([token + scripts.map((span) => text(span).trim()).join(""), latex]);
+    if (latex) found.push([token + padding + scripts.map((span) => text(span).trim()).join(""), latex]);
     index = last;
   }
   return found;
