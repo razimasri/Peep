@@ -1,5 +1,6 @@
 import { pipeline } from 'node:stream/promises';
 import { importWorker } from './import-worker.mjs';
+import { exporter } from './exporter.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
 import { promises as fs, constants } from 'node:fs';
@@ -132,6 +133,7 @@ async function recoverIfNeeded(file) {
     catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   await nativeWrite(file, 'recover');
+  await exports.wrote(file);
   // A cold or externally held journal is still a conflict.
   try { await fs.lstat(file + '-journal'); throw fail(409, "Close the other SQLite writer and reopen the library."); }
   catch (e) { if (e.code !== 'ENOENT') throw e; }
@@ -198,9 +200,26 @@ async function media(req, res, url) {
     await pipeline(h.createReadStream({ start, end, autoClose:false }), res);
   } finally { await h.close(); }
 }
+// Exporting part of a library (exporter.mjs). Never through the write gate:
+// the export itself takes turns in it.
+const exports = await exporter({ area:join(config, 'exports'), schema:await fs.readFile(schema, 'utf8'), serial, stamp, fail });
+async function exportFile(req, res, url) {
+  // A download link cannot send Peep's headers: checked as media is.
+  if (req.headers['sec-fetch-site'] !== 'same-origin') throw fail(403, 'Cross-site download refused.');
+  if (url.searchParams.get('namespace') !== namespace) throw fail(409, 'Server library root changed. Reload Peep.');
+  claim({ headers:{ 'x-peep-client':url.searchParams.get('client') } });
+  const { path, name } = exports.file(url.searchParams.get('id'));
+  const h = await fs.open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    res.writeHead(200, { 'Content-Type':'application/zip', 'Content-Length':String((await h.stat()).size),
+      'Content-Disposition':`attachment; filename*=UTF-8''${encodeURIComponent(name)}` });
+    await pipeline(h.createReadStream({ autoClose:false }), res);
+  } finally { await h.close(); }
+}
 async function api(req, res, url) {
   if (url.pathname === '/api/config' && req.method === 'GET') return json(res, { namespace, name:basename(root) });
   if (!req.worker && url.pathname === '/api/media' && req.method === 'GET') return media(req, res, url);
+  if (!req.worker && url.pathname === '/api/export/file' && req.method === 'GET') return exportFile(req, res, url);
   // Custom header plus strict Origin validation prevent cross-site filesystem requests.
   const origin = req.headers.origin;
   if (!req.worker && origin && origin !== `https://${req.headers.host}`) throw fail(403, 'Cross-origin request refused.');
@@ -222,6 +241,11 @@ async function api(req, res, url) {
   claim(req);
   if (url.pathname === '/api/heartbeat' && req.method === 'POST') return json(res, {});
   const rel = relative(url.searchParams.get('path') ?? '');
+  if (url.pathname === '/api/export' && !req.worker) {
+    if (req.method === 'POST') await exports.start(rel, await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/')), await pathFor(rel), JSON.parse((await body(req, 1024 * 1024)).toString()));
+    else if (req.method === 'DELETE') await exports.clear();
+    return json(res, exports.state(rel));
+  }
   if (url.pathname === '/api/jobs' && !req.worker) {
     if (req.method === 'POST') {
       const { action, paused, priority, sha256, recordings } = JSON.parse((await body(req,256 * 1024)).toString());
@@ -344,7 +368,11 @@ async function api(req, res, url) {
       if (!writer || !req.worker || rel !== [req.worker.path, 'database/bank.sqlite'].filter(Boolean).join('/'))
         throw fail(403, 'Native publication is restricted to the active importer.');
       claim(req);
-      const timing = await nativeWrite(file, baseline, data);
+      let timing;
+      try { timing = await nativeWrite(file, baseline, data); }
+      // Refused before anything was written (409), or unknown: an export copies again.
+      catch (error) { if (error.status !== 409) await exports.wrote(file); throw error; }
+      await exports.wrote(file, data);
       worker.changed();
       res.setHeader('Server-Timing', timing);
       return json(res, {});
@@ -386,6 +414,7 @@ async function api(req, res, url) {
       if (await stamp(file) !== baseline) throw fail(409, 'File changed during publication.', 'LibraryChanged');
       claim(req);
       await fs.rename(tmp, file);
+      await exports.wrote(file);
       if (req.worker && basename(file) === 'bank.sqlite') worker.changed();
       const dir = await fs.open(dirname(file), 'r'); try { await dir.sync(); } finally { await dir.close(); }
     } finally { await fs.unlink(tmp).catch(() => {}); }
@@ -417,7 +446,7 @@ async function serve(req, res) {
       const name = basename(url.searchParams.get('path') ?? '');
       const snapshot = writer && ((url.pathname === '/api/file' && name === 'bank.sqlite') ||
         (url.pathname === '/api/entries' && name === 'database'));
-      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report'].includes(url.pathname)) await api(req,res,url);
+      if ((req.method === 'GET' && !snapshot) || ['/api/heartbeat','/api/report','/api/export'].includes(url.pathname)) await api(req,res,url);
       else if (publishesBank(req, url)) await publication(req, res, url);
       else await serial(() => api(req,res,url));
       return;

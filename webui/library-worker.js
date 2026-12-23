@@ -8,6 +8,7 @@ import { revertActivation } from "./whiskers/reconciliation.js";
 import { addMissingTables } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
+import { exportChoices, exportSummary } from "./library-export.js";
 import { projectSyllabus } from "./syllabus-projection.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -227,6 +228,9 @@ const operations = {
     WHERE i.awarding_body=? AND i.syllabus_code=? AND d.kind IN ('grade_threshold','examiner_report')`, [board, code])
     .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
       year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] })),
+  // Export part of this library (export-dialog.js): what can be chosen, and what a choice holds.
+  exportChoices: () => exportChoices(current.db),
+  exportSummary: ({ selection }) => exportSummary(current.db, selection, current.file.size),
   // Figures stored in the database by older libraries.
   asset({ path }) {
     const value = rows(current.db, `SELECT f.media_type,c.content FROM local_file f

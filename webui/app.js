@@ -27,6 +27,7 @@ import { installImport } from "./intake.js";
 import { currentRun, installWhiskers } from "./whiskers.js";
 import { installLlmSettings } from "./llm-settings.js";
 import { installSyllabusDialog } from "./syllabus-dialog.js";
+import { installExportDialog } from "./export-dialog.js";
 import { createSuko } from "./suko-tutor.js";
 import { createDock, pruneLayout, sameShape } from "./dock.js";
 import { developerMode } from "./development-engine.js";
@@ -488,7 +489,7 @@ function debuggerOverlayControl(source, question, originalPage) {
     session.question = scheme ? null : question;
     const original = (async () => {
       const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
-      if (!file) throw new Error("Original unavailable.");
+      if (!file) throw new Error("The original isn’t included in this library.");
       return file;
     })();
     const file = await original;
@@ -643,7 +644,7 @@ function sourceControl(source, page = null, question = null) {
         openOriginal(match, page, download, view);
       } else {
         view?.close();
-        state.textContent = "Original unavailable. Use Find missing originals in the catalogue.";
+        state.textContent = "The original isn’t included in this library. If you have it, use Find missing originals in the catalogue.";
       }
     } catch (error) {
       view?.close();
@@ -779,7 +780,7 @@ function schemeExtractionControl(source) {
     const report = (text) => { status.textContent = text; work.update({ label: text }); };
     try {
       const file = source.file ?? bank.matches.get(source.sha256) ?? await findOriginal(bank, source);
-      if (!file) throw new Error("Original unavailable. Use Find missing originals in the catalogue.");
+      if (!file) throw new Error("The original isn’t included in this library. If you have it, use Find missing originals in the catalogue.");
       const { publishSchemeExtraction } = await import("./library-storage.js");
       const result = await documentTurn(bank, report, () => {
         report("Reading the mark scheme…");
@@ -1089,7 +1090,12 @@ function appendPaperTable(block, parent, sequence) {
       picture.style.cssText = `display:block;width:100%;max-width:${width}px;height:auto`;
       figure.replaceChildren(picture);
     })
-    .catch(() => { if (!stale(sequence) && figure.isConnected) figure.replaceWith(appendTable(block, element("div"))); });
+    .catch((error) => {
+      if (stale(sequence) || !figure.isConnected) return;
+      const table = appendTable(block, element("div"));
+      figure.replaceWith(table);
+      if (error.name === "OriginalMissing") table.after(element("p", "Shown as Peep read it: the original isn’t included in this library.", "muted"));
+    });
   return true;
 }
 function notReadYet() {
@@ -1998,7 +2004,7 @@ function recordingPlayer(kind, source) {
     return url;
   })().then((url) => {
     if (url) audio.src = url;
-    else note.textContent = "Original unavailable or changed. Use Find missing originals in the catalogue.";
+    else note.textContent = "The original isn’t included in this library, or has changed. If you have it, use Find missing originals in the catalogue.";
   }, (error) => { note.textContent = `Could not open the recording: ${error.message}`; });
   return wrap;
 }
@@ -2279,6 +2285,7 @@ currentRoute();
 installLlmSettings();
 installHostedUpdate();
 installSyllabusDialog(() => saved, () => catalogue?.refresh());
+installExportDialog(() => saved);
 // Maintenance yields to imports, but takes one turn after every few imported documents.
 const MAINTENANCE_TURN = 5;
 let maintenanceTurnAt = 0;
@@ -2323,6 +2330,7 @@ manageSavedBank({
     if (!keepSelection) intake.watch();
     document.querySelectorAll("[data-import]").forEach((control) => { control.hidden = !bank.id; });
     $("add-syllabus").hidden = !bank.handle;
+    $("export-library").hidden = !bank.handle;
     rebuildBank();
     if (bank.storageIssue) notify(bank.storageIssue);
   },

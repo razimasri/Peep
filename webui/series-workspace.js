@@ -69,7 +69,9 @@ export async function readDocument(client, bank, document) {
   if (!readings.has(document.sha256)) {
     const reading = (async () => {
       const file = await bank.files.repositoryFile(document.path);
-      if (!file) throw new Error("The original is not in the library folder.");
+      // A sheet's saved reading, though from an older reader, still shows.
+      if (!file && document.thresholds) return document.thresholds;
+      if (!file) throw new Error("The original isn’t included in this library.");
       return client.readSeries(file, document.kind);
     })();
     readings.set(document.sha256, reading);

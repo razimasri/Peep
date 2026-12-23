@@ -88,6 +88,29 @@ Web's File System Access API stages replacement writes until close.
   still refers to what it deleted. A whole-library integrity check is not run on
   each save.
 
+### Partial exports
+
+[`library-export.js`](../webui/library-export.js) builds a new bank from the
+canonical schema and copies in only the rows the chosen syllabuses need. It
+never copies a bank and deletes from it. Every table must be named there as
+copied or left out; an undecided table stops the export, so decide each new
+table when adding it to the schema.
+
+- Row IDs, hashes, `source_key`, component versions and provenance are
+  unchanged. Each question keeps its shown revision, plus the readings that
+  revision's views need; older revisions stay behind.
+- A cross-listed paper is copied once, with entries only for chosen syllabuses.
+  Its original names the other syllabuses too, so maintenance holds a
+  re-extraction of that paper for review.
+- Left out: Debugger corrections, flags, “looks right” checks, Suko, syllabus
+  reading files, update failures, reviewer names, folder paths, AI endpoints
+  and restricted or unidentified documents. Printed-symbol readings are limited
+  to those the exported papers use.
+- `foreign_key_check` and `integrity_check` must pass before the ZIP is finished.
+
+Merging an export into another library is not built: see
+[L5](../roadmap/library.md#l5-merge-libraries).
+
 ## Identity, fidelity and maintenance
 
 A document's portable identity is its byte SHA-256. A paper placement uses

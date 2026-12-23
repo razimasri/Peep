@@ -820,6 +820,16 @@ dialog .panel-header { position: sticky; top: 0; z-index: 1; }
 #flag-status:empty { display: none; }
 .syllabus-form label { display: grid; gap: .2rem; }
 .syllabus-form label.check { display: flex; align-items: center; gap: .4rem; }
+.export-form fieldset { display: grid; gap: .6rem; margin: 0; padding: .6rem .75rem; border: 1px solid var(--line); min-width: 0; }
+.export-form p { margin: 0; }
+.export-form label.check { display: flex; align-items: center; gap: .4rem; }
+.export-syllabuses { display: grid; align-content: start; gap: .2rem; height: 14rem; overflow: auto; border: 1px solid var(--line); padding: .4rem .5rem; }
+.export-syllabuses h3 { margin: .3rem 0 0; font-size: .82rem; color: var(--muted); }
+.export-years { display: flex; flex-wrap: wrap; gap: .75rem; }
+.export-years label { display: grid; gap: .2rem; }
+.export-years input { width: 8rem; }
+#export-progress { width: 100%; }
+:is(#export-summary, #export-status, #export-result):empty { display: none; }
 .syllabus-ai { display: grid; gap: .45rem; border: 1px solid var(--line); padding: .6rem .75rem; margin: 0; }
 .syllabus-ai p { margin: 0; }
 .syllabus-endpoint-form { display: grid; gap: .45rem; }

@@ -397,6 +397,17 @@ library** to reconnect. If direct access is blocked, a folder snapshot supports
 read-only browsing. Use **Locate PDF** or **Find missing originals** to match files
 by checksum. To import again, reopen the folder and grant write permission.
 
+### Export part of a library
+
+**Export part of this library…** in the Catalogue saves chosen syllabuses, and
+optionally a range of exam years, as a ZIP of an ordinary library folder, with
+or without the originals. `export-dialog.js` owns the dialog, `library-export.js`
+chooses and copies the rows, and `zip-writer.js` streams the ZIP. In Web,
+`library-export-worker.js` works in browser-private storage and needs Chrome or
+Edge. In Hosted, `tools/hosted/exporter.mjs` copies the database between saves
+and offers a download. What is copied and left out is in the
+[export contract](../schema/library.md#partial-exports).
+
 ### The stored list
 
 The list a library opens with (`readBank` in `browse-questions.js`) is stored in

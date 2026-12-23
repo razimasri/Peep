@@ -21,6 +21,8 @@ export function serverMediaURL(library, relativePath) {
   const path = (library.path ? library.path + "/" : "") + "repository/" + relativePath;
   return `/api/media?${new URLSearchParams({ path, client, namespace })}`;
 }
+// The finished export's download, for a link (server.mjs exportFile).
+export const serverExportURL = id => `/api/export/file?${new URLSearchParams({ id, client, namespace })}`;
 export async function request(operation, path = '', options = {}) {
   const response = await fetch(`/api/${operation}?path=${encodeURIComponent(path)}`, { ...options, headers:{ 'X-Peep-Client':client, 'X-Peep-Namespace':namespace ?? '', ...options.headers } });
   if (!response.ok) {

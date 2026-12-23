@@ -41,6 +41,7 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 | [L2 · Maintenance planning](roadmap/library.md#l2-maintenance-planning) | Now · stop repeatedly looking up every run | Claude high |
 | [L3 · Unattended Hosted imports](roadmap/library.md#l3-unattended-hosted-imports) | Now · distinguish a silent worker from stalled work | GPT high |
 | [L4 · Web publication](roadmap/library.md#l4-web-publication) | Next · evaluate fewer folder rewrites | Claude high |
+| [L5 · Merge libraries](roadmap/library.md#l5-merge-libraries) | Next · preview what a merge would add | Claude high |
 
 ## 2. Supporting materials and intake
 
