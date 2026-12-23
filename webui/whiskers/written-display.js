@@ -694,7 +694,9 @@ function algebra(row, vector = false) {
   const text = values.map((term) => term.text).join("");
   // An integral ends with its differential (dx, dθ): without it the
   // integrand was not read.
-  if (row[sum]?.integral && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
+  // (An integral later in the sentence is another formula's: "a graph of
+  // y = ln x to show … the true value of ∫ ln x dx".)
+  if (row[sum]?.integral && sum >= lo && sum <= hi && !/d[A-Za-z\u0370-\u03ff](?![A-Za-z])/u.test(text.slice(text.indexOf(row[sum].text) + row[sum].text.length))) return null;
   if (sum < 0 && (!relations.test(text) || text.split(/[=⩽⩾≤≥<>≠≈≡]/).some((side) => !side))) return null;
   if (sum < 0 && !ink.some((g) => g.c === "=") && !inequality) return null;
   // A formula cannot begin or end with a binary operator or a relation
@@ -1496,7 +1498,8 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
         on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
     };
-    const host = pieces.filter((p) => p.glyphs && !p.latex && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
+    // (A sum or integral sign beside the bar is no row: its size is its own.)
+    const host = pieces.filter((p) => p.glyphs && !p.latex && p.text !== "∑" && !integralSign(p) && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
       (p.base.origin[1] - y) / p.base.size <= 0.55 &&
       ((Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 0.8 * p.base.size &&
         (p.box[2] <= left + 0.1 * p.base.size || p.box[0] >= right - 0.1 * p.base.size)) || around(p)))[0];

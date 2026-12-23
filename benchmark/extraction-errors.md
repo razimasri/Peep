@@ -8219,3 +8219,30 @@ Only explicit human review approves a snapshot.
   $\frac{1}{5}$."; "for $x>-\frac{1}{3}$ by"; "is $-\frac{8}{3}$."
 - **Remaining:** "is −8/3." is a block of its own, not joined to the
   sentence line before it.
+
+### An integral after an equation in the same sentence, and a sum of a fraction at a sentence's end, left in pieces (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `algebra`; the host of a fraction in a sentence). Extends "Limits, nested
+  scripts and enlarged brackets of a formula in a sentence" (written_layout
+  76).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9709 s22 Paper 22 Q4(b), p5: "4 / Use a graph of y = ln x to
+    show that ln 12 is an under-estimate of the true value of ∫ / ln x dx. /
+    1". Part (a) on the same page read right: its sentence holds no other
+    equation. In (b) the formula at the row's first relation, "y = ln x", was
+    tested for the integral's differential, which is not in it; it was
+    refused and the row with it.
+  - Cambridge 9231 w21 Paper 21 Q4(b), p7: "a lower bound for" with N, ln,
+    r, "=∑", a figure, ".", r², r, 1 apart, for Σ_{r=1}^{N} (ln r)/r². The
+    24 pt sum sign stood beside the fraction's bar and was taken as the
+    fraction's row, so the 11.5 pt parts were too small for it.
+- **Rules:**
+  - The differential test applies only when the integral is among the
+    formula's own terms.
+  - A piece that is a sum or an integral sign never hosts a fraction in a
+    sentence.
+- **Now:** "… the true value of $\int_{1}^{4}\ln x\,dx$."; "… a lower bound
+  for $\sum_{r=1}^{N}\frac{\ln r}{r^{2}}$."

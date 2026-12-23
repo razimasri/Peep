@@ -472,6 +472,11 @@ export const components = Object.freeze({
   // the bar ("x > −" [⅓] " by"); a sign on the row right before the bar is
   // maths evidence for a numeric fraction ("is −8/3."); an upright short
   // word beside an operator stays a word ("is"), not a product.
+  // Also 79 (written-display.js): an integral later in a sentence no longer
+  // refuses the equation before it ("a graph of y = ln x to show … the
+  // true value of ∫₁⁴ ln x dx."), so both read; a sum or integral sign
+  // beside a fraction's bar is not the fraction's row (Σ (ln r)/r² at a
+  // sentence's end).
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
