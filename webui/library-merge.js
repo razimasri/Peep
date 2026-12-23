@@ -10,6 +10,7 @@
 import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, within } from "./library-rows.js";
 import { addMissingTables } from "./whiskers/private-append.js";
 import { linkSchemeEntries } from "./whiskers/scheme-links.js";
+import { shownReading } from "./whiskers/reconciliation.js";
 
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const value = (db, sql, params) => rows(db, sql, params)[0]?.[0];
@@ -121,19 +122,56 @@ export function planMerge(db) {
   return { units, held, paired, documents, same };
 }
 
+// The revision a question shows (as readQuestions chooses it).
+const shown = (schema, q) => `coalesce(${q}.active_revision_id, (SELECT r.id FROM ${schema}.question_revision r WHERE r.question_id = ${q}.id
+      AND r.review_state IN ('approved', 'draft') ORDER BY r.review_state = 'approved' DESC, r.revision_number DESC LIMIT 1))`;
+function pairPapers(db, paired) {
+  db.run("DROP TABLE IF EXISTS temp.pair_; CREATE TEMP TABLE pair_ (old INTEGER PRIMARY KEY, new INTEGER)");
+  for (let i = 0; i < paired.length; i += 500)
+    db.run(`INSERT INTO temp.pair_ VALUES ${paired.slice(i, i + 500).map(([old, now]) => `(${Number(old)},${Number(now)})`)}`);
+}
+
+// A person's open flags and standing checks, for questions both libraries hold.
+// One already here is known by its question and time, also once it was resolved
+// or withdrawn. A check says a reading is right, so it needs the same reading
+// here; a flag comes without its reading when that differs.
+// theirs: the other library, opened by itself. differ: checks left out.
+function findNotes(db, theirs) {
+  const from = `FROM temp.pair_ k JOIN src.question sq ON sq.paper_id = k.old JOIN main.question mq ON mq.paper_id = k.new AND mq.source_key = sq.source_key`;
+  const same = (old, now) => { try { return old != null && now != null && shownReading(theirs, old) === shownReading(db, now); } catch { return false; } };
+  const flags = !has(db, "src", "question_flag") ? [] : rows(db, `SELECT mq.id, f.revision_id, ${shown("main", "mq")}, f.view, f.note, f.created_at ${from}
+    JOIN src.question_flag f ON f.question_id = sq.id WHERE f.resolved_at IS NULL AND NOT EXISTS (SELECT 1 FROM main.question_flag m
+      WHERE m.question_id = mq.id AND m.created_at = f.created_at AND m.view = f.view AND m.note = f.note) ORDER BY f.id`)
+    .map(([question, old, now, ...rest]) => [question, same(old, now) ? now : null, ...rest]);
+  const checks = !has(db, "src", "question_check") ? [] : rows(db, `SELECT mq.id, c.revision_id, ${shown("main", "mq")}, max(c.created_at) ${from}
+    JOIN src.question_check c ON c.question_id = sq.id WHERE c.withdrawn_at IS NULL AND NOT EXISTS (SELECT 1 FROM main.question_check m
+      WHERE m.question_id = mq.id AND (m.created_at = c.created_at OR (m.withdrawn_at IS NULL AND m.revision_id = ${shown("main", "mq")})))
+    GROUP BY mq.id, c.revision_id`);
+  const right = checks.filter(([, old, now]) => same(old, now));
+  return { flags, checks: right.map(([question, , now, created]) => [question, now, created]), differ: checks.length - right.length };
+}
+
+// Add those notes, once the papers are in.
+export function mergeNotes(db, theirs) {
+  pairPapers(db, planMerge(db).paired);
+  const { flags, checks, differ } = findNotes(db, theirs);
+  db.run("BEGIN IMMEDIATE");
+  for (const flag of flags) db.run("INSERT INTO main.question_flag (question_id, revision_id, view, note, created_at) VALUES (?, ?, ?, ?, ?)", flag);
+  for (const check of checks) db.run("INSERT INTO main.question_check (question_id, revision_id, created_at) VALUES (?, ?, ?)", check);
+  db.run("COMMIT");
+  return { flags: flags.length, checks: checks.length, differ };
+}
+
 // The preview: what a merge would add, keep and hold back.
-export function previewMerge(db, report = () => {}) {
+export function previewMerge(db, theirs, report = () => {}) {
   report("Comparing papers and documents");
   const { units, held, paired, documents, same } = planMerge(db);
   report("Comparing questions");
   const sum = (count) => units.reduce((total, unit) => total + count(unit), 0);
   // Questions both libraries hold: is what they show the same text?
-  db.run("DROP TABLE IF EXISTS temp.pair_; CREATE TEMP TABLE pair_ (old INTEGER PRIMARY KEY, new INTEGER)");
-  for (let i = 0; i < paired.length; i += 500)
-    db.run(`INSERT INTO temp.pair_ VALUES ${paired.slice(i, i + 500).map(([old, now]) => `(${Number(old)},${Number(now)})`)}`);
+  pairPapers(db, paired);
   const text = (schema, q) => `(SELECT group_concat(plain_text, char(10)) FROM (SELECT b.plain_text FROM ${schema}.question_part p JOIN ${schema}.content_block b ON b.part_id = p.id
-    WHERE p.revision_id = coalesce(${q}.active_revision_id, (SELECT r.id FROM ${schema}.question_revision r WHERE r.question_id = ${q}.id
-      AND r.review_state IN ('approved', 'draft') ORDER BY r.review_state = 'approved' DESC, r.revision_number DESC LIMIT 1))
+    WHERE p.revision_id = ${shown(schema, q)}
     ORDER BY p.part_path, b.choice_id, b.position))`;
   const [different, papers] = rows(db, `SELECT count(*), count(DISTINCT sq.paper_id) FROM temp.pair_ k JOIN src.question sq ON sq.paper_id = k.old
     JOIN main.question mq ON mq.paper_id = k.new AND mq.source_key = sq.source_key WHERE ${text("src", "sq")} IS NOT ${text("main", "mq")}`)[0];
@@ -141,10 +179,13 @@ export function previewMerge(db, report = () => {}) {
     WHERE EXISTS (SELECT 1 FROM main.question WHERE paper_id = k.new) AND NOT EXISTS (SELECT 1 FROM main.question mq WHERE mq.paper_id = k.new AND mq.source_key = sq.source_key)`);
   const glyphs = has(db, "src", "glyph_assignment") ? rows(db, `SELECT count(*) FILTER (WHERE m.key IS NULL), count(*) FILTER (WHERE m.text <> g.text)
     FROM src.glyph_assignment g LEFT JOIN main.glyph_assignment m ON m.key = g.key`)[0] : [0, 0];
-  const left = Object.entries(LEFT_OUT).filter(([name, label]) => label && has(db, "src", name) && value(db, `SELECT EXISTS (SELECT 1 FROM src."${name}")`)).map(([, label]) => label);
+  // Flags and checks: those on papers held by both, and those that come with new papers.
+  const notes = findNotes(db, theirs), arriving = list(units.filter((unit) => unit.paper && (!unit.into || unit.adopt)).map((unit) => unit.paper));
+  const coming = (table, open) => has(db, "src", table) ? value(db, `SELECT count(*) FROM src.${table} n JOIN src.question q ON q.id = n.question_id WHERE n.${open} IS NULL AND q.paper_id IN ${arriving}`) : 0;
+  const left = Object.entries(LEFT_OUT).filter(([name, label]) => label && !["question_flag", "question_check"].includes(name) && has(db, "src", name) && value(db, `SELECT EXISTS (SELECT 1 FROM src."${name}")`)).map(([, label]) => label);
   const registered = new Map(rows(db, "SELECT d.id, f.relative_path FROM main.document d JOIN main.local_file f ON f.id = d.file_id"));
   const fresh = units.flatMap((unit) => unit.fresh);
-  return { units: units.length, held, left,
+  return { units: units.length, held, left, flags: notes.flags.length + coming("question_flag", "resolved_at"), checks: notes.checks.length + coming("question_check", "withdrawn_at"),
     add: { papers: units.filter((unit) => unit.paper && !unit.into).length, questions: sum((unit) => unit.questions), documents: fresh.length,
       entries: sum((unit) => unit.entries ?? 0), syllabuses: units.filter((unit) => unit.edition).length, glyphs: units.length ? glyphs[0] : 0 },
     same: { papers: paired.length, documents: same.size }, different, differentPapers: papers, absent, glyphsDiffer: glyphs[1],

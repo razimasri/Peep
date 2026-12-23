@@ -127,7 +127,10 @@ the open one. It never updates or deletes a row that is already there.
 - Held back and listed: the same paper, series or stored path with a different
   file. For a symbol read differently, the open library's reading stays.
 - Provenance and versions are copied as they are. The tables an export leaves
-  out, and `mark_scheme_alignment`, are not merged.
+  out, and `mark_scheme_alignment`, are not merged, except on request a
+  library folder's open flags and standing checks (`mergeNotes`). A check comes
+  only where both libraries show the same reading; one resolved or withdrawn
+  here stays so.
 - Each save adds whole papers through the usual guarded save. Nothing is
   remembered between saves, so a stopped merge is simply run again.
 - Originals are checked by hash and copied before the rows that name them. A

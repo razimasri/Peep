@@ -1,7 +1,7 @@
 // Browser host of library-merge.js. Reads the other library's database (from a
 // folder, or unpacked from a ZIP into the browser's private file storage) and
 // prepares changed pages of the open one. It saves nothing itself.
-import { mergeSome, openMerge, previewMerge } from "./library-merge.js";
+import { mergeNotes, mergeSome, openMerge, previewMerge } from "./library-merge.js";
 import { fileSource, openSqlite } from "./sqlite.js";
 import { trackListing } from "./library-listing.js";
 import { zipStream } from "./zip-reader.js";
@@ -44,12 +44,19 @@ function withLibrary(file, operation) {
 
 const operations = {
   open,
-  preview: ({ file }, report) => withLibrary(file, (db) => previewMerge(db, (label) => report({ label, value: 0, max: 1 }))),
+  preview: ({ file }, report) => withLibrary(file, (db) => previewMerge(db, source, (label) => report({ label, value: 0, max: 1 }))),
   // One save's worth of additions, as changed pages.
   add: ({ file, skip, limit }, report) => withLibrary(file, (db, listing) => {
     const result = mergeSome(db, { skip, limit, report: ({ done, waiting }) => report({ done, waiting }) });
     db.run("DETACH DATABASE src");
     if (result.documents.length) listing.append({ documents: result.documents }); else listing.keep();
+    return { ...result, changes: db.changes() };
+  }),
+  // The flags and checks of the other library, in one save.
+  notes: ({ file }) => withLibrary(file, (db, listing) => {
+    const result = mergeNotes(db, source);
+    db.run("DETACH DATABASE src");
+    listing.keep();
     return { ...result, changes: db.changes() };
   }),
 };

@@ -141,14 +141,18 @@ Built: see the [merge contract](../schema/library.md#merging-libraries). A
 merge adds what is missing and lists what it held back.
 
 > Read AGENTS.md, L5 in roadmap/library.md and the merge contract. Design a way
-> to settle the items a merge holds back, starting with a paper whose file
-> differs. Show both originals and both readings. Propose any schema change
-> before making it. Use scratch libraries.
+> to settle a paper whose file differs between the two libraries. Show both
+> originals and both readings. Propose any schema change before making it. Use
+> scratch libraries.
 
 Open, and only worth doing once real merges need them:
 
-- Settling held items and questions that read differently inside Peep.
-- Merging corrections, flags and checks between a person's own libraries.
-  Corrections name rows inside their JSON, which would need rewriting.
+- Settling held items inside Peep. Papers that only read differently need no
+  chooser while both readings are Peep's own: maintenance reads the older again.
+  An approved or AI reading in the other library is not offered yet.
+- Merging debugger corrections between a person's own libraries. They name rows
+  inside their JSON, and their base revision would have to come along as
+  history, which reconciliation takes for a pinned question. Flags and checks
+  are merged on request.
 - Undoing one merge without restoring the database copy. This needs a record of
   what the merge added: a schema change to approve.

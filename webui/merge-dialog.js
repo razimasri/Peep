@@ -179,7 +179,7 @@ export function installMergeDialog(currentBank, published) {
     // New documents' files, and files this library should have but does not.
     const files = result.originals.filter(({ path }) => theirs.has(path));
     const lost = result.known.filter(({ path, into }) => theirs.has(path) && !mine.has(into));
-    preview = { ...result, files: [...files, ...lost], useful: result.units > 0 || lost.length > 0 };
+    preview = { ...result, files: [...files, ...lost], useful: result.units > 0 || lost.length > 0 || result.flags + result.checks > 0 };
     const { add, same } = result, bytes = preview.files.reduce((sum, file) => sum + file.bytes, 0);
     lines("merge-summary", [
       result.units ? `Adds ${count(add.papers, "paper")}, ${count(add.questions, "question")} and ${count(add.documents, "document")}.` : "Nothing new to add: this library already holds everything here that can be merged.",
@@ -196,6 +196,10 @@ export function installMergeDialog(currentBank, published) {
     $("merge-originals-label").textContent = preview.files.length ? `Copy ${count(preview.files.length, "original file")} (${size(bytes)})` : "The other library has no original files to copy";
     $("merge-originals").disabled = !preview.files.length;
     $("merge-originals").checked = preview.files.length > 0;
+    const notes = result.flags + result.checks;
+    $("merge-notes").checked = false;
+    $("merge-notes").closest("label").hidden = !notes;
+    $("merge-notes-label").textContent = `Bring its flags (${result.flags.toLocaleString()}) and “looks right” checks (${result.checks.toLocaleString()}) too. Choose this for another library of your own.`;
     $("merge-backup-label").textContent = `First keep a copy of this library’s database (${size(bank.loadedFile?.size ?? (await bank.dbHandle.getFile()).size)})`;
     say(preview.useful ? "Nothing has been changed yet." : "");
     if (!preview.useful) await forget();
@@ -237,10 +241,21 @@ export function installMergeDialog(currentBank, published) {
   }
 
   async function merge() {
-    const originals = $("merge-originals").checked && !$("merge-originals").disabled ? preview.files : [], backup = $("merge-backup").checked;
+    const originals = $("merge-originals").checked && !$("merge-originals").disabled ? preview.files : [], backup = $("merge-backup").checked, notes = $("merge-notes").checked;
     const added = { papers: 0, questions: 0, documents: 0, entries: 0, syllabuses: 0 }, failed = [], files = { copied: 0, missing: [], blocked: [] };
     const total = preview.units;
-    let kept, finished = 0;
+    let kept, finished = 0, noted;
+    // Save prepared changes; baseline is the file they were made from.
+    const save = (baseline, changes) => navigator.locks.request("peep-library:" + bank.id, async () => {
+      check();
+      active.saving = true;
+      try {
+        progress({ label: "Saving", value: 0 });
+        const saved = await commitLibrary(bank, baseline, changes);
+        active.saved = true;
+        await bank.rebase(saved);
+      } finally { active.saving = false; }
+    });
     progress({ label: hostedViewer ? "Waiting for the importer to pause" : "Waiting for the library", value: 0 });
     await withHostedWriter(bank, () => navigator.locks.request("peep-whiskers:" + bank.id, async () => {
       check();
@@ -268,16 +283,7 @@ export function installMergeDialog(currentBank, published) {
               ({ done }) => progress({ label: "Adding papers and documents", value: finished + done, max: Math.max(total, finished + done) }));
             check();
             for (const figure of batch.figures) await copy(figure);
-            if (batch.documents.length || batch.added.syllabuses) await navigator.locks.request("peep-library:" + bank.id, async () => {
-              check();
-              active.saving = true;
-              try {
-                progress({ label: "Saving", value: 0 });
-                const saved = await commitLibrary(bank, baseline, batch.changes);
-                active.saved = true;
-                await bank.rebase(saved);
-              } finally { active.saving = false; }
-            });
+            if (batch.documents.length || batch.added.syllabuses) await save(baseline, batch.changes);
             return batch;
           });
           for (const key of Object.keys(added)) added[key] += result.added[key];
@@ -285,6 +291,13 @@ export function installMergeDialog(currentBank, published) {
           finished += Math.max(0, remaining - result.remaining);
           remaining = result.remaining;
         }
+        if (notes) noted = await reading(async () => {
+          check();
+          progress({ label: "Adding flags and checks", value: 0 });
+          const baseline = await bank.dbHandle.getFile(), result = await worker.ask("notes", { file: baseline });
+          if (result.flags + result.checks) await save(baseline, result.changes);
+          return result;
+        });
       } finally {
         // The copy of the database is only worth keeping once something was added.
         if (kept && !active.saved) { await bank.dbDirectory.removeEntry(kept).catch(() => {}); kept = undefined; }
@@ -293,10 +306,11 @@ export function installMergeDialog(currentBank, published) {
     }));
     $("merge-summary").replaceChildren();
     lines("merge-result", [
-      `Added ${count(added.papers, "paper")}, ${count(added.questions, "question")} and ${count(added.documents, "document")}.`,
+      ...(total ? [`Added ${count(added.papers, "paper")}, ${count(added.questions, "question")} and ${count(added.documents, "document")}.`] : []),
       ...(added.entries ? [`Listed ${count(added.entries, "paper")} you already had under another syllabus too.`] : []),
       ...(added.syllabuses ? [`Added ${count(added.syllabuses, "topic list")}.`] : []),
       ...(originals.length ? [`Copied ${count(files.copied, "file")}.`] : []),
+      ...(noted ? [`Added ${count(noted.flags, "flag")} and ${count(noted.checks, "check")}.${noted.differ ? ` ${count(noted.differ, "check")} not added, because this library reads the question differently.` : ""}`] : []),
       ...(files.missing.length ? [`${count(files.missing.length, "file")} could not be copied because the other library’s file is missing or has changed: ${files.missing.slice(0, 5).join(", ")}${files.missing.length > 5 ? "…" : ""}`] : []),
       ...(files.blocked.length ? [`${count(files.blocked.length, "file")} not copied because a different file is already in its place: ${files.blocked.slice(0, 5).join(", ")}${files.blocked.length > 5 ? "…" : ""}`] : []),
       ...(kept ? [`The database as it was is kept in this library’s database folder as “${kept}”. Delete it when you are happy with the merge.`] : []),
