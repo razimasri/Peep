@@ -904,10 +904,11 @@ export async function readDrawnGlyphs(evidence) {
         kept.push(span);
       }
       line.spans = [...kept, ...spans].sort((a, b) => a.bbox[0] - b.bbox[0]);
-      // A drawn arrow printed apart from the text before it is spaced from it.
+      // A drawn arrow or letter (θ in prose) printed apart from the text
+      // before it is spaced from it.
       const first = spans[0],
         prior = line.spans[line.spans.indexOf(first) - 1];
-      if (prior && /^[→←⇌⇋]/.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
+      if (prior && /^[→←⇌⇋\p{L}]/u.test(first.text) && /\S$/.test(prior.text) && first.bbox[0] - prior.bbox[2] >= main.size * 0.2)
         prior.text += " ";
       // One space after the line's last drawing, unless punctuation follows it.
       const after = line.spans[line.spans.indexOf(spans.at(-1)) + 1];

@@ -73,7 +73,11 @@ export const components = Object.freeze({
   // outline (⎛ ⎜ ⎝ ⎞ ⎟ ⎠ ⎧ ⎨ ⎩ ⎪).
   // glyphs 22: more MathMagic symbols by reviewed outline: ± ∪ ∈ ℝ Δ ⩾ ∑
   // and the recurring-decimal dot (U+0307).
-  glyphs: { version: 22, dependencies: [] },
+  // glyphs 23: AllAndNone's merged MathMagic × ÷ ≡ ∝ ℰ by reviewed outline; an
+  // italic θ drawn as an outline (path entry), spaced from the word before it
+  // like a drawn arrow; letters of Word's ToUnicode-less ArialMT subsets read
+  // from reviewed shapes when no sibling on the page shows them (blankOutlines).
+  glyphs: { version: 23, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph

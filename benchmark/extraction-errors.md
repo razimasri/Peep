@@ -5765,3 +5765,92 @@ Only explicit human review approves a snapshot.
 - **Remaining:** 9231 s19 Paper 21 Q9, PDF page 18: the first case holds a
   case fraction (3/16) and a fractional power ((4 − x)^½), which the cell
   reader does not read, so the cases stay in pieces.
+
+### AllAndNone's merged MathMagic symbols read as "#", "'", "/", "\" and "%"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 22 → 23);
+  the new outline readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Glyphs undecoded or
+  mis-mapped"; census of AllAndNone glyphs in the 2024–2025 papers).
+  Cambridge 0580 s25 Paper 22 Q11(b), PDF page 8, and Q19(a), PDF page 15
+  ("#" for ×), Q20(c), PDF page 16 ("\" for ∝); 0580 w24 Paper 32 Q2(e)–(ii),
+  PDF page 5 ("#" for ×, "'" for ÷), Q7(a), PDF page 14 ("%" for ℰ); 9709
+  s25 Paper 12 Q7(a), PDF page 8 ("/" for ≡).
+- **Symptoms and causes:** the distributor's merged AllAndNone font holds
+  MathMagic's symbols with their own codes, and its ToUnicode gives those
+  codes. No reviewed outline matched these five shapes. Every other
+  punctuation outline in the census was compared too and is what its code
+  says.
+- **Rules:** outline entries read the five AllAndNone shapes as × ÷ ≡ ∝ ℰ.
+- **Checked:** whole night corpus against out/g4-5b and out/int-28 (run
+  g4-6b): 0580 s25 Paper 22 reads × and ∝; 9709 s25 Paper 12 Q7(a), 25
+  pieces before, is now one line, "Prove the identity
+  $\frac{\tan \theta+7}{\tan ^{2}\theta-3}\equiv \frac{\sin \theta\cos \theta+7\cos ^{2}\theta}{1-4\cos ^{2}\theta}$."
+  Golden 626/627, the same loss as out/int-28. Held-out set against
+  out/held-g4-5b and out/held-int28 (run held-g4-6b): 0580 w24 Paper 32 Q2(e)
+  is now `\frac{67.8 \times 2.38}{4.803+29.87}`, with × and ÷ in Q2(i)–(ii)
+  and ℰ in Q7(a).
+- **Remaining:** none known in the census.
+
+### Italic θ drawn as an outline, missing from the text
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 22 → 23);
+  the new outline reading awaits the owner's confirmation
+- **Category and first failing stage:** glyph identity (drawn glyphs)
+- **Source:** night vision audit (fractions review). Cambridge 9702 w10
+  Paper 36 Q1(d)–(h), PDF pages 3, 4 and 6 ("The quantities  and d …",
+  `\frac{1}{tan}`).
+- **Symptoms and causes:** the paper draws its italic θ as a filled outline
+  in Arial prose, with no character. The drawing was an unknown shape, so
+  the text kept a gap and some θ became figures. In a drawn glyph's line, the
+  spaces in the gap are taken as a placeholder for the drawing and dropped.
+  Only a drawn arrow got its space back from the word before it.
+- **Rules:**
+  - A "path:" entry reads the shape as θ.
+  - A drawn letter, like a drawn arrow, is spaced from the text before it
+    when they stand at least 0.2 em apart.
+  - "tan θ", set tight, stays "tanθ".
+- **Checked:** held-out set against out/held-g4-5b and out/held-int28 (run
+  held-g4-6b): only 9702 w10 Paper 36 changes. All nine θ read. The two θ
+  figures are gone, and Q1(h) is one display, `\frac{1}{\tan \theta}=ad+b`.
+  No corpus paper changes from this rule.
+- **Remaining:** "sinθ =" and "tanθ" in prose lines are not written as
+  functions.
+
+### Structural-formula labels in Word's ToUnicode-less ArialMT subset left as "�"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 22 → 23);
+  the new shape readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** night vision audit (`cv/AUDIT.md`, "�" for CH₃/H₃C). IB
+  Chemistry HL Paper 1 Nov 2024 Q32, PDF page 17 ("OCH₃", "NH₂", "OH"), Q36,
+  PDF page 19 ("CH₃", "+ NaBr", "(aq)"), Q39 A–D, PDF page 21 ("CH₃",
+  "H₃C"), and PDF page 8; the IB Chemistry HL Paper 1 TZ1 specimen Q32, PDF
+  page 15 ("NH₂"), and PDF pages 7 and 16.
+- **Symptoms and causes:**
+  - Word embeds a second, renumbered ArialMT subset without ToUnicode for
+    formula labels.
+  - The "sibling-outline" rule reads such a glyph from a mapped ArialMT
+    glyph of the same outline, but only from one on the same page. Pages
+    whose prose has no capital O, N or B, or no subscript 3, kept those
+    labels as "�". Page 21 has no mapped label letters at all.
+- **Rules:**
+  - A second table, `blankOutlines` in glyph-outlines.js, lists 15 Arial
+    shapes: C H O N S B r a q 1 2 3 ( ) +. Each was compared with the mapped
+    ArialMT glyph of the same outline in the same papers.
+  - It applies only to glyphs without text, after the sibling rule (rule
+    "blank-outline").
+  - It never applies to mapped glyphs. A small-caps ArialMT ("ArialMT-SC750",
+    PDF page 19) draws "n" with N's outline, so adding these shapes to the
+    general table would recase small capitals.
+- **Checked:** whole night corpus against out/g4-5b and out/int-28 (run
+  g4-6b): the "�" in IB Chemistry HL Paper 1 Nov 2024 go from 32 to 2.
+  Q32, Q36 and Q39 A–D read their labels, and their figure assets change
+  with them. The specimen reads NH₂. Golden 626/627, the same loss as
+  out/int-28. Held-out set: no change from this rule.
+- **Remaining:**
+  - Two "�" stay in Q36 ("NaOH�(aq)", "+�NaBr"). They are blank glyphs
+    without an outline, likely spaces.
+  - Only shapes seen in these papers are listed. Other letters of the same
+    subsets will need entries when they occur.

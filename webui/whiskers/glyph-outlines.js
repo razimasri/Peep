@@ -126,6 +126,14 @@ export default Object.freeze({
   "b460578edd7bb71881d6bbfe120a36a13d90eb4fc3833baba5017cec148fd2a3": "\u0029", // ) MMVariableA "p": 9231_s20_qp_13 p6
   "13a58737c2a8f8adb1f51eebbf720d8d65ba6a24b9e52367785971deda4911c2": "\u0029", // ) MMVariableA "p": 9231_s24_qp_23 p16 (AllAndNone: 9231_s25_qp_24)
   "cd23fa4365bf8f7519c4fb23920fe00b312bfc21acc49670ef60d04970ef9fd7": "\u2a7e", // ⩾ AllAndNone "H": 9231_s25_qp_24 p14
+  // MathMagic symbols merged into AllAndNone with their Latin codes
+  // (Cambridge 2024-2025). Rendered and compared by Claude on 2026-12-23;
+  // awaiting the owner's confirmation.
+  "2443992ef95be6704f2e43ce24f8eb8ac335090bf16b10ad9f67674f487d7a08": "\u00d7", // × AllAndNone "#": 0580_s25_qp_22 p8, 0580_w24_qp_32 p5
+  "fb30d9da21a300df68e73194d8674c29bf65a785e5eeea77d33470b2f18663ec": "\u00f7", // ÷ AllAndNone "'": 0580_w24_qp_32 p5
+  "5372cc840ef421966cad09b6e33c177e463980d021c0b53dca707aea833e8a8f": "\u2261", // ≡ AllAndNone "/": 9709_s25_qp_12 p8
+  "91adcc1be3087fb3af52d1eb10d90611f75dbb5b0b4554981192d8fb10deadea": "\u221d", // ∝ AllAndNone "\": 0580_s25_qp_22 p16
+  "d117ccd10631ecd1515f739169bced8718ff8dd1e194472577f3850785175be3": "\u2130", // ℰ (universal set) AllAndNone "%": 0580_w24_qp_32 p14
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",
@@ -198,4 +206,36 @@ export default Object.freeze({
   "path:3ea688fc8c863a837f08ad7e2c9225cdc026da843143213e6aa9c06da3c77b03": "\u2192",
   "path:d32baccc66bdfb1f618ec3425a8dbe7fc1ca137d9d1a31c6919e0f5c2251d5f4": "\u2192",
   "path:28171310080bdb49a51accaf30bb782fc4949510daa785a90ed612f8b3c893e1": "\u2192",
+  // Italic θ drawn as a filled outline in Arial prose and in "1/tan θ"
+  // (Cambridge 9702 w10 Paper 36 Q1, PDF pp3, 4 and 6). Rendered and compared
+  // by Claude on 2026-12-23; awaiting the owner's confirmation.
+  "path:dcb589567a7115a8ae35593aadca4dcce38792579c85619341d84a3d0f586c84": "\u03b8",
+});
+
+// Ordinary letters, digits and signs read by outline only for glyphs that carry
+// no text: Word embeds a second, renumbered ArialMT subset without ToUnicode for
+// the labels of structural formulae, and a page may hold no mapped glyph of the
+// same shape to read them by (mupdf-evidence.js, "sibling-outline"). Never
+// applied to mapped glyphs: a small-caps font draws "n" with N's outline. Each
+// shape is the mapped ArialMT glyph of the same outline in the same papers. IB
+// Chemistry HL Paper 1 Nov 2024 Q32 (PDF p17, "OCH₃", "NH₂"), Q39 (PDF p21,
+// "CH₃", "H₃C") and PDF pp8 and 19; an IB Chemistry HL Paper 1 TZ1 specimen,
+// PDF pp7, 15 and 16. Rendered and compared by Claude on 2026-12-23; awaiting
+// the owner's confirmation.
+export const blankOutlines = Object.freeze({
+  "84798e71cb90b96aa5af284b9772f58d1f87954e5f0a90a9675a420452be298f": "C",
+  "a028a09144c8129595cfd90a31bdca81575159f5ff11dbe620cf7f3500fc337a": "H",
+  "08b35decdda61355e143b000308c975d34136c16ab22ddba001face16214ae8c": "O",
+  "22004c518aa03a2ce12bb9c7ab463c8749b3660663129dfe830ca853a0ce2ea8": "N",
+  "c0f591c660e1be814734bf6b43df419f9229a727132ee62c812599ebbf8fdb8d": "S",
+  "4753f5d08f8001d9f8b95ce7e7ff43744378d317b0b768251da207b50a487f36": "B",
+  "3f3283ea594f42e9f044296daced846b2953bcd6823f9791fa99258a2784437a": "r",
+  "af8f2ef465a59858cf0178dbe782f046a003ab5b702197a3e1ea271ad462e848": "a",
+  "b4f5c55c05086910389498e7fe7a520d804c25ab54d7b55a2a4322936282b9b7": "q",
+  "b2990f4521eaff6efe0ace59c89d3b8a381e711fec1b050c80a283c6e0580a35": "1",
+  "a20a403e15b79f09dec25a16a1e108fe3b100486aa79227e5f41c88516af4f23": "2",
+  "7811d3e316367b602e595f3b69fa42180b0251e42150e81216a23b6549761d63": "3",
+  "8b891b7c81a504f987cad1aefc6767f574bc0dd391da70085316a93d39d09933": "(",
+  "5dc0650ca52c04888bade826aa2ed2486e97d0d67a850d7d03480bbb94055248": ")",
+  "aacd9700faad3bf5cf5311af32b80f5f02267e1820c744e6d6a5d74b55b8e039": "+",
 });

@@ -8,6 +8,7 @@ import { hasRightToLeft, logicalOrder } from "./bidi.js";
 import { unicodeRegistry } from "./unicode.js";
 import unicodeDefaults from "./unicode-defaults.js";
 import { fontProgram, readDrawnGlyphs, symbolFonts, undecodable } from "./glyph-identity.js";
+import { blankOutlines } from "./glyph-outlines.js";
 import { readUnderlines } from "./underlines.js";
 import { readRadicals } from "./radicals.js";
 import { joinInterleavedLines, singleSpaces, stackedBrackets } from "./page-text.js";
@@ -433,9 +434,12 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         if (fingerprint) shapes.set(fingerprint, shapes.has(fingerprint) && shapes.get(fingerprint) !== text ? null : text);
       }
     }
+    // Else a reviewed letter shape (glyph-outlines.js blankOutlines).
     for (const [key, fingerprint] of glyphs)
       if (shapes.get(fingerprint))
         identities.set(key, { text: shapes.get(fingerprint), rule: "sibling-outline", fingerprint });
+      else if (blankOutlines[fingerprint])
+        identities.set(key, { text: blankOutlines[fingerprint], rule: "blank-outline", fingerprint });
   }
   // A merged or unstyled font keeps no italic flag or style name for its
   // faces; the outline of each letter tells (glyph-identity.js outlineItalic).
