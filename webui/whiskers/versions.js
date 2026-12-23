@@ -503,10 +503,10 @@ export const components = Object.freeze({
   // block's text (a stacked fraction set as π/4, a display drawn from several
   // source lines), inline variables and scripts are found by their unchanged
   // neighbours, so the prose beside keeps them ("values of $k$").
-  // mcq_notation 37 / written_notation 36 (quantities.js): decades ("the
+  // mcq_notation 37 / written_notation 37 (quantities.js): decades ("the
   // 1970s"), codes ("seat 035C") and lettered references ("Fig. 4A") are not
   // quantities.
-  // mcq_notation 37 / written_notation 36 (chemistry.js): plural abbreviations
+  // mcq_notation 37 / written_notation 37 (chemistry.js): plural abbreviations
   // ("CDs", "PCs") are not formulas.
   mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
@@ -535,7 +535,7 @@ export const components = Object.freeze({
   // source lines on one row is set in glyph order too ("2)" with its x drawn
   // between and ²⁰ on the bracket: (1 + 2x)²⁰); only full-size glyphs side
   // by side change places.
-  written_notation: { version: 36, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 37, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
