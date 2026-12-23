@@ -148,7 +148,11 @@ export const components = Object.freeze({
   // page_text 25 (radicals.js): a glyph whose font box reaches past a sign
   // drawn just over it is under the sign when its baseline is at the foot
   // (√2); a sign placed in a line has a box to the top of its rise.
-  page_text: { version: 25, dependencies: ["glyphs"] },
+  // page_text 26 (page-text.js marksOverGlyphs): combining marks that lead a
+  // line but are drawn over glyphs of another (the dots of a recurring
+  // decimal, "0.27" then "̇ ̇ as a fraction.") go after the glyphs they are
+  // over, and the rest of their line, set on from that line's end, joins it.
+  page_text: { version: 26, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.

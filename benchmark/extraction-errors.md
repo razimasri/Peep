@@ -7778,3 +7778,26 @@ Only explicit human review approves a snapshot.
   - 9709 w13 Paper 11 Q4(ii): "4 sin² / (½θ / ) / …" not examined.
   - 9231 s25 Paper 13 Q4(c), PDF p9: the displayed "v₁ + v₂ + v₃ + …" stays
     plain text (no relation to anchor a row).
+
+### Recurring-decimal dots read with the text after them: "Write 0.27" / "̇ ̇ as a fraction." (page_text 26)
+
+- **Status:** fixed, awaiting review (branch `night-scripts`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** page text (mupdf-evidence.js line
+  assembly; new page-text.js `marksOverGlyphs`).
+- **Example (PDF pages 1-based):** Cambridge 0580 s22 Paper 42 Q1(d), p2.
+- **Cause:** the dots are combining marks (U+0307, MMEtc, read by outline)
+  drawn over the 2 and the 7. MuPDF ends the line at "0.27" and starts the
+  next with the two marks, followed by " as a fraction.".
+- **Rule:** combining marks (U+0300–U+036F) before a line's first glyph,
+  each with its origin inside the box of exactly one letter or digit of
+  another line, of its size and within half an em of its baseline, go into
+  that line after that glyph (all of the line's leading marks or none). What
+  is left of their line, when it starts within half an em after the end of
+  the line the marks went to, on its baseline and at its size, joins that
+  line. Left-to-right lines only; right-to-left marks keep their own rule.
+- **Checked:** "Write 0.2̇7̇ as a fraction." A further paper, 0580 s23 Paper
+  22, PDF p9: "Write 0.62̇1̇ as a fraction in its simplest form." (not
+  rendered). Corpus (77), held-out (46 of 49; the three French IB papers
+  fail as before) and golden 627/627: no other paper changes by this rule.
+
