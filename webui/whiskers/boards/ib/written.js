@@ -83,9 +83,9 @@ const earlierSubjects = new Set(["MATHEMATICS", "MATHEMATICALSTUDIES", "FURTHERM
   "INFORMATIONTECHNOLOGYINAGLOBALSOCIETY", "LITERATUREANDPERFORMANCE"]);
 export const numberedPaper = ({ subject, paper, edition } = {}) =>
   earlierSubjects.has(subject) || (["HISTX", "BUSMT"].includes(subject) && edition?.[1] <= 2017)
-    ? { boldOnly: /^HIST/.test(subject) && /P1$/.test(paper ?? ""), printed: [], divisions: [] } : null;
+    ? { boldOnly: /^HIST/.test(subject) && /P1$/.test(paper ?? ""), once: /^MATHEMATICAL|MATHEMATICS$/.test(subject), printed: [], divisions: [] } : null;
 // Why such a paper must not be saved as read, or null.
-export function numberFault({ printed, divisions }, parts, maxima) {
+export function numberFault({ printed, divisions, once }, parts, maxima) {
   // "Part A [Maximum mark: 8]" of one task takes its printed mark.
   const divided = parts.filter((part) => /^part-[a-z]$/.test(part.path));
   if (divided.length !== divisions.length) return "A question is printed in parts (Part A, Part B) that were not all told apart.";
@@ -97,6 +97,9 @@ export function numberFault({ printed, divisions }, parts, maxima) {
   if (["1", "2"].every((number) => printed.filter((item) => item === number).length > 1))
     return "Each section of this paper numbers its questions from 1, which is not supported yet.";
   if (printed.some((number) => !read.has(number))) return "The paper's questions were not all found (" + read.size + " read).";
+  // Mathematical studies P1 TZ2 M12 in Spanish numbers two questions 12.
+  const repeated = once && printed.find((number, index) => printed.indexOf(number) !== index);
+  if (repeated) return "Question number " + repeated + " is printed twice.";
   for (const [question, total] of maxima) {
     const marks = parts.filter((part) => String(part.question) === question && part.marks != null).map((part) => part.marks);
     if (marks.length && marks.reduce((sum, mark) => sum + mark, 0) !== total) return "The marks read in question " + question + " do not add up to its printed total (" + total + ").";
@@ -534,7 +537,9 @@ function joinCharacters(kept) {
 export function pageLines(lines, shift = 0, width = null, paper = null, genres = false, headings = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
-  if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
+  // Section B of Mathematics SL P1 TZ2 M10 in French prints the notice over its questions.
+  const asks = headings && Object.values(lines).some((line) => totalMark.test(clean(line.text)));
+  if (!asks && Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
@@ -595,7 +600,7 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     (Math.abs(line.bbox[0] - textEdge - shift) < 4 && /^(?:[1-9]\d?\.(?:\s|$)|[一二三四五六七八九十]{1,2}、)/.test(clean(line.text)));
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
-    if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
+    if (line.bbox[1] >= end || furniture.test(text) || dots.has(key) || (asks && blankPage.test(text))) return [];
     const atEdge = line.bbox[0] - textEdge - shift;
     const edgeNumber = headings && atEdge > -8 && atEdge < 4 && /^([1-9]\d?)\.(?:\s|$)/.exec(text);
     if (edgeNumber && isBold({ spans: [line.spans.find((span) => clean(span.text))] })) headings.printed.push(edgeNumber[1]);

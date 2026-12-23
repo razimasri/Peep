@@ -385,13 +385,15 @@ function readLabelled(pages, marks, zone = null, lettered = false, pageRows = re
   return { entries, issues };
 }
 
-// Mathematical studies (MATSD) to 2015: "QUESTION 1" heads a question to 2013;
+// Mathematical studies (MATSD) to 2015: "QUESTION 1" heads a question to 2013, as in
+// Mathematics SL of 2010;
 // "[3 marks]" ends the part's last row instead of standing alone. Paper 1 then
 // prints "(C2)", the part's marks, after each part and the question's total as
 // "[6 marks]" without "Total". Its rows are given as the later schemes print them.
-function studiesRows(pages) {
+function studiesRows(pages, subject) {
   const ending = /\s*\[\s*(\d{1,2})\s*marks?\s*\]$/i, code = /\(C\s*(\d{1,2})\s*\)?$/;
   const rows = pages.flatMap(({ pageText }) => readRows(pageText));
+  if (subject !== "MATHEMATICALSTUDIES" && !rows.some((row) => /^QUESTION\s+1$/.test(row.text))) return undefined;
   const coded = rows.some((row) => code.test(row.text)) && !rows.some((row) => questionTotal.test(row.text));
   return (pageText) => readRows(pageText).flatMap((row) => {
     // Part of a formula or "Units are required in parts (a), (c) and (g)." may share the row.
@@ -410,7 +412,7 @@ function studiesRows(pages) {
 
 // Mathematics (MATHX, MATHY, and MATHEMATICS to 2021).
 export function readMathsMarkscheme(pages, subject = null) {
-  const { entries, issues } = readLabelled(pages, "totals", null, false, subject === "MATHEMATICALSTUDIES" ? studiesRows(pages) : undefined);
+  const { entries, issues } = readLabelled(pages, "totals", null, false, studiesRows(pages, subject));
   return finish(entries, issues, "ib_maths", "ib_maths_markscheme", "IB mathematics markscheme questions");
 }
 
