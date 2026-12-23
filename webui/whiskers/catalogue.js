@@ -1,7 +1,7 @@
 import { cambridgeMaterialTypes, cambridgeRecordingTypes, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
 import { probeMp3 } from "./media.js";
 import { components } from "./versions.js";
-import { ibSourcePath, isIbLicencePage, mypSubjects, subjects as ibSubjects } from "./ib-identification.js";
+import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, subjects as ibSubjects } from "./ib-identification.js";
 import { boardIdentification } from "./board-identification.js";
 
 export function checkBasename(filename) {
@@ -221,7 +221,7 @@ export async function inspectDocument(
       m.session,
     ];
     // A translation (IB) is a sibling of its original: its key adds the language.
-    if (m.paper) result.paper = [...result.series, m.paper, m.timezone ?? "", ...(m.language ? [m.language] : [])];
+    if (m.paper) result.paper = [...result.series, m.paper, board === "IB" ? paperVariant(m) : m.timezone ?? "", ...(m.language ? [m.language] : [])];
     const reference = syllabusReference(
       result.paper ?? result.series,
       syllabusIndex,

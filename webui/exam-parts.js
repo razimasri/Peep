@@ -26,7 +26,7 @@ export function partSelection(parts, paths) {
 }
 
 // "part-2/a/i" is (a)(i) of a question's printed Part 2.
-export const partPathName = path => path.replace(/^part-(\d+)\/?/, "Part $1 ").trim();
+export const partPathName = path => path.replace(/^part-(\d+|[a-z])(?:\/|$)/, (_, part) => `Part ${part.toUpperCase()} `).trim();
 
 export const partNames = paths => paths.map(path => path.split("/").map(label =>
-  label.startsWith("part-") ? `Part ${label.slice(5)} ` : `(${label})`).join("").trim()).join(", ");
+  label.startsWith("part-") ? `Part ${label.slice(5).toUpperCase()} ` : `(${label})`).join("").trim()).join(", ");

@@ -89,6 +89,38 @@ export function rightToLeftFault({ essays, printed }, parts) {
   return essays && read.size && (read.size < 4 || [...printed].some((number) => !read.has(number)))
     ? "The paper's questions were not all found (" + read.size + " read)." : null;
 }
+// Papers of the subjects examined to 2021 and of History and Business and
+// management to 2017 set every question number bold on the text edge. Those
+// printed are kept and compared with the questions read (numberFault). A source
+// of History P1 may hold a numbered list there ("1. notes that contributions
+// …", Arab–Israeli conflict M13), in the text's own face: only bold opens one.
+const earlierSubjects = new Set(["MATHEMATICS", "MATHEMATICALSTUDIES", "FURTHERMATHEMATICS", "HISTI",
+  "INFORMATIONTECHNOLOGYINAGLOBALSOCIETY", "LITERATUREANDPERFORMANCE"]);
+export const numberedPaper = ({ subject, paper, edition } = {}) =>
+  earlierSubjects.has(subject) || (["HISTX", "BUSMT"].includes(subject) && edition?.[1] <= 2017)
+    ? { boldOnly: /^HIST/.test(subject) && /P1$/.test(paper ?? ""), once: /^MATHEMATICAL|MATHEMATICS$/.test(subject), printed: [], divisions: [] } : null;
+// Why such a paper must not be saved as read, or null.
+export function numberFault({ printed, divisions, once }, parts, maxima) {
+  // "Part A [Maximum mark: 8]" of one task takes its printed mark.
+  const divided = parts.filter((part) => /^part-[a-z]$/.test(part.path));
+  if (divided.length !== divisions.length) return "A question is printed in parts (Part A, Part B) that were not all told apart.";
+  divided.forEach((part, index) => {
+    if (!parts.some((other) => other.question === part.question && other.path.startsWith(part.path) && other.marks != null)) part.marks = divisions[index].marks;
+  });
+  const read = new Set(parts.filter((part) => !part.path).map((part) => String(part.question)));
+  // History route 1 P1 to May 2011 numbers Section B from 1 again.
+  if (["1", "2"].every((number) => printed.filter((item) => item === number).length > 1))
+    return "Each section of this paper numbers its questions from 1, which is not supported yet.";
+  if (printed.some((number) => !read.has(number))) return "The paper's questions were not all found (" + read.size + " read).";
+  // Mathematical studies P1 TZ2 M12 in Spanish numbers two questions 12.
+  const repeated = once && printed.find((number, index) => printed.indexOf(number) !== index);
+  if (repeated) return "Question number " + repeated + " is printed twice.";
+  for (const [question, total] of maxima) {
+    const marks = parts.filter((part) => String(part.question) === question && part.marks != null).map((part) => part.marks);
+    if (marks.length && marks.reduce((sum, mark) => sum + mark, 0) !== total) return "The marks read in question " + question + " do not add up to its printed total (" + total + ").";
+  }
+  return null;
+}
 // Its text after the cover, for languageFault.
 export function readLanguageText(paper, lines) {
   if (Object.values(lines).some((line) => /^Blank page$/i.test(clean(line.text)))) return;
@@ -143,7 +175,7 @@ export function languageFault(paper, parts) {
 // marks already give. Translated papers (M25) print them in German, French or
 // Spanish: "[Maximale Punktzahl: 5]", "(Suite de la question 3)", "Véase al dorso".
 // French sets a no-break space before the colon: "[Note maximale : 5]".
-const maximumMark = "(?:Maximum mark|Maximale Punktzahl|Note maximale|Puntuación máxima)\\s?:";
+const maximumMark = "(?:Maximum mark|Total mark|Maximale Punktzahl|Note maximale|Puntuación máxima)\\s?:";
 // Option papers (sciences P3) head and foot each page with the option's own
 // notes: "(Option A continues on the following page)", "(Option A, question 4
 // continued)", "End of Option A", and their translations.
@@ -151,6 +183,7 @@ const optionNote = "\\((?:Option [A-Z](?:, question \\d+)? continue[sd]\\b[^()]*
   "La opción [A-Z] continúa\\b[^()]*|Opción [A-Z]: continuación|Continuación: opción [A-Z], pregunta \\d+|" +
   "Fortsetzung (?:von )?Wahlpflichtbereich [A-Z]\\b[^()]*|Wahlpflichtbereich [A-Z], Fortsetzung Frage \\d+)\\)$|" +
   "(?:End of|Fin de l['’]|Fin de la|Ende von)\\s?(?:Option|opción|Wahlpflichtbereich) [A-Z]$|";
+const totalMark = new RegExp("^\\[" + maximumMark + "\\s+(\\d+)\\]$", "i");
 const furniture = new RegExp("^(?:\\[" + maximumMark + "\\s+\\d+\\]$|" + optionNote +
   "\\((?:Question [A-K]?\\d+(?:, part \\d)? continued|Fortsetzung Frage \\d+|Suite de la question [A-K]?\\d+(?:, partie \\d)?|Pregunta [A-K]?\\d+(?:, parte \\d)?: continuación)\\)$|" +
   "\\((?:This question continues on (?:the following page|page \\d+)|Auf die vorliegende Frage wird auf (?:der nächsten Seite|Seite \\d+) weiter eingegangen|" +
@@ -208,7 +241,7 @@ function trimControls(line) {
 export function questionMaximum(lines, shift = 0) {
   const all = Object.values(lines);
   return all.flatMap((line) => {
-    const total = new RegExp("^\\[" + maximumMark + "\\s+(\\d+)\\]$", "i").exec(clean(line.text));
+    const total = totalMark.exec(clean(line.text));
     const label = total && all.find((other) => Math.abs(other.bbox[0] - textEdge - shift) < 4 &&
       Math.abs(other.bbox[1] - line.bbox[1]) < 4 && number.test(clean(other.text)));
     return label ? [[clean(label.text).match(number)[1], Number(total[1])]] : [];
@@ -332,6 +365,8 @@ const rewrite = (line, text) => ({
       : span.text.trim() ? { ...span, text: "", decoded_text: undefined } : span),
 });
 
+const unitEnd = /\[(\d{1,2})\s*(?:marks?|points?|puntos?|Punkte)\]\s*$/;
+
 // The page's lines as the shared written layout should read them. Copies; the
 // page evidence is left unchanged.
 //  - Furniture and everything from the closing "Disclaimer:"/"References:"
@@ -396,8 +431,19 @@ function textNumber(line, text, shift, width, lines) {
 // title beside it or on the same line ("Part 2\t Transformers"), in French
 // "Partie 1", in Spanish "Parte 1". The question's opening names them in a
 // sentence, also with a bold label: "Part 2 is about nuclear fusion."
-function division(line, text, shift) {
+// Mathematics to 2013 heads the two tasks of a question "Part A" and "Part B", each
+// lettered from (a), at times with its total beside it ("Part A\t [Maximum mark:  9]").
+const letterDivision = new RegExp("^Part ([A-D])(?:\\s*\\[" + maximumMark + "\\s+(\\d+)\\])?$", "i");
+function division(line, text, shift, lines, numbered) {
   if (Math.abs(line.bbox[0] - partEdge - shift) >= 2) return null;
+  const lettered = numbered && isBold(line) && letterDivision.exec(text);
+  if (lettered) {
+    const beside = Object.values(lines).find((other) => other !== line && Math.abs(other.bbox[1] - line.bbox[1]) < 4 && totalMark.test(clean(other.text)));
+    const marks = lettered[2] ?? (beside && totalMark.exec(clean(beside.text))[1]);
+    numbered.divisions.push({ marks: marks ? Number(marks) : null });
+    const letter = lettered[1].toUpperCase();
+    return { number: letter.charCodeAt(0) - 64, path: "part-" + letter.toLowerCase(), label: "Part " + letter };
+  }
   const match = /^(Part(?:ie|e)?)\s*([1-9])(?=\s|$)/.exec(text);
   const [label, next] = line.spans.filter((span) => clean(span.text));
   if (!match || !isBold({ spans: [label] })) return null;
@@ -503,10 +549,12 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
-export function pageLines(lines, shift = 0, width = null, paper = null, genres = false, rightward = null) {
+export function pageLines(lines, shift = 0, width = null, paper = null, genres = false, rightward = null, headings = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
-  if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
+  // Section B of Mathematics SL P1 TZ2 M10 in French prints the notice over its questions.
+  const asks = headings && Object.values(lines).some((line) => totalMark.test(clean(line.text)));
+  if (!asks && Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
   const end = Math.min(Infinity, ...Object.values(lines)
     .filter((line) => /^(?:Disclaimer|References|Quellenangaben|Avertissement|Références|Advertencia|Referencias)\s?:?$/i.test(line.text.trim()))
     .map((line) => line.bbox[1]));
@@ -579,7 +627,11 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     (Math.abs(line.bbox[0] - textEdge - shift) < 4 && /^(?:[1-9]\d?\.(?:\s|$)|[一二三四五六七八九十]{1,2}、)/.test(clean(line.text)));
   const kept = Object.entries(lines).flatMap(([key, line]) => {
     const text = clean(line.text);
-    if (line.bbox[1] >= end || furniture.test(text) || dots.has(key)) return [];
+    if (line.bbox[1] >= end || furniture.test(text) || dots.has(key) || (asks && blankPage.test(text))) return [];
+    const atEdge = line.bbox[0] - textEdge - shift;
+    const edgeNumber = headings && atEdge > -8 && atEdge < 4 && /^([1-9]\d?)\.(?:\s|$)/.exec(text);
+    if (edgeNumber && isBold({ spans: [line.spans.find((span) => clean(span.text))] })) headings.printed.push(edgeNumber[1]);
+    else if (edgeNumber && headings.boldOnly) return [[key, { ...trimControls(line), bare: true }]];
     if (options.has(key)) return [[key, rewrite(line, options.get(key))]];
     const compared = paper?.compares ? comparedSection(line, text, width) : null;
     if (compared) return [[key, { ...line, textNumber: compared }]];
@@ -598,13 +650,14 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     const introducing = introduces(line, text, shift, lines) || ((genres || (paper && !paper.commentary)) && genreHeading(line, text, shift, width, lines, numbers)) ? { introduces: true }
       : holdsPage(line, text, shift, width, lines) ? { introduces: true, holdsPage: true } : null;
     // A criterion's heading is its question's, never a section of its own.
-    const heading = paper || (introducing && criterion.test(text)) ? null : textHeading(line, text, shift, width, lines);
+    // Nor is "SOURCE E" over a cartoon or a removed text in History P1: it is one of the sources.
+    const heading = paper || headings?.boldOnly || (introducing && criterion.test(text)) ? null : textHeading(line, text, shift, width, lines);
     if (heading) return [[key, { ...rewrite(line, text.startsWith(heading) ? text : heading), textHeading: heading, ...introducing }]];
     if (introducing) return [[key, { ...line, ...introducing }]];
     const numbered = !paper?.compares && textNumber(line, text, shift, width, lines);
     if (numbered) return [[key, { ...line, textNumber: numbered }]];
-    const divided = division(line, text, shift);
-    if (divided) return [[key, { ...trimControls(line), division: divided }]];
+    const divided = division(line, text, shift, lines, headings);
+    if (divided) return [[key, { ...(divided.path ? rewrite(line, divided.label) : trimControls(line)), division: divided }]];
     if (mirrored.has(key)) {
       rightward?.printed.add(Number(mirrored.get(key)));
       const placed = rewrite(line, mirrored.get(key));
@@ -649,7 +702,8 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     if (spaced && Math.abs(offset) < 4 && printed.length > 1 && clean(printed[0].text) === spaced[1] + "." &&
         isBold({ spans: [printed[0]] }) && !isBold({ spans: [printed[1]] }))
       return [[key, rewrite(line, spaced[1] + " " + spaced[2])]];
-    if (number.test(text) && offset > -4 && offset < 10) {
+    // A bold "10." of these earlier papers may stand 7 pt left of it (FURMA HP1 M18).
+    if (number.test(text) && offset > (headings ? -8 : -4) && offset < 10) {
       const placed = rewrite(line, text.match(number)[1]);
       // Japanese A Literature P1 M15 sets "1." and "2." 1.5–3.4 pt left of the
       // edge, outside the shared layout's question margin.
@@ -666,6 +720,12 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     // Papers to 2014 print the unit in a part's mark: "[3 marks]", "[3 points]".
     const unitMark = /^\[(\d{1,2})\s*(?:marks?|points?|puntos?|Punkte)\]$/.exec(text);
     if (unitMark && line.bbox[2] - shift >= markEdge) return [[key, rewrite(line, "[" + unitMark[1] + "]")]];
+    // Or on the line of the part's text: "… months of operation. [6 marks]" (Business P2 SL N14).
+    const last = line.spans.findLastIndex((span) => clean(span.text));
+    if (/\S\s*\[\d{1,2}\s*(?:marks?|points?|puntos?|Punkte)\]$/.test(text) && line.bbox[2] - shift >= markEdge && unitEnd.test(clean(line.spans[last].text))) {
+      const bare = (value) => typeof value === "string" ? value.replace(unitEnd, "[$1]") : value;
+      return [[key, trimControls({ ...line, text: bare(line.text), spans: line.spans.map((span, index) => index === last ? { ...span, text: bare(span.text), decoded_text: bare(span.decoded_text) } : span) })]];
+    }
     // Geography's "[2+2]" (two points of two marks, P2 M25) reads as its sum.
     const parts = /^\[(\d{1,2}(?:\s*\+\s*\d{1,2})+)\]$/.exec(text);
     if (parts) return [[key, rewrite(line, "[" + parts[1].split("+").reduce((total, item) => total + Number(item), 0) + "]")]];

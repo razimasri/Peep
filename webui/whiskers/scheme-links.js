@@ -10,9 +10,9 @@ export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
 export function labelPath(label) {
-  const match = /^([A-K]?\d+)(?:Part(\d))?((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
+  const match = /^([A-K]?\d+)(?:Part(\d|[A-D]))?((?:\([a-z]+\))*)$/i.exec(String(label ?? "").replace(/\s+/g, ""));
   if (!match) return null;
-  return { question: match[1], path: [...(match[2] ? ["part-" + match[2]] : []), ...[...match[3].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase())].join("/") };
+  return { question: match[1], path: [...(match[2] ? ["part-" + match[2].toLowerCase()] : []), ...[...match[3].matchAll(/\(([a-z]+)\)/gi)].map((m) => m[1].toLowerCase())].join("/") };
 }
 
 // Link every entry of this importer's schemes for a paper to the parts of the

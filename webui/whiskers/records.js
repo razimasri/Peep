@@ -538,7 +538,7 @@ export async function projectRecords(
     exam_year: year,
     series_code: metadata.session,
     component_code: metadata.paper,
-    variant_code: metadata.timezone ?? "",
+    variant_code: board ? board.variant(metadata) : metadata.timezone ?? "",
     assessment_format_id: form,
     tier: format.tier,
     language: metadata.language ?? "",

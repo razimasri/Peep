@@ -452,7 +452,10 @@ export const components = Object.freeze({
   // ib_text_markscheme (sections lettered "A1", "B2" included).
   ib_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
-  ib_maths_markscheme_layout: { version: 6, dependencies: ["page_text"] },
+  // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
+  // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
+  // labels, "2 Part A(a)"; Mathematical studies' "QUESTION 1", "(C2)" and row-end marks.
+  ib_maths_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
   // ib_text_markscheme_layout 8 (M10–N15): "[6 marks]", "[3×2 marks]"; one mark
@@ -460,7 +463,9 @@ export const components = Object.freeze({
   // a question total alone on its row (Latin P2) is not the last part's mark.
   // ib_text_markscheme_layout 9: Physics P2 questions in parts ("B1. Part 1 …",
   // "Part 2 …", to 2015) give their answers as "B1 Part 2(a)", not withheld.
-  ib_text_markscheme_layout: { version: 9, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  // ib_text_markscheme_layout 10: "Criterion D — … [8]" (ITGS P2) gives the question below
+  // it its mark, which went to the part before.
+  ib_text_markscheme_layout: { version: 10, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   // ib_written_layout 19: "Do not write solutions on this page." and
@@ -531,10 +536,17 @@ export const components = Object.freeze({
   // the question below it (genreHeading); Persian "10. \t…" opens question 10.
   // ib_written_layout 33: the same heading rule for Literature P2 of 2016 to 2020;
   // "10. \t…" opens a question to 2015 only, as before.
-  // ib_written_layout 35 (34 is a parallel change): right-to-left Literature papers
+  // ib_written_layout 35: right-to-left Literature papers
   // open questions at "3\t.…" and "10. \t…" in the right margin (rightNumber), and
   // a Paper 2 whose numbers were not all read fails (rightToLeftFault).
-  ib_written_layout: { version: 35, dependencies: ["page_text", "written_layout"] },
+  // ib_written_layout 36: the subjects examined to 2021 (Mathematics HL and SL,
+  // Mathematical studies, Further mathematics, ITGS, Literature and performance) and
+  // History and Business and management to 2017: a numbered list in a History P1
+  // source is text, only bold numbers open questions; "Part A" and "Part B" of a
+  // mathematics question hold their labels (part-a/a) and printed totals; "… of
+  // operation. [6 marks]" is a mark; a paper whose bold numbers or question totals
+  // disagree with what was read fails with that reason (numberFault).
+  ib_written_layout: { version: 36, dependencies: ["page_text", "written_layout"] },
   // Examiner reports (boards/cambridge/examiner-report.js): components,
   // sections and per-question comments. Capture only.
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },

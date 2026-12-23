@@ -1209,7 +1209,7 @@ function renderParts(parts, parent, image, sequence, context, trail = "") {
     if (part.path) {
       const label = (part.label || part.path.split("/").at(-1)).replace(/^\(|\)$/g, "");
       // A printed "Part 1" of a question heads its own labelled parts.
-      const division = /(?:^|\/)part-\d+$/.test(part.path);
+      const division = /(?:^|\/)part-(?:\d+|[a-z])$/.test(part.path);
       section.append(element("span", division ? label : `(${label})`, division ? "part-heading" : "part-label"));
       if (!division) section.classList.add("labelled-part");
     }

@@ -12,7 +12,11 @@
 // 15: the licence page of May 2019 to November 2020.
 // 16: question papers of A1 and A2 subjects, whose reference may name the
 // language by its library code (Croatian SCR, Pilipino TGL, Modern Greek GRE).
-export const IB_IDENTIFICATION_REVISION = 16;
+// 17: subjects examined to 2021 whose reference code is not their name's
+// (Mathematics, Mathematical studies, Further mathematics, ITGS, Literature and
+// performance), Business and management, History by route, and papers set by
+// option, booklet or region as variants of their paper (paperVariant).
+export const IB_IDENTIFICATION_REVISION = 17;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -33,11 +37,22 @@ export const subjects = {
   "geography": "GEOGR",
   "global politics": "GLPOL",
   "history": "HISTX",
+  // Medieval Europe and the Islamic world, examined to 2016. Route 2 is "history".
+  "history route 1": "HISTI",
   "philosophy": "PHILO",
   "psychology": "PSYCH",
   "social and cultural anthropology": "SOCAN",
   "world religions": "WLDRE",
 };
+// Earlier names of these subjects.
+const formerSubjects = { "history route 2": "HISTX", "business and management": "BUSMT" };
+// Subjects identified by their name's code, printed in any case ("mathematics").
+const namedSubjects = Object.fromEntries(["Mathematics", "Mathematical studies", "Further mathematics",
+  "Information technology in a global society", "Literature and performance"].map((name) => [name.toLowerCase(), name]));
+// The code of a name in lower case, and the name to keep when it is not listed.
+const knownSubject = (name) => subjects[name] ?? formerSubjects[name]
+  ? { code: subjects[name] ?? formerSubjects[name], name: null }
+  : namedSubjects[name] ? { code: subjectCode(name), name: namedSubjects[name] } : null;
 const levels = {
   "higher level": "H",
   "standard level": "S",
@@ -65,8 +80,56 @@ export const mypSubjects = Object.fromEntries([
   "interdisciplinary learning",
 ].map((name) => [name, subjectCode("MYP " + name)]));
 // The code in a subject's printed reference where its name gives another here:
-// "M12/2/GREEK/HP1/ENG/TZ0/XX" on a "CLASSICAL GREEK" cover.
-const referenceCodes = { CLASSICALGREEK: "GREEK" };
+// "M12/2/GREEK/HP1/ENG/TZ0/XX" on a "CLASSICAL GREEK" cover. Mathematics has one
+// for each level.
+const referenceCodes = {
+  CLASSICALGREEK: { B: "GREEK", H: "GREEK", S: "GREEK" },
+  MATHEMATICS: { H: "MATHL", S: "MATME" },
+  MATHEMATICALSTUDIES: { S: "MATSD" },
+  FURTHERMATHEMATICS: { H: "FURMA", S: "FURMA" },
+  INFORMATIONTECHNOLOGYINAGLOBALSOCIETY: { B: "ITGSX", H: "ITGSX", S: "ITGSX" },
+  LITERATUREANDPERFORMANCE: { S: "TEXTP" },
+};
+// Papers set as several booklets of one session, level and number: the options
+// of Mathematics P3, the prescribed subjects of History route 2 P1 (S1–S3) and
+// the regions of History P3. Each booklet is a variant of its paper, named by the
+// code its reference prints ("M10/5/MATHL/HP3/ENG/TZ0/DM"); a cover without that
+// code names the booklet ("Paper 3 – calculus"). Names are matched without
+// accents, on English, French, Spanish and German covers and in filenames.
+const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const paperOptions = {
+  "MATHEMATICS HP3": [
+    ["DM", /discrete mathematics|mathematiques discretes|matematicas discretas/],
+    ["SE", /calculus|series and differential equations|\banalyse\b|\banalisis\b|series et equations differentielles|series y ecuaciones diferenciales/],
+    ["SG", /\bsets,? (?:groups|relations)|ensembles, relations|conjuntos, relaciones/],
+    ["SP", /statistics and proba|statistiques et proba|estadistica y proba/],
+  ],
+  "HISTX BP1": [
+    ["S1", /^peacemaking|^friedensstiftung|^pacificacion|^retablissement/],
+    ["S2", /arab.israeli|israelisch.arabische|arabe.israeli|israelo.arabe/],
+    ["S3", /communism in crisis|kommunismus in der krise|comunismo en crisis|communisme en crise/],
+  ],
+  // To 2016 "Europe and the Middle East" and "Africa", since "Europe" and "Africa and the Middle East".
+  "HISTX HP3": [
+    ["AF", /\bafri[ckq]/],
+    ["AM", /\bameri[ck]|\bamerique/],
+    ["AO", /\basi[ae]\b/],
+    ["EM", /\beurop\w* (?:and the m|und des nahen|y (?:de )?oriente|et du moyen)/],
+    ["EU", /\beurop/],
+  ],
+};
+const optionOf = (syllabus, paper, year, text) => {
+  const code = paperOptions[syllabus + " " + paper]?.find(([, name]) => name.test(plain(text)))?.[0] ?? null;
+  // Asia and Oceania is AO to 2016 and OC since.
+  return code === "AO" && year && Number(year) > 16 ? "OC" : code;
+};
+// The regional papers of History P3 since November 2017 verified under one shared
+// key before regions were told apart. None was in a library when those of 2018 to
+// 2025 took their region (23 December 2026); November 2017 keeps the shared key.
+const regionsShared = (m) => m.syllabus[0] === "HISTX" && m.paper === "HP3" &&
+  Number(m.year) === 17 && m.session === "nov";
+// The variant in a paper's key: its option, its time zone, or both, "EU TZ1".
+export const paperVariant = (metadata) => [metadata.variant_option, metadata.timezone].filter(Boolean).join(" ");
 // A printed subject name: letters, spaces and ":,'-&()", no digits (but the
 // "A1" and "A2" of language subjects to 2012) or box labels.
 const subjectName = (line) =>
@@ -74,7 +137,8 @@ const subjectName = (line) =>
   !/^(?:Markscheme|Marking notes|Candidate|Instructions)\b/i.test(line) &&
   !/^(?:January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(line);
 const fileSubjects = Object.fromEntries(
-  Object.entries(subjects).map(([name, code]) => [
+  Object.entries({ ...subjects, ...formerSubjects, ...Object.fromEntries(Object.keys(namedSubjects).map((name) => [name, subjectCode(name)])),
+    itgs: subjectCode("Information technology in a global society") }).map(([name, code]) => [
     name.replace(/[:,]/g, "").replace(/\s+/g, "_"),
     code,
   ]),
@@ -95,6 +159,8 @@ const component = (level, paper) =>
 // A recognised level line means the cover was read, so a missing subject is out of scope.
 const readLevel = (text) =>
   /^\s*(?:Higher|Standard)(?: level)?(?: and standard level| ?\/ ?standard level)?\s*$/im.test(text);
+// The dash before a booklet's name may end in a tab read as a control character.
+const bookletName = (name) => name?.replace(/^[\x00-\x1f]+/, "").toLowerCase() ?? null;
 const zone = (tz) => (tz && tz !== "TZ0" ? tz : null);
 // Translated papers (May 2025: German, Spanish, French; ib-development.md) print
 // the cover in their own language after the licence notice: "Mathematik: Analyse
@@ -108,16 +174,16 @@ const translations = {
     file: "German", reference: "GER",
     levels: { "leistungsstufe": "H", "grundstufe": "S", "leistungs- und grundstufe": "B" },
     paper: /^(?:(\d[AB]?)\. Klausur|Klausur (\d[AB]?))(?:\s*[–-]\s*(.+))?$/i,
-    resource: null, source: /^quellenhandbuch$/, region: /^geschichte /,
+    resource: null, source: /^quellenhandbuch$/, region: /^(?:aspekte der )?geschichte /,
     months: { april: "may", mai: "may", oktober: "nov", november: "nov" },
-    subjects: { "biologie": "biology", "chemie": "chemistry", "geschichte": "history",
+    subjects: { "biologie": "biology", "chemie": "chemistry", "geschichte": "history", "geschichte bereich 2": "history route 2",
       "mathematik: analyse und ansätze": "mathematics: analysis and approaches" },
   },
   es: {
     file: "Spanish", reference: "SPA", markscheme: /^Esquema de calificación$/i,
     levels: { "nivel superior": "H", "nivel medio": "S", "nivel superior y nivel medio": "B" },
     paper: /^Prueba (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
-    resource: /^cuadernillo de consulta$/, source: /^cuadernillo de fuentes$/, region: /^historia /,
+    resource: /^cuadernillo de consulta$/, source: /^cuadernillo de fuentes$/, region: /^(?:aspectos de la )?historia /,
     months: { abril: "may", mayo: "may", octubre: "nov", noviembre: "nov" },
     subjects: { "biología": "biology", "química": "chemistry", "física": "physics", "informática": "computer science",
       "tecnología del diseño": "design technology", "sistemas ambientales y sociedades": "environmental systems and societies",
@@ -125,15 +191,18 @@ const translations = {
       "matemáticas: análisis y enfoques": "mathematics: analysis and approaches",
       "matemáticas: aplicaciones e interpretación": "mathematics: applications and interpretation",
       "gestión empresarial": "business management", "economía": "economics", "geografía": "geography",
-      "política global": "global politics", "historia": "history", "filosofía": "philosophy", "psicología": "psychology",
+      "política global": "global politics", "historia": "history",
+      "historia itinerario 1": "history route 1", "historia itinerario 2": "history route 2", "empresa y gestión": "business and management",
+      "matemáticas": "mathematics", "estudios matemáticos": "mathematical studies",
+      "tecnología de la información en una sociedad global": "information technology in a global society", "filosofía": "philosophy", "psicología": "psychology",
       "antropología social y cultural": "social and cultural anthropology", "religiones del mundo": "world religions",
-      "sociedad digital": "Digital society", "latín": "Latin", "literatura y representación teatral": "Literature and performance" },
+      "sociedad digital": "Digital society", "latín": "Latin", "literatura y representación teatral": "literature and performance" },
   },
   fr: {
     file: "French", reference: "FRE",
     levels: { "niveau supérieur": "H", "niveau moyen": "S", "niveau supérieur et niveau moyen": "B", "niveau moyen et niveau supérieur": "B" },
     paper: /^Épreuve (\d[AB]?)()(?:\s*[–-]\s*(.+))?$/i,
-    resource: /^livret de documentation$/, source: /^recueil de sources$/, region: /^histoire /,
+    resource: /^livret de documentation$/, source: /^recueil de sources$/, region: /^(?:aspects de l[’'])?histoire /,
     months: { avril: "may", mai: "may", octobre: "nov", novembre: "nov" },
     subjects: { "biologie": "biology", "chimie": "chemistry", "physique": "physics", "informatique": "computer science",
       "technologie du design": "design technology", "systèmes de l’environnement et sociétés": "environmental systems and societies",
@@ -141,7 +210,9 @@ const translations = {
       "mathématiques: analyse et approches": "mathematics: analysis and approaches",
       "mathématiques: applications et interprétation": "mathematics: applications and interpretation",
       "gestion des entreprises": "business management", "économie": "economics", "géographie": "geography",
-      "politique mondiale": "global politics", "histoire": "history", "philosophie": "philosophy", "psychologie": "psychology",
+      "politique mondiale": "global politics", "histoire": "history",
+      "histoire module 2": "history route 2", "commerce et gestion": "business and management",
+      "mathématiques": "mathematics", "études mathématiques": "mathematical studies", "philosophie": "philosophy", "psychologie": "psychology",
       "religions du monde": "world religions", "latin": "Latin" },
   },
 };
@@ -157,14 +228,16 @@ function parseTranslatedCover(lines, result) {
       if (at - span < 0) break;
       const name = words.subjects[lines.slice(at - span, at).join(" ").toLowerCase().replace(/\s+([:,])/g, "$1")];
       if (!name) continue;
-      result.syllabus = [subjects[name] ?? subjectCode(name)];
-      if (!subjects[name]) result.subject_name = name;
+      const known = knownSubject(name);
+      result.syllabus = [known?.code ?? subjectCode(name)];
+      if (!known || known.name) result.subject_name = known?.name ?? name;
       break;
     }
     const paper = lines[at + 1]?.match(words.paper);
     if (paper) {
       result.paper = component(words.levels[lines[at].toLowerCase()], (paper[1] || paper[2]).toUpperCase());
-      result.booklet = paper[3]?.toLowerCase() ?? null;
+      result.booklet = bookletName(paper[3]);
+      result.booklet_lines = result.booklet && result.booklet + " " + (lines[at + 2] ?? "").toLowerCase();
     }
     // The type rules read English booklet words: "resource booklet", "source
     // booklet" (History P1; no type, as in English) and a History Paper 3 region.
@@ -210,7 +283,7 @@ export function hasIbEvidence(text) {
 }
 
 const fileGrammar =
-  /^(.+?)_paper_(\d[AB]?)(?:_+([a-z][^[]*?))?_+(?:(TZ\d)_+)?(?:\[([^\]]+)\]_)?(HL|SL|HLSL)(?:_(markscheme))?(?:_([A-Za-z]+))?(?:\s*\(\d+\))?$/;
+  /^(.+?)_paper_(\d[AB]?)(?:_+(?!TZ\d_|(?:HL|SL|HLSL)(?:_|$))([A-Za-z][^[]*?))?_+(?:(TZ\d)_+)?(?:\[([^\]]+)\]_)?(HL|SL|HLSL)(?:_(markscheme|ms))?(?:_([A-Za-z]+))?(?:\s*\(\d+\))?$/;
 export function parseIbFileName(filename) {
   const stem = filename
     .split(/[\\/]/)
@@ -220,25 +293,27 @@ export function parseIbFileName(filename) {
   if (!m) return null;
   const [, subject, paper, descriptor, tz, bracketLanguage, level, ms, suffix] =
     m;
-  const language = bracketLanguage ?? suffix ?? "English";
+  const language = (bracketLanguage ?? suffix ?? "English").replace(/^Spa$/, "Spanish");
   const booklet = descriptor?.replace(/_+/g, " ");
+  const code = fileSubjects[subject.toLowerCase()];
+  // "Mathematics_paper_3_Calculus_HL", "History_route_2_paper_1_Communism_in_crisis_1976-89_HLSL".
+  const option = optionOf(code, component(fileLevels[level], paper), null, booklet ?? "");
   return metadata({
-    syllabus: fileSubjects[subject.toLowerCase()]
-      ? [fileSubjects[subject.toLowerCase()]]
-      : [],
+    syllabus: code ? [code] : [],
     type: ms
       ? "ms"
       : /^(?:case study|pre-released statement)$/.test(booklet ?? "")
         ? "pm"
       : /resource booklet|text booklet/.test(booklet ?? "")
         ? "resource"
-        : !booklet || /(?:^| )question booklet$|^history of /.test(booklet)
+        : !booklet || option || /(?:^| )question booklet$|^history of /.test(booklet)
           ? "qp"
           : null,
     paper: component(fileLevels[level], paper),
     timezone: zone(tz),
     language,
     subject_name: subject.replace(/_+/g, " "),
+    ...(option && { option }),
   });
 }
 
@@ -308,8 +383,10 @@ export function parseIbCover(text) {
         .toLowerCase()
         // PDF.js may read "Mathematics : analysis and approaches".
         .replace(/\s+([:,])/g, "$1");
-      if (subjects[name]) {
-        result.syllabus = [subjects[name]];
+      const known = knownSubject(name);
+      if (known) {
+        result.syllabus = [known.code];
+        if (known.name) result.subject_name = known.name;
         break;
       }
     }
@@ -330,7 +407,8 @@ export function parseIbCover(text) {
     const paper = lines[at + 1]?.match(/^Paper\s*(\d[AB]?)(?:\s*[–-]\s*(.+))?$/i);
     if (paper) {
       result.paper = component(level, paper[1].toUpperCase());
-      result.booklet = paper[2]?.toLowerCase() ?? null;
+      result.booklet = bookletName(paper[2]);
+      result.booklet_lines = result.booklet && result.booklet + " " + (lines[at + 2] ?? "").toLowerCase();
     }
   }
   // French B M25: "Marking notes Zone 1".
@@ -342,10 +420,13 @@ export function parseIbCover(text) {
   const booklet = translated ? translated.booklet : result.booklet;
   result.type = markscheme
     ? "ms"
-    : (booklet && /resource booklet|text booklet/.test(booklet)) || instructions === "text"
+    : (booklet && /resource booklet|text booklet|^(?:article|artículo)$/.test(booklet)) || instructions === "text" ||
+        lines.some((line) => /^(?:article|artículo)$/i.test(line)) // ITGS P2's article: "Paper 2 – article" since 2018.
       ? "resource"
       : result.paper && (!booklet || booklet === "listening comprehension" || instructions === "question and answer" ||
-          /^history of /.test(booklet)) // History P3 regions: "Paper 3 – history of Europe".
+          // History P3 regions: "Paper 3 – history of Europe"; Literature and performance names both its papers.
+          /^(?:aspects of the )?history of |^(?:poetry|poesía|prose and performance|prosa y representación teatral)$/.test(booklet) ||
+          optionOf(result.syllabus[0], result.paper, null, result.booklet_lines ?? ""))
         ? "qp"
         : null;
   // PDF.js splits digit groups by kerning ("8 May 20 24", "2 2 24 – 6201");
@@ -362,15 +443,18 @@ export function parseIbCover(text) {
   // perfect chatbot" or "Pre-released statement: Myt PLC (Myt)", "For use in May
   // and November 2025", and the papers served: "required for higher level paper
   // 1 and standard level paper 1" (Business management M25). Source material only.
-  const material = lines.findIndex((line) => /^(?:Case study|Pre-released statement): \S/.test(line));
+  const material = lines.findIndex((line) => /^(?:Case study|Pre-released statement) ?: \S/i.test(line));
   if (at < 0 && material > 0) {
-    const [which, title] = lines[material].split(/: (.*)/);
+    const [which, title] = lines[material].split(/ ?: (.*)/);
     result.type = "pm";
-    result.material = which === "Case study" ? "case_study" : "pre_released_statement";
+    result.material = /^case study$/i.test(which) ? "case_study" : "pre_released_statement";
     result.title = title;
     const name = lines[material - 1].toLowerCase().replace(/\s+([:,])/g, "$1");
-    if (subjects[name]) result.syllabus = [subjects[name]];
-    else if (subjectName(lines[material - 1])) {
+    const known = knownSubject(name);
+    if (known) {
+      result.syllabus = [known.code];
+      if (known.name) result.subject_name = known.name;
+    } else if (subjectName(lines[material - 1])) {
       result.syllabus = [subjectCode(lines[material - 1])];
       result.subject_name = printedName(lines[material - 1]);
     }
@@ -395,11 +479,12 @@ export function parseIbCover(text) {
     result.year = translatedDate[2].slice(-2);
   }
   // Markschemes to May 2023: M21/4/PHYSI/HPM/ENG/TZ1/XX/M.
+  // One case study serves both sessions: "M&N10/3/BUSMT/BP1/ENG/TZ0/XX/CS".
   const reference = flat.match(printedReference);
   if (reference) {
     result.reference = reference[0];
     result.reference_claims = {
-      session: reference[1] === "M" ? "may" : "nov",
+      session: flat[reference.index - 1] === "&" ? null : reference[1] === "M" ? "may" : "nov",
       year: reference[2],
       syllabus: [reference[3]],
       paper: component(reference[4], reference[5] === "M" ? "1" : reference[5]),
@@ -407,6 +492,25 @@ export function parseIbCover(text) {
     };
     result.timezone = zone(reference[7]);
     if (reference[8] !== "XX") result.option = reference[8];
+    // A Mathematics P3 markscheme prints its option where others print the
+    // subject: "May 2017 / Calculus / Higher level / Paper 3", to 2014 below
+    // "MATHEMATICS".
+    if (result.type === "ms" && reference[3] === "MATHL" && result.paper === "HP3" && result.syllabus.length) {
+      const name = result.subject_name ?? "";
+      if (optionOf("MATHEMATICS", "HP3", null, name)) {
+        result.syllabus = ["MATHEMATICS"];
+        result.subject_name = "Mathematics";
+        result.booklet = name.toLowerCase().replace(/^mathematics /, "");
+        result.booklet_lines = result.booklet;
+      }
+    }
+  }
+  const named = optionOf(result.syllabus[0], result.paper, result.year, result.booklet_lines ?? "");
+  delete result.booklet_lines;
+  if (["qp", "ms"].includes(result.type) && !regionsShared(result)) {
+    const option = result.option ?? named;
+    if (option && paperOptions[result.syllabus[0] + " " + result.paper]) result.variant_option = option;
+    if (named && option !== named) result.option_disagrees = true;
   }
   // Later markschemes and all question papers: 2225 – 6720, markscheme 2225 – 6720M
   // (PDF.js may read "2225 – 65 07 M").
@@ -454,7 +558,9 @@ export function identifyIbDocument(filename, text) {
   ]) {
     for (const field of ["session", "year", "syllabus", "paper"]) {
       if (ownLanguage && source === "reference" && field === "syllabus") continue;
-      const value = field === "syllabus" ? printed.syllabus.map((code) => referenceCodes[code] ?? code) : printed[field];
+      // A case study serves both levels; its reference may name one (N14).
+      if (printed.type === "pm" && field === "paper") continue;
+      const value = field === "syllabus" ? printed.syllabus.map((code) => referenceCodes[code] ? referenceCodes[code][printed.paper?.[0]] ?? null : code) : printed[field];
       if (values?.[field] && value?.length &&
           JSON.stringify(values[field]) !== JSON.stringify(value))
         issues.push("Printed " + source + " " + field + " disagrees with the cover.");
@@ -472,11 +578,16 @@ export function identifyIbDocument(filename, text) {
     printed.subject_name = full + printed.subject_name.slice(short.length);
     printed.syllabus = [subjectCode(printed.subject_name)];
   }
-  // The four regions of History P3 and the options of Mathematics P3 are separate
-  // papers, but a paper's key holds only "HP3": a scheme would join another
-  // region's paper.
-  if (printed.option && printed.type === "ms")
+  // Booklets of one paper are told apart by their variant (paperOptions). A
+  // scheme that names another option would join a paper it does not mark.
+  if (printed.option && printed.type === "ms" && !printed.variant_option)
     issues.push("Papers printed by option or region (" + printed.option + ") are not told apart yet.");
+  // Every Mathematics P3 and History P3 is one of several.
+  if (!printed.variant_option && !regionsShared(printed) && printed.paper === "HP3" && ["qp", "ms"].includes(printed.type) &&
+      paperOptions[printed.syllabus[0] + " HP3"])
+    issues.push("Missing printed option or region.");
+  if (printed.option_disagrees) issues.push("Printed reference option disagrees with the cover.");
+  delete printed.option_disagrees;
   // A markscheme joins its question paper by the subject's name, so a misprinted
   // one ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) must not pass.
   if ((group || (ownLanguage && printed.type === "ms")) && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
@@ -506,6 +617,10 @@ export function identifyIbDocument(filename, text) {
           JSON.stringify(value) !== JSON.stringify(printed[field]))
         issues.push("Filename " + field + " disagrees with the printed cover.");
     }
+    // Filenames shorten and vary the names: AO and OC, EM and EU are one region.
+    const region = (code) => ({ OC: "AO", EM: "EU" })[code] ?? code;
+    if (claims.option && printed.variant_option && region(claims.option) !== region(printed.variant_option))
+      issues.push("Filename option disagrees with the printed cover.");
     // A translation printing TZ0 is one zone's paper: the French and Spanish
     // Psychology P1 SL of May 2010 print TZ0 and set the questions of the English
     // TZ2 paper (its markscheme's, not TZ1's). The filename's zone is the claim.
@@ -537,7 +652,7 @@ export function identifyIbDocument(filename, text) {
 
 // A translation is stored beside its original: BIOLO_may25_qp_HP2_TZ2_de.pdf.
 export function ibSourcePath(m) {
-  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.timezone, m.language]
+  const name = [m.syllabus[0], m.session + m.year, m.type, m.paper, m.variant_option, m.timezone, m.language]
     .filter(Boolean)
     .join("_") + ".pdf";
   return ["IBO", m.syllabus[0], String(2000 + Number(m.year)), name].join("/");
