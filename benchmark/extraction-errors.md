@@ -6177,6 +6177,35 @@ Only explicit human review approves a snapshot.
 - **Remaining:** the × of that row is set at 9.5 pt and keeps it apart (next
   entry's work).
 
+### Operator sign set smaller left out of its row: "(4.5" / "×" / "$10^{85}$)"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 42 → 43)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Decimal point drawn before its digit read
+  ".9 78"". Cambridge 0607 w23 Paper 41 Q6(c), PDF page 10, and 0580 w24
+  Paper 32 Q2(f), PDF page 5 (held out); 0580 s25 Paper 22 Q11(b), PDF page
+  8; 0580 s16 Paper 22 Q14, PDF page 4.
+- **Symptoms and causes:** the × of standard form is a 9.5 pt glyph in
+  11.5 pt text (0.83 of the size), on the row's baseline. Joining a row's
+  runs takes runs of 0.85 of the size or more, or scripts off the baseline,
+  so the × was neither and each piece stayed a block: "(4.5" / "×" /
+  "$10^{85}$)" / "×" / "(3" / ….
+- **Rules:** an operator sign (× ÷ · ± ∓ + − = < > ≤ ≥) alone in its run,
+  at 0.55–0.85 of the size of a run beside it (within 1 em) and on that
+  run's baseline (within 0.05 em), counts as a run of that size.
+- **Checked:** whole night corpus against out/gf-1 (written_layout 64; run
+  xs-1): 0580 s25 Paper 22 "(3.8 × $10^{22}$) + (3.8 × $10^{23}$)." and
+  0580 s16 Paper 22 "work out 2 $\frac{5}{8}$ × $\frac{3}{7}$.". Held-out
+  set against out/hgf-1 (run hxs-1): 0607 w23 Paper 41 "(4.5 × $10^{85}$)
+  × (3 × $10^{36}$)" and "(2 × $10^{n}$) + (2 × $10^{n-2}$)"; 0580 w24
+  Paper 32 "9.78 × $10^{8}$", "2.04 × $10^{9}$" and "Calculate    1.732 ×
+  $10^{3}$ ÷ 5.73 × $10^{-}$ .". Each was checked against its rendered page;
+  letters and digits are the same before and after; golden 627/627.
+- **Remaining:** the 1 of 10⁻¹ there is drawn before its sign and stays
+  apart (next entry).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text

@@ -602,6 +602,9 @@ export const components = Object.freeze({
   // written_notation 43 (inline-math.js italicVariables, kernel.js): a lone
   // italic letter under a mean's bar is \bar{x}, maths whatever the words
   // beside it.
+  // written_notation 44 (written-math.js inlineRows): an operator sign set
+  // at 0.55–0.85 of the size on a row's baseline (a × of 9.5 pt in 11.5 pt
+  // text) is one of the row's runs, not a script: (4.5 × 10⁸⁵) × (3 × 10³⁶).
   written_notation: { version: 43, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

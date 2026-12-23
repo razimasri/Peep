@@ -1298,6 +1298,15 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       const row = rowOf(block, lines, raw);
       if (row) rows.set(block, row);
     }
+    // An operator sign set smaller on a row's baseline (a × of 9.5 pt among
+    // runs of 11.5 pt) is one of its runs, not a script.
+    for (const [block, row] of rows) {
+      if (!/^[×÷·±∓+\-−–=<>≤≥⩽⩾]$/u.test(text.get(block).trim())) continue;
+      const host = [...rows].find(([other, r]) => other !== block && other.choice === block.choice && row.size >= 0.55 * r.size &&
+        row.size < 0.85 * r.size && Math.abs(r.baseline - row.baseline) <= 0.05 * r.size &&
+        Math.min(Math.abs(other.box[0] - block.box[2]), Math.abs(block.box[0] - other.box[2])) < r.size);
+      if (host) rows.set(block, { ...row, size: host[1].size });
+    }
     const same = (a, b) => a.choice === b.choice && Math.abs(rows.get(a).baseline - rows.get(b).baseline) <= 0.15 * rows.get(a).size &&
       Math.min(rows.get(a).size, rows.get(b).size) >= 0.85 * Math.max(rows.get(a).size, rows.get(b).size);
     // Groups: blocks of one row whose spans overlap, read as one run.
