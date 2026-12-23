@@ -2,7 +2,7 @@
 
 Peep is a recursive acronym: **PEEP** = Pedantic Exam Examining PEEP.
 
-**One roadmap · six areas · 30 independent thread briefs.** Pick a row and
+**One roadmap · six areas · 32 independent thread briefs.** Pick a row and
 paste its quoted prompt into a new Claude or GPT thread in this repository.
 Use the ID as the thread title. The prompts are small assignments, not a request
 to implement an entire area.
@@ -95,6 +95,7 @@ follow **L1 → C2**. Prove figures **before** starting export work.
 | [T2 · Explainer and remixer](roadmap/teaching.md#t2-explainer-and-remixer) | Next · ground Suko in verified objects | Claude high |
 | [T3 · Answering questions](roadmap/teaching.md#t3-answering-questions) | Later · accessible responses, separate attempts | GPT high |
 | [T4 · Marking and feedback](roadmap/teaching.md#t4-marking-and-feedback) | Later · teacher review before scoring | Claude high |
+| [T5 · Page-aware exam layout](roadmap/teaching.md#t5-page-aware-exam-layout) | First version built · answer space, more styles, wording later | Claude high |
 
 ## Previous roadmap links
 

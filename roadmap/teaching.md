@@ -65,3 +65,37 @@ Choices, values with units, pairings and orderings may become checkable.
 Offer self-review or teacher judgement for free text. Later support scanned
 scripts, annotations, feedback and progress over time, with separate access,
 retention and correction policies for attempts and marks.
+
+## T5: Page-aware exam layout
+
+> Read AGENTS.md and T5 in roadmap/teaching.md. Trace one IB question set in
+> Cambridge style from its extracted parts to the printed page. Choose one
+> remaining item below and complete it, showing the page before and after.
+> Never change printed wording, marks or question order to make a page fit.
+
+First version built: [pages](../webui/exam-pages.js), [Cambridge and IB
+styles](../webui/exam-style.js) and the controls in the
+[preview](../webui/exam-preview.js); see the [guide](../webui/README.md#exam-maker).
+Layout is presentation: keep it out of extraction and stored revisions. T5 does
+not depend on the other threads.
+
+Remaining, in order of use to a teacher:
+
+- **Answer space from the original.** Space is estimated from the marks and
+  words such as "draw" or "complete". Use the printed response space where
+  the extraction records its size.
+- **More styles.** Subject differences within a board (IB mathematics puts one
+  box under all parts; long Cambridge essays use separate lined pages), a
+  school's own header and name fields, enlarged and dyslexia-friendly text.
+- **Long formulas.** Break them at relations or operators when they are wider
+  than the text. Keep line breaks that carry meaning in poetry, code and
+  numbered source lines ([M4](materials.md)).
+- **Order.** When a page is mostly empty, offer an order that fills it, as a
+  suggestion only. Allow a source to face the questions that use it.
+- **Files.** A direct PDF or Word download. The PDF now comes from the
+  browser's print window.
+- **Wording between styles, later.** Instructions still say what the original
+  board said ("in the answer boxes provided"). Then compare the boards'
+  command words and keywords (state, outline, determine, suggest) and propose
+  changes. Changed wording is authored work: show both versions, ask for
+  approval, recheck the mark scheme and never overwrite the original.
