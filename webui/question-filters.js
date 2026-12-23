@@ -3,7 +3,8 @@
 // (entries[].paper), never combine across a question's placements. Filters
 // combine with AND; the options selected in one filter combine with OR.
 import { CONTENT, FLAGS } from "./browse-questions.js";
-import { paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
+import { languageOf, translationsOf } from "./paper-versions.js";
+import { languageName, paperKey, seriesKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 // Linked study aids, decided from documents as the materials panel does.
 export const LINKS = { scheme: 1, report: 2 };
@@ -37,6 +38,10 @@ export const FILTERS = [
   { id: "component", name: "Component", group: "Paper", ...identity(4, (code) => code == null ? "Unknown component" : `Component ${code}`) },
   { id: "variant", name: "Variant", group: "Paper",
     ...identity(5, (code) => code == null ? "Unknown variant" : code === "" ? "No variant" : `Variant ${code}`) },
+  // Every language a listed question is held in, not only the one shown.
+  { id: "language", name: "Available in", group: "Paper", kind: "set",
+    keys: (question) => translationsOf(question).length ? translationsOf(question).map(languageOf) : [languageOf(question)],
+    option: (key) => key ? languageName(key) : "English or original" },
   { id: "script", name: "Right-to-left script", group: "Paper",
     ...flag(FLAGS.rightToLeft, "Paper with right-to-left script", "Paper without right-to-left script") },
   { id: "type", name: "Type", group: "Question", kind: "set", order: ["choice", "written"],
@@ -196,7 +201,8 @@ export function linkStudyAids(questions, documents) {
     for (const key of source.series) series.add(key);
   }
   for (const question of questions) {
-    const papers = question.entries.map(({ paper }) => paperKey(paper));
+    // A translation without a scheme of its own uses the English one.
+    const papers = question.entries.flatMap(({ paper }) => [paperKey(paper), ...(paper.length > 6 ? [paperKey(paper.slice(0, 6))] : [])]);
     question.links = (papers.some((key) => schemes.has(key)) ? LINKS.scheme : 0) |
       (papers.some((key) => reports.has(key)) || question.entries.some(({ paper }) => series.has(seriesKey(paper))) ? LINKS.report : 0);
   }

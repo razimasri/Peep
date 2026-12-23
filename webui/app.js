@@ -20,6 +20,7 @@ import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
 ﻿import { createQuestionExplorer, initialPage } from "./question-explorer.js";
 import { linkStudyAids } from "./question-filters.js";
+import { chooseLanguage, chooseVariant, languageOf, listVersions, translationsOf, variantName, variantsOf } from "./paper-versions.js";
 import { ExtractionClient } from "./extraction-client.js?v=question-debug-pdf";
 import { manageSavedBank, findOriginal, importEntries } from "./peep-folders.js";
 import { activity } from "./activity.js";
@@ -36,7 +37,7 @@ import { busy, tick } from "./busy.js";
 import { trayAdd, trayRemove } from "./tray.js";
 import { createReportView } from "./report-view.js";
 import { createThresholdView } from "./threshold-view.js";
-import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, paperKey, paperLabel } from "./ui.js";
+import { button, diagnosticDetails, digest, element, extractionRecordDetails, icon, languageName, paperKey, paperLabel } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const hosted = document.documentElement.classList.contains("hosted");
@@ -50,6 +51,8 @@ let saved;
 let catalogue;
 let documents = [];
 let questions = [];
+// The questions the list shows: each once, whatever languages it is held in.
+let listed = [];
 let selected;
 let questionDetail;
 let focusedPart = "";
@@ -200,6 +203,7 @@ function rebuildBank() {
       ...question.entries.map((entry) => [entry.paper[0], entry.title, paperLabel(entry.paper, entry.title)].filter(Boolean).join(" "))]
       .join(" ").toLocaleLowerCase();
   }
+  listed = saved.window ? questions : listVersions(questions);
   if (!saved.window) {
     linkStudyAids(questions, documents);
     exam.load(questions);
@@ -213,7 +217,7 @@ function rebuildBank() {
     : "This library is open for browsing. Open it with direct folder access to import questions.";
   $("question-workbench").hidden = $("layout-menu").hidden = !total;
   if (saved.window) explorer.loadPage(saved.window);
-  else explorer.load(questions);
+  else explorer.load(listed);
   if (!loaded && !total) $("question-count").textContent = "";
   if (!saved.window && !$("sources").hidden) renderSources();
   if (shownWorkspace === "reports" || shownWorkspace === "thresholds") renderSeriesView(shownWorkspace);
@@ -1792,6 +1796,33 @@ async function preview(question) {
   }
 }
 
+// The other versions of the shown question's paper: its translations, and an IB
+// paper's regions, time zones, options or booklets. A list appears only for a choice.
+function renderPaperVersions(question) {
+  const picker = (id, options, change) => {
+    const select = $(id);
+    select.hidden = options.length < 2;
+    select.replaceChildren(...options.map(({ name, current }, index) => new Option(name, index, current, current)));
+    select.onchange = () => change(options[Number(select.value)]);
+  };
+  const indexed = !saved?.window;
+  picker("question-language", indexed ? translationsOf(question).map((other) => ({ other, name: languageName(languageOf(other)), current: other.key === question.key })) : [],
+    ({ other }) => {
+      chooseLanguage(languageOf(other));
+      // Preview it first: the list then keeps the selection while it changes language.
+      explorer.inspect(other);
+      listed = listVersions(questions);
+      explorer.load(listed);
+    });
+  picker("question-variant", indexed ? variantsOf(question, listed).map(({ paper, question: other }) => ({ paper, other, name: variantName(paper),
+    current: paper[5] === question.entries[0].paper[5] })) : [],
+    ({ paper, other }) => {
+      chooseVariant(paper);
+      explorer.openVersion(other);
+      explorer.load(listed);
+    });
+}
+
 async function renderPreview(question) {
   scopeWork?.abort();
   $("scope-preview").replaceChildren();
@@ -1805,6 +1836,7 @@ async function renderPreview(question) {
   selected = question.key;
   $("question-title").textContent = `Question ${question.label}`;
   $("question-paper").textContent = question.entries.map(({ paper, title }) => paperLabel(paper, title)).join(" / ") || question.name;
+  renderPaperVersions(question);
   $("question-meta").textContent = [
     question.entries[0]?.title, question.reviewState === "draft" ? "Draft" : question.reviewState === "approved" ? "Approved" : "",
     question.runState === "needs_review" ? "Extraction needs review" : "",
@@ -1862,7 +1894,11 @@ async function renderPreview(question) {
     if (sequence !== renderSequence || bank !== saved) return;
     humanNotes = placed;
     if (hints) content.append(humanSummary(chosen, hints));
-    questionDetail = { question, detail, chosen, versions, hints };
+    // A translation without linked answers shows those of the English question.
+    const english = detail.answers?.length || !languageOf(question) ? null : translationsOf(question).find((other) => !languageOf(other));
+    const borrowed = english?.revision == null ? null : (await bank.readQuestion(english.revision).catch(() => null))?.answers;
+    if (sequence !== renderSequence || bank !== saved) return;
+    questionDetail = { question, detail, chosen, versions, hints, borrowed };
     renderViewSwitch(detail);
     const shown = chosen?.revision ?? question.revision;
     $("question-check").hidden = !(bank.dbHandle && Number.isInteger(savedQuestionId(question)) &&
@@ -2068,9 +2104,18 @@ function renderMaterial(kind) {
     }
     return;
   }
-  const schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
-  appendAnswers(detail, panel);
-  if (!detail.answers?.length) {
+  let schemes = documents.filter((source) => source.kind === "mark_scheme" && associated(source));
+  const originals = question.entries.filter(({ paper }) => paper[6]).map(({ paper }) => paperKey(paper.slice(0, 6)));
+  const borrowed = questionDetail.borrowed ?? [];
+  if (originals.length && (borrowed.length || !schemes.length)) {
+    const english = documents.filter((source) => source.kind === "mark_scheme" && source.papers.some((key) => originals.includes(key)));
+    if (borrowed.length || english.length) {
+      panel.append(element("p", `This is the English mark scheme. The library has no ${languageName(question.entries[0].paper[6])} ${schemes.length ? "answers linked to this question" : "mark scheme for this paper"}.`, "borrowed-scheme"));
+      schemes = [...schemes, ...english];
+    }
+  }
+  appendAnswers(detail.answers?.length ? detail : { answers: borrowed }, panel);
+  if (!detail.answers?.length && !borrowed.length) {
     const message = schemes.some((source) => source.state === "failed") ? "Mark scheme extraction failed."
       : schemes.some((source) => ["succeeded", "needs_review"].includes(source.state)) ? "No extracted answer is linked to this question."
       : schemes.length ? "A source is available. Its answers have yet to be extracted for this question."

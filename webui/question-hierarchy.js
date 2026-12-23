@@ -1,5 +1,6 @@
 ﻿// Dimensions are projections of stored placements. A question can contribute
 // multiple complete placements (for example, papers listed in two syllabuses).
+import { variantRank } from "./paper-versions.js";
 import { paperKey, sessionLabel, syllabusLabel } from "./ui.js";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
@@ -63,7 +64,7 @@ export function createQuestionIndex(questions) {
         const fields = Object.fromEntries(dimensionNames.map((dimension) => [dimension, facet(dimension, entry)]));
         descriptor = { fields, key: scopeKey(Object.values(fields)) };
         descriptors.set(entry, descriptor);
-        const identity = paperKey(entry.paper);
+        const identity = paperKey(entry.paper.slice(0, 6));
         if (!papers.has(identity)) papers.set(identity, entry);
       }
       const key = descriptor?.key ?? "";
@@ -116,6 +117,15 @@ export function createQuestionIndex(questions) {
       else classified.push(child);
     }
     classified.sort(sort);
+    // An IB paper's version that suits the reader comes first (paper-versions.js).
+    if (dimension === "variant") {
+      const rank = new Map(classified.map((child) => {
+        const at = (name) => child.path.find((field) => field.dimension === name)?.value;
+        const [board] = String(at("board") ?? "").split(" ");
+        return [child, variantRank([board, at("syllabus"), at("year"), at("session"), at("component"), at("variant")])];
+      }));
+      classified.sort((a, b) => rank.get(a) - rank.get(b));
+    }
     node.children = other ? [...classified, other] : classified;
     return node.children;
   }
@@ -148,7 +158,8 @@ export function createQuestionIndex(questions) {
   }
 
   return { questions, root, children, findPath, members,
-    paper: (key) => papers.get(key) };
+    // A translation is listed at its original's placement.
+    paper: (key) => key ? papers.get(paperKey(JSON.parse(key).slice(0, 6))) : undefined };
 }
 
 export function hasChildren(node, hierarchy) {

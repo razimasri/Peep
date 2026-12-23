@@ -16,7 +16,7 @@
 // (Mathematics, Mathematical studies, Further mathematics, ITGS, Literature and
 // performance), Business and management, History by route, and papers set by
 // option, booklet or region as variants of their paper (paperVariant).
-export const IB_IDENTIFICATION_REVISION = 17;
+export const IB_IDENTIFICATION_REVISION = 18;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -123,11 +123,6 @@ const optionOf = (syllabus, paper, year, text) => {
   // Asia and Oceania is AO to 2016 and OC since.
   return code === "AO" && year && Number(year) > 16 ? "OC" : code;
 };
-// The regional papers of History P3 since November 2017 verified under one shared
-// key before regions were told apart. None was in a library when those of 2018 to
-// 2025 took their region (23 December 2026); November 2017 keeps the shared key.
-const regionsShared = (m) => m.syllabus[0] === "HISTX" && m.paper === "HP3" &&
-  Number(m.year) === 17 && m.session === "nov";
 // The variant in a paper's key: its option, its time zone, or both, "EU TZ1".
 export const paperVariant = (metadata) => [metadata.variant_option, metadata.timezone].filter(Boolean).join(" ");
 // A printed subject name: letters, spaces and ":,'-&()", no digits (but the
@@ -507,7 +502,7 @@ export function parseIbCover(text) {
   }
   const named = optionOf(result.syllabus[0], result.paper, result.year, result.booklet_lines ?? "");
   delete result.booklet_lines;
-  if (["qp", "ms"].includes(result.type) && !regionsShared(result)) {
+  if (["qp", "ms"].includes(result.type)) {
     const option = result.option ?? named;
     if (option && paperOptions[result.syllabus[0] + " " + result.paper]) result.variant_option = option;
     if (named && option !== named) result.option_disagrees = true;
@@ -583,7 +578,7 @@ export function identifyIbDocument(filename, text) {
   if (printed.option && printed.type === "ms" && !printed.variant_option)
     issues.push("Papers printed by option or region (" + printed.option + ") are not told apart yet.");
   // Every Mathematics P3 and History P3 is one of several.
-  if (!printed.variant_option && !regionsShared(printed) && printed.paper === "HP3" && ["qp", "ms"].includes(printed.type) &&
+  if (!printed.variant_option && printed.paper === "HP3" && ["qp", "ms"].includes(printed.type) &&
       paperOptions[printed.syllabus[0] + " HP3"])
     issues.push("Missing printed option or region.");
   if (printed.option_disagrees) issues.push("Printed reference option disagrees with the cover.");
