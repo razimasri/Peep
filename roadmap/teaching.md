@@ -99,5 +99,5 @@ The aim is a paper that prints cleanly without hand adjustment.
   Show the page count as the exam changes. Save these settings with the draft.
 
 Layout is presentation: keep it out of extraction and stored revisions. The
-mark scheme and enlarged-text versions need their own pagination. Depends on T1
-for shared sources being included once.
+mark scheme and enlarged-text versions need their own pagination. Independent of
+T1: when shared sources are included once, they are laid out like any block.
