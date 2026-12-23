@@ -359,7 +359,11 @@ export const components = Object.freeze({
   // with that question, and a question only its heading names is kept.
   // written_layout 62 (written-display.js): a vector term is read alone
   // when the formula at its row's relation is refused.
-  written_layout: { version: 62, dependencies: ["page_text", "classification"] },
+  // written_layout 63 (written-display.js): a cases entry may run from a
+  // fraction's part into the term beside it (split at the bar); small
+  // digits raised one over the other against a glyph are its exponent
+  // fraction, (4-x)^{\frac{1}{2}}.
+  written_layout: { version: 63, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

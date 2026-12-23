@@ -5754,6 +5754,13 @@ Only explicit human review approves a snapshot.
   - A condition's prose words are text (`\text{otherwise}.`); its maths
     reads as an expression, with its punctuation kept.
   - The result is `\begin{cases} … \end{cases}` on the relation's baseline.
+  - A line that runs from a fraction's part into the entry beside it (the
+    16 of 3/16 and the (4 − x) after it) is split at the bar, as on a
+    relation's row (`straddling`); written_layout 60 → 61.
+  - Small digits raised one over the other against a letter, digit or
+    bracket are that glyph's exponent fraction, `(4-x)^{\frac{1}{2}}`
+    (the bar, narrower than 4 pt, is not needed); digits not both raised
+    stay scripts as before.
 - **Checked:** night corpus (run pw-f1, against the matrix follow-ups'
   run mx-f3 on `out/int-28`): only 9231 s19 Paper 21 Q7 and 9709 s14 Paper
   11, PDF page 4 (f(x) = 3x − 2 for −1 ⩽ x ⩽ 1, 4/(5 − x) for 1 < x ⩽ 4)
@@ -5763,9 +5770,13 @@ Only explicit human review approves a snapshot.
   Q11(ii). 9231 w21 Paper 43 Q2 reads whole, all four cases, with the
   MathMagic brace pieces stacked into one "{" (glyphs4 f266f93 applied for
   the test only).
-- **Remaining:** 9231 s19 Paper 21 Q9, PDF page 18: the first case holds a
-  case fraction (3/16) and a fractional power ((4 − x)^½), which the cell
-  reader does not read, so the cases stay in pieces.
+  Fraction parts and exponent fractions (runs pw-f2 and pw-h2 against
+  `out/int-45` and `out/held-int45`, with the lone-vector change of
+  written_layout 60): 9231 s19 Paper 21 Q9, PDF page 18, now reads
+  `f(x)=\begin{cases}\frac{3}{16}(4-x)^{\frac{1}{2}} & 0\le x<4, \\ 0 &
+  \text{otherwise}.\end{cases}`, rendered and compared; the only other
+  change is 9709 s14 Paper 11 Q8(ii) (written_layout 60). Held-out
+  unchanged; golden 627/627.
 
 ### AllAndNone's merged MathMagic symbols read as "#", "'", "/", "\" and "%"
 
