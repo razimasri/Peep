@@ -96,7 +96,7 @@ export async function reconstructDocument(
   const genres = Boolean(writtenBoard?.genrePaper(route));
   const rightward = writtenBoard?.rightToLeftPaper(route) ?? null;
   const numbered = writtenBoard?.numberedPaper(route) ?? null;
-  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : {}),
+  const written = new WrittenLayout(writtenBoard ? { partMargin: languagePaper ? 0 : writtenBoard.partMargin, markEdge: writtenBoard.markEdge, joinedReferences: writtenBoard.joinedReferences, letteredQuestions: writtenBoard.letteredQuestions, unnumbered: Boolean(options.unnumbered), sourceText: writtenBoard.sourceText && !options.unnumbered && !languagePaper } : { groups: true, resumed: options.resumed, headless: options.headless }),
     // Multiple-choice sections: heading, instructions, response key, questions.
     mcqSections = [],
     // Text and figures printed once for several multiple-choice questions.
@@ -707,6 +707,12 @@ export async function reconstructDocument(
   if (writtenBoard && !options.unnumbered && !parts.some((part) => !part.path) && !written.numbered && !choice && !languagePaper &&
       !removedContent && bodyLetters >= 200)
     return reconstructDocument(document, filename, onProgress, { ...options, unnumbered: true });
+  // A total printed before its question ended ("Part A … [Total: 5]", then a
+  // Part B with marks and no new number), or a question only its heading
+  // numbers: read again with those known.
+  written.closeGroup();
+  if (!options.resumed && (written.unclaimed.size || written.unnumberedHeads.size))
+    return reconstructDocument(document, filename, onProgress, { ...options, resumed: [...written.unclaimed], headless: [...written.unnumberedHeads] });
   if (options.unnumbered) {
     const root = parts.find((part) => !part.path);
     if (root && taskMark != null && parts.every((part) => part.marks == null)) root.marks = taskMark;
@@ -766,7 +772,7 @@ export async function reconstructDocument(
     references,
     sections: [...written.sections, ...mcqSections]
       .filter((section) => section.questions.length)
-      .map(({ label, title, instruction, page, box, questions, continued }) => ({
+      .map(({ label, title, instruction, page, box, questions, more, continued = more }) => ({
         label, title, instruction: instruction.join(" "), page, box, questions,
         ...(continued?.length ? { continued } : {}),
       })),

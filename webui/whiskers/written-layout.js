@@ -36,7 +36,13 @@ const roman = new Set([
 ]);
 // A centred "Section A" heading, with or without a title: "Section B: Roman Epic".
 // Older papers number them in words: "SECTION ONE: ALEXANDER THE GREAT".
-const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
+const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z1-9])\b\s*[:.\u2013\u2014-]?\s*(.*)$/i;
+// Other names Cambridge gives a section, always with its title after a colon
+// or dash: "Depth Study 2: The History of the USA, 1945–1990".
+const studyPattern = /^((?:depth study|option|topic|theme)\s+(?:[A-Z]|[1-9]\d?))\s*[:\u2013\u2014]\s*(\p{L}.*)$/iu;
+// A line at the number edge naming the questions that follow: "Questions 1–4",
+// "Exercise 2  Questions 6–10", "Questions 5 and 6".
+const groupPattern = /^(\p{Lu}[^.?!]{0,40}?[\s,:\u2013-]+)?Questions?\s+([1-9]\d?)(?:\s*(?:and|to|&|[\u2013\u2014-])\s*([1-9]\d?))?\s*[.:]?$/u;
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
@@ -529,11 +535,23 @@ export class WrittenLayout {
   // unnumbered: the paper prints no question number or part label (a first
   // reading found none, see `numbered`); its body is one question, opened at
   // the first line read.
+  // groups: text naming the questions after it, or standing between a closed
+  // question and the next number, is a section of those questions (Cambridge).
+  // resumed, headless: questions that go on after a printed total, and
+  // questions opened by their group heading (see `unclaimed`).
   // sourceText: pages of text before the first question are its sources, kept
   // as a section (IB Psychology P3, Global politics P1); a section's own text
   // may run on to the next page (Anthropology P1); and a title stands over a
   // question only when that question's number is still to come.
-  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false, sourceText = false } = {}) {
+  constructor({ partMargin = 105, markEdge = null, joinedReferences = false, letteredQuestions = false, unnumbered = false, sourceText = false, groups = false, resumed = [], headless = [] } = {}) {
+    this.groups = groups;
+    this.resumed = new Set(resumed);
+    this.headless = new Set(headless);
+    // What a first reading finds for a second: questions whose total was
+    // followed by marked text no question claimed, and questions only their
+    // heading names ("Exercise 2  Question 16").
+    this.unclaimed = new Set();
+    this.unnumberedHeads = new Set();
     this.keepsSources = sourceText;
     // Lines of earlier pages no question has claimed: { text, page, box }.
     this.sources = [];
@@ -784,6 +802,23 @@ export class WrittenLayout {
       });
       if (moved) indent = moved[1].bbox[0] - textEdge;
     }
+    // The lines of a group's heading: the one that names its questions and any
+    // titles directly above it ("Scenario 4" over "Questions 5 and 6").
+    const groupHeads = new Map();
+    for (const [key, line] of this.groups && !mirror ? entries : []) {
+      const atEdge = ({ bbox }) => bbox[0] - indent >= 48 && bbox[0] - indent <= 53;
+      const match = atEdge(line) && line.text.trim().match(groupPattern);
+      if (!match) continue;
+      const { size } = mainSpan(line), head = [[key, line]];
+      for (let above; (above = entries.find(([, other]) => atEdge(other) && other.text.trim() && other.text.trim().length <= 40 &&
+        !/[.?!\u2026]$|^\(|^\d/.test(other.text.trim()) && other.bbox[1] < head[0][1].bbox[1] - 2 &&
+        head[0][1].bbox[1] - other.bbox[3] < size * 0.6));) head.unshift(above);
+      // "Question 3" alone opens the question itself.
+      if (!match[1] && !match[3] && head.length === 1) continue;
+      const group = { first: Number(match[2]), last: Number(match[3] ?? match[2]),
+        text: [...new Set(head.map(([, item]) => item.text.trim()))].join(" ") };
+      for (const [id] of head) groupHeads.set(id, group);
+    }
     const ordered = entries.sort(mirror ? rightToLeftRowOrder : rowOrder);
     for (const [key, line] of markersFirst(ordered, mirror)) {
       const rawText = line.text,
@@ -806,17 +841,29 @@ export class WrittenLayout {
           // Lettered questions name their section, which may be any option
           // ("Option D — Evolution" opens Biology HL Paper 3 to 2015).
           (this.letteredQuestions && /^\S+\s+\p{Lu}$/u.test(line.textHeading)))));
-      const section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred && !line.textNumber ? text.match(sectionPattern) : null;
+      let section = marked ? [text, null, text.slice(line.textHeading.length).replace(/^\s*—\s*/, "")] : centred && !line.textNumber ? text.match(sectionPattern) : null;
+      const study = !marked && !section && this.groups && centred && !line.textNumber ? text.match(studyPattern) : null;
+      if (study) section = [text, study[1], study[2]];
+      // A title may hold its years ("Section B: The USA, 1944–92").
+      const titled = study || (section && !marked && this.groups && /^\S+\s+\S+?\s*[:\u2013\u2014]\s*\p{L}/u.test(text) && !/\b(?:questions?|pages?)\b/i.test(text));
+      // "Section 1" is read where groups are; elsewhere a board marks its own.
+      if (!marked && !this.groups && /^\d$/.test(section?.[1] ?? "")) section = null;
       // The section's marks are not its title: "SECTION A [16 marks]" (0410 P1).
       if (section && !marked) section[2] = section[2].replace(/\s*\[\s*\d{1,3}\s*marks?\s*\]\s*$/i, "");
-      if (section && !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2])) {
-        const label = marked ? line.textHeading : "Section " + section[1].toUpperCase();
+      if (section) this.closeGroup();
+      if (section && (titled || !/\d|\b(?:starts?|begins?|continue[sd]?)\b/i.test(section[2]))) {
+        const label = marked ? line.textHeading : study ? study[1] : "Section " + section[1].toUpperCase();
         // A repeated heading on a continuation page is a running header.
-        if (this.section?.label === label) continue;
+        if (this.section?.label === label || (study && this.section?.study === label)) continue;
+        orphans.length = 0;
+        // Depth studies printed inside a section keep its name and instruction.
+        const outer = study ? (this.section?.study ? this.section.parent : this.section) : null;
         if (this.question !== null) boundaries.push([top, null]);
         this.section = this.heading = {
           label, title: section[2].trim(), instruction: [], page: number, box: [...box], questions: [],
           ...(marked ? { marked: true } : {}),
+          ...(study ? { study: label, parent: outer } : {}),
+          ...(outer ? { label: outer.label, title: [outer.title, text].filter(Boolean).join(" \u2013 "), instruction: [...outer.instruction] } : {}),
         };
         this.sections.push(this.section);
         this.heldMark = null;
@@ -825,6 +872,19 @@ export class WrittenLayout {
         this.preface = false;
         this.groupStart = this.lastQuestion + 1;
         pending.length = 0;
+        continue;
+      }
+      const group = groupHeads.get(key), headless = group?.first === this.lastQuestion + 1 && this.headless.has(group.first);
+      if (group && !headless && (group.first === this.lastQuestion + 1 || this.heading?.group === group)) {
+        if (this.heading?.group === group) this.heading.box = union([this.heading.box, box]);
+        else {
+          this.claimOrphans(orphans, false);
+          this.closeGroup();
+          if (this.question !== null) boundaries.push([top, null]);
+          this.openGroup(group, number, box);
+          this.preface = false;
+          pending.length = 0;
+        }
         continue;
       }
       const connector = left <= 60 ? text.match(connectorPattern) : null;
@@ -843,7 +903,8 @@ export class WrittenLayout {
       // A board may number a question by its heading (IB Language A: "Teks 1"
       // over the text, no "1."). It opens the next question when every
       // question before it opened so; the heading stays the question's text.
-      const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? String(line.textNumber) : null;
+      const headed = line.textNumber === this.lastQuestion + 1 && (!this.lastQuestion || this.headed) ? String(line.textNumber)
+        : headless ? String(group.first) : null;
       const lettered = !headed && !root && this.letteredQuestions && this.section && 48 <= left && left <= 53
         ? text.trim().match(letteredQuestionPattern) : null;
       // A lettered question may follow a gap: an archive copy can lose a whole
@@ -863,6 +924,8 @@ export class WrittenLayout {
         this.heading = null;
         this.preface = false;
         if (this.lastQuestion === 1) this.openSources(number, orphans);
+        this.claimOrphans(orphans, true, number);
+        if (this.section?.last < this.lastQuestion) this.section = this.section.parent;
         this.section?.questions.push(label);
         if (!headed) text = text.trimStart().slice(printed.length).trimStart();
         this.part("").printed_at.push([
@@ -939,10 +1002,17 @@ export class WrittenLayout {
             text = text.slice(0, held.index).trimEnd();
             if (!text) continue;
           }
-          if (!heading.instruction.length && centred && !sectionInstruction.test(text))
+          if (!heading.group && !heading.instruction.length && centred && !sectionInstruction.test(text))
             heading.title = [heading.title, text].filter(Boolean).join(" ");
-          else heading.instruction.push(text);
+          else if (!heading.group || (!heading.group.text.includes(text) && !/^\p{L}$/u.test(text))) heading.instruction.push(text);
+          // The total of a question only its heading names.
+          if (heading.group && markPattern.exec(text)?.[1]) this.closeGroup();
           if (heading.page === number) heading.box = union([heading.box, box]);
+          else if (heading.group) {
+            const more = heading.more ??= [];
+            if (more.at(-1)?.page === number) more.at(-1).box = union([more.at(-1).box, box]);
+            else more.push({ page: number, box: [...box] });
+          }
         } else orphans.push({ top, text: [key, line, text, characters, rawText] });
         continue;
       }
@@ -1016,6 +1086,13 @@ export class WrittenLayout {
             .reduce((total, part) => total + (part.marks ?? 0), 0);
           let group = 0;
           for (let question = this.groupStart; question <= Number(this.question); question++) group += sum(question);
+          if (this.resumed.has(Number(this.question))) {
+            const root = this.part("");
+            root.total = root.marks = (root.total ?? 0) + Number(mark[2]);
+            root.printed_at.push([number, glyphFragment(line, characters, mark[0])]);
+            this.path = "";
+            continue;
+          }
           const own = sum(this.question), first = this.groupStart;
           this.groupStart = this.lastQuestion + 1;
           if (!(own && own < Number(mark[2]) && Number(this.question) > first && group === Number(mark[2]) && !mark[0].includes("+"))) {
@@ -1054,13 +1131,62 @@ export class WrittenLayout {
     // first question with no heading is held until that question opens.
     if (this.keepsSources && this.question === null && this.heading && !this.heading.questions.length)
       this.heading.continued = true;
-    else this.heading = null;
+    else if (!this.heading?.group) this.heading = null;
+    this.claimOrphans(orphans, false);
     if (this.keepsSources && !this.lastQuestion && !this.section)
       this.sources.push(...[...orphans, ...pending].sort((a, b) => a.top - b.top)
         .map(({ text: [, line, value] }) => ({ text: value, page: number, box: line.bbox })));
     for (const part of this.parts.values())
       if (part.blocks.has(number)) filledAnswers(part.blocks.get(number), part.text_overrides);
     return { boundaries, lines, displayPaints };
+  }
+  // Text before the next questions, under its heading and any open section's.
+  openGroup(group, page, box) {
+    const parent = this.section?.group ? this.section.parent : this.section;
+    this.section = this.heading = {
+      group, parent, last: group.last, page, box: [...box], questions: [],
+      label: parent ? parent.label : group.text,
+      title: parent ? [parent.title, group.text].filter(Boolean).join(" \u2013 ") : "",
+      instruction: parent ? [...parent.instruction] : [],
+    };
+    this.sections.push(this.section);
+    this.question = null;
+    this.path = "";
+    this.groupStart = this.lastQuestion + 1;
+  }
+  // A group that named one question ends and its number was not printed: the
+  // heading is the question's (see `headless`).
+  closeGroup() {
+    const { group, questions } = this.section ?? {};
+    if (!group || questions.length || group.first !== group.last || group.first !== this.lastQuestion + 1) return;
+    this.unnumberedHeads.add(++this.lastQuestion);
+    this.section = this.section.parent;
+    this.heading = null;
+  }
+  // Lines no question or section holds. Marked, they go on with the question a
+  // total closed; sentences directly above a question that opens are its
+  // section's. A page with neither (a list of formulae) is not a question's.
+  claimOrphans(orphans, opened, page) {
+    if (!this.groups) return;
+    const lines = orphans.splice(0).map(({ text: [, line, value] }) => ({ value: value.trim(), line })).filter(({ value }) => value);
+    if (!lines.length) return;
+    const closed = this.lastQuestion - (opened ? 1 : 0);
+    if (closed && lines.some(({ value, line }) => {
+      const mark = value.match(markPattern);
+      return mark && !mark[1] && line.bbox[2] >= (this.markEdge ?? 511);
+    })) this.unclaimed.add(closed);
+    else if (opened) {
+      const text = lines.map(({ value }) => value).join(" ");
+      if ((text.match(/\p{L}/gu)?.length ?? 0) < 40 || !/[.:\u3002\uff1a]/.test(text) || /=/.test(text) ||
+        lines.some(({ line }) => line.display) || /^(?:Answer|Attempt)\b[^.]*\.$/.test(text)) return;
+      const named = lines[0].value.length <= 40 && !/[.:,;]$/.test(lines[0].value) && lines.length > 1;
+      const question = this.question, path = this.path;
+      this.openGroup({ text: named ? lines[0].value : "Instructions", last: Infinity }, page, union(lines.map(({ line }) => line.bbox)));
+      this.section.instruction.push(...lines.slice(named ? 1 : 0).map(({ value }) => value));
+      this.heading = null;
+      this.question = question;
+      this.path = path;
+    }
   }
   // The first question opens: a page or more of text before it (at least 200
   // letters; less is the paper's instructions) becomes the section it is in,

@@ -6131,3 +6131,33 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### Text before a group of questions lost, or left in the question before
+
+- **Status:** Fixed on `subjects-groups` (Cambridge written papers)
+- **Category and first failing stage:** lost source text, wrong ownership (`written_layout`)
+- **Source:** Cambridge 9713 June 2010 Paper 11 and November 2011 Paper 33 (scenarios);
+  0547 June 2015 Paper 13 Q16, PDF page 8; 0511 June 2016 Paper 42 PDF page 9; 0510
+  November 2010 Paper 42; 9719 June 2018 Paper 23; 9389 November 2019 Paper 41 PDF page 2;
+  9489 November 2023 Paper 41 PDF page 2; 0470 November 2014 Paper 11.
+- **Symptom:** the first scenario or instruction of a paper was dropped and each later one
+  closed the question before it. "Depth Study 2: ..." ended Q4 and "Answer any two
+  questions." opened Q5. 0547 stopped at Q15 of 25: Q16 has a heading and no number. In
+  0511 a "Part B" after a printed total was dropped with its 5 marks.
+- **Expected:** the text is a section linked to the questions it introduces.
+- **Cause:** only centred "Section A" headings without a digit in their title opened a
+  section; other text between questions had no owner.
+- **General rule:** a heading at the number edge naming the next questions opens their
+  section, with the titles above it and the text below; the text directly above a question
+  that follows a closed one is its section too. A group inside a section keeps the
+  section's name and instruction, because the app shows one section for a question.
+  Centred "Section 1", dated titles after a colon, and "Depth Study/Option/Topic/Theme N:
+  title" are sections. Marked text after a total, and a heading naming one question whose
+  number is not printed, are known only at the end, so the document is read once more.
+- **Must not change:** IB papers; the paper's own "Answer two questions from one section
+  only."; lists of formulae between questions; running heads.
+- **Checked:** 93 Cambridge papers, 12 of them held out, and 15 more history, law and
+  classics papers. No question, mark or part changes outside the papers above. Seven
+  papers gain only their introduction (9702 June 2023 Paper 33, 8680 June 2025 Paper 22).
+- **Remaining:** EITHER and OR stay unread (recorded decision).
+- **Change:** `webui/whiskers/written-layout.js`, `kernel.js`; `written_layout` 55 to 56.
