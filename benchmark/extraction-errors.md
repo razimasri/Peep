@@ -6963,3 +6963,56 @@ Only explicit human review approves a snapshot.
   runs predate the mean-bar both-ends fix, which changes nothing on any of
   these sets (runs fx-f1, fx-h1, fx-x1).
 - **Remaining:** none found in these sets.
+
+### A built-up fraction with a root over fractions left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, page_text
+  23 → 24, written_layout 66 → 68). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** radical detection (radicals.js
+  `radicandOf`), then written displays (written-display.js).
+- **Source:** the coordinator's request after the mean-bar fix. Cambridge
+  9700 w24 Paper 42 Q5(b)(ii), PDF page 12: the t-test formula
+  t = |x̄₁ − x̄₂| / √(s₁²/n₁ + s₂²/n₂), its modulus signs drawn as rules,
+  its radical drawn as strokes, tall brackets around the two fractions.
+- **Symptoms and causes:** the formula came out as some 25 one-glyph text
+  blocks and a figure cropped from its drawn ink.
+  - radicals.js read a radical over a fraction only when every character
+    under the overbar was over or under one bar. The "+" between the two
+    fractions and the brackets around them sit across the bars' level, so
+    the radical was not found and its strokes stayed as unread artwork.
+  - Nothing read a radical over fractions as one part of a larger fraction:
+    the main bar's reader looks for parts by their baselines, within
+    1.4 em of the bar.
+  - The display reader refused a script stacked on another of the other
+    kind at its x (s₁², the ₁ set under the ²), as glyphs out of order.
+- **Rules:**
+  - Under a drawn radical, fraction bars on one level, with every character
+    over or under one of them or set across that level beside them, make a
+    radical over fractions: a sign of its own, as over one fraction. Such a
+    sign keeps the box its overbar covers.
+  - In a display, such a sign is `\sqrt{…}` over the fractions on the bars
+    under it and the ink between them, read in order:
+    `\sqrt{(\frac{s^{2}_{1}}{n_{1}}+\frac{s^{2}_{2}}{n_{2}})}`. Any other ink
+    under the bar leaves it unread.
+  - A fraction takes such a root as one part when the root's box starts
+    within 0.6 em under (or ends within 0.6 em over) its bar.
+  - A script stacked on the other kind at its x is read (s^{2}_{1}), except
+    after a function's name: digits stacked there are a case fraction
+    (9231 s18 P12 PDF page 21, "= i tan ½θ").
+  - A fraction's drawn ink (a modulus, a mean's bar, the inner bars) is
+    claimed with the formula, so it is not cropped as a figure.
+- **Checked:**
+  - Night corpus, run tt-f2 against `out/m66-f1` (main 4655c38): only
+    9700 w24 Paper 42, PDF page 12, changes. It now reads
+    `t=\frac{|\bar{x}_{1}-\bar{x}_{2}|}{\sqrt{(\frac{s^{2}_{1}}{n_{1}}+\frac{s^{2}_{2}}{n_{2}})}}`,
+    one equation, and the figure cropped from the formula is gone.
+    Rendered and compared.
+  - The first run (tt-f1), without the function-name exception, read
+    9231 s18 P12 "tan ½θ" as `\tan ^{1}_{2}\theta`; tt-f2 matches the base
+    there.
+  - Held-out set (tt-h1 against `out/m66-h1`) and the 58 extra papers
+    (tt-x1 against `out/m66-x1`): unchanged.
+  - Golden: 626/627, losing the same line as the base run m66-f1.
+- **Remaining:** the key beside the formula, "x̄ = mean", is printed as a
+  spacing macron "¯" before the x and still reads "¯$x$ = mean".

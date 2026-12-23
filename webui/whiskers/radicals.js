@@ -47,24 +47,35 @@ function radicandOf(raw, foot, top, end, paths = []) {
     // A fraction under the radical (√(gx sin θ / 2)): a bar within the
     // overbar's span with every character above or below it. Its key is null.
     const above = (char, box) => char.bbox[3] <= box[1] + 1, below = (char, box) => char.bbox[1] >= box[3] - 1;
-    const fraction = paths.some(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
+    const bars = paths.filter(({ bbox: box }) => box && box[3] - box[1] <= 1.2 && box[2] - box[0] >= 2 &&
       box[0] >= foot[0] - 1 && box[2] <= bar.x1 + 1 && box[1] > bar.y + 1 &&
-      all.every((char) => above(char, box) || below(char, box)) &&
       all.some((char) => above(char, box)) && all.some((char) => below(char, box)));
-    return fraction ? [null, all] : null;
+    const fraction = bars.some((box) => all.every((char) => above(char, box.bbox) || below(char, box.bbox)));
+    // Fractions in a row (√(s₁²/n₁ + s₂²/n₂)): bars on one level, every
+    // character over or under one of them, or beside them across that level
+    // (the "+" between them, tall brackets around them).
+    const level = bars[0] && (bars[0].bbox[1] + bars[0].bbox[3]) / 2,
+      within = (char) => bars.some(({ bbox: box }) => (char.bbox[0] + char.bbox[2]) / 2 >= box[0] && (char.bbox[0] + char.bbox[2]) / 2 <= box[2]);
+    const row = bars.length > 1 && bars.every(({ bbox: box }) => Math.abs((box[1] + box[3]) / 2 - level) <= 1) &&
+      all.every((char) => within(char)
+        ? bars.some(({ bbox: box }) => above(char, box) || below(char, box))
+        : char.bbox[1] < level && char.bbox[3] > level);
+    return fraction || row ? [null, all] : null;
   }
   return [found.find(([, under]) => under.includes(all[0]))[0], all];
 }
 
 // A radical over a fraction is a line of its own, the sign alone: the
-// fraction is read from its parts and notation puts it under the sign.
-function placeRoot(evidence, radicand, left, top, foot) {
+// fraction is read from its parts and notation puts it under the sign. The
+// sign keeps the box its overbar covers, from the top of its rise to the
+// bar's end and down to its foot, as `radicand`.
+function placeRoot(evidence, radicand, left, top, foot, end) {
   const { raw, lines } = evidence.pageText,
     size = Math.max(...radicand.map((char) => char.size)),
     bbox = [left, top[1], foot[0], foot[1]],
     origin = [left, foot[1]],
     key = String(Math.max(0, ...Object.keys(lines).map(Number).filter(Number.isFinite)) + 1);
-  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size }];
+  raw[key] = [{ c: "√", origin, bbox, font: "drawn outline", size, radicand: [top[0], top[1], end[0], foot[1]] }];
   lines[key] = {
     text: "√",
     bbox,
@@ -74,8 +85,8 @@ function placeRoot(evidence, radicand, left, top, foot) {
 }
 
 // "√" before the radicand, in its line's glyphs and spans.
-function placeSign(evidence, key, radicand, left, top, foot) {
-  if (key === null) return placeRoot(evidence, radicand, left, top, foot);
+function placeSign(evidence, key, radicand, left, top, foot, end) {
+  if (key === null) return placeRoot(evidence, radicand, left, top, foot, end);
   const chars = evidence.pageText.raw[key],
     size = Math.max(...radicand.map((char) => char.size)),
     main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
@@ -186,7 +197,7 @@ export function readRadicals(evidence) {
     const shape = filledRadical(path);
     const found = shape && radicandOf(raw, shape.foot, shape.top, shape.end, evidence.paths);
     if (!found) continue;
-    placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot);
+    placeSign(evidence, found[0], found[1], shape.left, shape.top, shape.foot, shape.end);
     filled.add(path);
   }
   if (filled.size) evidence.paths = evidence.paths.filter((path) => !filled.has(path));
@@ -212,7 +223,7 @@ export function readRadicals(evidence) {
     }
     for (const part of [piece, ...hook]) read.add(part);
     const left = Math.min(foot[0], ...hook.flatMap((part) => part.points.map(([x]) => x)));
-    placeSign(evidence, found[0], found[1], left, top, foot);
+    placeSign(evidence, found[0], found[1], left, top, foot, end);
   }
   if (!read.size) return;
   // Drop read strokes; a path keeps any strokes that were not read.

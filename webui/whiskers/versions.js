@@ -136,7 +136,11 @@ export const components = Object.freeze({
   // that line ("623°C").
   // page_text 23 (mupdf-evidence.js, unicode-defaults.js): a space set back
   // inside the ligature before it is no gap ("De\ufb01ne"); Wingdings bullets.
-  page_text: { version: 23, dependencies: ["glyphs"] },
+  // page_text 24 (radicals.js): a drawn radical over fractions in a row
+  // (√(s₁²/n₁ + s₂²/n₂): bars on one level, the ink between them across that
+  // level) is a sign of its own, like one over a fraction; such a sign keeps
+  // the box its overbar covers.
+  page_text: { version: 24, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
@@ -375,7 +379,13 @@ export const components = Object.freeze({
   // line's end when a label is cut from its start takes the box of the
   // glyphs there, not of the same characters in the label (the "(" after
   // "(ii) ").
-  written_layout: { version: 67, dependencies: ["page_text", "classification"] },
+  // written_layout 68 (written-display.js): a radical sign of its own over
+  // fractions in a row is \sqrt{…} of those fractions and the ink between
+  // them, and is one part of a fraction whose bar it is set under (the
+  // t-test's denominator); a script stacked on the other kind at its x (s₁²)
+  // is read, except after a function's name (tan ½θ); a fraction's drawn ink
+  // (a modulus, a mean's bar) is claimed.
+  written_layout: { version: 68, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
