@@ -303,7 +303,10 @@ export const components = Object.freeze({
   // for a fraction without a relation (4x/5 − 3x/10). A row set just over
   // or under a bar it does not read, with other ink centred on the bar's far
   // side, is part of a larger fraction and is left to the text route.
-  written_layout: { version: 52, dependencies: ["page_text", "classification"] },
+  // written_layout 53 (written-display.js): a function defined by cases, a
+  // tall "{" after a relation with rows of expression and condition, is
+  // \begin{cases}; a condition's words are text ("otherwise.").
+  written_layout: { version: 53, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

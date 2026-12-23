@@ -5724,3 +5724,44 @@ Only explicit human review approves a snapshot.
   compared with rendered crops; golden 627/627.
 - **Remaining:** integral limits stay in pieces. Fraction bars drawn as
   image masks are read only between a matrix's rows.
+
+### Functions defined by cases left in pieces
+
+- **Status:** partly fixed, awaiting review (branch `night-matrices`,
+  written_layout 51 → 52). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Piecewise function
+  fragmented"). Cambridge 9231 s19 Paper 21 Q7, PDF page 14 (f(x) = 3/(4x²)
+  + 1/4 for 1 ⩽ x ⩽ 3, 0 otherwise); 9231 w13 Paper 23 Q11(ii), PDF page 5;
+  9231 w21 Paper 43 Q2, PDF page 4 (F(x) in four cases, where the cases 0
+  and ½ were read as `\frac{01}{2}`).
+- **Symptoms and causes:** the rows of a function defined by cases are
+  separate lines to the right of one tall brace. No display construct read
+  them, so each expression, condition and the brace became lines of their
+  own, and fractions were paired across rows.
+- **Rules:**
+  - A tall "{" (one glyph, or pieces ⎧ ⎨ ⎩ stacked at one x) set after a
+    relation ("f(x) ="), with no "}" closing it on its baseline, heads two
+    or more rows to its right at one pitch (at most 2.4 em), centred about
+    the relation's row. Fractions are read from their bars (drawn rules or
+    one-pixel image masks); smaller pieces must be scripts of an entry on
+    the nearest row.
+  - Each row is an expression, a gap of 1.5 em or more, and its condition;
+    the conditions are flush left or flush right. A second wide gap, a cell
+    that does not read, or other ink beside the rows rejects the cases.
+  - A condition's prose words are text (`\text{otherwise}.`); its maths
+    reads as an expression, with its punctuation kept.
+  - The result is `\begin{cases} … \end{cases}` on the relation's baseline.
+- **Checked:** night corpus (run pw-f1, against the matrix follow-ups'
+  run mx-f3 on `out/int-28`): only 9231 s19 Paper 21 Q7 and 9709 s14 Paper
+  11, PDF page 4 (f(x) = 3x − 2 for −1 ⩽ x ⩽ 1, 4/(5 − x) for 1 < x ⩽ 4)
+  change, both rendered and compared; golden unchanged (626/627 on this
+  base and on `out/int-28`: the line lost needs the MathMagic brackets of
+  glyphs4). Held-out set (run pw-h1, against mx-h3): only 9231 w13 Paper 23
+  Q11(ii). 9231 w21 Paper 43 Q2 reads whole, all four cases, with the
+  MathMagic brace pieces stacked into one "{" (glyphs4 f266f93 applied for
+  the test only).
+- **Remaining:** 9231 s19 Paper 21 Q9, PDF page 18: the first case holds a
+  case fraction (3/16) and a fractional power ((4 − x)^½), which the cell
+  reader does not read, so the cases stay in pieces.
