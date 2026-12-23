@@ -120,9 +120,11 @@ export function imageRules(images = []) {
 // A mean's bar (x̄, t̄, X̄): a short level rule, drawn or an image, over one
 // italic letter. It is 0.3–1.1 em wide, within a quarter em of the letter's sides,
 // its middle 0.45–1.05 em above the letter's baseline, with no other ink
-// under it. Ink set just over it that fits within its span is a numerator
-// (the bar is a fraction's); a line of text passing over it runs on beyond
-// its ends, letter by letter. Returns letter glyph → { seqno, box }.
+// under it. Ink set just over it is a numerator (the bar is a fraction's,
+// 1/x) unless it belongs to a line of text passing over the bar, which runs
+// on letter by letter beyond both of its ends; that run does not grow
+// through ink set just over another bar (the next fraction's numerator).
+// Returns letter glyph → { seqno, box }.
 export function meanBars(raw = {}, paths = [], images = []) {
   const ink = Object.values(raw).flat().filter((g) => g?.bbox && g.c?.trim()), found = new Map();
   const candidates = [
@@ -137,9 +139,12 @@ export function meanBars(raw = {}, paths = [], images = []) {
     const [g] = under, em = g.size, rise = (g.origin[1] - y) / em;
     if (!/^\p{L}$/u.test(g.c) || !isItalic(g) || rise < 0.45 || rise > 1.05 || x1 - x0 < 0.3 * em || x1 - x0 > 1.1 * em ||
         x0 < g.bbox[0] - 0.25 * em || x1 > g.bbox[2] + 0.25 * em) continue;
-    const over = ink.filter((h) => h !== g && h.bbox[2] > x0 && h.bbox[0] < x1 && h.origin[1] <= y + 0.05 * em && h.origin[1] >= y - 0.6 * em);
-    const fits = (h) => {
-      const row = ink.filter((k) => /[\p{L}\p{N}]/u.test(k.c) && Math.abs(k.origin[1] - h.origin[1]) < 0.1 * em);
+    const above = (k, rule) => k.origin[1] <= (rule.box[1] + rule.box[3]) / 2 + 0.05 * em &&
+      k.origin[1] >= (rule.box[1] + rule.box[3]) / 2 - 0.6 * em;
+    const over = ink.filter((h) => h !== g && h.bbox[2] > x0 && h.bbox[0] < x1 && above(h, bar));
+    const passing = (h) => {
+      const row = ink.filter((k) => /[\p{L}\p{N}]/u.test(k.c) && Math.abs(k.origin[1] - h.origin[1]) < 0.1 * em &&
+        !candidates.some((rule) => rule !== bar && middle(k) > rule.box[0] && middle(k) < rule.box[2] && above(k, rule)));
       let [left, right] = [h.bbox[0], h.bbox[2]];
       for (let grown = true; grown; ) {
         grown = false;
@@ -149,9 +154,9 @@ export function meanBars(raw = {}, paths = [], images = []) {
             grown = true;
           }
       }
-      return left >= x0 - 0.2 * em && right <= x1 + 0.2 * em;
+      return left < x0 - 0.05 * em && right > x1 + 0.05 * em;
     };
-    if (over.some(fits)) continue;
+    if (!over.every(passing)) continue;
     found.set(g, bar);
   }
   return found;

@@ -6754,10 +6754,11 @@ Only explicit human review approves a snapshot.
 - **Rules:**
   - A level rule or image bar 0.3–1.1 em wide over exactly one italic letter,
     within a quarter em of its sides, its middle 0.45–1.05 em above the
-    letter's baseline, is that letter's bar, unless ink set just over it fits
-    within its span (a numerator: the bar is a fraction's, 1/n). A line of
-    text passing over it, which runs on beyond its ends letter by letter,
-    does not count.
+    letter's baseline, is that letter's bar, unless ink is set just over it
+    (a numerator: the bar is a fraction's, 1/n or the 1/x before d²y/dx²).
+    Only a line of text passing over the bar, which runs on letter by
+    letter beyond both of its ends, does not count; that run does not grow
+    through ink set just over another bar (the next fraction's numerator).
   - A display reads the letter as `\bar{x}` (its text x̄) and counts the bar
     as read; a lone italic variable is `\bar{x}` and is maths whatever the
     words beside it.
@@ -6768,7 +6769,12 @@ Only explicit human review approves a snapshot.
   `\bar{x}=25.6` and "where $\bar{x}$ is the sample mean". Extra archive
   scan (30 + 30 papers of 9709 P5/P6/P7 and 9231 P2/P4, runs barx-base and
   barx-new1): 13 papers change, all to `\bar{…}` at bars rendered and
-  compared. A scan of the night sets also finds bars over v̄ₑ (antineutrino)
+  compared. The first rule (a numerator had to fit within the bar's span)
+  read the 1/x of a 9231 display row (1/x · d²y/dx² + …, the coordinator's
+  unseen check) as `\frac{1}{\bar{x}}`: its "1" ran on into the "d²y" of
+  the next numerator. With the both-ends rule, runs fx-f1, fx-h1 and fx-x1
+  match rt-f1, rt-h1 and barx-new1 exactly, and a bar scan of all 178
+  papers finds the same bars. A scan of the night sets also finds bars over v̄ₑ (antineutrino)
   in IB Physics nov24 HP1 figure labels, which no text route reads. Golden
   627/627.
 - **Remaining:** "∑(x − x̄)² = 78.5" in 9231 w21 Paper 43 Q1 stays text: its
