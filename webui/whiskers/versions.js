@@ -625,7 +625,13 @@ export const components = Object.freeze({
   // as set, when a sign or relation joins it to the run (beside it or in it):
   // $y=\frac{1}{3}x+1$, $v=\frac{\sqrt{2}}{5}u$, $y=18-\frac{3}{8}x^{\frac{5}{2}}$;
   // a √ over the digits after it in a fraction's part is set as \sqrt.
-  written_notation: { version: 46, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 47 (written-math.js glyphOrder, inlineRows,
+  // inlineRowOrder): interleaved source lines of a row are set in glyph order
+  // with their spans, and a script moves with them (the v drawn inside
+  // "ms⁻¹", the 2 of u_{2n} drawn after its n); scripts brought together
+  // after an italic letter are its script, and digits continuing a script
+  // go into its place there.
+  written_notation: { version: 47, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

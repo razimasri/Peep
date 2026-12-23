@@ -6254,8 +6254,60 @@ Only explicit human review approves a snapshot.
 - **Remaining:** 9709 s24 Paper 42 Q4, PDF page 5: the italic v of "v m
   s⁻¹" is drawn inside the line's span and makes it a group of two source
   lines with a formula, which is not put in glyph order, so that row keeps
-  "is ms⁻" / "$v$" / "1". A number before such a unit is not joined into
-  its \pu quantity (16 ms⁻¹ stays text).
+  "is ms⁻" / "$v$" / "1" (fixed: "Interleaved source lines holding a
+  formula left out of glyph order"). A number before such a unit is not
+  joined into its \pu quantity (16 ms⁻¹ stays text).
+
+### Interleaved source lines holding a formula left out of glyph order: "Deduce that $u$ n" / "₂ is divisible by $u_{n}$"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 45 → 46)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `glyphOrder`, `inlineRows`, `inlineRowOrder`)
+- **Source:** the Remaining of "Digit of a script drawn before its sign
+  left apart". Cambridge 9231 s20 Paper 13 Q2(b), PDF page 3, "Deduce that
+  u₂ₙ is divisible by uₙ for n ⩾ 1."; 9709 s24 Paper 42 Q4, PDF page 5, "When
+  the speed of the car is v m s⁻¹".
+- **Symptoms and causes:** the equation editor draws a glyph inside the
+  span of the text after it: the 2 of u₂ₙ after its n, the italic v before
+  "ms" but after it in the stream. MuPDF gives the moved glyphs a line of
+  their own, or puts them at the start of the next line, so two source
+  lines overlap on one row. Such a group was put in glyph order only when
+  neither line held a formula and no script glyph changed places, so the
+  rows stayed apart: "Deduce that $u$ n" / "₂ is divisible by $u_{n}$ for
+  $n$" / "⩾ 1."; "1" / "$v$" / "A car has mass $\pu{1400 kg}$. When the
+  speed of the car is ms⁻ the …". Where a script's span began with a space,
+  its origin was the space's on the baseline, so the script digits were
+  written plain (0606 w17 Paper 23, "$v$ ms 1" / "- , $t$ s after").
+- **Rules:**
+  - Interleaved source lines of a row are set in glyph order with the
+    spans of each line; a row of only such lines is joined.
+  - Across interleaved lines a script glyph also changes places, unless it
+    changes places with a script on another level (stacked scripts keep
+    their order).
+  - Script glyphs that the order brings right after an italic letter, from
+    another line or out of their order, are that letter's script (u_{2n},
+    S_{-1}); spans inside it give way.
+  - A script digit or sign written plain in such a row is written in
+    Unicode on its side, unless another small glyph is drawn over or under
+    it within 1.2 em (55 over 27 of a case fraction).
+  - Digits continuing a script (the 1 of ⁻¹ drawn before its sign) go into
+    their place in such a row too.
+- **Checked:** whole night corpus against out/int-56 (main 767dd2f; run
+  go-3): 9231 s20 Paper 13 Q2(b) "Deduce that $u_{2n}$ is divisible by
+  $u_{n}$ for $n\geqslant 1$."; 9231 w23 Paper 12 Q4(c), PDF page 7, "Find
+  the values of $S_{-1}$ and $S_{-2}$." (was "$S$ 1" / "₋ and $S$ 2" / "₋
+  ."); 9709 s24 Paper 42 Q4, PDF page 5, "When the speed of the car is $v$ m
+  s⁻¹ the magnitude …" and Q6, PDF page 8, "with a speed of $v$ $\pu{m
+  s-1}$." (its v was a block of its own, which split the paragraph);
+  0606 w23 Paper 22 Q7(a), PDF page 9, "Find expressions for the velocity, $v$
+  $\pu{m s-1}$, and …". Held-out set against out/held-int56 (run hgo-3):
+  0606 w17 Paper 23 Q7, PDF page 9, "Its velocity, $v$ ms⁻¹, $t$ s after
+  passing through $O$, …". Every changed row was checked against its
+  rendered page; letters and digits are the same before and after, and
+  golden is 627/627.
+- **Remaining:** the a of the first log_a and the ² of (log_a 5)² in 0606
+  s18 Paper 11 Q6(b), PDF page 8, are still lost.
 
 ### Decimal point drawn before its digit read ".9 78"
 
