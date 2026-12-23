@@ -6800,7 +6800,13 @@ Only explicit human review approves a snapshot.
   single upright letter (i, j, k), a word set tight against it (θfor,
   gf(x)) except after its closing bracket, or a number set small as plain
   text (the 9 of a stacked fraction; not the script digit of a span taken
-  in, the 1 of u_{n+1}). Between two relations, terms side by
+  in, the 1 of u_{n+1}). A span built up from a fraction or a root
+  (\frac, \sqrt, with only signs, relations, function names and Greek
+  letters besides) is a term of the run, kept as set, when a sign or
+  relation beside it or inside it joins it to the run ("$y=\frac{1}{3}x+1$",
+  "$5\frac{dx}{dt}=(20-x)(40-x)$", "$y = \frac{9}{4}x^{2}-12x+18$", 9709 w22
+  Paper 12); a √ over the digits after it inside the span becomes
+  \sqrt{…}, and one over more leaves the span unread. Between two relations, terms side by
   side across a space are two statements (y ⩽ 2x     3x + 4y ⩾ 12); two
   numbers side by side across a space, or a number after a letter across
   one (5y Y 60), end the run, except groups of three digits, which each keep
@@ -6827,11 +6833,16 @@ Only explicit human review approves a snapshot.
   compared with $ removed and \, read as a space). Golden 594/627: the 33
   changes are the new formulas (listed for review). Held-out set against
   out/held-int49 (run held-v3-r9): 24 papers, 142 lines, census and words
-  clean; the same three French papers fail in both runs.
+  clean; the same three French papers fail in both runs. Built-up spans
+  taken in (run v4-r3 against out/int-56, main 767dd2f): 9 papers and 23
+  lines in the corpus, 5 papers and 10 lines held out, census and words
+  clean, golden 627/627.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
-  and stay plain; expressions joined to a built-up fraction (y = 18 − ⅜x^{5/2})
-  or a root over more than a number are left as they were; a misread
+  and stay plain; a root over more than a number in prose is left as it
+  was; a sign leading a run after a word ("for −$\frac{1}{4}\pi$ < θ") is
+  not read as part of it, and a run before a comma and a number ("1 +
+  $\frac{1}{\alpha}$, 1 + …") is not certain; a misread
   relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
   stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.
 

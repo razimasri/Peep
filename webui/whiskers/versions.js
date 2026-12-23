@@ -610,7 +610,12 @@ export const components = Object.freeze({
   // Unicode (the 1 of ⁻¹ drawn before its sign), continue it there: 16 ms⁻¹,
   // f⁻¹ exists, $10^{-1}$; the gap they fill is no word space. A block's
   // glyphs are matched to its text past a label cut from its line.
-  written_notation: { version: 45, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 46 (inline-math.js inlineExpressions): a span built up
+  // from a fraction or a root inside an expression is one of its terms, kept
+  // as set, when a sign or relation joins it to the run (beside it or in it):
+  // $y=\frac{1}{3}x+1$, $v=\frac{\sqrt{2}}{5}u$, $y=18-\frac{3}{8}x^{\frac{5}{2}}$;
+  // a √ over the digits after it in a fraction's part is set as \sqrt.
+  written_notation: { version: 46, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

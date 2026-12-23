@@ -629,6 +629,25 @@ const expressionOperators = {
 // A span already set for one symbol and its scripts (x, 2t, x^{2},
 // R_{\text{f}}, \mathrm{e}^{rx}, \mathrm{G}_{X}).
 const termSpan = /^(?:\d+)?(?:[A-Za-z]|\\mathrm\{[A-Za-z]\})(?:[\^_]\{(?:[^{}]|\{[^{}]*\})*\})*$/;
+// A span built up from a fraction or a root (\frac{1}{3}, \frac{dy}{dx},
+// \sqrt{3}) holding only notation a run can be joined to: its LaTeX, a √
+// over the digits after it in a fraction's part set as \sqrt, or null.
+const greekNames = new Set(["alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta",
+  "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi", "pi", "rho", "sigma", "tau", "upsilon", "phi", "varphi",
+  "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega"]),
+  builtCommands = new Set(["frac", "sqrt", "mathrm", "times", "div", "pm", "le", "ge", "leqslant", "geqslant", "neq",
+    "cdot", "circ", ...greekNames, ...mathFunctions]);
+const topLevel = (latex) => {
+  let flat = latex;
+  while (/\{[^{}]*\}/.test(flat)) flat = flat.replace(/\{[^{}]*\}/g, "");
+  return flat;
+};
+function builtLatex(latex) {
+  if (!/\\(?:frac|sqrt)(?![A-Za-z])/.test(latex)) return null;
+  const set = latex.replace(/√(\d+)(?![\d.(\p{L}])/gu, "\\sqrt{$1}");
+  if ([...set.matchAll(/\\([A-Za-z]+|.)/g)].some(([, name]) => !builtCommands.has(name))) return null;
+  return /^[\w\s+\-=<>()[\]|.,'{}^_\p{Script=Greek}]*$/u.test(set.replace(/\\(?:[A-Za-z]+|.)/g, "")) ? set : null;
+}
 // The scripts (^, _) set at the top level of a latex string: for a term
 // span, those already on its one symbol.
 const scriptKinds = (latex) => {
@@ -686,7 +705,13 @@ function expressionSpans(value, marks, spans, glyphs) {
     };
     if (span) {
       j = span.end;
-      token = termSpan.test(span.latex) ? { kind: "term", latex: span.latex, symbol: true, span } : { kind: "unread" };
+      const built = termSpan.test(span.latex) ? null : builtLatex(span.latex);
+      token = termSpan.test(span.latex) ? { kind: "term", latex: span.latex, symbol: true, span }
+        // A built-up span is one term of the run, a symbol when it holds a
+        // letter (\frac{dy}{dx}, \frac{1}{2}\pi), a number otherwise.
+        : built ? { kind: "term", latex: built, built: true, span, joined: /[=<>+-]|\\(?:le|ge|leqslant|geqslant|neq|times|div|pm)(?![A-Za-z])/.test(topLevel(built)),
+          symbol: /[A-Za-z\p{Script=Greek}]/u.test(built.replace(/\\([A-Za-z]+)/g, (word, name) => (greekNames.has(name) ? "α" : ""))) }
+        : { kind: "unread" };
     } else if (covered[i]) token = { kind: "unread" };
     else if (/\s/u.test(c)) token = { kind: "space" };
     else if (/\d/.test(c))
@@ -822,6 +847,10 @@ function expressionSpans(value, marks, spans, glyphs) {
     if (ink.length === 3 && ink[1].dash && [ink[0], ink[2]].every((token) => /^\p{L}$/u.test(token.latex))) continue;
     // Something unread touching it: the join is not certain.
     if (left === "unread" || right === "unread") continue;
+    // A built-up span is joined to the run by a sign or relation beside it
+    // (y = \frac{1}{3}x + 1, 5\frac{dx}{dt} = …) or in it ($y = \frac{9}{4}$x²
+    // − 12x), not only set beside it.
+    if (ink.some((token, k) => token.built && !token.joined && ink[k - 1]?.kind !== "operator" && ink[k + 1]?.kind !== "operator")) continue;
     const start = body[0].start, end = body.at(-1).end,
       latex = ink.map((token) => token.latex).join("").trim();
     if (!scriptsSound(latex)) continue;
@@ -844,7 +873,7 @@ function expressionSpans(value, marks, spans, glyphs) {
     }
     const size = Math.max(0, ...own.map((glyph) => glyph.size));
     if (own.some((glyph, k) => !scripted[k] && glyph.size < size * 0.85 && /\d/.test(printed[k]))) continue;
-    const boxes = own.length ? own.map((glyph) => glyph.bbox)
+    const boxes = own.length ? [...own.map((glyph) => glyph.bbox), ...body.filter((token) => token.built).map((token) => token.span.box).filter(Boolean)]
       : [...marks.filter((mark) => mark.start >= start && mark.end <= end), ...body.filter((token) => token.span).map((token) => token.span)]
         .map((item) => item.box).filter(Boolean);
     if (!boxes.length) continue;
