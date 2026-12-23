@@ -6307,7 +6307,58 @@ Only explicit human review approves a snapshot.
   rendered page; letters and digits are the same before and after, and
   golden is 627/627.
 - **Remaining:** the a of the first log_a and the ² of (log_a 5)² in 0606
-  s18 Paper 11 Q6(b), PDF page 8, are still lost.
+  s18 Paper 11 Q6(b), PDF page 8, are still lost (fixed: "Script after
+  interleaved lines, and script digits written plain, lost").
+
+### Script after interleaved lines, and script digits written plain, lost: "(log5)2 - 4 $\log_{a}$5", "γ- ."
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 47 → 48)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`, `glyphOrder`)
+- **Source:** the Remaining of "Interleaved source lines holding a formula
+  left out of glyph order". Cambridge 0606 s18 Paper 11 Q6(b), PDF page 8,
+  "Given that (log_a 5)² − 4 log_a 5 + 3 = 0"; 9231 s20 Paper 13 Q1(a)–(c),
+  PDF page 2, "α⁻¹, β⁻¹, γ⁻¹".
+- **Symptoms and causes:** the "(" of (log_a 5)² is a line of its own in
+  the gap before "log", so "Given that log" and "(" are interleaved lines.
+  A letter script needs a base before it, and such lines gave none, so the
+  a stayed a block of its own: "Given that (log5)2 - 4 $\log_{a}$5 + 3 =
+  0," / "a". The ² is in the line ")2 -", whose last span begins with a
+  space set at the script's height: the scripts stage measures a script
+  from its span's origin, so the 2 and the "-" of γ⁻¹ had no shift and
+  stayed plain, and the 1 drawn before that sign was not taken in ("γ- ."
+  / "1"). In 0607 s24 Paper 42 Q9(b)(ii), PDF page 17, the sign of j⁻¹
+  is a line of its own over the space before the 1 ("Find j 1(x)." / "-").
+- **Rules:**
+  - The base of a letter script after interleaved lines is the last glyph
+    of their glyph order: an italic letter, or an upright function name
+    (log, sin). The script is set in that order, as that base's script.
+  - A digit or sign set as a script (smaller, 0.12–0.9 em off the row's
+    baseline, measured on its glyph) right after a full-size glyph of a
+    run, but written plain, is written in Unicode on its side. This does not
+    apply when another small glyph is drawn over or under it within 1.2 em
+    (a case fraction's digits).
+  - A sign alone on the space right before a Unicode script on its side,
+    touching it, leads that script (j⁻¹).
+  - No word space goes between a Unicode script and the bracket after it
+    in a short run (f²(−3), j⁻¹(x)), as after a digit.
+- **Checked:** whole night corpus against out/int-59 (main 84c68b0 with
+  the interleaved-lines fix; run gs-2): 0606 s18 Paper 11 Q6(b) "Given
+  that ($\log_{a}$ 5)² - 4 $\log_{a}$5 + 3 = 0,"; 9231 s20 Paper 13 Q1
+  "whose roots are α⁻¹, β⁻¹, γ⁻¹." and "Find the value of
+  $\alpha^{-2}+\beta^{-2}+\gamma^{-2}$." (and ⁻³); 0607 s24 Paper 42 Q9(b)(ii)
+  "Find j⁻¹($x$)." and "j⁻¹($x$) ="; 9709 s14 Paper 11 Q10(ii), (iii), PDF page 4,
+  "f −¹" now "f ⁻¹". Held-out set against out/held-int59 (run hgs-2):
+  0606 w17 Paper 23 Q6(i), PDF page 8, "f ²(-3)."; 9231 w12 Paper 12 Q11(ii),
+  PDF page 4, the display "α²(β³ + γ³ + δ³) + …" is now one formula (its γ³
+  and δ³ were "γ 3"); 9231 w21 Paper 43 Q2(c), (d), PDF page 5, "E($X$
+  ²)", "Var($X$ ²)". Every changed row was checked against its rendered
+  page; letters and digits are the same before and after (Greek letters
+  now written in LaTeX inside formulas), and golden is 627/627.
+- **Remaining:** a space stays between a base and a script that had its
+  span's space ("f ⁻¹", "$X$ ²"). The 1.15 pt gap after the first log_a
+  is just over the 0.1 em word gap ("$\log_{a}$ 5").
 
 ### Decimal point drawn before its digit read ".9 78"
 

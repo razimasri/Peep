@@ -634,7 +634,15 @@ export const components = Object.freeze({
   // "ms⁻¹", the 2 of u_{2n} drawn after its n); scripts brought together
   // after an italic letter are its script, and digits continuing a script
   // go into its place there.
-  written_notation: { version: 47, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 48 (written-math.js inlineRows, glyphOrder): a letter
+  // script after interleaved runs takes the last base in their glyph order,
+  // an upright function name too ($\log_{a}$ after "(log" whose "(" is a
+  // line of its own); a script digit or sign written plain after a
+  // full-size glyph of a run (its span's origin a space's on the baseline)
+  // is written in Unicode, unless a small glyph is drawn over or under it:
+  // ($\log_{a}$ 5)², and γ⁻ takes its 1 drawn before the sign (γ⁻¹); a
+  // sign on the space right before a Unicode script leads it (j⁻¹(x)).
+  written_notation: { version: 48, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
