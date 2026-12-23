@@ -507,7 +507,11 @@ export const components = Object.freeze({
   // lines keeps its terms whole: one joined there to a number, a function
   // name or another symbol stays plain like its siblings (x − 2 is a factor,
   // 2x − 5); arg is a function name and a ratio's colon an operator.
-  written_notation: { version: 35, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 36 (written-math.js glyphOrder): a block of several
+  // source lines on one row is set in glyph order too ("2)" with its x drawn
+  // between and ²⁰ on the bracket: (1 + 2x)²⁰); only full-size glyphs side
+  // by side change places.
+  written_notation: { version: 36, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

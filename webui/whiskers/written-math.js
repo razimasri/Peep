@@ -1049,11 +1049,14 @@ function rowOf(block, lines) {
   if (spans.some((span) => span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size)) return null;
   return { size, baseline };
 }
-// The source text of interleaved runs (blocks whose spans overlap, or one
-// run whose glyphs step back) and the same in glyph order, with where each
-// source character goes and its glyph. Each block is a single line whose ink
-// is its text, character for character (a script digit written in Unicode
-// stands for its glyph), in Latin or Greek letters, digits and signs.
+// The source text of interleaved runs (blocks whose spans overlap, or a
+// block whose glyphs step back) and the same in glyph order, with where each
+// source character goes and its glyph. The ink of each block's lines, in
+// turn, is its text, character for character (a script digit written in
+// Unicode stands for its glyph), in Latin or Greek letters, digits and signs.
+// Only full-size glyphs side by side change places (an x drawn after the ")"
+// it sits before); small scripts stacked over each other (a nuclide's) and
+// glyphs drawn over each other keep their order.
 const plainChar = (c) => {
   const index = Math.max(raised.indexOf(c), lowered.indexOf(c));
   return index < 0 ? c.replace(/[–−]/, "-") : "0123456789+-"[index];
@@ -1061,9 +1064,9 @@ const plainChar = (c) => {
 function glyphOrder(members, raw, text) {
   const ink = [], chars = [];
   for (const block of members) {
-    const value = text.get(block).trim(), glyphs = (raw[block.lines[0]] ?? []).filter((g) => g.c.trim());
+    const value = text.get(block).trim(), glyphs = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
     const visible = Array.from(value).filter((c) => c.trim());
-    if (block.lines.length !== 1 || glyphs.length !== visible.length ||
+    if (glyphs.length !== visible.length ||
         glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(visible[k]) ||
           !/^[\p{Script=Latin}\p{Script=Greek}\p{N}\p{P}\p{S}]$/u.test(g.c))) return null;
     if (chars.length) chars.push([" ", null]);
@@ -1074,6 +1077,11 @@ function glyphOrder(members, raw, text) {
   const order = [...ink].sort((a, b) => a.origin[0] - b.origin[0]);
   if (order.every((g, i) => g === ink[i])) return null;
   const em = Math.max(...ink.map((g) => g.size)), at = new Map(), shown = new Map(chars.filter(([, g]) => g).map(([c, g]) => [g, c]));
+  const rank = new Map(order.map((g, i) => [g, i])), width = (g) => g.bbox[2] - g.bbox[0];
+  for (const [i, a] of ink.entries())
+    for (const b of ink.slice(i + 1))
+      if (rank.get(a) > rank.get(b) && (Math.min(a.size, b.size) < 0.85 * em ||
+          Math.min(a.bbox[2], b.bbox[2]) - Math.max(a.bbox[0], b.bbox[0]) > 0.5 * Math.min(width(a), width(b)))) return null;
   let target = "";
   for (const [i, g] of order.entries()) {
     const gap = i ? g.bbox[0] - order[i - 1].bbox[2] : 0;

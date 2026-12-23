@@ -5925,22 +5925,30 @@ Only explicit human review approves a snapshot.
 ### Bracket exponent read onto the letter before ")": "(1 + 2)$x^{20}$"
 
 - **Status:** fixed, awaiting review (branch `night-fractions`,
-  written_notation 33 → 34)
+  written_notation 33 → 34; the joined-row shape 35 → 36)
 - **Category and first failing stage:** written notation, text route
   (written-math.js `glyphOrder`, `inlineRows`, `inlineRowOrder`)
 - **Source:** the coordinator's unseen paper, which prints (1 + 2x)²⁰: the
-  runs come as "(", "1", "+", "2", ")x²⁰", the x drawn after its bracket and
-  the 20 raised on ")". No line of this shape is in the night corpus or the
-  held-out set; the fix is general.
+  runs come as "Expand ", "(1", "+", "2)", the italic x drawn between the 2
+  and the ")" of "2)", the 20 raised on ")". No line of this shape is in the
+  night corpus or the held-out set: a scan of every page for a letter of one
+  line drawn before the ")" of another on its baseline finds only the
+  "( )" and x of f(x). The fix is general.
 - **Symptoms and causes:** a run whose glyphs step back was set in glyph
   order only when joined with other runs and when it held no formula span,
   so a single run ")x²⁰", whose x^{20} span was read in source order, kept
   "(1 + 2)$x^{20}$". Glyph order also compared Unicode script digits with
-  their glyphs literally and failed on them.
+  their glyphs literally and failed on them, and it read only a block of one
+  source line, while the "2)" of the unseen row comes with its x and 20 as
+  one block of three lines whose text "2)x²⁰" holds the span x^{20}.
 - **Rules:**
   - A run alone whose glyphs step back round a bracket is set in glyph order
     too, with its spans. A script digit written in Unicode matches its glyph.
     Only Latin, Greek, digit, punctuation and symbol glyphs are reordered.
+  - A block of several source lines on one row is read the same way when the
+    ink of its lines, in turn, is its text. Only full-size glyphs side by
+    side change places; small scripts stacked over each other (a nuclide's)
+    and glyphs drawn over each other keep their order.
   - A span the glyph order splits (x^{20}, whose script belongs to the
     bracket) is dropped; a lone italic letter in it stays a variable:
     (1 + 2$x$)²⁰.
@@ -5948,7 +5956,11 @@ Only explicit human review approves a snapshot.
   253ee09): one paper changes, 9709 w24 Paper 32 Q11(a), PDF page 16, where
   "f ($x$)" and a separate "′" now read f′($x$), as printed. Held-out set
   against out/held-int37 (run hbr-2): no change. Letters and digits are the
-  same before and after. Golden 627/627.
+  same before and after. Golden 627/627. The joined-row shape (35 → 36):
+  corpus against out/int-39 (run br-3) and held-out against out/held-int39
+  (run hbr-3), on main d536500: no change; golden 627/627. A scratch model
+  of the unseen row ("Expand   (1", "+", and "2)x²⁰" of three lines) reads
+  "Expand   (1 + 2)$x^{20}$" before and "Expand   (1 + 2$x$)²⁰" after.
 
 ### Decimal point drawn before its digit read ".9 78"
 
