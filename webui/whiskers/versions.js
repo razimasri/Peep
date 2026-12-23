@@ -369,7 +369,9 @@ export const components = Object.freeze({
   // written_layout 65 (written-display.js): a drawn radical over more than a
   // number in a line of prose is a term of its own, \sqrt{…} over exactly
   // its marked radicand, which anchors a row as a vector does.
-  written_layout: { version: 65, dependencies: ["page_text", "classification"] },
+  // written_layout 66 (written-display.js): a sum sign of the text's size
+  // with no limits (∑(x − x̄)²) is \sum in a formula.
+  written_layout: { version: 66, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

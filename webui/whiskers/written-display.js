@@ -133,7 +133,9 @@ function expression(glyphs, base) {
     // up to half the bracket's height on one around a fraction, (dy/dx)².
     if (op && op !== script) lift = previous?.c === ")" ? Math.max(0.9, (previous.bbox[3] - previous.bbox[1]) / (2 * base.size)) : 0.7;
     const reach = op ? (script === op ? Math.max(0.9, lift) : lift) : 0.7;
-    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(c) ||
+    if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′∑-]$/u.test(c) ||
+        // A sum sign of the text's size, without limits (∑(x − x̄)²), is \sum.
+        (c === "∑" && (op || g.size > 1.25 * base.size)) ||
         // A prime follows its function's letter or bracket (p′(x), (f g)′);
         // set in a font of its own, it is a piece by itself (f′ in MMEtc).
         (g.c === "′" && previous && !/[\p{L})]/u.test(previous.c)) ||
@@ -173,7 +175,7 @@ function expression(glyphs, base) {
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
     // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
     if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
-    latex += operatorLatex(c).replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ")
+    latex += operatorLatex(c).replace(/∑/g, "\\sum ").replace(/[Δ∆]/g, "\\Delta ").replace(/δ/g, "\\delta ").replace(/∞/g, "\\infty ")
       .replace(/[⩽⩾≤≥≠≈≡]/g, (r) => relationLatex[r]).replace(/°/g, "^{\\circ}").replace(/′/g, "'");
     previous = g;
   }

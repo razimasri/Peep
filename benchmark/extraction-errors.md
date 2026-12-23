@@ -6776,10 +6776,10 @@ Only explicit human review approves a snapshot.
   match rt-f1, rt-h1 and barx-new1 exactly, and a bar scan of all 178
   papers finds the same bars. A scan of the night sets also finds bars over v̄ₑ (antineutrino)
   in IB Physics nov24 HP1 figure labels, which no text route reads. Golden
-  627/627.
-- **Remaining:** "∑(x − x̄)² = 78.5" in 9231 w21 Paper 43 Q1 stays text: its
-  "∑" is the n-ary sum sign with no limits, which no display reads.
-  Σ(x − x̄)² with tall brackets set as lines of their own (9231 w16 P21,
+  627/627 for bar-f1; after the golden set was re-golded against a newer
+  main, fx-f1 scores 594/627, losing exactly the lines `out/int-49` loses.
+- **Remaining:** "∑(x − x̄)² = 78.5" in 9231 w21 Paper 43 Q1 stayed text
+  (see the next-but-one entry, a sum sign with no limits). Σ(x − x̄)² with tall brackets set as lines of their own (9231 w16 P21,
   PDF page 4) stays in pieces, and a table cell's x̄ (9231 s07 P2, PDF
   page 4) is read as x. Bars over an upright letter (the anti-quark s̄)
   and over several letters are not read.
@@ -6821,3 +6821,31 @@ Only explicit human review approves a snapshot.
   read as a formula. "Find E(√X)." on the same page as Var (√X) stays
   text. A radical sign printed as a glyph with a separate drawn vinculum
   was not found in the night sets or the extra scan.
+
+### A sum sign with no limits in a line of text stays text
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  65 → 66). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js
+  `expression`)
+- **Source:** Cambridge 9231 w21 Paper 43 Q1, PDF page 3 (held-out:
+  "∑(x − x̄)² = 78.5"); extra archive papers, not in the night sets: the
+  summary statistics "∑x = …, ∑x² = …" of 9231 s20 P41 (PDF page 6), s21
+  P42, s24 P43, w22 P43, w24 P42, w24 P43 and 9709 w24 P62.
+- **Symptoms and causes:** the n-ary sum sign "∑" set at the text's size with
+  no limits is not a character the display reader accepts, so the row
+  stayed text ("∑x = 375.2").
+- **Rules:**
+  - The display reader accepts "∑" at most a quarter larger than the row's
+    text and not as a script, and writes it `\sum`. A large sum with limits
+    is left to its own readers as before.
+- **Checked:** night corpus (run sm-f1 against rt-f1): unchanged. Held-out
+  set (run sm-h1 against rt-h1): only 9231 w21 Paper 43 Q1, now
+  `\sum (x-\bar{x})^{2}=78.5`. Extra archive scan (sm-x1 against
+  barx-new1): the summary statistics of the seven papers above become
+  formulas `\sum x=…`; 9231 s20 P41 PDF page 6 rendered and compared.
+  Golden 627/627 at the time (before the golden set was re-golded). These
+  runs predate the mean-bar both-ends fix, which changes nothing on any of
+  these sets (runs fx-f1, fx-h1, fx-x1).
+- **Remaining:** none found in these sets.
