@@ -397,7 +397,10 @@ async function identifyGlyphs(evidence, fontNames, pageObject, registry, program
         !results.length
           ? { text: null, reason: "font dictionary not found" }
           : texts.size === 1
-            ? results[0]
+            // Of dictionaries that agree, the one whose program draws the
+            // glyph carries its outline (a same-named subset may leave the
+            // glyph empty).
+            ? results.find((result) => result.fingerprint) ?? results[0]
             : { text: null, reason: "font dictionaries disagree" },
       );
     }

@@ -915,6 +915,8 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       }
       if (kinds.has(mark)) token = { kind: "unread" };
     } else if (c === "°") token = { kind: "script", latex: "^{\\circ}" };
+    // An ellipsis stands for the terms left out: (r + 1)(r + 2)…(r + 9).
+    else if (c === "…") token = { kind: "term", latex: "\\ldots " };
     else if (c in expressionOperators)
       token = { kind: "operator", latex: expressionOperators[c], relation: /[=<>≤≥⩽⩾≠]/.test(c), dash: /[-–−]/.test(c), char: c };
     else if ("([".includes(c)) token = { kind: "open", latex: c };

@@ -7568,3 +7568,47 @@ Only explicit human review approves a snapshot.
   - Extras: unchanged. Golden: 627/627.
 - **Remaining:** "3⁰.⁵ ×(√2)⁷" and "a √b" stay as text: they hold no
   operator after a symbol, so the inline expression pass does not take them.
+
+### Set signs, degree, ÷, ellipsis and full stops read as other characters (glyphs 25, written_layout 74, written_notation 57)
+
+- **Category and first failing stage:** glyph decoding; then display rows and
+  inline expressions for the ellipsis.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 0607 w19 Paper 32 Q9(b), (d), p12: "n(B+C)" and "C′+ B" for
+    n(B ∩ C) and C′ ∩ B (MMBinary prints ∩ as "+").
+  - Cambridge 0606 s19 Paper 13 Q7, p8: "angle ABC = 90c" (MMEtc "c" is °);
+    Q8, p10: "f | x 7 e^3x for x d ℝ" for f : x ↦ e^3x, x ∈ ℝ.
+  - Cambridge 9231 s25 Paper 13 Q4, pp8-9: "(r+1)(r+2)f(r+9)" and
+    "v₁ + v₂ + v₃ + f" (AllAndNone's ellipsis keeps the code "f").
+  - Cambridge 0607 m24 Paper 62 Q1, p3: "'" for ÷.
+  - Cambridge 0580 m23 Paper 22, every sentence (Q12 p5, Q19 p8): "�" for the
+    full stop; Q3, p2: "A k B" for A ∩ B and "�" for ℰ.
+- **Cause:** custom-font codes. The Times New Roman subset's ToUnicode maps
+  code 2E to U+FFFD; on pages where a second subset of the same name leaves
+  that glyph empty, the two dictionaries agreed on "no reading" and the empty
+  one's record, without an outline, was kept.
+- **General rule:** reviewed outlines in `glyph-outlines.js` (each awaiting the
+  owner's confirmation): ∩ (two shapes), °, ÷, the mapping colon, ↦, ∈, the
+  merged font's ellipsis and MathematicalPi-Two's ℰ; the full stop in
+  `blankOutlines`, applied only to glyphs that carry no text. Of same-named
+  dictionaries that agree, the record with an outline is kept
+  (`mupdf-evidence.js`). An ellipsis is a term of an inline expression and a
+  character of a display row (`\ldots`), so a line holding one still reads as
+  maths.
+- **Must not change:** mapped glyphs of ordinary fonts; a letter f in the
+  merged font (a different outline; "find" stays).
+- **Checked:** each example rendered and compared. Runs sym-c2 / sym-h2
+  against int-72 / held-int72 (main 430da0f):
+  - Corpus: 0580 s21 Paper 41, PDF pp8-9: three "�" beside Venn diagrams read
+    ℰ (rendered p8) and leave the figures' artwork; 9231 s20 Paper 13 Q3,
+    PDF p4: 18 pieces become "Let $S_{n}=2^{2}+6^{2}+10^{2}+\ldots
+    +(4n-2)^{2}$." (rendered); 9231 s22 Paper 13, PDF p8: "u₁ + u₂ + u₃ + …"
+    becomes "$u_{1}+u_{2}+u_{3}+\ldots$" (not rendered).
+  - Held-out: 0606 w17 Paper 23, PDF p3: three "�" read ℰ (not rendered; the
+    same outline).
+  - Golden: 627/627.
+- **Remaining:** "n(B ∩ C)" and "C′∩ B" are text, not formulas: inline
+  expressions do not take ∩. 0606 s19 Paper 13 Q7(iii), p9: the ² of
+  "sec² ACB" is read as "2" but set as a line of its own (layout, not glyphs).
+  The mapping "f : x ↦ e^3x" of 0606 s19 Q8 still falls into pieces, now with
+  the right signs.

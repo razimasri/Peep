@@ -83,7 +83,12 @@ export const components = Object.freeze({
   // like a drawn arrow; letters of Word's ToUnicode-less ArialMT subsets read
   // from reviewed shapes when no sibling on the page shows them (blankOutlines).
   // glyphs 24: AllAndNone's recurring-decimal dot (U+0307) by reviewed outline.
-  glyphs: { version: 24, dependencies: [] },
+  // glyphs 25: more MathMagic symbols by reviewed outline: ∩ (MMBinary "+" and
+  // "k"), ° (MMEtc "c"), ÷ (MMBinary "'"), the mapping colon, ↦ and ∈ of
+  // "f : x ↦ ..., x ∈ ℝ", AllAndNone's ellipsis ("f"), MathematicalPi-Two's ℰ;
+  // Times New Roman's full stop where ToUnicode maps it to U+FFFD
+  // (blankOutlines).
+  glyphs: { version: 25, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -405,7 +410,9 @@ export const components = Object.freeze({
   // it at full size (√3, (√2)ⁿ⁻², 7√3 over 9); a word with a letter
   // subscript is not prose ("1)Iₙ"), and a subscript letter is not one of
   // three letters making a word ("nIₙ₋₁").
-  written_layout: { version: 73, dependencies: ["page_text", "classification"] },
+  // written_layout 74 (written-display.js): an ellipsis is a character of a
+  // display row ("(r+1)(r+2)\ldots (r+9)" beside a sum with limits).
+  written_layout: { version: 74, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -706,7 +713,9 @@ export const components = Object.freeze({
   // raised up to an em, is a run of the row beside it ("3√(30)", "(2√6)i");
   // a root alone in prose is a term of its own, \sqrt{3}, and a sign with no
   // drawn bar before a term span takes only its number (\sqrt{3}W).
-  written_notation: { version: 56, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 57 (inline-math.js): an ellipsis is a term of an inline
+  // expression ("$w_{r}=r(r+1)(r+2)\ldots (r+9)$").
+  written_notation: { version: 57, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
