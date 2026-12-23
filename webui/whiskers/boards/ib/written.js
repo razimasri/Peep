@@ -71,11 +71,24 @@ export function languagePaper({ subject_name: name, paper } = {}) {
     letters: new RegExp(letters, "gu"), body: "", lines: 0, upright: 0 };
 }
 // Language A Literature Paper 2 to 2020 sets its questions by genre as A1 Paper 2
-// does (genreHeading). Papers from 2021 are not covered. numbered: "10. \t…" at the
-// right edge opens a question (easternNumber), to 2015 only: Hebrew M18 sets just
-// its first number so, and would read as one question holding all fifteen.
+// does (genreHeading). Papers from 2021 are not covered.
 export const genrePaper = ({ subject_name: name, paper, edition } = {}) =>
-  / A: literature$/i.test(name ?? "") && /P2$/.test(paper ?? "") && edition?.[1] <= 2020 ? { numbered: edition[1] <= 2015 } : null;
+  / A: literature$/i.test(name ?? "") && /P2$/.test(paper ?? "") && edition?.[1] <= 2020;
+// Language A Literature, or Language and literature, in a script written from right
+// to left; null for any other paper. Its question numbers stand at the right edge
+// (rightNumber); printed collects them, for rightToLeftFault.
+export function rightToLeftPaper({ subject_name: name, paper } = {}) {
+  const [, language] = /^(.+) A: (?:language and )?literature$/i.exec(name ?? "") ?? [];
+  return language && /P[12]$/.test(paper ?? "") && ["Arabic", "Hebrew", "Thaana"].includes(scripts[language.toLowerCase()])
+    ? { essays: /P2$/.test(paper), printed: new Set() } : null;
+}
+// A Paper 2 whose numbers were not all read would hold several questions in one.
+// Every Paper 2 sets four questions or more.
+export function rightToLeftFault({ essays, printed }, parts) {
+  const read = new Set(parts.filter((part) => !part.path).map((part) => Number(part.question)));
+  return essays && read.size && (read.size < 4 || [...printed].some((number) => !read.has(number)))
+    ? "The paper's questions were not all found (" + read.size + " read)." : null;
+}
 // Its text after the cover, for languageFault.
 export function readLanguageText(paper, lines) {
   if (Object.values(lines).some((line) => /^Blank page$/i.test(clean(line.text)))) return;
@@ -490,7 +503,7 @@ function joinCharacters(kept) {
     else if (piece) kept[index] = piece;
   }
 }
-export function pageLines(lines, shift = 0, width = null, paper = null, genres = null) {
+export function pageLines(lines, shift = 0, width = null, paper = null, genres = false, rightward = null) {
   // A page left blank says so in three languages, wrapped over several lines;
   // nothing on it belongs to a question.
   if (Object.values(lines).some((line) => blankPage.test(clean(line.text)) || (paper && /^Blank page$/i.test(clean(line.text))))) return {};
@@ -543,10 +556,22 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
   // The line opens with a question number, at the left or (mirrored) right.
   const keys = new Map(Object.entries(lines).map(([key, line]) => [line, key]));
   // Arabic A2 Paper 2 numbers with its own digits, on the question's
-  // line ("١. \t ناقشوا …") or beside it ("٨\t."); Persian Literature Paper 2 sets
-  // "10. \t نظریات …" so from question 10.
+  // line ("١. \t ناقشوا …") or beside it ("٨\t."). Literature papers set the number
+  // and its text on one line in two orders, "10. \t نظریات …" (Persian, Kurdish)
+  // and "3\t.הירהורים …" (Hebrew), the number alone in the margin right of the text.
+  const rightNumber = (line) => {
+    const [, digits, rest] = (rightward && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
+      /^([1-9]\d?)\s*\.\s*(\S.*)$/u.exec(clean(line.text))) || [];
+    if (!digits || !/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Thaana}]/u.test(rest)) return null;
+    const spans = line.spans.filter((span) => clean(span.text)), text = spans.findIndex((span) => !/^[\d.\s]+$/.test(clean(span.text)));
+    if (text < 1 || spans.slice(0, text).map((span) => clean(span.text)).join("") !== digits + ".") return null;
+    return Math.min(...spans.slice(0, text).map((span) => span.bbox[0])) - Math.max(...spans.slice(text).map((span) => span.bbox[2])) >= 5
+      ? { number: digits, rest } : null;
+  };
   const easternNumber = (line) => {
-    const [, digits, rest] = ((paper || genres?.numbered) && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
+    const placed = rightNumber(line);
+    if (placed) return placed;
+    const [, digits, rest] = ((paper || rightward) && width && Math.abs(width - textEdge - line.bbox[2]) <= 12 &&
       /^([١-٩][٠-٩]?|[1-9]\d?(?=\.\s+[\p{Script=Arabic}\p{Script=Hebrew}«“"]))\s*\.(?:\s+(\S.*))?$/u.exec(clean(line.text))) || [];
     return digits ? { number: digits.replace(/[٠-٩]/g, (digit) => easternDigits.indexOf(digit)), rest: rest ?? "" } : null;
   };
@@ -581,6 +606,7 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     const divided = division(line, text, shift);
     if (divided) return [[key, { ...trimControls(line), division: divided }]];
     if (mirrored.has(key)) {
+      rightward?.printed.add(Number(mirrored.get(key)));
       const placed = rewrite(line, mirrored.get(key));
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
       return [[key, placed]];
@@ -601,6 +627,7 @@ export function pageLines(lines, shift = 0, width = null, paper = null, genres =
     }
     const eastern = easternNumber(line);
     if (eastern) {
+      rightward?.printed.add(Number(eastern.number));
       const placed = rewrite(line, (eastern.number + " " + eastern.rest).trim());
       placed.bbox = [line.bbox[0], line.bbox[1], width - 49.6, line.bbox[3]];
       return [[key, placed]];
