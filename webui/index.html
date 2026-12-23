@@ -225,7 +225,21 @@
                 <label>Show<select id="reports-part"><option value="">Everything</option><option value="summary">Key messages and general comments</option><option value="questions">Comments on questions</option></select></label>
                 <label class="search-field">Find in every report<input id="reports-find" type="search" placeholder="Words in one paragraph, such as vectors"></label>
                 <button type="submit">Find</button>
+                <button id="reports-expand" type="button">Open all sections</button>
               </form>
+              <details id="reports-trends" class="report-trends">
+                <summary>Trends across years, summarised by AI</summary>
+                <p class="muted">Uses the paper and sections chosen above. <span id="reports-trends-where"></span></p>
+                <div id="reports-trends-actions" class="actions">
+                  <label>Past <input id="reports-trends-years" type="number" min="1" max="50" value="5"> years</label>
+                  <button id="reports-trends-start" class="primary" type="button">Summarise trends</button>
+                  <button id="reports-trends-stop" type="button" hidden>Stop</button>
+                </div>
+                <p id="reports-trends-size" class="muted"></p>
+                <p id="reports-trends-status" role="status"></p>
+                <div id="reports-trends-result"></div>
+                <p id="reports-trends-note" class="muted"></p>
+              </details>
               <p id="reports-found" class="muted" role="status"></p>
               <div id="reports-list"></div>
             </div>

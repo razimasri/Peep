@@ -4,8 +4,10 @@
 import { components as registry } from "./versions.js";
 
 const paperHeading = /^Paper\s+(\d{4})\s*\/\s*0?(\d{1,2})\b/i;
-const sectionHeading = /^(Key\s+messages?|General(?:\s+comments?)?|Comments\s+on\s+(?:specific|individual)\s+questions?|(?:Section|Part)\s+[A-Z0-9]\b.*)\s*:?$/i;
+const sectionHeading = /^(Key\s+messages?|General(?:\s+comments?)?|Comments\s+on\s+(?:specific|individual)\s+questions?|(?:Section|Part|Exercise)\s+[A-Z0-9]\b.*)\s*:?$/i;
 const questionHeading = /^Questions?\s+\d{1,2}\b.{0,60}$/i;
+// A printed bullet or part label starts its own paragraph however tight the lines are.
+const itemStart = /^(?:[•●▪◦]|\([a-z]\)|\([ivx]+\))(?:\s|$)/;
 
 // The font most of the text is set in. Subset fonts often hide their weight, so
 // a heading is a line set wholly in bold or wholly in another font.
@@ -47,6 +49,8 @@ export function readReport(pages) {
       if (found && (row.bold || row.text.length < 20)) {
         // The heading may repeat at the top of a continued page.
         if (paper?.label !== found[2] || paper.code !== found[1]) {
+          // The subject's name in capitals stands above each paper's heading.
+          if (section?.paragraphs.length && !/[a-z]/.test(section.paragraphs.at(-1))) section.paragraphs.pop();
           paper = { code: found[1], label: found[2], title: "", page, sections: [] };
           papers.push(paper);
           section = last = null;
@@ -69,7 +73,8 @@ export function readReport(pages) {
         if (/^(?:(?:Question|Number|Key)\s*)+$/i.test(row.text) || /^(?:\d{1,2}\s+[A-D]\b\s*)+$/.test(row.text)) continue;
         open("", "general", page);
       }
-      if (last && row.top - last.bottom < 6 && last.page === page) section.paragraphs[section.paragraphs.length - 1] += " " + row.text;
+      const continues = last && !itemStart.test(row.text) && (last.page === page ? row.top - last.bottom < 6 : /^[a-z]/.test(row.text) && !/[.:?!]$/.test(section.paragraphs.at(-1)));
+      if (continues) section.paragraphs[section.paragraphs.length - 1] += " " + row.text;
       else section.paragraphs.push(row.text);
       last = { bottom: row.bottom, page };
     }

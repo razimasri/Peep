@@ -22,7 +22,7 @@ export const components = Object.freeze({
   // Grade threshold tables (whiskers/threshold-layout.js); not in a pipeline.
   threshold_layout: { version: 1, dependencies: [] },
   // Examiner report headings (whiskers/report-layout.js), read when shown; not in a pipeline.
-  report_layout: { version: 1, dependencies: [] },
+  report_layout: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
   // v13: reviewed drawn "←" (assignment arrows as filled outlines, 0478).
   // Drawn "path:" entries are tracked per run (glyph_inputs), so adding one

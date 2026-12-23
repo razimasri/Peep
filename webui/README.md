@@ -37,7 +37,12 @@ Grade thresholds (`threshold-view.js`, `threshold-stats.js`, `threshold-chart.js
 shows published thresholds over time, their averages, and estimated boundaries for a
 teacher's own test: the average plus a chosen number of standard deviations, capped at
 the highest on record. Examiner reports (`report-view.js`) reads each report's text from
-its original when opened and saves nothing. Neither needs the full question index, and
+its original when opened and saves nothing; papers and questions are collapsible, and a
+search opens what it finds. Its **Trends across years** panel (`report-trends.js`) asks the
+default AI endpoint what recurs and what has changed over the past years, for the paper and
+sections chosen. It shows the size before anything is sent, reads long selections in parts
+(small ones for Ollama, whose context silently drops the rest), links each cited source to
+its passage, crosses out sources that were not sent, and keeps the result in the browser. Neither needs the full question index, and
 both are kept out of the question's study aids. `app.js`
 keeps the shell, searches, filters, selected question and related-material panel in
 the same tab. Workspace navigation keeps those settings and any current jobs.
@@ -425,8 +430,8 @@ Settings row and dialog. Each endpoint also has a **Thinking** setting for reaso
 endpoint with nothing chosen is treated as Off, because a long hidden chain of thought is very
 slow on modest hardware. Suko also caps reply length and says so if a reply is cut off. Nothing is sent to an endpoint until an AI-assisted task is
 started. A page served over HTTPS can reach a local Ollama only if Ollama's
-`OLLAMA_ORIGINS` includes the page's origin. Document interpretation uses the default
-endpoints only for syllabus readings (below); see [AI-assisted document interpretation](../schema/ai-document/README.md).
+`OLLAMA_ORIGINS` includes the page's origin. Trends across years in Examiner reports uses the default endpoint too. Document
+interpretation uses it only for syllabus readings (below); see [AI-assisted document interpretation](../schema/ai-document/README.md).
 
 **Suko**, the AI tutor, is a study-aid box beside a question (by default the fourth tab of the study aids).
 It reads only the shown question and its linked mark-scheme answers (examiner reports
