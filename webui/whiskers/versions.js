@@ -605,7 +605,12 @@ export const components = Object.freeze({
   // written_notation 44 (written-math.js inlineRows): an operator sign set
   // at 0.55–0.85 of the size on a row's baseline (a × of 9.5 pt in 11.5 pt
   // text) is one of the row's runs, not a script: (4.5 × 10⁸⁵) × (3 × 10³⁶).
-  written_notation: { version: 43, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 45 (written-math.js inkPlaces, inlineRows): digits of
+  // a script drawn inside a run, right after that run's own script in
+  // Unicode (the 1 of ⁻¹ drawn before its sign), continue it there: 16 ms⁻¹,
+  // f⁻¹ exists, $10^{-1}$; the gap they fill is no word space. A block's
+  // glyphs are matched to its text past a label cut from its line.
+  written_notation: { version: 45, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

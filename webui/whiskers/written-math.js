@@ -1112,8 +1112,10 @@ const plainChar = (c) => {
   return index < 0 ? c.replace(/[–−]/, "-") : "0123456789+-"[index];
 };
 function inkPlaces(block, value, raw) {
-  const glyphs = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim()));
   const places = Array.from(value).flatMap((c, index) => (c.trim() ? [{ index, c }] : []));
+  // A label cut from the start of the block's line leaves its glyphs first.
+  const ink = block.lines.flatMap((id) => (raw[id] ?? []).filter((g) => g.c.trim())),
+    glyphs = places.length && ink.length > places.length ? ink.slice(ink.length - places.length) : ink;
   if (glyphs.length !== places.length ||
       glyphs.some((g, k) => Array.from(g.c).length !== 1 || plainChar(g.c) !== plainChar(places[k].c))) return null;
   return places.map((place, k) => ({ ...place, glyph: glyphs[k] }));
@@ -1339,19 +1341,26 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       for (const h of groups) {
         if (h === g || h.bar || h.members.length !== 1 || h.choice !== g.choice) continue;
         const em = h.row.size, shift = h.row.baseline - g.row.baseline, up = shift > 0;
+        const letters = letterScript(g, up, raw), set = up ? raised : lowered;
         if (g.row.size >= 0.85 * em || g.row.size < 0.55 * em || Math.abs(shift) < 0.12 * em || Math.abs(shift) > 0.9 * em ||
-            !letterScript(g, up, raw)) continue;
+            !(letters || /^[0-9+\-−–]+$/.test(textOf(g)))) continue;
         const [block] = h.members, stored = text.get(block), places = inkPlaces(block, stored.trim(), raw);
         if (!places) continue;
         const slots = ink.map((glyph) => places.findLastIndex((place, j) => place.glyph.bbox[2] <= glyph.bbox[0] + 0.05 * em &&
           (j + 1 === places.length ? glyph.bbox[0] - place.glyph.bbox[2] < 0.25 * em : places[j + 1].glyph.bbox[0] >= glyph.bbox[2] - 0.05 * em)));
         if (slots.some((k) => k < 0) || slots.every((k) => k === places.length - 1) || slots.some((k, j) => j && k < slots[j - 1])) continue;
-        const pieces = [...new Set(slots)].map((k) => ({ k, glyphs: ink.filter((_, j) => slots[j] === k), base: places[k].glyph.size >= 0.85 * em ? baseRange(places, k) : null,
-          after: places[k + 1] ?? null, at: places[k] }));
+        // Digits continue a script written there in Unicode instead (the 1
+        // of ⁻¹ drawn before its sign, inside "ms⁻ while").
+        const continues = !letters && new Set(slots).size === 1 && set.includes(places[slots[0]].c) &&
+          Math.abs(places[slots[0]].glyph.origin[1] - g.row.baseline) < 0.1 * em;
+        if (!letters && !continues) continue;
+        const pieces = [...new Set(slots)].map((k) => ({ k, glyphs: ink.filter((_, j) => slots[j] === k), at: places[k], after: places[k + 1] ?? null,
+          base: continues ? { place: places[k] } : places[k].glyph.size >= 0.85 * em ? baseRange(places, k) : null, continues }));
         const value = Array.from(stored.trim()), own = ownOf(block, leadOf(stored)), taken = (tucked.get(block) ?? []).flatMap((t) => t.pieces.map((piece) => piece.k));
         if (pieces.some(({ k, base, after, at }) => !base || taken.includes(k) ||
             value.slice(at.index + 1, after?.index ?? value.length).some((c) => c.trim()) ||
-            own.some((span) => span.start < (after?.index ?? value.length) && span.end > base.place.index)) ||
+            own.some((span) => span.start < (after?.index ?? value.length) && span.end > base.place.index &&
+              !(continues && span.end === at.index + 1 && scriptSide(span.latex) === (up ? "^" : "_")))) ||
             groups.some((o) => o !== g && o.row.size < 0.85 * em && o.box[0] < g.box[2] && g.box[0] < o.box[2] &&
               Math.abs(o.row.baseline - g.row.baseline) > 0.2 * em)) continue;
         tucked.set(block, [...(tucked.get(block) ?? []), { group: g, pieces, up }]);
@@ -1544,15 +1553,19 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         const shifts = [];
         const tucks = orders[i] || opening ? [] : (tucked.get(block) ?? []).filter((t) => !used.has(t.group));
         const pieces = tucks.flatMap((t) => t.pieces.map((piece) => ({ ...piece, up: t.up })));
-        for (const { base, after, at, glyphs, up: raisedPiece } of pieces.sort((a, b) => b.k - a.k)) {
-          const from = at.index + 1, to = after?.index ?? Array.from(value).length;
-          const add = Array.from(glyphs.map((glyph) => glyph.c).join("").replace(/[–−]/g, "-"));
+        for (const { base, after, at, glyphs, up: raisedPiece, continues } of pieces.sort((a, b) => b.k - a.k)) {
+          // A continued script keeps a word space after it, not the gap it fills.
+          const from = at.index + 1, set = raisedPiece ? raised : lowered, end = after?.index ?? Array.from(value).length,
+            to = !continues || (after && after.glyph.bbox[0] - glyphs.at(-1).bbox[2] < 0.15 * size) ? end : from;
+          const add = Array.from(glyphs.map((glyph) => glyph.c).join("").replace(/[–−]/g, "-"), (c) => (continues ? set["0123456789+-".indexOf(c)] : c));
           const grown = add.length - (to - from), chars = Array.from(value);
           chars.splice(from, to - from, ...add);
           value = chars.join("");
-          spans = spans.map((span) => (span.start >= to ? { ...span, start: span.start + grown, end: span.end + grown } : span));
-          spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", runLatex(glyphs), glyphs.map((glyph) => glyph.bbox), base.place.index,
-            from + add.length, size));
+          spans = spans.map((span) => (span.start >= to ? { ...span, start: span.start + grown, end: span.end + grown }
+            : continues && span.end === from ? { ...span, end: span.end + add.length, latex: span.latex.slice(0, -1) + runLatex(glyphs) + "}" }
+            : span));
+          if (!continues) spans.push(scriptSpan({ ...base, glyph: at.glyph }, raisedPiece, "", runLatex(glyphs), glyphs.map((glyph) => glyph.bbox),
+            base.place.index, from + add.length, size));
           shifts.push([to, grown]);
         }
         for (const t of tucks) {

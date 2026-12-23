@@ -6206,6 +6206,57 @@ Only explicit human review approves a snapshot.
 - **Remaining:** the 1 of 10⁻¹ there is drawn before its sign and stays
   apart (next entry).
 
+### Digit of a script drawn before its sign left apart: "ms⁻" / "1", "f⁻" / "1"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 43 → 44)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inkPlaces`, `inlineRows`)
+- **Source:** the Remaining of "Degree sign in a line of its own beside
+  "C"" and of "Operator sign set smaller left out of its row". Cambridge
+  9709 s24 Paper 42, PDF pages 2, 3, 5 and 8 (v m s⁻¹, 16 m s⁻¹, 24 m s⁻¹);
+  0606 s25 Paper 12 Q9, PDF page 11, "f⁻¹ exists"; 0580 w24 Paper 42 Q9,
+  PDF page 17, f⁻¹(x).
+- **Symptoms and causes:** the equation editor draws the 1 of ⁻¹ before its
+  sign. MuPDF keeps the sign in the line of the text after it, written
+  "⁻", and gives the 1 a line of its own inside that line's box, on the
+  space after the sign. Joining a row's runs takes scripts only in the gaps
+  between runs, and letters only (not digits) on a run's spaces, so the 1
+  stayed apart: "16 ms⁻ while" / "1"; "and that f⁻ exists." / "1". Where the
+  sign's line also held a part label ("(iii) f⁻ (x)."), the line's glyphs
+  did not match the block's text at all.
+- **Rules:**
+  - A smaller run of digits and signs, 0.12–0.9 em off the baseline, lying
+    on the place right after a Unicode script character of a run on its
+    side and baseline, continues that script there in Unicode (ms⁻¹, f⁻¹);
+    a formula ending in that script takes it into its script ($10^{-1}$).
+  - The space it lies on stays when a word gap remains after it (0.15 em or
+    more), and goes when it only held the digit ("f⁻¹(x)", "$10^{-1}$.").
+  - A block's glyphs are matched to its text from the end when its line
+    holds more glyphs than the text (a label cut from the line's start).
+- **Checked:** whole night corpus against out/xs-1 (the operator rule;
+  run ct-1): 9709 s24 Paper 42 "16 ms⁻¹", "24 ms⁻¹", "ms⁻¹." and "…has
+  velocity $v$ ms⁻¹, where v = 44t - 6t² - 36." (one paragraph again, so
+  the golden line ending "has velocity" changes with it); 0606 s25 Paper
+  12 "f⁻¹ exists"; 9231 s25 Paper 24 Q7(a), PDF page 12, "A⁶ = PDP⁻¹."; 0580 w24
+  Paper 42 "f⁻¹(x)." and "f⁻¹(x) =" (the x is now plain: inline variables
+  take ¹( as a sibling term); 9231 s24 Paper 23, PDF page 11, "z² ≠ z⁻²."
+  in an unread display. Through the label match: 0580 s21 Paper 41 Q6,
+  PDF page 9, "Find n(B ∪ S ∪ C)′."; 0580 s25 Paper 22 Q21(b)(i), PDF page 17,
+  "Differentiate 3x - x³."; 0606 s18 Paper 11 Q6(a), PDF page 8, "Write
+  (log₂p)(log₃2) + log₃q"; 9231 s24 Paper 23 Q8(d), PDF page 18, "Find a
+  matrix P … such that $\mathrm{A}^{n}$ = PDP⁻ , where …" joined (its ¹ is
+  missing before and after); 0606 s18 Paper 11 Q6(b) "(log5)2 - 4 …" in
+  order but still without its a and ². Held-out set against out/hxs-1 (run
+  hct-1): 0580 w24 Paper 32 "5.73 × $10^{-1}$."; 0606 w17 Paper 23, PDF page
+  8, "g⁻¹($x$) = g($x$).". Every changed row was checked against its
+  rendered page; letters and digits are the same before and after.
+- **Remaining:** 9709 s24 Paper 42 Q4, PDF page 5: the italic v of "v m
+  s⁻¹" is drawn inside the line's span and makes it a group of two source
+  lines with a formula, which is not put in glyph order, so that row keeps
+  "is ms⁻" / "$v$" / "1". A number before such a unit is not joined into
+  its \pu quantity (16 ms⁻¹ stays text).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text
