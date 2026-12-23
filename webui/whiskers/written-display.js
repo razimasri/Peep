@@ -42,7 +42,7 @@ const sameRow = (a, b) =>
 // against a letter, a digit or a bracket are that glyph's scripts (x₁²),
 // unless both parts are raised, one over the other: that fraction is the
 // glyph's exponent ((4 − x)^½).
-function caseFractions(glyphs, base) {
+export function caseFractions(glyphs, base) {
   const em = base.size, ink = glyphs.filter((g) => g.c.trim()).sort((a, b) => a.bbox[0] - b.bbox[0]);
   const small = (g, sign) => /^\d$/.test(g.c) && g.size < em * 0.85 && sign * (g.origin[1] - base.origin[1]) / em >= 0.12;
   const found = [], taken = new Set();

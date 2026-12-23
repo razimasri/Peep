@@ -560,7 +560,12 @@ export const components = Object.freeze({
   // script span on its base (e^{−θ}, u_{r}); a Unicode script digit at the
   // base's end joins it (e² and x: e^{2x}); one drawn on a space inside a
   // run goes into that space (the rx of e (e²: e^{rx}(e^{2x})).
-  written_notation: { version: 39, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 40 (written-math.js inlineRows; written-display.js
+  // caseFractions exported): small digits stacked one over the other in a
+  // script, read by the display's case-fraction rule against the script
+  // glyph before them, are a fraction in that script (e^{-\frac{1}{2}\pi});
+  // raised Greek letters need not be italic.
+  written_notation: { version: 40, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
