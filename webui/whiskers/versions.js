@@ -20,7 +20,10 @@ export const components = Object.freeze({
   // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
   media_probe: { version: 1, dependencies: [] },
   // Grade threshold tables (whiskers/threshold-layout.js); not in a pipeline.
-  threshold_layout: { version: 1, dependencies: [] },
+  // v2: marks shared by several rows, rows headed only "Component", rows
+  // printed without marks, sheets with one overall result, and the total each
+  // option is out of (Core or Extended, A2 papers only, a second route).
+  threshold_layout: { version: 2, dependencies: [] },
   // Examiner report headings (whiskers/report-layout.js), read when shown; not in a pipeline.
   report_layout: { version: 2, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },

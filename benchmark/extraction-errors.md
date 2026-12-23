@@ -5854,3 +5854,44 @@ Only explicit human review approves a snapshot.
     without an outline, likely spaces.
   - Only shapes seen in these papers are listed. Other letters of the same
     subsets will need entries when they occur.
+
+### Threshold sheets: rows without their own marks dropped, options given another option's total
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** `threshold_layout` (grade threshold sheets)
+- **Source:** 4,096 distinct Cambridge `*_gt.pdf` sheets, 2006 to 2025. Examples:
+  9691 June 2011, PDF page 1 (AX, AY); 9609 March 2021 (BYJ); 0580 June 2019
+  (AY); 0607 March 2021 (BY); 9679 November 2016 (Component 1); 9084 June 2017
+- **Symptom, most without an issue being reported:**
+  - 618 option rows and 70 component rows missing;
+  - 516 options with the wrong total: Core options given the Extended total,
+    options of A2 papers alone given the whole A Level's, the Core total of
+    0607 given to Extended (whose rows were then dropped as impossible).
+- **Cause:** marks printed once for two or three options sit between their rows,
+  so no row held both a label and marks. Rows were read only when they began
+  with "Component", and "." (for a dash), "2*", "31`" and dis, mer, pas were not
+  recognised. Only an "A Level … AS" pair of totals was understood.
+- **General rules:**
+  - marks printed once for several rows are centred on them: rows without marks
+    pair off above and below;
+  - a row printed without marks sets no grade, and is kept with none;
+  - a table headed "Component" may print bare numbers;
+  - each stated total keeps what it is stated for; an option that cannot reach
+    the highest grade is on the lower tier or route, and an A* at or below half
+    the A Level total is out of the smaller total (lowest full A Level A* on any
+    sheet: 52%). Where the sheet does not settle it, no total is stored;
+  - marks above a stated total contradict the statement, not the row: the marks
+    stay and the total is left out.
+- **Must not change:** every other row of all sheets: the comparison before and
+  after shows no other difference.
+- **Checked:** all 4,096 sheets against a second PDF library (pdfium): 48,806 of
+  48,920 rows with marks confirmed, label and marks in order; the other 114, in 17
+  sheets, are cells pdfium reads down the column. Six sheets compared by eye with
+  the page, four of them from those 17.
+- **0445 November 2013** prints 11 components, not 12 (no Component 42): complete.
+- **Remaining:** contradictions printed on the sheets themselves: 9709 November
+  2013 JZ (D 197 above C 138), 0510 November 2013 EW ("1321"); 0450 of 2011 to
+  2013, "200 (without coursework) or 250 (with coursework)", has no total on
+  options with coursework; 0510 November 2015 heads Components 51 to 53 "A/1, B/2"
+  and is stored under A, B. 8686 November 2015 is a damaged file.
+- **Change:** `webui/whiskers/threshold-layout.js`; `threshold_layout` 1 to 2.
