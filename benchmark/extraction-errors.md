@@ -7494,3 +7494,48 @@ Only explicit human review approves a snapshot.
   - Golden: 626/627. The lost line is 9709 s24 P42's "$\pu{m s-1}$",
     added to the golden file during the run for another change. v2-f1
     loses it too, and the line is the same in both runs.
+
+### Radicals drawn just over tall font boxes left as figures
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, page_text
+  24 → 25). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** page text (radicals.js `radicandOf`)
+- **Source:** the coordinator's request. Night corpus: Cambridge 0606 s18
+  Paper 11 Q10(b), PDF page 13 ("3⁰.⁵ × (√2)⁷ … in the form a√b").
+- **Symptoms and causes:**
+  - Each radical is two stroked paths, a hook and a rise with its overbar,
+    which the stroke reader accepts. But the sign is only 9.4 pt tall over
+    11.5 pt Times digits, and each glyph's box runs from ascender to
+    descender (284.1–299.2 against a bar at 286.5 and a foot at 295.9).
+    `radicandOf` found no glyph under the bar, so the strokes stayed as
+    artwork and were cropped as figures. The text read "×(2)⁷" and "a b".
+  - The same happened on the rest of the page: Q(a) "(5 + 6√5)/(6 + √5)"
+    and Q(c) "x + √2 = 4/x" fell apart into pieces and figures.
+- **Rules:**
+  - A glyph is also under the sign when its baseline is within 0.1 em of the
+    foot and its size is at most 1.5 times the sign's height.
+  - A sign placed in a line now has a box to the top of its rise, where its
+    overbar starts, as a font's √ does. Its box used to end at the foot,
+    which left a gap that read as "√ 2". Signs set on lines of their own
+    (over fractions) are unchanged.
+- **Checked:** runs v4-f1 / v4-h1 / v4-x1 against int-69 / held-int69 /
+  n69-x1 (main cad83ff).
+  - Corpus: only 0606 s18 P11, PDF page 13, changes. Each line was rendered
+    and compared:
+    - Q(a): "$\frac{5+6√5}{6+√5}$.", which keeps √ raw inside the fraction
+      (written-layout.js `fractionPiece`, left to the surds work);
+    - Q(b): "3⁰.⁵ ×(√2)⁷ can be written in the form a √b". The space is the
+      PDF's own space glyph under the sign;
+    - Q(c): "Solve the equation $x+\sqrt{2}=\frac{4}{x}$";
+    - the three radicals' figures are gone.
+  - Held-out: only 0606 w17 P23 changes, rendered and compared:
+    - Q3, PDF page 4: "Find integers $p$ and $q$ such that
+      $\frac{p}{\sqrt{3}-1}+\frac{1}{\sqrt{3}+1}=q+3\sqrt{3}$." Before,
+      it was 15 pieces and two figures.
+    - Q10(b)(ii), PDF page 15: "$\cos (2z+\frac{\pi}{4})=-\frac{\sqrt{3}}{2}$ for
+      $0\leqslant z\leqslant \pi$ radians". Before, it was pieces and a
+      figure.
+  - Extras: unchanged. Golden: 627/627.
+- **Remaining:** "3⁰.⁵ ×(√2)⁷" and "a √b" stay as text: they hold no
+  operator after a symbol, so the inline expression pass does not take them.

@@ -31,9 +31,11 @@ function radicandOf(raw, foot, top, end, paths = []) {
     const under = chars.filter((char) => {
       const middle = (char.bbox[0] + char.bbox[2]) / 2;
       // Below the overbar by its middle: symbol fonts' boxes reach above it.
+      // A font's whole box (ascender to descender) may reach past a sign
+      // drawn just over its digits (√2): then its baseline is at the foot.
       return char.c.trim() && foot[0] < middle && middle <= bar.x1 &&
-        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && char.bbox[1] >= bar.y - height * 0.25 &&
-        char.bbox[3] <= foot[1] + height * 0.3;
+        (char.bbox[1] + char.bbox[3]) / 2 > bar.y && ((char.bbox[1] >= bar.y - height * 0.25 &&
+        char.bbox[3] <= foot[1] + height * 0.3) || (Math.abs(char.origin[1] - foot[1]) <= 0.1 * char.size && char.size <= 1.5 * height));
     });
     if (under.length) found.push([line, under]);
   }
@@ -90,7 +92,8 @@ function placeSign(evidence, key, radicand, left, top, foot, end) {
   const chars = evidence.pageText.raw[key],
     size = Math.max(...radicand.map((char) => char.size)),
     main = radicand.reduce((p, q) => (q.size > p.size ? q : p)),
-    bbox = [left, top[1], foot[0], foot[1]],
+    // The sign's box runs to the top of its rise, as a font's √ does.
+    bbox = [left, top[1], top[0], foot[1]],
     sign = { c: "√", origin: [left, main.origin[1]], bbox, font: "drawn outline", size };
   for (const char of radicand) char.radical = true;
   chars.splice(chars.indexOf(radicand[0]), 0, sign);

@@ -140,7 +140,10 @@ export const components = Object.freeze({
   // (√(s₁²/n₁ + s₂²/n₂): bars on one level, the ink between them across that
   // level) is a sign of its own, like one over a fraction; such a sign keeps
   // the box its overbar covers.
-  page_text: { version: 24, dependencies: ["glyphs"] },
+  // page_text 25 (radicals.js): a glyph whose font box reaches past a sign
+  // drawn just over it is under the sign when its baseline is at the foot
+  // (√2); a sign placed in a line has a box to the top of its rise.
+  page_text: { version: 25, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
