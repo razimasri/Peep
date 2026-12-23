@@ -583,6 +583,18 @@ function textEvidence(list, evidence, registry, identities = new Map(), italic =
           font.destroy();
           return;
         }
+        // A space set back inside the ligature before it ("ﬁ" | " " | "ne") is
+        // kerning left by the typesetter, not a gap between words.
+        if (c === " " && chars.length && line.direction[0] > 0.999) {
+          let at = chars.length - 1;
+          while (at > 0 && expanded.has(chars[at])) at--;
+          const drawn = chars[at];
+          if ((at < chars.length - 1 || /^[\ufb00-\ufb06]$/.test(drawn.c)) &&
+              origin[0] > drawn.bbox[0] && origin[0] < drawn.bbox[2] - size * 0.1) {
+            font.destroy();
+            return;
+          }
+        }
         // One drawn glyph (or identical overprints) identifies the character.
         const gid =
           matched.length && matched.every((glyph) => glyph.gid === matched[0].gid)

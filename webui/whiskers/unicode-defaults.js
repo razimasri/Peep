@@ -19,13 +19,21 @@ export default {
   "MMEtc": { "3": "∞", "f": "…" },
   // Extensible brackets in printable character slots, one pair per size.
   "MMVariableA": { "^": "(", "`": "(", "b": "(", "e": "(", "f": "(", "h": ")", "j": ")", "l": ")", "o": ")", "p": ")", "*": "{" },
+  // U+F09F is Wingdings' round bullet, U+F0A7 its small square. Adobe's
+  // "Wingdings-Regular" subset gives the same bullet glyph the code "y" (IB
+  // Business management May 2024 P2 and ITGS November 2012 P1, rendered).
   "Wingdings": {
+    "\uf09f": "•",
+    "\uf0a7": "▪",
     "": "✓",
     "ü": "✓",
     "": "✗",
     "û": "✗"
   },
   "Wingdings-Regular": {
+    "\uf09f": "•",
+    "\uf0a7": "▪",
+    "y": "•",
     "": "✓",
     "ü": "✓",
     "": "✗",
