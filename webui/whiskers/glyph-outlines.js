@@ -134,6 +134,7 @@ export default Object.freeze({
   "5372cc840ef421966cad09b6e33c177e463980d021c0b53dca707aea833e8a8f": "\u2261", // ≡ AllAndNone "/": 9709_s25_qp_12 p8
   "91adcc1be3087fb3af52d1eb10d90611f75dbb5b0b4554981192d8fb10deadea": "\u221d", // ∝ AllAndNone "\": 0580_s25_qp_22 p16
   "d117ccd10631ecd1515f739169bced8718ff8dd1e194472577f3850785175be3": "\u2130", // ℰ (universal set) AllAndNone "%": 0580_w24_qp_32 p14
+  "5e053bf9860018e3e0a4830ce40f6fd2a00a0b9de64fc09cdf00982c9a8daf9f": "\u0307", // recurring-decimal dot (combining dot above) AllAndNone "o": 0580_s25_qp_22 p12 (0.25̇)
   // Monotype Sorts check mark and ballot X (TrueType subset without cmap or
   // glyph names). Rendered and confirmed in Cambridge 0654_m24_qp_12 Q21.
   "0ba6876cc599df904f7e5f08a18d3fffa1367677ead6e605ba1db6b62dde8a6b": "\u2713",

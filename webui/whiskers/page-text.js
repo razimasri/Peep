@@ -401,13 +401,35 @@ function readingOrder(glyphs, joined) {
     .flatMap((members) => members.flatMap((p) => p.piece));
 }
 
+// A formula editor may draw a decimal point before the digit to its left
+// ("9.78" as ".", then "9" stepping back, then "78"): the point follows that
+// digit when it lies between the digit and the next glyph on one baseline.
+function pointsAfterDigits(ink) {
+  const order = [...ink],
+    moved = new Set();
+  for (let i = 0; i + 1 < order.length; i++) {
+    const [point, digit] = [order[i], order[i + 1]],
+      [before, next] = [order[i - 1], order[i + 2]],
+      size = digit.size;
+    if (!/^[.,]$/.test(point.char.c) || !/^\d$/.test(digit.char.c)) continue;
+    if (Math.abs(point.y - digit.y) > 0.15 * size || point.size < 0.85 * size || point.size > size / 0.85) continue;
+    if (digit.x1 > point.x0 + 0.05 * size || (before && before.x1 > digit.x0 + 0.05 * size)) continue;
+    if (next && next.x0 < point.x1 - 0.05 * size) continue;
+    order.splice(i, 2, digit, point);
+    moved.add(point);
+    i++;
+  }
+  return moved.size ? { order, moved } : null;
+}
+
 // One line from the glyphs of several (or one reordered): spaces whose box
 // another glyph now fills are dropped, and a space is kept where 0.15 em or
-// more stays open there or between two lines.
-function rebuild(members, order, union) {
+// more stays open there or between two lines. A glyph moved within its own
+// span (moved) fills that span's spaces too.
+function rebuild(members, order, union, moved = new Set()) {
   const glyphs = members.flatMap((info) => info.glyphs);
   const centre = (g) => (g.x0 + g.x1) / 2;
-  const covered = (s) => glyphs.some((g) => g.ink && g.span !== s.span && centre(g) > s.x0 + 0.01 && centre(g) < s.x1 - 0.01);
+  const covered = (s) => glyphs.some((g) => g.ink && (g.span !== s.span || moved.has(g)) && centre(g) > s.x0 + 0.01 && centre(g) < s.x1 - 0.01);
   const member = new Map();
   for (const info of members) for (const g of info.glyphs) member.set(g, info);
   // A space that stays open follows the last glyph left of its middle; a
@@ -692,6 +714,22 @@ export function joinInterleavedLines(lines, raw) {
           join(i, j);
           seeds.push(i);
         }
+    // A degree sign alone in its line, raised in the box of a space of a
+    // line on its row, is that line's ("623 °C" with ° in a Symbol line of
+    // its own, set into the space before C).
+    for (const d of order) {
+      const ink = infos[d].ink;
+      if (ink.length !== 1 || (ink[0].decoded ?? ink[0].char.c) !== "°") continue;
+      const [degree] = ink,
+        centre = (degree.x0 + degree.x1) / 2;
+      const hosts = order.filter((r) => {
+        if (r === d || infos[r].full < degree.size) return false;
+        const raised = (infos[r].baseline - degree.y) / infos[r].full;
+        return raised >= 0.1 && raised <= 0.65 &&
+          infos[r].glyphs.some((g) => !g.ink && g.x0 - 0.01 <= centre && centre <= g.x1 + 0.01 && Math.abs(g.y - infos[r].baseline) <= 0.15 * infos[r].full);
+      });
+      if (hosts.length === 1) join(hosts[0], d);
+    }
     const seeded = (root) => seeds.some((index) => find(index) === root);
     const components = () => {
       const roots = [...new Set(order.map(find))];
@@ -807,9 +845,11 @@ export function joinInterleavedLines(lines, raw) {
     const parts = indices.map((index) => infos[index]);
     if (parts.some((info) => /[\u0590-\u08ff]/.test(info.line.text))) continue;
     const all = parts.flatMap((info) => info.glyphs);
-    const ordered = readingOrder(all, indices.length > 1);
+    let ordered = readingOrder(all, indices.length > 1);
     const drawn = all.filter((g) => g.ink);
-    if (indices.length === 1) {
+    const points = indices.length === 1 ? pointsAfterDigits(drawn) : null;
+    if (points) ordered = points.order;
+    else if (indices.length === 1) {
       // Alone, a line is reordered only to put a script drawn before its
       // base after it ("ₓP"); its full-size glyphs keep MuPDF's order (the
       // layouts read a bracket pair drawn before its letter themselves).
@@ -818,7 +858,7 @@ export function joinInterleavedLines(lines, raw) {
       const [a, b] = [large(ordered), large(drawn)];
       if (a.some((g, index) => g !== b[index])) continue;
     }
-    const built = rebuild(parts, ordered, union);
+    const built = rebuild(parts, ordered, union, points?.moved);
     if (!built) continue;
     // A joined line never begins like a part label ("( )" and "x" of f(x)
     // read "(x)") unless one of its lines did or words follow it ("(t) of X"):

@@ -5920,3 +5920,68 @@ Only explicit human review approves a snapshot.
   Quantities are not read again in a joined row ("54 kW" in 9709 s24 Paper
   42 Q4(b), PDF page 5, stays text): reading them again took "5 g(x)" for five
   grams and set partial relations ("tan $\theta = 0$").
+
+### Decimal point drawn before its digit read ".9 78"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text
+  21 → 22)
+- **Category and first failing stage:** page text (glyph order within a
+  line)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Standard form a × 10ⁿ
+  split" and "Decimal point split"). Cambridge 0580 w24 Paper 32 Q2(f)(i),
+  PDF page 5 (".9 78" for 9.78); 0580 s25 Paper 22 Q14, PDF page 12
+  (".0 25" for 0.25); 0606 s18 Paper 11, PDF page 13 (".0 5" for 0.5).
+- **Symptoms and causes:** the formula editor draws a decimal point first,
+  then steps back to draw the digit left of it. MuPDF keeps the drawing
+  order, and inserts a space where the point already sits. A line alone is
+  not reordered except for a script drawn before its base.
+- **Rules:** in a line alone, a point or comma followed in drawing order by
+  a digit lying wholly to its left, on its baseline and at its size, is put
+  after that digit when the next glyph starts after the point. The space
+  under the moved point is dropped.
+- **Checked:** whole night corpus against out/int-34 (run g4-9b) and the
+  held-out set against out/held-int34 (run held-g4-9b): only the three
+  numbers above change; golden 627/627.
+- **Remaining:** the standard-form expressions themselves stay in pieces.
+  In 0580 w24 Paper 32 Q2(f) and 0607 w23 Paper 41 Q6(c), "×", "10ⁿ" and
+  the brackets are MuPDF lines of their own on a prose row. Rows join only
+  with interleaving evidence, so the pieces wait for the layout.
+
+### Degree sign in a line of its own beside "C"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text
+  21 → 22)
+- **Category and first failing stage:** page text (lines of one row)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Quantity with compound
+  unit or °C split"). IB Physics SL Paper 1 Nov 2011 Q11 A–D, PDF page 6
+  ("– 77 C" with a "°" line after it).
+- **Symptoms and causes:** the degree sign is a raised 9 pt Symbol glyph
+  set into the space before "C", and MuPDF gives it a line of its own. It
+  is neither the same size as the row nor a script of a row with
+  interleaving evidence, so the row never takes it.
+- **Rules:** a degree sign alone in its line, raised 0.1–0.65 em above the
+  baseline of exactly one line on its row and centred in the box of one of
+  that line's spaces, joins that line. The space it fills is dropped.
+- **Checked:** held-out set against out/held-int34 (run held-g4-9b): IB
+  Physics SL Paper 1 Nov 2011 Q11 A–D read `$-\ 77^{\circ}\mathrm{C}$` and
+  the like. No corpus paper changes from this rule.
+- **Remaining:** the other flags of the class are rows, not glyphs. In
+  9709 s24 Paper 42 ("speed of", "24", "ms⁻", "1") and 0607 w23 Paper 41
+  Q7 ("(", "x", "-", "5", ")km/h"), MuPDF lines of one prose row are not
+  joined without interleaving evidence.
+
+### AllAndNone's recurring-decimal dot read as "o"
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs
+  23 → 24); the new outline reading awaits the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** found while checking the decimal-point rule. Cambridge 0580
+  s25 Paper 22 Q14, PDF page 12 ("0.25o" for 0.25̇).
+- **Symptoms and causes:** the merged AllAndNone font holds MathMagic's
+  recurring-decimal dot with its code "o". This is the AllAndNone outline of
+  the MMEtc dot read in "More MathMagic symbols read as Latin codes".
+- **Rules:** an outline entry reads the shape as U+0307 (combining dot
+  above).
+- **Checked:** with the decimal-point rule (run g4-9b against out/int-34):
+  Q14 reads "Write 0.25̇ as a fraction."
+- **Remaining:** none known.

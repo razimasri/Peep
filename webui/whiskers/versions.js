@@ -77,7 +77,8 @@ export const components = Object.freeze({
   // italic θ drawn as an outline (path entry), spaced from the word before it
   // like a drawn arrow; letters of Word's ToUnicode-less ArialMT subsets read
   // from reviewed shapes when no sibling on the page shows them (blankOutlines).
-  glyphs: { version: 23, dependencies: [] },
+  // glyphs 24: AllAndNone's recurring-decimal dot (U+0307) by reviewed outline.
+  glyphs: { version: 24, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -124,7 +125,11 @@ export const components = Object.freeze({
   // page_text 21 (page-text.js stackedBrackets): bracket and brace pieces
   // stacked at one x, a whole stack in runs of their own, are one tall
   // bracket glyph with the stack's box.
-  page_text: { version: 21, dependencies: ["glyphs"] },
+  // page_text 22 (page-text.js): a decimal point drawn before the digit to
+  // its left follows that digit ("9.78", not ".9 78"); a raised degree sign
+  // alone in its line, in the box of a space of a line on its row, joins
+  // that line ("623°C").
+  page_text: { version: 22, dependencies: ["glyphs"] },
   // mcq_layout 24 / written_layout 17: tables record the cells printed bold
   // (`cell_bold`, text-styles.js boldCells) and why their cells may not be the
   // whole printed table (table_reasons), so a native table can be complete.
