@@ -3852,23 +3852,24 @@ Only explicit human review approves a snapshot.
   - A French or Spanish Section B page with the notice not to write on it was
     dropped with its questions (Mathematics SL TZ2 M10, questions 8 to 10).
   - "… months of operation. [6 marks]" on the text's own line lost the mark.
-- **Refused with a message (`numberFault`), seven question papers of the 1,035:**
+- **Refused with a message (`numberFault`), eight question papers of the 1,051:**
   History route 1 P1 M10 (English, Spanish), N10 and M11 (Section B numbers from
   1 again); ITGS P2 SL N11 and Mathematical studies P1 TZ2 M11 (questions on image
   pages); Mathematical studies P2 TZ2 M11 (a question's marks fall short of its
-  printed total). An eighth, Mathematical studies P1 TZ2 M12 in Spanish, prints
-  number 12 twice.
+  printed total); Mathematical studies P1 TZ2 M12 in Spanish (number 12 is
+  printed twice).
 - **Markschemes:** Mathematics, Mathematical studies and Further mathematics use
   the maths reader (`ib_maths_markscheme_layout` 7): "QUESTION 1", "(C2)" and
   "[3 marks]" at a row's end, "Part A". ITGS P2's criterion mark goes to the
   question below it, not the part before (`ib_text_markscheme_layout` 10).
-- **Checked:** all 1,035 released question papers extracted: every Mathematics,
+- **Checked:** all 1,051 released question papers extracted: every Mathematics,
   Mathematical studies, Further mathematics, Business and ITGS paper adds up to
   its paper's marks, except where the paper itself withholds content; the 29 ITGS
-  P2 booklets give 4, 6, 8, 8. About a dozen pages compared with their render.
-  All 622 released markschemes reconstructed and their labels and marks compared
-  with the paper's. 51 controls (28 other IB papers, 17 schemes, 6 Cambridge)
-  identical, keys included.
+  P2 booklets give 4, 6, 8, 8. Six pages compared with their render. All 622
+  released markschemes reconstructed and compared with the paper of the same key:
+  560 agree in every label and mark, 60 differ in some and 2 have no readable
+  paper. 73 papers of these subjects that verified before and 51 other controls (28 IB
+  papers, 17 IB schemes, 6 Cambridge) are identical, keys included.
 - **Remaining:** matrices, column vectors and limits stay in pieces, as in
   Analysis and approaches. Mathematics HL to 2014 and SL of 2010 print one total
   for a Section A question; the scheme gives it to the last part, marked shared.
