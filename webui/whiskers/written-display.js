@@ -121,8 +121,9 @@ function expression(glyphs, base) {
     // A script on a tall bracket, (x² + y²)², sits higher than on a letter.
     const reach = op && (previous?.c === ")" || (script && script === op)) ? 0.9 : 0.7;
     if (!/^[A-Za-z\u0391-\u03a9\u03b1-\u03c9\u03d1\u03d5\u03f5∆0-9().=+×÷/−–∞|⩽⩾≤≥<>≠≈≡°:′-]$/u.test(c) ||
-        // A prime follows its function's letter or bracket (p′(x), (f g)′).
-        (g.c === "′" && !/[\p{L})]/u.test(previous?.c ?? "")) ||
+        // A prime follows its function's letter or bracket (p′(x), (f g)′);
+        // set in a font of its own, it is a piece by itself (f′ in MMEtc).
+        (g.c === "′" && previous && !/[\p{L})]/u.test(previous.c)) ||
         // A symbol font's box may reach past its advance (ρ, ε before L, ₀):
         // a glyph set well after the last one's origin is in order.
         (distance < -0.18 && g.origin[0] - previous.origin[0] < 0.3 * base.size) ||
@@ -184,7 +185,7 @@ function fraction(rule, pieces, base) {
         Math.abs(centre(box)[0] - (left + right) / 2) > em * 0.25 ||
         size > em * 1.25 || size < em * 0.6) return null;
     const term = expression(side.flatMap((p) => p.glyphs), normal);
-    if (!term || !/[A-Za-z0-9]/.test(term.text)) return null;
+    if (!term || !/[A-Za-z0-9\u0391-\u03a9\u03b1-\u03c9]/u.test(term.text)) return null;
     terms.push(term);
     sizes.push(size);
   }

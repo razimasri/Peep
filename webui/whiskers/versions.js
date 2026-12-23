@@ -63,7 +63,9 @@ export const components = Object.freeze({
   // thinner drawn exponent minus. glyphs 19: an outline's x, X, z, Z or y is italic when
   // its top tenth lies right of its foot (glyph-identity.js outlineItalic):
   // merged-font variables x, y, z.
-  glyphs: { version: 19, dependencies: [] },
+  // glyphs 20: MathMagic's later fonts (MMaGreek, MMEtc, MMVariableA) read
+  // by reviewed outline: α θ λ μ π, the prime and tall parentheses.
+  glyphs: { version: 20, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph
@@ -269,7 +271,10 @@ export const components = Object.freeze({
   // one \ce display (chemistry.js); a bold letter in a formula is \mathbf
   // (r = −5j + λ(5i + 2k)); a small raised ring after a number is a degree
   // sign whatever its code (the ring operator of older x-font papers, 0◦).
-  written_layout: { version: 48, dependencies: ["page_text", "classification"] },
+  // written_layout 49 (written-display.js): a stacked fraction's term may be
+  // a Greek letter alone (π/4), and a prime in a font of its own (MMEtc) is a
+  // display piece by itself (f′(x)).
+  written_layout: { version: 49, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

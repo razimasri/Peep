@@ -54,6 +54,21 @@ export default Object.freeze({
   "6bb3c9fda9801ee9ccb9b6daa3888acd05e2609b6e2129a6f7b1dd6ff45a70ed": "\u03bb", // λ AllAndNone "m": Cambridge 0606 s25 Paper 12 Q11, PDF pp14-15
   "15426e90192159a59d53a825ed4cd4ee38f479e40247eff575620d489c44a393": "\u2032", // ′ (p′(−1)) AllAndNone "l": Cambridge 0606 s25 Paper 12, PDF p7
   "2ed1dcf748303fab2251d664691fef5448e56bc7b737be74fe31413443a2f81d": ":", // ratio colon (AP : PB) AllAndNone "|": Cambridge 0580 s25 Paper 22, PDF p7
+  // MathMagic's later fonts (MMaGreek, MMEtc, MMVariableA in 0606/0607/0580/0625
+  // papers, 2016-2023) print Greek letters, the prime and tall parentheses as
+  // Latin codes ("m" for λ, "r" for π, "l" for ′, "c"/"m" for ( and )). Rendered
+  // and compared by Claude on 2026-12-23, at the paper and page given; awaiting
+  // the owner's confirmation. PDF pages are 1-based.
+  "f65d75cf07ac78fb1e13338a783ba4696f2bdbdd243b300718648812522733af": "\u03b1", // α MMaGreek-Italic "a": Cambridge 0606 w17 Paper 23, PDF p10
+  "41f603d141740d392ac4f978eaca311089be5081d9d602016b1e7247ca0280dc": "\u03b8", // θ MMaGreek-Italic "i": Cambridge 0606 s18 Paper 11, PDF p11 (0625 s17 Paper 63, PDF p10)
+  "92ef652bd80ff31529677f3e45071a8a24404093339384fc8d218f259b2cd2e4": "\u03bb", // λ MMaGreek-Italic "m": Cambridge 0606 w17 Paper 23 Q5, PDF p6
+  "91eee596989fefe3a504c27fbb50a5ab4203642ecf3fcc5e383e96c1eb09798d": "\u03bb", // λ MMaGreek-Regular "m": Cambridge 0606 w17 Paper 23 Q5(i), PDF p6
+  "487dfbb0fc693d5b1006eaed9c8809b5c12031665f2e3f2cae2fb26ee25e4e69": "\u03bc", // μ MMaGreek-Italic "n": Cambridge 0606 w17 Paper 23 Q5(ii), PDF p6
+  "f35163dc62147feaa5bb1bcec2db184b18c6c60faf486e2bc6bee6b3635363f6": "\u03c0", // π MMaGreek-Italic "r": Cambridge 0606 w17 Paper 23 Q7(ii), PDF p9
+  "c32d5fceab082d405a59fa2aad09c5e103e211b8b6f2cd1a0ac0b24cdcdbb6ed": "\u03c0", // π MMaGreek-Regular "r": Cambridge 0606 s18 Paper 11 Q4(i), PDF p6 (0607 w23 Paper 41, PDF p2)
+  "62d8b1304fec83b19e2652dee1036409d70a181c94911786e0d2c0a194c0a2d8": "\u2032", // ′ MMEtc "l": Cambridge 0606 s22 Paper 11 Q3(c), PDF p5 (0580 s21 Paper 41, PDF p8)
+  "2ed5b53bbd09b8a4c17a8ea353ae5a765394f0f2915240e9647fe922fffccd2b": "\u0028", // ( MMVariableA "c": Cambridge 0606 w17 Paper 23 Q9(i), PDF p12
+  "e3a61a58540ab9b4b71d903e1ef475c99df6531bb23dfe893966079da37b90dc": "\u0029", // ) MMVariableA "m": Cambridge 0606 w17 Paper 23 Q9(i), PDF p12
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3

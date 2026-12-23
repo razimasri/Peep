@@ -5389,3 +5389,44 @@ Only explicit human review approves a snapshot.
 - **Remaining:** Q is not decided this way: an italic sans Q (9702 w24 Paper
   42 formulae page) measures like an upright one. A letter joined to a word
   ("zis deﬁned by z=", 9709 s13 Paper 33) stays text.
+
+### MathMagic Greek letters, primes and tall parentheses read as Latin letters (MMaGreek, MMEtc, MMVariableA)
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 19 → 20,
+  written_layout 48 → 49); the new outline readings await the owner's
+  confirmation
+- **Category and first failing stage:** glyph identity (page text); display
+  rows (written layout)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Greek letters and primes
+  decoded as Latin letters"). Cambridge 0606 w17 Paper 23 Q5(i)–(ii), PDF
+  page 6 (λ as "m", μ as "n"), Q7(ii), PDF page 9 (t = π/4 as `\frac{r}{4}`),
+  Q9(i), PDF page 12 (tall parentheses as "c … m"); 0606 s18 Paper 11 Q4(i),
+  PDF page 6 (π/3 as `\frac{r}{3}`); 0606 s22 Paper 11 Q3(c), PDF page 5
+  (f′ as "fl").
+- **Symptoms and causes:**
+  - MathMagic's later fonts (MMaGreek-Italic, MMaGreek-Regular, MMEtc,
+    MMVariableA, 2016–2023) print Greek letters, the prime and tall
+    parentheses as Latin codes. Their font names are not those of the 9231
+    MathMagic maps, and no reviewed outline matched them.
+  - Read correctly, π alone over a digit was refused as a stacked fraction's
+    term (terms needed a Latin letter or digit), so "t = π/4" fell into
+    pieces; and the prime, set in a font of its own, was refused as a display
+    piece by itself (it needed a letter before it within its own piece).
+- **Rules:**
+  - Outline entries read MMaGreek α θ λ μ π (italic and regular), the MMEtc
+    prime, and MMVariableA "c" and "m" as ( and ).
+  - A stacked fraction's term may be a Greek letter alone. A prime that
+    opens a display piece is accepted; one after a non-letter within a piece
+    is still refused.
+- **Checked:** whole night corpus against out/int-24 (run g4-1b): 4 papers
+  change, all improvements (0606 s18 Paper 11 π and θ; 0606 s25 Paper 12 and
+  0606 w23 Paper 22 rows with π/2 and π/4 now whole; 0580 s21 Paper 41 the
+  set complement (B ∪ S ∪ C)′); golden 627/627. Held-out set against
+  out/held-int24 (run held-g4-1b): 0606 w17 Paper 23, 0606 s22 Paper 11 and
+  0625 s17 Paper 63 change, all improvements.
+- **Remaining:** where a line now holds a whole display built from several
+  source lines (0606 s22 Paper 11, PDF pages 7, 12 and 14), lone variables in
+  its prose ("values of k", "point P") are no longer set as $k$, $P$: their
+  offsets are counted over the source lines. Decoded Greek in prose (λ, θ)
+  stays plain text. The MathMagic bracket pieces (MMVariable J K L N O P) are
+  the next class.
