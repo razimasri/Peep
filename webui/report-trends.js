@@ -14,7 +14,7 @@ const storeKey = "peep:report-trends", kept = 20;
 // Characters of report text in one request. Ollama silently drops what its
 // context (often 4,096 tokens) cannot hold, so it gets small parts, one at a time.
 const limits = (endpoint) => isOllama(endpoint) ? { size: 9000, together: 1 } : { size: 60000, together: 3 };
-const citation = /\b([a-z]+\d\d\/\d{1,2})(?: (Q\d+|key messages|general))?/g;
+const citation = /\b([a-z]+\d\d\/\d{1,2}(?:\+\d{1,2})*)(?: (Q[A-Z]?\d+|key messages|general))?/g;
 
 const RULES = `You are reading Cambridge principal examiner reports for a teacher.
 Each paragraph starts with its source in square brackets: series and year, then paper, then question, such as [s23/42 Q7]. s is May/June, w is October/November, m is February/March.
@@ -38,7 +38,7 @@ Each bullet is one or two sentences and cites two to four sources.`;
 
 const count = (number, word) => `${number.toLocaleString()} ${word}${number === 1 ? "" : "s"}`;
 export const sourceName = ({ series, year }, label, section) => `${series}${String(year).slice(-2)}/${label}` + (section ? " " + section : "");
-export const sectionName = ({ kind, title }) => kind === "key" ? "key messages" : kind === "question" ? "Q" + title.match(/\d+/)[0] : "general";
+export const sectionName = ({ kind, title }) => kind === "key" ? "key messages" : kind === "question" ? "Q" + title.match(/\b[A-Z]?\d+/)[0] : "general";
 
 function packed(entries, size) {
   const parts = [];

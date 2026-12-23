@@ -6432,3 +6432,79 @@ Only explicit human review approves a snapshot.
   0654 s03 P1 and of 77 Cambridge and IB maths and science papers.
 - **Change:** `webui/math.js`; rendering only, so no component revision.
 - **Not verified:** the drawn page in a browser.
+
+### Threshold sheets: rows without their own marks dropped, options given another option's total
+
+- **Status:** fixed, awaiting review
+- **Category and first failing stage:** `threshold_layout` (grade threshold sheets)
+- **Source:** 4,096 distinct Cambridge `*_gt.pdf` sheets, 2006 to 2025. Examples:
+  9691 June 2011, PDF page 1 (AX, AY); 9609 March 2021 (BYJ); 0580 June 2019
+  (AY); 0607 March 2021 (BY); 9679 November 2016 (Component 1); 9084 June 2017
+- **Symptom, most without an issue being reported:**
+  - 618 option rows and 70 component rows missing;
+  - 516 options with the wrong total: Core options given the Extended total,
+    options of A2 papers alone given the whole A Level's, the Core total of
+    0607 given to Extended (whose rows were then dropped as impossible).
+- **Cause:** marks printed once for two or three options sit between their rows,
+  so no row held both a label and marks. Rows were read only when they began
+  with "Component", and "." (for a dash), "2*", "31`" and dis, mer, pas were not
+  recognised. Only an "A Level … AS" pair of totals was understood.
+- **General rules:**
+  - marks printed once for several rows are centred on them: rows without marks
+    pair off above and below;
+  - a row printed without marks sets no grade, and is kept with none;
+  - a table headed "Component" may print bare numbers;
+  - each stated total keeps what it is stated for; an option that cannot reach
+    the highest grade is on the lower tier or route, and an A* at or below half
+    the A Level total is out of the smaller total (lowest full A Level A* on any
+    sheet: 52%). Where the sheet does not settle it, no total is stored;
+  - marks above a stated total contradict the statement, not the row: the marks
+    stay and the total is left out.
+- **Must not change:** every other row of all sheets: the comparison before and
+  after shows no other difference.
+- **Checked:** all 4,096 sheets against a second PDF library (pdfium): 48,806 of
+  48,920 rows with marks confirmed, label and marks in order; the other 114, in 17
+  sheets, are cells pdfium reads down the column. Six sheets compared by eye with
+  the page, four of them from those 17.
+- **0445 November 2013** prints 11 components, not 12 (no Component 42): complete.
+- **Remaining:** contradictions printed on the sheets themselves: 9709 November
+  2013 JZ (D 197 above C 138), 0510 November 2013 EW ("1321"); 0450 of 2011 to
+  2013, "200 (without coursework) or 250 (with coursework)", has no total on
+  options with coursework; 0510 November 2015 heads Components 51 to 53 "A/1, B/2"
+  and is stored under A, B. 8686 November 2015 is a damaged file.
+- **Change:** `webui/whiskers/threshold-layout.js`; `threshold_layout` 1 to 2.
+
+### Examiner reports: joint papers, missed headings, stray footers, symbols
+
+- **Status:** Fixed on `readers-layouts`; not browser-tested
+- **Category and first failing stage:** `report_layout` (examiner reports)
+- **Source:** all 3,922 readable Cambridge examiner reports in the library.
+- **Symptom:**
+  - "Papers 0486/01 and 0486/04" was not a heading, so the report went under the
+    paper before it or was dropped (73 reports);
+  - question headings without bold, "Question A1", "Task 2", "Assignment 1",
+    "Depth Study C" and "Comments on specific tasks" were left inside the text;
+  - "3 © 2011" was kept as a paragraph; "Key Media Concepts" (9607) was refused as
+    a paper title; ticks, "×" and bullets were unread codes;
+  - a question heading with nothing printed under it was dropped, and in 0411,
+    0519 and 0525 that heading is the answer or the play;
+  - paragraphs set in a second font became headings at every "Section 3 is the
+    most challenging part…".
+- **General rules:**
+  - two paper numbers in one heading, or two headings with nothing between, head
+    one report, labelled "1+4";
+  - a question number, or number and title, is a heading without bold when space
+    of 6 points or more stands above and below;
+  - a line over 60 characters is prose, not a heading, when its paragraph closes
+    with a full stop;
+  - an unreadable glyph alone before text is a bullet; private-use codes of
+    Symbol and Wingdings read as those fonts print them.
+- **Must not change:** wording. The words of every report were compared before and
+  after: only copyright lines and page numbers, words now in a paper heading and
+  repaired codes differ. No threshold sheet holds a private-use code.
+- **Remaining:** glyphs with no Unicode mapping (all Arabic in 0508; Urdu, Arabic
+  and Tamil passages in 8680, 8686, 9676, 9680, 9686, 9687, 9689) stay "�". A few
+  one-line headings over 60 characters that end in a full stop (9389 November
+  2016 Paper 12, Section C) now stay in the text. Formulas read as jumbled text.
+- **Change:** `webui/whiskers/report-layout.js`, `webui/whiskers/mupdf-lines.js`,
+  `webui/report-view.js`, `webui/report-trends.js`; `report_layout` 2 to 3.

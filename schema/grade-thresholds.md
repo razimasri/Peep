@@ -8,7 +8,9 @@ sheet's tables when intake keeps it. The reading is stored with the sheet, in
 `document.metadata_json.thresholds`:
 `{ reader, version, printed, tables: [{ kind, grades, rows: [{ label, max, values, components? }] }], issues }`.
 A `null` value is a grade the sheet prints as unavailable or leaves empty. A row that
-does not fit its columns or its own order is dropped and named in `issues`. Sheets kept
+does not fit its columns or its own order is dropped and named in `issues`. `max` is `null`
+when the sheet does not say which of its totals an option is out of. A sheet with one
+result and no option codes has one row, `Overall`. Sheets kept
 without a reading, or read by an older version, are read from their original when
 viewed, and that reading is not written back. Library listings leave `thresholds` out.
 A later move to tables can be filled from these readings.

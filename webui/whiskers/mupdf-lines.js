@@ -1,11 +1,13 @@
 // Text lines only (no vector evidence, no OCR), for series documents whose
 // reader needs positions and weight: threshold sheets and examiner reports.
 import * as mupdf from "../vendor/mupdf-1.28.6/dist/mupdf.js";
+import symbols from "./unicode-defaults.js";
 
 export const linesProvider = "mupdf-1.28.6/structured-text";
 
 // Lines split wherever a gap wider than prose spacing separates table cells.
-// font is the line's one font, or null when it mixes several.
+// font is the line's one font, or null when it mixes several. A private-use
+// code of a symbol font reads as what that font prints for it.
 function linesOf(text) {
   const lines = [];
   let line = null, space = false, level = true;
@@ -26,7 +28,7 @@ function linesOf(text) {
         if (name !== line.font) line.font = null;
         if (!bold) line.bold = false;
       }
-      line.text += char;
+      line.text += /[\ue000-\uf8ff]/.test(char) ? symbols[name.replace(/^(?:[A-Z]{6}\+)+/, "").replace(/[-,].*$/, "")]?.[char] ?? char : char;
       space = false;
     },
   });
