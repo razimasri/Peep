@@ -914,9 +914,19 @@ function expressionSpans(value, marks, spans, glyphs) {
     const body = run.slice(a, b), ink = body.filter((token) => token.kind !== "space");
     // It must start with a term, a bracket, a function or a sign before
     // one, end with a term, bracket or script, and set each script on
-    // something; otherwise the expression runs on past what was read.
+    // something; otherwise the expression runs on past what was read. A
+    // sign set tight before the run leads it after punctuation, and after a
+    // prose word when it is a minus or ± and an operator follows the run's
+    // first term ("the vector −ai + 2j + 4k"); a dash there joins prose, and
+    // a word holding symbols is maths the run cannot read (z² − 2piz − q).
+    let before = tokens.indexOf(body[0]) - 1;
+    while (tokens[before]?.kind === "space") before--;
+    const leads = body[1] && body[1].kind !== "space" && ink[0].kind === "operator" &&
+      ((left === "stop" && /^[+-]$/.test(ink[0].latex)) ||
+        (left === "word" && /^[−±-]$/.test(ink[0].char) && ink.slice(2).some((token) => token.kind === "operator") &&
+          !symbol.subarray(tokens[before].start, tokens[before].end).some(Boolean)));
     if (!ink.length || ["operator", "function"].includes(ink.at(-1).kind) || ink[0].kind === "script" ||
-        (ink[0].kind === "operator" && !(/^[+-]$/.test(ink[0].latex) && body[1] && body[1].kind !== "space" && left === "stop")))
+        (ink[0].kind === "operator" && !leads))
       continue;
     if (ink.some((token, k) => token.kind === "script" && !["term", "close", "function", "script"].includes(ink[k - 1]?.kind))) continue;
     // A symbol, or a letter set before its bracket, applied to a bracket set

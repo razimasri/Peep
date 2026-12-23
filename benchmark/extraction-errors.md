@@ -6980,7 +6980,13 @@ Only explicit human review approves a snapshot.
   relation beside it or inside it joins it to the run ("$y=\frac{1}{3}x+1$",
   "$5\frac{dx}{dt}=(20-x)(40-x)$", "$y = \frac{9}{4}x^{2}-12x+18$", 9709 w22
   Paper 12); a √ over the digits after it inside the span becomes
-  \sqrt{…}, and one over more leaves the span unread. A symbol (or a span
+  \sqrt{…}, and one over more leaves the span unread. A minus or ± set tight
+  before a run leads it after a word too when an operator follows the
+  run's first term ("the vector $-a\mathbf{i}+2\mathbf{j}+4\mathbf{k}$",
+  9231 s18 Paper 12; "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$", 9231
+  w12 Paper 12); a lone signed number after a word ("is −1.", "between -3
+  and 3") stays plain, and so does a sign after a word holding symbols
+  ("z² −2piz −q = 0", 9709 s21 Paper 31, whose run starts in z²). A symbol (or a span
   of one symbol and its scripts) applied to a bracket set tight after it,
   closing the run, is a function's value and needs no operator:
   "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
@@ -7036,8 +7042,7 @@ Only explicit human review approves a snapshot.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
   and stay plain; a root over more than a number in prose is left as it
-  was; a sign leading a run after a word ("for −$\frac{1}{4}\pi$ < θ") is
-  not read as part of it, and a run before a comma and a number ("1 +
+  was; a run before a comma and a number ("1 +
   $\frac{1}{\alpha}$, 1 + …") is not certain; a misread
   relation glyph read as a letter ("x + 5y Y 60", 0580 s10 Paper 41)
   stays plain; "angle ABC = 58°" becomes $ABC=58^{\circ}$ without \angle.
@@ -7340,8 +7345,7 @@ Only explicit human review approves a snapshot.
   or italic letter, a bold uppercase letter (in these papers mostly labels:
   beakers, compounds, options A–D), a bracketed label ("(a)"), a letter
   beside a bold word (a heading).
-- **Remaining:** bold matrices (M, A, I) stay plain; a sign leading a run
-  after a word ("the vector −ai + 2j + 4k") is not read with it; a bold
+- **Remaining:** bold matrices (M, A, I) stay plain; a bold
   allele letter in biology (0654 s20 Paper 41, "recessive, b") is set as
   $\mathbf{b}$, which matches its print.
 

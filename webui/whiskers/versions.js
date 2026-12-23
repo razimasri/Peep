@@ -686,7 +686,11 @@ export const components = Object.freeze({
   // written_notation 54 (inline-math.js italicVariables): a spacing macron
   // (¯) printed just before a letter and set over it is a mean's bar,
   // \bar{x} ("¯x = mean").
-  written_notation: { version: 54, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 55 (inline-math.js inlineExpressions): a minus or ±
+  // set tight before an expression leads it after a word when an operator
+  // follows its first term ("the vector $-a\mathbf{i}+2\mathbf{j}+4\mathbf{k}$",
+  // "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$").
+  written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
