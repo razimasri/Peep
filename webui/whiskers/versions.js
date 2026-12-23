@@ -455,7 +455,12 @@ export const components = Object.freeze({
   // written_layout 78 (written-tables.js placeTables): a built fraction alone
   // in a table cell, already read as one formula from all the cell's lines,
   // is stored as read ("3/2") with its \frac in `cell_runs`, not "3\n2".
-  written_layout: { version: 78, dependencies: ["page_text", "classification"] },
+  // written_layout 79 (written-display.js): a function name set in two
+  // pieces is one name, the longest that its touching upright letters spell
+  // ("cos" + "ec" is cosec x, not \cos ecx). An upright "l" alone between
+  // operators in a formula whose variables are italic is the digit 1 set
+  // with the letter's glyph ("l − x ln x" printed for 1 − x ln x).
+  written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

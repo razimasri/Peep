@@ -224,6 +224,16 @@ function expression(glyphs, base) {
       previous = g;
       continue;
     }
+    // An upright "l" alone between operators, in a formula whose variables
+    // are italic, is the digit 1 set with the letter's glyph (1 − x ln x):
+    // a variable would be italic and a litre follows its number.
+    if (c === "l" && !op && !isItalic(g) && !/bold/i.test(g.font ?? "") && ink.some(isItalic) &&
+        (!ink[i - 1] || /^[(=+×÷/−–-]$/.test(ink[i - 1].c)) && (!ink[i + 1] || /^[)=+×÷/−–-]$/.test(ink[i + 1].c)) && ink.length > 1) {
+      text += "1";
+      latex += "1";
+      previous = g;
+      continue;
+    }
     text += op ? (op === "_" ? subscript : superscript)(c) : degree ? c : g.c;
     // A bold letter is a vector or a matrix (r = −5j + λ(5i + 2k), B⁴).
     if (/^[A-Za-z]$/.test(c) && /bold/i.test(g.font ?? "")) { latex += "\\mathbf{" + c + "}"; previous = g; continue; }
@@ -665,6 +675,17 @@ function algebra(row, vector = false) {
     const a = terms[i - 1], b = terms[i], arrow = overArrow.get(edge(a, true));
     if (arrow && !a.latex && !b.latex && overArrow.get(edge(b, false)) === arrow)
       terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text + b.text, box: union([a.box, b.box]) });
+  }
+  // A function name set in two pieces ("cos", "ec" of cosec x) is one name:
+  // upright letters touching on one baseline that spell a longer name.
+  for (let i = terms.length - 1; i > 0; i--) {
+    const a = terms[i - 1], b = terms[i], end = edge(a, true), start = edge(b, false);
+    const tail = /[a-z]+$/.exec(a.text.trimEnd())?.[0], head = /^[a-z]+/.exec(b.text)?.[0];
+    if (!tail || !head || a.latex || b.latex || !a.base || [end, start].some(isItalic)) continue;
+    const name = mathFunctions.find((f) => (tail + head).startsWith(f));
+    if (!name || name.length <= tail.length) continue;
+    if ((start.bbox[0] - end.bbox[2]) / a.base.size > 0.12 || Math.abs(start.origin[1] - end.origin[1]) > 0.1 * a.base.size) continue;
+    terms.splice(i - 1, 2, { ...a, ids: [...a.ids, ...b.ids], glyphs: [...a.glyphs, ...b.glyphs], text: a.text.trimEnd() + b.text, box: union([a.box, b.box]) });
   }
   const values = terms.map((term, i) => mathPiece(term, i > 0 && /\d\s*$/.test(terms[i - 1].text)));
   if (!values.every(Boolean)) return null;
@@ -1234,7 +1255,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     else pieces.push({ ids: [id], base, box: line.bbox, text: scriptText(line), glyphs: raw[id] });
   }
   pieces.sort(byX);
-  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox));
+  const gridRule = gridRuleTest(paths.filter((path) => path.paint !== "endPath" && path.bbox).map((path) => path.bbox), 1, true);
   const thin = [...rules(paths), ...imageRules(images, 2)].filter(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 2 && !gridRule(box)),
     bars = thin.filter(({ box }) => box[2] - box[0] >= 4);
   // A modulus sign drawn as a thin upright rule (|x| + 1 over |x| − 1) is a

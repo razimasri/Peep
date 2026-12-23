@@ -8119,3 +8119,35 @@ Only explicit human review approves a snapshot.
   "…$)⁶", "c(2" or "f⁻ .". "$10x-1$)⁶" has the shape fixed here if its "("
   ends the run before it; "c(2" / "$x^{3}+5$)²" and the second "f⁻¹" are
   unexplained and unverified.
+
+### A function name set in two pieces read as a shorter name: "= \cos ecx" for cosec x; a digit 1 set with the letter l's glyph (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the terms of a row's formula; `expression`). Both read as plausible but
+  different maths.
+- **Examples (PDF pages 1-based):**
+  - Cambridge 0606 w19 Paper 23 Q2(i), p3: "(cosec x − cot x)/(1 − cos x) =
+    \cos ecx." for "= cosec x". The name is set as two lines, "cos" and "ec";
+    each term of a row is read alone, so "cos" was the cosine and "ec" two
+    letters. (The numerator read right: a fraction's part is read from all
+    its glyphs.)
+  - Cambridge 0606 m19 Paper 22 Q2(i), p3: "dy/dx = (l − x ln x)/(xe^x)" for
+    1 − x ln x. The PDF sets the digit with the upright letter l's glyph
+    (TimesNewRomanPSMT "l", 3.0 pt wide; a "1" is 5.5 pt), so no glyph
+    mapping or outline can tell: the outline is the letter's.
+- **Rules:**
+  - Two adjacent terms whose upright letters touch on one baseline (gap at
+    most 0.12 em) and together begin a longer function name than the first
+    term's own letters are one term, read by the longest name
+    (`mathFunctions` is ordered longest first: cosech, cosec, sinh … before
+    sin, cos).
+  - In `expression`, an upright, non-bold "l" on the baseline standing alone
+    between operators, brackets or the expression's ends, in an expression
+    with an italic letter, reads "1". A variable would be italic; a litre
+    follows its number, not an operator.
+- **Must not change:** "ln", "log", "lim" (their l touches letters); an
+  italic l; "5 l".
+- **Checked:** both examples rendered and compared; see the round's corpus
+  and held-out runs under the last entry of this round.
