@@ -453,7 +453,7 @@ async function appendSnapshot(db, result, hash, size, filename, target) {
       2000 + Number(metadata.year),
       metadata.session,
       metadata.paper,
-      metadata.timezone ?? "",
+      records.paper_entry[0].variant_code,
       metadata.language ?? "",
     ]);
   return { documentId, paths, figures };

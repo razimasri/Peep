@@ -1,6 +1,8 @@
 // IB Diploma details of the relational projection (records.js): the board's
 // syllabus, assessment format and printed maximum mark.
 import { subjects } from "../../ib-identification.js";
+// An option, region or time zone, as the paper's key has it.
+export { paperVariant as variant } from "../../ib-identification.js";
 
 // "sports, exercise and health science" → "Sports, Exercise and Health Science".
 const titles = Object.fromEntries(Object.entries(subjects).map(([name, code]) =>

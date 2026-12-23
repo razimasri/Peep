@@ -1,5 +1,6 @@
 // IB Diploma Mathematics markschemes (Analysis and approaches, Applications and
-// interpretation; 2021 syllabus): running text, not a table. A question opens
+// interpretation; 2021 syllabus; and Mathematics, Mathematical studies and
+// Further mathematics to 2021): running text, not a table. A question opens
 // with "N.", parts with "(a)" and "(i)"; mark codes sit at the right edge; a
 // part ends with "[N marks]" and a question with "Total [N marks]". Label
 // positions differ between schemes, so labels are told by their sequence, not
@@ -9,7 +10,7 @@
 import { componentSnapshot } from "../../versions.js";
 
 export const isMathsMarkscheme = (metadata) =>
-  metadata.type === "ms" && ["MATHX", "MATHY"].includes(metadata.syllabus?.[0]);
+  metadata.type === "ms" && ["MATHX", "MATHY", "MATHEMATICS", "MATHEMATICALSTUDIES", "FURTHERMATHEMATICS"].includes(metadata.syllabus?.[0]);
 // Computer science and Environmental systems and societies lay out their
 // markschemes the same way but print each part's mark differently (see
 // readTextMarkscheme); registered as ib_text_markscheme_layout. Any other
