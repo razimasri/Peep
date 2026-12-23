@@ -1364,19 +1364,29 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
     // A script digit or sign after a full-size glyph of a run, written plain
     // (")2 -" of (log_a 5)², "γ-" of γ⁻¹: its span's origin a space's on the
     // baseline), is written in Unicode on its side, unless a small glyph is
-    // drawn over or under it.
+    // drawn over or under it. A space before it is no word gap when it is
+    // set at the script's size or the script is within 0.15 em of its base
+    // ("X ²" is X², "f −¹" is f⁻¹).
     for (const [block, { size, baseline }] of rows) {
       const stored = text.get(block), lead = Array.from(stored).length - Array.from(stored.trimStart()).length;
       const places = inkPlaces(block, stored.trim(), raw);
       if (!places) continue;
-      const chars = Array.from(stored), own = part.formulas.get(block) ?? [];
-      for (const [k, place] of places.entries()) {
-        const glyph = place.glyph, shift = baseline - glyph.origin[1], c = place.c.replace(/[–−]/, "-"), at = place.index + lead;
-        if (k && /^[0-9+-]$/.test(c) && glyph.size < 0.85 * size && Math.abs(shift) >= 0.12 * size && Math.abs(shift) <= 0.9 * size &&
-            places[k - 1].glyph.size >= 0.85 * size && !stackedOn(glyph, raw, size) && !own.some((span) => span.start <= at && span.end > at))
-          chars[at] = (shift > 0 ? raised : lowered)["0123456789+-".indexOf(c)];
+      const chars = Array.from(stored), line = block.lines.flatMap((id) => raw[id] ?? []);
+      let own = part.formulas.get(block) ?? [];
+      for (let k = places.length - 1; k > 0; k--) {
+        const place = places[k], before = places[k - 1], glyph = place.glyph, shift = baseline - glyph.origin[1];
+        const c = place.c.replace(/[–−]/, "-"), at = place.index + lead, from = before.index + lead + 1;
+        if (!/^[0-9+-]$/.test(c) || glyph.size >= 0.85 * size || Math.abs(shift) < 0.12 * size || Math.abs(shift) > 0.9 * size ||
+            before.glyph.size < 0.85 * size || stackedOn(glyph, raw, size) || own.some((span) => span.start <= at && span.end > at)) continue;
+        chars[at] = (shift > 0 ? raised : lowered)["0123456789+-".indexOf(c)];
+        const gap = line.slice(line.indexOf(before.glyph) + 1, line.indexOf(glyph));
+        if (at > from && (glyph.bbox[0] - before.glyph.bbox[2] < 0.15 * size || (gap.length && gap.every((g) => !g.c.trim() && g.size < 0.85 * size)))) {
+          chars.splice(from, at - from);
+          own = own.map((span) => (span.start >= at ? { ...span, start: span.start - (at - from), end: span.end - (at - from) } : span));
+        }
       }
       text.set(block, chars.join(""));
+      if (own.length) part.formulas.set(block, own);
     }
     const same = (a, b) => a.choice === b.choice && Math.abs(rows.get(a).baseline - rows.get(b).baseline) <= 0.15 * rows.get(a).size &&
       Math.min(rows.get(a).size, rows.get(b).size) >= 0.85 * Math.max(rows.get(a).size, rows.get(b).size);

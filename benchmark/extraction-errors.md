@@ -6358,8 +6358,36 @@ Only explicit human review approves a snapshot.
   page; letters and digits are the same before and after (Greek letters
   now written in LaTeX inside formulas), and golden is 627/627.
 - **Remaining:** a space stays between a base and a script that had its
-  span's space ("f ⁻¹", "$X$ ²"). The 1.15 pt gap after the first log_a
-  is just over the 0.1 em word gap ("$\log_{a}$ 5").
+  span's space ("f ⁻¹", "$X$ ²"; fixed: "Space of a script's span left
+  before it"). The 1.15 pt gap after the first log_a is just over the 0.1
+  em word gap ("$\log_{a}$ 5").
+
+### Space of a script's span left before it: "f ⁻¹", "E($X$ ²)"
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 52 → 53)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `inlineRows`)
+- **Source:** the Remaining of "Script after interleaved lines, and script
+  digits written plain, lost". Cambridge 9709 s14 Paper 11 Q10(ii), (iii),
+  PDF page 4, "y = f⁻¹(x)", "the function f⁻¹"; 9231 w21 Paper 43 Q2(c),
+  (d), PDF page 5, "E(X²)", "Var(X²)".
+- **Symptoms and causes:** the span of such a script begins with a space,
+  set at the script's size or as a kern of under 0.15 em, which the script
+  digits written plain kept as a word gap once they were written in
+  Unicode: "f ⁻¹($x$)", "E($X$ ²)", "f ²(-3)".
+- **Rules:**
+  - Spaces between a full-size glyph and a script digit or sign written in
+    Unicode there are removed when every one is set at the script's size
+    (smaller than 0.85 of the row's), or when the script starts within
+    0.15 em of that glyph. Spans after them move with the text.
+- **Checked:** whole night corpus against out/qu-2 (run sp-1): 9709 s14
+  Paper 11 "the graph of $y$ = f⁻¹($x$)." and "the function f⁻¹,".
+  Held-out set against out/hqu-2 (run hsp-1): 0606 w17 Paper 23 Q6(i)
+  "f²(-3)."; 9231 w21 Paper 43 "Find E($X^{2}$)." and "Var($X^{2}$)." (the
+  variable now takes its script). Every changed row was checked against
+  its rendered page; letters and digits are the same before and after, and
+  golden is as for qu-2.
 
 ### Quantity completed by joining a row left as text: "speed of 24 ms⁻¹"
 

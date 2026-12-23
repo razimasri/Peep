@@ -677,7 +677,10 @@ export const components = Object.freeze({
   // by a script drawn apart, are one \pu quantity: $\pu{24 m s-1}$. A unit
   // with no number is a compound of two symbols or more (m s⁻¹): one symbol
   // alone is a name (A⁻¹, g⁻¹).
-  written_notation: { version: 52, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 53 (written-math.js inlineRows): the space before a
+  // script digit or sign written plain is no word gap when it is set at the
+  // script's size or the script is within 0.15 em of its base: f⁻¹, E(X²).
+  written_notation: { version: 53, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
