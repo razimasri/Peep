@@ -16,7 +16,10 @@ export const components = Object.freeze({
   // (`sf`, `su`) parse from the filename as an unverified claim.
   // metadata 9: the transcript heading may share its line (pdf.js joins
   // "TRANSCRIPT   Approximately 50 minutes"), so browsers identify it too.
-  metadata: { version: 9, dependencies: [] },
+  // metadata 10: a Cambridge cover printing its code only in the job reference
+  // ("IB04 11_9691_01/2RP"), or a test window ("1 March – 30 April") as its date;
+  // IB covers per ib-identification.js revision 18.
+  metadata: { version: 10, dependencies: [] },
   // Facts read from an audio file's head (whiskers/media.js); not in a pipeline.
   media_probe: { version: 1, dependencies: [] },
   // Grade threshold tables (whiskers/threshold-layout.js); not in a pipeline.

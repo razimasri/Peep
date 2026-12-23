@@ -108,7 +108,10 @@ export function parseFileName(filename) {
 export function parseFirstPage(text) {
   const upper = text.toUpperCase().replaceAll("\x08", ""),
     flat = upper.replace(/\s+/g, " ");
-  const codes = [...upper.matchAll(/\b(\d{4})\s*\/\s*(\d{1,2})\b/g)];
+  let codes = [...upper.matchAll(/\b(\d{4})\s*\/\s*(\d{1,2})\b/g)];
+  // Some covers of 2004 print the code only in the printer's job reference:
+  // "IB04 11_9691_01/2RP".
+  if (!codes.length) codes = [...upper.matchAll(/\bIB\d{2}\s+\d{2}_(\d{4})_(\d{2})\/\d*[RF]P\b/g)];
   const result = metadata({ syllabus: [...new Set(codes.map((m) => m[1]))] });
   const headings = [
     ["notice", /^(?:IMPORTANT|ADMINISTRATIVE)\s+NOTICE\b/],
@@ -182,6 +185,11 @@ export function parseFirstPage(text) {
             ? "w"
             : "s";
       result.year = date[2].slice(-2);
+    } else {
+      // Speaking and practical tests of the June series are held over a window:
+      // "1 March – 30 April 2004".
+      const window = flat.match(/\b(?:0?1 MARCH\s*[–—-]\s*30 APRIL|MARCH\s*\/\s*APRIL) (20\d{2})\b/);
+      if (window) Object.assign(result, { session: "s", year: window[1].slice(-2) });
     }
   }
   if (codes.length && !["er", "gt", "sy"].includes(result.type)) {

@@ -6508,3 +6508,35 @@ Only explicit human review approves a snapshot.
   2016 Paper 12, Section C) now stay in the text. Formulas read as jumbled text.
 - **Change:** `webui/whiskers/report-layout.js`, `webui/whiskers/mupdf-lines.js`,
   `webui/report-view.js`, `webui/report-trends.js`; `report_layout` 2 to 3.
+
+### Covers refused though they name their paper
+
+- **Status:** Fixed on `cover-identity`; not browser-tested
+- **Category and first failing stage:** identification; "The filename and cover do not match"
+- **Source:** 9691_w05_qp_1, 0502_s03_qp_5, 0547_s08_qp_3 (Cambridge); Japanese,
+  Mandarin and Malay B papers, "Siswati A: literature", Classical Greek and Roman
+  studies, Art history (IB).
+- **Symptom:** the paper is not imported, although its cover is readable.
+- **Cause and general rules:**
+  - some Cambridge covers of the 2000s print the code only in the printer's job
+    reference ("IB04 11_9691_01/2RP"); it is read when no "NNNN/N" is printed;
+  - tests held over a window print "1 March – 30 April 2004" or "March/April":
+    the June series;
+  - Japanese, Mandarin and Malay go by two language codes, for question papers as
+    for markschemes;
+  - "A: literature" (AX) and "A: language and literature" (AY) papers carry the
+    language's library code, as A1 and A2 papers do; the filename's subject must
+    then be the printed one;
+  - "School based syllabus" is cover furniture; "Resource booklet" and its French
+    and Spanish names head a resource.
+- **Must not change:** papers already accepted; a filename that names another
+  subject than the cover stays refused.
+- **Checked:** the covers of 5013 papers before and after: 174 newly accepted, 4721
+  accepted as before, none of the accepted changed. Of 39 newly accepted papers
+  extracted (earlier build of this change), 37 gave questions.
+- **Remaining:** scans without text; 2002 covers that print no code; covers of two
+  syllabuses with different components (0680/04 with 5014/02); "8700/2" misprinted
+  for 9700; one-page security notices. Later Punjabi papers stay refused: their
+  font stores Latin letters ("natk"). Punjabi A1 papers are accepted, with that fault.
+- **Change:** `webui/whiskers/identification.js`, `webui/whiskers/ib-identification.js`;
+  `metadata` 9 to 10, `IB_IDENTIFICATION_REVISION` 17 to 18.

@@ -16,7 +16,10 @@
 // (Mathematics, Mathematical studies, Further mathematics, ITGS, Literature and
 // performance), Business and management, History by route, and papers set by
 // option, booklet or region as variants of their paper (paperVariant).
-export const IB_IDENTIFICATION_REVISION = 17;
+// 18: question papers of languages that go by two codes (Japanese, Mandarin,
+// Malay) or by a library code ("Croatian A: literature"), school based syllabuses (Classical
+// Greek and Roman studies, Art history) and booklets headed "Resource booklet".
+export const IB_IDENTIFICATION_REVISION = 18;
 
 // Printed subject names and the IB codes their pre-2023 markscheme references use.
 // Any other subject is identified by its printed name (subjectCode below).
@@ -89,6 +92,8 @@ const referenceCodes = {
   FURTHERMATHEMATICS: { H: "FURMA", S: "FURMA" },
   INFORMATIONTECHNOLOGYINAGLOBALSOCIETY: { B: "ITGSX", H: "ITGSX", S: "ITGSX" },
   LITERATUREANDPERFORMANCE: { S: "TEXTP" },
+  CLASSICALGREEKANDROMANSTUDIES: { S: "CLGRS" },
+  ARTHISTORY: { S: "ARTHS" },
 };
 // Papers set as several booklets of one session, level and number: the options
 // of Mathematics P3, the prescribed subjects of History route 2 P1 (S1–S3) and
@@ -304,7 +309,7 @@ export function parseIbFileName(filename) {
       ? "ms"
       : /^(?:case study|pre-released statement)$/.test(booklet ?? "")
         ? "pm"
-      : /resource booklet|text booklet/.test(booklet ?? "")
+      : /resources? booklet|text booklet/.test(booklet ?? "")
         ? "resource"
         : !booklet || option || /(?:^| )question booklet$|^history of /.test(booklet)
           ? "qp"
@@ -355,7 +360,7 @@ function trilingualHeading(lines) {
 // convocatoria del alumno / NIVEL SUPERIOR / …", "CHIMIE / Numéro de session du
 // candidat / …", "BIOLOGIE / Prüfungsnummer des Kandidaten / LEISTUNGSSTUFE / …".
 // The examination code's boxes print one digit or the dash per line.
-const boxFurniture = /^(?:\d|[–-]|Candidate session number|Número de convocatoria del alumno|Numéro de session du candidat|Prüfungsnummer des Kandidaten)$/i;
+const boxFurniture = /^(?:\d|[–-]|School based syllabus|Candidate session number|Número de convocatoria del alumno|Numéro de session du candidat|Prüfungsnummer des Kandidaten)$/i;
 // A name printed in capitals ("LATIN", "ESTONIAN A: LITERATURE") is kept as later
 // covers print it: "Latin", "Estonian A: literature" (a lone A or B stays).
 const printedName = (name) => /\p{Ll}/u.test(name) ? name
@@ -420,8 +425,8 @@ export function parseIbCover(text) {
   const booklet = translated ? translated.booklet : result.booklet;
   result.type = markscheme
     ? "ms"
-    : (booklet && /resource booklet|text booklet|^(?:article|artículo)$/.test(booklet)) || instructions === "text" ||
-        lines.some((line) => /^(?:article|artículo)$/i.test(line)) // ITGS P2's article: "Paper 2 – article" since 2018.
+    : (booklet && /resources? booklet|text booklet|^(?:article|artículo)$/.test(booklet)) || instructions === "text" ||
+        lines.some((line) => /^(?:article|artículo|resource booklet|livret de ressources|cuadernillo de consulta)$/i.test(line)) // ITGS P2's article: "Paper 2 – article" since 2018.
       ? "resource"
       : result.paper && (!booklet || booklet === "listening comprehension" || instructions === "question and answer" ||
           // History P3 regions: "Paper 3 – history of Europe"; Literature and performance names both its papers.
@@ -541,17 +546,21 @@ export function identifyIbDocument(filename, text) {
   // the language: "M13/1/AXEST/HP1/EST/TZ0/XX" (Estonian A: literature), "N13/2/
   // ABFRE/HP1/FRE/TZ0/XX" (French B). That code is not the name code the subject
   // gets here, and the language is the subject's own, as its printed name begins.
-  // Japanese, Mandarin and Malay go by two codes ("ABJAP/SP2/JPN", "ABMAN/SP1/MND",
-  // "ABMAL/SP1/MAY"); read for markschemes, their question papers are not checked yet.
-  // A1 and A2 papers have the language's library code there ("A1CRO/HP1/SCR",
-  // "A2PIL/HP1/TGL", "A1MGR/HP1/GRE"), so the group and the filename's subject,
+  // Some go by two codes: "ABJAP/SP2/JPN", "ABMAN/SP1/MND", "ABMAL/SP1/MAY",
+  // A1, A2 and later "A: literature" (AX) and "A: language and literature" (AY)
+  // papers have the language's library code there ("A1CRO/HP1/SCR",
+  // "A2PIL/HP1/TGL", "AXSLN/SP1/SLV", "AYMGR/SP1/GRE"), so the group and the filename's subject,
   // which must be the printed one, tell that the reference is the subject's own.
-  const languageCode = (code) => printed.type === "ms" && { JPN: "JAP", MND: "MAN", MAY: "MAL" }[code] || code;
-  const group = / [aA]([12])$/.exec(printed.subject_name ?? "")?.[1];
-  const own = printed.reference_claims, ownLanguage = Boolean(own && printed.subject_name &&
-    (group ? own.syllabus[0].startsWith("A" + group) && claims?.subject_name && subjectCode(claims.subject_name) === printed.syllabus[0]
-      : languageCode(own.syllabus[0].slice(2)) === languageCode(own.language) &&
-        printed.subject_name.slice(0, 3).toUpperCase() === languageCode(own.language)));
+  const languageCode = (code) => ({ JPN: "JAP", MND: "MAN", MAY: "MAL" })[code] ?? code;
+  const former = / [aA]([12])$/.exec(printed.subject_name ?? "")?.[1];
+  const group = former ?? { literature: "X", "language and literature": "Y" }[/ A: (.+)$/i.exec(printed.subject_name ?? "")?.[1].toLowerCase()];
+  const own = printed.reference_claims;
+  const byCode = Boolean(!former && own && printed.subject_name && languageCode(own.syllabus[0].slice(2)) === languageCode(own.language) &&
+    printed.subject_name.slice(0, 3).toUpperCase() === languageCode(own.language));
+  // Punjabi's font stores Latin letters for its own ("natk"): its later papers
+  // stay refused until those are read, or they would be saved as wrong words.
+  const ownLanguage = byCode || Boolean(own && group && (former || own.language !== "PAN") && own.syllabus[0].startsWith("A" + group) &&
+    claims?.subject_name && subjectCode(claims.subject_name) === printed.syllabus[0]);
   for (const [source, values] of [
     ["reference", printed.reference_claims],
     ["document number", printed.number_claims],
@@ -590,7 +599,7 @@ export function identifyIbDocument(filename, text) {
   delete printed.option_disagrees;
   // A markscheme joins its question paper by the subject's name, so a misprinted
   // one ("PORTUGESE / PORTUGAIS / PORTUGUÉS B", M13) must not pass.
-  if ((group || (ownLanguage && printed.type === "ms")) && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
+  if ((former || (ownLanguage && printed.type === "ms")) && claims?.subject_name && subjectCode(claims.subject_name) !== printed.syllabus[0])
     issues.push("Filename subject disagrees with the printed cover.");
   // Question papers never print the time zone; the filename is the only claim.
   let variantEvidence = printed.timezone ? "printed" : null;
