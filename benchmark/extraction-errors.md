@@ -7164,3 +7164,65 @@ Only explicit human review approves a snapshot.
   - A join that left the space out wherever pieces touch was tried and
     dropped: where the PDF's space is narrow it also ran words together
     ("LetΠ₂", "planeΠ₁", "rate of40π").
+
+### A formula row followed closely by the next line, and √5x, left as text
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  69 → 70, written_notation 47 → 48). Rendered and compared by Claude on
+  2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the unread-ink check of a row), inline expressions (inline-math.js
+  `expressionSpans`).
+- **Source:** the coordinator's request; noted under Remaining of "A radical
+  over an expression in a line of prose lost its extent". Cambridge 0606
+  s22 Paper 11 Q8(a), held-out, PDF page 12: "Find the exact coordinates of
+  the points of intersection of the curve y = x² + 2√5x − 20 and the line
+  y = 3√5x + 10.", read as three text blocks with both formulas plain.
+- **Symptoms and causes:**
+  - The display reader leaves a row alone when unread ink touches it, so
+    that it does not read part of a formula. A full-size line a line-space
+    above was already excepted as the sentence before. The paragraph's next
+    line, set 1.13 em below, touches the row's band from beneath and
+    counted as such ink.
+  - The inline expression reader takes a "√" only over a number with
+    nothing after it ("any other extent is not certain"), so "√5x" was
+    unread. A drawn radical's extent is certain: radicals.js marks the
+    characters under its overbar.
+- **Rules:**
+  - A full-size piece whose baseline is at least an em below a row's, with
+    no bar over it between the row and its top (a denominator's), is the
+    sentence after the row, not unread ink of its formula.
+  - In an inline expression, a drawn "√" covers exactly the characters it
+    marks, and what follows it is the next term: `2\sqrt{5}x`.
+- **Checked:** runs t3-f1 / t3-h1 / t3-x1 against the coordinator's int-60
+  and held-int60 and my n02-x1, all on main 02eb5ea.
+  - Held-out:
+    - 0606 s22 P11, PDF page 12 (Q8(a)): now one paragraph, "… of the
+      curve $y=x^{2}+2\sqrt{5}x-20$ and the line $y=3\sqrt{5}x+10$.".
+    - The same paper, PDF page 6: "$y=|f(x)|$", and "sketch the graph of
+      $y=|2x+1|$ and the graph of $y=|4(x-1)|$, stating …", one paragraph
+      (was four blocks).
+    - 9231 w21 P43 Q1: "the null hypothesis $\mu=k$".
+    - All rendered and compared.
+  - Corpus:
+    - 0606 w23 P22: a tangent question is joined into one paragraph, and
+      "in the form $x=a\pm \sqrt{b}$".
+    - 0606 s18 P11, PDF page 13: "Show that 3⁰.⁵ ×( 2 )⁷ can be written in
+      the form a b, … $a>b$." is one block, where it was six fragments. Its
+      two radicals are missing in both runs: they are not read at all.
+    - The same paper, PDF page 6: the formula "$y=a+b\sin cx$", set apart
+      from its sentence in both runs, becomes an equation block.
+  - Extras:
+    - 9231 w23 P23: "$(z+5i)^{3}=4+4\sqrt{3}i$".
+    - 9231 s21 P42: "$\mu=8.22$" and "$\mu_{A}=\mu_{B}$".
+    - 9231 s20 P41, PDF page 4: the first case of a cases formula reads
+      `\frac{3}{16}(2-\sqrt{x})`, where it was two pieces. The cases stay
+      in pieces.
+    - 9231 s24 P21 and P22, PDF page 12: the denominator of
+      ∫ x/√(1 + x²) dx no longer reads as the wrong `\sqrt{1}+x^{2}`. The
+      radical covers "1+x", more than a symbol, so it is left as text
+      "√1+x²". Rendered.
+  - Golden: 627/627.
+- **Remaining:** a drawn radical over more than letters and digits (√(1 + x²))
+  stays unread in an inline expression. "μ < 8.22" in 9231 s21 P42 stays
+  plain. The radicals of 0606 s18 P11, PDF page 13, are not read.

@@ -1468,13 +1468,17 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       row = withScripts(merged, live.filter((p) => !row.includes(p)), base);
       // Unread ink touching the row (a ∑ sign, a fraction part, a stray
       // script) means part of the formula is missing: leave the row alone.
-      // A full-size line a line-space above is the sentence before it.
+      // A full-size line a line-space above is the sentence before it; one
+      // a line-space below, with no bar over it (a denominator's), the
+      // sentence after it.
       const ids = new Set(idsOf(row)), [x0, , x1] = boxOf(row), y = base.origin[1];
       const signs = new Set(row.flatMap((p) => p.path ? [p.path] : []));
+      const after = (p) => p.base.origin[1] - y >= em &&
+        !bars.some(({ box }) => box[0] < p.box[2] && box[2] > p.box[0] && box[1] > y - em && box[3] < p.box[1] + 0.3 * em);
       if (items.some((p) => available(p) && !p.ids.some((id) => ids.has(id)) && !signs.has(p.path) &&
           p.box[2] > x0 - em * 0.8 && p.box[0] < x1 + em * 0.8 &&
           p.box[3] > y - em && p.box[1] < y + em * 0.3 &&
-          !(p.base?.size >= em * 0.85 && y - p.base.origin[1] >= em)))
+          !(p.base?.size >= em * 0.85 && (y - p.base.origin[1] >= em || after(p)))))
         continue;
       // Brackets around a stack (a column vector, a matrix) hold more than
       // the row: a piece centred between them a line above or below.

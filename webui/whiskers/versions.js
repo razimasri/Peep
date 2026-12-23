@@ -388,7 +388,10 @@ export const components = Object.freeze({
   // written_layout 69 (written-display.js): a fraction in a sentence without
   // a relation splits a line run from its part into the row beside it
   // (⁵⁵⁄₂₇i − 5j + ²²⁄₂₇k), as one in a relation's row does.
-  written_layout: { version: 69, dependencies: ["page_text", "classification"] },
+  // written_layout 70 (written-display.js): a full-size line a line-space
+  // below a formula's row, with no bar over it, is the sentence after it,
+  // not unread ink of the formula (as one a line-space above already was).
+  written_layout: { version: 70, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
@@ -642,7 +645,10 @@ export const components = Object.freeze({
   // is written in Unicode, unless a small glyph is drawn over or under it:
   // ($\log_{a}$ 5)², and γ⁻ takes its 1 drawn before the sign (γ⁻¹); a
   // sign on the space right before a Unicode script leads it (j⁻¹(x)).
-  written_notation: { version: 48, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 49 (inline-math.js inlineExpressions): a drawn radical
+  // (radicals.js) covers exactly the characters it marks, so √5x in an
+  // expression is \sqrt{5}x.
+  written_notation: { version: 49, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

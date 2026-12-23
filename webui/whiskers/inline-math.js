@@ -690,7 +690,7 @@ function scriptsSound(latex) {
   return stack.length === 1 && !argument;
 }
 function expressionSpans(value, marks, spans, glyphs) {
-  const chars = Array.from(value), n = chars.length,
+  const chars = Array.from(value), n = chars.length, placed = placeGlyphs(value, glyphs, spans),
     symbol = symbolMask(chars, marks.map((mark) => [mark.start, mark.end])),
     starts = new Map(spans.map((span) => [span.start, span])),
     covered = new Uint8Array(n);
@@ -752,9 +752,13 @@ function expressionSpans(value, marks, spans, glyphs) {
     else if ("([".includes(c)) token = { kind: "open", latex: c };
     else if (")]".includes(c)) token = { kind: "close", latex: c };
     else if (c === "√") {
-      // A root over a number alone (√3); any other extent is not certain.
-      const digits = take((d) => /\d/.test(d)).slice(1);
-      token = digits && !/[\p{L}\d.(]/u.test(chars[j] ?? "") ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
+      // A root over a number alone (√3); any other extent is not certain,
+      // unless the radical is drawn: radicals.js marks the characters under
+      // its overbar, so √5x is \sqrt{5}x.
+      const drawn = placed?.[i]?.glyph?.font === "drawn outline",
+        digits = take((d, k) => drawn ? Boolean(placed[k]?.glyph?.radical) && /[\p{L}\d]/u.test(d) : /\d/.test(d)).slice(1);
+      token = digits && (drawn ? !placed[j]?.glyph?.radical : !/[\p{L}\d.(]/u.test(chars[j] ?? ""))
+        ? { kind: "term", latex: "\\sqrt{" + digits + "}" } : { kind: "unread" };
     } else if (c === "," && /^\s*\d/.test(chars.slice(j, j + 3).join(""))) token = { kind: "unread" };
     else token = { kind: /[,.;?"“”‘’]/.test(c) ? "stop" : "unread" };
     tokens.push({ ...token, start: i, end: j });
