@@ -610,7 +610,9 @@ function algebra(row, vector = false) {
   // "by" of ax + by + cz = d).
   const maths = (i) => {
     const value = mathPiece(row[i]), list = words(row[i]) ?? [];
+    // An upright short word stays one ("is −8/3."): a product is italic.
     const operand = list.length === 1 && /^[A-Za-z]{2}$/.test(list[0].text) &&
+      !(shortWords.has(list[0].text.toLowerCase()) && !list[0].glyphs.some((g) => /[A-Za-z]/.test(g.c) && isItalic(g))) &&
       (/[+\-−=×÷⩽⩾≤≥<>≠≈≡]$/.test(row[i - 1]?.text ?? "") || /^[+\-−=×÷⩽⩾≤≥<>≠≈≡]/.test(row[i + 1]?.text ?? ""));
     // A colon set alone between two terms is a ratio's (AP : PB = 1 : 3).
     const ratio = list.length === 1 && list[0].text === ":" &&
@@ -1474,7 +1476,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     for (const rule of level.filter((rule) => reached.has(rule))) {
       const split = straddling(pieces, rule, base).sort(byX), term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
       if (!term) continue;
-      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       stacks.push(term);
     }
   }
@@ -1487,10 +1489,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const [left, y, right] = rule.box;
     // The row's line may run on past the bar ("speed ½v in", the "v" after
     // a gap in its line; "radius ¾x." with the 3 in the line): its ink on
-    // the baseline stands beside the bar and none of it under the bar.
+    // the baseline stands beside the bar and none of it under the bar. The
+    // line may begin or end with the fraction's part ("⅓ and the third …").
     const around = (p) => {
       const em = p.base.size, on = p.glyphs.filter((g) => g.c.trim() && Math.abs(g.origin[1] - p.base.origin[1]) <= 0.18 * em);
-      return p.box[0] < left && p.box[2] > right && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
+      return p.box[0] < right && p.box[2] > left && !on.some((g) => g.bbox[2] > left + 0.1 * em && g.bbox[0] < right - 0.1 * em) &&
         on.some((g) => (g.bbox[2] <= left + 0.1 * em && left - g.bbox[2] < 0.8 * em) || (g.bbox[0] >= right - 0.1 * em && g.bbox[0] - right < 0.8 * em));
     };
     const host = pieces.filter((p) => p.glyphs && !p.latex && (p.base.origin[1] - y) / p.base.size >= 0.1 &&
@@ -1511,8 +1514,17 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
     // A line run from a part into the row beside it ("55 −" of ⁵⁵⁄₂₇i − 5j)
     // is split at the bar's ends, as for a fraction in a relation's row.
-    const split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
+    let split = straddling(pieces, rule, base, bars.filter((bar) => bar !== rule)).sort(byX),
       term = fraction(rule, [...split, ...stacks.filter((s) => s.radicand)], base);
+    // The row's line centred on the bar with a gap for the fraction
+    // ("> −" [⅓] " by" as one line) is first parted at the bar.
+    if (!term && split.some((p) => p.glyphs && !p.latex && around(p))) {
+      const parted = split.flatMap((p) => !(p.glyphs && !p.latex && around(p)) ? [p]
+        : [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)]
+          .filter((list) => list.some((g) => g.c.trim())).map((list) => glyphPiece(p.ids[0], list, p.base))).sort(byX);
+      term = fraction(rule, [...parted, ...stacks.filter((s) => s.radicand)], base);
+      if (term) split = parted;
+    }
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
     if (alone && (ink.length < 5 || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
         [0, 1].some((side) => term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()).length < 2)))
@@ -1522,9 +1534,14 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const part = term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim());
       return part.length === 1 && /[A-Za-z]/.test(part[0].c);
     });
-    if (term && (letter || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
+    // A sign set on the row right before the bar (the "> −" of x > −⅓) is
+    // maths evidence too: a numeric fraction after it is the sign's operand.
+    const signed = term && pieces.some((p) => p.glyphs && !p.latex && !term.members.includes(p) &&
+      Math.abs(p.base.origin[1] - base.origin[1]) <= 0.1 * base.size && p.glyphs.some((g) => /^[=<>⩽⩾≤≥≠≈+×÷−–-]$/.test(g.c) &&
+        Math.abs(g.origin[1] - base.origin[1]) <= 0.1 * base.size && left - g.bbox[2] > -0.1 * base.size && left - g.bbox[2] < 0.5 * base.size));
+    if (term && (letter || signed || ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
         (/[A-Za-z]/.test(g.c) && isItalic(g))))) {
-      if (split.length !== pieces.length) pieces.splice(0, pieces.length, ...split);
+      if (split.length !== pieces.length || split.some((p, i) => p !== pieces[i])) pieces.splice(0, pieces.length, ...split);
       // A line running on past the bar is the row before and after it.
       for (const p of pieces.filter((p) => p.glyphs && !p.latex && !term.members.includes(p) && around(p))) {
         const sides = [p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] < left + right), p.glyphs.filter((g) => g.bbox[0] + g.bbox[2] >= left + right)];

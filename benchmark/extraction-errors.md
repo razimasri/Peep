@@ -8187,3 +8187,35 @@ Only explicit human review approves a snapshot.
 - **Now:** "$y=\cos x$ for $0^{\circ}\leqslant x\leqslant 360^{\circ}$."
 - **Remaining:** this font version's other relation signs (⩾ and the rest)
   were not on the pages seen and may need entries of their own.
+
+### Fractions in a sentence still in pieces: at a line's start, or after a sign with the row's line running on past them (written_layout 79)
+
+- **Status:** fixed, awaiting review (branch `night-round4`). Rendered and
+  compared by Claude on 2026-12-24; awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js,
+  the stage for fractions in a sentence; extends "Small fractions inside a
+  sentence …", written_layout 75).
+- **Examples (PDF pages 1-based):**
+  - Cambridge 9231 w24 Paper 43 Q5, p10: "… a head is / ¹ and the third coin
+    … / 3" for ⅓ (the ⅕ later in the sentence read right). The line begins
+    with the numerator, so its box starts inside the bar's span, and a row
+    "running on past the bar" had to start left of it.
+  - Cambridge 0606 w22 Paper 21 Q9, p12: "for x >- by" and a separate
+    `\frac{1}{3}` for x > −⅓. The row's line "> − by" has a gap for the
+    full-size fraction and is centred on the bar, so `fraction` refused it
+    as a part reaching past the bar; the digits carry no italic, Greek or
+    small glyph, so the fraction had no maths evidence either.
+  - The same paper Q3(a), p5: "8 / is - . / 3" for "is −8/3."
+- **Rules:**
+  - A row's line with baseline ink beside the bar and none under it hosts
+    the fraction whether or not it reaches past both ends of the bar.
+  - When the fraction does not read and such a line is among the pieces, the
+    line is parted at the bar and the fraction read again.
+  - A relation or operator sign on the row's baseline within half an em
+    before the bar is maths evidence for the fraction.
+  - In `algebra`, a two-letter piece beside an operator is a product only
+    if it is not an upright short word ("is", "by", "of" …).
+- **Now:** "… obtaining a head is $\frac{1}{3}$ and the third coin …
+  $\frac{1}{5}$."; "for $x>-\frac{1}{3}$ by"; "is $-\frac{8}{3}$."
+- **Remaining:** "is −8/3." is a block of its own, not joined to the
+  sentence line before it.

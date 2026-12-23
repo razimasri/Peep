@@ -466,6 +466,12 @@ export const components = Object.freeze({
   // used by the written readers only): a rule that ends on an upright rule
   // and runs on past it in another segment is a frame's, never a fraction
   // bar (an open-sided stem-and-leaf frame, "1 | 7" over "2 |", read 1/2).
+  // Also 79 (written-display.js, fractions in a sentence): the row's line
+  // may begin or end with the fraction's part ("⅓ and the third coin …");
+  // a row line centred on the bar with a gap for the fraction is parted at
+  // the bar ("x > −" [⅓] " by"); a sign on the row right before the bar is
+  // maths evidence for a numeric fraction ("is −8/3."); an upright short
+  // word beside an operator stays a word ("is"), not a product.
   written_layout: { version: 79, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
