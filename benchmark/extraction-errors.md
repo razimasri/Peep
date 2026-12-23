@@ -6107,3 +6107,27 @@ Only explicit human review approves a snapshot.
   PDF page 10), the upright f stops the reading and f($x$) keeps its wrap.
   Expressions are left plain rather than built whole; that waits for the
   maths rows.
+
+### Function names in stacked fraction parts written as letters
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  54 → 55). Checked by Claude on 2026-12-23; awaiting the owner's
+  confirmation.
+- **Category and first failing stage:** stacked fractions (written-layout.js
+  `fractionPiece`, used by `stackFractions`)
+- **Source:** the coordinator's unseen check: parts such as
+  `\frac{sin^{6}x}{cosx}` and `\frac{1}{cos\theta}`.
+- **Symptom and cause:** `fractionPiece` joined a part's spans as printed, so
+  an upright "cos" span and an italic "x" span became the letters "cosx".
+- **Rule:** in a part's full-size spans that are not italic, a function name
+  from `mathFunctions` standing as a word is written with `functionLatex`,
+  as display rows write it: `\frac{\sin ^{6}x}{\cos x}`. Italic letters stay
+  letters.
+- **Checked:** night corpus (run fn-f1 against `out/int-37`) and held-out
+  set (run fn-h1 against `out/held-int37`): no change, since none of these
+  papers has such a part on the text route, nor do 38 further 9231 and
+  9709 archive papers outside both held-out sets (main's output). A scratch
+  call of `stackFractions` on a hand-made sin⁶x over cos x gave
+  `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
+  the fix.
+- **Remaining:** none known; confirm on the unseen papers that showed it.

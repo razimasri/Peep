@@ -323,7 +323,9 @@ export const components = Object.freeze({
   // top) sits on the fraction's baseline, and a script on a tall bracket may
   // sit up to half its height high ((dy/dx)²); a script set in several spans
   // is one group (S_{2n+1}); an image bar read is not drawn.
-  written_layout: { version: 54, dependencies: ["page_text", "classification"] },
+  // written_layout 55 (written-layout.js): an upright function name in a
+  // stacked fraction's part is its operator (\frac{\sin ^{6}x}{\cos x}).
+  written_layout: { version: 55, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

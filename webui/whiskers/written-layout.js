@@ -3,6 +3,8 @@
 import { centre, union } from "./geometry.js";
 import { displayRows } from "./written-display.js";
 import { answerUnit } from "./quantities.js";
+import { functionLatex, mathFunctions } from "./scripts.js";
+import { isItalic } from "./text-styles.js";
 const questionPattern = /^([1-9]\d?)(?=\s|\(|$)/;
 // A heading that names the question in words, alone on its line:
 // "Question 1" (General Paper) or "もんだい　1" (Japanese).
@@ -89,6 +91,9 @@ export function contentLines(lines) {
 // line on that row, so it reads in place and belongs to the row's part.
 const subscriptDigits = "₀₁₂₃₄₅₆₇₈₉";
 const mainSpan = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a));
+// An upright function name in a part is its operator, as in display rows
+// (\sin ^{6}x, \cos x); an italic one is letters.
+const functionWord = new RegExp("(?<![A-Za-z])(?:" + mathFunctions.join("|") + ")(?![A-Za-z])", "g");
 function fractionPiece(line) {
   const base = mainSpan(line);
   let text = "", latex = "";
@@ -105,7 +110,7 @@ function fractionPiece(line) {
         ? latex.slice(0, -1) + tex + "}" : latex + open + tex + "}";
     } else {
       text += value;
-      latex += tex;
+      latex += isItalic(span) ? tex : tex.replace(functionWord, functionLatex);
     }
   }
   return [text, latex];
