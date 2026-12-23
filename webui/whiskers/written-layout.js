@@ -40,10 +40,10 @@ const sectionPattern = /^section\s+(one|two|three|four|five|six|[A-Z])\b\s*[:.\u
 const sectionInstruction = /^(?:answer|attempt|choose|you (?:must|should)|candidates)\b/i;
 // EITHER/OR in the question margin join optional questions; they are not content.
 const connectorPattern = /^(EITHER|OR)(?=\s|$)\s*/;
-// "[Total: 8]", Swahili "[Jumla: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
+// "[Total: 8]", "[Total: 25 marks]", Swahili "[Jumla: 8]", Japanese "[合計点: 5]", Chinese "[总分：5]" (its space may be
 // unmapped: "[总分:�20]"), "[总 5 分]" or with the content and language marks
 // that make it up: "[总分：15 + 5 = 20]".
-const markPattern = /\[\s*(?:((?:Total|Jumla|合計点|[总總]分)\s*[:：]|[总總](?=\s*\d{1,2}\s*分))[\s\ufffd]*(?:\d{1,2}(?:\s*\+\s*\d{1,2})+\s*=\s*)?)?(\d{1,2})\s*(?:(?<=[总總]\s*\d{1,2}\s*)分)?\s*\]\s*$/i;
+const markPattern = /\[\s*(?:((?:Total|Jumla|合計点|[总總]分)\s*[:：]|[总總](?=\s*\d{1,2}\s*分))[\s\ufffd]*(?:\d{1,2}(?:\s*\+\s*\d{1,2})+\s*=\s*)?)?(\d{1,2})\s*(?:(?<=[总總]\s*\d{1,2}\s*)分|(?<=Total\s*:\s*\d{1,2}\s*)marks?)?\s*\]\s*$/i;
 // The same at the start of a line on a right-to-left page: "[1] ......", "[المجموع: 5]".
 const leadingMarkPattern = /^\s*\[\s*(?:(Total|المجموع)\s*[:：]\s*)?(\d{1,2})\s*\]/i;
 const drawnTotalPattern = /^\s*\[\s*(\d{1,2})\s*[:：][^\]\d]*\]/;
@@ -290,7 +290,7 @@ export function bodyLine(line) {
     box[2] > 44 &&
     box[0] < 553 &&
     !fullExaminer(text) &&
-    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
+    !/^(?:BLANK PAGE$|©|UCLES|Permission to reproduce|\[Turn over|Please turn over for Question \d+\.?$|Question \d+ starts on page \d+\.?$|END OF QUESTION \d+$|\d{4}\/\d{2}\/[A-Z]\/|[#*]\s*\d{4,})/i.test(
       text,
     )
   );
@@ -779,8 +779,13 @@ export class WrittenLayout {
       const bold = (line) => line.spans.some((span) => span.text.trim() && (span.flags & 16 || /bold/i.test(span.font ?? "")));
       const moved = body.find(([, line]) => {
         const offset = line.bbox[0] - this.indent - textEdge;
+        // Further in only where the whole page is: the bold number opens it and
+        // nothing stands left of it (0420 November 2009 Q9, 18 pt).
+        const opensPage = () => bold(line) && body.every(([, other]) => other === line || !other.text.trim() ||
+          (other.bbox[0] >= line.bbox[0] - 2 && other.bbox[1] >= line.bbox[1] - 4));
         return offset < -9.6 ? joined(line) && next(line)
-          : 5 <= offset && offset <= 14 && (joined(line) || bold(line)) && next(line);
+          : 5 <= offset && offset <= 14 ? (joined(line) || bold(line)) && next(line)
+          : 14 < offset && offset <= 24 && next(line) && opensPage();
       });
       if (moved) indent = moved[1].bbox[0] - textEdge;
     }

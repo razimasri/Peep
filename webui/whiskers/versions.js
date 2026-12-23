@@ -334,7 +334,10 @@ export const components = Object.freeze({
   // a term \overrightarrow{OA}, which anchors a row as a matrix does; a
   // point between two vectors is \cdot; a part split from a piece starts
   // at its ink.
-  written_layout: { version: 57, dependencies: ["page_text", "classification"] },
+  // written_layout 58 (written-layout.js): a bold next number that opens a page
+  // set in by 14 to 24 pt, with nothing left of it, is a question; "[Total: 25
+  // marks]" closes one, and "END OF QUESTION 1" is furniture.
+  written_layout: { version: 58, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
