@@ -88,7 +88,8 @@ export function createExamPreview({ changed = () => {} } = {}) {
     controls[name] = select;
   }
   choice("style", "Style", Object.entries(styles), String);
-  choice("space", "Answer space", [[0, "None"], [.6, "Less"], [1, "Normal"], [1.5, "More"]]);
+  choice("basis", "Answer space", [["printed", "As the original"], ["marks", "From the marks"]], String);
+  choice("space", "Amount", [[0, "None"], [.6, "Less"], [1, "Normal"], [1.5, "More"]]);
   choice("text", "Text size", [9, 10, 11, 12, 14, 18].map(size => [size, `${size} pt`]));
   choice("margin", "Margins", [[12, "Narrow"], [18, "Normal"], [25, "Wide"]]);
   choice("paper", "Paper", Object.keys(papers).map(name => [name, name]), String);
@@ -216,7 +217,7 @@ export function createExamPreview({ changed = () => {} } = {}) {
     paper.replaceChildren(cover, ...sections.keys());
     for (const [section, item] of sections) {
       const factor = settings.space * (item.layout?.space ?? 1);
-      if (!showingScheme) styleQuestion(section, item, styleOf(settings, item), factor);
+      if (!showingScheme) styleQuestion(section, item, styleOf(settings, item), factor, settings.basis);
       else section.dataset.style = styleOf(settings, item);
       // Both boards now set their papers in a sans serif: one style, one font.
       if (settings.style !== "own") for (const content of section.querySelectorAll(".question-content")) setPreviewFont(content, "sans-serif");

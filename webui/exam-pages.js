@@ -215,14 +215,15 @@ export function paginate(paper, { size: [width, height], margin, forced = () => 
   pages.forEach((page, index) => {
     if (index === pages.length - 1) return;
     const own = spaces[index].filter(space => !(spaces[index + 1] ?? []).includes(space) && !(spaces[index - 1] ?? []).includes(space))
-      .map(space => ({ space, line: space.querySelector(".answer-line") })).filter(({ line }) => line)
+      .map(space => ({ space, line: space.querySelector(space.matches(".answer-set") ? ":scope > .answer-line" : ".answer-line") })).filter(({ line }) => line)
       .map(each => ({ ...each, height: each.line.getBoundingClientRect().height, more: Math.ceil(each.space.querySelectorAll(".answer-line").length * .5) }));
     for (let grown = true; grown;) {
       grown = false;
       for (const each of own) {
         if (!each.more || page.left < each.height + 2) continue;
         const line = each.line.cloneNode(false);
-        each.space.prepend(line);
+        // Under its own label in a set answer, otherwise at the top.
+        if (each.space.matches(".answer-set")) each.line.before(line); else each.space.prepend(line);
         each.more--;
         page.left -= each.height;
         grown = true;
