@@ -1045,10 +1045,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     path.bbox[3] - path.bbox[1] < 8 && path.bbox[2] - path.bbox[0] >= 4 && path.bbox[2] - path.bbox[0] <= 40);
   // Nothing to read without a relation, a sum or an integral, a drawn arrow,
   // a line holding only a tall bracket (a vector in a sentence), or a level
-  // rule the width of a fraction bar.
+  // rule, drawn or an image bar, the width of a fraction bar.
   const bracketLine = (line) => /^[()\u239b-\u23a0\uf8eb-\uf8f8]+[.,;]?$/u.test(line.spans.map((s) => s.decoded_text ?? s.text).join("").replace(/\s+/g, ""));
   if (!shapes.length && !entries.some(([, line]) => bracketLine(line) || line.spans.some((s) => /[=→⇌∑∫⩽⩾≤≥<>≠≈≡]/.test(s.decoded_text ?? s.text))) &&
-    !rules(paths).some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
+    ![...rules(paths), ...imageRules(images)].some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
     const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);

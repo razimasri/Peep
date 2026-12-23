@@ -334,7 +334,9 @@ export const components = Object.freeze({
   // a term \overrightarrow{OA}, which anchors a row as a matrix does; a
   // point between two vectors is \cdot; a part split from a piece starts
   // at its ink.
-  written_layout: { version: 57, dependencies: ["page_text", "classification"] },
+  // written_layout 58 (written-display.js): a page whose only fraction bar
+  // is an image bar is read for displays too.
+  written_layout: { version: 58, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

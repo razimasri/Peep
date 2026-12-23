@@ -6112,6 +6112,10 @@ Only explicit human review approves a snapshot.
     to half the bracket's height above the baseline.
   - A script set in several spans is one group (S₂ₙ₊₁ is `S_{2n+1}`); a
     minus in a stacked fraction's part is "-".
+  - Display rows look for maths on a page by its relations, sums,
+    integrals, arrows and bars; an image bar counts as a drawn one does
+    (written_layout 57 → 58), so a page whose only maths is a fraction
+    with an image bar is still read.
 - **Checked:** night corpus (run dx-f3 against main's `out/int-33`): 10
   papers changed (9231 s16 P11, s18 P12, w13 P12; 9709 s09 P1, s14 P11,
   s17 P31, s21 P31, w11 P32, w19 P33, w22 P12), about 54 new lines, 25
@@ -6119,6 +6123,9 @@ Only explicit human review approves a snapshot.
   or neutral. Held-out set (run dx-h3 against `out/held-int33`): 7 papers
   (9231 s11 P11, w12 P12, w13 P23; 9709 s18 P52, s22 P43, w11 P23, w18
   P53), 16 new lines, 9 bar figures gone, all better. Golden 627/627.
+  Image bars in that page check: runs img-f1 and img-h1 against
+  `out/int-43` and `out/held-int43` change nothing (no page there depends
+  on it); golden 627/627.
 - **Remaining:** 9709 s14 Paper 11 Q9(ii), PDF page 3: "4 tan θfor" has no
   space after θ in the text layer, so the formula stops at `4\tan` and θ
   stays with the prose. A bracket that shares its line with other ink (the
