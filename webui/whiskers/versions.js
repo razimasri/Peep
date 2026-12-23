@@ -295,7 +295,13 @@ export const components = Object.freeze({
   // nearest row; a matrix alone anchors a sentence ("by the vector (0; −2)");
   // a row reaches every piece of a line it holds across spaced gaps; bold
   // capitals before a relation are matrices (CAB = …).
-  written_layout: { version: 51, dependencies: ["page_text", "classification"] },
+  // written_layout 52 (written-display.js): a page with a fraction bar and
+  // no relation sign is read for display rows too; a fraction alone on its
+  // row with at least two glyphs in each part is one ("Simplify. (x² − 25)/
+  // (x² − x − 20)"), unless its parts hold words (a ratio in prose); a
+  // letter italic by its glyph (not only its font's name) is maths evidence
+  // for a fraction without a relation (4x/5 − 3x/10).
+  written_layout: { version: 52, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

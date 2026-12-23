@@ -5617,3 +5617,60 @@ Only explicit human review approves a snapshot.
 - **Remaining:** ± and Δ also occur on formula pages (0606 s18 Paper 11, 0606
   s22 Paper 11, PDF page 2) that the extraction does not emit. In 0580 s21
   Paper 41 Q6(b)(iii) the "n(" is still split across two lines.
+
+### Stacked fractions with no relation sign left in pieces
+
+- **Status:** fixed, awaiting review (branch `night-fractions`, written_layout
+  50 → 51)
+- **Category and first failing stage:** written displays (written-display.js
+  `displayRows`)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Stacked fraction in a
+  formula fragmented"). Cambridge 0580 s21 Paper 41 Q7(a)–(b), PDF page 10
+  ("Simplify. (x² − 25)/(x² − x − 20)", "x + 5 over x + x + 8 over x − 1");
+  0580 w24 Paper 42 Q3(iii), PDF page 6 (4x/5 − 3x/10 + 2x/15); 0580 s25
+  Paper 22 Q19(b)–(c), PDF page 15 (p/2 + 3t/4, 2/(x − 2) − 3/(x + 1));
+  0607 s24 Paper 42 Q11(a), PDF page 19 ((9x² − 4y²)/(9x² − 6xy)); 9709 s25
+  Paper 12 Q3, Q7(a), Q9(a) and Q10(b), PDF pages 4, 8, 12 and 15; 0606 s25
+  Paper 12 Q10(d), PDF page 12 (radius 4r/3).
+- **Symptoms and causes:**
+  - `displayRows` returned at once on a page with no relation sign (=, <,
+    ≤ …) and no drawn arrow, so a page whose formulas are expressions to
+    simplify never had its fractions read: each part stayed a line of its
+    own ("x²", "-", "25", "x²", "- x - 20").
+  - A stacked fraction without a relation needed a piece beside its bar on
+    the row's baseline. A fraction alone on its row ("Simplify." then the
+    fraction) had none.
+  - The maths evidence for such a fraction took an italic letter from its
+    font's name only. The merged x-fonts of later Cambridge papers
+    (AllAndNone) mark italic on the glyph, so "4x over 5" had no evidence.
+- **Rules:**
+  - A page with a level rule 4–80 pt wide and under 1 pt thick is read for
+    display rows too.
+  - With nothing beside the bar, the fraction is taken when the largest
+    piece over the bar sits within 1.4 em above it, no glyph stands on the
+    row's baseline within 2 em on either side, each part holds at least two
+    glyphs (five in all), and neither part holds a word of four letters (a
+    ratio in prose stays text).
+  - A letter italic by its glyph (`isItalic`) counts as maths evidence, like
+    a Greek letter or a smaller glyph.
+- **Checked:** whole night corpus against out/int-28 (run fr-5, on main
+  bd3faf0, with the next entry): 0580 s21 Paper 41, 0580 s25 Paper 22, 0580
+  w24 Paper 42, 0606 s25 Paper 12, 0607 s24 Paper 42 and 9709 s25 Paper 12
+  change by this entry, all improvements compared with rendered crops;
+  golden 627/627. Held-out set against out/held-int28 (run hfr-5): 0606 w17
+  Paper 23 Q5(iv)–(v), PDF page 7 ("Find the ratio AX/XB." one line again)
+  and 0607 w23 Paper 41 Q10, PDF pages 16–17 (k/(2p) × t/3, u/7 + 2u/21,
+  (g − 1)/(g + 1) − 2g/5 + 4) improve. The word ratio of 9702 s19 Paper 42
+  Q4, PDF page 13, stays text, as on main. Prose joined to its fraction keeps
+  its variables ("Prose variables lost beside a rewritten display or stacked
+  fraction"). Audit flags of the two classes (corpus and held-out): 48
+  present on main, 35 after both entries.
+- **Remaining:** fraction bars drawn as image masks (9709 s22 Paper 43 Q7,
+  PDF page 12, "v = 9/4 + b/(t + 1)² − ct²") are not rules here; the bars
+  become a figure. A script on a bracket raised to the height of a fraction
+  inside it ("(px² + 4/(p x))⁵", 9709 s25 Paper 12 Q3) keeps its exponent
+  apart. A fraction with a case fraction in its denominator (6/x^{⅓}, 0606
+  s25 Paper 12 Q2, PDF page 4) and radicals drawn as paths (0606 w17 Paper
+  23 Q3, PDF page 4) stay in pieces. Rows whose glyphs MuPDF sets one per
+  line (MathMagic, AllAndNone: 9709 s25 Paper 12 Q4, 9231 w23 Paper 12 Q6)
+  are "Inline formula split into glyph blocks".

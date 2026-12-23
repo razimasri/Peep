@@ -885,9 +885,11 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const shapes = paths.filter((path) => path.paint === "fill" && path.bbox && (path.segments?.length ?? 0) >= 7 &&
     path.bbox[3] - path.bbox[1] < 8 && path.bbox[2] - path.bbox[0] >= 4 && path.bbox[2] - path.bbox[0] <= 40);
   // Nothing to read without a relation, a sum or an integral, a drawn arrow,
-  // or a line holding only a tall bracket (a vector in a sentence).
+  // a line holding only a tall bracket (a vector in a sentence), or a level
+  // rule the width of a fraction bar.
   const bracketLine = (line) => /^[()\u239b-\u23a0\uf8eb-\uf8f8]+[.,;]?$/u.test(line.spans.map((s) => s.decoded_text ?? s.text).join("").replace(/\s+/g, ""));
-  if (!shapes.length && !entries.some(([, line]) => bracketLine(line) || line.spans.some((s) => /[=→⇌∑∫⩽⩾≤≥<>≠≈≡]/.test(s.decoded_text ?? s.text)))) return [];
+  if (!shapes.length && !entries.some(([, line]) => bracketLine(line) || line.spans.some((s) => /[=→⇌∑∫⩽⩾≤≥<>≠≈≡]/.test(s.decoded_text ?? s.text))) &&
+    !rules(paths).some(({ box }) => box[3] - box[1] < 1 && box[2] - box[0] >= 4 && box[2] - box[0] <= 80)) return [];
   for (const [id, line] of entries) {
     if (!raw[id]?.length || tables.some((t) => within(t.bbox, line.bbox))) continue;
     const base = line.spans.reduce((a, b) => a.size >= b.size ? a : b);
@@ -1031,11 +1033,25 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       (p.base.origin[1] - y) / p.base.size <= 0.55 &&
       Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 0.8 * p.base.size &&
       (p.box[2] <= left + 0.1 * p.base.size || p.box[0] >= right - 0.1 * p.base.size))[0];
-    if (!host) continue;
-    const term = fraction(rule, pieces, host.base);
+    // A fraction alone on its row ("Simplify. (x² − 25)/(x² − x − 20)"):
+    // nothing beside the bar, the row's baseline under the bar as set for
+    // its numerator, and at least two glyphs in each part (not an axis label).
+    // Words over words are a ratio in prose (intensity transmitted/incident).
+    const over = !host && pieces.filter((p) => p.glyphs && !p.latex && centre(p.box)[0] > left && centre(p.box)[0] < right &&
+      p.base.origin[1] < y && y - p.base.origin[1] < 1.4 * p.base.size)
+      .sort((a, b) => b.base.size - a.base.size)[0];
+    const alone = over && !pieces.some((p) => p.glyphs && !p.latex && Math.abs(p.base.origin[1] - y - 0.3 * over.base.size) < 0.6 * over.base.size &&
+      (p.box[2] <= left + 0.1 * over.base.size || p.box[0] >= right - 0.1 * over.base.size) &&
+      Math.min(Math.abs(left - p.box[2]), Math.abs(p.box[0] - right)) < 2 * over.base.size);
+    if (!host && !alone) continue;
+    const base = host?.base ?? { ...over.base, origin: [left, y + 0.3 * over.base.size] };
+    const term = fraction(rule, pieces, base);
     const ink = term?.members.flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()) ?? [];
-    if (term && ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < host.base.size * 0.85 ||
-        (/[A-Za-z]/.test(g.c) && /italic|oblique/i.test(g.font ?? ""))))
+    if (alone && (ink.length < 5 || !term || term.members.length < 2 || /[A-Za-z]{4}/.test(term.latex.replace(/\\[A-Za-z]+/g, "")) ||
+        [0, 1].some((side) => term.members.filter((m) => (m.base.origin[1] < y) === !side).flatMap((m) => m.glyphs ?? []).filter((g) => g.c.trim()).length < 2)))
+      continue;
+    if (term && ink.some((g) => /[\u0391-\u03a9\u03b1-\u03c9]/u.test(g.c) || g.size < base.size * 0.85 ||
+        (/[A-Za-z]/.test(g.c) && isItalic(g))))
       stacks.push({ ...term, bare: true });
   }
   // Sums after fractions: the term a sum is set against may be one.
