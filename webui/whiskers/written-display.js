@@ -1133,6 +1133,26 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         path.bbox[2] - path.bbox[0] < 3 * em && path.bbox[3] - path.bbox[1] < 1.2 * em &&
         path.bbox[3] > y - 1.1 * em && path.bbox[1] < y + 0.35 * em &&
         spans.some((b) => path.bbox[0] < b[2] && path.bbox[2] > b[0]))) continue;
+    // A bar the row did not read, set just under or over its ink, with ink
+    // the row does not hold centred on its other side, is the main bar of a
+    // larger fraction ((−½ − ⅜)/(−½ + ⅜)): the row is one part of it.
+    const readRules = new Set(row.flatMap((p) => [p.rule, ...(p.members ?? []).map((m) => m.rule)]).filter(Boolean));
+    const unread = [...bars.filter((bar) => !readRules.has(bar)),
+      ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox && !read.has(image.seqno)).map((image) => ({ box: image.visibleBox ?? image.bbox }))]
+      .filter(({ box }) => box[3] - box[1] <= 2 && box[2] - box[0] >= 4);
+    if (!reacting && unread.some((bar) => {
+      const [left, top, right, bottom] = bar.box, at = (top + bottom) / 2, middle = (left + right) / 2;
+      const above = at - y > 0 && at - y <= 1.0 * em, below = y - at >= 0.4 * em && y - at <= 1.6 * em;
+      if (!above && !below) return false;
+      const over = [...held].filter((g) => g.c.trim() && (g.bbox[0] + g.bbox[2]) / 2 > left && (g.bbox[0] + g.bbox[2]) / 2 < right);
+      const other = pieces.filter((p) => !p.ids.some((id) => ids.includes(id)) && p.glyphs &&
+        p.box[0] >= left - 0.2 * em && p.box[2] <= right + 0.2 * em &&
+        (above ? p.base.origin[1] > at && p.base.origin[1] - at <= 1.6 * em && p.box[1] >= at - 0.1 * em
+          : p.base.origin[1] < at && at - p.base.origin[1] <= 1.0 * em && p.box[3] <= at + 0.1 * em));
+      return over.length && other.length &&
+        Math.abs(centre(boxOf(other))[0] - middle) < 0.5 * em &&
+        Math.abs((Math.min(...over.map((g) => g.bbox[0])) + Math.max(...over.map((g) => g.bbox[2]))) / 2 - middle) < 0.5 * em;
+    })) continue;
     // A tall thin upright drawn against a formula (the bars of a modulus
     // around a fraction) that nothing read would be lost likewise.
     if (!reacting && drawn.some((path) => !read.has(path.seqno) && !modulus.has(path) &&

@@ -300,7 +300,9 @@ export const components = Object.freeze({
   // row with at least two glyphs in each part is one ("Simplify. (x² − 25)/
   // (x² − x − 20)"), unless its parts hold words (a ratio in prose); a
   // letter italic by its glyph (not only its font's name) is maths evidence
-  // for a fraction without a relation (4x/5 − 3x/10).
+  // for a fraction without a relation (4x/5 − 3x/10). A row set just over
+  // or under a bar it does not read, with other ink centred on the bar's far
+  // side, is part of a larger fraction and is left to the text route.
   written_layout: { version: 52, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and

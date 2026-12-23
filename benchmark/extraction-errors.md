@@ -5653,6 +5653,12 @@ Only explicit human review approves a snapshot.
     ratio in prose stays text).
   - A letter italic by its glyph (`isItalic`) counts as maths evidence, like
     a Greek letter or a smaller glyph.
+  - A row is refused when a bar it did not read (a drawn rule or an image
+    mask) lies just under or over its ink and ink the row does not hold is
+    centred on the bar's other side: the row is one part of a larger
+    fraction ((−½ − ⅜)/(−½ + ⅜) in an older IGCSE paper of the coordinator's
+    unseen set, where the numerator row alone replaced the denominator and
+    the figure). The region then stays as on main, fragments and figure.
 - **Checked:** whole night corpus against out/int-28 (run fr-5, on main
   bd3faf0, with the next entry): 0580 s21 Paper 41, 0580 s25 Paper 22, 0580
   w24 Paper 42, 0606 s25 Paper 12, 0607 s24 Paper 42 and 9709 s25 Paper 12
@@ -5664,7 +5670,10 @@ Only explicit human review approves a snapshot.
   Q4, PDF page 13, stays text, as on main. Prose joined to its fraction keeps
   its variables ("Prose variables lost beside a rewritten display or stacked
   fraction"). Audit flags of the two classes (corpus and held-out): 48
-  present on main, 35 after both entries.
+  present on main, 35 after both entries. The compound-fraction guard
+  (runs fr-6, hfr-6) changes nothing in the corpus or held-out set; no
+  compound fraction of that shape occurs there, so it was checked only on
+  the coordinator's unseen set.
 - **Remaining:** fraction bars drawn as image masks (9709 s22 Paper 43 Q7,
   PDF page 12, "v = 9/4 + b/(t + 1)² − ct²") are not rules here; the bars
   become a figure. A script on a bracket raised to the height of a fraction
