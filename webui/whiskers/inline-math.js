@@ -434,7 +434,8 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
 // A lone italic letter in prose is a variable: "the speed of the car is v",
 // "at time t = 0", "the number density n of". Italic is the glyph's own
 // evidence (an outline reading, else its font). Not a variable: an italic
-// word or a letter beside one (emphasis), a bold letter, a letter touching
+// word or a letter beside one (emphasis), a bold letter (but a lone bold
+// upright lowercase letter is a vector, \mathbf{p}), a letter touching
 // other letters, a script-size letter (lineScripts reads those). Its digit
 // scripts (E₀, v²), a coefficient printed tight before it (2t) and a Δ or δ
 // tight before it (Δs) are part of it. A lone italic a or I may be the
@@ -453,6 +454,7 @@ function italicVariables(line, glyphs, bars = new Map()) {
   const main = ink.reduce((a, b) => (b.size > a.size ? b : a)),
     bold = (span) => Boolean(span.flags & 16) || /bold/i.test(span.font ?? ""),
     word = (index) => index >= 0 && index < texts.length && italic(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
+    boldWord = (index) => index >= 0 && index < texts.length && bold(line.spans[index]) && /\p{L}{2,}/u.test(texts[index]),
     inside = (span) => (glyph) => glyph.bbox[0] >= span.bbox[0] - 0.5 && glyph.bbox[2] <= span.bbox[2] + 0.5 &&
       Math.abs(glyph.origin[1] - span.origin[1]) < span.size * 0.2;
   // Symbols that make an expression: italic letter runs (y, kx) and Greek
@@ -471,6 +473,16 @@ function italicVariables(line, glyphs, bars = new Map()) {
           own.forEach((glyph, k) => { if (bars.has(glyph)) decor[at + k] = "\\bar{" + value[k] + "}"; });
       }
     }
+    // A lone bold upright lowercase letter is a vector (p, i, j, k), unless
+    // it is a label in brackets ("(a)") or beside a bold word (a heading).
+    else if (/^[a-z]$/.test(value) && bold(span) && !italic(span) && span.size >= main.size * 0.85) {
+      const own = glyphs.filter((glyph) => glyph.c === value && inside(span)(glyph));
+      if (own.length === 1 && !isItalic(own[0]) && !boldWord(index - 1) && !boldWord(index + 1) &&
+          !(/\(\s*$/.test(texts[index - 1] ?? "") && /^\s*\)/.test(texts[index + 1] ?? ""))) {
+        symbol[at] = 1;
+        decor[at] = "\\mathbf{" + value + "}";
+      }
+    }
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
   });
@@ -478,10 +490,11 @@ function italicVariables(line, glyphs, bars = new Map()) {
   let before = "";
   for (let index = 0; index < texts.length; before += texts[index++]) {
     // The letter, with the punctuation its italic run may hold ("R,").
-    const span = line.spans[index], printed = texts[index].trim(), value = printed[0];
-    if (!/^[A-Za-z][.,;:]?$/.test(printed) || bold(span) || span.size < main.size * 0.85) continue;
+    const span = line.spans[index], printed = texts[index].trim(), value = printed[0],
+      vector = decor[before.length + texts[index].match(/^\s*/)[0].length]?.startsWith("\\mathbf{");
+    if (!/^[A-Za-z][.,;:]?$/.test(printed) || (bold(span) && !vector) || span.size < main.size * 0.85) continue;
     const own = glyphs.filter((glyph) => glyph.c === value && inside(span)(glyph));
-    if (own.length !== 1 || !isItalic(own[0])) continue;
+    if (own.length !== 1 || (!vector && !isItalic(own[0]))) continue;
     // A mean's bar over it (x̄, written-math.js meanBars) makes it maths.
     const barred = bars.has(own[0]);
     const previous = before + texts[index].match(/^\s*/)[0],
@@ -493,9 +506,9 @@ function italicVariables(line, glyphs, bars = new Map()) {
     while (k >= 0 && skip(texts[k])) k--;
     let m = index + 1;
     while (m < texts.length && skip(texts[m])) m++;
-    if (!barred && (word(k) || word(m))) continue;
+    if (!barred && !vector && (word(k) || word(m))) continue;
     // Scripts set against it: digits and signs, smaller, raised or lowered.
-    let latex = barred ? "\\bar{" + value + "}" : value, scripts = "", last = index;
+    let latex = barred ? "\\bar{" + value + "}" : vector ? "\\mathbf{" + value + "}" : value, scripts = "", last = index;
     for (let next = index + 1; printed.length === 1 && next < texts.length; next++) {
       const script = line.spans[next], piece = texts[next].trim();
       const shift = (span.origin[1] - script.origin[1]) / span.size;
@@ -916,7 +929,8 @@ function expressionSpans(value, marks, spans, glyphs) {
     // − 12x), not only set beside it.
     if (ink.some((token, k) => token.built && !token.joined && ink[k - 1]?.kind !== "operator" && ink[k + 1]?.kind !== "operator")) continue;
     const start = body[0].start, end = body.at(-1).end,
-      latex = ink.map((token) => token.latex).join("").trim();
+      // A micro sign among its symbols is the Greek letter (µ(3i + j)).
+      latex = ink.map((token) => token.latex).join("").trim().replace(/\u00b5/g, "\u03bc");
     if (!scriptsSound(latex)) continue;
     // Bounds: the run's glyphs where they occur once in the block, else
     // its symbols'.

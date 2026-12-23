@@ -6955,7 +6955,13 @@ Only explicit human review approves a snapshot.
   clean; the same three French papers fail in both runs. Built-up spans
   taken in (run v4-r3 against out/int-56, main 767dd2f): 9 papers and 23
   lines in the corpus, 5 papers and 10 lines held out, census and words
-  clean, golden 627/627.
+  clean, golden 627/627. Functions applied to brackets, symbols carried
+  through the row order, mean bars and bold vectors (run v6-r1 against
+  out/int-59, main 3b06972): 21 papers and 56 lines in the corpus, 12
+  papers and 38 lines held out, census and words clean; golden 625/627, the
+  two changes "f($x$)" → "$f(x)$" (9709 s09 Paper 1) and "p($x$)" →
+  "$p(x)$" (9709 w11 Paper 32). No mean bar sits inside an expression in
+  these sets; the \bar rule was checked on the expression reader alone.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
   and stay plain; a root over more than a number in prose is left as it
@@ -7242,3 +7248,27 @@ Only explicit human review approves a snapshot.
 - **Remaining:** a drawn radical over more than letters and digits (√(1 + x²))
   stays unread in an inline expression. "μ < 8.22" in 9231 s21 P42 stays
   plain. The radicals of 0606 s18 P11, PDF page 13, are not read.
+
+### Bold vector letters in prose left plain
+
+- **Status:** fixed, awaiting review (branch `night-vars4`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`, then `inlineExpressions`)
+- **Source:** night run 2026-12-23. Cambridge 0606 s18 Paper 11, PDF page 9
+  ("Given that p = 2i - 5j and q = i - 3j"); 0580 s16 Paper 22, PDF page 10
+  ("in terms of a, b and c"); 9231 s18 Paper 12, PDF page 17 ("ai −j + k").
+- **Symptoms and causes:** a bold letter was never a variable, so vectors
+  printed bold upright stayed plain text and stopped the expressions around
+  them.
+- **Rules:** a lone bold upright lowercase letter at full size is a vector,
+  \mathbf{p}: a variable on its own ("in terms of $\mathbf{a}$,
+  $\mathbf{b}$ and $\mathbf{c}$", "$\mathbf{e}$ is an eigenvector"), and a
+  symbol of an expression ("$\mathbf{p}=2\mathbf{i}-5\mathbf{j}$",
+  "$a\mathbf{i}-\mathbf{j}+\mathbf{k}$"). Not a vector: an upright regular
+  or italic letter, a bold uppercase letter (in these papers mostly labels:
+  beakers, compounds, options A–D), a bracketed label ("(a)"), a letter
+  beside a bold word (a heading).
+- **Remaining:** bold matrices (M, A, I) stay plain; a sign leading a run
+  after a word ("the vector −ai + 2j + 4k") is not read with it; a bold
+  allele letter in biology (0654 s20 Paper 41, "recessive, b") is set as
+  $\mathbf{b}$, which matches its print.

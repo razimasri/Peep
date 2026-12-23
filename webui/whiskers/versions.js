@@ -658,6 +658,9 @@ export const components = Object.freeze({
   // A letter under a mean's bar keeps \bar in an expression
   // ($\Sigma(t-\bar{t})^{2}=876$), and spans of one symbol set as \bar{x}
   // or \mathbf{x} are taken in ($\bar{x}=6.246$).
+  // A lone bold upright lowercase letter in prose is a vector, \mathbf{p},
+  // as a variable or a symbol of an expression ($\mathbf{p}=2\mathbf{i}-5\mathbf{j}$),
+  // unless it is a bracketed label or beside a bold word.
   written_notation: { version: 50, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
