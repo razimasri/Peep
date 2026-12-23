@@ -7319,3 +7319,43 @@ Only explicit human review approves a snapshot.
 - **Remaining:** vectors under drawn arrows on lines without prose stay plain:
   answer lines ("CB =", "PQ =" in 0580 s16 P22) and part lines holding only
   the vector ("(a) AB", "(c) OP", "(d) QP" in 0580 w24 P42, PDF page 13).
+  Addressed by the next entry.
+
+### Vectors under drawn arrows on answer and part lines left plain
+
+- **Status:** fixed, awaiting review (branch `night-matrices`,
+  written_notation 50 → 51). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `italicVariables`)
+- **Source:** the coordinator's request, after the previous entry. Night
+  corpus: Cambridge 0580 s16 Paper 22 Q24(a) and (c), PDF page 11 ("CB,",
+  "CB = ……", "PQ.", "PQ = ……"); 0580 w24 Paper 42 Q6(i)(a), (c)
+  and (d), PDF page 13 ("(a) AB", "(c) OP", "(d) QP").
+- **Symptoms and causes:**
+  - These lines hold no prose word, so the display rule of the previous
+    entry does not split the vector from them. A display there would also be
+    wrong: it pulled the label into the formula ("$(a)\overrightarrow{AB}$"),
+    and an answer line's dot leader stops the row's algebra.
+  - The Q of "(d) QP" has no italic evidence (its outline was not read, and
+    its span is upright), so the italic-letter route cannot see it either.
+- **Rules:**
+  - The drawn-arrow test moves from written-display.js into written-math.js
+    (`vectorArrows`); displays use it unchanged. The page's arrows, less the
+    paths displays took, go to the inline passes.
+  - On a text line, capitals that are exactly the letters under one drawn
+    arrow, side by side, with no letter touching them, are a lone term
+    `\overrightarrow{…}`. The line's glyphs must spell its text.
+  - It is a variable item: joined to another symbol by an operator, it is
+    left to the expression pass, as a lone letter is.
+- **Checked:** runs v1-f1 / v1-h1 / v1-x1 against int-64 / held-int64 / n89-x1
+  (main 894a3b0).
+  - Corpus: only the two papers change, each rendered and compared.
+    - 0580 s16 P22: "$\overrightarrow{CB}$,", "$\overrightarrow{CB}$ =",
+      "$\overrightarrow{PQ}$.", "$\overrightarrow{PQ}$ =".
+    - 0580 w24 P42: "(a) $\overrightarrow{AB}$", "(c) $\overrightarrow{OP}$",
+      "(d) $\overrightarrow{QP}$". The Q is italic in the rendering.
+  - Held-out: unchanged. Extras: unchanged. Golden: 627/627.
+- **Remaining:** 0580 w24 P42 Q6(i)(b), PDF page 13, sets C and B of "CB" as two
+  source lines, which read as "$C$" and "$B$" on lines of their own. The
+  arrow's glyphs span two lines, so neither rule takes them.

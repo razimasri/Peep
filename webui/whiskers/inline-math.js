@@ -446,7 +446,7 @@ function joinedTerm(all, symbol, from, step, labelled = false) {
 // name is part of an expression ("y = kx − 4", "f(x)", "(3a + 2) cm",
 // "sin x"); the expression is left whole for the maths rows, not set one
 // letter at a time.
-function italicVariables(line, glyphs, bars = new Map()) {
+function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
   const texts = line.spans.map((span) => span.decoded_text ?? span.text),
     ink = line.spans.filter((span, index) => texts[index].trim()),
     found = [];
@@ -486,6 +486,21 @@ function italicVariables(line, glyphs, bars = new Map()) {
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
   });
+  // Capitals that are exactly the letters under one drawn vector arrow
+  // (written-math.js vectorArrows), with no letter touching them, are a
+  // vector, \overrightarrow{AB}, though its font may not show them italic:
+  // an answer or part line ("AB =", "(d) QP") that a display does not take.
+  // The line's glyphs must spell its text.
+  const visible = glyphs.filter((glyph) => glyph.c.trim()), flat = all.replace(/\s/gu, "");
+  for (const path of visible.map((glyph) => arrows.get(glyph)).filter((path, k, list) => path && list.indexOf(path) === k)) {
+    const under = visible.filter((glyph) => arrows.get(glyph) === path), first = visible.indexOf(under[0]), end = first + under.length;
+    if (visible.map((glyph) => glyph.c).join("") !== flat || visible.slice(first, end).some((glyph) => arrows.get(glyph) !== path) ||
+        [...arrows.values()].filter((other) => other === path).length !== under.length || !under.every((glyph) => /^[A-Z]$/.test(glyph.c)) ||
+        /\p{L}/u.test(flat[first - 1] ?? "") || /\p{L}/u.test(flat[end] ?? "")) continue;
+    const span = line.spans.find((span) => inside(span)(under[0])) ?? main;
+    found.push({ start: first, end, latex: "\\overrightarrow{" + flat.slice(first, end) + "}", box: union(under.map((glyph) => glyph.bbox)),
+      font_family: span.font, font_size: span.size, bounds_evidence: "glyph_boxes", variable: true });
+  }
   const joined = (from, step, labelled) => joinedTerm(all, symbol, from, step, labelled);
   let before = "";
   for (let index = 0; index < texts.length; before += texts[index++]) {
@@ -609,10 +624,10 @@ export function inlineNotation(blocks, lines, raw, text, formulas) {
 }
 // Lone italic variables, last: script runs and case fractions (scripts.js,
 // written-math.js) claim their letters first (x^{\frac{1}{2}}, e^{2t}).
-export function inlineVariables(blocks, lines, raw, text, formulas, bars = new Map()) {
+export function inlineVariables(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
   for (const block of blocks)
     if (block.kind === "text") {
-      placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars));
+      placeLineItems(block, lines, raw, text, formulas, (line, glyphs) => italicVariables(line, glyphs, bars, arrows));
       variableText.set(block, text.get(block) ?? "");
     }
 }
@@ -629,8 +644,8 @@ const variableText = new WeakMap();
 // when nothing mathematical it cannot read (a built-up formula, a root over
 // more than a number, a slash, a prime) touches either end: then the join is
 // not certain and the run is left as it was.
-export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map()) {
-  const detect = (line, glyphs) => italicVariables(line, glyphs, bars);
+export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new Map(), arrows = new Map()) {
+  const detect = (line, glyphs) => italicVariables(line, glyphs, bars, arrows);
   for (const block of blocks) {
     if (block.kind !== "text") continue;
     let { located, places } = locateLineItems(block, lines, raw, text, formulas, detect);
