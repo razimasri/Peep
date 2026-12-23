@@ -111,6 +111,21 @@ class PagedFile {
   }
 }
 
+// A new database written straight to temporary storage (an export), so its size
+// is not bounded by memory. storage: { read(target, offset) -> bytes read,
+// write(bytes, offset), truncate(size), size() }, all synchronous.
+class StoredFile {
+  constructor(storage) { this.storage = storage; }
+  get size() { return this.storage.size(); }
+  read(target, offset) {
+    const count = this.storage.read(target, offset);
+    if (count < target.length) target.fill(0, count);
+    return count === target.length;
+  }
+  write(bytes, offset) { this.storage.write(bytes, offset); }
+  truncate(size) { this.storage.truncate(size); }
+}
+
 // Databases use in-memory journals, so this VFS only ever opens library files.
 function installPagedVfs({ capi, wasm, vfs }) {
   const named = new Map();
@@ -181,7 +196,8 @@ async function load(wasm) {
   }) });
   const files = installPagedVfs(sqlite);
   let sequence = 0;
-  // source: nothing for an empty private database, bytes, or { size, read }.
+  // source: nothing for an empty private database, bytes, { size, read }, or
+  // { storage } for a new database kept outside memory (StoredFile).
   class Database {
     constructor(source, { cacheBytes = 16 << 20 } = {}) {
       if (source instanceof Uint8Array) {
@@ -190,7 +206,7 @@ async function load(wasm) {
       }
       if (source) {
         this.name = "/library-" + ++sequence;
-        this.file = new PagedFile(source, cacheBytes);
+        this.file = source.storage ? new StoredFile(source.storage) : new PagedFile(source, cacheBytes);
         files.set(this.name, this.file);
       }
       try {
@@ -243,6 +259,8 @@ async function load(wasm) {
       return this.file?.nativeCommit ? this.file.nextCounter() : (this.changeCounter() + 1) >>> 0;
     }
     changes() { return this.file.changes(); }
+    // Bytes of changed pages held in memory so far.
+    changedBytes() { return this.file.pages.size * this.file.pageSize; }
     export() {
       if (!this.file) return sqlite.capi.sqlite3_js_db_export(this.db);
       const image = new Uint8Array(this.file.size);

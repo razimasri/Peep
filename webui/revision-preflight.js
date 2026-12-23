@@ -71,8 +71,9 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
   checkSelection();
   await checkSidecars(dbDirectory, dbHandle.name);
   const original = await readFileSnapshot(() => files.read("repository/" + path), "repository original");
-  if (!original || original.size !== size || await digest(original) !== sha256)
-    throw new Error("Repository original missing or changed.");
+  if (!original) throw new Error("The original isn’t included in this library.");
+  if (original.size !== size || await digest(original) !== sha256)
+    throw new Error("The repository original has changed.");
   const baseline = await dbHandle.getFile();
   checkSelection();
   const client = pooled ?? new ExtractionClient();

@@ -9,6 +9,7 @@ import { addMissingTables } from "./whiskers/private-append.js";
 import { cambridgeMaterialTypes, cambridgeRecordingTypes } from "./whiskers/identification.js";
 import { refiledPath } from "./whiskers/catalogue.js";
 import { levelsOnly, saveSchemeEntries } from "./whiskers/scheme-links.js";
+import { exportChoices, exportSummary } from "./library-export.js";
 import { projectSyllabus } from "./syllabus-projection.js";
 // SQLite's own clock is not used: the on-demand file reader provides none.
 const timestamp = () => new Date().toISOString().replace("T", " ").slice(0, 19);
@@ -228,6 +229,9 @@ const operations = {
     WHERE i.awarding_body=? AND i.syllabus_code=? AND d.kind IN ('grade_threshold','examiner_report')`, [board, code])
     .map(([id, kind, name, sha256, size, path, media_type, year, series, thresholds]) => ({ id, kind, name, sha256, size, path, media_type,
       year, series, thresholds: thresholds && JSON.parse(thresholds), saved: true, papers: [], origins: [] })),
+  // Export part of this library (export-dialog.js): what can be chosen, and what a choice holds.
+  exportChoices: () => exportChoices(current.db),
+  exportSummary: ({ selection }) => exportSummary(current.db, selection, current.file.size),
   // Figures stored in the database by older libraries.
   asset({ path }) {
     const value = rows(current.db, `SELECT f.media_type,c.content FROM local_file f
@@ -446,7 +450,7 @@ const operations = {
             WHERE d.id=? AND d.kind='mark_scheme' AND f.sha256=?`, [documentId, sha256]).length)
           throw new Error("This mark scheme is no longer in the library as it was.");
         const papers = rows(db, "SELECT paper_id FROM paper_document WHERE document_id=?", [documentId]);
-        if (!material && papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
+        if (papers.length !== 1) throw new Error(papers.length ? "This mark scheme is linked to more than one paper." : "This mark scheme is not linked to a paper.");
         summary = saveSchemeEntries(db, documentId, papers[0][0], scheme, timestamp());
         // foreign_keys=ON (set before BEGIN; no constraint is deferred) refuses a bad
         // reference as it is written. A whole-database foreign_key_check here read
