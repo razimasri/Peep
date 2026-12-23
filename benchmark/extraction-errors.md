@@ -8051,3 +8051,33 @@ Only explicit human review approves a snapshot.
 - **Remaining:** a fraction with letters (n/2) is not read by
   `stackedNumericFractions` and stays two lines; MCQ option tables
   (mcq-tables.js) are untouched.
+
+### Reaction with an alkyl group R split at its drawn arrow, the arrow lost: "RCOOH(aq) + NaOH(aq)" / "RCOONa(aq) + H₂O(l)" (mcq_notation 38, written_notation 59)
+
+- **Status:** fixed, awaiting review (branch `night-tail`). Rendered and
+  compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+- **Category and first failing stage:** notation, chemistry (chemistry.js
+  `chemicalSpans`), both routes.
+- **Example (PDF pages 1-based):** Cambridge 9701 s20 Paper 33 Q2, p5:
+  "RCOOH(aq) + $\ce{NaOH(aq)}$" / "RCOONa(aq) + $\ce{H2O(l)}$" for the
+  printed RCOOH(aq) + NaOH(aq) → RCOONa(aq) + H₂O(l).
+- **Cause:** the arrow is one filled shape between two page lines.
+  written-display.js reads such a shape as the row's "→" only when the whole
+  row is then one `\ce` span; R is no element, so the formulas with R were
+  no chemistry, the reaction was refused and the arrow stayed a drawing.
+- **Rule:** an R opening a formula before a capital letter (after an optional
+  coefficient) is its alkyl group: the rest of the formula decides whether it
+  names real elements and whether it is clearly chemistry. No outline entry
+  was needed.
+- **Must not change:** R formulas alone in prose without a state symbol or
+  charge ("RCOOH", "RCl", "RBr", "RCHO" stay plain: R is not counted as a
+  symbol); "RNA", "RC", "RT" (not all elements, or not clearly chemistry);
+  R before a subscript or a lower-case letter.
+- **Checked:** the example: `$\ce{RCOOH(aq) + NaOH(aq) -> RCOONa(aq) +
+  H2O(l)}$`, one equation block (rendered). Runs tail-1 / held-tail1 against
+  int-76 / held-int76 and thirteen further papers (three 9701): no other
+  line changed by this rule. Golden: 627/627.
+- **Remaining:** same paper Q1, p3: "$\ce{C2H4Cl}$ COOH" for C₂H₄ClCOOH. The
+  PDF sets a space glyph there with the C drawn 1.3 pt after it (a 2 pt gap
+  after "Cl", 0.18 em); telling that from a word gap needs a spacing rule of
+  its own. Not attempted. An R inside a formula (CH₃COOR) is not covered.

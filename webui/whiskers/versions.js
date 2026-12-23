@@ -615,7 +615,12 @@ export const components = Object.freeze({
   // quantities.
   // mcq_notation 37 / written_notation 38 (chemistry.js): plural abbreviations
   // ("CDs", "PCs") are not formulas.
-  mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 38 / written_notation 59 (chemistry.js): an R opening a
+  // formula is its alkyl group, so "RCOOH(aq) + NaOH(aq) → RCOONa(aq) +
+  // H₂O(l)" is one \ce equation and the drawn arrow between its halves is
+  // read (written-display.js). R formulas alone in prose stay as they were
+  // unless they carry a state symbol or a charge.
+  mcq_notation: { version: 38, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
@@ -771,6 +776,8 @@ export const components = Object.freeze({
   // written_notation 59 (written-math.js inlineRows): a set sign (∪, ∩) makes
   // runs side by side a formula's row and has a space before it however
   // close it is set ("A′ ∪ B′", each glyph a line of its own).
+  // Also 59 (chemistry.js): an R opening a formula is its alkyl group (see
+  // mcq_notation 38).
   written_notation: { version: 59, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
