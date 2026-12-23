@@ -490,7 +490,7 @@ function algebra(row, vector = false) {
   let anchor = vector ? row.findIndex((p) => p.vector) : row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || relations.test(p.text));
   // A fraction or a matrix alone in a sentence anchors only a row without a
   // relation ("Translate triangle T by the vector (0; −2).").
-  if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector);
+  if (anchor < 0) anchor = row.findIndex((p) => p.bare || p.matrix || p.vector || p.root);
   if (anchor < 0) return null;
   // An anchor line may hold prose too ("Let Sₙ =", "= and"): split it there.
   const own = row[anchor].latex ? null : words(row[anchor]);
@@ -505,7 +505,7 @@ function algebra(row, vector = false) {
     row = [...row.slice(0, anchor), ...split, ...row.slice(anchor + 1)];
     anchor += a > 0 ? 1 : 0;
   }
-  const sum = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || ((p.bare || p.matrix || p.vector) && p === row[anchor]));
+  const sum = row.findIndex((p) => p.latex?.startsWith("\\sum") || p.integral || ((p.bare || p.matrix || p.vector || p.root) && p === row[anchor]));
   // A two-letter piece between operators is a product, not a word (the
   // "by" of ax + by + cz = d).
   const maths = (i) => {
@@ -1226,6 +1226,30 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       break;
     }
   }
+  // A drawn radical (radicals.js: a "√" before the glyphs it marks) over
+  // more than a number, in a line of prose ("the Maclaurin series for
+  // √(cosh 2t) up to …"), is a term of its own, \sqrt{\cosh 2t}, split from
+  // its line, which anchors a row as a vector does. Its radicand is exactly
+  // the marked glyphs, with a script set on the last; one marked in another
+  // piece (a script line under the bar) leaves the radical to its row.
+  for (const host of pieces.filter((p) => !p.latex && p.glyphs && (words(p) ?? []).some((w) => /\p{L}/u.test(w.text) && proseWord(w)))) {
+    const list = host.glyphs, at = list.findIndex((g, i) => g.c === "√" && list.slice(i + 1).find((h) => h.c.trim())?.radical);
+    if (at < 0) continue;
+    let end = at + 1;
+    while (end < list.length && (list[end].radical || !list[end].c.trim())) end++;
+    const marked = list.slice(at + 1, end).filter((g) => g.radical), last = marked.at(-1), em = last.size;
+    while (end < list.length && list[end].c.trim() && list[end].size < 0.85 * host.base.size &&
+      Math.abs(list[end].origin[1] - last.origin[1]) >= 0.12 * host.base.size && list[end].bbox[0] - last.bbox[2] < 0.3 * em) end++;
+    const root = list.slice(at, end).filter((g) => g.c.trim());
+    if (marked.every((g) => /[\d.]/.test(g.c)) || pieces.some((p) => p !== host && p.glyphs?.some((g) => g.radical &&
+        centre(g.bbox)[0] > list[at].bbox[0] && centre(g.bbox)[0] < last.bbox[2]))) continue;
+    const value = expression(root, host.base);
+    if (!value) continue;
+    const part = { ...glyphPiece(host.ids[0], list.slice(at, end), host.base), root: true, text: value.text, latex: value.latex };
+    const [before, after] = [list.slice(0, at), fromInk(list.slice(end))]
+      .map((part) => part.some((g) => g.c.trim()) ? glyphPiece(host.ids[0], part, host.base) : null);
+    pieces.splice(pieces.indexOf(host), 1, ...[before, part, after].filter(Boolean));
+  }
   // A point set between two vectors (OA.OB) is their scalar product.
   for (const [index, piece] of pieces.entries()) {
     const ink = piece.latex || !piece.glyphs ? [] : piece.glyphs.filter((g) => g.c.trim()), em = piece.base.size;
@@ -1378,7 +1402,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);
   for (const anchor of items) {
-    if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
+    if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || anchor.vector || anchor.root || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
     const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
@@ -1418,7 +1442,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       const value = reaction(row, next);
       if (value) segments.push({ ...value, prefix: "", suffix: "" });
     } else
-      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector) ? algebra(rest, true) : null)); rest = value.rest)
+      for (let rest = row, value; rest.some((p) => p.integral || p.bare || p.matrix || p.vector || p.root || /∑/.test(p.text) || relations.test(p.text)) && (value = algebra(rest) ?? (rest.some((p) => p.vector) ? algebra(rest, true) : null)); rest = value.rest)
         segments.push(value);
     if (!segments.length) continue;
     const ids = [...new Set(idsOf(row))];

@@ -6777,3 +6777,41 @@ Only explicit human review approves a snapshot.
   PDF page 4) stays in pieces, and a table cell's x̄ (9231 s07 P2, PDF
   page 4) is read as x. Bars over an upright letter (the anti-quark s̄)
   and over several letters are not read.
+
+### A radical over an expression in a line of prose lost its extent
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  64 → 65). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** the coordinator's unseen check ("√1+tany" for √(1 + tan y)).
+  Cambridge 9231 s24 Paper 23, PDF page 5 ("the Maclaurin's series for
+  √(cosh 2t) up to and including the term in t²", read "√cosh t2"); extra
+  archive paper, not in the night sets: 9231 s21 P42, PDF page 6 ("Find
+  Var (√X)").
+- **Symptoms and causes:** radicals.js marks the radicand of a drawn radical
+  exactly (the glyphs under its overbar), and displays read it as
+  `\sqrt{…}`; but a radical in a line of prose has no relation to anchor a
+  display, so the line stayed text: "√" then the radicand's characters in
+  the source order, so its extent (and here the order of 2t) was lost.
+- **Rules:**
+  - In a piece that holds a prose word, a drawn "√" followed by marked
+    glyphs (with a script set on the last) over more than a number is split
+    out as a term of its own, `\sqrt{\cosh 2t}`, read from exactly those
+    glyphs. It anchors a row as a vector does, so the line becomes prose
+    around the formula.
+  - A radicand with marked glyphs in another piece (a script line under the
+    bar) leaves the radical to its row; a radical in a formula row is read
+    with that row as before.
+- **Checked:** night corpus (run rt-f1 against the mean-bar run bar-f1): only
+  9231 s24 Paper 23, PDF page 5, changes: "By finding the Maclaurin's
+  series for $\sqrt{\cosh 2t}$ up to and including the term in $t^{2}$,
+  deduce an approximation to $s$.", one paragraph again; rendered and
+  compared. Held-out set (run rt-h1 against bar-h1): unchanged. Extra
+  archive scan (barx-new1 against barx-base): 9231 s21 P42 "Find Var
+  $(\sqrt{X})$.", rendered. Golden 627/627.
+- **Remaining:** "y = x² + 2√5x − 20" (0606 s22 Paper 11 Q8(a), held-out,
+  PDF page 12) is right in extent (the radicand is 5) but its row is not
+  read as a formula. "Find E(√X)." on the same page as Var (√X) stays
+  text. A radical sign printed as a glyph with a separate drawn vinculum
+  was not found in the night sets or the extra scan.
