@@ -153,7 +153,7 @@ export async function reconstructDocument(
       assets: [],
       references: [],
       mark_scheme: route.path === "ib/scheme" ? (route.scheme === "written" ? readWrittenMarkscheme(evidence)
-        : route.scheme === "maths" ? readMathsMarkscheme(evidence)
+        : route.scheme === "maths" ? readMathsMarkscheme(evidence, route.subject)
         : route.scheme === "text" ? readTextMarkscheme(evidence, route.subject, route.timezone) : readAnswerKey(evidence))
         : readScheme(evidence, options.question_structure ?? []),
       missing: [...missing],

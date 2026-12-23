@@ -33,7 +33,7 @@ const questionTotal = /^(?:Total\s*\[\s*(\d{1,3})\s*marks?\s*\]|\[\s*Total:?\s*(
 
 // One page's spans as rows in reading order: spans whose centres lie within
 // 3pt share a row. Built-up formulas therefore span several rows.
-function pageRows(pageText) {
+function readRows(pageText) {
   const rows = [];
   const spans = Object.values(pageText.lines).flatMap((line) => line.spans)
     .map((span) => ({ text: span.text.replace(controls, ""), box: span.bbox, y: (span.bbox[1] + span.bbox[3]) / 2,
@@ -137,7 +137,7 @@ const follows = (number, question) => {
 // N22 7(a)) takes what the question total leaves. "margin" or
 // "award" — each part prints its own mark.
 // lettered: questions may be numbered "A1" (legacy science schemes).
-function readLabelled(pages, marks, zone = null, lettered = false) {
+function readLabelled(pages, marks, zone = null, lettered = false, pageRows = readRows) {
   let entries = [], issues = [], closed = false, markColumn = null, skipping = false, styles = [];
   let question = null, letter = null, roman = null, current = null, group = [], pending = [], groupStart = 0, letterX = null, first = null, question_rows = null;
   const single = marks === "margin" && pages.some(({ pageText }) => Object.values(pageText.lines).some((line) => oneMarkEach.test(line.text.trim())));
@@ -183,8 +183,14 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
     if (group.length > 1) for (const entry of group) entry.shared_total = { labels, printed };
     group = [];
   };
+  // ITGS P2 booklets head each question with its criterion and mark, "Criterion D —
+  // One possible solution … [8]": the mark is that question's, not the last part's.
+  let criterionMark = null;
+  const criterionMarks = new Map();
   pages.forEach(({ pageText }, page_index) => {
     for (const row of pageRows(pageText)) {
+      const criterion = marks === "margin" && /^Criterion [A-Z] [—–-].*\[(\d{1,2})(?: marks)?\]$/.exec(row.text);
+      if (criterion) { criterionMark = [Number(criterion[1]), "[" + criterion[1] + "]"]; current = null; group = []; continue; }
       if (furniture.test(row.text) || (lettered && sectionHeading.test(row.text))) continue;
       const column = marks === "margin" && markColumnOf(row);
       if (column) { markColumn = column; continue; }
@@ -286,6 +292,8 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
           issues.push({ reason: "Question missing from the scheme", label: String(missing) });
         if (tag) styles.push({ font, x: box[0] });
         question = number; letter = null; roman = null; group = []; pending = []; division = 0; carried = null; labelled = true;
+        if (criterionMark) criterionMarks.set(question, criterionMark);
+        criterionMark = null;
         if (lettered && /^Part 1\b/.test(rest)) {
           divide(1);
           continue;
@@ -350,6 +358,12 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
       if (!current.pages.includes(page_index)) current.pages.push(page_index);
     }
   });
+  for (const [question, [value, printed]] of criterionMarks) {
+    const own = entries.filter((entry) => entry.question === question);
+    if (own.some((entry) => entry.maximum_marks != null)) continue;
+    group = own;
+    closeGroup(value, printed);
+  }
   for (const name of divisions) if (!entries.some((entry) => entry.printed_label === name || entry.printed_label.startsWith(name + "(")))
     issues.push({ reason: "No labelled answers under the question's part", label: name });
   // In a table, a lone "(a)" opens the answer: an optional article, "2. (a)
@@ -371,9 +385,32 @@ function readLabelled(pages, marks, zone = null, lettered = false) {
   return { entries, issues };
 }
 
-// Mathematics (MATHX, MATHY).
-export function readMathsMarkscheme(pages) {
-  const { entries, issues } = readLabelled(pages, "totals");
+// Mathematical studies (MATSD) to 2015: "QUESTION 1" heads a question to 2013;
+// "[3 marks]" ends the part's last row instead of standing alone. Paper 1 then
+// prints "(C2)", the part's marks, after each part and the question's total as
+// "[6 marks]" without "Total". Its rows are given as the later schemes print them.
+function studiesRows(pages) {
+  const ending = /\s*\[\s*(\d{1,2})\s*marks?\s*\]$/i, code = /\(C\s*(\d{1,2})\s*\)?$/;
+  const rows = pages.flatMap(({ pageText }) => readRows(pageText));
+  const coded = rows.some((row) => code.test(row.text)) && !rows.some((row) => questionTotal.test(row.text));
+  return (pageText) => readRows(pageText).flatMap((row) => {
+    // Part of a formula or "Units are required in parts (a), (c) and (g)." may share the row.
+    const heading = /^QUESTION\s+(\d{1,2})(?=\D|$)\.?\s*(.*)$/.exec(row.text);
+    if (heading) return [{ ...row, text: heading[1] + "." }, ...(heading[2] ? [{ ...row, text: heading[2] }] : [])];
+    if (questionTotal.test(row.text)) return [row];
+    const own = ending.exec(row.text), body = own ? row.text.slice(0, own.index) : row.text;
+    const part = coded && code.exec(body);
+    return [
+      ...(body ? [{ ...row, text: body }] : []),
+      ...(part ? [{ ...row, text: "[" + part[1] + " marks]" }] : []),
+      ...(own ? [{ ...row, text: (coded ? "Total " : "") + "[" + own[1] + " marks]" }] : []),
+    ];
+  });
+}
+
+// Mathematics (MATHX, MATHY, and MATHEMATICS to 2021).
+export function readMathsMarkscheme(pages, subject = null) {
+  const { entries, issues } = readLabelled(pages, "totals", null, false, subject === "MATHEMATICALSTUDIES" ? studiesRows(pages) : undefined);
   return finish(entries, issues, "ib_maths", "ib_maths_markscheme", "IB mathematics markscheme questions");
 }
 

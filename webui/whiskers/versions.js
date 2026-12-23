@@ -394,7 +394,7 @@ export const components = Object.freeze({
   // IB Mathematics markschemes (boards/ib/maths-markscheme.js): labelled running text.
   // ib_maths_markscheme_layout 7: also Mathematics HL and SL, Mathematical studies and
   // Further mathematics (to 2021); "2. Part A" and "Part B" (to 2013) hold their
-  // labels, "2 Part A(a)".
+  // labels, "2 Part A(a)"; Mathematical studies' "QUESTION 1", "(C2)" and row-end marks.
   ib_maths_markscheme_layout: { version: 7, dependencies: ["page_text"] },
   // Other IB markschemes (Computer science, ESS, Individuals and societies, the
   // language subjects): the same reader, marks printed per part or in a column.
@@ -403,7 +403,9 @@ export const components = Object.freeze({
   // a question total alone on its row (Latin P2) is not the last part's mark.
   // ib_text_markscheme_layout 9: Physics P2 questions in parts ("B1. Part 1 …",
   // "Part 2 …", to 2015) give their answers as "B1 Part 2(a)", not withheld.
-  ib_text_markscheme_layout: { version: 9, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
+  // ib_text_markscheme_layout 10: "Criterion D — … [8]" (ITGS P2) gives the question below
+  // it its mark, which went to the part before.
+  ib_text_markscheme_layout: { version: 10, dependencies: ["page_text", "ib_maths_markscheme_layout"] },
   // IB Diploma written papers (boards/ib/written.js): front pages, furniture,
   // question numbers and answer lines before the shared written layout.
   // ib_written_layout 19: "Do not write solutions on this page." and
