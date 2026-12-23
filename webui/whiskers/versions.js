@@ -274,7 +274,11 @@ export const components = Object.freeze({
   // written_layout 49 (written-display.js): a stacked fraction's term may be
   // a Greek letter alone (π/4), and a prime in a font of its own (MMEtc) is a
   // display piece by itself (f′(x)).
-  written_layout: { version: 49, dependencies: ["page_text", "classification"] },
+  // written_layout 50 (written-display.js): entries between a pair of tall
+  // brackets, in two or more rows at one pitch, are a matrix or column vector
+  // (\begin{pmatrix}), with fractions as entries; a fraction bar between
+  // the rows (drawn, image mask) keeps the bracketed fraction as it was.
+  written_layout: { version: 50, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

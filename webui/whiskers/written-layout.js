@@ -696,7 +696,7 @@ export class WrittenLayout {
       }
       return label;
     };
-    const displays = displayRows(body, source.raw, source.paths, source.tables, labelOf);
+    const displays = displayRows(body, source.raw, source.paths, source.tables, labelOf, source.images);
     const claimed = new Set(displays.flatMap((display) => display.ids));
     const lines = stackFractions(Object.fromEntries(body.filter(([id]) => !claimed.has(id))), source.bars);
     const entries = Object.entries(lines), displayPaints = new Set();

@@ -5472,3 +5472,50 @@ Only explicit human review approves a snapshot.
   factor", 0606 s25 Paper 12, PDF page 6), and "arg" is not a function name
   ("arg $v$ = arg u + ⅓π", 9709 w19 Paper 33). These lines were never placed
   before, so these detector limits were hidden there.
+
+### Matrices and column vectors in tall brackets left in pieces
+
+- **Status:** partly fixed, awaiting review (branch `night-matrices`,
+  written_layout 49 → 50). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Matrix or column vector
+  fragmented"). Cambridge 9231 s24 Paper 23 Q8(b), PDF page 17 (A with
+  entries ½ and 1/12 read as `\frac{11}{2}`, `\frac{21}{12}`); 9231 w13
+  Paper 12 Q6–Q8, PDF page 3 (M, Mx, x, B, the plane Π₁); 9231 s16 Paper 11
+  Q10–Q11, PDF pages 3–4; 0580 s16 Paper 22 Q22, PDF page 9; 0580 w24 Paper
+  42 Q6(b), PDF page 12 (MN→).
+- **Symptoms and causes:** the entries of a matrix or column vector are
+  separate lines between a pair of tall brackets. No display construct read
+  them, so each entry, and each bracket, became a line of its own; stacked
+  entries of different rows were paired as fractions ("11/2" from 1 over ½).
+- **Rules:**
+  - A "(" and the nearest ")" on its baseline enclose a grid when two or
+    more rows of entries, at one pitch (at most 1.9 em), lie between them
+    and the brackets reach the rows. Entries may be fractions (a bar wholly
+    inside the brackets); smaller pieces must be scripts of an entry.
+  - Cells are a row's glyphs closer than half an em, so one line may hold
+    several entries ("k k"); columns are cells that overlap across rows.
+    A row with two cells in one column, a cell that does not read as an
+    expression, or other text between the brackets over the rows rejects
+    the grid.
+  - A thin bar (drawn rule up to 2pt, one-pixel image mask) between the
+    rows that no entry uses marks a bracketed fraction: tan⁻¹(2a/(1 + a²)),
+    (dy/dx), ln(3x² + 16) over x + 2 stay as they were. A bracket on a row
+    of the grid must be that grid's middle row (a bracket of a numerator is
+    not a grid's).
+  - The grid is `\begin{pmatrix} … \end{pmatrix}` on the row beside the
+    brackets (its centre when nothing stands beside them).
+- **Checked:** night corpus against `out/int-25` (run mx-f2): 11 papers
+  change, every change a matrix or vector now read whole (0580 s16 Paper 22,
+  s25 Paper 22, w24 Paper 42; 9231 s16 Paper 11, s18 Paper 12, s20 Paper 13,
+  s22 Paper 13, s24 Paper 23, s25 Paper 24, w13 Paper 12, w24 Paper 13); each
+  rendered and compared with its page; golden 627/627. Held-out set against
+  `out/held-int25` (run mx-h2): 0606 s22 Paper 11 (three column vectors in a
+  sentence), 0607 w23 Paper 41 (p, q) and 9231 w12 Paper 12 (Mx) read whole.
+- **Remaining:** grids inside a sentence whose words follow or precede
+  several vectors (9709 s14 Paper 11 Q8, s21 Paper 31 Q8, w24 Paper 32 Q9),
+  two matrices side by side (9231 w21 Papers 11 and 13 Q4), an entry with a
+  raised −1 (9231 s22 Paper 13 Q5(b)), and brackets set from MathMagic
+  pieces (J K L N O P) stay in pieces. In 0606 s22 Paper 11, PDF page 8, the
+  sentence holding the vectors no longer sets a and b as variables.

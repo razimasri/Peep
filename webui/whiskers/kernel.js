@@ -236,7 +236,7 @@ export async function reconstructDocument(
         for (const [question, marks] of writtenBoard?.questionMaximum(data.lines, shift) ?? []) maxima.set(question, marks);
         const { boundaries, lines, displayPaints } = written.page(number, {
           ...data, lines: writtenBoard ? writtenBoard.pageLines(data.lines, shift, data.width, languagePaper, genres, rightward, numbered) : data.lines,
-          bars, paths: page.evidence.paths, tables,
+          bars, paths: page.evidence.paths, images: page.evidence.images, tables,
         });
         // The cover's instructions are not a question's sources.
         if (writtenBoard?.coverPage(data.lines)) written.sources.length = 0;

@@ -661,10 +661,163 @@ function glyphPiece(id, list, base, lead) {
   return { ids: [id], base: { ...base, origin: [ink[0].origin[0], lead.origin[1]], size: lead.size, font: lead.font, bbox: box }, box, text: text.trimEnd(), glyphs: list };
 }
 
+// A matrix or column vector: "(" and ")" glyphs on one baseline around a
+// grid of two or more rows of entries at about one line pitch, with nothing
+// else between them. A formula editor draws the tall bracket from one glyph
+// whose box does not show its height (it may sit at the top of the grid or
+// at its middle), so the grid, not the glyph, gives the extent. Rows go by
+// baseline (a smaller piece beside an entry is its script), columns by the
+// entries' horizontal overlap; a fraction entry (½) is read from its bar.
+// The matrix stands on the baseline of the row it is set in ("A = (…).").
+// Pieces holding a bracket and other ink ("= (") are split at the bracket.
+function matrices(pieces, bars, taken, strokes) {
+  const found = [], ink = (p) => (p.glyphs ?? []).filter((g) => g.c.trim());
+  const brackets = (c) => pieces.flatMap((p) => p.latex ? [] : ink(p).filter((g) => g.c === c).map((g) => ({ g, p })));
+  for (const { g: open, p: opener } of brackets("(")) {
+    if (!pieces.includes(opener)) continue;
+    const em = open.size, y = open.origin[1];
+    const closing = brackets(")").filter(({ g }) => Math.abs(g.origin[1] - y) < 0.15 * em && g.bbox[0] > open.bbox[2] + 0.5 * em)
+      .sort((a, b) => a.g.bbox[0] - b.g.bbox[0])[0];
+    if (!closing) continue;
+    const { g: close, p: closer } = closing, left = open.bbox[2], right = close.bbox[0];
+    const inside = (box) => box[0] >= left - 0.1 * em && box[2] <= right + 0.1 * em;
+    const candidates = pieces.filter((p) => !p.latex && p.glyphs && p !== opener && p !== closer && inside(p.box) &&
+      Math.abs(p.base.origin[1] - y) <= 8 * em);
+    if (candidates.length < 2) continue;
+    // The entries' size, not the bracket's (a formula editor scales it).
+    const sizes = candidates.map((p) => p.base.size).sort((a, b) => a - b), size = sizes[Math.floor(sizes.length / 2)];
+    // Fraction entries first: parts sit within their own size of the bar.
+    const fractions = bars.filter((rule) => !taken.has(rule) && inside(rule.box) && Math.abs(rule.box[1] - y) <= 8 * em).flatMap((rule) => {
+      const parts = candidates.filter((p) => Math.abs(p.base.origin[1] - rule.box[1]) < 0.95 * p.base.size);
+      const term = fraction(rule, parts, { ...open, origin: [rule.box[0], rule.box[1] + 0.3 * size], size, bbox: rule.box });
+      return term ? [term] : [];
+    });
+    const inFraction = new Set(fractions.flatMap((f) => f.members));
+    const loose = candidates.filter((p) => !inFraction.has(p));
+    const full = [...loose.filter((p) => p.base.size >= 0.85 * size), ...fractions].sort((a, b) => a.base.origin[1] - b.base.origin[1]);
+    const clusters = [];
+    for (const p of full) {
+      const last = clusters.at(-1);
+      if (last && p.base.origin[1] - last.y < 0.4 * size) last.items.push(p);
+      else clusters.push({ y: p.base.origin[1], items: [p] });
+    }
+    if (clusters.length < 2) continue;
+    // The run of rows at one pitch nearest the bracket glyph.
+    let at = clusters.reduce((best, c, i) => Math.abs(c.y - y) < Math.abs(clusters[best].y - y) ? i : best, 0), lo = at, hi = at;
+    while (lo > 0 && clusters[lo].y - clusters[lo - 1].y <= 1.9 * size) lo--;
+    while (hi + 1 < clusters.length && clusters[hi + 1].y - clusters[hi].y <= 1.9 * size) hi++;
+    const rows = clusters.slice(lo, hi + 1);
+    if (rows.length < 2) continue;
+    const top = rows[0].y, bottom = rows.at(-1).y;
+    if (open.bbox[3] < top - 1.3 * size || open.bbox[1] > bottom + 0.6 * size) continue;
+    // A bracket set on a row of the grid stands at its middle (an editor
+    // centres it); one on the first row of two is a bracket of that row, as
+    // in a fraction's numerator ln(3x² + 16) over x + 2.
+    const level = rows.findIndex((r) => Math.abs(r.y - y) < 0.15 * size);
+    if (level >= 0 && (rows.length % 2 === 0 || level !== (rows.length - 1) / 2)) continue;
+    // A smaller piece is the script of an entry of the row beside it.
+    const smalls = loose.filter((p) => p.base.size < 0.85 * size && p.base.origin[1] > top - 0.9 * size && p.base.origin[1] < bottom + 0.9 * size);
+    let scripted = true;
+    for (const p of smalls) {
+      const row = rows.find((r) => Math.abs(p.base.origin[1] - r.y) >= 0.12 * size && Math.abs(p.base.origin[1] - r.y) <= 0.9 * size &&
+        r.items.some((q) => !q.latex && p.box[0] - q.box[2] < 0.3 * size && q.box[0] - p.box[2] < 0.3 * size));
+      if (row) row.items.push(p);
+      else scripted = false;
+    }
+    if (!scripted) continue;
+    // A bar between the rows that no entry took is a fraction's: ( dy/dx ),
+    // tan⁻¹(2a/(1 + a²)), a numerator ln(3x² + 16) over x + 2.
+    const entryRules = new Set(fractions.map((f) => f.rule.seqno));
+    if (strokes.some(({ seqno, box }) => !entryRules.has(seqno) && box[0] < right && box[2] > left && box[1] > top - size && box[3] < bottom)) continue;
+    const members = rows.flatMap((r) => r.items), entryBox = boxOf(members);
+    if (entryBox[0] - left > 1.5 * size || right - entryBox[2] > 1.5 * size) continue;
+    // Nothing else between the brackets over the grid (a sentence crossing it).
+    const own = new Set([open, close, ...members.flatMap((m) => [...(m.glyphs ?? []), ...(m.members ?? []).flatMap((n) => n.glyphs ?? [])])]);
+    if (pieces.some((p) => !p.latex && ink(p).some((g) => !own.has(g) && centre(g.bbox)[0] > left && centre(g.bbox)[0] < right &&
+        g.origin[1] > top - 0.9 * size && g.origin[1] < bottom + 0.4 * size))) continue;
+    // Cells: a row's ink (glyphs, fraction entries) closer than half an em,
+    // so one line may hold several ("k k"); columns by overlap.
+    const grid = rows.map((r) => {
+      const parts = r.items.flatMap((p) => p.latex ? [{ stack: p, box: p.box }] : ink(p).map((g) => ({ g, box: g.bbox })))
+        .sort((a, b) => a.box[0] - b.box[0]);
+      const cells = [];
+      for (const part of parts) {
+        const cell = cells.at(-1);
+        if (cell && part.box[0] - cell.box[2] < 0.5 * size) { cell.parts.push(part); cell.box = union([cell.box, part.box]); }
+        else cells.push({ parts: [part], box: part.box });
+      }
+      return cells;
+    });
+    const columns = [];
+    for (const cell of grid.flat().sort((a, b) => a.box[0] - b.box[0])) {
+      const column = columns.find((c) => cell.box[0] < c[1] && cell.box[2] > c[0]);
+      if (column) [column[0], column[1]] = [Math.min(column[0], cell.box[0]), Math.max(column[1], cell.box[2])];
+      else columns.push([cell.box[0], cell.box[2]]);
+    }
+    for (let merged = true; merged; ) {
+      merged = false;
+      columns.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < columns.length; i++)
+        if (columns[i][0] < columns[i - 1][1]) { columns[i - 1][1] = Math.max(columns[i - 1][1], columns[i][1]); columns.splice(i, 1); merged = true; break; }
+    }
+    const table = grid.map((cells) => columns.map((c) => cells.filter((cell) => cell.box[0] < c[1] && cell.box[2] > c[0])));
+    if (table.some((cells) => cells.some((list) => list.length > 1))) continue;
+    // A cell reads its glyph runs as expressions and its fractions as such
+    // (−½ is "-" then \frac{1}{2}).
+    const read = table.map((cells) => cells.map(([cell]) => {
+      if (!cell) return { text: "", latex: "" };
+      const runs = [];
+      for (const part of cell.parts) {
+        if (part.stack) runs.push(part.stack);
+        else if (runs.at(-1)?.glyphs) runs.at(-1).glyphs.push(part.g);
+        else runs.push({ glyphs: [part.g] });
+      }
+      const values = runs.map((run) => {
+        if (run.latex) return run;
+        const lead = run.glyphs.filter((g) => g.size >= 0.85 * size).sort((a, b) => a.bbox[0] - b.bbox[0])[0];
+        return lead ? expression(run.glyphs, { ...lead }) : null;
+      });
+      return values.every(Boolean) ? { text: values.map((v) => v.text).join(""), latex: glue(values.map((v) => v.latex)) } : null;
+    }));
+    if (read.some((cells) => cells.some((v) => !v))) continue;
+    // The row it is set in: a full-size glyph beside a bracket on the grid's middle.
+    const middle = (top + bottom) / 2, beside = pieces.flatMap((p) => p.latex ? [] : ink(p).map((g) => ({ g, p })))
+      .filter(({ g }) => !own.has(g) && g.size >= 0.85 * size && Math.abs(g.origin[1] - middle) < 0.35 * size &&
+        ((g.bbox[2] <= open.bbox[0] + 0.3 * size && open.bbox[0] - g.bbox[2] < 2 * size) ||
+         (g.bbox[0] >= close.bbox[2] - 0.3 * size && g.bbox[0] - close.bbox[2] < 2 * size)))
+      .sort((a, b) => Math.abs(a.g.origin[1] - middle) - Math.abs(b.g.origin[1] - middle))[0];
+    const base = beside ? { ...beside.p.base, origin: [open.bbox[0], beside.g.origin[1]], size: beside.g.size, bbox: open.bbox }
+      : { ...open, origin: [open.bbox[0], middle], size, bbox: open.bbox };
+    // Split the bracket glyphs out of their lines' other ink.
+    const split = (p) => {
+      const parts = [[]];
+      for (const g of p.glyphs) {
+        if (g === open || g === close) parts.push([g], []);
+        else parts.at(-1).push(g);
+      }
+      return parts.filter((list) => list.some((h) => h.c.trim()))
+        .map((list) => glyphPiece(p.ids[0], list, p.base, list.find((h) => h === open || h === close)));
+    };
+    const sides = [...new Set([opener, closer])].flatMap(split);
+    const marks = sides.filter((p) => p.glyphs.some((g) => g === open || g === close));
+    const all = [...marks, ...members, ...members.flatMap((m) => m.members ?? [])];
+    const replaced = new Set([opener, closer, ...members, ...members.flatMap((m) => m.members ?? [])]);
+    pieces.splice(0, pieces.length, ...pieces.filter((p) => !replaced.has(p)), ...sides.filter((p) => !marks.includes(p)));
+    pieces.sort(byX);
+    for (const f of fractions) taken.add(f.rule);
+    found.push({
+      ids: [...new Set(idsOf(all))], members: all, box: union([open.bbox, close.bbox, entryBox]), base, matrix: true,
+      text: "(" + read.map((cells) => cells.map((v) => v.text).join(" ")).join("; ") + ")",
+      latex: "\\begin{pmatrix}" + read.map((cells) => cells.map((v) => v.latex).join(" & ")).join(" \\\\ ") + "\\end{pmatrix}",
+    });
+  }
+  return found;
+}
+
 // labelOf(line): how many leading characters of a line are its question
 // number or part label ("1 (a) "). They stay out of the row's pieces and go
 // back in front of the display's text, where the layout reads them.
-export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf = () => 0) {
+export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf = () => 0, images = []) {
   const pieces = [], displays = [], used = new Set(), labels = new Map();
   // A reaction arrow may be drawn (see below), not printed.
   const shapes = paths.filter((path) => path.paint === "fill" && path.bbox && (path.segments?.length ?? 0) >= 7 &&
@@ -774,6 +927,13 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
     if (value) stacks.push(value);
   }
   const limitRules = new Set(stacks.flatMap((s) => s.members.flatMap((m) => m.rule ? [m.rule] : [])));
+  // Strokes that may be fraction bars: drawn rules up to 2pt high (some
+  // fonts' bars are thicker than a hairline) and one-pixel image masks.
+  const strokes = [
+    ...drawn.map((path) => ({ seqno: path.seqno, box: path.bbox })),
+    ...images.filter((image) => image.kind !== "clipImageMask" && image.bbox).map((image) => ({ seqno: image.seqno, box: image.visibleBox ?? image.bbox })),
+  ].filter(({ box }) => box[3] - box[1] <= 2 && box[2] - box[0] >= 4);
+  stacks.push(...matrices(pieces, bars, limitRules, strokes));
   // Fractions in a row: from its "=", or from an integral (the integrand).
   for (const piece of [...pieces, ...stacks.filter((s) => s.integral)]) {
     if (!(piece.integral || (relations.test(piece.text) && pieces.includes(piece)))) continue;
