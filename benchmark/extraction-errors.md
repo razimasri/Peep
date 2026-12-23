@@ -6110,6 +6110,50 @@ Only explicit human review approves a snapshot.
 - **Remaining:** where the script has no base the fraction is written in
   Unicode, ¹⁄₂. The limits of that integral stay apart from it.
 
+### Script split across source lines: "is such that $u$" / "$1$ = 1 and $u_{n}$" / "1 ="
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 40 → 41)
+- **Category and first failing stage:** written notation, text route
+  (written-math.js `rowOf`, `inlineRows`)
+- **Source:** Cambridge 9231 s20 Paper 13 Q2, PDF page 3: "The sequence u₁,
+  u₂, u₃, … is such that u₁ = 1 and u_{n+1} = 2uₙ + 1 for n ⩾ 1."
+- **Symptoms and causes:** the row came out as "… is such that $u$" /
+  "$1$ = 1 and $u_{n}$" / "1 =" / "2$u_{n}$ +1 for $n$ ⩾ 1." / "+". The
+  source lines start with the script of the base at the end of the line
+  before (the 1 of u₁; the 1 of n + 1), and the n, + and 1 of n + 1 are
+  three runs in three fonts. A row's baseline was the origin of its first
+  full-size span, here " = ", whose leading space sits on the script's
+  baseline, so those lines were not on the row and its runs were not
+  joined.
+- **Rules:**
+  - A row's baseline is that of a full-size span that begins with ink; when
+    every one begins with a space, that of the first full-size glyph.
+  - A script run (0.12–0.9 em off the baseline) right after a formula that
+    ends in a script on the same side continues that script: u_{n} with +
+    and 1 is u_{n+1}.
+  - The script glyphs that begin a block on the row, against the run
+    before it, continue such a script; letters among them are a span on the
+    base before (u_{1}); digits and signs alone are written in Unicode.
+- **Checked:** whole night corpus against out/sf-2 (written_notation 40,
+  on main 7b9a220; run un-1): 9231 s20 Paper 13 Q2 reads "The sequence
+  $u_{1}$, $u_{2}$, $u_{3}$, … is such that $u_{1}$ = 1 and $u_{n+1}$ =
+  2$u_{n}$ +1 for $n$ ⩾ 1."; 9709 s25 Paper 12 Q8(a), PDF page 16,
+  "Express x² + 4x + 2 in the form (x + a)² + b" (was "Express $x$" / "2 +"
+  / "4x + 2 …"); 9231 s22 Paper 13, PDF page 10, "$\mathrm{A}^{n}$ = (" (was
+  "A" / "n = ("). Rows still wrong but now joined in order: 0606 s18 Paper
+  11 Q6(b), PDF page 8, "5)2 - 4 $\log_{a}$5 + 3 = 0"; 9231 s20 Paper 13
+  Q1, PDF page 2, "β⁻¹, γ- ." (the 1 of γ⁻¹ is drawn before its sign) and
+  Q9(c), PDF page 15, "position vector 55 i - 5j +" (its fractions 55/27
+  and 22/27 are not read). Each changed row was checked against its
+  rendered page. Held-out set against out/hsf-2 (run hun-1): no change.
+  Letters and digits are the same before and after; golden 627/627.
+- **Remaining:** u_{2n} in Q2(b), PDF page 3: the 2 is drawn after the n, in
+  another source line, and a group of several source lines holding a
+  formula is not put in glyph order, so it stays "Deduce that $u$ n" / "₂ is
+  divisible by …". The + 1 after 2u_{n} has no space before the 1 (the
+  sign's box reaches the digit).
+
 ### Decimal point drawn before its digit read ".9 78"
 
 - **Status:** fixed, awaiting review (branch `night-glyphs4`, page_text

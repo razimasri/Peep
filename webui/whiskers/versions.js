@@ -565,7 +565,12 @@ export const components = Object.freeze({
   // script, read by the display's case-fraction rule against the script
   // glyph before them, are a fraction in that script (e^{-\frac{1}{2}\pi});
   // raised Greek letters need not be italic.
-  written_notation: { version: 40, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 41 (written-math.js rowOf, inlineRows): a row's
+  // baseline is not taken from a span that begins with a space set on a
+  // script; a source line that begins with the script of the base before
+  // it, and a script run right after a formula ending in a script on that
+  // side, continue that script (u₁ = 1 and u_{n+1} = 2uₙ + 1).
+  written_notation: { version: 41, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

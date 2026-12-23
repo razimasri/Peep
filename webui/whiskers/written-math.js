@@ -1043,10 +1043,14 @@ export function splitArithmetic(page, lines, parts, raw) {
 // Modulus signs drawn as rules on the row (drawnBars) are written there too.
 const proseRun = (text) => /[A-Za-z]{3}/.test(text.replace(new RegExp(mathFunctions.join("|"), "g"), ""));
 const pendingOrder = new WeakMap(), pendingBars = new WeakMap();
-function rowOf(block, lines) {
+function rowOf(block, lines, raw) {
   const spans = block.lines.flatMap((id) => lines[id]?.spans ?? []).filter((span) => (span.decoded_text ?? span.text).trim());
   if (!spans.length) return null;
-  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size, baseline = main.origin[1];
+  const main = spans.reduce((a, b) => (a.size >= b.size ? a : b)), size = main.size;
+  // A full-size span may begin with a space set on the script before it
+  // (the " =" after the 1 of u₁): the baseline is then a full-size glyph's.
+  const plain = spans.find((span) => span.size >= size && /^\S/u.test(span.decoded_text ?? span.text));
+  const baseline = plain?.origin[1] ?? inkOfBlock(block, raw).find((g) => g.size >= 0.85 * size)?.origin[1] ?? main.origin[1];
   // Every run on that row: full-size runs on its baseline, scripts beside them.
   if (spans.some((span) => span.origin[1] < baseline - 0.9 * size || span.origin[1] > baseline + 0.5 * size)) return null;
   return { size, baseline };
@@ -1234,13 +1238,20 @@ const scriptSpan = (base, up, absorbed, script, boxes, start, end, size) => ({
   font_size: size,
   bounds_evidence: "glyph_boxes",
 });
+// The side of the script a formula ends with ("_" for u_{n}), if any.
+function scriptSide(latex) {
+  for (let k = latex.length - 1, depth = 0; k >= 0 && latex.endsWith("}"); k--)
+    if (latex[k] === "}") depth++;
+    else if (latex[k] === "{" && !--depth) return /[_^]/.test(latex[k - 1] ?? "") ? latex[k - 1] : null;
+  return null;
+}
 export function inlineRows(page, lines, parts, raw, paths = []) {
   for (const part of parts) {
     const blocks = part.blocks.get(page) ?? [], text = part.text_overrides;
     const rows = new Map();
     for (const block of blocks) {
       if (block.kind !== "text" || block.owner || !text.get(block)?.trim()) continue;
-      const row = rowOf(block, lines);
+      const row = rowOf(block, lines, raw);
       if (row) rows.set(block, row);
     }
     const same = (a, b) => a.choice === b.choice && Math.abs(rows.get(a).baseline - rows.get(b).baseline) <= 0.15 * rows.get(a).size &&
@@ -1388,6 +1399,16 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
       if (!head) continue;
       let joined = "", written = null;
       const formulas = [], pending = [];
+      // A script right after a formula ending in a script on its side
+      // continues it (the + and 1 of u_{n+1}, each a run of its own).
+      const extend = (raisedRun, add, latex, boxes) => {
+        const end = Array.from(joined).length, tail = formulas.find((span) => span.end === end);
+        if (!tail || scriptSide(tail.latex) !== (raisedRun ? "^" : "_")) return false;
+        joined += add;
+        Object.assign(tail, { latex: greekLatex(tail.latex.slice(0, -1) + latex + "}"), box: union([tail.box, ...boxes]),
+          end: Array.from(joined).length });
+        return true;
+      };
       for (let i = 0; i < chain.length; i++) {
         const group = chain[i], previous = chain[i - 1];
         // A sign has a word space outside it where the gap is at least 0.2
@@ -1409,11 +1430,17 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
           const start = base && written.offset + written.shift(base.index);
           const digitsOf = (glyphs, set) => glyphs.map((h) => set["0123456789".indexOf(h.c)] ?? h.c).join("");
           const fracText = (g) => digitsOf(g.frac.over, raised) + "⁄" + digitsOf(g.frac.under, lowered);
+          const add = run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
+          const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
+            : runLatex(inkOfBlock(g.members[0], raw)))).join("");
           if (base && !formulas.some((span) => span.end > start)) {
-            joined += run.map((g) => (g.frac ? fracText(g) : textOf(g))).join("").replace(/[–−]/g, "-");
-            const latex = run.map((g) => (g.frac ? "\\frac{" + g.frac.over.map((h) => h.c).join("") + "}{" + g.frac.under.map((h) => h.c).join("") + "}"
-              : runLatex(inkOfBlock(g.members[0], raw)))).join("");
+            joined += add;
             formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, run.map((g) => g.box), start, Array.from(joined).length, size));
+            written = null;
+            i = j;
+            continue;
+          }
+          if (extend(raisedRun, add, latex, run.map((g) => g.box))) {
             written = null;
             i = j;
             continue;
@@ -1426,15 +1453,43 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         const stored = text.get(block), original = orders[i]?.source ?? stored.trim();
         const lead = leadOf(stored);
         let value = original;
+        // A source line may begin with the script of the base before it (the
+        // 1 of u₁ after "such that u"; the 1 of u_{n+1} before " ="): it
+        // continues the script there, is a span on that base, or is written
+        // in Unicode.
+        let opening = 0;
+        const places = i && !orders[i] && group.members.length === 1 && !(signs.length && inside.get(block)?.length) ? inkPlaces(block, original, raw) : null;
+        const scriptGlyph = (g) => g.size < 0.85 * size && Math.abs(g.origin[1] - baseline) >= 0.12 * size && Math.abs(g.origin[1] - baseline) <= 0.9 * size;
+        let k = 0;
+        while (places?.[k] && scriptGlyph(places[k].glyph) && (places[k].glyph.origin[1] < baseline) === (places[0].glyph.origin[1] < baseline) &&
+          /^[\p{Script=Latin}\p{Script=Greek}\d+\-−–]$/u.test(plainChar(places[k].c))) k++;
+        const cut = k && places[k] ? places[k - 1].index + 1 : 0, chars = Array.from(original);
+        if (cut && !chars.slice(0, cut).some((c) => !c.trim()) && places[0].glyph.bbox[0] - previous.box[2] < 0.25 * size &&
+            !own.some((span) => span.start - lead < cut && span.end - lead > cut)) {
+          const glyphs = places.slice(0, k).map((place) => place.glyph), raisedRun = glyphs[0].origin[1] < baseline;
+          const add = chars.slice(0, cut).map(plainChar).join(""), latex = runLatex(glyphs), boxes = glyphs.map((glyph) => glyph.bbox);
+          const base = /\p{L}/u.test(add) && written && scriptBase(written.block, written.value, raw, raisedRun, size, written.spans);
+          const start = base && written.offset + written.shift(base.index), set = raisedRun ? raised : lowered;
+          if (extend(raisedRun, add, latex, boxes)) opening = cut;
+          else if (base && !formulas.some((span) => span.end > start)) {
+            joined += add;
+            formulas.push(scriptSpan(base, raisedRun, base.absorbed, latex, boxes, start, Array.from(joined).length, size));
+            opening = cut;
+          } else if (Array.from(add).every((c) => set["0123456789+-".indexOf(c)])) {
+            joined += Array.from(add, (c) => set["0123456789+-".indexOf(c)]).join("");
+            opening = cut;
+          }
+          if (opening) value = chars.slice(cut).join("");
+        }
         // A word gap, but none inside brackets or before a function's
-        // argument (f(x), f⁻¹(x), not "f (x)").
-        if (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
+        // argument (f(x), f⁻¹(x), not "f (x)"), nor before a script.
+        if (!opening && (previous?.bar ? !previous.bar.open && group.box[0] - previous.box[2] >= 0.2 * size && !/^[)\],.′]/.test(value)
           : i && group.box[0] - previous.box[2] >= 0.1 * size && !/[([]$/.test(joined) && !/^[)\],.′]/.test(value) &&
-            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined))))) joined += " ";
+            !(value.startsWith("(") && (previous.row.size < 0.85 * size || (maths(previous) && /[\p{L}\d)′]$/u.test(joined)))))) joined += " ";
         const offset = Array.from(joined).length;
-        let spans = own.map((span) => ({ ...span, start: span.start - lead, end: span.end - lead }));
+        let spans = own.map((span) => ({ ...span, start: span.start - lead - opening, end: span.end - lead - opening })).filter((span) => span.start >= 0);
         const shifts = [];
-        const tucks = orders[i] ? [] : (tucked.get(block) ?? []).filter((t) => !used.has(t.group));
+        const tucks = orders[i] || opening ? [] : (tucked.get(block) ?? []).filter((t) => !used.has(t.group));
         const pieces = tucks.flatMap((t) => t.pieces.map((piece) => ({ ...piece, up: t.up })));
         for (const { base, after, at, glyphs, up: raisedPiece } of pieces.sort((a, b) => b.k - a.k)) {
           const from = at.index + 1, to = after?.index ?? Array.from(value).length;
@@ -1453,7 +1508,7 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         }
         for (const span of spans) formulas.push({ ...span, start: span.start + offset, end: span.end + offset });
         written = orders[i] || group.members.length > 1 ? null : {
-          block, value: original, offset, spans: own.map((span) => ({ start: span.start - lead, end: span.end - lead })),
+          block, value: original, offset: offset - opening, spans: own.map((span) => ({ start: span.start - lead, end: span.end - lead })),
           shift: (index) => index + shifts.reduce((sum, [to, grown]) => sum + (to <= index ? grown : 0), 0),
         };
         if (orders[i]) pending.push({ start: offset, length: Array.from(value).length, ...orders[i] });
