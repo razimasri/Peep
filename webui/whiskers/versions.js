@@ -400,7 +400,12 @@ export const components = Object.freeze({
   // written_layout 72 (written-display.js): prose beside a formula set in
   // pieces of brackets, digits, signs and commas is joined without spaces
   // inside a point ("at the point (-2, -1).").
-  written_layout: { version: 72, dependencies: ["page_text", "classification"] },
+  // written_layout 73 (written-display.js, written-layout.js fractionPiece):
+  // a radical sign with no drawn bar covers only the digits set right after
+  // it at full size (√3, (√2)ⁿ⁻², 7√3 over 9); a word with a letter
+  // subscript is not prose ("1)Iₙ"), and a subscript letter is not one of
+  // three letters making a word ("nIₙ₋₁").
+  written_layout: { version: 73, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

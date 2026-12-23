@@ -91,6 +91,17 @@ function expression(glyphs, base) {
   let text = "", latex = "", previous = null, script = "", lift = 0.7;
   // A drawn radical (radicals.js) is a "√" glyph before the glyphs marked
   // `radical`; a script set on its last one (the x of √eˣ) is under it too.
+  // A radical sign with no drawn bar covers only the digits set right after
+  // it on the baseline at full size (√3, (√2)ⁿ⁻²), not a decimal's.
+  const under = new Set();
+  for (const [i, g] of ink.entries()) {
+    if (g.c !== "√" || ink[i + 1]?.radical) continue;
+    let j = i + 1;
+    while (ink[j] && /^\d$/.test(ink[j].c) && ink[j].size >= 0.85 * base.size &&
+      Math.abs(ink[j].origin[1] - base.origin[1]) <= 0.1 * base.size && (ink[j].bbox[0] - ink[j - 1].bbox[2]) / base.size <= 0.12) j++;
+    if (!(ink[j]?.c === "." && /^\d$/.test(ink[j + 1]?.c ?? ""))) ink.slice(i + 1, j).forEach((h) => under.add(h));
+  }
+  const radical = (g) => Boolean(g?.radical || under.has(g));
   let root = null, nucleus = null;
   for (let i = 0; i < ink.length; i++) {
     const g = ink[i];
@@ -102,7 +113,7 @@ function expression(glyphs, base) {
     const c = degree ? "°" : g.c.replace(/[–−]/g, "-"),
       op = !degree && g.size < base.size * 0.85 && Math.abs(shift) >= 0.12 ? shift > 0 ? "_" : "^" : "";
     if (!op) nucleus = g;
-    if (root && !g.radical && !(op && (previous.radical || (script && root.script)))) {
+    if (root && !radical(g) && !(op && (previous.radical || (script && root.script)))) {
       if (previous === root.sign) return null;
       if (script) latex += "}";
       latex += "}";
@@ -110,7 +121,9 @@ function expression(glyphs, base) {
       root = null;
     }
     if (g.c === "√") {
-      if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !ink[i + 1]?.radical) return null;
+      if (op || root || distance > 0.7 || Math.abs(shift) > 0.18 || !radical(ink[i + 1])) return null;
+      if (script) latex += "}";
+      script = "";
       root = { sign: g };
       text += g.c;
       latex += "\\sqrt{";
@@ -450,10 +463,21 @@ function mathPiece(piece, afterNumber = true) {
   }
   // Bold capitals are matrices however many stand together (CAB).
   const matrices = glyphs.filter((g) => /[A-Za-z]/.test(g.c)).every((g) => /[A-Z]/.test(g.c) && /bold/i.test(g.font ?? ""));
-  if ((!matrices && /[a-zA-Z]{3}/.test(text.replace(functionNames, ""))) || /\.{2}/.test(text)) return null;
+  // Three letters together are a word; a subscript letter among them (the n
+  // of nIₙ₋₁) is not one of them.
+  const ink = glyphs.filter((g) => g.c.trim()), lowered = subscriptLetters(ink);
+  let k = 0;
+  const index = (c) => c.trim() && lowered.has(ink[k++]),
+    spelt = ink.length === Array.from(compact(text)).length ? Array.from(text, (c) => (index(c) ? "·" : c)).join("") : text;
+  if ((!matrices && /[a-zA-Z]{3}/.test(spelt.replace(functionNames, ""))) || /\.{2}/.test(text)) return null;
   return expression(glyphs, base);
 }
 
+// Letters set smaller and lowered against a piece's largest letter: indices.
+function subscriptLetters(glyphs) {
+  const letters = glyphs.filter((g) => /\p{L}/u.test(g.c)), main = letters.reduce((a, b) => (b.size > a.size ? b : a), letters[0]);
+  return new Set(main ? letters.filter((g) => g.size < 0.8 * main.size && g.origin[1] - main.origin[1] >= 0.12 * main.size) : []);
+}
 // A piece's words with their glyphs (its text and its ink correspond one to
 // one), or null when they do not.
 function words(piece) {
@@ -479,6 +503,8 @@ const proseWord = ({ text, glyphs }) => {
   if (/^[,.;:]/.test(text)) return true;
   // A word carrying a script is maths ("at²" of ½at²).
   if (/[⁰-⁹⁺⁻₀-₉₊₋]/.test(text)) return false;
+  // So is one with a letter subscript (the Iₙ of "1)In").
+  if (subscriptLetters(glyphs).size) return false;
   // A ligature is its letters ("ﬁnd" is a word of four).
   const letters = text.normalize("NFKC").replace(/[^A-Za-z]/g, "");
   // A function name set against its argument ("2sinx", "sinθ"): a number

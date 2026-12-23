@@ -100,13 +100,23 @@ const mainSpan = (line) => line.spans.reduce((a, b) => (b.size > a.size ? b : a)
 // An upright function name in a part is its operator, as in display rows
 // (\sin ^{6}x, \cos x); an italic one is letters.
 const functionWord = new RegExp("(?<![A-Za-z])(?:" + mathFunctions.join("|") + ")(?![A-Za-z])", "g");
+// A radical sign with no drawn bar (radicals.js draws the others) covers only
+// the digits set right after it at full size: 7√3 is 7\sqrt{3}.
 function fractionPiece(line) {
   const base = mainSpan(line);
-  let text = "", latex = "";
+  let text = "", latex = "", sign = null;
   for (const span of line.spans) {
-    const value = (span.decoded_text ?? span.text).trim(), tex = value.replace(/[−–]/g, "-");
+    const value = (span.decoded_text ?? span.text).trim();
+    let tex = value.replace(/[−–]/g, "-");
     if (!value) continue;
-    const drop = (span.origin[1] - base.origin[1]) / base.size;
+    const drop = (span.origin[1] - base.origin[1]) / base.size, full = span.size >= base.size * 0.85 && Math.abs(drop) < 0.12;
+    if (full && !span.drawn) tex = tex.replace(/√(\d+)(?![.\d])/g, "\\sqrt{$1}");
+    const digits = /^\d+(?![.\d])/.exec(tex);
+    if (sign && full && digits && value === (span.decoded_text ?? span.text) && (span.bbox[0] - sign.bbox[2]) / base.size <= 0.12) {
+      latex = latex.slice(0, -1) + "\\sqrt{" + digits[0] + "}";
+      tex = tex.slice(digits[0].length);
+    }
+    sign = full && !span.drawn && value.endsWith("√") ? span : null;
     if (span.size < base.size * 0.85 && Math.abs(drop) >= 0.12) {
       text += drop > 0 && /^\d+$/.test(value)
         ? Array.from(value, (d) => subscriptDigits[d]).join("") : value;
