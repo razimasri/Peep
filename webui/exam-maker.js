@@ -1,5 +1,6 @@
 import { createTimeline } from "./exam-timeline.js";
 import { createExamPreview, examTotals } from "./exam-preview.js";
+import { defaults } from "./exam-style.js";
 import { partNames } from "./exam-parts.js";
 import { paperPace } from "./exam-timing.js";
 import { sharedMarks } from "./question-summary.js";
@@ -12,7 +13,8 @@ const itemId = (key, paths) => JSON.stringify([key, ...paths]);
 export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex }) {
   const title = $("exam-title"), add = $("exam-add"), open = $("exam-open");
   const track = $("exam-track"), storage = $("exam-storage");
-  const preview = createExamPreview();
+  let settings = { ...defaults };
+  const preview = createExamPreview({ changed: () => save() });
   const previewAdd = $("exam-preview-add");
   const paces = new Map();
   let choice, dragging;
@@ -41,9 +43,9 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
 
   // Drafts contain references only. Re-resolve against the open library after
   // each refresh, retaining the position of any question that disappeared.
-  function resolve({ id, key = id, reading, paths = [], marks, revision }) {
+  function resolve({ id, key = id, reading, paths = [], marks, revision, layout }) {
     const question = questions.get(key);
-    const item = { id: itemId(key, paths), key, reading, paths, question, revision };
+    const item = { id: itemId(key, paths), key, reading, paths, question, revision, layout };
     if (!question) return { ...item, source: "Unavailable", excerpt: "Question no longer in library" };
     const paper = question.name || paperLabel(question.entries[0]?.paper, question.entries[0]?.title) || "Unclassified";
     item.source = `Q${question.label}${partNames(paths)} · ${paper}`;
@@ -63,8 +65,8 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
   function save() {
     if (!storageKey) return;
     try {
-      const refs = items.map(({ key, reading, paths, marks, revision }) => ({ key, reading, paths, marks, revision }));
-      localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs }));
+      const refs = items.map(({ key, reading, paths, marks, revision, layout }) => ({ key, reading, paths, marks, revision, layout }));
+      localStorage.setItem(storageKey, JSON.stringify({ title: title.value, refs, settings }));
       storage.textContent = "Draft saved in this browser";
     } catch {
       storage.textContent = "Could not save draft · This tab only";
@@ -137,7 +139,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
     if (bank()?.window && !await fullIndex()) return;
     if (key === selected && selection) insert(key, items.length, selection);
   };
-  open.onclick = () => preview.open(title.value.trim(), items, renderItem);
+  open.onclick = () => preview.open(title.value.trim(), items, renderItem, settings);
 
   return {
     render,
@@ -154,6 +156,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
       storage.textContent = id ? "Browser draft" : "This tab only";
       title.value = "";
       items = [];
+      settings = { ...defaults };
       selected = null;
       if (!storageKey) return;
       try {
@@ -162,6 +165,7 @@ export function createExamMaker({ inspect, reading, renderItem, bank, fullIndex 
         items = draft.refs.filter(ref => typeof (ref?.key ?? ref?.id) === "string" &&
           (ref.paths == null || (Array.isArray(ref.paths) && ref.paths.every(path => typeof path === "string"))));
         title.value = draft.title ?? "";
+        settings = { ...defaults, ...draft.settings };
       } catch {
         storage.textContent = "Could not read browser draft";
       }

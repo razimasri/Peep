@@ -22,6 +22,16 @@ card to inspect the question without clearing your search. Move cards by draggin
 with the arrow buttons or with Alt+Left/Right; remove with × or Delete.
 
 **Preview exam** shows the paper or linked mark-scheme entries in timeline order.
+The paper is laid out on real pages (`exam-pages.js`): breaks are chosen from measured
+heights so that a part keeps its marks and answer space, a figure its caption and a choice
+its stem; long paragraphs, tables and answer spaces split between lines, and spare room goes
+to the answer spaces of the page. The toolbar says how many pages there are and which are
+mostly empty. **Style** (`exam-style.js`) sets every question as Cambridge or IB papers do,
+or each as its own board does: number, part labels, option letters, where marks stand, and
+dotted lines, open working or a ruled answer box. It is visual only; wording, marks and order
+never change. Answer space, text size, margins, paper and a new page for each question apply to
+the exam; the buttons in a question's margin set its own page break and answer space. These
+choices are saved with the draft. **Print or save as PDF** prints the same pages.
 Expand fills the window; Restore returns to the popup. Unknown marks are reported
 separately. Minutes are estimated per selection from its share of the source
 paper's marks and duration, then summed. Missing timings are flagged.
