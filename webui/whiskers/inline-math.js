@@ -609,14 +609,38 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     .filter(([char]) => char.trim());
   const stored = places.map(([char]) => char).join(""),
     at = source.indexOf(stored);
-  if (!stored || at < 0 || source.indexOf(stored, at + 1) >= 0)
+  if (!stored || (at >= 0 && source.indexOf(stored, at + 1) >= 0))
     return found.filter((item) => !item.variable).length;
+  // Where structure rewrote part of the text (a stacked fraction set as π/4,
+  // a display drawn from several source lines), each item is found by its
+  // source neighbours instead: the shortest stretch around it that occurs
+  // exactly once in the stored text, or failing that the stretch before or
+  // after it. Its own characters must be unchanged.
+  const occurs = (piece) => {
+    const index = stored.indexOf(piece);
+    return index >= 0 && stored.indexOf(piece, index + 1) < 0 ? index : index < 0 ? -1 : -2;
+  };
+  const locate = (item) => {
+    for (const [left, right] of [[1, 1], [0, 1], [1, 0]])
+      for (let size = left && right ? 2 : 3; size <= 8; size++) {
+        const from = item.start - size * left;
+        if (from < 0 || item.end + size * right > source.length) break;
+        const index = occurs(source.slice(from, item.end + size * right));
+        if (index >= 0) return index + item.start - from;
+        if (index === -1) break;
+      }
+    return -1;
+  };
+  let unplaced = 0;
   const placed = [];
   for (const item of found) {
-    const first = item.start - at,
-      last = item.end - at - 1;
+    const first = at >= 0 ? item.start - at : locate(item),
+      last = first + item.end - item.start - 1;
     // A variable outside the stored text belongs to another block.
-    if (first < 0 || last >= places.length) continue;
+    if (first < 0 || last >= places.length) {
+      if (at < 0 && !item.variable) unplaced++;
+      continue;
+    }
     const { variable, ...span } = item;
     // A variable's scripts already set as Unicode in the text (x², S₂).
     let end = places[last][1] + 1;
@@ -635,7 +659,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     });
   }
   addSpans(formulas, block, placed);
-  return 0;
+  return unplaced;
 }
 
 // Scripts in a table cell. Cells are plain strings, so the detector reads

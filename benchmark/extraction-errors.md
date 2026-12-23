@@ -5427,6 +5427,48 @@ Only explicit human review approves a snapshot.
 - **Remaining:** where a line now holds a whole display built from several
   source lines (0606 s22 Paper 11, PDF pages 7, 12 and 14), lone variables in
   its prose ("values of k", "point P") are no longer set as $k$, $P$: their
-  offsets are counted over the source lines. Decoded Greek in prose (λ, θ)
+  offsets are counted over the source lines (fixed in the next case, "Prose
+  variables lost beside a rewritten display"). Decoded Greek in prose (λ, θ)
   stays plain text. The MathMagic bracket pieces (MMVariable J K L N O P) are
   the next class.
+
+### Prose variables lost beside a rewritten display or stacked fraction
+
+- **Status:** fixed, awaiting review (branch `night-vars`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `placeLineItems`)
+- **Source:** night run 2026-12-23. Cambridge 0606 s22 Paper 11, PDF pages 7,
+  12 and 14 ("values of k", "where a and", "the point P with coordinates
+  (p, −1)"); 9231 s22 Paper 13, PDF page 11 ("the polar equation of C",
+  C set in italic); 0580 s21 Paper 41, PDF page 4 ("The volume, V, of a cone
+  with radius r and height h").
+- **Symptoms and causes:** a lone italic letter is found on its source line
+  and placed into its block's text by matching the whole text, without
+  spaces, to the source lines exactly once. Where structure has rewritten
+  part of the block (a stacked fraction stored as π/4 where the source reads
+  π then 4, a display row drawn from several source lines in another order),
+  that match fails and every variable of the block was dropped, so its prose
+  lost $k$, $P$, $C$ while the same paper's other sentences kept them. Each
+  structure fix that joins a row more widely removed more of them.
+- **Rule:** when the exact match fails, each item is found by its unchanged
+  source neighbours: the shortest stretch around it (from two characters on
+  each side up to eight) that occurs exactly once in the stored text, or
+  failing that the stretch before or after it alone (from three characters).
+  Its own characters must be unchanged; a letter inside a rewritten stretch,
+  or inside a formula already placed there, stays as it was. A stored text
+  that matches its source more than once is still not placed. Scripts found
+  the same way count as unplaced only when they cannot be found.
+- **Checked:** whole night corpus against out/int-25 (run vars-r1): 22 papers,
+  68 lines change, every one a lone variable newly wrapped in prose beside a
+  display or stacked fraction; no line loses a wrap or changes otherwise.
+  Golden 623/627: the 4 changes are "The curve C has equation …" and "the
+  polar equation of C" (9231 s20 and s22 Paper 13, w24 Paper 13), now $C$
+  as in every other sentence of those papers; C is italic in the source.
+  Held-out set against out/held-int25 (run held-vars-r1): 16 papers, 26
+  lines, all newly wrapped variables, including the three 0606 s22 Paper 11
+  lines above.
+- **Remaining:** the detector still reads each source line alone, so a letter
+  whose sign and number are on the next line is wrapped ("that $x$ - 2 is a
+  factor", 0606 s25 Paper 12, PDF page 6), and "arg" is not a function name
+  ("arg $v$ = arg u + ⅓π", 9709 w19 Paper 33). These lines were never placed
+  before, so these detector limits were hidden there.

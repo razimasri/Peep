@@ -425,8 +425,12 @@ export const components = Object.freeze({
   // \ce span, never chemistry alone. written_notation 30 (inline-math.js): a
   // raised number on a bold capital is a matrix power (\mathbf{A}^{2}), and a
   // lone bold letter in text that is not bold is not a unit (no \pu{A2}).
+  // written_notation 31 (inline-math.js): where structure rewrote part of a
+  // block's text (a stacked fraction set as π/4, a display drawn from several
+  // source lines), inline variables and scripts are found by their unchanged
+  // neighbours, so the prose beside keeps them ("values of $k$").
   mcq_notation: { version: 36, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 30, dependencies: ["written_layout", "glyphs"] },
+  written_notation: { version: 31, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
