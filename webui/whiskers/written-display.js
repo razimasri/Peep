@@ -1243,6 +1243,23 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
       break;
     }
   }
+  // A vector arrow drawn as a path (see above) over capitals in a line of
+  // prose ("expressions for OX to find") makes them a vector term of their
+  // own, \overrightarrow{OX}, split from the line, as under an arrow of
+  // glyphs: the capitals exactly those under it, no letter either side.
+  for (const path of arrows) {
+    const host = pieces.find((p) => !p.latex && p.glyphs?.some((g) => overArrow.get(g) === path));
+    if (!host || !(words(host) ?? []).some((w) => /\p{L}/u.test(w.text) && proseWord(w))) continue;
+    const list = host.glyphs, under = list.filter((g) => overArrow.get(g) === path),
+      first = list.indexOf(under[0]), last = list.indexOf(under.at(-1));
+    if (under.length !== ink.filter((g) => overArrow.get(g) === path).length || list.slice(first, last + 1).some((g) => !under.includes(g)) ||
+        !under.every((g) => /^[A-Z]$/.test(g.c)) || /\p{L}/u.test(list[first - 1]?.c ?? "") || /\p{L}/u.test(list[last + 1]?.c ?? "")) continue;
+    const letters = under.map((g) => g.c).join(""),
+      term = { ...glyphPiece(host.ids[0], under, host.base), vector: true, text: letters, latex: "\\overrightarrow{" + letters + "}" };
+    const [before, after] = [list.slice(0, first), fromInk(list.slice(last + 1))]
+      .map((part) => part.some((g) => g.c.trim()) ? glyphPiece(host.ids[0], part, host.base) : null);
+    pieces.splice(pieces.indexOf(host), 1, ...[before, term, after].filter(Boolean));
+  }
   // A drawn radical (radicals.js: a "√" before the glyphs it marks) over
   // more than a number, in a line of prose ("the Maclaurin series for
   // √(cosh 2t) up to …"), is a term of its own, \sqrt{\cosh 2t}, split from

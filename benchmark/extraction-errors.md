@@ -7272,3 +7272,50 @@ Only explicit human review approves a snapshot.
   after a word ("the vector −ai + 2j + 4k") is not read with it; a bold
   allele letter in biology (0654 s20 Paper 41, "recessive, b") is set as
   $\mathbf{b}$, which matches its print.
+
+### Vectors under arrows drawn as paths left plain in prose
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  70 → 71). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** the coordinator's request, following the rule for arrows set as
+  a line of glyphs (−−→ over OA). Cambridge 0606 w17 Paper 23 Q5(i)–(iii),
+  held-out, PDF page 6 ("express OX in terms of λ, a and b", "Use your two
+  expressions for OX to find …"); night corpus: 0580 w24 Paper 42, PDF
+  page 12 ("Find |MN|."), 0606 s25 Paper 12, PDF page 14 ("Find OR in
+  terms of a, b and μ."), 0580 s16 Paper 22, PDF page 11 ("OA = a, OC = c
+  and AB = b").
+- **Symptoms and causes:**
+  - A vector arrow drawn as a filled path over capitals is found
+    (`overArrow`) and read as `\overrightarrow{…}` inside a formula row.
+  - In a line of prose nothing anchors a row, so the capitals stayed plain
+    ("OX") and the arrow was unread artwork. In 0580 w24 P42 it was
+    cropped as a figure.
+- **Rules:**
+  - In a piece holding a prose word, the capitals under one drawn arrow
+    become a vector term of their own, `\overrightarrow{OX}`, split from the
+    line. They must be exactly the arrow's glyphs, all in that piece, with
+    no letter either side.
+  - The term anchors a row as a vector stack does, so the line becomes prose
+    around the formula.
+- **Checked:** runs t4-f1 / t4-h1 / t4-x1 against t3-f1 / t3-h1 / t3-x1 (main
+  02eb5ea with the previous entry's change).
+  - Corpus: three papers change, each rendered and compared:
+    - 0580 s16 P22: "$\overrightarrow{OA}=\mathbf{a}$, $\overrightarrow{OC}=\mathbf{c}$
+      and $\overrightarrow{AB}=\mathbf{b}$". This needs the previous entry's
+      rule: the paragraph's next line had blocked the row.
+    - 0580 w24 P42: "Find $|\overrightarrow{MN}|$.", and its figure is gone.
+    - 0606 s25 P12: "Find $\overrightarrow{OR}$ in terms of a, b and μ."
+  - Held-out: 0606 w17 P23 only, three lines now reading
+    $\overrightarrow{OX}$; rendered.
+  - Extras: unchanged.
+  - Golden: 627/627.
+  - An earlier draft took the first piece holding any of an arrow's glyphs.
+    It read the OP of "$\overrightarrow{OP}=\frac{3}{4}\overrightarrow{OA}$"
+    (0606 s25 P12, whose O and P are separate lines) as
+    `\overrightarrow{O}\overrightarrow{P}`. Hence the rule that all the
+    arrow's glyphs lie in one piece.
+- **Remaining:** vectors under drawn arrows on lines without prose stay plain:
+  answer lines ("CB =", "PQ =" in 0580 s16 P22) and part lines holding only
+  the vector ("(a) AB", "(c) OP", "(d) QP" in 0580 w24 P42, PDF page 13).

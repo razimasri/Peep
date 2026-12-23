@@ -391,7 +391,10 @@ export const components = Object.freeze({
   // written_layout 70 (written-display.js): a full-size line a line-space
   // below a formula's row, with no bar over it, is the sentence after it,
   // not unread ink of the formula (as one a line-space above already was).
-  written_layout: { version: 70, dependencies: ["page_text", "classification"] },
+  // written_layout 71 (written-display.js): capitals under a vector arrow
+  // drawn as a path in a line of prose are a vector term of their own,
+  // \overrightarrow{OX}, as under an arrow of glyphs.
+  written_layout: { version: 71, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).
