@@ -6131,3 +6131,24 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### A space after a ligature, and Wingdings bullets read as "y"
+
+- **Status:** Fixed on `subjects-ib-glyphs`
+- **Category and first failing stage:** bad characters (`page_text`)
+- **Source:** IB Business and management May 2015 Paper 1 SL, PDF pages 2 and 3; ITGS
+  November 2012 Paper 1 SL, PDF pages 4 and 5; Business management May 2024 Paper 2 TZ2
+  HL Q4, PDF pages 10 and 11.
+- **Symptom:** "Deﬁ ne", "key fi eld", "read offl ine"; bullets read "y" or a
+  private-use code.
+- **Expected:** "Deﬁne", "key field"; "•".
+- **Cause:** the typesetter left a space glyph over the second half of each ligature.
+  The bullet is one Wingdings glyph, coded U+F09F in one file and "y" in the other.
+- **General rule:** a space that starts inside the ligature before it is not a gap.
+  Wingdings U+F09F is a bullet and U+F0A7 a small square; "y" is the bullet only in
+  Adobe's "Wingdings-Regular".
+- **Must not change:** a normal space after a word ending in a ligature.
+- **Checked:** text lines of 115 papers and 48 more IB papers chosen at random, against
+  the reader before: only such lines differ. The spaces show in 3 of the 163.
+- **Remaining:** none known.
+- **Change:** `webui/whiskers/mupdf-evidence.js`, `unicode-defaults.js`; `page_text` 22 to 23.
