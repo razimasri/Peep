@@ -71,7 +71,9 @@ export const components = Object.freeze({
   // by reviewed outline: α θ λ μ π, the prime and tall parentheses.
   // glyphs 21: MMVariable's tall bracket and brace pieces read by reviewed
   // outline (⎛ ⎜ ⎝ ⎞ ⎟ ⎠ ⎧ ⎨ ⎩ ⎪).
-  glyphs: { version: 21, dependencies: [] },
+  // glyphs 22: more MathMagic symbols by reviewed outline: ± ∪ ∈ ℝ Δ ⩾ ∑
+  // and the recurring-decimal dot (U+0307).
+  glyphs: { version: 22, dependencies: [] },
   // page_text 11: a Devanagari vowel sign mapped twice ("पााठ") reads once.
   // page_text 12: text filled in paper white on blank paper is not read.
   // page_text 13: of several font dictionaries sharing one subset name, glyph

@@ -5585,3 +5585,35 @@ Only explicit human review approves a snapshot.
   stay in pieces: the arrow line is unread ink beside the row. Brackets set
   from MathMagic pieces (J K L N O P) wait for those pieces to read as
   brackets.
+
+### More MathMagic symbols read as Latin codes: ± ∪ ∈ ℝ Δ ⩾ ∑ and the recurring-decimal dot
+
+- **Status:** fixed, awaiting review (branch `night-glyphs4`, glyphs 21 → 22);
+  the new outline readings await the owner's confirmation
+- **Category and first failing stage:** glyph identity (page text)
+- **Source:** night vision audit (`cv/AUDIT.md`, MathMagic census of the
+  corpus and held-out set). Cambridge 0580 s16 Paper 22 Q12(b), PDF page 4
+  ("0.36o" for 0.36̇); 0580 s21 Paper 41 Q6(a) and (b)(iii), PDF pages 8–9
+  ("," for ∪); 0606 w23 Paper 22 Q5(b), PDF page 7 ("a!√b" for a ± √b);
+  0606 s22 Paper 11 Q3(a), PDF page 5 ("x ! R" for x ∈ ℝ); 9231 w21 Paper 43
+  Q3(d), PDF page 6 ("H6" for ⩾ 6); 9700 m22 Paper 42 Q4(ii), PDF page 14
+  (χ² = "!" (O – E)²/E for ∑).
+- **Symptoms and causes:** MathMagic's symbol fonts (MMBinary, MMRelation,
+  MMaRelation-Regular, MMaFermat-Regular, MMExtra, MMaVariable-Regular,
+  MMEtc) print these symbols with Latin or punctuation codes, and no reviewed
+  outline matched them.
+- **Rules:** outline entries read MMBinary "!" as ± (two outlines) and "," as
+  ∪, MMRelation "!" as ∈, MMaFermat-Regular "R" as ℝ, MMExtra "T" as Δ,
+  MMaRelation-Regular "H" as ⩾, MMaVariable-Regular "!" as ∑, and the MMEtc
+  dot over a recurring digit as U+0307 (combining dot above). Only the
+  reviewed outlines change; the same codes with other outlines are left as
+  they were.
+- **Checked:** whole night corpus against out/g4-4b and out/int-28 (run
+  g4-5b): only the three corpus papers above change, all improvements;
+  golden 626/627, the one loss (0606 s18 Paper 11, PDF page 11, "coefficient
+  of x⁴") also lost in out/int-28. Held-out set against out/held-g4-4b and
+  out/held-int28 (run held-g4-5b): only 0606 s22 Paper 11, 9231 w21 Paper 43
+  and 9700 m22 Paper 42 change, each the symbol above.
+- **Remaining:** ± and Δ also occur on formula pages (0606 s18 Paper 11, 0606
+  s22 Paper 11, PDF page 2) that the extraction does not emit. In 0580 s21
+  Paper 41 Q6(b)(iii) the "n(" is still split across two lines.

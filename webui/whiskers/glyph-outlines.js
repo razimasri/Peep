@@ -81,6 +81,18 @@ export default Object.freeze({
   "bd0a75cec2cf22a19d18435a87a40a519bff3f815947029200c1643f00cafc9f": "\u23a8", // ⎨ MMVariable "[": Cambridge 9231 w21 Paper 43, PDF p4
   "7651f62f1c2fd9a330bf200a04477651e9fa5006eef1550c322142fd4e24e666": "\u23a9", // ⎩ MMVariable "\": Cambridge 9231 w21 Paper 43, PDF p4
   "f7e5837fe0031dba1e4a9e6fc9f39740e0f8f059ee133ebeef38a20af144a42d": "\u23aa", // ⎪ MMVariable "]": Cambridge 9231 w21 Paper 43, PDF p4
+  // More MathMagic symbols printed as Latin codes (MMBinary, MMRelation,
+  // MMExtra, MMEtc, MMaFermat, MMaRelation, MMaVariable). Rendered and
+  // compared by Claude on 2026-12-23; awaiting the owner's confirmation.
+  "7df561ae3f82a9c9303f987c48fe36bd85ee43b9488c4303c0f8957aee5f6b6c": "\u00b1", // ± MMBinary "!": Cambridge 0606 s18 Paper 11 formulae, PDF p2 (0606 s22 P11, w23 P22, 0607 w23 P41)
+  "201d8bf33530f2f3ceddb13b4d90b9e387277448f98e526e0d17fbad1c2b5de2": "\u00b1", // ± MMBinary "!": Cambridge 0607 s24 Paper 42 formulae, PDF p2
+  "43659881cbca1f86453184b557c6000c62e30bce9acdf6477d3df9e537f5cbc3": "\u222a", // ∪ MMBinary ",": Cambridge 0580 s21 Paper 41, PDF p8 (P′ ∪ Q)
+  "4f204de38c9669b700844c11e8fc093a78a9a51f675d02741a2d8737ac600e15": "\u2208", // ∈ MMRelation "!": Cambridge 0606 s22 Paper 11, PDF p5 (x ∈ ℝ)
+  "baa59b3a4fb93e998e1eee8f0f5dbce3bca0e31232cfd74fa77330d7cfa61030": "\u211d", // ℝ MMaFermat-Regular "R": Cambridge 0606 s22 Paper 11, PDF p5
+  "ccb4cb15ede021c531438aade585f1d305774c09d40b00aab8c94f35ecdb904b": "\u0394", // Δ MMExtra "T": Cambridge 0606 s22 Paper 11 formulae, PDF p2 (0606 w23 P22)
+  "db0ca3578b179f5ad032a9fa171db66108a767c55d7e265c2801f00459d7412e": "\u2a7e", // ⩾ MMaRelation-Regular "H": Cambridge 9231 w21 Paper 43, PDF p6
+  "ab0aeb492a87ae29ff6c8afec924dfdf9d3ebc797858a01b399b74a2f282747c": "\u2211", // ∑ MMaVariable-Regular "!": Cambridge 9700 m22 Paper 42, PDF p14 (χ² = ∑ …)
+  "1fca677a87cc7c23bc1d6408e4edec1d2d7e246bc7cd32bcab4613c9a87dfc5e": "\u0307", // recurring-decimal dot (combining dot above) MMEtc "o": Cambridge 0580 s16 Paper 22, PDF p4 (0.36̇)
   "cb497aa41732588ff2e3d8f780210aaee4c200e1e86ff9c3161b67a6ff4c034f": "\u2a7d", // ⩽ MMRelation "G": 9231_s20_qp_13 p8
   "615d46148864976e8c95868e824326b36a55b8cdc382c9588aa3797b9e9b965d": "\u2a7d", // ⩽ MMRelation "G": 9231_s24_qp_23 p8 (AllAndNone: 9231_w24_qp_13)
   "c34d00c46f07df39fc5fb140b4f71bd5255a56c3f05d7a97e72211346b46677a": "\u2a7e", // ⩾ MMRelation "H": 9231_s20_qp_13 p3
