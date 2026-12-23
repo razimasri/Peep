@@ -325,7 +325,11 @@ export const components = Object.freeze({
   // is one group (S_{2n+1}); an image bar read is not drawn.
   // written_layout 55 (written-layout.js): an upright function name in a
   // stacked fraction's part is its operator (\frac{\sin ^{6}x}{\cos x}).
-  written_layout: { version: 55, dependencies: ["page_text", "classification"] },
+  // written_layout 56 (written-display.js): a limit set at the start of the
+  // integrand's line ("0 y dx") is a piece of its own, so ∫ takes both
+  // limits; "lim" with its limit under it is \lim_{n\to \infty}; a ligature
+  // is letters in a prose word ("ﬁnd").
+  written_layout: { version: 56, dependencies: ["page_text", "classification"] },
   // mcq_notation 25: a choice letter printed "A." never joins a fraction on its
   // row; fraction parts read in glyph order with digit scripts (λ₁, x²) and
   // italic letters as variables; italic "units" are variables (2g, 4A).

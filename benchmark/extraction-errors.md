@@ -6131,3 +6131,39 @@ Only explicit human review approves a snapshot.
   `\frac{\sin ^{6}x}{\cos x}`; no real page in the available papers shows
   the fix.
 - **Remaining:** none known; confirm on the unseen papers that showed it.
+
+### Integrals with a limit on the integrand's line, lim with its limit under it
+
+- **Status:** fixed, awaiting review (branch `night-matrices`, written_layout
+  55 → 56). Rendered and compared by Claude on 2026-12-23; awaiting the
+  owner's confirmation.
+- **Category and first failing stage:** written displays (written-display.js)
+- **Source:** Cambridge 9709 s17 Paper 31 Q3(ii), PDF page 5 (∫₀¹ y dx =
+  ln(2e/(e + 1))); 9231 s18 Paper 12 Q5(ii), PDF page 9 (lim_{n→∞}
+  S₂ₙ/n² and lim_{n→∞} S₂ₙ₊₁/n²).
+- **Symptoms and causes:**
+  - MuPDF reads the lower limit of ∫ and the integrand as one line ("0 y dx
+    = ln"), so the integral found its upper limit only and was refused; the
+    line's base was the limit's, so the fraction on the row was not read
+    either.
+  - "lim" ended a prose line with "n→∞" a line of its own under it; no
+    display construct read it.
+  - A word with a ligature ("ﬁnd") counted only its plain letters ("nd"),
+    so it was taken for maths and the formula after it was refused.
+- **Rules:**
+  - Small ink below the baseline at the start of the piece set against the
+    sign's foot is a piece of its own (the lower limit); the rest of the
+    line stands on the baseline of its own full-size ink.
+  - "lim" (upright, a word) with small pieces centred under it, 0.3–1.3 em
+    below its baseline, reading letters/digits → limit, is
+    `\lim_{n\to \infty}`, split from the words of its line; it is a term,
+    never an anchor.
+  - A prose word's letters are counted after NFKC normalisation.
+- **Checked:** night corpus (run lim-f2 against `out/int-40`): 3 papers
+  changed, each block rendered and compared, all better: 9231 s18 Paper 12
+  Q5(ii) (both limits), 9709 s17 Paper 31 Q3(ii) and 9709 s21 Paper 31,
+  PDF page 15 (∫₁⁸ y dx = 18 ln 2 − 9). Held-out set (run lim-h2 against
+  `out/held-int40`): only 9231 w13 Paper 23, PDF page 3, "and ﬁnd
+  P(T > 10)" now reads `P(T>10)` (the ligature rule). Golden 627/627.
+- **Remaining:** the integrand reads `ydx` (no thin space before the
+  differential).

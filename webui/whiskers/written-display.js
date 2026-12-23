@@ -243,6 +243,22 @@ function summation(sign, pieces) {
 // A piece whose only ink is "∫" (its line's text may still be the font's
 // code, "y").
 const integralSign = (p) => !p.latex && p.glyphs?.filter((g) => g.c.trim()).map((g) => g.c).join("") === "∫";
+// A limit set at the start of the integrand's line (MuPDF reads "0 y dx"
+// as one line: the lower limit small, below the baseline, at the sign's
+// foot) is a piece of its own, and the rest of the line another, on the
+// baseline of its own ink.
+function limitApart(sign, pieces) {
+  const g = sign.glyphs.find((h) => h.c.trim()), em = g.size, x1 = g.bbox[2];
+  const index = pieces.findIndex((p) => p !== sign && !p.latex && p.glyphs && p.box[0] >= x1 - 0.3 * em && p.box[0] <= x1 + 0.6 * em &&
+    p.glyphs.some((h) => h.c.trim() && h.size >= 0.8 * em && Math.abs(h.origin[1] - g.origin[1]) <= 0.3 * em));
+  if (index < 0) return;
+  const piece = pieces[index], ink = piece.glyphs.filter((h) => h.c.trim());
+  let k = 0;
+  while (k < ink.length && ink[k].size < 0.8 * em && Math.abs(ink[k].origin[1] - g.origin[1]) >= 0.3 * em) k++;
+  if (!k || k === ink.length) return;
+  const at = piece.glyphs.indexOf(ink[k]);
+  pieces.splice(index, 1, glyphPiece(piece.ids[0], piece.glyphs.slice(0, at), piece.base), glyphPiece(piece.ids[0], piece.glyphs.slice(at), piece.base));
+}
 function integral(sign, pieces, bars) {
   const g = sign.glyphs.find((h) => h.c.trim()), [x0, y0, x1, y1] = g.bbox, tall = y1 - y0;
   const side = (p) => Math.min(Math.abs(gap(sign, p)), Math.abs(gap(p, sign)));
@@ -425,7 +441,8 @@ const proseWord = ({ text, glyphs }) => {
   if (/^[,.;:]/.test(text)) return true;
   // A word carrying a script is maths ("at²" of ½at²).
   if (/[⁰-⁹⁺⁻₀-₉₊₋]/.test(text)) return false;
-  const letters = text.replace(/[^A-Za-z]/g, "");
+  // A ligature is its letters ("ﬁnd" is a word of four).
+  const letters = text.normalize("NFKC").replace(/[^A-Za-z]/g, "");
   // A function name set against its argument ("2sinx", "sinθ"): a number
   // before it, or italic letters after it, make it maths ("cost" stays prose).
   const named = mathFunctions.find((f) => letters.startsWith(f) && letters.length - f.length <= 2);
@@ -1129,6 +1146,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const available = (piece) => !piece.ids.some((id) => used.has(id)) && !drawnUsed.has(piece.path);
   const stacks = [];
   for (const piece of pieces.filter(integralSign)) {
+    limitApart(piece, pieces);
     const value = integral(piece, pieces, thin);
     if (value) stacks.push(value);
   }
@@ -1200,6 +1218,30 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
         (/[A-Za-z]/.test(g.c) && isItalic(g))))
       stacks.push({ ...term, bare: true });
   }
+  // "lim" with its limit set small under it (n → ∞) is \lim_{n\to\infty},
+  // split from the words of its line and standing on that line's baseline.
+  for (const piece of [...pieces]) {
+    if (piece.latex || !piece.glyphs || stacks.some((s) => s.members.includes(piece))) continue;
+    const list = piece.glyphs, at = list.findIndex((g, i) => list.slice(i, i + 3).map((h) => h.c).join("") === "lim" &&
+      !isItalic(g) && !/\p{L}/u.test(list[i - 1]?.c ?? "") && !/\p{L}/u.test(list[i + 3]?.c ?? ""));
+    if (at < 0) continue;
+    const word = list.slice(at, at + 3), em = word[0].size, y = word[0].origin[1], box = union(word.map((g) => g.bbox));
+    const below = pieces.filter((p) => p !== piece && !p.latex && p.glyphs && p.base.size < 0.85 * em &&
+      p.base.origin[1] - y >= 0.3 * em && p.base.origin[1] - y <= 1.3 * em &&
+      centre(p.box)[0] > box[0] - 0.3 * em && centre(p.box)[0] < box[2] + 0.3 * em);
+    const text = below.sort(byX).flatMap((p) => p.glyphs).filter((g) => g.c.trim()).map((g) => g.c).join("");
+    if (!/^[A-Za-z0-9]+→[A-Za-z0-9+\-−∞]+$/u.test(text)) continue;
+    const before = list.slice(0, at), after = list.slice(at + 3), lim = glyphPiece(piece.ids[0], word, piece.base);
+    pieces.splice(pieces.indexOf(piece), 1, ...[before, word, after].map((part) => part === word ? lim
+      : part.some((g) => g.c.trim()) ? glyphPiece(piece.ids[0], part, piece.base) : null).filter(Boolean));
+    const all = [lim, ...below];
+    stacks.push({
+      ids: idsOf(all), members: all, box: boxOf(all), base: lim.base, limit: true,
+      text: "lim_{" + text + "}",
+      latex: "\\lim_{" + text.replace(/→/g, "\\to ").replace(/∞/g, "\\infty ").replace(/[−–]/g, "-").trim() + "}",
+    });
+  }
+  pieces.sort(byX);
   // Sums after fractions: the term a sum is set against may be one.
   for (const piece of pieces.filter((p) => p.text === "∑")) {
     const taken = new Set(stacks.flatMap((stack) => stack.members));
@@ -1246,7 +1288,7 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   const stacked = new Set(stacks.flatMap((stack) => stack.members));
   const items = [...pieces.filter((p) => !stacked.has(p)), ...stacks].sort(byX);
   for (const anchor of items) {
-    if (!available(anchor) || !(anchor.integral || anchor.bare || anchor.matrix || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
+    if (!available(anchor) || anchor.limit || !(anchor.integral || anchor.bare || anchor.matrix || /[→⇌∑]/.test(anchor.text) || relations.test(anchor.text))) continue;
     const { base } = anchor, em = base.size, reacting = /[→⇌]/.test(anchor.text);
     const live = items.filter(available), aligned = live.filter((p) => sameRow(base, p.base));
     const reached = reach(anchor, aligned, reacting ? [] : live.filter((p) => scriptOf(p, base)));
