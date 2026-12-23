@@ -887,6 +887,9 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
       if (symbol.subarray(i, j).every(Boolean)) token = { kind: "term", latex: letters(i, word), symbol: true };
       else if (name === word) token = { kind: "function", latex: nameLatex(word) };
       else if (word.length === 1 && /^[⁰¹²³⁴-⁹⁺⁻]*\(/u.test(chars.slice(j, j + 4).join(""))) token = { kind: "term", latex: word, head: true };
+      // Upright Var set tight before its bracket is the variance: Var(X).
+      else if (word === "Var" && chars[j] === "(" && !symbol.subarray(i, j).some(Boolean))
+        token = { kind: "function", latex: "\\operatorname{Var}", head: true };
       // A function name set tight against its symbol (cotx). One against a
       // letter that is not a symbol, or a word applied to a bracket (gf(x)),
       // is not read.
@@ -1031,14 +1034,16 @@ function expressionSpans(value, marks, spans, glyphs, others = []) {
     if (ink.some((token, k) => token.kind === "script" && !["term", "close", "function", "script"].includes(ink[k - 1]?.kind))) continue;
     // A symbol, or a letter set before its bracket, applied to a bracket set
     // tight after it (and its scripts) is a function's value and needs no
-    // operator: f⁻¹(x), \mathrm{G}_{X}(t); a symbol must be in it somewhere.
+    // operator: f⁻¹(x), \mathrm{G}_{X}(t), \operatorname{Var}(X); a symbol
+    // must be in it somewhere.
     let open = 1;
     while (ink[open]?.kind === "script") open++;
     let depth = 0, shut = -1;
     for (let k = open; k < ink.length && shut < 0; k++)
       if (ink[k].kind === "open") depth++;
       else if (ink[k].kind === "close" && !--depth) shut = k;
-    const applied = ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && termSpan.test(ink[0].latex) && !/^\d/.test(ink[0].latex) &&
+    const applied = ((ink[0].kind === "term" && (ink[0].symbol || ink[0].head) && termSpan.test(ink[0].latex) && !/^\d/.test(ink[0].latex)) ||
+        (ink[0].kind === "function" && ink[0].head)) &&
       ink[open]?.kind === "open" && ink[open].start === ink[open - 1].end && shut === ink.length - 1 &&
       ink.slice(open + 1, shut).some((token) => token.kind === "term");
     // A drawn root over an expression is maths by itself (√1 + x²).

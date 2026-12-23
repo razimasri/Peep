@@ -695,6 +695,7 @@ export const components = Object.freeze({
   // of those places, so a row set from interleaved lines keeps its symbols.
   // A drawn root over more than letters and digits whose radicand reads as
   // an expression is one term and maths by itself ("$\sqrt{1+x^{2}}$").
+  // Upright Var set tight before its bracket heads it ("$\operatorname{Var}(X)$").
   written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

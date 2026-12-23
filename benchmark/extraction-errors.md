@@ -6998,7 +6998,10 @@ Only explicit human review approves a snapshot.
   closing the run, is a function's value and needs no operator:
   "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
   Paper 13); a single letter before a bracket, with scripts between, may
-  head one when a symbol is inside ("$f^{-1}(x)$", 0580 w24 Paper 42 Q9).
+  head one when a symbol is inside ("$f^{-1}(x)$", 0580 w24 Paper 42 Q9),
+  and so may upright Var: "$\operatorname{Var}(W)$" (9709 s23 Paper 62),
+  "$\operatorname{Var}(X^{2})$" (9231 w21 Paper 43 Q2(d)); E(X) is a letter
+  before its bracket already ("$E(W)$").
   Where the row order (written-math.js inlineRowOrder) moved characters
   after inline variables ("x 3 - x³" stored as "3x - x³"), the block's
   symbols are located on the text as the variables read it and carried to
@@ -7054,6 +7057,13 @@ Only explicit human review approves a snapshot.
   two changes "f($x$)" → "$f(x)$" (9709 s09 Paper 1) and "p($x$)" →
   "$p(x)$" (9709 w11 Paper 32). No mean bar sits inside an expression in
   these sets; the \bar rule was checked on the expression reader alone.
+  Leading signs after a word, lone symbols, drawn roots and upright Var
+  (run v9-r1 against out/int-69, main cad83ff): 3 papers and 6 lines in
+  the corpus, 2 papers and 2 lines held out, census and words clean;
+  golden 627/627. No row whose symbols lost
+  their source neighbours occurs in these sets (the lone-symbol rule
+  changes nothing there); an extra scan of 9231 Papers 21 and 41,
+  2022–2024, adds three drawn roots and three Var lines, rendered.
 - **Remaining:** rows whose runs are reordered after placement (f(x) = 2x −
   5 g(x) = x² − 2x, 0580 w24 Paper 42, PDF page 17) have no located symbols
   and stay plain; a root over more than a number is left as it was unless
