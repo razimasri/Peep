@@ -6410,3 +6410,25 @@ Only explicit human review approves a snapshot.
   the reader before: only such lines differ. The spaces show in 3 of the 163.
 - **Remaining:** none known.
 - **Change:** `webui/whiskers/mupdf-evidence.js`, `unicode-defaults.js`; `page_text` 22 to 23.
+
+### Formulas in two typefaces beside each other: one letter from another font
+
+- **Status:** fixed, awaiting review (problem report, 0654 s03 P1 Q21)
+- **Category and first failing stage:** presentation (`math.js`); the stored
+  formulas and font evidence are right
+- **Source:** Cambridge IGCSE 0654 June 2003 Paper 1 Q21, PDF page 9; SHA-256
+  36b18e6c35a61fdfa3445c2f8809ba880f07bb79423781acdb3a5784dd998335
+- **Symptom:** Al₂O₃ and AgCl were drawn in the serif maths font, PbS and SiO₂
+  in the sans-serif one.
+- **Expected:** all four in the sans-serif font of the paper.
+- **Cause:** the paper sets the l of Al and Cl in Bookman Light Italic. A
+  formula took a printed family only when every span agreed, and otherwise fell
+  back to the syllabus font, or to serif where none is recorded.
+- **General rule:** a formula is drawn in the family that most of its printed
+  letters and digits are set in; with no majority the earlier fallback stays.
+- **Must not change:** formulas whose spans agree; formulas with no recognised
+  font. No formula moved from one family to the other.
+- **Scope checked:** `several boards`: the font decision for every formula of
+  0654 s03 P1 and of 77 Cambridge and IB maths and science papers.
+- **Change:** `webui/math.js`; rendering only, so no component revision.
+- **Not verified:** the drawn page in a browser.
