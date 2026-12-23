@@ -15,6 +15,7 @@ import { choiceInTable, choiceIsComposed, compositeFigure, nativeTable, spatialQ
 import { singleRegion } from "./spatial.js";
 import { chartObject, chartObjects, chartTitles, drawableChart, readSomething, renderChart } from "./native/chart.js";
 import { flowGraphObject, flowGraphPicture } from "./native/flow-graph.js";
+import { enlivenFlowGraph, liveFlowGraphObject } from "./native/live-flow-graph.js";
 import { nativeRejected, nativeTypeTags, nativeVerdictPhrase } from "./native/type-tag.js";
 import { serialiseQuestion } from "./question-serialise.js";
 import { applyHumanHints, applyNativeVerdicts, mergeCorrections } from "./human-hints.js";
@@ -947,9 +948,10 @@ function humanSummary(chosen, hints) {
 // although stored partial (drawableChart in native/chart.js). A partial chart
 // too incomplete to draw keeps its picture and note.
 // Live (D11 level 3) is Native with each chart built as a working chart
-// (native/live-chart.js, Observable Plot, loaded when first needed); every
-// other figure and table is shown as in Native. It is offered only on a
-// question with a chart Live can build.
+// (native/live-chart.js, Observable Plot, loaded when first needed) and each
+// complete flow graph's arrows made selectable (native/live-flow-graph.js);
+// every other figure and table is shown as in Native. It is offered only on a
+// question with a chart or flow graph Live can build.
 const VIEW_KEY = "peep.questionView";
 let nativeView = "paper";
 try { const stored = localStorage.getItem(VIEW_KEY); if (["native", "live"].includes(stored)) nativeView = stored; } catch {}
@@ -1047,6 +1049,10 @@ function appendNativeFlowGraph(block, parent, context, sequence) {
     drawing.classList.add("native-flow-drawing");
   }
   if (artwork) nativeRedraws.push(() => artwork.setAttribute("href", flowGraphPicture(object, block.regions[0].box)));
+  if (nativeView === "live" && liveFlowGraphObject(block)) enlivenFlowGraph(parent.lastElementChild, object, block.regions[0].box, id => {
+    const label = context.blocks.get(id);
+    return label?.printed ?? (label?.runs ?? []).map(run => run.text ?? run.latex ?? "").join("");
+  });
   return true;
 }
 const hasViews = block => Boolean(block.table || block.asset || chartObject(block) || flowGraphObject(block) ||
@@ -1134,20 +1140,21 @@ $("print-partial-paper").onclick = () => { $("print-partial-dialog").close(); se
 // with the drawing Native would show (Live replaces that drawing).
 const liveChart = block => chartObjects(block).some(object => object.value?.kind !== "number_line" && !object.value?.measurable &&
   (drawableChart(object) || readSomething(object)));
-function hasLiveChart(parts) {
-  return (parts ?? []).some(part => (part.blocks ?? []).some(liveChart) ||
-    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveChart)) || hasLiveChart(part.parts));
+const liveFigure = block => liveChart(block) || Boolean(liveFlowGraphObject(block));
+function hasLiveFigure(parts) {
+  return (parts ?? []).some(part => (part.blocks ?? []).some(liveFigure) ||
+    (part.choices ?? []).some(choice => (choice.blocks ?? []).some(liveFigure)) || hasLiveFigure(part.parts));
 }
 function renderViewSwitch(detail) {
   const bar = $("question-view");
   bar.hidden = !hasPaperAndNative(detail.parts);
-  const live = hasLiveChart(detail.parts);
+  const live = hasLiveFigure(detail.parts);
   const views = [["paper", "Paper"], ["native", "Native"], ...(live ? [["live", "Live"]] : [])];
   bar.replaceChildren(...views.map(([value, name]) => {
     const choice = button(name, () => setNativeView(value));
-    // Without a chart to build, Live shows as Native.
+    // Without a chart or flow graph to build, Live shows as Native.
     choice.setAttribute("aria-pressed", String(nativeView === value || (value === "native" && nativeView === "live" && !live)));
-    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values; other figures as in Native.";
+    if (value === "live") choice.title = "Charts as working charts: hover or use the arrow keys to read values. Flowcharts and food webs: select a box or name to follow its arrows. Other figures as in Native.";
     return choice;
   }));
   // The sheet changes only Native drawings, so it is offered in Native and Live.
