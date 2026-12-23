@@ -510,8 +510,11 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     if (!/^[A-Za-z][.,;:]?$/.test(printed) || (bold(span) && !vector) || span.size < main.size * 0.85) continue;
     const own = glyphs.filter((glyph) => glyph.c === value && inside(span)(glyph));
     if (own.length !== 1 || (!vector && !isItalic(own[0]))) continue;
-    // A mean's bar over it (x̄, written-math.js meanBars) makes it maths.
-    const barred = bars.has(own[0]);
+    // A mean's bar over it (x̄, written-math.js meanBars) makes it maths, as
+    // does a spacing macron (¯) printed just before it and set over it.
+    const macron = /¯$/.test(before + texts[index].match(/^\s*/)[0]) ? glyphs.find((glyph) => glyph.c === "¯" &&
+      Math.min(glyph.bbox[2], own[0].bbox[2]) - Math.max(glyph.bbox[0], own[0].bbox[0]) >= 0.5 * (own[0].bbox[2] - own[0].bbox[0])) : null;
+    const barred = bars.has(own[0]) || Boolean(macron);
     const previous = before + texts[index].match(/^\s*/)[0],
       after = texts[index].slice(previous.length - before.length + 1) + texts.slice(index + 1).join("");
     // Emphasis or a label: an italic word beside it, across spaces and the
@@ -553,7 +556,7 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     // A letter touching a word, or joined to one by an apostrophe or prime
     // (the s of "Examiner′s"), is part of it. After a currency sign ("$x",
     // "$2x") a formula would set its delimiter against the sign.
-    if (!lead && /(?:[\p{L}\p{N}]|\p{L}['’ʼ′])$/u.test(previous)) continue;
+    if (!lead && /(?:[\p{L}\p{N}]|\p{L}['’ʼ′])$/u.test(macron ? previous.slice(0, -1) : previous)) continue;
     if (/\$$/.test(previous.slice(0, previous.length - lead.length))) continue;
     if (/^[aI]$/.test(value) && !barred && !scripts && !lead &&
         !/[=+×÷<>≤≥⩽⩾\/(\-–−]\s*$/.test(previous) && !/^\s*(?:[=+×÷<>≤≥⩽⩾\/)\-–−,.;:]|(?:and|or)\b)/.test(scripts ? tail : after))
@@ -562,15 +565,16 @@ function italicVariables(line, glyphs, bars = new Map(), arrows = new Map()) {
     // A quantity set over its unit keeps its variable inside a function: lg
     // (L / 10³⁰ W).
     const labelled = /^[\s)]*\//.test((scripts ? tail : after).slice(state.length));
-    if (joined(first - lead.length - 1, -1, labelled) ||
+    if (joined(first - lead.length - (macron ? 1 : 0) - 1, -1, labelled) ||
         joined(first + 1 + texts.slice(index + 1, last + 1).join("").length + state.length, 1, labelled))
       continue;
     const end = before.replace(/\s/gu, "").length + 1 + scripts.length + (state ? 1 : 0);
     found.push({
-      start: end - 1 - scripts.length - (state ? 1 : 0) - lead.length,
+      start: end - 1 - scripts.length - (state ? 1 : 0) - lead.length - (macron ? 1 : 0),
       end,
       latex: (lead ? (/[Δ∆]/.test(lead) ? "\\Delta " : lead === "δ" ? "\\delta " : lead) : "") + latex,
-      box: union([...own.map((glyph) => glyph.bbox), ...line.spans.slice(index + 1, last + 1).map((piece) => piece.bbox)]),
+      box: union([...own.map((glyph) => glyph.bbox), ...line.spans.slice(index + 1, last + 1).map((piece) => piece.bbox),
+        ...(macron ? [macron.bbox] : [])]),
       font_family: span.font,
       font_size: span.size,
       bounds_evidence: "glyph_boxes",

@@ -7464,3 +7464,33 @@ Only explicit human review approves a snapshot.
   - Held-out: unchanged. Extras: unchanged. Golden: 627/627.
 - **Remaining:** in 0606 s18 P11, PDF page 6, the formula still takes the
   point's opening bracket, "$(\frac{\pi}{12}$".
+
+### A spacing macron over a letter left as "¯x"
+
+- **Status:** fixed, awaiting review (branch `night-matrices`,
+  written_notation 51 → 52). Rendered and compared by Claude on 2026-12-23;
+  awaiting the owner's confirmation.
+- **Category and first failing stage:** inline notation (inline-math.js
+  `italicVariables`)
+- **Source:** the coordinator's request. Night corpus: Cambridge 9700 w24
+  Paper 42 Q5(b)(ii), PDF page 12, the key under the t-test formula ("x̄ =
+  mean").
+- **Symptoms and causes:** the bar is the text character ¯ (U+00AF), set in
+  glyph order before the x and drawn over it: ¯ at x 250.7–256.2, x at
+  251.8–256.6. The x read as a lone variable and the macron stayed as text
+  before it: "¯$x$ = mean". The mean's-bar rule (written-math.js `meanBars`)
+  only knows bars drawn as rules or images.
+- **Rules:**
+  - A spacing macron printed just before a letter, whose box covers at least
+    half the letter's width, makes it `\bar{x}` as a drawn bar does.
+  - The item takes the macron's place in the text. A letter or digit
+    touching the macron still makes the letter part of a word.
+  - A combining macron (U+0304) appears in no baseline output, so there is
+    no rule for it.
+- **Checked:** runs v3-f1 / v3-h1 / v3-x1 against v2-f1 / v2-h1 / v2-x1 (main
+  e79cbb8 with the previous entry's change).
+  - Corpus: only 9700 w24 P42 changes, "$\bar{x}$ = mean"; rendered.
+  - Held-out: unchanged. Extras: unchanged.
+  - Golden: 626/627. The lost line is 9709 s24 P42's "$\pu{m s-1}$",
+    added to the golden file during the run for another change. v2-f1
+    loses it too, and the line is the same in both runs.

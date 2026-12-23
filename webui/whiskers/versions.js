@@ -680,7 +680,10 @@ export const components = Object.freeze({
   // written_notation 53 (written-math.js inlineRows): the space before a
   // script digit or sign written plain is no word gap when it is set at the
   // script's size or the script is within 0.15 em of its base: f⁻¹, E(X²).
-  written_notation: { version: 53, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 54 (inline-math.js italicVariables): a spacing macron
+  // (¯) printed just before a letter and set over it is a mean's bar,
+  // \bar{x} ("¯x = mean").
+  written_notation: { version: 54, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
