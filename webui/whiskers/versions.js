@@ -489,7 +489,10 @@ export const components = Object.freeze({
   // block's text (a stacked fraction set as π/4, a display drawn from several
   // source lines), inline variables and scripts are found by their unchanged
   // neighbours, so the prose beside keeps them ("values of $k$").
-  mcq_notation: { version: 36, dependencies: ["mcq_layout", "glyphs"] },
+  // mcq_notation 37 / written_notation 36 (quantities.js): decades ("the
+  // 1970s"), codes ("seat 035C") and lettered references ("Fig. 4A") are not
+  // quantities.
+  mcq_notation: { version: 37, dependencies: ["mcq_layout", "glyphs"] },
   // written_notation 32 (written-math.js): a case-fraction numerator set
   // alone after a raised sign is an exponent like an unsigned one
   // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
