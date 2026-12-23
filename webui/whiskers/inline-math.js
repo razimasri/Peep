@@ -393,6 +393,44 @@ function standardStates(line, glyphs) {
   }
   return found;
 }
+// Joined to another symbol by an operator, across numbers, degrees, spaces
+// and function names (1 − cos 2θ); the letters reached continue the
+// expression when they hold a symbol (iy, kx), not when they are a word.
+// Any maths sign is an operator, and so are a ratio's colon (w : x) and an
+// unread glyph (� or a misread "!" for ±).
+// Within one side of a relation, a sign joining it to a number ("(3a + 2)
+// cm", "sin(x − 30°)") or a function name applied to it or beside it ("sin
+// x", "R sin(x − α)") also makes it a term of an expression. A relation,
+// comma, semicolon or full stop ends the side ("t = 0", "x ≥ 0" stay
+// variables), and so does a slash, which sets a unit ("t / s", "x / 10⁻²
+// m", whose raised −2 is not a sign and a number).
+// all is the text and symbol marks its symbols; from is the first character
+// beside the letter and step the direction.
+const operator = /[\p{Sm}\-–()[\]\/|!:\ufffd]/u,
+  sign = /[+\-–−×÷·*±∓\ufffd]/u,
+  side = /[=<>≤≥⩽⩾≠≈≡∝,;\/]/u,
+  between = (char) => operator.test(char) || /[\s\d.,°]/.test(char) || superscripts.includes(char) || subscripts.includes(char),
+  functions = /^(?:sin|cos|tan|sec|cosec|csc|cot|sinh|cosh|tanh|sech|cosech|coth|arcsin|arccos|arctan|arsinh|arcosh|artanh|ln|log|lg|exp|arg)$/;
+function joinedTerm(all, symbol, from, step, labelled = false) {
+  let i = from, crossed = false, signed = false, ended = false;
+  for (;;) {
+    for (; i >= 0 && i < all.length && between(all[i]); i += step) {
+      const char = all[i];
+      crossed ||= operator.test(char);
+      if (side.test(char) || (char === "." && !/\d/.test(all[i + step] ?? ""))) ended = true;
+      else if (!ended && sign.test(char)) signed = true;
+      else if (!ended && signed && /\d/.test(char)) return true;
+    }
+    if (i < 0 || i >= all.length) return false;
+    let a = i, b = i;
+    while (a > 0 && /\p{L}/u.test(all[a - 1])) a--;
+    while (b + 1 < all.length && /\p{L}/u.test(all[b + 1])) b++;
+    if (symbol.subarray(a, b + 1).includes(1)) return crossed;
+    if (!functions.test(all.slice(a, b + 1))) return false;
+    if (!ended && !labelled) return true;
+    i = step > 0 ? b + 1 : a - 1;
+  }
+}
 // A lone italic letter in prose is a variable: "the speed of the car is v",
 // "at time t = 0", "the number density n of". Italic is the glyph's own
 // evidence (an outline reading, else its font). Not a variable: an italic
@@ -431,42 +469,7 @@ function italicVariables(line, glyphs) {
     for (let i = 0; i < text.length; i++)
       if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(text[i])) symbol[offset - text.length + i] = 1;
   });
-  // Joined to another symbol by an operator, across numbers, degrees, spaces
-  // and function names (1 − cos 2θ); the letters reached continue the
-  // expression when they hold a symbol (iy, kx), not when they are a word.
-  // Any maths sign is an operator, and so is an unread glyph (� or a
-  // misread "!" for ±).
-  // Within one side of a relation, a sign joining it to a number ("(3a + 2)
-  // cm", "sin(x − 30°)") or a function name applied to it or beside it ("sin
-  // x", "R sin(x − α)") also makes it a term of an expression. A relation,
-  // comma, semicolon or full stop ends the side ("t = 0", "x ≥ 0" stay
-  // variables), and so does a slash, which sets a unit ("t / s", "x / 10⁻²
-  // m", whose raised −2 is not a sign and a number).
-  const operator = /[\p{Sm}\-–()[\]\/|!\ufffd]/u,
-    sign = /[+\-–−×÷·*±∓\ufffd]/u,
-    side = /[=<>≤≥⩽⩾≠≈≡∝,;\/]/u,
-    between = (char) => operator.test(char) || /[\s\d.,°]/.test(char) || superscripts.includes(char) || subscripts.includes(char),
-    functions = /^(?:sin|cos|tan|sec|cosec|csc|cot|sinh|cosh|tanh|sech|cosech|coth|arcsin|arccos|arctan|arsinh|arcosh|artanh|ln|log|lg|exp)$/;
-  const joined = (from, step, labelled = false) => {
-    let i = from, crossed = false, signed = false, ended = false;
-    for (;;) {
-      for (; i >= 0 && i < all.length && between(all[i]); i += step) {
-        const char = all[i];
-        crossed ||= operator.test(char);
-        if (side.test(char) || (char === "." && !/\d/.test(all[i + step] ?? ""))) ended = true;
-        else if (!ended && sign.test(char)) signed = true;
-        else if (!ended && signed && /\d/.test(char)) return true;
-      }
-      if (i < 0 || i >= all.length) return false;
-      let a = i, b = i;
-      while (a > 0 && /\p{L}/u.test(all[a - 1])) a--;
-      while (b + 1 < all.length && /\p{L}/u.test(all[b + 1])) b++;
-      if (symbol.subarray(a, b + 1).includes(1)) return crossed;
-      if (!functions.test(all.slice(a, b + 1))) return false;
-      if (!ended && !labelled) return true;
-      i = step > 0 ? b + 1 : a - 1;
-    }
-  };
+  const joined = (from, step, labelled) => joinedTerm(all, symbol, from, step, labelled);
   let before = "";
   for (let index = 0; index < texts.length; before += texts[index++]) {
     // The letter, with the punctuation its italic run may hold ("R,").
@@ -539,6 +542,15 @@ function italicVariables(line, glyphs) {
       variable: true,
     });
   }
+  // Its symbols, by their places without spaces, so that the line's
+  // neighbours can see them (placeLineItems).
+  for (let i = 0, place = 0; i < all.length; i++) {
+    if (symbol[i] && !symbol[i - 1]) found.push({ start: place, end: place, mark: true });
+    if (!/\s/u.test(all[i])) {
+      place++;
+      if (symbol[i]) found.at(-1).end = place;
+    }
+  }
   return found;
 }
 function addSpans(formulas, block, found) {
@@ -588,7 +600,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     for (const item of detect(lines[id], raw[id] ?? [])) {
       // A built-up expression already owns its scripts. Its reading order
       // need not match concatenated source lines (e.g. summation limits).
-      if (formulas.get(block)?.some((span) => within(span.box, item.box))) continue;
+      if (item.box && formulas.get(block)?.some((span) => within(span.box, item.box))) continue;
       found.push({
         ...item,
         start: item.start + source.length,
@@ -610,7 +622,7 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
   const stored = places.map(([char]) => char).join(""),
     at = source.indexOf(stored);
   if (!stored || (at >= 0 && source.indexOf(stored, at + 1) >= 0))
-    return found.filter((item) => !item.variable).length;
+    return found.filter((item) => !item.variable && !item.mark).length;
   // Where structure rewrote part of the text (a stacked fraction set as π/4,
   // a display drawn from several source lines), each item is found by its
   // source neighbours instead: the shortest stretch around it that occurs
@@ -632,13 +644,17 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
     return -1;
   };
   let unplaced = 0;
-  const placed = [];
+  const placed = [], variables = new Set(), marks = [];
   for (const item of found) {
     const first = at >= 0 ? item.start - at : locate(item),
       last = first + item.end - item.start - 1;
     // A variable outside the stored text belongs to another block.
     if (first < 0 || last >= places.length) {
-      if (at < 0 && !item.variable) unplaced++;
+      if (at < 0 && !item.variable && !item.mark) unplaced++;
+      continue;
+    }
+    if (item.mark) {
+      marks.push([places[first][1], places[last][1] + 1]);
       continue;
     }
     const { variable, ...span } = item;
@@ -657,8 +673,21 @@ function placeLineItems(block, lines, raw, text, formulas, detect) {
       start: places[first][1],
       end,
     });
+    if (variable) variables.add(placed.at(-1));
   }
-  addSpans(formulas, block, placed);
+  // Each source line is read alone, but one row may be printed as several
+  // (a display between its words, a polynomial set in pieces). Read across
+  // them in the stored text, a variable joined to a number, a function name
+  // or another variable is a term of the expression there too and stays
+  // plain like its siblings ("x − 2 is a factor", "2x − 5", "arg v").
+  const value = text.get(block) ?? "", symbol = new Uint8Array(value.length);
+  for (const span of variables) symbol.fill(1, span.start, span.end);
+  for (const [from, to] of marks) symbol.fill(1, from, to);
+  for (let i = 0; i < value.length; i++)
+    if (/[\u0391-\u03a8\u03b1-\u03bb\u03bd-\u03c9]/u.test(value[i])) symbol[i] = 1;
+  const labelled = (span) => /^[\s)]*\//.test(value.slice(span.end));
+  addSpans(formulas, block, placed.filter((span) => !variables.has(span) ||
+    !(joinedTerm(value, symbol, span.start - 1, -1, labelled(span)) || joinedTerm(value, symbol, span.end, 1, labelled(span)))));
   return unplaced;
 }
 

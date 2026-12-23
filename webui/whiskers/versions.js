@@ -496,7 +496,12 @@ export const components = Object.freeze({
   // when alone or already holding a script span; a span the order splits
   // (x^{20} read from ")x²⁰" of (1 + 2x)²⁰) is dropped and its lone italic
   // letter stays a variable, so a script right of ")" stays the bracket's.
-  written_notation: { version: 34, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 35 (inline-math.js): a lone italic variable is also
+  // read against its block's stored text, so a row printed as several source
+  // lines keeps its terms whole: one joined there to a number, a function
+  // name or another symbol stays plain like its siblings (x − 2 is a factor,
+  // 2x − 5); arg is a function name and a ratio's colon an operator.
+  written_notation: { version: 35, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

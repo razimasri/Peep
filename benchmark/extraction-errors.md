@@ -5471,7 +5471,8 @@ Only explicit human review approves a snapshot.
   whose sign and number are on the next line is wrapped ("that $x$ - 2 is a
   factor", 0606 s25 Paper 12, PDF page 6), and "arg" is not a function name
   ("arg $v$ = arg u + ⅓π", 9709 w19 Paper 33). These lines were never placed
-  before, so these detector limits were hidden there.
+  before, so these detector limits were hidden there. Both fixed in "Terms
+  of one expression wrapped one at a time across source lines".
 
 ### Matrices and column vectors in tall brackets left in pieces
 
@@ -6067,3 +6068,42 @@ Only explicit human review approves a snapshot.
   `lim` with its limit below (9231 s18 Paper 12 Q5(ii)) and integrals with
   limits in these papers (9709 s17 Paper 31 Q3(ii), PDF page 5,
   ∫₀¹ y dx = ln(2e/(e + 1))) are still unread.
+
+### Terms of one expression wrapped one at a time across source lines
+
+- **Status:** fixed, awaiting review (branch `night-vars2`)
+- **Category and first failing stage:** written notation (`inline-math.js`
+  `italicVariables`, `placeLineItems`)
+- **Source:** night run 2026-12-23. Cambridge 0606 s25 Paper 12, PDF page 6
+  ("and that $x$ - 2 is a factor": the row is printed as several source
+  lines on one baseline, with the display p′(−1) = 21 between them); 0580
+  w24 Paper 42 ("3$m$ - 5$n$ - 4$m$ + 8$n$", "f($x$) = 2$x$ - 5",
+  "Differentiate $x^{3}$ - 9$x^{2}$ - 48$x$", every glyph run a line of its
+  own); 9709 w19 Paper 33, PDF page 9 ("arg $v$ = arg u + ⅓π").
+- **Symptoms and causes:** the detector reads each source line alone. Where
+  one row is printed as several source lines (a display between its words,
+  a polynomial set run by run), a letter whose sign and number or whose
+  sibling letters sit on another line saw nothing beside it and was wrapped,
+  while the same expression on one line stays plain. "arg" was not a
+  function name.
+- **Rules:** after placement each variable is read again against its
+  block's stored text, by the same test as on its line (a sign joining it to
+  a number, a function name applied to it or beside it, an operator joining
+  it to another symbol; a relation, comma or full stop ends the side). The
+  symbols there are the italic letter runs and Greek letters of the block's
+  source lines, placed like the variables. This check only takes wraps away,
+  so a term stays plain like its siblings across a line break. arg is a
+  function name, and a ratio's colon is an operator (w : (x + y + z)).
+- **Checked:** whole night corpus against out/int-37 (run v2-r1): 16 papers,
+  42 lines change, every one a variable now left plain inside an expression
+  whose other terms were already plain or are now plain too ("x - 2 is a
+  factor", "3m - 5n - 4m + 8n", "x³ - 9x² - 48x", "3r² + 3r + 1", "v = 44t -
+  6t² - 36", "arg v = arg u + ⅓π", "for 0 ≤ x ≤ ¼π"); no line gains a wrap
+  or changes otherwise. Golden 627/627. Held-out set against
+  out/held-int37 (run held-v2-r1): 11 papers, 18 lines, the same kind
+  ("(n - 8)(n - 7)", "(x - 5)km/h", "cot²y + cosec y - 5 = 0").
+- **Remaining:** where a row's runs are still out of order when variables are
+  placed ("(x) f = 2 ln(3x − 4)" before it reads f(x), 0606 s25 Paper 12,
+  PDF page 10), the upright f stops the reading and f($x$) keeps its wrap.
+  Expressions are left plain rather than built whole; that waits for the
+  maths rows.
