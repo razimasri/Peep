@@ -701,7 +701,12 @@ export const components = Object.freeze({
   // A drawn root over more than letters and digits whose radicand reads as
   // an expression is one term and maths by itself ("$\sqrt{1+x^{2}}$").
   // Upright Var set tight before its bracket heads it ("$\operatorname{Var}(X)$").
-  written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 56 (written-math.js inlineRows, inline-math.js
+  // inlineExpressions): a printed radical sign set as a line of its own,
+  // raised up to an em, is a run of the row beside it ("3√(30)", "(2√6)i");
+  // a root alone in prose is a term of its own, \sqrt{3}, and a sign with no
+  // drawn bar before a term span takes only its number (\sqrt{3}W).
+  written_notation: { version: 56, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },

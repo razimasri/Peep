@@ -1361,6 +1361,16 @@ export function inlineRows(page, lines, parts, raw, paths = []) {
         Math.min(Math.abs(other.box[0] - block.box[2]), Math.abs(block.box[0] - other.box[2])) < r.size);
       if (host) rows.set(block, { ...row, size: host[1].size });
     }
+    // A printed radical sign set as a line of its own, its origin raised up
+    // to an em (an equation editor's: "3√(30)", "(2√6)i"), is a run of the
+    // row beside it.
+    for (const [block, row] of rows) {
+      if (text.get(block).trim() !== "√" || inkOfBlock(block, raw).some((g) => g.font === "drawn outline")) continue;
+      const host = [...rows].find(([other, r]) => other !== block && other.choice === block.choice && row.size >= 0.85 * r.size &&
+        row.size <= 1.15 * r.size && r.baseline - row.baseline >= -0.05 * r.size && r.baseline - row.baseline <= r.size &&
+        Math.min(Math.abs(other.box[0] - block.box[2]), Math.abs(block.box[0] - other.box[2])) < 0.5 * r.size);
+      if (host) rows.set(block, { size: host[1].size, baseline: host[1].baseline });
+    }
     // A script digit or sign after a full-size glyph of a run, written plain
     // (")2 -" of (log_a 5)², "γ-" of γ⁻¹: its span's origin a space's on the
     // baseline), is written in Unicode on its side, unless a small glyph is
