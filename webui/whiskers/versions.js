@@ -690,6 +690,9 @@ export const components = Object.freeze({
   // set tight before an expression leads it after a word when an operator
   // follows its first term ("the vector $-a\mathbf{i}+2\mathbf{j}+4\mathbf{k}$",
   // "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$").
+  // A symbol standing alone as a symbol at every such place on a block's
+  // source lines, and alone as often in its stored text, is a symbol at each
+  // of those places, so a row set from interleaved lines keeps its symbols.
   written_notation: { version: 55, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },

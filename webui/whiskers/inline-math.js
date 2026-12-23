@@ -652,13 +652,17 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
   const detect = (line, glyphs) => italicVariables(line, glyphs, bars, arrows);
   for (const block of blocks) {
     if (block.kind !== "text") continue;
-    let { located, places } = locateLineItems(block, lines, raw, text, formulas, detect);
+    const direct = locateLineItems(block, lines, raw, text, formulas, detect);
+    let { located, places } = direct;
     const read = variableText.get(block), value = text.get(block) ?? "";
     if (read !== undefined && read !== value) {
       const carried = carryMarks(locateLineItems(block, lines, raw, new Map([[block, read]]), formulas, detect), value),
         count = (list) => list?.filter(({ item }) => item.mark).length ?? 0;
       if (count(carried.located) >= count(located)) ({ located, places } = carried);
     }
+    located = loneSymbols(direct, located ?? [], places ?? direct.places, value,
+      block.lines.map((id) => (lines[id]?.spans ?? []).map((span) => span.decoded_text ?? span.text).join("")).join(" "));
+    places ??= direct.places;
     if (!located?.length) continue;
     const marks = located.filter(({ item }) => item.mark)
       .map(({ item, first, last }) => ({ ...item, start: places[first][1], end: places[last][1] + 1 }));
@@ -669,6 +673,43 @@ export function inlineExpressions(blocks, lines, raw, text, formulas, bars = new
     formulas.set(block, [...spans.filter((span) => !swallowed.has(span)), ...made.map(({ swallowed, ...span }) => span)]
       .sort((a, b) => a.start - b.start));
   }
+}
+// A row set in glyph order from interleaved source lines keeps no source
+// neighbours around its letters (4x³ − 12x² read from "4 − 12" and a line of
+// its own holding "x³ x²"). A symbol whose letters stand alone as a symbol
+// at every such place on the block's source lines, and stand alone in the
+// stored text exactly as often, is a symbol at each of those places.
+function loneSymbols({ found, source }, located, places, value, spaced) {
+  if (!found || !places) return located;
+  const lone = (chars, letters) => {
+    const at = [];
+    for (let i = 0; i < chars.length;) {
+      if (!/\p{L}/u.test(chars[i])) { i++; continue; }
+      let j = i;
+      while (j < chars.length && /\p{L}/u.test(chars[j])) j++;
+      if (chars.slice(i, j).join("") === letters) at.push([i, j]);
+      i = j;
+    }
+    return at;
+  };
+  const groups = new Map();
+  for (const item of found)
+    if (item.mark) {
+      const letters = source.slice(item.start, item.end);
+      groups.set(letters, [...(groups.get(letters) ?? []), item]);
+    }
+  const chars = Array.from(value), have = new Set(located.filter(({ item }) => item.mark).map(({ first }) => first)),
+    index = new Map(places.map(([, at], k) => [at, k])), out = [...located];
+  for (const [letters, items] of groups) {
+    if (!/^\p{L}+$/u.test(letters) || new Set(items.map((item) => item.latex)).size > 1) continue;
+    const there = lone(chars, letters);
+    if (there.length !== items.length || lone(Array.from(spaced), letters).length !== items.length) continue;
+    for (const [from, to] of there) {
+      const first = index.get(from), last = index.get(to - 1);
+      if (first !== undefined && last === first + to - from - 1 && !have.has(first)) out.push({ item: items[0], first, last });
+    }
+  }
+  return out;
 }
 // The row order (written-math.js inlineRowOrder) moves characters within a
 // row after inline variables ("x 3 - x³" set as "3x - x³", the 1 of f⁻¹
@@ -1060,7 +1101,7 @@ function locateLineItems(block, lines, raw, text, formulas, detect) {
     if (first >= 0 && last < places.length) located.push({ item, first, last });
     else if (at < 0 && !item.variable && !item.mark) unplaced++;
   }
-  return { located, places, unplaced };
+  return { located, places, unplaced, found, source };
 }
 // The symbols of a block's stored text: its italic letter runs (marks) and
 // variables, and Greek letters.

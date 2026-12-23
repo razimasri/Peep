@@ -6986,7 +6986,14 @@ Only explicit human review approves a snapshot.
   9231 s18 Paper 12; "for $-\frac{1}{4}\pi<\theta<\frac{3}{4}\pi$", 9231
   w12 Paper 12); a lone signed number after a word ("is −1.", "between -3
   and 3") stays plain, and so does a sign after a word holding symbols
-  ("z² −2piz −q = 0", 9709 s21 Paper 31, whose run starts in z²). A symbol (or a span
+  ("z² −2piz −q = 0", 9709 s21 Paper 31, whose run starts in z²). When
+  neither the stored text nor the carried text gives a symbol's place (a
+  row set in glyph order from interleaved source lines, whose letters have
+  no source neighbours left), a symbol whose letters stand alone as a symbol
+  at every such place on the block's source lines, and stand alone in the
+  stored text exactly as often, is a symbol at each of those places; a
+  letter also standing alone upright, or a symbol with differing LaTeX at
+  its places, is not placed this way. A symbol (or a span
   of one symbol and its scripts) applied to a bracket set tight after it,
   closing the run, is a function's value and needs no operator:
   "$\mathrm{G}_{X}(t)$" (9231 w21 Paper 43 Q5), "$P_{n}(x)$" (9231 w24
