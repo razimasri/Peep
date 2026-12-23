@@ -5674,3 +5674,44 @@ Only explicit human review approves a snapshot.
   23 Q3, PDF page 4) stay in pieces. Rows whose glyphs MuPDF sets one per
   line (MathMagic, AllAndNone: 9709 s25 Paper 12 Q4, 9231 w23 Paper 12 Q6)
   are "Inline formula split into glyph blocks".
+
+### Signed and subscripted case-fraction exponents; fraction bars drawn as one stroke
+
+- **Status:** fixed, awaiting review (branch `night-fractions`,
+  written_notation 31 → 32)
+- **Category and first failing stage:** written notation (written-math.js
+  `caseFractions`, `rules`)
+- **Source:** night vision audit (`cv/AUDIT.md`, "Letter dropped from a
+  stacked fraction", "Stacked fraction in a formula fragmented"). Cambridge
+  9709 w11 Paper 23 Q7, PDF page 2 (x = 2 + 6e^{−½x}, x_{n+1} = 2 +
+  6e^{−½x_n} printed "2xn"); 9709 s14 Paper 11 Q12, PDF page 4 (x^{−½});
+  0580 s10 Paper 41 Q9(i) and (iii), PDF page 14 (5/w = 3/(w + 1),
+  (x + 1)/3 − (x − 2)/5 = 2).
+- **Symptoms and causes:**
+  - A case-fraction exponent whose numerator MuPDF sets alone was read only
+    when the numerator was digits alone; with a minus sign before it
+    ("−1" over "2") the bar was refused, and the "1" and "2" fell apart.
+  - The glyphs after such an exponent continued it only when raised; the
+    subscript n of e^{−½x_n} was set lower than x and was dropped from the
+    exponent, so the row read "2xn".
+  - A stroked rule counted only as a path of exactly one M and one L. Some
+    papers draw the bars of a row as one path of several M–L pairs, so no
+    bar was found and the fractions stayed in pieces.
+- **Rules:**
+  - A one-line block that ends in a numerator whose first glyph is a small
+    sign is a lone numerator like an unsigned one; its sign and digits join
+    the exponent (`\mathrm{e}^{-\frac{1}{2}x}`).
+  - In the exponent's continuation, a glyph smaller than 0.85 of the one
+    before it and lower by at least 0.15 of its size is that glyph's
+    subscript (`x_{n}`).
+  - Each segment of a stroke drawn as up to six M–L pairs, all level within
+    0.5 pt, is a rule. The readers of `rules` (column sums, numeric and case
+    fractions, display rows) all see them.
+- **Checked:** run fr-5 against out/int-28 and hfr-5 against
+  out/held-int28 (with the previous entry): 9709 s14 Paper 11 (x^{−½}),
+  9702 w24 Paper 42 Q9(d)(i), PDF page 21 ("sketch the variation of p with
+  1/λ." one line; λ and "." no longer drawn into Fig. 9.1), and held-out
+  9709 w11 Paper 23 Q7 and 0580 s10 Paper 41 Q9 change, all improvements
+  compared with rendered crops; golden 627/627.
+- **Remaining:** integral limits stay in pieces. Fraction bars drawn as
+  image masks are read only between a matrix's rows.

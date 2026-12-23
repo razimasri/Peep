@@ -457,7 +457,13 @@ export const components = Object.freeze({
   // source lines), inline variables and scripts are found by their unchanged
   // neighbours, so the prose beside keeps them ("values of $k$").
   mcq_notation: { version: 36, dependencies: ["mcq_layout", "glyphs"] },
-  written_notation: { version: 31, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 32 (written-math.js): a case-fraction numerator set
+  // alone after a raised sign is an exponent like an unsigned one
+  // (e^{-\frac{1}{2}x}), and a smaller glyph set lower against the
+  // exponent's last letter is its subscript (e^{-\frac{1}{2}x_{n}}); each
+  // segment of a stroke drawn as a few level segments in one path is a rule
+  // (the bars of 5/w = 3/(w + 1)), for display rows too (written_layout 51).
+  written_notation: { version: 32, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
