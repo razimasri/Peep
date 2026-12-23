@@ -47,6 +47,7 @@
         <a href="#assessments" data-view="assessments"><svg class="icon" data-icon="assessments" aria-hidden="true"></svg><span class="nav-label">Assessments</span></a>
         <a href="#reports" data-view="reports"><svg class="icon" data-icon="examiner_report" aria-hidden="true"></svg><span class="nav-label">Examiner reports</span></a>
         <a href="#thresholds" data-view="thresholds"><svg class="icon" data-icon="grade_threshold" aria-hidden="true"></svg><span class="nav-label">Grade thresholds</span></a>
+        <a href="#review" data-view="review" id="review-link" hidden><svg class="icon" data-icon="debugger" aria-hidden="true"></svg><span class="nav-label">Review</span></a>
       </nav>
       <div class="sidebar-bottom">
         <header class="toolbar">
@@ -244,6 +245,11 @@
               <div id="reports-list"></div>
             </div>
           </div>
+        </section>
+        <section id="review" class="work-view" data-workspace-view="review" aria-labelledby="review-title" hidden>
+          <header class="view-heading"><h1 id="review-title" tabindex="-1">Review</h1><div class="actions"><span id="review-count" class="muted" role="status"></span></div></header>
+          <p class="muted">Developer mode. Questions waiting for a person to compare Paper and Native. Open one, then use <strong>Everything right ✓</strong> or <strong>Save note</strong> in the debugger.</p>
+          <div id="review-lists"></div>
         </section>
         <section id="thresholds" class="work-view" data-workspace-view="thresholds" aria-labelledby="thresholds-title" hidden>
           <header class="view-heading"><h1 id="thresholds-title" tabindex="-1">Grade thresholds</h1><div class="actions"><span id="thresholds-count" class="muted" role="status"></span></div></header>

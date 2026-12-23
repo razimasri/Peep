@@ -204,6 +204,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       glyphAssignments: () => view("glyphAssignments", {}),
       questionFlags: (question) => view("questionFlags", { question }),
       questionChecks: (question) => view("questionChecks", { question }),
+      reviewQueue: () => view("reviewQueue", {}),
       interpretations: (revision) => view("interpretations", { revision }),
       seriesSubjects: () => view("seriesSubjects", {}),
       seriesDocuments: (syllabus) => view("seriesDocuments", syllabus),

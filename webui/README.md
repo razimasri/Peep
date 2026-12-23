@@ -523,6 +523,17 @@ needing review are kept for review.
 Read-only libraries and reference-only catalogue sources are not re-extracted.
 See [the Whiskers maintenance contract](../schema/extraction-versioning.md).
 
+## Review (developer mode)
+
+In developer mode the navigation has **Review**: the questions waiting for a
+person to compare Paper and Native (proof bank, `roadmap/native.md` N1).
+**Charts to judge** lists complete chart readings on each question's shown
+revision with no standing check or open flag, Cambridge IGCSE and IB DP first,
+newest first, translations left out; then **Flagged** and **Checked**.
+Selecting one opens it in the Questions preview; check or flag it in the
+debugger. The list is read from the library (`reviewQueue` in
+`library-worker.js`) each time the workspace opens.
+
 ## Debugger and re-extraction
 
 In developer mode (`?developer=1`, the alpha default), a question's **Source**

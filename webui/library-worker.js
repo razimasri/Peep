@@ -500,6 +500,41 @@ const operations = {
       });
     } finally { reference.close(); }
   },
+  // Developer review queue (Review workspace): complete native charts on the
+  // revision each question shows that no one has checked or flagged, Cambridge
+  // IGCSE and IB DP first, newest first (native-formats.md D12); translated
+  // entries left out. Then the open flags and standing checks, newest first.
+  reviewQueue: () => {
+    const has = (name) => rows(current.db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
+    if (!has("native_object")) return { charts: [], flagged: [], checked: [] };
+    const flags = has("question_flag"), checks = has("question_check");
+    const about = `(SELECT d.original_filename FROM paper_document pd JOIN document d ON d.id = pd.document_id
+        WHERE pd.paper_id = q.paper_id AND d.kind = 'question_paper' ORDER BY d.id LIMIT 1),
+      (SELECT sy.qualification || ' ' || sy.code FROM paper_entry e JOIN syllabus_edition ed ON ed.id = e.edition_id
+        JOIN syllabus sy ON sy.id = ed.syllabus_id WHERE e.paper_id = q.paper_id ORDER BY sy.code LIMIT 1),
+      (SELECT MAX(e.exam_year) FROM paper_entry e WHERE e.paper_id = q.paper_id),
+      (SELECT MIN(e.series_code) FROM paper_entry e WHERE e.paper_id = q.paper_id), q.printed_label`;
+    const item = ([question, paper, syllabus, year, series, label, ...rest]) => ({ question, paper, syllabus, year, series, label, rest });
+    const charts = rows(current.db, `SELECT q.id, ${about}, group_concat(DISTINCT coalesce(json_extract(n.value, '$.kind'), 'chart'))
+      FROM question q JOIN question_part p ON p.revision_id = coalesce(q.active_revision_id,
+        (SELECT max(r.id) FROM question_revision r WHERE r.question_id = q.id))
+      JOIN content_block b ON b.part_id = p.id JOIN native_object n ON n.block_id = b.id
+      WHERE n.format = 'chart' AND n.completeness = 'complete'
+        AND NOT EXISTS (SELECT 1 FROM paper_entry e WHERE e.paper_id = q.paper_id AND e.language <> '')
+        ${checks ? "AND NOT EXISTS (SELECT 1 FROM question_check k WHERE k.question_id = q.id AND k.withdrawn_at IS NULL)" : ""}
+        ${flags ? "AND NOT EXISTS (SELECT 1 FROM question_flag f WHERE f.question_id = q.id AND f.resolved_at IS NULL)" : ""}
+      GROUP BY q.id`).map(item).map(({ rest: [kind], ...entry }) => ({ ...entry, kind }));
+    const priority = (entry) => /^(IGCSE|IBDP) /.test(entry.syllabus ?? "") ? 0 : 1;
+    charts.sort((a, b) => priority(a) - priority(b) || (b.year ?? 0) - (a.year ?? 0) || String(a.paper).localeCompare(String(b.paper))
+      || String(a.label).localeCompare(String(b.label), undefined, { numeric: true }));
+    const flagged = !flags ? [] : rows(current.db, `SELECT q.id, ${about}, group_concat(f.note, ' · '), max(f.created_at)
+      FROM question_flag f JOIN question q ON q.id = f.question_id WHERE f.resolved_at IS NULL GROUP BY q.id ORDER BY max(f.id) DESC`)
+      .map(item).map(({ rest: [note, created], ...entry }) => ({ ...entry, note, created }));
+    const checked = !checks ? [] : rows(current.db, `SELECT q.id, ${about}, max(k.created_at)
+      FROM question_check k JOIN question q ON q.id = k.question_id WHERE k.withdrawn_at IS NULL GROUP BY q.id ORDER BY max(k.id) DESC`)
+      .map(item).map(({ rest: [created], ...entry }) => ({ ...entry, created }));
+    return { charts, flagged, checked };
+  },
   // Standing checks that a question looks right in Native, newest first; none
   // in an older bank. kept: the checked revision is still in the library.
   questionChecks: ({ question }) =>

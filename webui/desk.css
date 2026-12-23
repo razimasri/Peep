@@ -1558,3 +1558,7 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .report-source { padding: 0; border: 0; background: none; color: var(--orange-dark); font: inherit; text-decoration: underline; }
 .report-original { display: flex; align-items: center; gap: .4rem; }
 @media (max-width: 60rem) { .threshold-overview { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+/* Developer Review workspace (app.js renderReview). */
+.review-group { margin-block: 1rem 1.5rem; }
+.review-list { margin: 0; padding-inline-start: 1.5rem; }
+.review-list li { margin-block: 0.25rem; }

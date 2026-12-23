@@ -67,6 +67,58 @@ function renderSeriesView(name) {
   void seriesViews[name].render();
 }
 
+// Developer review (Review workspace): questions waiting for a person to
+// compare Paper and Native, from the library (reviewQueue). Selecting one
+// opens it in the Questions preview, where the debugger checks or flags it.
+const seriesNames = { s: "June", w: "November", m: "March", may: "May", nov: "November", y: "specimen" };
+async function renderReview() {
+  const lists = $("review-lists"), count = $("review-count"), bank = saved;
+  if (!bank?.reviewQueue) {
+    count.textContent = "";
+    lists.replaceChildren(element("p", "Open a library folder to see questions waiting for review.", "empty-state"));
+    return;
+  }
+  count.textContent = "Loading…";
+  let queue;
+  try { queue = await bank.reviewQueue(); } catch (error) {
+    count.textContent = "";
+    lists.replaceChildren(element("p", "Could not read the review queue: " + (error?.message ?? error), "empty-state"));
+    return;
+  }
+  if (bank !== saved) return;
+  const section = (title, note, items, detail) => {
+    const box = element("section", "", "review-group");
+    box.append(element("h2", `${title} (${items.length})`), element("p", note, "muted"));
+    if (!items.length) { box.append(element("p", "None.", "empty-state")); return box; }
+    const list = element("ol", "", "review-list");
+    for (const entry of items) {
+      const session = [seriesNames[entry.series] ?? entry.series, entry.year].filter(Boolean).join(" ");
+      const open = button(`${entry.paper ?? "Question " + entry.question} · Q${entry.label ?? "?"}`, () => void openReview(entry.question, open));
+      const row = element("li");
+      row.append(open, element("span", " " + [entry.syllabus, session, detail(entry)].filter(Boolean).join(" · "), "muted"));
+      list.append(row);
+    }
+    box.append(list);
+    return box;
+  };
+  count.textContent = `${queue.charts.length} to judge`;
+  lists.replaceChildren(
+    section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", queue.charts, e => e.kind),
+    section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
+    section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
+}
+async function openReview(id, control) {
+  control.disabled = true;
+  try {
+    await fullIndex();
+    const question = questions.find(item => item.key === `saved:${id}`);
+    if (!question) { notify("This question is not in the current library list."); return; }
+    navigate("questions");
+    dock.open("preview");
+    explorer.inspect(question);
+  } finally { control.disabled = false; }
+}
+
 function navigate(view) {
   if (location.hash !== `#${view}`) location.hash = view;
   showView(view, true);
@@ -104,6 +156,7 @@ function showView(view, focus = false) {
   document.title = `${hosted ? "Peep Hosted" : "Peep"} · ${heading.textContent}`;
   if (name === "sources") renderSources();
   if (name === "reports" || name === "thresholds") renderSeriesView(name);
+  if (name === "review") void renderReview();
   if (focus) heading.focus({ preventScroll: true });
 }
 
@@ -2040,6 +2093,7 @@ const intake = installImport({ existing, openActivity: setActivity, showPaper, s
 const sourceDiscovery = createSourceDiscovery({ getBank: () => saved, staged: () => intake.watch() });
 $("developer-mode").checked = developerMode;
 $("developer-routing").hidden = !developerMode;
+$("review-link").hidden = !developerMode;
 $("developer-mode").onchange = async () => {
   if (intake.isBusy()) {
     $("developer-mode").checked = developerMode;
