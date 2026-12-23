@@ -14,6 +14,7 @@ import {
   inlineRowOrder,
   imageRules,
   meanBars,
+  vectorArrows,
 } from "./written-math.js";
 import { resolveRoute } from "./identification.js";
 import {
@@ -329,13 +330,13 @@ export async function reconstructDocument(
         for (const id of caseFractions(number, lines, parts, data.raw, paths, page.evidence.images, excluded))
           excludedPaints[number].push(id);
         inlineRows(number, lines, parts, data.raw, paths);
-        const means = meanBars(data.raw, page.evidence.paths, page.evidence.images);
+        const means = meanBars(data.raw, page.evidence.paths, page.evidence.images), arrows = vectorArrows(data.raw, paths);
         for (const part of parts)
-          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means);
+          inlineVariables(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         inlineRowOrder(number, parts);
         // Expressions in prose as one formula, on the text in its final order.
         for (const part of parts)
-          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means);
+          inlineExpressions(part.blocks.get(number) ?? [], lines, data.raw, part.text_overrides, part.formulas, means, arrows);
         joinParagraphs(number, lines, parts);
         // Numeric axes of written graphs (native chart, partial when plotted).
         for (const part of parts) {

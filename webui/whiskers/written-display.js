@@ -2,7 +2,7 @@
 // Build a display only around a confirmed operator. Keep the source lines
 // intact and fall back to ordinary layout unless the entire row can be read.
 import { centre, gridRuleTest, union, within } from "./geometry.js";
-import { rules, imageRules, meanBars } from "./written-math.js";
+import { rules, imageRules, meanBars, vectorArrows } from "./written-math.js";
 import { scriptText, subscript, superscript, operatorLatex, mathFunctions, functionLatex } from "./scripts.js";
 import { isItalic } from "./text-styles.js";
 import { chemicalSpans } from "./chemistry.js";
@@ -17,7 +17,7 @@ const functionNames = new RegExp(mathFunctions.join("|"), "g");
 const byX = (a, b) => a.box[0] - b.box[0];
 // Glyphs under a drawn vector arrow (OA, DC with → above), set per page by
 // displayRows: glyph → its arrow path.
-let overArrow = new WeakMap();
+let overArrow = new Map();
 // Letters under a mean's bar (x̄), set per page by displayRows: glyph → bar.
 let overBar = new Map();
 const idsOf = (pieces) => pieces.flatMap((piece) => piece.ids);
@@ -1141,21 +1141,10 @@ export function displayRows(entries, raw = {}, paths = [], tables = [], labelOf 
   // The signs come in pairs around ink on that baseline, so a table's or a
   // frame's upright rule is not one.
   const drawn = paths.filter((path) => path.paint !== "endPath" && path.bbox);
-  // A vector arrow: a drawn shape with an arrowhead (more than a rule's four
-  // corners), under 0.35 em tall, set 0.55–1.1 em above the baseline of the
-  // letters it spans.
-  overArrow = new WeakMap();
+  // A vector arrow drawn as a path (written-math.js vectorArrows).
+  overArrow = vectorArrows(raw, paths);
   overBar = meanBars(raw, paths, images);
-  const arrows = new Set(), ink = Object.values(raw).flat().filter((g) => g.c.trim());
-  for (const path of drawn) {
-    const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
-      g.origin[1] - y1 >= 0.55 * g.size && g.origin[1] - y1 <= 1.1 * g.size);
-    if (!under.length || (path.segments?.length ?? 0) < 7 || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
-        (y1 - y0) <= 0.35 * g.size && x1 - x0 >= 0.6 * g.size && x1 - x0 <= under.length * g.size * 1.2 + g.size &&
-        Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
-    for (const g of under) overArrow.set(g, path);
-    arrows.add(path);
-  }
+  const arrows = new Set(overArrow.values()), ink = Object.values(raw).flat().filter((g) => g.c.trim());
   // A reaction arrow drawn as one filled shape (a head on a shaft), 0.6–3 em
   // long and under 0.6 em tall, on the maths axis between two pieces of one
   // row, is that row's "→" (or "←": the head is the end with the taller ink).

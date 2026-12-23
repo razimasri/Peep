@@ -161,6 +161,21 @@ export function meanBars(raw = {}, paths = [], images = []) {
   }
   return found;
 }
+// A vector arrow: a drawn shape with an arrowhead (more than a rule's four
+// corners), under 0.35 em tall, set 0.55–1.1 em above the baseline of the
+// letters it spans. Returns letter glyph → path.
+export function vectorArrows(raw = {}, paths = []) {
+  const ink = Object.values(raw).flat().filter((g) => g.c.trim()), found = new Map();
+  for (const path of paths.filter((path) => path.paint !== "endPath" && path.bbox)) {
+    const [x0, y0, x1, y1] = path.bbox, under = ink.filter((g) => (g.bbox[0] + g.bbox[2]) / 2 > x0 && (g.bbox[0] + g.bbox[2]) / 2 < x1 &&
+      g.origin[1] - y1 >= 0.55 * g.size && g.origin[1] - y1 <= 1.1 * g.size);
+    if (!under.length || (path.segments?.length ?? 0) < 7 || !under.every((g) => /^[A-Za-z]$/.test(g.c) &&
+        (y1 - y0) <= 0.35 * g.size && x1 - x0 >= 0.6 * g.size && x1 - x0 <= under.length * g.size * 1.2 + g.size &&
+        Math.abs(g.origin[1] - under[0].origin[1]) < 0.1 * g.size)) continue;
+    for (const g of under) found.set(g, path);
+  }
+  return found;
+}
 // A stroke of one straight segment is a rule; so is each piece of a stroke
 // drawn as a few level segments in one path (the bars of 5/w = 3/(w + 1)).
 export function rules(paths) {

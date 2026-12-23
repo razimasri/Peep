@@ -664,7 +664,11 @@ export const components = Object.freeze({
   // A lone bold upright lowercase letter in prose is a vector, \mathbf{p},
   // as a variable or a symbol of an expression ($\mathbf{p}=2\mathbf{i}-5\mathbf{j}$),
   // unless it is a bracketed label or beside a bold word.
-  written_notation: { version: 50, dependencies: ["written_layout", "glyphs"] },
+  // written_notation 51 (inline-math.js italicVariables, written-math.js
+  // vectorArrows): capitals that are exactly the letters under one drawn
+  // vector arrow, on a line no display takes, are a vector
+  // ("$\overrightarrow{CB}$ =", "(d) $\overrightarrow{QP}$").
+  written_notation: { version: 51, dependencies: ["written_layout", "glyphs"] },
   mcq_typography: { version: 1, dependencies: ["mcq_notation"] },
   written_typography: { version: 1, dependencies: ["written_notation"] },
   figure_capture: { version: 4, dependencies: [] },
